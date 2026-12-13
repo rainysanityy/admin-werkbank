@@ -15,12 +15,15 @@ import { toolRoutes } from './routes/tools.js';
 import { auditRoutes } from './routes/audit.js';
 import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
+import { integrationRoutes } from './routes/integration.js';
 
 export interface BuildOptions {
   pool: pg.Pool;
   auth: AuthOptions;
   publicOrigin: string;
   vaultCrypto: VaultCrypto;
+  /** Ziele für das automatische Ausrollen von Zertifikaten */
+  deployTargets?: string[];
   /** Tresor-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
   logLevel?: string;
@@ -111,10 +114,12 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(auditRoutes, { pool: opts.pool });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
-  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin });
+  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [] });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
   await app.register(stockRoutes, { pool: opts.pool });
+  // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
+  if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });
 
   app.setNotFoundHandler((_req, reply) => { reply.code(404).send({ error: 'not_found', message: 'Nicht gefunden' }); });
   return app;

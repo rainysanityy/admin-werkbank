@@ -1,5 +1,5 @@
 # Wird beim Containerstart per envsubst nach /etc/nginx/conf.d/werkbank.conf gerendert.
-# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}
+# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}, ${INTEGRATION_ALLOW_CIDR}
 
 upstream wb_frontend { server frontend:8080; keepalive 16; }
 upstream wb_backend  { server backend:3000;  keepalive 32; }
@@ -72,6 +72,19 @@ server {
     limit_req zone=share burst=10 nodelay;
     limit_except GET HEAD { deny all; }
     proxy_pass http://wb_frontend;
+  }
+
+  # Kopplung mit dem Service-Portal: nur das Portal (Dienstkonto) aus INTEGRATION_ALLOW_CIDR
+  location /api/integration/ {
+    allow ${INTEGRATION_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=api burst=20 nodelay;
+    client_max_body_size 4k;
+    limit_except GET POST { deny all; }
+    proxy_read_timeout 15s;
+    proxy_pass http://wb_backend;
   }
 
   # Statische Dateien der Oberfläche (kein Inhalt aus der Datenbank) – auch für die Abholseite nötig

@@ -11,11 +11,11 @@ export interface AuthUser {
   email: string | null;
   /** Keycloak-Sitzung (Claim sid); bindet die Tresor-Entsperrung an die Anmeldung */
   sid: string;
-  /** admin: alles; uhd: User-Help-Desk (Lager und freigegebene Werkzeuge) */
+  /** admin: alles; uhd: User-Help-Desk (Lager); integration: Dienstkonto des Service-Portals */
   role: WerkbankRole;
 }
 
-export type WerkbankRole = 'admin' | 'uhd';
+export type WerkbankRole = 'admin' | 'uhd' | 'integration';
 
 /** Bereiche, die die UHD-Rolle nutzen darf. Alles andere ist nur für Admins (Default-Deny). */
 export const UHD_PREFIXES = ['/api/me', '/api/stock/'];
@@ -39,6 +39,11 @@ export interface AuthOptions {
   requiredRole: string;
   /** Realm-Rolle für den User-Help-Desk (nur Lager); leer = deaktiviert */
   uhdRole?: string;
+  /**
+   * Kopplung mit dem Service-Portal: Dienstkonto (Client-Credentials) mit eigener azp und Realm-Rolle.
+   * Nicht gesetzt = Kopplung aus (Standard). Das Dienstkonto darf nur /api/integration/*.
+   */
+  integration?: { azp: string; role: string };
   /** Zweiter Faktor Pflicht: Claim "amr" (Keycloak-AMR-Mapper) muss einen starken Faktor enthalten */
   requireMfa?: boolean;
 }
@@ -77,7 +82,8 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
   if (payload['typ'] !== undefined && payload['typ'] !== 'Bearer') {
     throw new HttpError(401, 'Ungültiger Token-Typ', 'invalid_token');
   }
-  if (payload['azp'] !== opts.allowedAzp) {
+  const isIntegration = !!opts.integration && payload['azp'] === opts.integration.azp;
+  if (payload['azp'] !== opts.allowedAzp && !isIntegration) {
     throw new HttpError(401, 'Token wurde für einen anderen Client ausgestellt', 'invalid_token');
   }
   const sub = String(payload.sub);
@@ -87,6 +93,10 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
   const email = typeof emailRaw === 'string' ? cleanLine(emailRaw).slice(0, 254) : null;
   const sid = typeof payload['sid'] === 'string' ? payload['sid'].slice(0, 100) : '';
   const roles = realmRoles(payload);
+  if (isIntegration) {
+    return { user: { sub, username: `dienst:${username}`.slice(0, 120), name: 'Service-Portal (Kopplung)', email: null, sid: '', role: 'integration' },
+      allowed: roles.includes(opts.integration!.role), mfa: true };
+  }
   const role: WerkbankRole | null = roles.includes(opts.requiredRole) ? 'admin' : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd' : null;
   return { user: { sub, username, name, email, sid, role: role ?? 'uhd' }, allowed: role !== null, mfa: hasMfa(payload) };
 }
@@ -119,6 +129,15 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
         details: { reason: 'missing_role', route: req.routeOptions.url ?? req.url },
       });
       throw new HttpError(403, `Für die Werkbank fehlt die Rolle „${opts.requiredRole}“${opts.uhdRole ? ` oder „${opts.uhdRole}“` : ''}.`, 'missing_role');
+    }
+    // Dienstkonto: ausschließlich /api/integration/*; Personen dürfen diese Pfade nicht nutzen
+    const isIntegrationPath = req.url.startsWith('/api/integration/');
+    if ((result.user.role === 'integration') !== isIntegrationPath) {
+      await writeAudit(pool, req, {
+        action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
+        details: { reason: 'integration_scope', role: result.user.role, route: req.routeOptions.url ?? req.url },
+      });
+      throw new HttpError(403, 'Dieser Zugang ist für diesen Bereich nicht vorgesehen.', 'integration_scope');
     }
     if (opts.requireMfa && !result.mfa) {
       await writeAudit(pool, req, {

@@ -47,6 +47,8 @@ services:
       ALLOW_CIDR: ${ALLOW_CIDR:-all}
       # Wer darf bereitgestellte Zertifikate abholen (nur /abholen und /api/public)? Standard: wie ALLOW_CIDR
       SHARE_ALLOW_CIDR: ${SHARE_ALLOW_CIDR:-${ALLOW_CIDR:-all}}
+      # Schnittstelle für das Service-Portal (/api/integration/); Standard: niemand
+      INTEGRATION_ALLOW_CIDR: ${INTEGRATION_ALLOW_CIDR:-127.0.0.1/32}
     volumes:
       - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
       - ./proxy/certs/tls.key:/etc/nginx/certs/tls.key:ro,Z
@@ -111,6 +113,9 @@ services:
       OIDC_ALLOWED_AZP: ${OIDC_ALLOWED_AZP:-werkbank-frontend}
       WERKBANK_ROLE: ${WERKBANK_ROLE:-werkbank-admin}
       WERKBANK_UHD_ROLE: ${WERKBANK_UHD_ROLE-werkbank-uhd}
+      INTEGRATION_ENABLED: ${INTEGRATION_ENABLED:-0}
+      INTEGRATION_CLIENT_ID: ${INTEGRATION_CLIENT_ID:-servicerequest-werkbank}
+      CERT_DEPLOY_TARGETS: ${CERT_DEPLOY_TARGETS:-portal}
       REQUIRE_MFA: ${REQUIRE_MFA:-1}
       VAULT_REQUIRE_TOTP: ${VAULT_REQUIRE_TOTP:-1}
       VAULT_UNLOCK_MINUTES: ${VAULT_UNLOCK_MINUTES:-10}

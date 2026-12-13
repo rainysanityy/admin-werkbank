@@ -13,8 +13,10 @@
 // Aufruf (z. B. auf dem Portal-Server, Keycloak lokal):
 //   KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
 //   WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
-// Optional: KC_REALM (Standard itportal), ADD_USER=<Anmeldename> (Konto in die Gruppe aufnehmen)
+// Optional: KC_REALM (Standard itportal), ADD_USER=<Anmeldename> (Konto in die Gruppe aufnehmen),
+//           WERKBANK_USER_ADMIN=1 (Client für die Nutzerverwaltung), INTEGRATION=1 (Dienstkonto für die Portal-Kopplung)
 // =============================================================================
+import { writeFileSync, mkdirSync } from 'node:fs';
 const env = (k, d) => process.env[k] ?? d;
 const KC = env('KC_URL', 'http://127.0.0.1:8080/auth').replace(/\/$/, '');
 const REALM = env('KC_REALM', 'itportal');
@@ -108,6 +110,50 @@ if (!mappers.some((m) => m.name === 'amr')) {
     config: { 'access.token.claim': 'true', 'id.token.claim': 'true', 'introspection.token.claim': 'true' },
   });
   log('✓ AMR-Mapper (Nachweis des zweiten Faktors im Token)');
+}
+
+// Vertraulicher Client mit Service-Account; Secret wird nach secrets/<datei> geschrieben (0600), nie ausgegeben
+async function confidentialClient(clientId, name, secretFile) {
+  let [c] = await api('GET', `/clients?clientId=${clientId}`);
+  if (!c) {
+    await api('POST', '/clients', { clientId, name, publicClient: false, protocol: 'openid-connect', standardFlowEnabled: false, implicitFlowEnabled: false,
+      directAccessGrantsEnabled: false, serviceAccountsEnabled: true, fullScopeAllowed: false, clientAuthenticatorType: 'client-secret' });
+    [c] = await api('GET', `/clients?clientId=${clientId}`);
+    log(`✓ Client ${clientId} angelegt`);
+  } else log(`• Client ${clientId} vorhanden`);
+  const sec = await api('GET', `/clients/${c.id}/client-secret`);
+  mkdirSync('secrets', { recursive: true, mode: 0o700 });
+  writeFileSync(`secrets/${secretFile}`, `${sec.value}\n`, { mode: 0o600 });
+  log(`✓ Client-Secret nach secrets/${secretFile} geschrieben`);
+  return { client: c, sa: await api('GET', `/clients/${c.id}/service-account-user`) };
+}
+
+// Nutzerverwaltung in der Werkbank (WERKBANK_USER_ADMIN=1): Service-Account mit Rechten aus realm-management
+if (env('WERKBANK_USER_ADMIN', '0') === '1') {
+  const { sa } = await confidentialClient('werkbank-admin-api', 'Admin-Werkbank Nutzerverwaltung', 'werkbank_kc_admin_secret');
+  const [rm] = await api('GET', '/clients?clientId=realm-management');
+  const wanted = ['query-users', 'view-users', 'query-groups', 'manage-users'];
+  const avail = await api('GET', `/clients/${rm.id}/roles`);
+  await api('POST', `/users/${sa.id}/role-mappings/clients/${rm.id}`, avail.filter((r) => wanted.includes(r.name)));
+  log(`✓ werkbank-admin-api darf: ${wanted.join(', ')}`);
+}
+
+// Kopplung mit dem Service-Portal (INTEGRATION=1): Dienstkonto, das nur /api/integration/* der Werkbank nutzen darf
+if (env('INTEGRATION', '0') === '1') {
+  const INT_ROLE = env('INTEGRATION_ROLE', 'werkbank-integration');
+  if (!(await api('GET', `/roles/${encodeURIComponent(INT_ROLE)}`, undefined, true))) {
+    await api('POST', '/roles', { name: INT_ROLE, description: 'Service-Portal → Werkbank (Lager, Zertifikate abholen)' });
+  }
+  const { client, sa } = await confidentialClient('servicerequest-werkbank', 'Service-Portal ↔ Werkbank', 'servicerequest_werkbank_secret');
+  await api('POST', `/users/${sa.id}/role-mappings/realm`, [await api('GET', `/roles/${encodeURIComponent(INT_ROLE)}`)]);
+  // fullScopeAllowed=false → Rolle explizit in den Scope, Audience werkbank-api
+  await api('POST', `/clients/${client.id}/scope-mappings/realm`, [await api('GET', `/roles/${encodeURIComponent(INT_ROLE)}`)]);
+  const ms = await api('GET', `/clients/${client.id}/protocol-mappers/models`);
+  if (!ms.some((m) => m.name === 'audience-werkbank-api')) {
+    await api('POST', `/clients/${client.id}/protocol-mappers/models`, { name: 'audience-werkbank-api', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+      config: { 'included.client.audience': 'werkbank-api', 'access.token.claim': 'true', 'id.token.claim': 'false' } });
+  }
+  log(`✓ Dienstkonto servicerequest-werkbank mit Rolle ${INT_ROLE} (Secret → Portal: WERKBANK_CLIENT_SECRET_FILE)`);
 }
 
 // Optional: Konto aufnehmen

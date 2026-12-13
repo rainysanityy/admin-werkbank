@@ -18,6 +18,12 @@ const EnvSchema = z.object({
   WERKBANK_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin'),
   // User-Help-Desk: nur Lager. Leer lassen, um die Rolle abzuschalten.
   WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
+  // Kopplung mit dem Service-Portal (Lagerstand, Ausbuchen per Ticket, Zertifikate abholen). Standard: aus.
+  INTEGRATION_ENABLED: z.coerce.number().int().min(0).max(1).default(0),
+  INTEGRATION_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('servicerequest-werkbank'),
+  INTEGRATION_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-integration'),
+  // Ziele, an die Zertifikate automatisch ausgerollt werden dürfen (kommagetrennt)
+  CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
   // 1 = Zugriff nur mit zweitem Faktor (Claim amr enthält otp/hwk/swk). 0 nur für Tests/Übergang.
   REQUIRE_MFA: z.coerce.number().int().min(0).max(1).default(1),
   DB_HOST: z.string().min(1).default('db'),

@@ -129,6 +129,21 @@ describe('Anmeldung', () => {
     expect((await verifyAccessToken(await sign(['werkbank-uhd', 'werkbank-admin']), withUhd)).user.role).toBe('admin');
   });
 
+  it('Dienstkonto der Kopplung nur, wenn eingeschaltet', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256');
+    const jwk = await exportJWK(publicKey); jwk.kid = 'k2'; jwk.alg = 'RS256';
+    const jwks = createLocalJWKSet({ keys: [jwk] });
+    const iss = 'https://portal.example.local/auth/realms/itportal';
+    const sign = (roles: string[]) => new SignJWT({ azp: 'servicerequest-werkbank', typ: 'Bearer', preferred_username: 'service-account-x', realm_access: { roles } })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k2' }).setIssuer(iss).setAudience('werkbank-api').setSubject('svc').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    const base = { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks, requiredRole: 'werkbank-admin' };
+    await expect(verifyAccessToken(await sign(['werkbank-integration']), base)).rejects.toThrow();
+    const on = { ...base, integration: { azp: 'servicerequest-werkbank', role: 'werkbank-integration' } };
+    const r = await verifyAccessToken(await sign(['werkbank-integration']), on);
+    expect(r.allowed && r.user.role === 'integration').toBe(true);
+    expect((await verifyAccessToken(await sign(['werkbank-admin']), on)).allowed).toBe(false);
+  });
+
   it('UHD: nur Lager und /api/me (Default-Deny)', () => {
     expect(uhdAllowed('/api/me')).toBe(true);
     expect(uhdAllowed('/api/stock/articles?x=1')).toBe(true);

@@ -8,6 +8,7 @@ import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
+import { registerDeployAdminRoutes } from './integration.js';
 
 const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
 
@@ -71,7 +72,7 @@ const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.h
     v.created_by, v.created_at, v.updated_by, v.updated_at
   FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
 
-export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string }): Promise<void> {
+export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; deployTargets: string[] }): Promise<void> {
   const { pool, crypto } = opts;
 
   app.get('/api/vault/status', async () => crypto.status());
@@ -180,4 +181,6 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
 
   // Bereitstellung für Empfänger ohne Konto (Einmal-Link + PIN); gleicher Entsperr-Hook
   registerShareAdminRoutes(app, pool, crypto, opts.publicOrigin);
+  // Automatisches Ausrollen (Zuweisung Zertifikat → Ziel)
+  registerDeployAdminRoutes(app, pool, opts.deployTargets);
 }

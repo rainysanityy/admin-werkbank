@@ -42,6 +42,14 @@ export function sealForLink(shareId: string, payload: unknown): { key: Buffer; i
   return { key, iv, data: Buffer.concat([ct, c.getAuthTag()]) };
 }
 
+/** Privaten Schlüssel als PEM (PKCS#8) aus einem Tresor-Geheimnis lesen – direkt oder aus der .p12. */
+export function privateKeyPem(secret: Record<string, string>): string {
+  if (secret['privateKey']) return secret['privateKey'];
+  if (!secret['p12']) return '';
+  const k = parsePkcs12(Buffer.from(secret['p12'], 'base64'), secret['p12Password'] ?? '').keys[0];
+  return k ? String(k.export({ type: 'pkcs8', format: 'pem' })) : '';
+}
+
 const safeName = (s: string) => s.normalize('NFKD').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'zertifikat';
 
 const createBody = z.object({
@@ -86,11 +94,7 @@ export function registerShareAdminRoutes(app: FastifyInstance, pool: pg.Pool, cr
       if (!chain) throw new HttpError(400, 'Für diesen Eintrag liegt kein Zertifikat vor', 'share_no_cert');
       let pem = chain.trim() + '\n';
       if (b.format === 'pem') {
-        let key = secret['privateKey'] ?? '';
-        if (!key && secret['p12']) {
-          const k = parsePkcs12(Buffer.from(secret['p12'], 'base64'), secret['p12Password'] ?? '').keys[0];
-          key = k ? String(k.export({ type: 'pkcs8', format: 'pem' })) : '';
-        }
+        const key = privateKeyPem(secret);
         if (!key) throw new HttpError(400, 'Für diesen Eintrag liegt kein privater Schlüssel vor. Bitte „Nur Zertifikat“ wählen.', 'share_no_key');
         pem = key.trim() + '\n' + pem;
       }

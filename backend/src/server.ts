@@ -27,7 +27,9 @@ const app = await buildApp({
     requiredRole: env.WERKBANK_ROLE,
     uhdRole: env.WERKBANK_UHD_ROLE || undefined,
     requireMfa: env.REQUIRE_MFA === 1,
+    integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
+  deployTargets: env.CERT_DEPLOY_TARGETS.split(',').filter(Boolean),
 });
 vaultCrypto.status().then((st) => {
   if (!st.ready) app.log.warn({ vault: st }, 'vault not ready');
