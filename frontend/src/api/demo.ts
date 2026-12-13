@@ -2,7 +2,7 @@
  * Demo-Modus (VITE_DEMO=1): beantwortet API-Aufrufe im Browser mit erfundenen Beispieldaten,
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
-import type { AuditEntry, HostItem, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StockMovement, Subnet, VaultItem } from './types';
+import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StockMovement, Subnet, VaultItem } from './types';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -34,8 +34,10 @@ function recent(m: M): [string, number | null][] {
     return [m.status === 'warn' ? 'warn' : 'up', v];
   });
 }
+const PUBLIC: Record<string, [string, string]> = { m1: ['Service-Portal', 'Anwendungen'], m2: ['Anmeldung', 'Anwendungen'], m3: ['Intranet', 'Anwendungen'],
+  m4: ['Dateiablage (Laufwerke)', 'Arbeitsplatz'], m10: ['E-Mail', 'Arbeitsplatz'], m11: ['Drucker 2. OG', 'Arbeitsplatz'] };
 const MONITORS: MonitorListItem[] = MON.map((m) => ({
-  ...m, recent: recent(m), status_since: ago(m.status === 'down' ? 4 : m.status === 'warn' ? 60 * 26 : 60 * 24 * 9),
+  ...m, public_name: PUBLIC[m.id]?.[0] ?? null, public_group: PUBLIC[m.id]?.[1] ?? '', recent: recent(m), status_since: ago(m.status === 'down' ? 4 : m.status === 'warn' ? 60 * 26 : 60 * 24 * 9),
   last_checked_at: ago(rnd()), uptime_24h: m.status === 'paused' ? null : String(m.status === 'down' ? 99.31 : m.flaky ? 99.86 : 100),
 }));
 
@@ -274,9 +276,161 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   return null;
 }
 
+
+/* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
+const LINKS: LinkItem[] = [
+  { id: 'l1', title: 'Firewall-Verwaltung', url: 'https://fw01.example.local', group_name: 'Netzwerk', note: 'nur aus dem Admin-Netz', sort_order: 1 },
+  { id: 'l2', title: 'Switch-Management', url: 'https://sw-core01.example.local', group_name: 'Netzwerk', note: '', sort_order: 2 },
+  { id: 'l3', title: 'WLAN-Controller', url: 'https://wlc.example.local', group_name: 'Netzwerk', note: '', sort_order: 3 },
+  { id: 'l4', title: 'Hypervisor-Cluster', url: 'https://vcenter.example.local/ui', group_name: 'Server', note: '', sort_order: 1 },
+  { id: 'l5', title: 'Backup-Konsole', url: 'https://backup.example.local:9443', group_name: 'Server', note: 'Jobs täglich prüfen', sort_order: 2 },
+  { id: 'l6', title: 'Grafana', url: 'https://portal.example.local/grafana/', group_name: 'Server', note: '', sort_order: 3 },
+  { id: 'l7', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Anwendungen', note: '', sort_order: 1 },
+  { id: 'l8', title: 'Keycloak-Admin', url: 'https://portal.example.local/auth/admin/', group_name: 'Anwendungen', note: '', sort_order: 2 },
+  { id: 'l9', title: 'BSI IT-Grundschutz-Kompendium', url: 'https://www.bsi.bund.de/grundschutz', group_name: 'Doku', note: '', sort_order: 1 },
+  { id: 'l10', title: 'Betriebshandbuch (Wiki)', url: 'https://wiki.example.local/it/betrieb', group_name: 'Doku', note: '', sort_order: 2 },
+];
+const UHD_LINKS: LinkItem[] = [
+  { id: 'u1', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Täglich', note: '', sort_order: 1 },
+  { id: 'u2', title: 'Geräteverwaltung (MDM)', url: 'https://mdm.example.local', group_name: 'Täglich', note: '', sort_order: 2 },
+  { id: 'u3', title: 'Bestellportal Hardware', url: 'https://shop.example.org', group_name: 'Täglich', note: 'Rahmenvertrag', sort_order: 3 },
+  { id: 'u4', title: 'Anleitung Laptop-Ausgabe', url: 'https://wiki.example.local/uhd/ausgabe', group_name: 'Anleitungen', note: '', sort_order: 1 },
+];
+const myLinks = () => (isUhd ? UHD_LINKS : LINKS);
+const NOTICES: Notice[] = [
+  { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
+  { id: '8', kind: 'share.opened', severity: 'success', title: 'Abgeholt: intranet.example.local', body: 'Webagentur Beispiel hat das Zertifikat abgerufen (1 von 1).', link: '/tresor', created_at: ago(95), read: false },
+  { id: '7', kind: 'stock.low', severity: 'warning', title: 'Lager knapp: M100 (6 von mind. 10)', body: '', link: '/lager', created_at: ago(60 * 5), read: false },
+  { id: '6', kind: 'stock.low', severity: 'error', title: 'Lager leer: Galaxy A55', body: '', link: '/lager', created_at: ago(60 * 7), read: true },
+  { id: '5', kind: 'cert.expiring', severity: 'warning', title: 'Zertifikat läuft in 9 Tagen ab: intranet.example.local', body: 'Eintrag im Tresor', link: '/tresor?id=v3', created_at: ago(60 * 20), read: false },
+  { id: '4', kind: 'hardening.fail', severity: 'warning', title: 'Härtung: 1 Prüfung nicht bestanden', body: 'Sicherheitsupdates', link: '/einstellungen/haertung', created_at: ago(60 * 22), read: true },
+  { id: '3', kind: 'monitor.up', severity: 'success', title: 'Wieder erreichbar: Firewall extern', body: 'Antwort in 3 ms', link: '/monitore/m9', created_at: ago(60 * 31), read: true },
+];
+const myNotices = () => NOTICES.filter((n) => !isUhd || n.kind.startsWith('stock.'));
+const lowStock = () => stockArticles().filter((a) => a.min_quantity > 0 && a.in_stock < a.min_quantity)
+  .map((a) => ({ id: a.id, name: a.name, category: a.category, min_stock: a.min_quantity, available: a.in_stock }));
+
+const USERS: AdminUser[] = [
+  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200) },
+  { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150) },
+  { id: 'u3', username: 'tbeispiel', name: 'Tim Beispiel', email: 'tim.beispiel@example.org', enabled: true, access: 'admin', otp: false, otpPending: true, created: ago(1440 * 3) },
+  { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
+  { id: 'u5', username: 'uhd.krause', name: 'Paul Krause', email: 'paul.krause@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 60) },
+  { id: 'u6', username: 'azubi.schmidt', name: 'Jana Schmidt', email: 'jana.schmidt@example.org', enabled: false, access: 'uhd', otp: false, otpPending: true, created: ago(1440 * 20) },
+];
+const OTHER_USERS: AdminUser[] = [
+  { id: 'o1', username: 'emuster', name: 'Erika Muster', email: 'erika.muster@example.org', enabled: true, access: 'none', otp: false, otpPending: false, created: ago(1440 * 400) },
+  { id: 'o2', username: 'jbeispiel', name: 'Jonas Beispiel', email: 'jonas.beispiel@example.org', enabled: true, access: 'none', otp: false, otpPending: false, created: ago(1440 * 300) },
+];
+const H = (section: string, title: string, status: HardeningCheck['status'], detail = ''): HardeningCheck => ({ section, title, status, detail });
+const HOST_CHECKS: HardeningCheck[] = [
+  H('System', 'SELinux im Modus enforcing', 'pass', 'Enforcing, Richtlinie targeted'), H('System', 'Kernel-Parameter (sysctl) gehärtet', 'pass', '23 von 23 Werten gesetzt'),
+  H('System', 'Ungenutzte Dateisysteme/Protokolle deaktiviert', 'pass', 'cramfs, udf, dccp, sctp, rds, tipc'), H('System', 'Kernel-Module nachladen gesperrt', 'info', 'nach dem Start nicht gesperrt (optional)'),
+  H('SSH', 'Root-Login verboten', 'pass', 'PermitRootLogin no'), H('SSH', 'Nur Schlüssel-Anmeldung', 'pass', 'PasswordAuthentication no'),
+  H('SSH', 'Starke Kryptoverfahren', 'pass', 'chacha20-poly1305, aes256-gcm; sntrup761x25519, curve25519'), H('SSH', 'Fehlgeschlagene SSH-Anmeldungen (24 h)', 'pass', '3 Fehlversuch(e)'),
+  H('Netz', 'Firewall aktiv (firewalld, Zone drop)', 'pass', 'offen: 22/tcp (Admin-Netz), 443/tcp'), H('Netz', 'IPv6 Router-Advertisements ignoriert', 'pass'),
+  H('Konten & Anmeldung', 'Kennwortrichtlinie (pwquality)', 'pass', 'minlen 14, 4 Zeichenklassen'), H('Konten & Anmeldung', 'Kontosperre nach Fehlversuchen (faillock)', 'pass', '5 Versuche, 15 min'),
+  H('Konten & Anmeldung', 'sudo protokolliert', 'pass', 'Defaults logfile, use_pty'),
+  H('Protokollierung', 'auditd aktiv mit BSI-Regeln', 'pass', '78 Regeln geladen'), H('Protokollierung', 'journald persistent', 'pass'),
+  H('Updates & Integrität', 'Sicherheitsupdates', 'fail', '2 Paket(e) mit Sicherheitsupdate offen (openssl-libs, kernel) – installieren mit: sudo dnf upgrade --security'),
+  H('Updates & Integrität', 'Automatische Sicherheitsupdates (dnf-automatic)', 'pass', 'täglich, nur security'), H('Updates & Integrität', 'Neustart nach Updates', 'warn', 'erforderlich – Server zu einem passenden Zeitpunkt neu starten'),
+  H('Updates & Integrität', 'Letzte AIDE-Integritätsprüfung', 'pass', 'keine Veränderungen gefunden'),
+  H('Container', 'Docker rootless', 'pass', 'Dienstkonto werkbank, kein Root-Daemon'), H('Container', 'Container ohne zusätzliche Rechte', 'pass', 'cap_drop ALL, no-new-privileges, read_only'),
+  H('Betrieb', 'Plattenplatz /', 'pass', '41 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'), H('Betrieb', 'Plattenplatz /var', 'warn', '83 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'),
+  H('Betrieb', 'Uhrzeit (NTP)', 'pass', 'Abweichung 0.000213 s (Soll: unter 1 s)'),
+];
+const APP_CHECKS: HardeningCheck[] = [
+  H('Anwendung', 'Zweiter Faktor für die Anmeldung', 'pass', 'REQUIRE_MFA=1'), H('Anwendung', 'Tresor zusätzlich mit TOTP entsperren', 'pass', 'Entsperrung gilt 10 Minuten'),
+  H('Anwendung', 'Tresor-Schlüssel in OpenBao (Transit)', 'pass', 'Schlüssel verlassen OpenBao nicht'), H('Anwendung', 'Datenbankverbindung verschlüsselt', 'info', 'internes Container-Netz ohne TLS (DB_SSLMODE=disable)'),
+  H('Anwendung', 'Nutzerverwaltung (Keycloak-Admin-API)', 'pass', 'Client werkbank-admin-api mit minimalen Rechten'), H('Anwendung', 'Kopplung mit dem Service-Portal', 'info', 'aus'),
+  H('Anwendung', 'Öffentliche Statusseite', 'info', 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen'),
+];
+const summarize = (c: HardeningCheck[]) => {
+  const n = (s: HardeningCheck['status']) => c.filter((x) => x.status === s).length;
+  const scored = n('pass') + n('fail') + n('warn');
+  return { pass: n('pass'), fail: n('fail'), warn: n('warn'), info: n('info'), na: n('na'), score: scored ? Math.round((100 * n('pass')) / scored) : null };
+};
+const PUBLIC_DAILY = (id: string) => Array.from({ length: 30 }, (_, i) => {
+  const d = new Date(now - (29 - i) * 86_400_000);
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dip = (id === 'm3' && i === 21) ? 97.9 : (id === 'm4' && i === 8) ? 93.4 : (id === 'm10' && i === 14) ? 99.3 : 100;
+  return { day, uptime: dip };
+});
+
+function demoExtras(method: string, path: string, body: unknown): unknown {
+  if (path === '/api/home') {
+    const s = stockArticles();
+    const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
+    const unread = myNotices().filter((n) => !n.read).slice(0, 5);
+    if (isUhd) return { role: 'uhd', stock, notifications: unread };
+    const c = (st: string) => MONITORS.filter((m) => m.status === st).length;
+    return {
+      role: 'admin', stock, notifications: unread,
+      monitors: { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
+        problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) },
+      certs: [{ source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) }, { source: 'vault', id: 'v3', name: 'intranet.example.local', not_after: inDays(9) },
+        { source: 'vault', id: 'v5', name: 'Funktionspostfach IT-Leitstelle', not_after: inDays(24) }],
+      inventory: { hosts: HOSTS.length, subnets: SUBNETS.length, vault: VAULT.length }, shares: { active: SHARES.filter((x) => x.state === 'ready').length },
+      hardening: { generatedAt: ago(23), ...summarize([...HOST_CHECKS, ...APP_CHECKS]) },
+      audit: AUDIT.slice(0, 7).map((a) => ({ id: String(a.id), ts: a.ts, actor_name: a.actor_name, action: a.action, entity_type: a.entity_type, outcome: a.outcome })),
+    };
+  }
+  if (path === '/api/links' && method === 'GET') return [...myLinks()].sort((a, b) => a.group_name.localeCompare(b.group_name) || a.sort_order - b.sort_order);
+  if (path === '/api/links' && method === 'POST') { const l = { ...(body as LinkItem), id: `l${Date.now()}`, sort_order: 99 }; myLinks().push(l); return { id: l.id }; }
+  let m = /^\/api\/links\/([^/]+)$/.exec(path);
+  if (m && m[1] !== 'order') {
+    const list = myLinks(); const i = list.findIndex((x) => x.id === m![1]);
+    if (method === 'DELETE') list.splice(i, 1); else if (i >= 0) Object.assign(list[i]!, body as LinkItem);
+    return { ok: true };
+  }
+  if (path === '/api/notifications') { const items = myNotices(); return { items, unread: items.filter((n) => !n.read).length }; }
+  if (path === '/api/notifications/read-all') { myNotices().forEach((n) => { n.read = true; }); return { ok: true }; }
+  m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
+  if (m) { const n = NOTICES.find((x) => x.id === m![1]); if (n) n.read = true; return { ok: true }; }
+  if (path === '/api/admin/users/status') return { enabled: true };
+  if (path === '/api/admin/users' && method === 'GET') {
+    const q = (new URLSearchParams(demoLastQuery).get('q') ?? '').toLowerCase();
+    if (q.length >= 2) return { users: [...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q)), adminCount: 3, uhdCount: 3 };
+    return { users: USERS.filter((u) => u.access !== 'none'), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length };
+  }
+  m = /^\/api\/admin\/users\/([^/]+)\/([a-z-]+)$/.exec(path);
+  if (m) {
+    const u = [...USERS, ...OTHER_USERS].find((x) => x.id === m![1]);
+    if (!u) throw new Error('Benutzer nicht gefunden');
+    if (u.id === 'demo') throw new Error('Das eigene Konto lässt sich hier nicht ändern (bitte über ein anderes Admin-Konto).');
+    const b = (body ?? {}) as { access?: AdminUser['access']; enabled?: boolean };
+    if (m[2] === 'password-reset') return { ok: true, temporaryPassword: 'Kx7#mPq2-Rt9vWz4' };
+    if (m[2] === 'otp-reset') { u.otp = false; u.otpPending = true; return { ok: true, removed: 1 }; }
+    if (m[2] === 'enabled') { u.enabled = !!b.enabled; return { ok: true }; }
+    if (m[2] === 'access') {
+      u.access = b.access!; if (u.access !== 'none' && !u.otp) u.otpPending = true;
+      if (!USERS.includes(u) && u.access !== 'none') { USERS.push(u); OTHER_USERS.splice(OTHER_USERS.indexOf(u), 1); }
+      if (USERS.includes(u) && u.access === 'none') { USERS.splice(USERS.indexOf(u), 1); OTHER_USERS.push(u); }
+      return { ok: true };
+    }
+    return { ok: true };
+  }
+  if (path === '/api/admin/hardening') {
+    return { host: { generatedAt: ago(23), hostname: 'srv-werkbank01.example.local', stale: false }, checks: HOST_CHECKS, app: APP_CHECKS, summary: summarize([...HOST_CHECKS, ...APP_CHECKS]) };
+  }
+  if (path === '/api/public/status') {
+    const map: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance' };
+    const services = MONITORS.filter((x) => x.public_name).sort((a, b) => (a.public_group ?? '').localeCompare(b.public_group ?? '') || a.public_name!.localeCompare(b.public_name!))
+      .map((x, i) => { const daily = PUBLIC_DAILY(x.id); return { key: i + 1, name: x.public_name!, group: x.public_group ?? '', status: map[x.status] ?? 'unknown',
+        uptime30d: Math.round(daily.reduce((a, d) => a + d.uptime, 0) / daily.length * 100) / 100, daily }; });
+    const overall = services.some((x) => x.status === 'down') ? 'down' : services.some((x) => x.status === 'degraded') ? 'degraded' : 'up';
+    return { title: 'IT-Systemstatus', updatedAt: new Date().toISOString(), overall, services };
+  }
+  return undefined;
+}
+let demoLastQuery = '';
+
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
   const path = url.split('?')[0]!;
   const r = (v: unknown) => delay(v as T);
+  demoLastQuery = url.split('?')[1] ?? '';
+  const extra = demoExtras(method, path, body);
+  if (extra !== undefined) return r(extra);
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
   if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {
     return r({ state: demoShareState, fileName: 'intranet.example.local.crt', expiresAt: inDays(3), message: 'Zertifikat für den Webserver. Bei Fragen: IT-Leitstelle, Tel. 1234.', remaining: demoShareState === 'ready' ? 1 : 0 });
@@ -291,6 +445,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     return r({ ...(await demoSealed()), fileName: 'intranet.example.local.crt', remaining: 0 });
   }
   if (path.startsWith('/api/public/shares/')) throw new Error('Diese Freigabe gibt es nicht');
+  if (path === '/api/vault/deploy-targets') return r({ targets: ['portal'], assignments: [{ target: 'portal', vault_item_id: 'v4', name: 'portal.example.local', assigned_by: 'mbeispiel',
+    assigned_at: ago(60 * 24 * 30), last_fetch_at: ago(42), last_fetch_sha256: 'x', cert_sha256: 'x' }] });
   let sm = /^\/api\/vault\/([^/]+)\/shares$/.exec(path);
   if (sm && method === 'GET') return r(SHARES);
   if (sm && method === 'POST') {

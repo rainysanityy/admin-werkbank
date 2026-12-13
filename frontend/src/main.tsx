@@ -6,6 +6,7 @@ import { AuthProvider } from './auth/AuthProvider';
 import { SnackbarProvider } from './components/ui';
 import { ThemeProvider } from './theme/ThemeProvider';
 import Pickup, { isPickupUrl } from './pages/Pickup';
+import PublicStatus, { isStatusUrl } from './pages/PublicStatus';
 import './theme/tokens.css';
 import './theme/app.css';
 import './theme/omarchy.css';
@@ -18,11 +19,12 @@ const Router = import.meta.env.VITE_HASH_ROUTER === '1' ? HashRouter : BrowserRo
 const root = document.getElementById('root');
 if (!root) throw new Error('#root fehlt');
 
-// Abholseite für Personen ohne Konto: ohne Keycloak, ohne App-Rahmen
-createRoot(root).render(isPickupUrl() ? (
+// Abholseite und öffentliche Statusseite: ohne Keycloak, ohne App-Rahmen
+const publicPage = isPickupUrl() ? <Pickup /> : isStatusUrl() ? <PublicStatus /> : null;
+createRoot(root).render(publicPage ? (
   <StrictMode>
     <ThemeProvider>
-      <Pickup />
+      {publicPage}
     </ThemeProvider>
   </StrictMode>
 ) : (

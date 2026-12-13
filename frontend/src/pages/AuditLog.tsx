@@ -4,19 +4,28 @@ import type { AuditEntry } from '../api/types';
 import { ErrorBanner, ListSkeleton, PageHead, Pagination, useApi } from '../components/ui';
 import { fmtDateTime } from '../util/format';
 
-const ACTION_LABEL: Record<string, string> = {
+export const ACTION_LABEL: Record<string, string> = {
   'monitor.create': 'Monitor angelegt', 'monitor.update': 'Monitor geändert', 'monitor.delete': 'Monitor gelöscht',
   'host.create': 'Server angelegt', 'host.update': 'Server geändert', 'host.delete': 'Server gelöscht', 'host.export': 'Server-Liste exportiert',
   'subnet.create': 'Netz angelegt', 'subnet.update': 'Netz geändert', 'subnet.delete': 'Netz gelöscht',
   'vault.create': 'Tresor-Eintrag angelegt', 'vault.reveal': 'Geheimnis angezeigt', 'vault.update': 'Tresor-Eintrag geändert',
   'vault.delete': 'Tresor-Eintrag gelöscht', 'vault.download': 'Zertifikat heruntergeladen',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
+  'user.access': 'Werkbank-Zugang geändert', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
+  'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
+  'share.create': 'Zertifikat bereitgestellt', 'share.revoke': 'Freigabe zurückgezogen', 'share.open': 'Freigabe abgerufen',
+  'stock.article.create': 'Lagerartikel angelegt', 'stock.article.update': 'Lagerartikel geändert', 'stock.article.delete': 'Lagerartikel gelöscht',
+  'stock.device.create': 'Gerät erfasst', 'stock.device.update': 'Gerät geändert', 'stock.integration.out': 'Ausgabe per Ticket (Portal)',
+  'stock.book.in': 'Lager: Eingang', 'stock.book.out': 'Lager: Ausgabe', 'stock.book.correct': 'Lager: Korrektur',
+  'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
+  'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
+  'vault.lock': 'Tresor gesperrt', 'vault.totp.reset': 'Tresor-TOTP zurückgesetzt',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
-  { value: 'vault', label: 'Tresor' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'user', label: 'Anmeldung' },
+  { value: 'vault', label: 'Tresor' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
 ];
 
 export default function AuditLog() {

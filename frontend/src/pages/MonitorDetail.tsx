@@ -33,7 +33,7 @@ export default function MonitorDetail() {
 
   return (
     <>
-      <nav className="breadcrumb body-m"><Link to="/">Uptime</Link> / {m.group_name || 'Ohne Gruppe'}</nav>
+      <nav className="breadcrumb body-m"><Link to="/uptime">Uptime</Link> / {m.group_name || 'Ohne Gruppe'}</nav>
       <div className="page-head">
         <div className="row">
           <StatusDot status={m.status} />
@@ -123,7 +123,7 @@ export default function MonitorDetail() {
       <Dialog open={confirmDelete} title="Monitor löschen?" onClose={() => setConfirmDelete(false)}
         actions={<>
           <button className="btn text" onClick={() => setConfirmDelete(false)}>Abbrechen</button>
-          <button className="btn filled" onClick={async () => { await api.del(`/api/monitors/${id}`); snack('Monitor gelöscht'); nav('/'); }}>Löschen</button>
+          <button className="btn filled" onClick={async () => { await api.del(`/api/monitors/${id}`); snack('Monitor gelöscht'); nav('/uptime'); }}>Löschen</button>
         </>}>
         <p>„{m.name}“ und der gesamte Verlauf werden gelöscht. Das lässt sich nicht rückgängig machen.</p>
       </Dialog>

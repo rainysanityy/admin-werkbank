@@ -5,13 +5,13 @@ export interface MonitorListItem {
   id: string; name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number;
   enabled: boolean; status: MonitorStatus; status_since: string; last_checked_at: string | null; last_message: string;
   last_latency_ms: number | null; cert_expires_at: string | null; host_id: string | null; host_name: string | null;
-  uptime_24h: string | null; recent: [string, number | null][];
+  uptime_24h: string | null; recent: [string, number | null][]; public_name?: string | null; public_group?: string;
 }
 
 export interface MonitorInput {
   name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number; timeout_ms: number;
   fail_threshold: number; expect_status: string; keyword: string; verify_tls: boolean; cert_warn_days: number; enabled: boolean;
-  notes: string; host_id: string | null;
+  notes: string; host_id: string | null; public_name: string | null; public_group: string;
 }
 
 export interface MonitorFull extends MonitorInput {
@@ -94,3 +94,35 @@ export interface StockMovement {
   kind: 'in' | 'out' | 'return' | 'repair' | 'retire' | 'correct'; quantity: number; person: string; ticket: string; note: string;
   created_by: string; created_at: string;
 }
+
+/* Startseite, Links, Glocke, Einstellungen, öffentliche Statusseite */
+export type Severity = 'info' | 'success' | 'warning' | 'error';
+export interface Notice { id: string; kind: string; severity: Severity; title: string; body?: string; link: string; created_at: string; read?: boolean }
+export interface NoticeList { items: Notice[]; unread: number }
+export interface LinkItem { id: string; title: string; url: string; group_name: string; note: string; sort_order: number }
+export interface LowStock { id: string; name: string; category: StockCategory; min_stock: number; available: number }
+export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articles: number; devices: number; issued: number }
+export interface HomeData {
+  role: 'admin' | 'uhd';
+  stock: HomeStock;
+  notifications: Notice[];
+  monitors?: { total: number; up: number; warn: number; down: number; pending: number; paused: number;
+    problems: { id: string; name: string; group_name: string; status: MonitorStatus; status_since: string; last_message: string }[] };
+  certs?: { source: 'monitor' | 'vault'; id: string; name: string; not_after: string }[];
+  inventory?: { hosts: number; subnets: number; vault: number };
+  shares?: { active: number };
+  hardening?: { generatedAt: string | null; pass: number; fail: number; warn: number; info: number; score: number | null };
+  audit?: { id: string; ts: string; actor_name: string | null; action: string; entity_type: string; outcome: string }[];
+}
+export type CheckStatus = 'pass' | 'fail' | 'warn' | 'info' | 'na';
+export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string }
+export interface HardeningData {
+  host: { generatedAt: string; hostname: string; stale: boolean } | null;
+  checks: HardeningCheck[]; app: HardeningCheck[];
+  summary: { pass: number; fail: number; warn: number; info: number; na: number; score: number | null };
+}
+export type Access = 'admin' | 'uhd' | 'none';
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null }
+export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number }
+export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
+export interface PublicStatus { title: string; updatedAt: string; overall: PublicService['status']; services: PublicService[] }

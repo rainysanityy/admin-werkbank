@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { HostItem, MonitorInput, MonitorKind } from '../api/types';
+import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, Segmented, useApi, useSaver } from '../components/ui';
 
 export const EMPTY_MONITOR: MonitorInput = {
   name: '', group_name: '', kind: 'http', target: '', port: null, interval_s: 60, timeout_ms: 5000, fail_threshold: 2,
   expect_status: '200-399', keyword: '', verify_tls: true, cert_warn_days: 21, enabled: true, notes: '', host_id: null,
+  public_name: null, public_group: '',
 };
 
 const KIND_HINT: Record<MonitorKind, string> = {
@@ -21,7 +23,9 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
   const [m, setM] = useState<MonitorInput>(initial ?? EMPTY_MONITOR);
   const { busy, error, save, setError } = useSaver();
   const hosts = useApi(() => (open ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
-  useEffect(() => { if (open) { setM(initial ?? EMPTY_MONITOR); setError(null); } }, [open, initial, setError]);
+  useEffect(() => {
+    if (open) { setM(initial ? { ...initial, public_name: initial.public_name ?? null, public_group: initial.public_group ?? '' } : EMPTY_MONITOR); setError(null); }
+  }, [open, initial, setError]);
   const set = <K extends keyof MonitorInput>(k: K, v: MonitorInput[K]) => setM((x) => ({ ...x, [k]: v }));
   const needsPort = m.kind === 'tcp' || m.kind === 'tls';
 
@@ -36,7 +40,7 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
     <Dialog open={open} title={id ? 'Monitor bearbeiten' : 'Monitor hinzufügen'} onClose={onClose}
       actions={<>
         <button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !m.name || !m.target} onClick={() => void submit()}>Speichern</button>
+        <button className="btn filled" disabled={busy || !m.name || !m.target || m.public_name === ''} onClick={() => void submit()}>Speichern</button>
       </>}>
       <ErrorBanner error={error} />
       <Segmented label="Art der Prüfung" value={m.kind} onChange={(v) => set('kind', v)}
@@ -88,6 +92,21 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
           Zertifikatskette prüfen (aus nur für Testsysteme mit selbstsigniertem Zertifikat)</label>
       ) : null}
       <label className="checkbox"><input type="checkbox" className="switch" checked={m.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Prüfung aktiv</label>
+      <fieldset className="public-box">
+        <legend className="label-l"><Icon name="world" size={18} /> Öffentliche Statusseite</legend>
+        <label className="checkbox"><input type="checkbox" className="switch" checked={m.public_name !== null}
+          onChange={(e) => setM((x) => ({ ...x, public_name: e.target.checked ? (x.public_name ?? x.name) : null }))} />
+          Auf der öffentlichen Statusseite zeigen</label>
+        {m.public_name !== null ? (
+          <div className="form-grid two">
+            <div className="field"><label htmlFor="m-pub">Öffentlicher Name <span className="req">*</span></label>
+              <input id="m-pub" className="input" maxLength={80} value={m.public_name} onChange={(e) => set('public_name', e.target.value)} placeholder="z. B. E-Mail" /></div>
+            <div className="field"><label htmlFor="m-pubg">Öffentliche Gruppe</label>
+              <input id="m-pubg" className="input" maxLength={60} value={m.public_group} onChange={(e) => set('public_group', e.target.value)} placeholder="z. B. Kommunikation" /></div>
+          </div>
+        ) : null}
+        <p className="body-s muted mt-0">Dort erscheinen nur dieser Name, die Gruppe, der Status (in Betrieb, gestört, Ausfall, Wartung) und die Verfügbarkeit der letzten 30 Tage. Ziel, Port, Meldungen und Antwortzeiten bleiben intern.</p>
+      </fieldset>
       <div className="field"><label htmlFor="m-notes">Notizen (z. B. Ansprechpartner, Wiederanlauf)</label>
         <textarea id="m-notes" className="textarea" value={m.notes} onChange={(e) => set('notes', e.target.value)} /></div>
     </Dialog>

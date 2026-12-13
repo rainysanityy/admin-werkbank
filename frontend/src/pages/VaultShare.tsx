@@ -126,3 +126,34 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
     </Dialog>
   );
 }
+
+interface DeployInfo { targets: string[]; assignments: { target: string; vault_item_id: string; name: string; assigned_by: string; assigned_at: string; last_fetch_at: string | null; last_fetch_sha256: string | null; cert_sha256: string | null }[] }
+
+/** Automatisches Ausrollen: Zertifikat einem Ziel (z. B. Service-Portal) zuweisen; das Ziel holt es selbst ab. */
+export function DeployBox({ item }: { item: VaultItem }) {
+  const snack = useSnackbar();
+  const info = useApi(() => api.get<DeployInfo>('/api/vault/deploy-targets'), [item.id]);
+  if (!info.data || !info.data.targets.length || item.kind !== 'tls') return null;
+  const mine = info.data.assignments.find((a) => a.vault_item_id === item.id);
+  const set = async (target: string | null) => {
+    const taken = target ? info.data!.assignments.find((a) => a.target === target && a.vault_item_id !== item.id) : null;
+    if (taken && !window.confirm(`„${target}“ bekommt bisher „${taken.name}“. Stattdessen dieses Zertifikat ausrollen?`)) return;
+    try { await api.put(`/api/vault/${item.id}/deploy`, { target }); snack(target ? `Wird an „${target}“ ausgerollt` : 'Ausrollen beendet'); info.reload(); }
+    catch (e) { snack((e as Error).message, true); }
+  };
+  const current = mine && mine.last_fetch_sha256 === mine.cert_sha256;
+  return (
+    <div className="card filled stack gap-xs">
+      <div className="row between"><strong>Automatisch ausrollen</strong>
+        <select className="select deploy-select" value={mine?.target ?? ''} onChange={(e) => void set(e.target.value || null)} aria-label="Ziel">
+          <option value="">Nicht ausrollen</option>{info.data.targets.map((t) => <option key={t} value={t}>{t === 'portal' ? 'Service-Portal' : t}</option>)}</select></div>
+      {mine ? (
+        <span className="body-s muted">
+          {mine.last_fetch_at
+            ? <>Zuletzt abgeholt {fmtDateTime(mine.last_fetch_at)} {current ? <span className="chip status tone-success">aktuell</span> : <span className="chip status tone-warning">neues noch nicht abgeholt</span>}</>
+            : 'Noch nicht abgeholt. Das Ziel prüft regelmäßig und übernimmt das Zertifikat selbst.'}
+        </span>
+      ) : <span className="body-s muted">Das Ziel holt Zertifikat und Schlüssel selbst ab, sobald hier ein neues hinterlegt ist (Kopplung muss eingeschaltet sein).</span>}
+    </div>
+  );
+}

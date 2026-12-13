@@ -8,7 +8,7 @@ import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } fr
 import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
 import { isVaultLocked, VaultLockScreen, VaultUnlockBar } from './VaultLock';
-import { ShareDialog } from './VaultShare';
+import { DeployBox, ShareDialog } from './VaultShare';
 
 type Kind = VaultItem['kind'];
 type Filter = 'all' | Kind;
@@ -171,6 +171,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
         </> : null}
         <dt>Geändert</dt><dd>{fmtDateTime(item.updated_at)} von {item.updated_by ?? '–'}</dd>
       </dl>
+      <DeployBox item={item} />
       <div className="card filled stack">
         <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
         {secret ? (

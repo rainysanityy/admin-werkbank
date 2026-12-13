@@ -136,3 +136,63 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 .share-result .row .secret { min-width: 0; }
 .dialog .share-row { display: flex; grid-template-columns: none; padding: 12px 4px; }
 .share-row > .btn { flex: none; }
+.deploy-select { width: auto; min-height: 36px; padding: 4px 12px; }
+
+/* Startseite */
+.kpi-link { text-decoration: none; color: inherit; transition: transform .15s ease, border-radius .15s ease; }
+.kpi-link:hover, .kpi-link:focus-visible { transform: translateY(-2px); border-radius: var(--md-sys-shape-corner-extra-extra-large, 32px); }
+.home-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.home-facts a { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--md-sys-shape-corner-medium); color: inherit; text-decoration: none;
+  background: var(--md-sys-color-surface-container); font-size: 14px; }
+.home-facts a:hover { background: var(--md-sys-color-surface-container-high); }
+.home-facts strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.list-item .notif-kind { flex: none; }
+
+/* Meine Links */
+.link-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-bottom: 8px; }
+.link-tile { position: relative; padding: 0; }
+.link-main { display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; gap: 12px; align-items: center; padding: 14px 16px; color: inherit; text-decoration: none; border-radius: inherit; }
+.link-main:hover, .link-main:focus-visible { background: var(--md-sys-color-surface-container); }
+.link-tile:has(.link-edit) .link-main { padding-right: 52px; }
+.link-badge { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 18px;
+  background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.link-text { min-width: 0; }
+.link-title, .link-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-edit { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); opacity: 0; }
+.link-tile:hover .link-edit, .link-edit:focus-visible { opacity: 1; }
+@media (hover: none) { .link-edit { opacity: 1; } }
+.search-input { min-width: min(360px, 100%); }
+.btn.text.danger-text { color: var(--md-sys-color-error); }
+
+/* Monitor-Formular: öffentliche Statusseite */
+.public-box { border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large); padding: 8px 16px 12px; margin: 8px 0; }
+.public-box legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; }
+
+/* Einstellungen */
+.select-compact { min-width: 170px; padding-top: 6px; padding-bottom: 6px; }
+.row-muted td { opacity: .65; }
+.users-table td.actions { white-space: nowrap; text-align: right; }
+.secret-row .secret { flex: 1; font-size: 18px; }
+.hard-section { margin-bottom: 12px; }
+.hard-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.hard-item { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.hard-item:first-child { border-top: 0; }
+.hard-item .chip { justify-self: start; }
+
+/* Öffentliche Statusseite */
+.ps { min-height: 100vh; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 40px 16px; }
+.ps-overall { display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-radius: var(--md-sys-shape-corner-extra-large); }
+.ps-group { display: flex; flex-direction: column; gap: 18px; }
+.ps-item { display: flex; flex-direction: column; gap: 8px; }
+.ps-bars { display: grid; grid-template-columns: repeat(30, 1fr); gap: 3px; height: 30px; }
+.ps-bar { border-radius: 3px; background: var(--md-ext-color-success); }
+.ps-bar.warn { background: var(--md-ext-color-warning); }
+.ps-bar.bad { background: var(--md-sys-color-error); }
+.ps-bar.none { background: var(--md-sys-color-surface-container-highest); }
+.ps-foot { text-align: center; }
+
+/* Mobile Navigation: bei vielen Einträgen waagerecht scrollen */
+@media (max-width: 840px) {
+  .nav-bar { overflow-x: auto; justify-content: flex-start; }
+  .nav-bar .nav-item { flex: 0 0 auto; min-width: 72px; }
+}

@@ -3,7 +3,9 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/AuthProvider';
 import { AppShell } from './components/AppShell';
 import { EmptyState, PageLoader } from './components/ui';
-import Dashboard from './pages/Dashboard';
+import Home from './pages/Home';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 
 const MonitorDetail = lazy(() => import('./pages/MonitorDetail'));
 const Inventory = lazy(() => import('./pages/Inventory'));
@@ -12,11 +14,13 @@ const Vault = lazy(() => import('./pages/Vault'));
 const Tools = lazy(() => import('./pages/Tools'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
 const Stock = lazy(() => import('./pages/Stock'));
+const Links = lazy(() => import('./pages/Links'));
+const Settings = lazy(() => import('./pages/Settings'));
 
 function NotFound() {
   return (
     <EmptyState icon="search" title="Seite nicht gefunden">
-      <Link className="btn tonal" to="/">Zur Übersicht</Link>
+      <Link className="btn tonal" to="/">Zur Startseite</Link>
     </EmptyState>
   );
 }
@@ -26,19 +30,21 @@ const stockRoutes = (
     <Route path="/lager" element={<Stock />} />
     <Route path="/lager/geraete" element={<Stock tab="devices" />} />
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
+    <Route path="/" element={<Home />} />
+    <Route path="/links" element={<Links />} />
   </>
 );
 
 export default function App() {
   const { me } = useAuth();
   if (me.role === 'uhd') {
-    // User-Help-Desk: nur das Lager (das Backend weist alles andere ohnehin ab)
+    // User-Help-Desk: Startseite, Lager und eigene Links (das Backend weist alles andere ohnehin ab)
     return (
       <AppShell>
         <Suspense fallback={<PageLoader />}>
           <Routes>
             {stockRoutes}
-            <Route path="*" element={<Navigate to="/lager" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </AppShell>
@@ -48,7 +54,7 @@ export default function App() {
     <AppShell>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/uptime" element={<Dashboard />} />
           <Route path="/monitore/:id" element={<MonitorDetail />} />
           <Route path="/inventar" element={<Inventory />} />
           <Route path="/inventar/netze" element={<Inventory tab="subnets" />} />
@@ -58,6 +64,9 @@ export default function App() {
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
           <Route path="/protokoll" element={<AuditLog />} />
+          <Route path="/einstellungen" element={<Settings />} />
+          <Route path="/einstellungen/haertung" element={<Settings tab="hardening" />} />
+          <Route path="/einstellungen/statusseite" element={<Settings tab="status" />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

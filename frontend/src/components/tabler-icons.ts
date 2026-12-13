@@ -3,6 +3,14 @@
 // Erzeugt aus @tabler/icons (tabler-nodes-outline.json); Zuordnung Portal-Name → Tabler-Name siehe Kommentar je Eintrag.
 type Node = [string, Record<string, string>];
 export const TABLER: Record<string, Node[]> = {
+  "world": [["path",{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"}],["path",{"d":"M3.6 9h16.8"}],["path",{"d":"M3.6 15h16.8"}],["path",{"d":"M11.5 3a17 17 0 0 0 0 18"}],["path",{"d":"M12.5 3a17 17 0 0 1 0 18"}]], // world
+  "shield_check": [["path",{"d":"M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06"}],["path",{"d":"M15 19l2 2l4 -4"}]], // shield-check
+  "bookmark": [["path",{"d":"M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4"}]], // bookmark
+  "server": [["path",{"d":"M3 7a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-2"}],["path",{"d":"M3 15a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -2"}],["path",{"d":"M7 8l0 .01"}],["path",{"d":"M7 16l0 .01"}]], // server
+  "password_user": [["path",{"d":"M12 17v4"}],["path",{"d":"M10 20l4 -2"}],["path",{"d":"M10 18l4 2"}],["path",{"d":"M5 17v4"}],["path",{"d":"M3 20l4 -2"}],["path",{"d":"M3 18l4 2"}],["path",{"d":"M19 17v4"}],["path",{"d":"M17 20l4 -2"}],["path",{"d":"M17 18l4 2"}],["path",{"d":"M9 6a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"}],["path",{"d":"M7 14a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2"}]], // password-user
+  "device_mobile_off": [["path",{"d":"M7.159 3.185c.256 -.119 .54 -.185 .841 -.185h8a2 2 0 0 1 2 2v9m0 4v1a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-13"}],["path",{"d":"M11 4h2"}],["path",{"d":"M3 3l18 18"}],["path",{"d":"M12 17v.01"}]], // device-mobile-off
+  "arrow_up": [["path",{"d":"M12 5l0 14"}],["path",{"d":"M18 11l-6 -6"}],["path",{"d":"M6 11l6 -6"}]], // arrow-up
+  "arrow_down": [["path",{"d":"M12 5l0 14"}],["path",{"d":"M18 13l-6 6"}],["path",{"d":"M6 13l6 6"}]], // arrow-down
   "package": [["path",{"d":"M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5"}],["path",{"d":"M12 12l8 -4.5"}],["path",{"d":"M12 12l0 9"}],["path",{"d":"M12 12l-8 -4.5"}],["path",{"d":"M16 5.25l-8 4.5"}]], // package
   "package_in": [["path",{"d":"M12 21l-8 -4.5v-9l8 -4.5l8 4.5v4.5"}],["path",{"d":"M12 12l8 -4.5"}],["path",{"d":"M12 12v9"}],["path",{"d":"M12 12l-8 -4.5"}],["path",{"d":"M22 18h-7"}],["path",{"d":"M18 15l-3 3l3 3"}]], // package-import
   "package_out": [["path",{"d":"M12 21l-8 -4.5v-9l8 -4.5l8 4.5v4.5"}],["path",{"d":"M12 12l8 -4.5"}],["path",{"d":"M12 12v9"}],["path",{"d":"M12 12l-8 -4.5"}],["path",{"d":"M15 18h7"}],["path",{"d":"M19 15l3 3l-3 3"}]], // package-export

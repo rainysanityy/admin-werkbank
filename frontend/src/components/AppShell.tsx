@@ -6,16 +6,20 @@ import { accountUrl, logout } from '../auth/keycloak';
 import { OMARCHY_PALETTES, useTheme, type Look, type ThemeMode } from '../theme/ThemeProvider';
 import { initials } from '../util/format';
 import { ExpressiveShape, Icon } from './Icon';
+import { NotificationBell, NotificationsProvider } from './Notifications';
 
 interface NavEntry { to: string; label: string; icon: string; end?: boolean; uhd?: boolean }
 
 const NAV: NavEntry[] = [
-  { to: '/', label: 'Uptime', icon: 'activity', end: true },
+  { to: '/', label: 'Start', icon: 'home', end: true, uhd: true },
+  { to: '/uptime', label: 'Uptime', icon: 'activity' },
   { to: '/inventar', label: 'Server & IPs', icon: 'dns' },
   { to: '/tresor', label: 'Tresor', icon: 'lock' },
   { to: '/lager', label: 'Lager', icon: 'package', uhd: true },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps' },
+  { to: '/links', label: 'Links', icon: 'bookmark', uhd: true },
   { to: '/protokoll', label: 'Protokoll', icon: 'history' },
+  { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 
 function NavItems() {
@@ -132,30 +136,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [location.pathname]);
 
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main">Zum Inhalt springen</a>
-      <nav className="nav-rail" aria-label="Hauptnavigation">
-        <NavItems />
-        <div className="nav-spacer" />
-      </nav>
-      <div className="main">
-        <header className="top-bar">
-          <Link to="/" className="brand" aria-label="Admin-Werkbank Startseite">
-            <span className="brand-mark"><ExpressiveShape lobes={6} depth={0.09} /></span>
-            <span>Admin-Werkbank</span>
-          </Link>
-          <span className="grow" />
-          <ThemeToggle />
-          <UserMenu />
-        </header>
-        <main id="main" ref={mainRef} tabIndex={-1} className="content">
-          {children}
-        </main>
+    <NotificationsProvider>
+      <div className="app-shell">
+        <a className="skip-link" href="#main">Zum Inhalt springen</a>
+        <nav className="nav-rail" aria-label="Hauptnavigation">
+          <NavItems />
+          <div className="nav-spacer" />
+        </nav>
+        <div className="main">
+          <header className="top-bar">
+            <Link to="/" className="brand" aria-label="Admin-Werkbank Startseite">
+              <span className="brand-mark"><ExpressiveShape lobes={6} depth={0.09} /></span>
+              <span>Admin-Werkbank</span>
+            </Link>
+            <span className="grow" />
+            <NotificationBell />
+            <ThemeToggle />
+            <UserMenu />
+          </header>
+          <main id="main" ref={mainRef} tabIndex={-1} className="content">
+            {children}
+          </main>
+        </div>
+        <nav className="nav-bar" aria-label="Hauptnavigation (mobil)">
+          <NavItems />
+        </nav>
+        {DEMO ? <span className="chip tone-warning demo-ribbon">Demo-Modus · Beispieldaten</span> : null}
       </div>
-      <nav className="nav-bar" aria-label="Hauptnavigation (mobil)">
-        <NavItems />
-      </nav>
-      {DEMO ? <span className="chip tone-warning demo-ribbon">Demo-Modus · Beispieldaten</span> : null}
-    </div>
+    </NotificationsProvider>
   );
 }
