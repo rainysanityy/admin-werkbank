@@ -1,0 +1,282 @@
+# =============================================================================
+#  Admin-Werkbank – Docker Compose (Produktion / Rootless)
+# -----------------------------------------------------------------------------
+#  Netzsegmente:
+#    edge  : nur der Reverse Proxy ist von außen erreichbar (8443/8080)
+#    app   : Proxy <-> Frontend / Backend                    (internal)
+#    data  : Backend/Migrator <-> PostgreSQL                 (internal)
+#    probe : NUR das Backend – ausgehend zu den überwachten Servern und zum Keycloak des Portals
+#    vault : NUR Backend <-> OpenBao (internal, festes Subnetz für die AppRole-Bindung)
+#  Alle Container: non-root, read-only rootfs, cap_drop ALL, no-new-privileges,
+#  Ressourcenlimits, Healthchecks. Anmeldung über den Keycloak des Service-Portals.
+# =============================================================================
+name: werkbank
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+      tag: "{{.Name}}"
+
+x-build-args: &build-args
+  HTTP_PROXY: ${HTTP_PROXY:-}
+  HTTPS_PROXY: ${HTTPS_PROXY:-}
+  NO_PROXY: ${NO_PROXY:-}
+  NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
+
+services:
+  proxy:
+    <<: *hardening
+    build:
+      context: ./proxy
+    image: werkbank/proxy:${WERKBANK_VERSION:-0.1.0}
+    ports:
+      - "${PROXY_HTTPS_PORT:-8443}:8443"
+      - "${PROXY_HTTP_PORT:-8080}:8080"
+    environment:
+      WERKBANK_HOSTNAME: ${WERKBANK_HOSTNAME:?WERKBANK_HOSTNAME fehlt}
+      KEYCLOAK_ORIGIN: ${KEYCLOAK_ORIGIN:?KEYCLOAK_ORIGIN fehlt}
+      ALLOW_CIDR: ${ALLOW_CIDR:-all}
+    volumes:
+      - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
+      - ./proxy/certs/tls.key:/etc/nginx/certs/tls.key:ro,Z
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/cache/nginx:size=64m,uid=101
+      - /etc/nginx/conf.d:size=1m,uid=101
+    networks: [edge, app]
+    depends_on:
+      frontend: { condition: service_healthy }
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:8443/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M, pids: 256 }
+
+  frontend:
+    <<: *hardening
+    build:
+      context: ./frontend
+      args: *build-args
+      secrets: [build_ca]
+    image: werkbank/frontend:${WERKBANK_VERSION:-0.1.0}
+    volumes:
+      # Laufzeit-Konfiguration (Keycloak-URL, Realm, Client), von scripts/init-secrets.sh erzeugt
+      - ./config/frontend-config.json:/usr/share/nginx/html/config.json:ro,Z
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/cache/nginx:size=32m,uid=101
+    networks: [app]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M, pids: 256 }
+
+  backend:
+    <<: *hardening
+    build:
+      context: ./backend
+      args:
+        <<: *build-args
+        APK_HTTP: ${APK_HTTP:-0}
+      secrets: [build_ca]
+    image: werkbank/backend:${WERKBANK_VERSION:-0.1.0}
+    environment:
+      NODE_ENV: production
+      TZ: Europe/Berlin
+      PORT: "3000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PUBLIC_ORIGIN: https://${WERKBANK_HOSTNAME}
+      OIDC_ISSUER: ${KEYCLOAK_ORIGIN}/auth/realms/${KEYCLOAK_REALM:-itportal}
+      OIDC_JWKS_URL: ${KEYCLOAK_ORIGIN}/auth/realms/${KEYCLOAK_REALM:-itportal}/protocol/openid-connect/certs
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-werkbank-api}
+      OIDC_ALLOWED_AZP: ${OIDC_ALLOWED_AZP:-werkbank-frontend}
+      WERKBANK_ROLE: ${WERKBANK_ROLE:-werkbank-admin}
+      REQUIRE_MFA: ${REQUIRE_MFA:-1}
+      # Vertrauensspeicher für das TLS-Zertifikat des Portal-Keycloaks (interne CA)
+      NODE_EXTRA_CA_CERTS: /run/secrets/werkbank_ca_bundle
+      DB_HOST: db
+      DB_NAME: werkbank
+      DB_USER: werkbank_app
+      DB_PASSWORD_FILE: /run/secrets/werkbank_app_db_password
+      VAULT_KEY_FILE: /run/secrets/werkbank_vault_keys
+      # OpenBao (Transit). Solange role_id/secret_id leer sind, nutzt der Tresor die lokale Schlüsseldatei.
+      BAO_ADDR: https://openbao:8200
+      BAO_CA_FILE: /run/secrets/openbao_ca
+      BAO_ROLE_ID_FILE: /run/secrets/openbao_role_id
+      BAO_SECRET_ID_FILE: /run/secrets/openbao_secret_id
+      BAO_TRANSIT_KEY: ${BAO_TRANSIT_KEY:-werkbank-tresor}
+      MONITOR_CONCURRENCY: ${MONITOR_CONCURRENCY:-10}
+      RETENTION_CHECK_DAYS: ${RETENTION_CHECK_DAYS:-90}
+      RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-365}
+    secrets:
+      - werkbank_app_db_password
+      - werkbank_vault_keys
+      - werkbank_ca_bundle
+      - openbao_ca
+      - openbao_role_id
+      - openbao_secret_id
+    # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets)
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    networks: [app, data, probe, vault]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      # nur "gestartet": ein versiegeltes OpenBao darf den Start nicht blockieren
+      openbao: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/node", "dist/healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 384M, pids: 256 }
+
+  migrate:
+    <<: *hardening
+    restart: "no"
+    image: werkbank/backend:${WERKBANK_VERSION:-0.1.0}
+    command: ["dist/migrate.js"]
+    environment:
+      NODE_ENV: production
+      DB_HOST: db
+      DB_NAME: werkbank
+      DB_USER: werkbank_migrator
+      DB_PASSWORD_FILE: /run/secrets/werkbank_migrator_db_password
+      MIGRATIONS_DIR: /app/migrations
+    secrets: [werkbank_migrator_db_password]
+    networks: [data]
+    depends_on:
+      db: { condition: service_healthy }
+
+  openbao:
+    <<: *hardening
+    image: ${OPENBAO_IMAGE:-quay.io/openbao/openbao:2.7.3}
+    # Eigener Start ohne das Entrypoint-Skript des Images (braucht sonst root/setcap)
+    user: "${OPENBAO_UID:-100}:${OPENBAO_GID:-1000}"
+    entrypoint: ["bao"]
+    command: ["server", "-config=/openbao/config/config.hcl"]
+    environment:
+      BAO_ADDR: https://127.0.0.1:8200
+      BAO_CACERT: /run/secrets/openbao_ca
+    secrets:
+      - openbao_ca
+      - openbao_tls_crt
+      - openbao_tls_key
+    volumes:
+      - ./openbao/config.hcl:/openbao/config/config.hcl:ro,Z
+      - werkbank_bao_data:/openbao/file
+      - werkbank_bao_audit:/openbao/logs
+    tmpfs:
+      - /tmp:size=128m,mode=1777   # Raft-Snapshot beim Backup
+    networks: [vault]
+    # Kein Auslagern von Schlüsselmaterial in den Swap (OpenBao kennt kein mlock mehr)
+    memswap_limit: 256M
+    healthcheck:
+      # gesund = erreichbar UND entsperrt; "unhealthy" heißt meist: versiegelt
+      test: ["CMD", "bao", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M, pids: 256 }
+
+  db:
+    <<: *hardening
+    image: docker.io/library/postgres:17-alpine
+    user: "70:70"
+    environment:
+      POSTGRES_DB: werkbank
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    secrets:
+      - postgres_superuser_password
+      - werkbank_migrator_db_password
+      - werkbank_app_db_password
+    volumes:
+      - werkbank_db_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro,Z
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=8m,uid=70,gid=70
+    command: ["postgres", "-c", "password_encryption=scram-sha-256", "-c", "log_connections=on", "-c", "log_disconnections=on"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "werkbank"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M, pids: 256 }
+
+networks:
+  edge:
+    driver: bridge
+  app:
+    driver: bridge
+    internal: true
+  data:
+    driver: bridge
+    internal: true
+  probe:
+    driver: bridge
+  vault:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${BAO_SUBNET:-172.31.250.0/28}
+
+volumes:
+  werkbank_db_data:
+  werkbank_bao_data:
+  werkbank_bao_audit:
+
+secrets:
+  build_ca:
+    file: ${BUILD_CA_BUNDLE:-./scripts/empty-ca.pem}
+  postgres_superuser_password:
+    file: ./secrets/postgres_superuser_password
+  werkbank_migrator_db_password:
+    file: ./secrets/werkbank_migrator_db_password
+  werkbank_app_db_password:
+    file: ./secrets/werkbank_app_db_password
+  werkbank_vault_keys:
+    file: ./secrets/werkbank_vault_keys
+  werkbank_ca_bundle:
+    file: ${CA_BUNDLE:-/etc/pki/tls/certs/ca-bundle.crt}
+  openbao_ca:
+    file: ./secrets/openbao/ca.crt
+  openbao_tls_crt:
+    file: ./secrets/openbao/tls.crt
+  openbao_tls_key:
+    file: ./secrets/openbao/tls.key
+  openbao_role_id:
+    file: ./secrets/openbao/role_id
+  openbao_secret_id:
+    file: ./secrets/openbao/secret_id

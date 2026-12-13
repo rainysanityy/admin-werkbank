@@ -1,0 +1,68 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { api, ApiError, DEMO } from '../api/client';
+import { PageLoader } from '../components/ui';
+import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
+
+export interface Me { sub: string; username: string; name: string; email: string | null; version: string }
+
+const AuthCtx = createContext<{ me: Me } | null>(null);
+
+let bootstrap: Promise<Me> | null = null;
+function bootstrapOnce(): Promise<Me> {
+  bootstrap ??= (async () => {
+    if (!DEMO) {
+      const cfg = await loadRuntimeConfig();
+      await initKeycloak(cfg);
+    }
+    // Zugriff prüft ausschließlich das Backend (Realm-Rolle); ohne Rolle antwortet /api/me mit 403
+    return api.get<Me>('/api/me');
+  })();
+  return bootstrap;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState<{ message: string; code: string | null } | null>(null);
+
+  useEffect(() => {
+    bootstrapOnce().then(setMe).catch((e: unknown) => {
+      setError({ message: e instanceof Error ? e.message : 'Anmeldung fehlgeschlagen', code: e instanceof ApiError ? e.code : null });
+    });
+  }, []);
+
+  if (error) {
+    return (
+      <main className="loader-wavy">
+        <div className="card stack" role="alert">
+          <h1 className="headline-s">{error.code === 'missing_role' ? 'Kein Zugriff auf die Werkbank' : error.code === 'mfa_required' ? 'Zweiter Faktor erforderlich' : 'Anmeldung nicht möglich'}</h1>
+          <p className="muted">{error.message}</p>
+          {error.code === 'missing_role' ? (
+            <p className="body-m">Die Werkbank ist nur für Administratorinnen und Administratoren freigeschaltet. Die Rolle wird in Keycloak vergeben.</p>
+          ) : null}
+          {error.code === 'mfa_required' ? (
+            <>
+              <p className="body-m">Die Anmeldung muss mit einem Einmalcode (OTP-App) erfolgen. Ist noch kein zweiter Faktor eingerichtet,
+                richte ihn jetzt ein und melde dich danach neu an.</p>
+              <div className="row">
+                <button className="btn filled" onClick={() => void keycloak().login({ prompt: 'login' })}>Neu anmelden</button>
+                <button className="btn tonal" onClick={() => void keycloak().login({ action: 'CONFIGURE_TOTP' })}>Zweiten Faktor einrichten</button>
+              </div>
+            </>
+          ) : null}
+          <div className="row">
+            <button className="btn filled" onClick={() => window.location.reload()}>Erneut versuchen</button>
+            <button className="btn outlined" onClick={() => { try { logout(); } catch { window.location.assign('/'); } }}>Abmelden</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+  if (!me) return <PageLoader label="Anmeldung über Keycloak …" />;
+  return <AuthCtx.Provider value={{ me }}>{children}</AuthCtx.Provider>;
+}
+
+export function useAuth(): { me: Me } {
+  const ctx = useContext(AuthCtx);
+  if (!ctx) throw new Error('AuthProvider fehlt');
+  return ctx;
+}

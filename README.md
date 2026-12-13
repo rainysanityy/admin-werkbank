@@ -1,0 +1,120 @@
+# Admin-Werkbank
+
+Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
+Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
+kleine Admin-Werkzeuge (u. a. CSV-Ersteller) und ein unveränderliches Protokoll.
+Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Portals, mit zweitem Faktor.
+
+**Status:** 0.1.0 (MVP, in Aufbau)
+
+## Funktionen
+
+| Bereich | Inhalt |
+|---|---|
+| **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
+| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). |
+| **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
+| **Werkzeuge** | CSV-Ersteller, Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. |
+| **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
+
+## Aufbau
+
+```
+Browser ─TLS─> proxy (nginx) ──> frontend (statisch)
+                     └──────────> backend (Fastify) ──> db (PostgreSQL 17)
+                                     ├──> openbao (Transit)        Netz "vault", intern
+                                     └──> überwachte Server, Keycloak des Portals   Netz "probe"
+```
+
+Alle Container laufen rootless, ohne Root-Rechte im Container, mit read-only Dateisystem, `cap_drop: ALL`,
+`no-new-privileges` und Ressourcenlimits. Netze `app`, `data` und `vault` sind intern.
+Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ipv4.ping_group_range`).
+
+## Installation (Fedora Server, rootless Docker)
+
+1. Host härten: [`fedora-hardening/`](fedora-hardening/README.md). Eigener Server empfohlen, nicht der Portal-Server.
+2. Secrets und Konfiguration erzeugen, `.env` anpassen:
+   ```bash
+   ./scripts/init-secrets.sh
+   vi .env        # WERKBANK_HOSTNAME, KEYCLOAK_ORIGIN, ALLOW_CIDR, BACKUP_AGE_RECIPIENT
+   ./scripts/init-secrets.sh   # erneut, schreibt config/frontend-config.json mit den neuen Werten
+   ```
+3. TLS-Zertifikat der eigenen PKI als `proxy/certs/tls.crt` (mit Kette) und `tls.key` ablegen,
+   vorläufig: `./scripts/gen-selfsigned-cert.sh`.
+4. Keycloak des Portals vorbereiten (legt Rolle, Gruppe, Clients und Mapper an):
+   ```bash
+   KC_URL=https://portal.example.local/auth KC_ADMIN=admin node scripts/keycloak-client.mjs
+   ```
+   Die Rolle `werkbank-admin` bekommen nur Admins, am einfachsten über die Gruppe `/Werkbank-Admins`.
+5. Starten und OpenBao einrichten:
+   ```bash
+   docker compose up -d --build
+   ./scripts/openbao-init.sh
+   docker compose up -d --force-recreate backend
+   ```
+
+## Anmeldung und zweiter Faktor
+
+Die Werkbank nutzt den Keycloak des Portals (Realm `itportal`, Client `werkbank-frontend`, Audience `werkbank-api`).
+Das Backend prüft jedes Token selbst: Aussteller, Audience, Client, Signatur, Rolle `werkbank-admin`
+und, solange `REQUIRE_MFA=1` gesetzt ist (Standard), einen zweiten Faktor im Claim `amr` (`otp`, WebAuthn `hwk`/`swk`).
+Fehlt der zweite Faktor, zeigt die Oberfläche „Zweiter Faktor erforderlich“ mit den Knöpfen „Neu anmelden“ und „Zweiten Faktor einrichten“.
+
+Prüfen, ob Keycloak `amr` liefert: anmelden, im Browser die Netzwerkanfrage an `/api/me` ansehen und das Token
+z. B. mit `jq -R 'split(".")[1] | @base64d | fromjson'` dekodieren. Ohne `amr` den AMR-Mapper (legt `keycloak-client.mjs` an)
+und im Anmeldeablauf die Referenzwerte der Schritte prüfen. `REQUIRE_MFA=0` nur vorübergehend beim Einrichten.
+
+## Tresor und OpenBao
+
+OpenBao ist der quelloffene Fork von HashiCorp Vault (MPL 2.0, Linux Foundation). Die Werkbank nutzt nur die **Transit-Engine**:
+Der Schlüssel verlässt OpenBao nie, die Werkbank schickt Klartext hin und bekommt Chiffrat zurück.
+Je Eintrag wird ein eigener Schlüssel abgeleitet (Kontext = Eintrags-ID), damit lässt sich ein Chiffrat nicht auf einen anderen Eintrag umhängen.
+
+| Maßnahme | Umsetzung |
+|---|---|
+| Mehr-Augen-Prinzip | Shamir-Teilung, 5 Schlüsselteile, 3 zum Entsperren (`BAO_SHARES`, `BAO_THRESHOLD`) |
+| Kein Root-Token | wird nach der Einrichtung widerrufen; neu nur mit Quorum (`bao operator generate-root`) |
+| Minimale Rechte | AppRole `werkbank` darf nur `encrypt`/`decrypt` auf `werkbank-tresor`, gebunden an das interne Netz `BAO_SUBNET` |
+| Schlüsselpflege | Schlüssel nicht exportierbar, nicht löschbar, automatische Rotation jährlich (alte Versionen bleiben lesbar) |
+| Transport | TLS 1.3 mit eigener CA (`secrets/openbao/`), nur im internen Netz `vault`, kein Web-UI |
+| Nachvollziehbarkeit | OpenBao-Audit-Log (Volume `werkbank_bao_audit`, Werte nur als HMAC) zusätzlich zum Werkbank-Protokoll |
+| Speicher | kein Auslagern in Swap (`memswap_limit` = Speicherlimit); Host-Swap verschlüsselt oder aus |
+
+**Nach jedem Neustart** (Host, Docker, Container) ist OpenBao versiegelt. Die Werkbank läuft weiter, nur der Tresor
+zeigt „Tresor versiegelt“ und sperrt Anzeigen und Anlegen. Entsperren: jede berechtigte Person gibt ihren Teil ein,
+gemeinsam oder nacheinander:
+
+```bash
+./scripts/openbao-unseal.sh
+```
+
+Solange OpenBao nicht eingerichtet ist, verschlüsselt die Werkbank lokal mit `secrets/werkbank_vault_keys`
+(AES-256-GCM, Schlüssel außerhalb der Datenbank). Diese Einträge bleiben nach der Umstellung lesbar, neue Einträge gehen an OpenBao.
+
+> Der Tresor ist kein zugelassenes Produkt für Verschlusssachen (VS-NfD). Für eingestufte Daten das zugelassene Verfahren der Organisation nutzen.
+
+## Backup
+
+`scripts/backup.sh` sichert Datenbank, OpenBao-Snapshot, lokale Tresor-Schlüsseldatei und Konfiguration,
+verschlüsselt mit [age](https://age-encryption.org) an `BACKUP_AGE_RECIPIENT`. Der private age-Schlüssel und
+die OpenBao-Schlüsselteile gehören **nicht** auf den Server. Täglicher Lauf über `werkbank-backup.timer` (fedora-hardening).
+
+## CSV-Ersteller
+
+Web-Version des PowerShell-Skripts: Adressliste (CSV mit Spalten `Name;Email`) importieren, Postfächer auswählen,
+Datei `JJJJMMTT-HHMMSS.csv` mit Zeilen `email;Feld1;Feld2;…` herunterladen (UTF-8 ohne BOM, CRLF).
+Die festen Felder werden in der Oberfläche eingestellt und stehen nie im Code oder im Repository.
+
+## Entwicklung
+
+```bash
+cd frontend && npm install && npm run demo    # Oberfläche mit Beispieldaten, ohne Backend und Keycloak
+cd backend  && npm install && npm test        # Tests
+```
+
+Lockfiles mit npm 11 erzeugen (`npx npm@11 install`).
+
+## Härtung des Hosts
+
+Siehe [`fedora-hardening/README.md`](fedora-hardening/README.md): SELinux enforcing, SSH nur mit Schlüssel,
+firewalld mit Zone `werkbank`, auditd, AIDE, sysctl, automatische Sicherheitsupdates, Backup-Timer.

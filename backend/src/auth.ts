@@ -1,0 +1,118 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import type pg from 'pg';
+import { cleanLine, forbidden, HttpError } from './util.js';
+import { writeAudit } from './audit.js';
+
+export interface AuthUser {
+  sub: string;
+  username: string;
+  name: string;
+  email: string | null;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: AuthUser | null;
+  }
+}
+
+export interface AuthOptions {
+  issuer: string;
+  audience: string;
+  allowedAzp: string;
+  jwks: JWTVerifyGetKey;
+  /** Realm-Rolle, ohne die kein Zugriff möglich ist */
+  requiredRole: string;
+  /** Zweiter Faktor Pflicht: Claim "amr" (Keycloak-AMR-Mapper) muss einen starken Faktor enthalten */
+  requireMfa?: boolean;
+}
+
+/** AMR-Werte, die als zweiter Faktor zählen (RFC 8176; Keycloak: otp, WebAuthn: hwk/swk) */
+const STRONG_AMR = new Set(['otp', 'hwk', 'swk', 'mfa']);
+
+export function hasMfa(payload: JWTPayload): boolean {
+  const amr = payload['amr'];
+  return Array.isArray(amr) && amr.some((v) => typeof v === 'string' && STRONG_AMR.has(v));
+}
+
+export function remoteJwks(url: string): JWTVerifyGetKey {
+  // Fest konfigurierte JWKS-URL (kein Nutzer-Input -> kein SSRF)
+  return createRemoteJWKSet(new URL(url), {
+    timeoutDuration: 5_000,
+    cooldownDuration: 30_000,
+    cacheMaxAge: 10 * 60_000,
+  });
+}
+
+export function realmRoles(payload: JWTPayload): string[] {
+  const realmAccess = payload['realm_access'] as { roles?: unknown } | undefined;
+  const raw = Array.isArray(realmAccess?.roles) ? realmAccess.roles : [];
+  return raw.filter((r): r is string => typeof r === 'string');
+}
+
+export async function verifyAccessToken(token: string, opts: AuthOptions): Promise<{ user: AuthUser; allowed: boolean; mfa: boolean }> {
+  const { payload } = await jwtVerify(token, opts.jwks, {
+    issuer: opts.issuer,
+    audience: opts.audience,
+    algorithms: ['RS256', 'PS256', 'ES256'],
+    clockTolerance: 30,
+    requiredClaims: ['sub', 'exp', 'iat'],
+  });
+  if (payload['typ'] !== undefined && payload['typ'] !== 'Bearer') {
+    throw new HttpError(401, 'Ungültiger Token-Typ', 'invalid_token');
+  }
+  if (payload['azp'] !== opts.allowedAzp) {
+    throw new HttpError(401, 'Token wurde für einen anderen Client ausgestellt', 'invalid_token');
+  }
+  const sub = String(payload.sub);
+  const username = cleanLine(String(payload['preferred_username'] ?? sub)).slice(0, 120);
+  const name = cleanLine(String(payload['name'] ?? username)).slice(0, 160) || username;
+  const emailRaw = payload['email'];
+  const email = typeof emailRaw === 'string' ? cleanLine(emailRaw).slice(0, 254) : null;
+  return { user: { sub, username, name, email }, allowed: realmRoles(payload).includes(opts.requiredRole), mfa: hasMfa(payload) };
+}
+
+/**
+ * Jede /api-Anfrage außer /api/health* braucht ein gültiges Bearer-Token MIT der Werkbank-Rolle.
+ * Die Werkbank kennt nur eine Rolle: wer drin ist, ist Admin.
+ */
+export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOptions): void {
+  app.decorateRequest('user', null);
+
+  app.addHook('onRequest', async (req: FastifyRequest) => {
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health')) return;
+
+    const header = req.headers.authorization;
+    if (!header || !/^Bearer [A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+$/.test(header)) {
+      throw new HttpError(401, 'Anmeldung erforderlich', 'unauthenticated');
+    }
+    let result: { user: AuthUser; allowed: boolean; mfa: boolean };
+    try {
+      result = await verifyAccessToken(header.slice(7), opts);
+    } catch (err) {
+      req.log.warn({ err: (err as Error).name }, 'token verification failed');
+      throw new HttpError(401, 'Ungültiges oder abgelaufenes Token', 'invalid_token');
+    }
+    req.user = result.user;
+    if (!result.allowed) {
+      await writeAudit(pool, req, {
+        action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
+        details: { reason: 'missing_role', route: req.routeOptions.url ?? req.url },
+      });
+      throw new HttpError(403, `Für die Werkbank fehlt die Rolle „${opts.requiredRole}“.`, 'missing_role');
+    }
+    if (opts.requireMfa && !result.mfa) {
+      await writeAudit(pool, req, {
+        action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
+        details: { reason: 'mfa_required', route: req.routeOptions.url ?? req.url },
+      });
+      throw new HttpError(403, 'Für die Werkbank ist eine Anmeldung mit zweitem Faktor (OTP) Pflicht.', 'mfa_required');
+    }
+  });
+}
+
+export function mustUser(req: FastifyRequest): AuthUser {
+  if (!req.user) throw forbidden();
+  return req.user;
+}

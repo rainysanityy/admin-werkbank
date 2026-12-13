@@ -1,0 +1,79 @@
+# Wird beim Containerstart per envsubst nach /etc/nginx/conf.d/werkbank.conf gerendert.
+# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}
+
+upstream wb_frontend { server frontend:8080; keepalive 16; }
+upstream wb_backend  { server backend:3000;  keepalive 32; }
+
+server {
+  listen 8080 default_server;
+  server_name _;
+  location = /healthz { access_log off; return 200 "ok\n"; }
+  location / { return 301 https://${WERKBANK_HOSTNAME}$request_uri; }
+}
+
+# Unbekannte Hostnamen abweisen
+server {
+  listen 8443 ssl default_server;
+  http2 on;
+  server_name _;
+  ssl_certificate     /etc/nginx/certs/tls.crt;
+  ssl_certificate_key /etc/nginx/certs/tls.key;
+  location = /healthz { access_log off; return 200 "ok\n"; }
+  location / { return 421; }
+}
+
+server {
+  listen 8443 ssl;
+  http2 on;
+  server_name ${WERKBANK_HOSTNAME};
+  ssl_certificate     /etc/nginx/certs/tls.crt;
+  ssl_certificate_key /etc/nginx/certs/tls.key;
+
+  # Nur aus dem Admin-Netz erreichbar (zusätzlich zur Firewall). "all" = keine Einschränkung.
+  allow ${ALLOW_CIDR};
+  deny all;
+
+  limit_conn perip 50;
+
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
+  proxy_set_header Host              $host;
+  proxy_set_header X-Real-IP         $remote_addr;
+  proxy_set_header X-Forwarded-For   $remote_addr;
+  proxy_set_header X-Forwarded-Proto https;
+  proxy_set_header X-Request-ID      $request_id;
+  proxy_hide_header X-Powered-By;
+  proxy_hide_header Server;
+
+  # Größere Anfragen: Tresor (.p12) und Import der Adressliste
+  location ~ ^/api/(vault|tools/csv/import)$ {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=api burst=10 nodelay;
+    client_max_body_size 600k;
+    limit_except POST { deny all; }
+    proxy_read_timeout 30s;
+    proxy_pass http://wb_backend;
+  }
+
+  location /api/ {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=api burst=60 nodelay;
+    client_max_body_size 64k;
+    limit_except GET POST PUT DELETE { deny all; }
+    proxy_read_timeout 30s;
+    proxy_pass http://wb_backend;
+  }
+
+  # SPA – Anmeldung läuft über den Keycloak des Service-Portals (KEYCLOAK_ORIGIN)
+  location / {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${KEYCLOAK_ORIGIN}; frame-src 'self' ${KEYCLOAK_ORIGIN}; frame-ancestors 'none'; form-action 'self' ${KEYCLOAK_ORIGIN}; base-uri 'none'; object-src 'none'; upgrade-insecure-requests" always;
+    limit_req zone=web burst=200 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_pass http://wb_frontend;
+  }
+
+  location = /healthz { access_log off; return 200 "ok\n"; }
+}

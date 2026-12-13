@@ -1,0 +1,267 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { api } from '../api/client';
+import type { HostItem, VaultItem, VaultStatus } from '../api/types';
+import { Icon } from '../components/Icon';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
+import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
+import { generatePassword } from '../util/password';
+
+type Kind = VaultItem['kind'];
+type Filter = 'all' | Kind;
+
+function readFileB64(f: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
+    r.readAsDataURL(f);
+  });
+}
+
+function expiryChip(iso: string | null) {
+  const d = daysUntil(iso);
+  if (d === null) return null;
+  return d < 0 ? <span className="chip status tone-error">Abgelaufen</span>
+    : d < 30 ? <span className="chip status tone-warning">Läuft in {d} T. ab</span>
+    : <span className="chip status tone-success">Gültig</span>;
+}
+
+interface NewItem {
+  kind: Kind; name: string; username: string; url: string; description: string; tags: string; host_id: string;
+  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string;
+}
+const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '' };
+
+function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const [n, setN] = useState<NewItem>(EMPTY);
+  const [certMode, setCertMode] = useState<'p12' | 'pem'>('p12');
+  const { busy, error, save, setError } = useSaver();
+  const hosts = useApi(() => (open ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
+  useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
+  const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
+  const isCert = n.kind === 'tls' || n.kind === 'smime';
+
+  const submit = () => save(async () => {
+    const secret: Record<string, string> = {};
+    if (n.kind === 'password') secret['password'] = n.password;
+    if (n.kind === 'ssh') secret['privateKey'] = n.keyPem;
+    if (n.kind === 'note') secret['text'] = n.text;
+    if (isCert && certMode === 'p12' && n.p12File) { secret['p12'] = await readFileB64(n.p12File); secret['p12Password'] = n.p12Password; }
+    if (isCert && certMode === 'pem') { if (n.keyPem.trim()) secret['privateKey'] = n.keyPem; }
+    await api.post('/api/vault', {
+      kind: n.kind, name: n.name, username: n.username, url: n.url, description: n.description, host_id: n.host_id || null,
+      tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
+    });
+    onSaved();
+  }, 'Im Tresor gespeichert');
+
+  return (
+    <Dialog open={open} title="Neuer Tresor-Eintrag" onClose={onClose}
+      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
+        <button className="btn filled" disabled={busy || !n.name} onClick={() => void submit()}><Icon name="lock" size={20} /> Verschlüsselt speichern</button></>}>
+      <ErrorBanner error={error} />
+      <Segmented<Kind> label="Art" value={n.kind} onChange={(v) => set('kind', v)} options={[
+        { value: 'password', label: 'Kennwort' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notiz' }]} />
+      <div className="form-grid two">
+        <div className="field"><label htmlFor="v-name">Bezeichnung <span className="req">*</span></label>
+          <input id="v-name" className="input" value={n.name} onChange={(e) => set('name', e.target.value)}
+            placeholder={n.kind === 'smime' ? 'z. B. Funktionspostfach IT' : n.kind === 'tls' ? 'z. B. intranet.example.local' : 'z. B. iDRAC srv-db01'} /></div>
+        {n.kind === 'password' || n.kind === 'ssh' ? (
+          <div className="field"><label htmlFor="v-user">Benutzername</label>
+            <input id="v-user" className="input mono" value={n.username} onChange={(e) => set('username', e.target.value)} /></div>
+        ) : null}
+        <div className="field"><label htmlFor="v-url">URL / Host</label>
+          <input id="v-url" className="input mono" value={n.url} onChange={(e) => set('url', e.target.value)} /></div>
+        <div className="field"><label htmlFor="v-host">Zugehöriger Server</label>
+          <select id="v-host" className="select" value={n.host_id} onChange={(e) => set('host_id', e.target.value)}>
+            <option value="">– keiner –</option>{(hosts.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.hostname} ({h.ip})</option>)}</select></div>
+      </div>
+      {n.kind === 'password' ? (
+        <div className="field"><label htmlFor="v-pw">Kennwort</label>
+          <div className="row">
+            <input id="v-pw" className="input mono grow" value={n.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
+            <button type="button" className="btn tonal" onClick={() => set('password', generatePassword({ length: 24, upper: true, digits: true, symbols: true }))}>
+              <Icon name="sparkles" size={20} /> Erzeugen</button>
+          </div></div>
+      ) : null}
+      {isCert ? (
+        <>
+          <Segmented<'p12' | 'pem'> label="Format" value={certMode} onChange={setCertMode}
+            options={[{ value: 'p12', label: 'PKCS#12 (.p12/.pfx)' }, { value: 'pem', label: 'PEM (Zertifikat + Schlüssel)' }]} />
+          {certMode === 'p12' ? (
+            <div className="form-grid two">
+              <div className="field"><label htmlFor="v-p12">Datei</label>
+                <input id="v-p12" className="input" type="file" accept=".p12,.pfx" onChange={(e) => set('p12File', e.target.files?.[0] ?? null)} /></div>
+              <div className="field"><label htmlFor="v-p12pw">Kennwort der Datei</label>
+                <input id="v-p12pw" className="input" type="password" value={n.p12Password} onChange={(e) => set('p12Password', e.target.value)} autoComplete="off" />
+                <span className="supporting">Wird mit verschlüsselt gespeichert. Betreff und Ablaufdatum werden automatisch ausgelesen.</span></div>
+            </div>
+          ) : (
+            <>
+              <div className="field"><label htmlFor="v-cert">Zertifikat (PEM)</label>
+                <textarea id="v-cert" className="textarea mono" value={n.certPem} onChange={(e) => set('certPem', e.target.value)} placeholder="-----BEGIN CERTIFICATE-----" /></div>
+              <div className="field"><label htmlFor="v-key">Privater Schlüssel (PEM, optional)</label>
+                <textarea id="v-key" className="textarea mono" value={n.keyPem} onChange={(e) => set('keyPem', e.target.value)} placeholder="-----BEGIN PRIVATE KEY-----" /></div>
+            </>
+          )}
+        </>
+      ) : null}
+      {n.kind === 'ssh' ? (
+        <div className="field"><label htmlFor="v-ssh">Privater Schlüssel</label>
+          <textarea id="v-ssh" className="textarea mono" value={n.keyPem} onChange={(e) => set('keyPem', e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" /></div>
+      ) : null}
+      {n.kind === 'note' ? (
+        <div className="field"><label htmlFor="v-text">Geheimer Inhalt</label>
+          <textarea id="v-text" className="textarea" value={n.text} onChange={(e) => set('text', e.target.value)} /></div>
+      ) : null}
+      <div className="field"><label htmlFor="v-desc">Beschreibung (unverschlüsselt, durchsuchbar)</label>
+        <input id="v-desc" className="input" value={n.description} onChange={(e) => set('description', e.target.value)} /></div>
+      <div className="field"><label htmlFor="v-tags">Schlagwörter</label>
+        <input id="v-tags" className="input" value={n.tags} onChange={(e) => set('tags', e.target.value)} placeholder="z. B. notfall, bios" /></div>
+    </Dialog>
+  );
+}
+
+const FIELD_LABEL: Record<string, string> = { password: 'Kennwort', privateKey: 'Privater Schlüssel', p12: 'PKCS#12-Datei', p12Password: 'Kennwort der .p12-Datei', text: 'Inhalt' };
+
+function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void }) {
+  const snack = useSnackbar();
+  const [secret, setSecret] = useState<Record<string, string> | null>(null);
+  useEffect(() => { setSecret(null); }, [item]);
+  // angezeigte Geheimnisse nach 30 s wieder ausblenden
+  useEffect(() => { if (!secret) return; const t = window.setTimeout(() => setSecret(null), 30_000); return () => window.clearTimeout(t); }, [secret]);
+  if (!item) return null;
+  const reveal = async () => {
+    try { setSecret((await api.post<{ secret: Record<string, string> }>(`/api/vault/${item.id}/reveal`)).secret); }
+    catch (e) { snack((e as Error).message, true); }
+  };
+  const copy = async (v: string) => { await navigator.clipboard.writeText(v); snack('In die Zwischenablage kopiert (wird nicht automatisch geleert)'); };
+  const isCert = item.kind === 'tls' || item.kind === 'smime';
+  return (
+    <Dialog open title={item.name} onClose={onClose} closeOnBackdrop
+      actions={<>
+        <button className="btn text" onClick={async () => {
+          if (!window.confirm(`„${item.name}“ endgültig aus dem Tresor löschen?`)) return;
+          await api.del(`/api/vault/${item.id}`); snack('Eintrag gelöscht'); onDeleted();
+        }}><Icon name="delete" size={20} /> Löschen</button>
+        <span className="grow" />
+        {isCert ? <button className="btn outlined" onClick={() => void api.download(`/api/vault/${item.id}/cert.pem`, undefined, `${item.name}.pem`)}><Icon name="download" size={20} /> Zertifikat (.pem)</button> : null}
+        <button className="btn filled" onClick={onClose}>Schließen</button>
+      </>}>
+      <div className="row"><span className="chip tone-secondary"><Icon name={VAULT_KIND_ICON[item.kind] ?? 'lock'} size={16} /> {VAULT_KIND_LABEL[item.kind]}</span>
+        {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+      <dl className="kv">
+        {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
+        {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
+        {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
+        {item.description ? <><dt>Beschreibung</dt><dd>{item.description}</dd></> : null}
+        {isCert ? <>
+          <dt>Betreff</dt><dd className="mono">{item.cert_subject}</dd>
+          <dt>Aussteller</dt><dd className="mono">{item.cert_issuer}</dd>
+          {item.cert_san ? <><dt>Alternativnamen</dt><dd className="mono">{item.cert_san}</dd></> : null}
+          <dt>Gültig</dt><dd>{fmtDate(item.cert_not_before)} bis {fmtDate(item.cert_not_after)} {expiryChip(item.cert_not_after)}</dd>
+          <dt>SHA-256</dt><dd className="mono body-s">{item.cert_sha256}</dd>
+        </> : null}
+        <dt>Geändert</dt><dd>{fmtDateTime(item.updated_at)} von {item.updated_by ?? '–'}</dd>
+      </dl>
+      <div className="card filled stack">
+        <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
+        {secret ? (
+          <div className="stack">
+            {Object.entries(secret).filter(([k]) => k !== 'p12').map(([k, v]) => (
+              <div key={k} className="field"><label>{FIELD_LABEL[k] ?? k}</label>
+                <div className="row"><div className="secret grow pre">{v}</div>
+                  <button className="icon-btn" onClick={() => void copy(v)} aria-label="Kopieren" title="Kopieren"><Icon name="copy" /></button></div></div>
+            ))}
+            {secret['p12'] ? <button className="btn tonal" onClick={() => {
+              const bin = Uint8Array.from(atob(secret['p12']!), (c) => c.charCodeAt(0));
+              const url = URL.createObjectURL(new Blob([bin], { type: 'application/x-pkcs12' }));
+              const a = document.createElement('a'); a.href = url; a.download = `${item.name}.p12`; a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+            }}><Icon name="download" size={20} /> .p12-Datei herunterladen</button> : null}
+            <p className="body-s muted mt-0">Wird nach 30 Sekunden wieder ausgeblendet. Der Zugriff ist im Protokoll vermerkt.</p>
+          </div>
+        ) : (
+          <button className="btn tonal" disabled={item.secret_fields.length === 0} onClick={() => void reveal()}><Icon name="visibility" size={20} /> Anzeigen (wird protokolliert)</button>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function VaultStatusBanner({ status }: { status: VaultStatus | null | undefined }) {
+  if (!status) return null;
+  if (!status.ready) {
+    return (
+      <div className="banner tone-error" role="alert">
+        <Icon name={status.sealed ? 'lock' : 'warning'} />
+        <div className="body-m"><strong>{status.sealed ? 'Tresor versiegelt.' : 'Tresor nicht verfügbar.'}</strong> {status.message}
+          {status.sealed ? ' Anzeigen und Anlegen sind gesperrt, die Liste bleibt sichtbar.' : ''}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="banner tone-info">
+      <Icon name="lock" />
+      <div className="body-m">{status.backend === 'openbao'
+        ? 'Geheime Daten werden über OpenBao verschlüsselt (Transit, ein Schlüssel je Eintrag abgeleitet). Der Schlüssel verlässt OpenBao nie, nach einem Neustart muss der Tresor von mehreren Admins entsperrt werden.'
+        : 'Geheime Daten werden mit AES-256-GCM verschlüsselt, der Schlüssel liegt außerhalb der Datenbank. Empfohlen: OpenBao einrichten.'}
+        {' '}Jedes Anzeigen, Herunterladen und Ändern steht im Protokoll.</div>
+    </div>
+  );
+}
+
+export default function Vault() {
+  const [params, setParams] = useSearchParams();
+  const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
+  const status = useApi(() => api.get<VaultStatus>('/api/vault/status'), []);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [q, setQ] = useState('');
+  const [adding, setAdding] = useState(false);
+  const openId = params.get('id');
+  const open = (data ?? []).find((i) => i.id === openId) ?? null;
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (data ?? []).filter((i) => (filter === 'all' || i.kind === filter) && (!needle
+      || [i.name, i.username, i.url, i.description, i.cert_subject ?? '', ...i.tags].some((v) => v.toLowerCase().includes(needle))));
+  }, [data, filter, q]);
+  const expiring = (data ?? []).filter((i) => { const d = daysUntil(i.cert_not_after); return d !== null && d < 30; }).length;
+
+  return (
+    <>
+      <PageHead title="Tresor" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
+        <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
+      </PageHead>
+      <VaultStatusBanner status={status.data} />
+      {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}</div></div> : null}
+      <ErrorBanner error={error} />
+      <div className="wb-toolbar">
+        <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Tresor durchsuchen" /></div>
+        <Segmented<Filter> label="Art" value={filter} onChange={setFilter} options={[
+          { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
+      </div>
+      {loading && !data ? <ListSkeleton /> : null}
+      {data && list.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Tresor ist leer'} /> : null}
+      <div className="list">
+        {list.map((i) => (
+          <button key={i.id} type="button" className="list-item" onClick={() => setParams({ id: i.id })}>
+            <span className={`avatar ${i.kind === 'password' ? 'tone-primary' : i.kind === 'note' ? 'tone-neutral' : 'tone-tertiary'}`}><Icon name={VAULT_KIND_ICON[i.kind] ?? 'lock'} size={20} /></span>
+            <div>
+              <div className="body-l"><strong>{i.name}</strong></div>
+              <div className="meta">
+                <span>{VAULT_KIND_LABEL[i.kind]}</span>
+                {i.username ? <span className="mono">{i.username}</span> : null}
+                {i.cert_subject ? <span className="mono">{i.cert_subject}</span> : null}
+                {i.host_name ? <span className="mono">{i.host_name}</span> : null}
+                {i.tags.map((t) => <span key={t} className="tag">{t}</span>)}
+              </div>
+            </div>
+            <span className="row">{i.cert_not_after ? <span className="body-s muted">bis {fmtDate(i.cert_not_after)}</span> : null}{expiryChip(i.cert_not_after)}</span>
+          </button>
+        ))}
+      </div>
+      <NewItemDialog open={adding} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
+      <ItemDialog item={open} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} />
+    </>
+  );
+}

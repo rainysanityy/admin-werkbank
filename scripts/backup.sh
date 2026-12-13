@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Verschlüsseltes Backup der Admin-Werkbank (BSI CON.3 / OPS.1.2.2, NIST CP-9, SC-28)
+#  - pg_dump der Werkbank-Datenbank (Custom-Format)
+#  - OpenBao: Raft-Snapshot (zusätzlich durch OpenBao selbst verschlüsselt)
+#  - lokale Tresor-Schlüsseldatei (für Einträge aus der Zeit vor OpenBao)
+#  - Konfiguration ohne Klartext-Passwörter
+#  Alles wird mit age an BACKUP_AGE_RECIPIENT verschlüsselt (privater Schlüssel offline),
+#  SHA-256-Prüfsummen, Rotation nach BACKUP_RETENTION_DAYS.
+#
+# NICHT im Backup: die OpenBao-Schlüsselteile. Ohne sie ist der Snapshot wertlos –
+# sie liegen verteilt bei den berechtigten Personen.
+# Aufruf: ./scripts/backup.sh (täglich per werkbank-backup.timer, siehe fedora-hardening)
+# =============================================================================
+set -euo pipefail
+cd "$(dirname "$0")/.."
+set -a; source .env; set +a
+
+: "${BACKUP_DIR:?BACKUP_DIR fehlt}"
+if [[ -z "${BACKUP_AGE_RECIPIENT:-}" || "$BACKUP_AGE_RECIPIENT" == age1replace* ]]; then
+  echo "Backup nicht eingerichtet: BACKUP_AGE_RECIPIENT in .env fehlt (age-keygen auf einem Offline-Rechner, Public Key eintragen)"
+  logger -t werkbank-backup "backup NICHT eingerichtet (BACKUP_AGE_RECIPIENT fehlt)" 2>/dev/null || true
+  exit 1
+fi
+command -v age >/dev/null || { echo "age nicht installiert (sudo dnf install age)"; exit 1; }
+[[ "$BACKUP_AGE_RECIPIENT" == age1* ]] || { echo "BACKUP_AGE_RECIPIENT ist kein age-Public-Key"; exit 1; }
+
+RET="${BACKUP_RETENTION_DAYS:-30}"
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+DEST="${BACKUP_DIR}/${TS}"
+enc() { age -r "$BACKUP_AGE_RECIPIENT" -o "$1"; }
+
+umask 077
+mkdir -p "$DEST"
+status=ok
+
+echo "→ Sichere Datenbank"
+docker compose exec -T db pg_dump -U postgres -d werkbank --format=custom --compress=6 | enc "${DEST}/werkbank.dump.age"
+
+echo "→ Sichere OpenBao (Raft-Snapshot)"
+if [[ -s secrets/openbao/backup_approle ]]; then
+  if docker compose exec -T openbao sh -c '
+      set -e
+      read -r role; read -r secret
+      export BAO_TOKEN="$(printf "%s" "$secret" | bao write -field=token auth/approle/login role_id="$role" secret_id=-)"
+      bao operator raft snapshot save /tmp/bao.snap >/dev/null
+      cat /tmp/bao.snap; rm -f /tmp/bao.snap
+      bao token revoke -self >/dev/null' < secrets/openbao/backup_approle | enc "${DEST}/openbao.snap.age" \
+     && [[ -s "${DEST}/openbao.snap.age" ]]; then
+    :
+  else
+    echo "  ✗ Snapshot fehlgeschlagen (OpenBao versiegelt?)"; rm -f "${DEST}/openbao.snap.age"; status=partial
+  fi
+else
+  echo "  (übersprungen: OpenBao noch nicht eingerichtet)"
+fi
+
+echo "→ Sichere lokale Tresor-Schlüsseldatei"
+enc "${DEST}/werkbank_vault_keys.age" < secrets/werkbank_vault_keys
+
+echo "→ Sichere Konfiguration (ohne Passwörter)"
+tar -C . -czf - docker-compose.yml .env openbao/config.hcl proxy/templates proxy/nginx.conf config secrets/openbao/ca.crt \
+  | enc "${DEST}/config.tar.gz.age"
+
+( cd "$DEST" && sha256sum ./* > SHA256SUMS )
+echo "✓ Backup abgeschlossen (${status}): $DEST"
+
+find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -mtime "+${RET}" -print -exec rm -rf {} +
+logger -t werkbank-backup "backup ${status} ${DEST}" 2>/dev/null || true
+[[ "$status" == ok ]]

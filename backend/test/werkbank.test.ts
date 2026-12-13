@@ -1,0 +1,131 @@
+import http from 'node:http';
+import net from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { nextStatus, parsePingMs, runCheck, statusMatches, HOST_RE, type MonitorSpec } from '../src/checks.js';
+import { buildCsv, csvFileName, parseAddressCsv } from '../src/csvTool.js';
+import { freeAddresses, parseCidr } from '../src/ipv4.js';
+import { parseVaultKeys, seal, unseal } from '../src/vault.js';
+import { hasMfa, verifyAccessToken } from '../src/auth.js';
+
+const spec = (s: Partial<MonitorSpec>): MonitorSpec => ({
+  kind: 'tcp', target: '127.0.0.1', port: null, timeout_ms: 2000, expect_status: '200-399', keyword: '', verify_tls: true, cert_warn_days: 21, ...s,
+});
+
+describe('Uptime-Prüfungen', () => {
+  let server: http.Server;
+  let port = 0;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      if (req.url === '/fail') { res.writeHead(503); res.end('kaputt'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('alles gut');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    port = (server.address() as net.AddressInfo).port;
+  });
+  afterAll(() => { server.close(); });
+
+  it('Statuscode-Bereiche', () => {
+    expect(statusMatches(200, '200-399')).toBe(true);
+    expect(statusMatches(404, '200-399')).toBe(false);
+    expect(statusMatches(401, '200,401')).toBe(true);
+  });
+  it('Ping-Ausgabe lesen', () => {
+    expect(parsePingMs('64 bytes from 10.0.0.1: seq=0 ttl=64 time=0.412 ms')).toBe(0);
+    expect(parsePingMs('time=12.7 ms')).toBe(13);
+  });
+  it('Ziele: keine Optionen fürs ping-Kommando', () => {
+    expect(HOST_RE.test('srv-db01.example.local')).toBe(true);
+    expect(HOST_RE.test('10.20.30.40')).toBe(true);
+    expect(HOST_RE.test('-f')).toBe(false);
+    expect(HOST_RE.test('a b')).toBe(false);
+  });
+  it('Ausfall erst ab Schwelle', () => {
+    expect(nextStatus('up', 0, 'down', 2)).toEqual({ status: 'up', fails: 1 });
+    expect(nextStatus('up', 1, 'down', 2)).toEqual({ status: 'down', fails: 2 });
+    expect(nextStatus('down', 5, 'up', 2)).toEqual({ status: 'up', fails: 0 });
+  });
+  it('HTTP: ok, falscher Status, Stichwort', async () => {
+    expect((await runCheck(spec({ kind: 'http', target: `http://127.0.0.1:${port}/` }))).status).toBe('up');
+    const fail = await runCheck(spec({ kind: 'http', target: `http://127.0.0.1:${port}/fail` }));
+    expect(fail.status).toBe('down');
+    expect(fail.message).toContain('503');
+    expect((await runCheck(spec({ kind: 'http', target: `http://127.0.0.1:${port}/`, keyword: 'fehlt' }))).status).toBe('down');
+  });
+  it('TCP: offen und geschlossen', async () => {
+    expect((await runCheck(spec({ port }))).status).toBe('up');
+    const closed = await runCheck(spec({ port: 1 }));
+    expect(closed.status).toBe('down');
+  });
+});
+
+describe('Tresor-Verschlüsselung', () => {
+  const keyfile = `# Kommentar\nk2:${randomBytes(32).toString('base64')}\nk1:${randomBytes(32).toString('base64')}\n`;
+  const keys = parseVaultKeys(keyfile);
+  it('erste Zeile ist aktiv, Rundweg klappt', () => {
+    expect(keys.activeId).toBe('k2');
+    const s = seal(keys, 'id-1', { password: 'geheim' });
+    expect(s.data.toString('utf8')).not.toContain('geheim');
+    expect(unseal(keys, 'id-1', s)).toEqual({ password: 'geheim' });
+  });
+  it('Chiffrat ist an die ID gebunden und manipulationssicher', () => {
+    const s = seal(keys, 'id-1', { password: 'geheim' });
+    expect(() => unseal(keys, 'id-2', s)).toThrow();
+    const bad = { ...s, data: Buffer.from(s.data) };
+    bad.data[0] = bad.data[0]! ^ 1;
+    expect(() => unseal(keys, 'id-1', bad)).toThrow();
+  });
+  it('ungültige Schlüsseldateien', () => {
+    expect(() => parseVaultKeys('')).toThrow();
+    expect(() => parseVaultKeys(`k1:${randomBytes(16).toString('base64')}AAAAAAAAAAAAAAAAAAAAAAAA`)).toThrow();
+  });
+});
+
+describe('CSV-Ersteller', () => {
+  it('Format wie das PowerShell-Skript', () => {
+    const csv = buildCsv(['a@example.org', 'b@example.org'], { fields: ['11', '30', 'X00'], delimiter: ';', lineEnding: 'crlf' });
+    expect(csv).toBe('a@example.org;11;30;X00\r\nb@example.org;11;30;X00\r\n');
+    expect(csv.charCodeAt(0)).not.toBe(0xfeff);
+  });
+  it('Dateiname = Zeitstempel', () => {
+    expect(csvFileName(new Date(2026, 11, 13, 9, 5, 7))).toBe('20261213-090507.csv');
+  });
+  it('Adressliste mit BOM, Anführungszeichen und Fehlern', () => {
+    const r = parseAddressCsv('﻿"Name";"Email";"Ort"\r\nIT;it@example.org;A\r\nkaputt;keine-mail;B\r\nIT doppelt;IT@example.org;C\r\n');
+    expect(r.rows).toEqual([{ name: 'IT', email: 'it@example.org' }]);
+    expect(r.skipped).toBe(2);
+    expect(() => parseAddressCsv('a;b\n1;2')).toThrow();
+  });
+});
+
+describe('IPv4', () => {
+  it('Netz und freie Adressen', () => {
+    const r = parseCidr('10.20.30.0/29')!;
+    expect(r.size).toBe(6);
+    expect(freeAddresses('10.20.30.0/29', ['10.20.30.1', '10.20.30.3'], 3)).toEqual(['10.20.30.2', '10.20.30.4', '10.20.30.5']);
+  });
+});
+
+describe('Anmeldung', () => {
+  it('Zugang nur mit Werkbank-Rolle', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256');
+    const jwk = await exportJWK(publicKey); jwk.kid = 'k1'; jwk.alg = 'RS256';
+    const jwks = createLocalJWKSet({ keys: [jwk] });
+    const iss = 'https://portal.example.local/auth/realms/itportal';
+    const sign = (roles: string[], azp = 'werkbank-frontend') => new SignJWT({ azp, typ: 'Bearer', preferred_username: 'max', realm_access: { roles } })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(iss).setAudience('werkbank-api').setSubject('u1').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    const opts = { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks, requiredRole: 'werkbank-admin' };
+    expect((await verifyAccessToken(await sign(['werkbank-admin']), opts)).allowed).toBe(true);
+    expect((await verifyAccessToken(await sign(['admin', 'user']), opts)).allowed).toBe(false);
+    await expect(verifyAccessToken(await sign(['werkbank-admin'], 'portal-frontend'), opts)).rejects.toThrow();
+  });
+
+  it('zweiter Faktor über den amr-Claim', () => {
+    expect(hasMfa({ amr: ['pwd', 'otp'] })).toBe(true);
+    expect(hasMfa({ amr: ['pwd', 'hwk'] })).toBe(true);
+    expect(hasMfa({ amr: ['pwd'] })).toBe(false);
+    expect(hasMfa({})).toBe(false);
+    expect(hasMfa({ amr: 'otp' })).toBe(false);
+  });
+});

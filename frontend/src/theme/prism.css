@@ -1,0 +1,263 @@
+/* =============================================================================
+   Stil „Standard“ (intern „prism“; im Benutzermenü umschaltbar)
+   Ruhige Graustufen mit einem Indigo-Akzent, Haarlinien statt Schatten, große Radien, Inter.
+   Bedienbarkeit: breite Seitenleiste mit Text, Suchleiste mit Strg+K, Fortschrittsleiste je Ticket,
+   wartende Aufgaben als hervorgehobene Karte, Kontraste nach WCAG AA, deutlicher Fokusrahmen.
+   Farben setzt ThemeProvider (prism-palette.json, hell/dunkel nach Farbmodus). Aktiv über <html data-look="prism">.
+   ========================================================================== */
+@font-face { font-family: 'Inter Portal'; src: url('/fonts/inter-regular.woff') format('woff'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Inter Portal'; src: url('/fonts/inter-medium.woff') format('woff'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Inter Portal'; src: url('/fonts/inter-semibold.woff') format('woff'); font-weight: 600 800; font-display: swap; }
+
+:root[data-look='prism'] {
+  --prism-sans: 'Inter Portal', Inter, 'Segoe UI', system-ui, sans-serif;
+  --prism-card: var(--md-sys-color-surface-container-lowest);
+  --prism-line: var(--md-sys-color-outline-variant);
+  --prism-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, transparent);
+  --prism-ring: color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+  --md-ref-typeface-brand: var(--prism-sans);
+  --md-ref-typeface-plain: var(--prism-sans);
+  --md-sys-elevation-1: none;
+  --md-sys-elevation-2: 0 12px 32px rgb(15 15 30 / .10), 0 2px 6px rgb(15 15 30 / .06);
+  --md-sys-elevation-3: 0 16px 40px rgb(15 15 30 / .14), 0 2px 8px rgb(15 15 30 / .08);
+  --md-sys-shape-corner-small: 10px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 18px;
+  --md-sys-shape-corner-extra-extra-large: 24px;
+  --md-sys-motion-spring-fast-spatial: cubic-bezier(.2, .8, .2, 1);
+  --md-sys-motion-spring-default-spatial: cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-look='prism'][data-theme='dark'] {
+  --prism-card: var(--md-sys-color-surface-container);
+  --md-sys-elevation-2: 0 12px 32px rgb(0 0 0 / .5), 0 0 0 1px var(--md-sys-color-outline-variant);
+  --md-sys-elevation-3: 0 16px 40px rgb(0 0 0 / .55), 0 0 0 1px var(--md-sys-color-outline-variant);
+}
+:root[data-look='prism'] body { font-family: var(--prism-sans); background: var(--md-sys-color-surface); letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
+:root[data-look='prism'] ::selection { background: var(--prism-ring); }
+:root[data-look='prism'] :focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+:root[data-look='prism'] a:not([class]) { color: var(--md-sys-color-primary); }
+:root[data-look='prism'] .list-item, :root[data-look='prism'] .card.interactive { color: var(--md-sys-color-on-surface); }
+
+/* Typografie: kräftig, eng gesetzt, gut lesbar */
+:root[data-look='prism'] .display-l,
+:root[data-look='prism'] .display-m,
+:root[data-look='prism'] .display-s { font-weight: 600; letter-spacing: -0.035em; }
+:root[data-look='prism'] .display-m { font-size: 44px; line-height: 50px; }
+:root[data-look='prism'] .headline-l,
+:root[data-look='prism'] .headline-m,
+:root[data-look='prism'] .headline-s,
+:root[data-look='prism'] .title-l { font-weight: 600; letter-spacing: -0.02em; }
+:root[data-look='prism'] .headline-s { font-size: 20px; line-height: 28px; }
+:root[data-look='prism'] .title-m { font-weight: 600; letter-spacing: -0.01em; }
+:root[data-look='prism'] .label-m,
+:root[data-look='prism'] .label-l { letter-spacing: 0; }
+:root[data-look='prism'] .stat .value,
+:root[data-look='prism'] .viz-stat-value { font-weight: 600; letter-spacing: -0.03em; }
+@media (max-width: 720px) { :root[data-look='prism'] .display-m { font-size: 32px; line-height: 38px; } }
+
+/* ---------------- Gerüst: breite Seitenleiste mit Text, flache Kopfleiste ---------------- */
+@media (min-width: 841px) {
+  :root[data-look='prism'] .app-shell { grid-template-columns: 240px 1fr; }
+  :root[data-look='prism'] .nav-rail {
+    align-items: stretch; gap: 2px; padding: 16px 12px; background: var(--md-sys-color-surface);
+    border-right: 1px solid var(--prism-line);
+  }
+  :root[data-look='prism'] .nav-rail .fab {
+    width: 100%; height: 42px; margin: 4px 0 16px; padding: 0 14px; gap: 8px; justify-content: flex-start;
+    border-radius: 12px; background: var(--md-sys-color-on-surface); color: var(--md-sys-color-surface); box-shadow: none; font-weight: 600; font-size: 14px;
+  }
+  :root[data-look='prism'] .nav-rail .fab::after { content: 'Neue Anfrage'; }
+  :root[data-look='prism'] .nav-rail .fab:hover { transform: none; border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-on-surface) 86%, var(--md-sys-color-surface)); }
+  :root[data-look='prism'] .nav-rail .nav-item {
+    position: relative; flex-direction: row; justify-content: flex-start; gap: 10px; width: 100%; min-height: 40px; padding: 0 10px;
+    border-radius: 10px; font-size: 14px; font-weight: 500; letter-spacing: 0; text-align: left;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  :root[data-look='prism'] .nav-rail .nav-item .indicator { position: static; width: auto; height: auto; background: none; }
+  :root[data-look='prism'] .nav-rail .nav-item .indicator svg { width: 20px; height: 20px; }
+  :root[data-look='prism'] .nav-rail .nav-item:hover { background: var(--prism-hover); color: var(--md-sys-color-on-surface); }
+  :root[data-look='prism'] .nav-rail .nav-item:hover .indicator { background: none; }
+  :root[data-look='prism'] .nav-rail .nav-item[aria-current='page'] {
+    background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); font-weight: 600;
+  }
+  :root[data-look='prism'] .nav-rail .nav-item[aria-current='page'] .indicator { width: auto; background: none; color: inherit; }
+  :root[data-look='prism'] .nav-rail .nav-badge {
+    top: 50%; right: 10px; transform: translateY(-50%); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary);
+  }
+  :root[data-look='prism'] .whats-new-rail .indicator { width: auto; height: auto; }
+}
+:root[data-look='prism'] .top-bar {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 86%, transparent); border-bottom: 1px solid var(--prism-line); padding: 10px 24px;
+}
+:root[data-look='prism'] .top-bar .brand { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--md-sys-color-on-surface); text-decoration: none; }
+:root[data-look='prism'] .brand-mark { display: inline-block; width: 24px; height: 24px; border-radius: 7px; background: var(--md-sys-color-primary); }
+:root[data-look='prism'] .brand-mark svg { display: none; }
+:root[data-look='prism'] .cmd-bar { border-radius: 12px; background: var(--prism-card); border-color: var(--prism-line); }
+:root[data-look='prism'] .cmd-bar:hover { border-color: var(--md-sys-color-outline); }
+:root[data-look='prism'] .avatar.icon-btn { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+:root[data-look='prism'] .content { padding-top: 24px; }
+:root[data-look='prism'] .nav-bar { background: color-mix(in srgb, var(--md-sys-color-surface) 94%, transparent); border-top: 1px solid var(--prism-line); box-shadow: none; backdrop-filter: blur(12px); }
+:root[data-look='prism'] .nav-bar .nav-item[aria-current='page'] .indicator { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+:root[data-look='prism'] .nav-bar .nav-badge { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+:root[data-look='prism'] .fab-mobile { background: var(--md-sys-color-on-surface); color: var(--md-sys-color-surface); border-radius: 14px; box-shadow: var(--md-sys-elevation-2); }
+:root[data-look='prism'] .tabs { border-bottom-color: var(--prism-line); }
+:root[data-look='prism'] .tab[aria-current='page'] { color: var(--md-sys-color-on-surface); }
+:root[data-look='prism'] .tab[aria-current='page']::after { height: 2px; border-radius: 2px; background: var(--md-sys-color-primary); }
+
+/* ---------------- Startbereich: keine Farbfläche, großer Gruß ---------------- */
+:root[data-look='prism'] .hero {
+  background: transparent; color: var(--md-sys-color-on-surface); padding: 16px 0 8px; margin: 0 0 24px; border-radius: 0;
+}
+:root[data-look='prism'] .hero .title-m { color: var(--md-sys-color-on-surface-variant); font-weight: 500; font-size: 15px; }
+:root[data-look='prism'] .hero .body-l { color: var(--md-sys-color-on-surface-variant); max-width: 620px; }
+:root[data-look='prism'] .hero .btn.filled { --btn-bg: var(--md-sys-color-on-surface); --btn-fg: var(--md-sys-color-surface); }
+:root[data-look='prism'] .hero .btn.tonal { --btn-bg: var(--prism-card); --btn-fg: var(--md-sys-color-on-surface); box-shadow: inset 0 0 0 1px var(--prism-line); }
+
+/* Hinweise: wartende Aufgaben als deutliche Karte mit Akzentrahmen */
+:root[data-look='prism'] .banner { border-radius: 16px; align-items: center; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
+:root[data-look='prism'] .banner.tone-warning,
+:root[data-look='prism'] .banner.tone-secondary {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 7%, var(--prism-card)); color: var(--md-sys-color-on-surface);
+  box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
+}
+:root[data-look='prism'] .banner.tone-warning > svg,
+:root[data-look='prism'] .banner.tone-secondary > svg { color: var(--md-sys-color-primary); }
+
+/* ---------------- Flächen: Karten mit Haarlinie, keine Schatten ---------------- */
+:root[data-look='prism'] .card,
+:root[data-look='prism'] .table-wrap,
+:root[data-look='prism'] .stat,
+:root[data-look='prism'] .viz-stat { background: var(--prism-card); border: 1px solid var(--prism-line); box-shadow: none; }
+:root[data-look='prism'] .card { border-radius: 18px; }
+:root[data-look='prism'] .card.filled { background: var(--md-sys-color-surface-container-low); }
+:root[data-look='prism'] .card.interactive { transition: border-color .15s, background-color .15s; }
+:root[data-look='prism'] .card.interactive:hover,
+:root[data-look='prism'] .card.interactive:focus-visible { transform: none; border-radius: 18px; background: var(--prism-card); border-color: var(--md-sys-color-outline); }
+:root[data-look='prism'] .category-tile:hover .tile-icon { transform: none; }
+:root[data-look='prism'] .tile-icon { border-radius: 12px; }
+
+/* Listen: ein Block mit Trennlinien */
+:root[data-look='prism'] .list { gap: 0; border: 1px solid var(--prism-line); border-radius: 18px; overflow: hidden; background: var(--prism-card); }
+:root[data-look='prism'] .list-item { background: transparent; border-radius: 0 !important; border-top: 1px solid var(--prism-line); padding: 14px 18px; }
+:root[data-look='prism'] .list > .list-item:first-child { border-top: none; }
+:root[data-look='prism'] .list-item:hover { background: var(--prism-hover); }
+:root[data-look='prism'] .list-item .avatar { border-radius: 10px; }
+
+/* Fortschritt je Ticket: Grundregeln in app.css */
+
+/* ---------------- Bedienelemente ---------------- */
+:root[data-look='prism'] .btn { border-radius: 10px; font-weight: 600; letter-spacing: 0; }
+:root[data-look='prism'] .btn:active { border-radius: 10px; transform: scale(.98); }
+:root[data-look='prism'] .btn.large { height: 48px; padding: 0 22px; font-size: 15px; border-radius: 12px; }
+:root[data-look='prism'] .btn.tonal { --btn-bg: var(--md-sys-color-surface-container-high); --btn-fg: var(--md-sys-color-on-surface); }
+:root[data-look='prism'] .btn.outlined { border-color: var(--prism-line); --btn-fg: var(--md-sys-color-on-surface); background: var(--prism-card); }
+:root[data-look='prism'] .btn.text { --btn-fg: var(--md-sys-color-primary); }
+:root[data-look='prism'] .icon-btn:hover { background: var(--prism-hover); }
+:root[data-look='prism'] .input,
+:root[data-look='prism'] .select,
+:root[data-look='prism'] .textarea { min-height: 48px; padding: 12px 14px; border-radius: 12px; background: var(--prism-card); border-color: var(--prism-line); }
+:root[data-look='prism'] .textarea { min-height: 120px; }
+:root[data-look='prism'] .input:hover,
+:root[data-look='prism'] .select:hover,
+:root[data-look='prism'] .textarea:hover { border-color: var(--md-sys-color-outline); }
+:root[data-look='prism'] .input:focus,
+:root[data-look='prism'] .select:focus,
+:root[data-look='prism'] .textarea:focus { border-radius: 12px; border-color: var(--md-sys-color-primary); box-shadow: 0 0 0 3px var(--prism-ring); }
+:root[data-look='prism'] .search .input { padding-left: 46px; border-radius: 12px; background: var(--prism-card); border-color: var(--prism-line); }
+:root[data-look='prism'] .field label { font-weight: 500; color: var(--md-sys-color-on-surface); padding-left: 2px; }
+:root[data-look='prism'] .chip { border-radius: 999px; height: 26px; font-weight: 500; letter-spacing: 0; }
+:root[data-look='prism'] .chip.filter { height: 34px; border-color: var(--prism-line); background: var(--prism-card); font-weight: 500; }
+:root[data-look='prism'] .chip.filter[aria-pressed='true'] { border-radius: 999px; background: var(--md-sys-color-on-surface); color: var(--md-sys-color-surface); }
+:root[data-look='prism'] .segmented { border-color: var(--prism-line); border-radius: 12px; background: var(--md-sys-color-surface-container-low); padding: 3px; gap: 3px; }
+:root[data-look='prism'] .segmented button { height: 34px; border-right: none; border-radius: 9px; font-weight: 500; }
+:root[data-look='prism'] .segmented button[aria-pressed='true'] { background: var(--prism-card); color: var(--md-sys-color-on-surface); box-shadow: 0 0 0 1px var(--prism-line), 0 1px 2px rgb(0 0 0 / .06); }
+:root[data-look='prism'] .switch:checked { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); }
+
+/* Tabellen */
+:root[data-look='prism'] .table-wrap { border-radius: 16px; }
+:root[data-look='prism'] table.data th { background: var(--md-sys-color-surface-container-low); font-size: 12px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); letter-spacing: 0; }
+:root[data-look='prism'] table.data td, :root[data-look='prism'] table.data th { border-bottom-color: var(--prism-line); }
+
+/* Verlauf */
+:root[data-look='prism'] .bubble { background: var(--prism-card); box-shadow: inset 0 0 0 1px var(--prism-line); border-radius: 16px 16px 16px 6px; }
+:root[data-look='prism'] .bubble.mine { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: none; border-radius: 16px 16px 6px 16px; }
+:root[data-look='prism'] .bubble.internal { background: color-mix(in srgb, var(--md-ext-color-warning, #b45309) 9%, var(--prism-card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-ext-color-warning, #b45309) 45%, transparent); }
+
+/* Schwebende Fenster: weiche Schatten */
+:root[data-look='prism'] dialog.dialog { background: var(--prism-card); border: 1px solid var(--prism-line); border-radius: 20px; }
+:root[data-look='prism'] .dialog-head, :root[data-look='prism'] dialog.dialog .dialog-actions { background: var(--prism-card); }
+:root[data-look='prism'] .menu-pop { background: var(--prism-card); border: 1px solid var(--prism-line); border-radius: 16px; padding: 6px; }
+:root[data-look='prism'] .menu-pop .menu-item { border-radius: 10px; padding: 10px 12px; }
+:root[data-look='prism'] .menu-pop .menu-item:hover { background: var(--prism-hover); }
+:root[data-look='prism'] .menu-pop hr { border-color: var(--prism-line); }
+:root[data-look='prism'] .snackbar { border-radius: 14px; }
+
+/* Statistiken: Indigo-Abstufungen */
+:root[data-look='prism'] .viz-stats { gap: 12px; }
+:root[data-look='prism'] .viz-stat { border-radius: 16px; }
+:root[data-look='prism'] .viz-tip { border-radius: 12px; border: 1px solid var(--prism-line); }
+
+/* Hilfe-Assistent: dunkle Pille, Fenster mit weichem Schatten */
+:root[data-look='prism'] .assist-launcher { background: var(--md-sys-color-on-surface); color: var(--md-sys-color-surface); box-shadow: var(--md-sys-elevation-2); border-radius: 999px; }
+:root[data-look='prism'] .assist-panel { background: var(--prism-card); border: 1px solid var(--prism-line); border-radius: 22px; box-shadow: var(--md-sys-elevation-3); }
+:root[data-look='prism'] .assist-head { background: var(--prism-card); border-bottom: 1px solid var(--prism-line); }
+:root[data-look='prism'] .assist-msg { border-radius: 16px; }
+:root[data-look='prism'] .assist-msg.bot { background: var(--md-sys-color-surface-container-low); border-bottom-left-radius: 6px; }
+:root[data-look='prism'] .assist-msg.user { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border-bottom-right-radius: 6px; }
+:root[data-look='prism'] .assist-input { border-top-color: var(--prism-line); background: var(--prism-card); }
+:root[data-look='prism'] .assist-item, :root[data-look='prism'] .assist-article, :root[data-look='prism'] .assist-ticket { border-radius: 14px; background: var(--prism-card); border: 1px solid var(--prism-line); }
+:root[data-look='prism'] .assist-item:hover { border-color: var(--md-sys-color-outline); }
+
+/* Fußzeile mit Systeminfos */
+:root[data-look='prism'] .system-footer { border-top: 1px solid var(--prism-line); }
+
+/* Nachrichten: Karte mit Haarlinie, Eingabe als ruhiges Feld */
+:root[data-look='prism'] .msg-bubble { background: var(--md-sys-color-surface-container-low); box-shadow: inset 0 0 0 1px var(--prism-line); }
+:root[data-look='prism'] .msg.mine .msg-bubble { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: none; }
+:root[data-look='prism'] .msg.internal .msg-bubble { background: color-mix(in srgb, var(--md-ext-color-warning) 10%, var(--prism-card)); color: var(--md-sys-color-on-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-ext-color-warning) 50%, transparent); }
+:root[data-look='prism'] .composer { background: var(--prism-card); border-radius: 14px; }
+:root[data-look='prism'] .details-card { border-radius: 18px; }
+
+/* ---------------- Statistiken: Farbreihen passend zum Standard-Design ----------------
+   Kategorisch geprüft (Farbfehlsichtigkeit, Helligkeit) mit Indigo als erster Reihe; Mengen als Indigo-Abstufung. */
+:root[data-look='prism'] .viz {
+  --c1: #4f46e5; --c2: #14b8a6; --c3: #ea580c; --c4: #9333ea; --c5: #65a30d; --c6: #0ea5e9; --c7: #db2777; --c8: #f59e0b;
+  --o1: #c7d2fe; --o2: #818cf8; --o3: #4f46e5; --o4: #312e81;
+  --viz-grid: color-mix(in srgb, var(--md-sys-color-outline-variant) 80%, transparent);
+  --viz-good: #16a34a; --viz-warning: #d97706; --viz-critical: #dc2626;
+}
+:root[data-look='prism'][data-theme='dark'] .viz {
+  --c1: #818cf8; --c2: #0d9488; --c3: #ea580c; --c4: #a855f7; --c5: #65a30d; --c6: #0ea5e9; --c7: #ec4899; --c8: #d97706;
+  --o1: #312e81; --o2: #4f46e5; --o3: #818cf8; --o4: #c7d2fe;
+  --viz-good: #22c55e; --viz-warning: #f59e0b; --viz-critical: #f87171;
+}
+:root[data-look='prism'] .viz-hbar { border-radius: 4px; }
+:root[data-look='prism'] .viz-seg { gap: 2px; }
+:root[data-look='prism'] .viz-seg-part { border-radius: 4px; }
+:root[data-look='prism'] .viz-heat-cell { border-radius: 4px; }
+:root[data-look='prism'] .viz-head .title-m { font-size: 15px; }
+:root[data-look='prism'] .viz-stat > :first-child { color: var(--md-sys-color-on-surface-variant); font-weight: 500; }
+
+/* Startseite: Aufgaben und Schnellzugriff */
+:root[data-look='prism'] .todo-card { background: color-mix(in srgb, var(--md-sys-color-primary) 6%, var(--prism-card)); box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary); }
+:root[data-look='prism'] .quick-link { background: var(--prism-card); border-color: var(--prism-line); }
+
+/* Administration */
+:root[data-look='prism'] .admin-nav { border-right-color: var(--prism-line); }
+:root[data-look='prism'] .admin-nav-item[aria-current='page'] { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+:root[data-look='prism'] .home-hero .btn.filled { --btn-bg: var(--md-sys-color-on-surface); --btn-fg: var(--md-sys-color-surface); }
+:root[data-look='prism'] .home-hero .btn.tonal { --btn-bg: var(--prism-card); --btn-fg: var(--md-sys-color-on-surface); box-shadow: inset 0 0 0 1px var(--prism-line); }
+:root[data-look='prism'] .home-cats, :root[data-look='prism'] .cat-card { border-radius: 18px; }
+:root[data-look='prism'] .quick-help { background: var(--md-sys-color-surface-container-low); }
+
+/* Statistik: Kennzahlen und Karten wie im übrigen Design */
+:root[data-look='prism'] .viz { border-radius: 18px; }
+:root[data-look='prism'] .viz-stat { padding: 16px 18px; gap: 6px; }
+:root[data-look='prism'] .viz-stat-value { font-size: 30px; line-height: 36px; }
+:root[data-look='prism'] .viz-stat .label-l { font-weight: 500; font-size: 13.5px; }
+:root[data-look='prism'] .viz-head .btn.text { --btn-fg: var(--md-sys-color-on-surface-variant); }
+:root[data-look='prism'] .viz-head-icon { background: var(--md-sys-color-surface-container-low); box-shadow: inset 0 0 0 1px var(--prism-line); }
+:root[data-look='prism'] .queue-tile { background: var(--prism-card); border-color: var(--prism-line); }
+:root[data-look='prism'] .queue-tile.active { background: color-mix(in srgb, var(--md-sys-color-primary) 6%, var(--prism-card)); border-color: var(--md-sys-color-primary); }

@@ -1,0 +1,8 @@
+{
+ "dark": {"label": "Prism dunkel", "bg": "#09090c", "lowest": "#060608", "low": "#0f0f14", "container": "#121217", "high": "#1a1a21", "highest": "#24242d",
+  "fg": "#ededf2", "fgVariant": "#a1a1b5", "outline": "#70707f", "outlineVariant": "#26262f", "onPrimary": "#09090c",
+  "primary": "#818cf8", "secondary": "#a1a1b5", "tertiary": "#c084fc", "error": "#f87171", "success": "#4ade80", "warning": "#fbbf24"},
+ "light": {"label": "Prism hell", "bg": "#fafafb", "lowest": "#ffffff", "low": "#f4f4f7", "container": "#efeff3", "high": "#e8e8ee", "highest": "#e0e0e8",
+  "fg": "#0b0b0f", "fgVariant": "#55556a", "outline": "#8b8ba0", "outlineVariant": "#e3e3ea", "onPrimary": "#ffffff",
+  "primary": "#4f46e5", "secondary": "#475569", "tertiary": "#9333ea", "error": "#dc2626", "success": "#15803d", "warning": "#b45309"}
+}

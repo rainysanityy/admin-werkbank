@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend – Typecheck, Tests, Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Abhängigkeiten prüfen (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  frontend:
+    name: Frontend – Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run build:demo
+      - name: Abhängigkeiten prüfen (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  database:
+    name: Datenbank – Migrationen gegen PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: werkbank
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci
+      PGDATABASE: werkbank
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rollen anlegen (db/init)
+        run: |
+          mkdir -p /tmp/secrets && echo migpw > /tmp/secrets/m && echo apppw > /tmp/secrets/a
+          sed 's#/run/secrets/werkbank_migrator_db_password#/tmp/secrets/m#; s#/run/secrets/werkbank_app_db_password#/tmp/secrets/a#' \
+            db/init/01-roles.sh > /tmp/init.sh
+          POSTGRES_USER=postgres POSTGRES_DB=werkbank sh /tmp/init.sh
+      - name: Migrationen als werkbank_migrator (zweimal, idempotent)
+        working-directory: backend
+        env:
+          DB_HOST: localhost
+          DB_NAME: werkbank
+          DB_USER: werkbank_migrator
+          DB_PASSWORD: migpw
+          MIGRATIONS_DIR: ${{ github.workspace }}/backend/migrations
+        run: |
+          npm ci --ignore-scripts && npm run build
+          node dist/migrate.js && node dist/migrate.js
+      - name: Protokoll ist unveränderlich
+        run: |
+          PGUSER=werkbank_app PGPASSWORD=apppw psql -v ON_ERROR_STOP=1 -c "SET search_path TO werkbank; INSERT INTO audit_log (action, entity_type, entity_id) VALUES ('ci.test','system','ci');"
+          if PGUSER=werkbank_app PGPASSWORD=apppw psql -v ON_ERROR_STOP=1 -c "SET search_path TO werkbank; DELETE FROM audit_log;"; then
+            echo "::error::werkbank_app darf das Protokoll löschen"; exit 1; fi
+
+  scripts:
+    name: Skripte und Compose prüfen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell-Syntax
+        run: for f in scripts/*.sh fedora-hardening/scripts/*.sh db/init/*.sh; do bash -n "$f"; done
+      - name: ShellCheck
+        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh
+      - name: docker compose config
+        run: |
+          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys; do echo x > secrets/$f; done
+          for f in ca.crt tls.crt tls.key role_id secret_id; do : > secrets/openbao/$f; done
+          WERKBANK_HOSTNAME=wb.example.local KEYCLOAK_ORIGIN=https://kc.example.local CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+            docker compose config -q

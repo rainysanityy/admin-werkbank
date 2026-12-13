@@ -1,0 +1,5 @@
+{
+  "keycloakUrl": "",
+  "realm": "itportal",
+  "clientId": "werkbank-frontend"
+}

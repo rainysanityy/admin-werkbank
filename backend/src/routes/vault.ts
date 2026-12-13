@@ -1,0 +1,172 @@
+import { randomUUID, X509Certificate } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { writeAudit } from '../audit.js';
+import { parsePkcs12, P12Error } from '../pkcs12.js';
+import { HttpError, line, notFound, text, uuid } from '../util.js';
+import type { VaultCrypto } from '../vaultCrypto.js';
+
+const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
+
+const createBody = z.object({
+  kind: z.enum(['password', 'tls', 'smime', 'ssh', 'note']),
+  name: line(1, 120),
+  username: line(0, 200).default(''),
+  url: line(0, 500).default(''),
+  description: text(0, 2000).default(''),
+  host_id: uuid.nullable().default(null),
+  tags: z.array(line(1, 40)).max(20).default([]),
+  // öffentliches Zertifikat (PEM), nur bei kind tls/smime ohne PKCS#12
+  certPem: z.string().max(64 * 1024).optional(),
+  secret: z.object({
+    password: z.string().max(1024).optional(),
+    privateKey: z.string().max(32 * 1024).optional(),
+    p12: z.string().max(96 * 1024).regex(/^[A-Za-z0-9+/=]*$/).optional(),
+    p12Password: z.string().max(256).optional(),
+    text: z.string().max(16 * 1024).optional(),
+  }).strict(),
+});
+
+interface CertMeta { subject: string; issuer: string; serial: string; sha256: string; notBefore: Date; notAfter: Date; san: string | null }
+
+function certMeta(c: X509Certificate): CertMeta {
+  return {
+    subject: c.subject.replace(/\n/g, ', '), issuer: c.issuer.replace(/\n/g, ', '), serial: c.serialNumber,
+    sha256: c.fingerprint256, notBefore: new Date(c.validFrom), notAfter: new Date(c.validTo), san: c.subjectAltName ?? null,
+  };
+}
+
+/** Zertifikatsdaten aus PKCS#12 oder PEM lesen (prüft dabei Kennwort und Format). */
+function extractCert(body: z.infer<typeof createBody>): { meta: CertMeta | null; pem: string | null } {
+  if (body.kind !== 'tls' && body.kind !== 'smime') return { meta: null, pem: null };
+  if (body.secret.p12) {
+    try {
+      const contents = parsePkcs12(Buffer.from(body.secret.p12, 'base64'), body.secret.p12Password ?? '');
+      const leaf = contents.keys.length
+        ? contents.certs.find((c) => !c.ca && contents.keys.some((k) => c.checkPrivateKey(k))) ?? contents.certs[0]
+        : contents.certs.find((c) => !c.ca) ?? contents.certs[0];
+      if (!leaf) throw new HttpError(400, 'Die Datei enthält kein Zertifikat', 'p12_invalid');
+      return { meta: certMeta(leaf), pem: contents.certs.map((c) => c.toString().trim()).join('\n') + '\n' };
+    } catch (e) {
+      if (e instanceof P12Error) throw new HttpError(400, e.code === 'p12_password' ? 'Kennwort der .p12-Datei ist falsch' : e.message, e.code);
+      throw e;
+    }
+  }
+  if (body.certPem) {
+    const blocks = body.certPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];
+    if (!blocks.length) throw new HttpError(400, 'Kein PEM-Zertifikat gefunden', 'cert_invalid');
+    try {
+      const leaf = new X509Certificate(blocks[0]!);
+      return { meta: certMeta(leaf), pem: blocks.join('\n') + '\n' };
+    } catch { throw new HttpError(400, 'Zertifikat ist beschädigt', 'cert_invalid'); }
+  }
+  throw new HttpError(400, 'Bitte eine .p12-Datei oder ein PEM-Zertifikat angeben', 'cert_missing');
+}
+
+const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.hostname AS host_name, v.tags, v.description, v.secret_fields,
+    v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
+    v.created_by, v.created_at, v.updated_by, v.updated_at
+  FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
+
+export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto }): Promise<void> {
+  const { pool, crypto } = opts;
+
+  app.get('/api/vault/status', async () => crypto.status());
+
+  app.get('/api/vault', async () => (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`)).rows);
+
+  // Größere Anfragen nur hier (PKCS#12-Dateien)
+  app.post('/api/vault', { bodyLimit: 256 * 1024 }, async (req, reply) => {
+    const b = createBody.parse(req.body);
+    const { meta, pem } = extractCert(b);
+    const secret: Record<string, string> = {};
+    for (const key of SECRET_KEYS) { const v = b.secret[key]; if (v) secret[key] = v; }
+    if (pem) secret['certPem'] = pem; // Kette mit im Chiffrat, damit der Download vollständig ist
+    const id = randomUUID();
+    const s = await crypto.seal(id, secret);
+    await pool.query(
+      `INSERT INTO vault_items (id, kind, name, username, url, host_id, tags, description, cert_subject, cert_issuer, cert_serial, cert_sha256,
+                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21)`,
+      [id, b.kind, b.name, b.username, b.url, b.host_id, b.tags, b.description, meta?.subject ?? null, meta?.issuer ?? null, meta?.serial ?? null,
+        meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
+        Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username],
+    );
+    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind } });
+    reply.code(201);
+    return { id };
+  });
+
+  const loadSealed = async (id: string) => {
+    const { rows } = await pool.query<{ name: string; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
+      'SELECT name, enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [id]);
+    if (!rows[0]) throw notFound();
+    return rows[0];
+  };
+
+  // Geheimnis anzeigen: jede Einsicht wird protokolliert, enges Rate-Limit gegen Massenabruf
+  app.post('/api/vault/:id/reveal', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const row = await loadSealed(id);
+    let secret: Record<string, string>;
+    try {
+      secret = await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data });
+    } catch (err) {
+      if (err instanceof HttpError && err.statusCode === 503) throw err;
+      await writeAudit(pool, req, { action: 'vault.reveal', entityType: 'vault', entityId: id, outcome: 'failure', details: { name: row.name } });
+      req.log.error({ err }, 'vault decrypt failed');
+      throw new HttpError(500, 'Eintrag konnte nicht entschlüsselt werden (Schlüssel oder Daten beschädigt)', 'vault_decrypt');
+    }
+    delete secret['certPem'];
+    await writeAudit(pool, req, { action: 'vault.reveal', entityType: 'vault', entityId: id, details: { name: row.name, fields: Object.keys(secret).join(',') } });
+    return { secret };
+  });
+
+  // Öffentliches Zertifikat (mit Kette) als PEM
+  app.get('/api/vault/:id/cert.pem', async (req, reply) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const row = await loadSealed(id);
+    const pem = (await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data }))['certPem'];
+    if (!pem) throw notFound();
+    await writeAudit(pool, req, { action: 'vault.download', entityType: 'vault', entityId: id, details: { name: row.name, what: 'cert.pem' } });
+    reply.header('Content-Type', 'application/x-pem-file');
+    reply.header('Content-Disposition', `attachment; filename="${row.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80)}.pem"`);
+    return pem;
+  });
+
+  const metaBody = z.object({
+    name: line(1, 120), username: line(0, 200).default(''), url: line(0, 500).default(''), description: text(0, 2000).default(''),
+    host_id: uuid.nullable().default(null), tags: z.array(line(1, 40)).max(20).default([]),
+    password: z.string().max(1024).optional(),
+  });
+  // Metadaten ändern; bei Kennwörtern optional neues Kennwort (wird neu verschlüsselt)
+  app.put('/api/vault/:id', async (req) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const b = metaBody.parse(req.body);
+    let enc: unknown[] = [];
+    let encSql = '';
+    if (b.password !== undefined) {
+      const row = await loadSealed(id);
+      const secret = await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data });
+      secret['password'] = b.password;
+      const s = await crypto.seal(id, secret);
+      enc = [s.keyId, s.iv, s.tag, s.data];
+      encSql = ', enc_key_id=$9, enc_iv=$10, enc_tag=$11, enc_data=$12';
+    }
+    const r = await pool.query(
+      `UPDATE vault_items SET name=$1, username=$2, url=$3, description=$4, host_id=$5, tags=$6, updated_by=$7, updated_at=now()${encSql} WHERE id=$8`,
+      [b.name, b.username, b.url, b.description, b.host_id, b.tags, req.user!.username, id, ...enc]);
+    if (!r.rowCount) throw notFound();
+    await writeAudit(pool, req, { action: 'vault.update', entityType: 'vault', entityId: id, details: { name: b.name, secretChanged: b.password !== undefined } });
+    return { ok: true };
+  });
+
+  app.delete('/api/vault/:id', async (req) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const r = await pool.query<{ name: string; kind: string }>('DELETE FROM vault_items WHERE id = $1 RETURNING name, kind', [id]);
+    if (!r.rows[0]) throw notFound();
+    await writeAudit(pool, req, { action: 'vault.delete', entityType: 'vault', entityId: id, details: r.rows[0] });
+    return { ok: true };
+  });
+}

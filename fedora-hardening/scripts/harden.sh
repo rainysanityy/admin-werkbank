@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  Fedora Server – Härtung nach BSI IT-Grundschutz (SYS.1.1, SYS.1.3, OPS.1.1.3,
+#  OPS.1.1.5, NET.3.2, SYS.1.6) und NIST SP 800-53 (CM-6/7, AC-17, AU-2, SC-7/8/28, SI-2)
+#
+#  Idempotent – kann mehrfach ausgeführt werden. Als root ausführen:
+#     sudo ADMIN_USERS="max.admin" ./harden.sh                         # SSH aus allen Netzen
+#     sudo ADMIN_CIDR=10.10.0.0/24 ADMIN_USERS="max.admin" ./harden.sh # SSH nur aus dem Admin-Netz
+#
+#  Optionen (Umgebungsvariablen):
+#     ADMIN_CIDR       Netz, aus dem SSH erlaubt ist; leer/"all" = alle Netze (Schlüssel-Login, Rate-Limit)
+#     ADMIN_USERS      Leerzeichen-getrennte Admin-Konten (müssen authorized_keys haben)
+#     WB_USER         Dienstkonto für rootless Docker (Default: werkbank)
+#     APP_DIR          Installationsverzeichnis Werkbank (Default: /srv/werkbank/app)
+#     INSTALL_DOCKER   yes|no – Docker CE rootless installieren (Default: yes)
+#     NTP_SERVERS      Leerzeichen-getrennt (Default: aus files/misc/chrony-sources.conf)
+#     SKIP_SSH         yes – SSH-Härtung überspringen (z. B. bei fehlenden Keys)
+#     PROXY_URL        HTTP-Proxy für Internetzugang, z. B. http://191.4.3.9:8080
+#                      (dnf, git, curl, Docker-Pulls und -Builds des Dienstkontos)
+#     NO_PROXY_EXTRA   zusätzliche Ausnahmen, kommagetrennt (z. B. .firma.local,10.0.0.0/8)
+#     CRYPTO_MIN_RSA   2048 = Ausnahme für Proxys mit SSL-Inspection und RSA-2048-Zertifikaten
+#                      (Standard: BSI-Richtlinie, RSA >= 3072)
+#
+#  WSL2 (Fedora unter Windows) wird erkannt: alles, was der WSL-Kernel kann, wird
+#  wie auf einem echten Server umgesetzt. Nicht möglich sind SELinux und auditd
+#  (im WSL-Kernel nicht enthalten) – verify.sh weist diese als "N/A" aus.
+#  Zusätzlich dürfen unprivilegierte Prozesse Port 80/443 binden, weil die
+#  localhost-Weiterleitung von Windows die firewalld-Portumleitung umgeht.
+# =============================================================================
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+FILES="${HERE}/../files"
+IS_WSL=no
+grep -qiE 'microsoft|wsl' /proc/sys/kernel/osrelease 2>/dev/null && IS_WSL=yes
+# WSL: Windows-Host erreicht die VM über das NAT-Netz 172.16.0.0/12
+[[ "$IS_WSL" == yes ]] && ADMIN_CIDR="${ADMIN_CIDR:-172.16.0.0/12}"
+ADMIN_CIDR="${ADMIN_CIDR:-all}"
+if [[ "$ADMIN_CIDR" != all && ! "$ADMIN_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; then
+  echo "ADMIN_CIDR muss ein IPv4-Netz (z. B. 10.10.0.0/24) oder 'all' sein"; exit 1
+fi
+ADMIN_USERS="${ADMIN_USERS:-}"
+WB_USER="${WB_USER:-werkbank}"
+APP_DIR="${APP_DIR:-/srv/werkbank/app}"
+INSTALL_DOCKER="${INSTALL_DOCKER:-yes}"
+SKIP_SSH="${SKIP_SSH:-no}"
+LOG="/var/log/werkbank-hardening.log"
+
+[[ $EUID -eq 0 ]] || { echo "Bitte als root ausführen"; exit 1; }
+grep -qi fedora /etc/os-release || { echo "Nur für Fedora Server vorgesehen"; exit 1; }
+exec > >(tee -a "$LOG") 2>&1
+
+step() { printf '\n\033[1;35m==> %s\033[0m\n' "$*"; }
+ok()   { printf '   \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '   \033[33m!\033[0m %s\n' "$*"; }
+install_file() { # src dest mode
+  install -D -m "${3:-0644}" -o root -g root "$1" "$2"
+  restorecon -F "$2" 2>/dev/null || true
+}
+
+# -----------------------------------------------------------------------------
+# Proxy (optional) – zuerst, damit dnf/Docker/git den Internetzugang finden
+PROXY_URL="${PROXY_URL:-}"
+NO_PROXY_LIST="localhost,127.0.0.1,::1,.local,proxy,frontend,backend,keycloak,db,keycloak-db${NO_PROXY_EXTRA:+,${NO_PROXY_EXTRA}}"
+if [[ -n "$PROXY_URL" ]]; then
+  [[ "$PROXY_URL" =~ ^https?://[A-Za-z0-9._@:%-]+:[0-9]{2,5}/?$ ]] || { echo "PROXY_URL muss so aussehen: http://191.4.3.9:8080"; exit 1; }
+  export http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL" \
+         no_proxy="$NO_PROXY_LIST" NO_PROXY="$NO_PROXY_LIST"
+  # dnf (dnf4 und dnf5 lesen [main] in /etc/dnf/dnf.conf)
+  if grep -q '^proxy=' /etc/dnf/dnf.conf; then sed -i "s#^proxy=.*#proxy=${PROXY_URL}#" /etc/dnf/dnf.conf
+  else sed -i "/^\[main\]/a proxy=${PROXY_URL}" /etc/dnf/dnf.conf; fi
+  # Shells (Admins) und git (auch für das Dienstkonto)
+  cat > /etc/profile.d/90-proxy.sh <<PEOF
+export http_proxy="${PROXY_URL}" https_proxy="${PROXY_URL}" HTTP_PROXY="${PROXY_URL}" HTTPS_PROXY="${PROXY_URL}"
+export no_proxy="${NO_PROXY_LIST}" NO_PROXY="${NO_PROXY_LIST}"
+PEOF
+  chmod 0644 /etc/profile.d/90-proxy.sh
+  git config --system http.proxy "$PROXY_URL" 2>/dev/null || true
+  chmod 0644 /etc/gitconfig 2>/dev/null || true   # umask 027 würde sie für Dienstkonten unlesbar machen
+fi
+
+echo "Start Härtung: $(date -Is) auf $(hostname -f 2>/dev/null || cat /etc/hostname)$([[ $IS_WSL == yes ]] && echo ' (WSL2)')"
+
+# -----------------------------------------------------------------------------
+step "1. System aktualisieren & Pakete minimieren (OPS.1.1.3, CM-7)"
+dnf -y upgrade --refresh
+BASE_PKGS="policycoreutils-python-utils audit aide chrony firewalld openssh-server age openssl tar jq libpwquality shadow-utils fuse-overlayfs slirp4netns iproute rsync sudo"
+# shellcheck disable=SC2086
+dnf -y install $BASE_PKGS setools-console dnf5-plugin-automatic || dnf -y install $BASE_PKGS dnf-automatic
+for p in telnet telnet-server rsh rsh-server ypbind ypserv tftp tftp-server talk xinetd vsftpd; do
+  rpm -q "$p" &>/dev/null && dnf -y remove "$p" && ok "entfernt: $p"
+done
+ok "Pakete aktualisiert"
+
+# -----------------------------------------------------------------------------
+step "2. Nicht benötigte Dienste deaktivieren (SYS.1.3)"
+for s in avahi-daemon.service avahi-daemon.socket cups.service cups.socket bluetooth.service \
+         ModemManager.service rpcbind.service rpcbind.socket nfs-server.service \
+         cockpit.socket kdump.service; do
+  if systemctl list-unit-files "$s" &>/dev/null && systemctl is-enabled "$s" &>/dev/null; then
+    systemctl disable --now "$s" && ok "deaktiviert: $s"
+  fi
+done
+systemctl mask --now ctrl-alt-del.target >/dev/null 2>&1 || true
+install_file "${FILES}/modprobe/90-bsi-blacklist.conf" /etc/modprobe.d/90-bsi-blacklist.conf
+
+# -----------------------------------------------------------------------------
+step "3. SELinux enforcing (SYS.1.3, AC-3)"
+if [[ "$IS_WSL" == yes ]]; then
+  sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
+  warn "WSL2: Der WSL-Kernel enthält kein SELinux – Konfiguration gesetzt, Durchsetzung nicht möglich (verify: N/A)"
+elif [[ "$(getenforce)" == "Disabled" ]]; then
+  warn "SELinux ist deaktiviert – Relabel beim nächsten Boot wird vorbereitet"
+  sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
+  touch /.autorelabel
+else
+  sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
+  sed -i 's/^SELINUXTYPE=.*/SELINUXTYPE=targeted/' /etc/selinux/config
+  setenforce 1
+fi
+# Container-Booleans restriktiv (nur was die Werkbank braucht – nichts davon)
+for b in container_manage_cgroup=off container_use_devices=off virt_use_nfs=off virt_use_samba=off \
+         container_connect_any=off selinuxuser_execheap=off selinuxuser_execstack=off \
+         ssh_sysadm_login=off deny_ptrace=on; do
+  name="${b%%=*}"; val="${b#*=}"
+  if getsebool "$name" &>/dev/null; then setsebool -P "$name" "$val"; ok "SELinux-Boolean $name=$val"; fi
+done
+ok "SELinux: $(getenforce 2>/dev/null || echo n/a)"
+
+# -----------------------------------------------------------------------------
+step "4. Kryptorichtlinie (TR-02102 / SC-13)"
+# Ausnahme (dokumentiert): Proxys mit SSL-Inspection stellen oft RSA-2048-Zertifikate aus, die die
+# BSI-Richtlinie (RSA >= 3072) ablehnt. CRYPTO_MIN_RSA=2048 senkt nur die RSA-Mindestlänge.
+SUB=""
+if [[ -n "${CRYPTO_MIN_RSA:-}" ]]; then
+  [[ "$CRYPTO_MIN_RSA" =~ ^(2048|3072)$ ]] || { echo "CRYPTO_MIN_RSA muss 2048 oder 3072 sein"; exit 1; }
+  install -d -m 0755 /etc/crypto-policies/policies/modules
+  printf 'min_rsa_size = %s\nmin_dh_size = %s\n' "$CRYPTO_MIN_RSA" "$CRYPTO_MIN_RSA" > /etc/crypto-policies/policies/modules/WBRSA.pmod
+  chmod 0644 /etc/crypto-policies/policies/modules/WBRSA.pmod
+  SUB=":WBRSA"
+  warn "Abweichung von TR-02102: RSA/DH-Mindestlänge ${CRYPTO_MIN_RSA} bit (z. B. wegen SSL-Inspection des Proxys) – im Sicherheitskonzept dokumentieren"
+fi
+if [[ -f /usr/share/crypto-policies/policies/BSI.pol ]]; then
+  update-crypto-policies --set "BSI${SUB}" && ok "Crypto-Policy BSI${SUB} aktiv"
+else
+  update-crypto-policies --set "DEFAULT:NO-SHA1${SUB}" && ok "Crypto-Policy DEFAULT:NO-SHA1${SUB} aktiv (BSI-Policy nicht verfügbar)"
+fi
+
+# -----------------------------------------------------------------------------
+step "5. Konten, Passwortqualität, Sperren, sudo (ORP.4, AC-2/AC-7)"
+install_file "${FILES}/security/90-bsi-pwquality.conf" /etc/security/pwquality.conf.d/90-bsi.conf
+install_file "${FILES}/security/faillock.conf" /etc/security/faillock.conf
+authselect current &>/dev/null && authselect enable-feature with-faillock >/dev/null 2>&1 || true
+sed -i 's/^UMASK.*/UMASK\t\t027/' /etc/login.defs
+grep -q '^ENCRYPT_METHOD' /etc/login.defs && sed -i 's/^ENCRYPT_METHOD.*/ENCRYPT_METHOD YESCRYPT/' /etc/login.defs || echo 'ENCRYPT_METHOD YESCRYPT' >> /etc/login.defs
+install_file "${FILES}/misc/umask.sh" /etc/profile.d/99-umask.sh
+install_file "${FILES}/sudoers/90-bsi" /etc/sudoers.d/90-bsi 0440
+visudo -cf /etc/sudoers.d/90-bsi >/dev/null && ok "sudo-Härtung geprüft"
+mkdir -p /var/log/sudo-io && chmod 0700 /var/log/sudo-io
+getent group sshusers >/dev/null || groupadd -r sshusers
+for u in $ADMIN_USERS; do
+  if id "$u" &>/dev/null; then usermod -aG sshusers,wheel "$u"; ok "Admin $u → sshusers, wheel"; else warn "Konto $u existiert nicht"; fi
+done
+passwd -l root >/dev/null 2>&1 && ok "Root-Passwort gesperrt (Konsole: sudo über personalisierte Konten)"
+
+# -----------------------------------------------------------------------------
+step "6. SSH-Härtung (TR-02102-4, AC-17)"
+systemctl enable --now sshd >/dev/null 2>&1 || warn "sshd konnte nicht gestartet werden"
+if [[ "$SKIP_SSH" == "yes" ]]; then
+  warn "SSH-Härtung übersprungen (SKIP_SSH=yes)"
+else
+  has_key=no
+  for u in $ADMIN_USERS; do
+    h="$(getent passwd "$u" | cut -d: -f6)"
+    [[ -s "${h}/.ssh/authorized_keys" ]] && has_key=yes
+  done
+  # WSL: kein Aussperr-Risiko (Konsole über "wsl" bleibt immer erreichbar)
+  if [[ "$has_key" != "yes" && "$IS_WSL" == yes ]]; then
+    warn "WSL2: kein authorized_keys gefunden – SSH-Härtung wird trotzdem angewendet (Login danach nur mit Schlüssel)"
+    has_key=yes
+  fi
+  if [[ "$has_key" != "yes" ]]; then
+    warn "Kein Admin mit authorized_keys gefunden – SSH-Härtung NICHT angewendet (Aussperr-Schutz)."
+  else
+    [[ -f /etc/ssh/ssh_host_ecdsa_key ]] || ssh-keygen -q -t ecdsa -b 384 -N '' -f /etc/ssh/ssh_host_ecdsa_key
+    # Schwache RSA-Hostkeys ersetzen
+    if [[ -f /etc/ssh/ssh_host_rsa_key ]] && (( $(ssh-keygen -lf /etc/ssh/ssh_host_rsa_key | awk '{print $1}') < 3072 )); then
+      rm -f /etc/ssh/ssh_host_rsa_key*; ssh-keygen -q -t rsa -b 4096 -N '' -f /etc/ssh/ssh_host_rsa_key
+    fi
+    install_file "${FILES}/misc/issue.net" /etc/issue.net
+    install_file "${FILES}/ssh/00-bsi-hardening.conf" /etc/ssh/sshd_config.d/00-bsi-hardening.conf 0600
+    if sshd -t; then systemctl reload sshd; ok "sshd neu geladen (Key-only, kein Root, starke Algorithmen)"
+    else warn "sshd -t fehlgeschlagen – Konfiguration wird zurückgenommen"; rm -f /etc/ssh/sshd_config.d/00-bsi-hardening.conf; fi
+  fi
+fi
+
+# -----------------------------------------------------------------------------
+step "7. Firewall – firewalld/nftables, Default DROP (NET.3.2, SC-7)"
+systemctl enable --now firewalld || { warn "firewalld startet nicht"; [[ "$IS_WSL" == yes ]] || exit 1; }
+if [[ "$ADMIN_CIDR" == all ]]; then
+  SSH_RULE='<rule><service name="ssh"/><log prefix="SSH " level="info"><limit value="10/m"/></log><accept><limit value="10/m"/></accept></rule>'
+  warn "Kein Admin-Netz: SSH aus allen Netzen (nur Schlüssel, max. 10 neue Verbindungen/Minute, faillock)"
+else
+  SSH_RULE="<rule family=\"ipv4\"><source address=\"${ADMIN_CIDR}\"/><service name=\"ssh\"/><log prefix=\"SSH-ADMIN \" level=\"info\"><limit value=\"10/m\"/></log><accept/></rule>"
+fi
+awk -v r="$SSH_RULE" '{ sub(/@SSH_RULE@/, r); print }' "${FILES}/firewalld/werkbank.xml" > /etc/firewalld/zones/werkbank.xml
+install -d -m 0755 /etc/werkbank
+printf 'ADMIN_CIDR=%s\n' "$ADMIN_CIDR" > /etc/werkbank/hardening.env
+restorecon -F /etc/firewalld/zones/werkbank.xml || true
+firewall-cmd --reload >/dev/null
+if command -v nmcli >/dev/null; then
+  IFACES="$(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2=="ethernet"{print $1}')"
+else
+  IFACES="$(ip -o link show | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -E '^(eth|en)' || true)"
+fi
+for ifc in $IFACES; do
+  firewall-cmd --permanent --zone=werkbank --change-interface="$ifc" >/dev/null && ok "Interface $ifc → Zone werkbank"
+done
+firewall-cmd --set-default-zone=werkbank >/dev/null
+firewall-cmd --permanent --remove-service=cockpit --zone=werkbank >/dev/null 2>&1 || true
+firewall-cmd --set-log-denied=unicast >/dev/null
+firewall-cmd --reload >/dev/null
+ok "Aktive Zone: $(firewall-cmd --get-default-zone) – $(firewall-cmd --zone=werkbank --list-services)"
+
+# -----------------------------------------------------------------------------
+step "8. Kernel/sysctl-Härtung (SYS.1.3, SC-5)"
+install_file "${FILES}/sysctl/90-bsi-hardening.conf" /etc/sysctl.d/90-bsi-hardening.conf
+if [[ "$IS_WSL" == yes ]]; then
+  # Windows leitet localhost:443 direkt auf 127.0.0.1:443 in der VM weiter (ohne PREROUTING/forward-port)
+  printf '# WSL2: Werkbank (rootless) bindet 80/443 direkt\nnet.ipv4.ip_unprivileged_port_start = 80\n' > /etc/sysctl.d/91-wsl.conf
+  warn "WSL2: Kernel wird von allen WSL-Distributionen geteilt – sysctl-Werte (z. B. ip_forward=0) wirken auch dort"
+fi
+sysctl --system >/dev/null 2>&1 && ok "sysctl angewendet" || warn "sysctl: einzelne Parameter nicht setzbar (sysctl --system prüfen)"
+mkdir -p /etc/systemd/coredump.conf.d
+printf '[Coredump]\nStorage=none\nProcessSizeMax=0\n' > /etc/systemd/coredump.conf.d/90-bsi.conf
+printf '* hard core 0\n' > /etc/security/limits.d/90-nocore.conf
+
+# -----------------------------------------------------------------------------
+step "9. Dateisysteme: /tmp & /dev/shm (SYS.1.3)"
+install_file "${FILES}/misc/tmp.mount.conf" /etc/systemd/system/tmp.mount.d/90-bsi.conf
+if ! grep -qE '^\S+\s+/dev/shm\s' /etc/fstab; then
+  echo 'tmpfs /dev/shm tmpfs defaults,nosuid,nodev,noexec 0 0' >> /etc/fstab
+fi
+systemctl daemon-reload
+mount -o remount,nosuid,nodev,noexec /dev/shm || true
+ok "Mount-Optionen gesetzt (Neustart von tmp.mount beim nächsten Boot)"
+
+# -----------------------------------------------------------------------------
+step "10. Protokollierung: auditd & journald (OPS.1.1.5, AU-2/AU-9/AU-11)"
+install_file "${FILES}/audit/90-bsi.rules" /etc/audit/rules.d/90-bsi.rules 0640
+sed -i 's/^max_log_file_action.*/max_log_file_action = keep_logs/; s/^space_left_action.*/space_left_action = email/; s/^admin_space_left_action.*/admin_space_left_action = single/; s/^disk_full_action.*/disk_full_action = halt/; s/^log_group.*/log_group = root/' /etc/audit/auditd.conf
+if [[ "$IS_WSL" == yes ]]; then
+  warn "WSL2: Der WSL-Kernel enthält kein Audit-Subsystem – Regeln installiert, auditd nicht aktivierbar (verify: N/A)"
+else
+  systemctl enable auditd >/dev/null
+  augenrules --check >/dev/null 2>&1 || true
+  augenrules --load >/dev/null 2>&1 || warn "Audit-Regeln sind bereits immutable (-e 2) – werden nach Neustart aktiv"
+fi
+install_file "${FILES}/journald/90-bsi.conf" /etc/systemd/journald.conf.d/90-bsi.conf
+mkdir -p /var/log/journal && systemd-tmpfiles --create --prefix /var/log/journal
+systemctl restart systemd-journald
+if [[ ! -f /var/log/journal/$(cat /etc/machine-id)/fss ]]; then
+  journalctl --setup-keys --force > /root/journal-fss-verification-key.txt 2>&1 || true
+  chmod 0400 /root/journal-fss-verification-key.txt
+  warn "FSS-Verifikationsschlüssel in /root/journal-fss-verification-key.txt – OFFLINE sichern und Datei löschen!"
+fi
+ok "auditd & journald konfiguriert"
+
+# -----------------------------------------------------------------------------
+step "11. Zeitsynchronisation (chrony)"
+install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
+# Nicht jede chrony.conf bindet /etc/chrony.d ein – sicherstellen
+grep -qE '^\s*(confdir|include)\s+/etc/chrony\.d' /etc/chrony.conf || printf '\n# Admin-Werkbank: zusätzliche Zeitquellen\nconfdir /etc/chrony.d\n' >> /etc/chrony.conf
+if [[ -n "${NTP_SERVERS:-}" ]]; then
+  : > /etc/chrony.d/90-werkbank-sources.conf
+  for s in $NTP_SERVERS; do echo "server $s iburst" >> /etc/chrony.d/90-werkbank-sources.conf; done
+  # Interne Zeitquellen vorgegeben: öffentliche Pools abschalten (in abgeschotteten Netzen ohnehin unerreichbar)
+  sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
+fi
+if systemctl enable --now chronyd >/dev/null 2>&1 && systemctl restart chronyd; then ok "chrony aktiv: $(chronyc -n sources 2>/dev/null | grep -c '^\^') Zeitquelle(n)"; else warn "chrony konnte nicht gestartet werden"; fi
+
+# -----------------------------------------------------------------------------
+step "12. Automatische Sicherheitsupdates (OPS.1.1.3, SI-2)"
+install_file "${FILES}/dnf/automatic.conf" /etc/dnf/automatic.conf
+if systemctl list-unit-files dnf5-automatic.timer &>/dev/null; then
+  systemctl enable --now dnf5-automatic.timer >/dev/null && ok "dnf5-automatic.timer aktiv"
+else
+  systemctl enable --now dnf-automatic.timer >/dev/null && ok "dnf-automatic.timer aktiv"
+fi
+
+# -----------------------------------------------------------------------------
+step "13. Dateiintegrität – AIDE (SI-7)"
+if [[ ! -f /var/lib/aide/aide.db.gz ]]; then
+  aide --init >/dev/null 2>&1 && mv -f /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz && ok "AIDE-Datenbank initialisiert"
+fi
+install_file "${FILES}/systemd/aide-check.service" /etc/systemd/system/aide-check.service
+install_file "${FILES}/systemd/aide-check.timer" /etc/systemd/system/aide-check.timer
+systemctl daemon-reload && systemctl enable --now aide-check.timer >/dev/null && ok "AIDE-Timer aktiv"
+
+# -----------------------------------------------------------------------------
+step "14. Dienstkonto & rootless Docker (SYS.1.6)"
+if ! id "$WB_USER" &>/dev/null; then
+  useradd --system --create-home --home-dir "/home/${WB_USER}" --shell /sbin/nologin "$WB_USER"
+  ok "Dienstkonto $WB_USER angelegt (keine Login-Shell)"
+fi
+grep -q "^${WB_USER}:" /etc/subuid || usermod --add-subuids 200000-265535 "$WB_USER"
+grep -q "^${WB_USER}:" /etc/subgid || usermod --add-subgids 200000-265535 "$WB_USER"
+WB_UID="$(id -u "$WB_USER")"
+install -d -m 0750 -o "$WB_USER" -g "$WB_USER" /srv/werkbank "$APP_DIR"
+install -d -m 0700 -o "$WB_USER" -g "$WB_USER" /srv/backup/werkbank
+
+# Rootless-Container brauchen delegierte cgroup-Controller (cpu/io für Ressourcenlimits)
+if ! cmp -s "${FILES}/systemd/user-delegate.conf" /etc/systemd/system/user@.service.d/delegate.conf; then
+  install_file "${FILES}/systemd/user-delegate.conf" /etc/systemd/system/user@.service.d/delegate.conf
+  systemctl daemon-reload
+  systemctl try-restart "user@${WB_UID}.service" 2>/dev/null || true
+  ok "cgroup-Delegation (cpu, cpuset, io, memory, pids) für Benutzerdienste"
+fi
+if [[ ! -f /sys/fs/cgroup/cgroup.controllers ]]; then
+  warn "cgroup v2 nicht aktiv – Ressourcenlimits der Container greifen rootless nicht."
+  [[ "$IS_WSL" == yes ]] && warn "WSL2: in %UserProfile%\\.wslconfig unter [wsl2] 'kernelCommandLine = cgroup_no_v1=all' setzen, dann 'wsl --shutdown'"
+fi
+
+if [[ "$INSTALL_DOCKER" == "yes" ]]; then
+  # Fedora-Pakete (moby-engine, z. B. aus der WSL-Demo) kollidieren mit Docker CE
+  if rpm -q moby-engine &>/dev/null; then
+    systemctl disable --now docker.service docker.socket >/dev/null 2>&1 || true
+    dnf -y remove moby-engine docker-compose docker-cli >/dev/null 2>&1 || dnf -y remove moby-engine
+    warn "moby-engine (rootful) entfernt – Container/Volumes des Root-Daemons werden nicht übernommen"
+  fi
+  if ! rpm -q docker-ce &>/dev/null; then
+    # Paketquelle direkt laden (unabhängig von dnf4/dnf5 config-manager; nutzt ggf. PROXY_URL)
+    curl -fsSL --retry 3 https://download.docker.com/linux/fedora/docker-ce.repo -o /etc/yum.repos.d/docker-ce.repo \
+      || { warn "docker-ce.repo nicht abrufbar – Internet/Proxy prüfen (PROXY_URL)"; exit 1; }
+    # Neue Fedora-Versionen erscheinen bei Docker teils verzögert: auf die neueste verfügbare zurückfallen
+    rel="$(rpm -E %fedora)"; arch="$(uname -m)"; use=""
+    for v in "$rel" $((rel - 1)) $((rel - 2)); do
+      if curl -fsI --retry 2 "https://download.docker.com/linux/fedora/${v}/${arch}/stable/repodata/repomd.xml" >/dev/null; then use="$v"; break; fi
+    done
+    [[ -n "$use" ]] || { warn "Keine Docker-Pakete für Fedora ${rel} gefunden"; exit 1; }
+    if [[ "$use" != "$rel" ]]; then
+      sed -i "s#\$releasever#${use}#g" /etc/yum.repos.d/docker-ce.repo
+      warn "Docker bietet noch keine Pakete für Fedora ${rel} – verwende die für Fedora ${use}"
+    fi
+    dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras
+  fi
+  # Rootful-Daemon deaktivieren – nur rootless Betrieb
+  systemctl disable --now docker.service docker.socket containerd.service >/dev/null 2>&1 || true
+  loginctl enable-linger "$WB_USER"
+  sleep 2
+  WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
+  # Konfigurationsordner gehören dem Dienstkonto (install -D würde sie als root anlegen)
+  install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "${WB_HOME}/.config" "${WB_HOME}/.config/docker" \
+    "${WB_HOME}/.config/systemd" "${WB_HOME}/.config/systemd/user" "${WB_HOME}/.config/systemd/user/docker.service.d"
+  install -D -m 0644 -o "$WB_USER" -g "$WB_USER" "${FILES}/docker/daemon.json" "${WB_HOME}/.config/docker/daemon.json"
+  install -D -m 0644 -o "$WB_USER" -g "$WB_USER" "${FILES}/docker/rootless-override.conf" "${WB_HOME}/.config/systemd/user/docker.service.d/override.conf"
+  if [[ -n "$PROXY_URL" ]]; then
+    # Image-Pulls über den Daemon; Builds erhalten den Proxy als Build-Argument (docker-compose.yml,
+    # Umgebung aus /etc/profile.d/90-proxy.sh) – laufende Container bekommen bewusst KEINEN Proxy
+    printf '[Service]\nEnvironment="HTTP_PROXY=%s" "HTTPS_PROXY=%s" "NO_PROXY=%s"\n' "$PROXY_URL" "$PROXY_URL" "$NO_PROXY_LIST" \
+      | install -D -m 0644 -o "$WB_USER" -g "$WB_USER" /dev/stdin "${WB_HOME}/.config/systemd/user/docker.service.d/proxy.conf"
+    ok "Proxy ${PROXY_URL} für Docker (werkbank) gesetzt"
+  fi
+  # Reparatur früherer Läufe: alles im Home dem Dienstkonto zuordnen, SELinux-Kontext setzen
+  chown -R "$WB_USER:$WB_USER" "${WB_HOME}/.config"
+  restorecon -RF "$WB_HOME" 2>/dev/null || true
+  # "icc": false (daemon.json) braucht br_netfilter – dauerhaft laden. Auf dem Host gibt es keine
+  # Bridges (Rootful-Docker aus), wirksam wird das Modul nur im Netz-Namespace der Container.
+  printf '# Admin-Werkbank: Rootless Docker mit "icc": false\nbr_netfilter\n' > /etc/modules-load.d/werkbank-docker.conf
+  chmod 0644 /etc/modules-load.d/werkbank-docker.conf
+  modprobe br_netfilter || warn "br_netfilter konnte nicht geladen werden"
+  # Befehle als Dienstkonto mit vollständiger Benutzerumgebung (HOME, D-Bus der User-Session)
+  as_wb() {
+    runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" \
+      PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" "$@"
+  }
+  systemctl start "user@${WB_UID}.service" 2>/dev/null || true
+  for _ in $(seq 1 15); do [[ -S "/run/user/${WB_UID}/bus" ]] && break; sleep 1; done
+  # Wiederholung: vorherige (fehlgeschlagene) Einrichtung entfernen – Daten in ~/.local/share/docker bleiben
+  if [[ -f "${WB_HOME}/.config/systemd/user/docker.service" ]]; then
+    as_wb systemctl --user stop docker >/dev/null 2>&1 || true
+    as_wb systemctl --user reset-failed docker >/dev/null 2>&1 || true
+    as_wb dockerd-rootless-setuptool.sh uninstall --skip-iptables >/dev/null 2>&1 || true
+  fi
+  if ! as_wb dockerd-rootless-setuptool.sh install --skip-iptables >/tmp/werkbank-rootless.log 2>&1; then
+    cat /tmp/werkbank-rootless.log >>"$LOG"
+    warn "dockerd-rootless-setuptool fehlgeschlagen – letzte Zeilen:"
+    tail -n 15 /tmp/werkbank-rootless.log
+    exit 1
+  fi
+  cat /tmp/werkbank-rootless.log >>"$LOG"; rm -f /tmp/werkbank-rootless.log
+  as_wb systemctl --user daemon-reload
+  as_wb systemctl --user enable --now docker
+  as_wb systemctl --user restart docker   # Proxy-/Override-Änderungen übernehmen
+  ok "Rootless Docker für ${WB_USER} aktiv (DOCKER_HOST=unix:///run/user/${WB_UID}/docker.sock)"
+fi
+
+# Backup-Timer
+sed "s/@WB_UID@/${WB_UID}/g" "${FILES}/systemd/werkbank-backup.service" > /etc/systemd/system/werkbank-backup.service
+install_file "${FILES}/systemd/werkbank-backup.timer" /etc/systemd/system/werkbank-backup.timer
+systemctl daemon-reload && systemctl enable werkbank-backup.timer >/dev/null && ok "Backup-Timer aktiviert (02:15)"
+
+# -----------------------------------------------------------------------------
+step "15. Abschluss"
+# Abschlussprüfung
+"${HERE}/verify.sh" || true
+echo
+echo "Härtung abgeschlossen. Empfohlen: Neustart (Audit-Regeln immutable, tmp.mount, Kernelparameter)."
+echo "Protokoll: $LOG"

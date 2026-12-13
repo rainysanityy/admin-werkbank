@@ -1,0 +1,10 @@
+{
+  "selinux-enabled": false,
+  "no-new-privileges": true,
+  "icc": false,
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "20m", "max-file": "5" },
+  "default-ulimits": { "nofile": { "Name": "nofile", "Soft": 65536, "Hard": 65536 } },
+  "userland-proxy": true,
+  "features": { "buildkit": true }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+secrets/
+proxy/certs/*
+!proxy/certs/.gitkeep
+*.log
+__pycache__/
+*.pyc
+.build-ca.pem
+config/frontend-config.json
+frontend/dist-demo/

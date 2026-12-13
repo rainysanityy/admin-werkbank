@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+import { z } from 'zod';
+
+/**
+ * Zentrale, validierte Konfiguration. Die Anwendung startet nicht, wenn
+ * Pflichtwerte fehlen oder ungültig sind (Fail-Secure).
+ */
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
+  PORT: z.coerce.number().int().min(1024).max(65535).default(3000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  PUBLIC_ORIGIN: z.string().url().optional(),
+  OIDC_ISSUER: z.string().url().optional(),
+  OIDC_JWKS_URL: z.string().url().optional(),
+  OIDC_AUDIENCE: z.string().min(1).default('werkbank-api'),
+  OIDC_ALLOWED_AZP: z.string().min(1).default('werkbank-frontend'),
+  // Realm-Rolle, die den Zugang zur Werkbank gewährt (alle anderen Konten: 403)
+  WERKBANK_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin'),
+  // 1 = Zugriff nur mit zweitem Faktor (Claim amr enthält otp/hwk/swk). 0 nur für Tests/Übergang.
+  REQUIRE_MFA: z.coerce.number().int().min(0).max(1).default(1),
+  DB_HOST: z.string().min(1).default('db'),
+  DB_PORT: z.coerce.number().int().default(5432),
+  DB_NAME: z.string().min(1).default('werkbank'),
+  DB_USER: z.string().min(1),
+  DB_PASSWORD: z.string().optional(),
+  DB_PASSWORD_FILE: z.string().optional(),
+  DB_SSLMODE: z.enum(['disable', 'require', 'verify-full']).default('disable'),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(15),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(10000).default(300),
+  MIGRATIONS_DIR: z.string().default('/app/migrations'),
+  // Uptime: wie viele Prüfungen gleichzeitig laufen, wie lange Einzelergebnisse aufbewahrt werden
+  MONITOR_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+  RETENTION_CHECK_DAYS: z.coerce.number().int().min(7).max(3650).default(90),
+  RETENTION_AUDIT_DAYS: z.coerce.number().int().min(30).default(365),
+  // 0 = Scheduler aus (z. B. für eine zweite Instanz)
+  MONITOR_SCHEDULER: z.coerce.number().int().min(0).max(1).default(1),
+  // Tresor: Schlüsseldatei (Docker-Secret). Fehlt sie, ist der Tresor abgeschaltet.
+  VAULT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_vault_keys'),
+  // OpenBao (Transit-Engine). Ist BAO_ADDR gesetzt, werden neue Einträge über OpenBao verschlüsselt.
+  BAO_ADDR: z.string().url().optional(),
+  BAO_CA_FILE: z.string().min(1).optional(),
+  BAO_ROLE_ID_FILE: z.string().min(1).optional(),
+  BAO_SECRET_ID_FILE: z.string().min(1).optional(),
+  BAO_TRANSIT_MOUNT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('transit'),
+  BAO_TRANSIT_KEY: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('werkbank-tresor'),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+function readSecret(env: Env): string {
+  if (env.DB_PASSWORD_FILE) {
+    return readFileSync(env.DB_PASSWORD_FILE, 'utf8').trim();
+  }
+  if (env.DB_PASSWORD) return env.DB_PASSWORD;
+  throw new Error('DB_PASSWORD_FILE oder DB_PASSWORD muss gesetzt sein');
+}
+
+export interface AppConfig {
+  env: Env;
+  dbPassword: string;
+}
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env, requireOidc = true): AppConfig {
+  const parsed = EnvSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Ungültige Konfiguration: ${issues}`);
+  }
+  const env = parsed.data;
+  if (requireOidc && (!env.OIDC_ISSUER || !env.OIDC_JWKS_URL || !env.PUBLIC_ORIGIN)) {
+    throw new Error('OIDC_ISSUER, OIDC_JWKS_URL und PUBLIC_ORIGIN sind Pflichtwerte');
+  }
+  return { env, dbPassword: readSecret(env) };
+}
+
+export const APP_VERSION = '0.1.0';

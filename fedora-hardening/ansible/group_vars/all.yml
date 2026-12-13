@@ -1,0 +1,65 @@
+---
+# Netz, aus dem SSH-Administration erlaubt ist
+# Admin-Netz für SSH (z. B. 10.10.0.0/24) oder "all" = kein Admin-Netz (SSH aus allen Netzen, Rate-Limit)
+wb_admin_cidr: all
+# Personalisierte Admin-Konten (müssen ~/.ssh/authorized_keys besitzen!)
+wb_admin_users: []
+wb_user: werkbank
+wb_app_dir: /srv/werkbank/app
+wb_install_docker: true
+wb_ntp_servers:
+  - ntp1.example.local
+  - ntp2.example.local
+
+wb_packages:
+  - policycoreutils-python-utils
+  - setools-console
+  - audit
+  - aide
+  - chrony
+  - firewalld
+  - age
+  - openssl
+  - jq
+  - libpwquality
+  - fuse-overlayfs
+  - slirp4netns
+  - python3-libselinux
+  - python3-policycoreutils
+  - python3-firewall
+
+wb_remove_packages:
+  - telnet
+  - telnet-server
+  - rsh
+  - rsh-server
+  - ypbind
+  - tftp
+  - tftp-server
+  - talk
+  - xinetd
+  - vsftpd
+
+wb_disabled_services:
+  - avahi-daemon.service
+  - avahi-daemon.socket
+  - cups.service
+  - cups.socket
+  - bluetooth.service
+  - ModemManager.service
+  - rpcbind.service
+  - rpcbind.socket
+  - nfs-server.service
+  - cockpit.socket
+  - kdump.service
+
+wb_selinux_booleans:
+  - { name: container_manage_cgroup, state: false }
+  - { name: container_use_devices, state: false }
+  - { name: container_connect_any, state: false }
+  - { name: virt_use_nfs, state: false }
+  - { name: virt_use_samba, state: false }
+  - { name: selinuxuser_execheap, state: false }
+  - { name: selinuxuser_execstack, state: false }
+  - { name: ssh_sysadm_login, state: false }
+  - { name: deny_ptrace, state: true }

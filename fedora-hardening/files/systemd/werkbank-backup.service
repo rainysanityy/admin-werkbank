@@ -1,0 +1,20 @@
+[Unit]
+Description=Admin-Werkbank – verschlüsseltes Datenbank-Backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=werkbank
+Group=werkbank
+WorkingDirectory=/srv/werkbank/app
+Environment=XDG_RUNTIME_DIR=/run/user/@WB_UID@
+Environment=DOCKER_HOST=unix:///run/user/@WB_UID@/docker.sock
+ExecStart=/srv/werkbank/app/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/srv/backup/werkbank /srv/werkbank/app

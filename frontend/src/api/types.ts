@@ -1,0 +1,63 @@
+export type MonitorStatus = 'pending' | 'up' | 'warn' | 'down' | 'paused';
+export type MonitorKind = 'ping' | 'tcp' | 'http' | 'tls';
+
+export interface MonitorListItem {
+  id: string; name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number;
+  enabled: boolean; status: MonitorStatus; status_since: string; last_checked_at: string | null; last_message: string;
+  last_latency_ms: number | null; cert_expires_at: string | null; host_id: string | null; host_name: string | null;
+  uptime_24h: string | null; recent: [string, number | null][];
+}
+
+export interface MonitorInput {
+  name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number; timeout_ms: number;
+  fail_threshold: number; expect_status: string; keyword: string; verify_tls: boolean; cert_warn_days: number; enabled: boolean;
+  notes: string; host_id: string | null;
+}
+
+export interface MonitorFull extends MonitorInput {
+  id: string; status: MonitorStatus; status_since: string; last_checked_at: string | null; last_message: string;
+  last_latency_ms: number | null; cert_expires_at: string | null; created_by: string | null; created_at: string;
+}
+
+export interface MonitorEvent { id?: number; ts: string; from_status: string; to_status: string; message: string; monitor_id?: string; name?: string }
+
+export interface Dashboard {
+  monitors: MonitorListItem[];
+  events: MonitorEvent[];
+  expiringCerts: { source: 'monitor' | 'vault'; id: string; name: string; not_after: string }[];
+}
+
+export interface MonitorDetailData {
+  monitor: MonitorFull;
+  stats: { uptime_24h: string | null; uptime_7d: string | null; uptime_30d: string | null; avg_latency_24h: string | null; max_latency_24h: number | null };
+  daily: { day: string; total: number; ok: number }[];
+  series: { t: string; latency: number | null; ok: boolean }[];
+  events: MonitorEvent[];
+  checks: { ts: string; status: string; latency_ms: number | null; message: string }[];
+}
+
+export interface Subnet {
+  id: string; cidr: string; name: string; vlan: number | null; gateway: string | null; dns_servers: string; location: string; notes: string;
+  used?: number; size?: number | null; updated_by?: string | null; updated_at?: string;
+}
+
+export interface HostItem {
+  id: string; hostname: string; ip: string; mac: string | null; kind: string; environment: string; os: string; purpose: string;
+  location: string; responsible: string; tags: string[]; notes: string; subnet_name?: string | null; vlan?: number | null;
+  monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string;
+}
+
+export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string }
+
+export interface VaultItem {
+  id: string; kind: 'password' | 'tls' | 'smime' | 'ssh' | 'note'; name: string; username: string; url: string; host_id: string | null;
+  host_name?: string | null; tags: string[]; description: string; secret_fields: string[];
+  cert_subject: string | null; cert_issuer: string | null; cert_serial: string | null; cert_sha256: string | null;
+  cert_not_before: string | null; cert_not_after: string | null; cert_san: string | null;
+  updated_by: string | null; updated_at: string;
+}
+
+export interface AuditEntry {
+  id: number; ts: string; actor_name: string | null; action: string; entity_type: string; entity_id: string | null;
+  outcome: 'success' | 'denied' | 'failure'; details: Record<string, unknown>;
+}
