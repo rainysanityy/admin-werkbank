@@ -9,6 +9,12 @@ Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Port
 
 [![CI](https://github.com/rainysanityy/admin-werkbank/actions/workflows/ci.yml/badge.svg)](https://github.com/rainysanityy/admin-werkbank/actions/workflows/ci.yml)
 
+## Ausprobieren ohne Installation
+
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Im Tresor entsperrt jeder 6-stellige Code (z. B. `123456`). Eingaben gehen beim Neuladen verloren.
+
+Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
+
 ## Screenshots
 
 Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`; im Demo-Modus entsperrt jeder 6-stellige Code den Tresor).

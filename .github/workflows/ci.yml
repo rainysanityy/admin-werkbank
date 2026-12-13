@@ -47,6 +47,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm run build:demo
+      - run: npm run build:standalone
+      - name: Demo-Datei als Artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-werkbank-demo
+          path: frontend/dist-standalone/admin-werkbank-demo.html
+          retention-days: 30
       - name: Abhängigkeiten prüfen (npm audit)
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, DEMO } from '../api/client';
 import type { TotpAccount, VaultLockState } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSnackbar } from '../components/ui';
@@ -54,6 +54,7 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
         <>
           <p className="body-m muted mt-0">Zum Öffnen den Code „Werkbank-Tresor“ aus der Authenticator-App eingeben. Der Tresor bleibt {state.minutes} Minuten entsperrt.</p>
           <CodeInput value={code} onChange={setCode} onSubmit={() => void submit()} busy={busy || !!state.lockedUntil} label="Entsperren" />
+          {DEMO ? <p className="body-s muted mb-0">Demo: Jeder 6-stellige Code entsperrt, z. B. 123456.</p> : null}
         </>
       ) : !setup ? (
         <>

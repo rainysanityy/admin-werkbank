@@ -10,3 +10,4 @@ __pycache__/
 .build-ca.pem
 config/frontend-config.json
 frontend/dist-demo/
+frontend/dist-standalone/

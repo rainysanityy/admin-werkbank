@@ -112,7 +112,7 @@ function UserMenu() {
               <Icon name="person" /> Konto & Sicherheit (Keycloak)
             </a>
           )}
-          <button className="menu-item" role="menuitem" onClick={() => (DEMO ? window.location.assign('/') : logout())}>
+          <button className="menu-item" role="menuitem" onClick={() => (DEMO ? window.location.assign(import.meta.env.VITE_HASH_ROUTER === '1' ? '#/' : '/') : logout())}>
             <Icon name="logout" /> Abmelden
           </button>
         </div>

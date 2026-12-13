@@ -31,7 +31,10 @@ export default function CsvCreator() {
 
   const exportCsv = async () => {
     try {
-      await api.downloadPost('/api/tools/csv/export', { ids: [...sel] }, 'export.csv');
+      const d = new Date(), pad = (n: number) => String(n).padStart(2, '0');
+      // Name wie beim Skript (JJJJMMTT-HHMMSS.csv); im Betrieb liefert ihn der Server
+      const fallback = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.csv`;
+      await api.downloadPost('/api/tools/csv/export', { ids: [...sel] }, fallback);
       snack(`CSV mit ${sel.size} Zeile${sel.size === 1 ? '' : 'n'} erstellt`);
     } catch (e) { snack((e as Error).message, true); }
   };
