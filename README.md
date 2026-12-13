@@ -7,6 +7,63 @@ Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Port
 
 **Status:** 0.1.0 (MVP, in Aufbau)
 
+[![CI](https://github.com/rainysanityy/admin-werkbank/actions/workflows/ci.yml/badge.svg)](https://github.com/rainysanityy/admin-werkbank/actions/workflows/ci.yml)
+
+## Screenshots
+
+Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/01-uptime-hell.png" alt="Uptime"><br><sub><b>Uptime</b> – Übersicht mit Herzschlag-Leisten</sub></td>
+    <td width="50%"><img src="docs/screenshots/02-uptime-dunkel.png" alt="Uptime"><br><sub><b>Uptime</b> – Darkmode</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/03-monitor-detail.png" alt="Monitor-Details"><br><sub><b>Monitor-Details</b> – Verfügbarkeit, Antwortzeit, Statuswechsel</sub></td>
+    <td width="50%"><img src="docs/screenshots/04-monitor-anlegen.png" alt="Monitor anlegen"><br><sub><b>Monitor anlegen</b> – HTTP(S), TCP, Ping, Zertifikat</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/05-server-liste.png" alt="Server & IPs"><br><sub><b>Server & IPs</b> – Server mit fester IP</sub></td>
+    <td width="50%"><img src="docs/screenshots/06-server-anlegen.png" alt="Server anlegen"><br><sub><b>Server anlegen</b> – IP eindeutig, MAC, Umgebung</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/07-netze.png" alt="Netze"><br><sub><b>Netze</b> – Belegung je Netz</sub></td>
+    <td width="50%"><img src="docs/screenshots/08-netz-detail.png" alt="Netz-Detail"><br><sub><b>Netz-Detail</b> – freie Adressen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Tresor"><br><sub><b>Tresor</b> – OpenBao-Verschlüsselung, Ablaufwarnungen</sub></td>
+    <td width="50%"><img src="docs/screenshots/10-tresor-dunkel.png" alt="Tresor"><br><sub><b>Tresor</b> – Darkmode</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/11-tresor-neuer-eintrag.png" alt="Neuer Tresor-Eintrag"><br><sub><b>Neuer Tresor-Eintrag</b> – Kennwort, TLS, S/MIME, SSH, Notiz</sub></td>
+    <td width="50%"><img src="docs/screenshots/12-tresor-kennwort.png" alt="Kennwort anzeigen"><br><sub><b>Kennwort anzeigen</b> – wird protokolliert</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/13-tresor-zertifikat.png" alt="Zertifikat im Tresor"><br><sub><b>Zertifikat im Tresor</b> – Laufzeit, Fingerabdruck, Download</sub></td>
+    <td width="50%"><img src="docs/screenshots/14-werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b> – Übersicht</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/15-csv-ersteller.png" alt="CSV-Ersteller"><br><sub><b>CSV-Ersteller</b> – ersetzt das PowerShell-Skript</sub></td>
+    <td width="50%"><img src="docs/screenshots/16-subnetz-rechner.png" alt="Subnetz-Rechner"><br><sub><b>Subnetz-Rechner</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/17-chmod-rechner.png" alt="chmod-Rechner"><br><sub><b>chmod-Rechner</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/18-cron-erklaerer.png" alt="Cron-Erklärer"><br><sub><b>Cron-Erklärer</b> – nächste Ausführungen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/19-kennwort-generator.png" alt="Kennwort-Generator"><br><sub><b>Kennwort-Generator</b> – lokal im Browser</sub></td>
+    <td width="50%"><img src="docs/screenshots/20-zertifikat-auslesen.png" alt="Zertifikat auslesen"><br><sub><b>Zertifikat auslesen</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/21-protokoll.png" alt="Protokoll"><br><sub><b>Protokoll</b> – unveränderlich, hash-verkettet</sub></td>
+    <td width="50%"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/22-mobil-uptime.png" alt="Uptime mobil" width="260"><br><sub><b>Mobil</b> – Uptime</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/23-mobil-tresor.png" alt="Tresor mobil" width="260"><br><sub><b>Mobil</b> – Tresor im Darkmode</sub></td>
+  </tr>
+</table>
+
 ## Dokumentation
 
 | Dokument | Inhalt |
