@@ -1,0 +1,95 @@
+---
+title: "Rollen- und Berechtigungskonzept"
+subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
+version: "0.1"
+date: "Dezember 2026"
+classification: "Intern"
+audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
+---
+
+# Grundsätze
+
+* **Least Privilege:** Jede Rolle hat nur die Rechte, die sie für ihre Aufgabe braucht.
+* **Need to know:** Zugang zur Werkbank nur für Personen, die Server administrieren.
+* **Funktionstrennung:** Wer den Server betreibt, kann den Tresor nicht allein entsperren.
+* **Nachvollziehbarkeit:** Vergabe, Entzug und Nutzung von Rechten werden protokolliert.
+* **Keine Sammelkonten:** Jede Person nutzt ihr persönliches Konto mit zweitem Faktor.
+
+# Rollen
+
+## Fachliche Rollen
+
+| Rolle | Wo | Rechte |
+|---|---|---|
+| **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Uptime, Server & IPs, Tresor (anlegen, anzeigen, ändern, löschen), Werkzeuge, Protokoll lesen |
+| Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
+
+Die Werkbank kennt bewusst nur eine Rolle. Eine Abstufung (z. B. nur lesen, Freigabe einzelner Tresor-Einträge) ist in der Roadmap.
+
+## Technische Rollen
+
+| Rolle | System | Rechte | Inhaber |
+|---|---|---|---|
+| `werkbank_migrator` | PostgreSQL | Eigentümer des Schemas, DDL | Migrations-Container |
+| `werkbank_app` | PostgreSQL | DML auf Fachtabellen; Protokoll nur INSERT/SELECT; Löschung nur über `apply_retention` | Backend |
+| `postgres` | PostgreSQL | Superuser | nur Betrieb (Backup, Notfall) |
+| AppRole `werkbank` | OpenBao | nur Ver- und Entschlüsseln mit `werkbank-tresor` | Backend |
+| AppRole `werkbank-backup` | OpenBao | nur Raft-Snapshot lesen | Backup-Skript |
+| Root-Token | OpenBao | alles | existiert nicht dauerhaft; nur mit Quorum erzeugbar |
+| Dienstkonto `werkbank` | Fedora | rootless Docker, keine Login-Shell, kein sudo | Container-Laufzeit |
+| Admin-Konten | Fedora | SSH mit Schlüssel, sudo nach Härtungsvorgabe | Linux-Administration |
+| Schlüsselverwahrende | OpenBao | je ein Schlüsselteil | 5 benannte Personen |
+
+## Keycloak-Clients
+
+| Client | Typ | Zweck |
+|---|---|---|
+| `werkbank-frontend` | öffentlich, PKCE S256, Redirect nur auf die Werkbank | Anmeldung im Browser |
+| `werkbank-api` | nur Audience (bearer-only) | Zielgruppe der Tokens |
+
+# Berechtigungsmatrix
+
+| Funktion | Werkbank-Admin | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
+|---|---|---|---|
+| Uptime ansehen und pflegen | ✓ | – | – |
+| Server & IPs pflegen, exportieren | ✓ | – | – |
+| Tresor: Metadaten sehen | ✓ | Datenbank (technisch) | – |
+| Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – (nur Chiffrat) | – |
+| CSV-Ersteller | ✓ | – | – |
+| Protokoll lesen | ✓ | Datenbank (technisch) | – |
+| OpenBao entsperren | – | – (allein nicht möglich) | ✓ (3 gemeinsam) |
+| Backup/Restore | – | ✓ | – |
+
+# Prozesse
+
+## Vergabe
+
+1. Antrag der vorgesetzten Stelle (Ticket im Service-Portal) mit Begründung.
+2. Freigabe durch die IT-Leitung.
+3. Prüfung, dass das Konto TOTP eingerichtet hat.
+4. Aufnahme in die Gruppe `/Werkbank-Admins` durch die Keycloak-Administration.
+5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
+
+## Entzug
+
+* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: Gruppe entfernen, Sitzungen in Keycloak beenden.
+* Prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
+* War die Person schlüsselverwahrend: Rekey (Kryptokonzept).
+
+## Rezertifizierung
+
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins` und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+
+| Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
+|---|---|---|---|---|
+| | | | | |
+
+## Notfallzugang
+
+Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die wichtigsten Zugangsdaten (Hypervisor, Domänencontroller, Keycloak-Admin, Firewall) im **Notfallumschlag** im Tresorschrank der IT-Leitung. Öffnen nur im Vier-Augen-Prinzip mit Vermerk, danach Kennwörter ändern und Umschlag erneuern.
+
+# Änderungshistorie
+
+| Version | Datum | Änderung |
+|---|---|---|
+| 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |

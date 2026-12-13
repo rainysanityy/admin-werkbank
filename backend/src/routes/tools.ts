@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { buildCsv, csvFileName, DEFAULT_CSV_SETTINGS, parseAddressCsv, type CsvSettings } from '../csvTool.js';
 import { HttpError, uuid } from '../util.js';
+import type { VaultCrypto } from '../vaultCrypto.js';
 
 const settingsBody = z.object({
   fields: z.array(z.string().max(100).regex(/^[^;\r\n"]*$/, 'Felder dürfen kein Semikolon, Anführungszeichen oder Zeilenumbruch enthalten')).min(1).max(20),
@@ -12,28 +13,48 @@ const settingsBody = z.object({
   lineEnding: z.enum(['crlf', 'lf']).default('crlf'),
 });
 
-async function getSettings(pool: pg.Pool): Promise<CsvSettings> {
-  const { rows } = await pool.query<{ value: CsvSettings }>("SELECT value FROM tool_settings WHERE key = 'csv.settings'");
-  return rows[0]?.value ?? DEFAULT_CSV_SETTINGS;
+/** Gespeicherte Form: Zeilenende im Klartext, die festen Felder (enthalten u. a. ein Sperrkennwort) verschlüsselt wie Tresor-Einträge. */
+interface StoredSettings { lineEnding: CsvSettings['lineEnding']; delimiter: ';'; sealed?: { keyId: string; iv: string; tag: string; data: string }; fields?: string[] }
+const SETTINGS_ID = 'tool:csv.settings';
+
+async function getSettings(pool: pg.Pool, crypto: VaultCrypto): Promise<CsvSettings> {
+  const { rows } = await pool.query<{ value: StoredSettings }>("SELECT value FROM tool_settings WHERE key = 'csv.settings'");
+  const v = rows[0]?.value;
+  if (!v) return DEFAULT_CSV_SETTINGS;
+  let fields: string[] = v.fields ?? []; // Altbestand (unverschlüsselt)
+  if (v.sealed) {
+    const secret = await crypto.unseal(SETTINGS_ID, { keyId: v.sealed.keyId, iv: Buffer.from(v.sealed.iv, 'base64'), tag: Buffer.from(v.sealed.tag, 'base64'), data: Buffer.from(v.sealed.data, 'base64') });
+    fields = JSON.parse(secret['fields'] ?? '[]') as string[];
+  }
+  return { fields, delimiter: ';', lineEnding: v.lineEnding };
 }
 
-export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
-  const { pool } = opts;
+export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto }): Promise<void> {
+  const { pool, crypto } = opts;
 
   app.get('/api/tools/csv', async () => {
-    const [addresses, settings] = await Promise.all([
-      pool.query('SELECT id, name, email FROM csv_addresses ORDER BY lower(name)'),
-      getSettings(pool),
-    ]);
-    return { addresses: addresses.rows, settings, configured: settings.fields.length > 0 };
+    const addresses = await pool.query('SELECT id, name, email FROM csv_addresses ORDER BY lower(name)');
+    try {
+      const settings = await getSettings(pool, crypto);
+      return { addresses: addresses.rows, settings, configured: settings.fields.length > 0, locked: false };
+    } catch (err) {
+      // Tresor versiegelt/nicht erreichbar: Adressliste trotzdem zeigen, Export sperren
+      if (!(err instanceof HttpError) || err.statusCode !== 503) throw err;
+      return { addresses: addresses.rows, settings: { ...DEFAULT_CSV_SETTINGS }, configured: false, locked: true, lockedMessage: err.message };
+    }
   });
+
+  const storeSettings = async (b: CsvSettings): Promise<StoredSettings> => {
+    const sealed = await crypto.seal(SETTINGS_ID, { fields: JSON.stringify(b.fields) });
+    return { delimiter: ';', lineEnding: b.lineEnding, sealed: { keyId: sealed.keyId, iv: sealed.iv.toString('base64'), tag: sealed.tag.toString('base64'), data: sealed.data.toString('base64') } };
+  };
 
   app.put('/api/tools/csv/settings', async (req) => {
     const b = settingsBody.parse(req.body);
     await pool.query(
       `INSERT INTO tool_settings (key, value, updated_by) VALUES ('csv.settings', $1, $2)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-      [JSON.stringify(b), req.user!.username]);
+      [JSON.stringify(await storeSettings(b)), req.user!.username]);
     // Feldinhalte nicht protokollieren (können ein Kennwort enthalten)
     await writeAudit(pool, req, { action: 'tool.csv.settings', entityType: 'tool', entityId: 'csv', details: { fieldCount: b.fields.length, lineEnding: b.lineEnding } });
     return { ok: true };
@@ -61,7 +82,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
 
   app.post('/api/tools/csv/export', async (req, reply) => {
     const b = z.object({ ids: z.array(uuid).min(1).max(1000) }).parse(req.body);
-    const settings = await getSettings(pool);
+    const settings = await getSettings(pool, crypto);
     if (settings.fields.length === 0) throw new HttpError(409, 'Die festen Felder sind noch nicht eingestellt', 'csv_unconfigured');
     const { rows } = await pool.query<{ email: string }>('SELECT email FROM csv_addresses WHERE id = ANY($1::uuid[]) ORDER BY lower(name)', [b.ids]);
     const name = csvFileName();

@@ -1,0 +1,196 @@
+---
+title: "Datenschutzkonzept"
+subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
+version: "0.1"
+date: "Dezember 2026"
+classification: "Intern"
+audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
+---
+
+# Einleitung
+
+## Zweck des Dokuments
+
+Dieses Konzept beschreibt, welche personenbezogenen Daten die Admin-Werkbank (*Werkbank*) zu welchen Zwecken und auf welcher Rechtsgrundlage verarbeitet, wie lange sie gespeichert werden und wie sie geschützt sind. Es ist Grundlage für den Eintrag im **Verzeichnis von Verarbeitungstätigkeiten** (Art. 30 DSGVO, Entwurf im Anhang), die Information der Betroffenen (Art. 13 DSGVO) und die Beteiligung der Personalvertretung.
+
+::: info
+Dieses Konzept ist eine fachlich-technische Vorlage. Die abschließende rechtliche Bewertung erfolgt durch die/den Datenschutzbeauftragte/n.
+:::
+
+Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeitet überwiegend technische Daten (Server, IP-Adressen, Zertifikate, Erreichbarkeit). Personenbezug entsteht vor allem durch die Konten der Admins, das Protokoll, Verantwortlichen-Angaben bei Servern, Benutzernamen im Tresor und die Adressliste des CSV-Erstellers.
+
+## Verantwortlichkeit
+
+| Rolle | Angabe |
+|---|---|
+| Verantwortlicher (Art. 4 Nr. 7 DSGVO) | *[Organisation, Anschrift, Vertretung]* |
+| Datenschutzbeauftragte/r | *[Name, Kontakt]* |
+| Fachlich verantwortlich | *[Leitung IT-Betrieb]* |
+| Technisch verantwortlich | *[Linux-Administration]* |
+
+## Grundsätze (Art. 5 DSGVO)
+
+| Grundsatz | Umsetzung |
+|---|---|
+| Rechtmäßigkeit, Transparenz | Rechtsgrundlagen (Kap. 3), Hinweis für Admins (Anhang) |
+| Zweckbindung | Nur für IT-Betrieb und IT-Sicherheit. **Keine Leistungs- oder Verhaltenskontrolle.** |
+| Datenminimierung | Aus dem Token nur Kennung, Anmeldename, Name, E-Mail. Keine Tracking-Cookies. Freitextfelder mit Hinweis. |
+| Richtigkeit | Namen kommen bei jeder Anmeldung aktuell aus Keycloak |
+| Speicherbegrenzung | Automatische Löschung von Prüfergebnissen und Protokoll (Kap. 5) |
+| Integrität, Vertraulichkeit | Verschlüsselung, 2FA, Härtung (Kap. 8, Informationssicherheitskonzept) |
+| Rechenschaftspflicht | dieses Konzept, unveränderliches Protokoll |
+
+# Beschreibung der Verarbeitung
+
+## Zwecke
+
+| Nr. | Zweck |
+|---|---|
+| Z1 | Überwachung der Erreichbarkeit von Servern und Diensten |
+| Z2 | Dokumentation von Netzen, Servern und Zuständigkeiten |
+| Z3 | Sichere Ablage administrativer Zugangsdaten und Zertifikate |
+| Z4 | Erstellung von Import-Dateien für das Card-Management (CSV-Ersteller) |
+| Z5 | Informationssicherheit: Authentisierung, Zugriffskontrolle, Nachvollziehbarkeit von Zugriffen auf Geheimnisse |
+
+## Betroffene Personen
+
+* Admins mit Werkbank-Rolle (Nutzende),
+* Beschäftigte, die bei Servern als verantwortlich eingetragen sind,
+* Inhaberinnen und Inhaber von Funktions- oder Personenpostfächern in der Adressliste des CSV-Erstellers,
+* Personen, deren Benutzerkonten oder Zertifikate im Tresor abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail).
+
+## Datenkategorien
+
+| Bereich | Daten | Personenbezug |
+|---|---|---|
+| Anmeldung | Keycloak-Kennung (`sub`), Anmeldename, Name, E-Mail (aus dem Token, nicht dauerhaft gespeichert außer im Protokoll) | Admins |
+| Protokoll | Zeit, Kennung und Name der handelnden Person, Aktion, Objekt, Ergebnis, IP-Adresse des Clients, Request-ID | Admins |
+| Server & IPs | Hostname, IP, MAC, Zweck, Standort, **Verantwortliche** (Freitext), Notizen, geändert von | Verantwortliche, Admins |
+| Tresor | Name, **Benutzername**, URL, Beschreibung, Schlagwörter (unverschlüsselt); Zertifikatsbetreff (ggf. Name und E-Mail); geheime Inhalte verschlüsselt | Kontoinhabende, Zertifikatsinhabende |
+| CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Tresor-Einträge | Postfachinhabende |
+| Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
+| OpenBao-Audit-Log | Anfragen des Backends, Werte als HMAC | keiner direkt (technisches Konto) |
+
+**Cookies und Endgerätezugriff:** Die Werkbank setzt keine eigenen Cookies. Keycloak verwendet technisch notwendige Sitzungscookies. Die Darstellungswahl liegt im `localStorage`. Beides ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG), eine Einwilligung ist nicht nötig. Zugriffstokens liegen nur im Arbeitsspeicher.
+
+## Empfänger und Zugriff
+
+| Wer | Zugriff |
+|---|---|
+| Admins mit Rolle `werkbank-admin` | alle Bereiche einschließlich Protokoll |
+| Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
+| Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
+
+# Rechtsgrundlagen
+
+| Verarbeitung | Rechtsgrundlage |
+|---|---|
+| Z1–Z3 Betrieb der IT | Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an sicherem, dokumentiertem IT-Betrieb); im öffentlichen Bereich Art. 6 Abs. 1 lit. e DSGVO i. V. m. § 3 BDSG |
+| Z4 CSV-Ersteller | wie die zugrunde liegende Ausgabe von Karten/Zertifikaten (Fachverfahren), i. d. R. Art. 6 Abs. 1 lit. b, c oder e DSGVO |
+| Z5 Sicherheitsprotokollierung | Art. 6 Abs. 1 lit. c i. V. m. Art. 32 DSGVO; Art. 6 Abs. 1 lit. f bzw. e DSGVO |
+| Daten der Admins als Beschäftigte | Art. 88 DSGVO i. V. m. § 26 BDSG bzw. Landesrecht, soweit anwendbar; sonst wie oben |
+| Darstellungswahl im Browser | § 25 Abs. 2 Nr. 2 TDDDG |
+
+::: note
+Nach EuGH C-34/21 ist § 26 BDSG als spezifischere Vorschrift nur eingeschränkt tragfähig. Die/der DSB prüft die aktuelle Rechtslage.
+:::
+
+## Beteiligung der Personalvertretung
+
+Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. wer wann welches Kennwort angezeigt hat). Vor Einführung ist der Personal- bzw. Betriebsrat zu beteiligen (§ 80 Abs. 1 Nr. 21 BPersVG bzw. § 87 Abs. 1 Nr. 6 BetrVG oder Landesrecht). Empfohlene Regelungen:
+
+* Auswertung des Protokolls nur anlassbezogen (Sicherheitsvorfall, Revision) und nicht zur Leistungskontrolle,
+* personenbezogene Auswertungen nur im Vier-Augen-Prinzip mit ISB und Information der Personalvertretung,
+* Fristen gemäß Kapitel 5.
+
+# Datenschutz durch Technikgestaltung (Art. 25 DSGVO)
+
+| Maßnahme | Wirkung |
+|---|---|
+| Kein eigener Kontenspeicher | Identitätsdaten bleiben in Keycloak |
+| Geheimnisse verschlüsselt, Anzeige nur einzeln | Kontodaten Dritter sind auch für Datenbank-Admins nicht lesbar |
+| Freitextfelder mit Hinweis | Admins werden angehalten, keine unnötigen Personendaten zu erfassen |
+| Automatische Löschung | Prüfergebnisse 90 Tage, Protokoll 365 Tage |
+| Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
+| Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
+
+# Speicher- und Löschfristen
+
+| Daten | Frist | Umsetzung |
+|---|---|---|
+| Prüfergebnisse Uptime | 90 Tage (`RETENTION_CHECK_DAYS`) | täglicher Löschlauf |
+| Statuswechsel Uptime | 90 Tage | täglicher Löschlauf |
+| Protokoll | 365 Tage (`RETENTION_AUDIT_DAYS`) | täglicher Löschlauf, selbst protokolliert |
+| Server, Netze, Tresor, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
+| Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
+| OpenBao-Audit-Log | 365 Tage | Rotation durch Betrieb (Betriebskonzept) |
+| Container-Logs | ca. 100 MB je Container | Rotation durch Docker |
+
+# Betroffenenrechte
+
+| Recht | Umsetzung |
+|---|---|
+| Auskunft (Art. 15) | Protokoll nach Name filtern, Server nach Verantwortlichen durchsuchen, Adressliste durchsuchen; Export durch Admins |
+| Berichtigung (Art. 16) | Namen aus Keycloak; übrige Daten in der Oberfläche änderbar |
+| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
+| Einschränkung, Widerspruch | Prüfung im Einzelfall durch DSB |
+
+# Auftragsverarbeitung und Dienstleister
+
+Die Werkbank wird vollständig im eigenen Rechenzentrum betrieben. Es gibt keine Auftragsverarbeitung und keine Cloud-Dienste. Container-Images und Pakete werden beim Bau aus öffentlichen Quellen geladen. Dabei werden keine personenbezogenen Daten übertragen.
+
+# Technische und organisatorische Maßnahmen (Art. 32 DSGVO)
+
+| Ziel | Maßnahmen |
+|---|---|
+| Vertraulichkeit | 2FA-Pflicht, Rolle `werkbank-admin`, Admin-Netz, TLS, Verschlüsselung über OpenBao, LUKS, verschlüsselte Backups |
+| Integrität | unveränderliches Protokoll mit Hash-Kette, Eingabevalidierung, AIDE |
+| Verfügbarkeit | tägliches Backup, Wiederherstellungsverfahren, Healthchecks |
+| Belastbarkeit | Ressourcenlimits, Ratenbegrenzung |
+| Wiederherstellbarkeit | Backup-Skript, Restore-Skript, Shamir-Schlüsselteile |
+| Überprüfung | jährliche Prüfung dieses Konzepts und des ISK, Rezertifizierung der Rollen |
+
+Details: Informationssicherheitskonzept und Kryptokonzept.
+
+# Datenschutz-Folgenabschätzung (Schwellwertanalyse)
+
+| Kriterium (Art. 35 DSGVO, DSK-Liste) | Erfüllt? |
+|---|---|
+| Systematische umfangreiche Überwachung | nein (Protokoll nur zu Sicherheitszwecken, kleiner Personenkreis) |
+| Besondere Kategorien (Art. 9) | nein |
+| Bewertung, Scoring, Profiling | nein |
+| Neue Technologien mit hohem Risiko | nein |
+| Beschäftigtendaten mit Kontrollmöglichkeit | eingeschränkt (Protokoll), abgefedert durch Regelungen in Kap. 3 |
+
+**Ergebnis:** Eine DSFA ist voraussichtlich nicht erforderlich. Die Entscheidung trifft die/der DSB und dokumentiert sie.
+
+# Verletzungen des Schutzes personenbezogener Daten
+
+Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromittiertes Admin-Konto) sofort an ISB und DSB melden. Die/der DSB prüft die Meldepflicht nach Art. 33 DSGVO (72 Stunden) und die Benachrichtigung nach Art. 34. Technische Sofortmaßnahmen stehen im Informationssicherheitskonzept (Playbooks).
+
+# Anhang
+
+## A. Entwurf Eintrag im Verzeichnis von Verarbeitungstätigkeiten
+
+| Feld | Inhalt |
+|---|---|
+| Bezeichnung | Admin-Werkbank (IT-Betriebswerkzeug) |
+| Verantwortlicher, DSB | *[siehe Kap. 1]* |
+| Zwecke | Z1–Z5 (Kap. 2) |
+| Rechtsgrundlagen | Kap. 3 |
+| Betroffene | Admins, Server-Verantwortliche, Postfachinhabende, Kontoinhabende |
+| Datenkategorien | Kap. 2 |
+| Empfänger | nur Admins mit Werkbank-Rolle |
+| Drittlandübermittlung | keine |
+| Löschfristen | Kap. 5 |
+| TOM | Kap. 8, Informationssicherheitskonzept |
+
+## B. Hinweis für Admins (Art. 13 DSGVO)
+
+> Bei der Nutzung der Admin-Werkbank werden Ihre Anmeldekennung, Ihr Name und Ihre IP-Adresse zusammen mit Ihren Aktionen protokolliert, insbesondere jedes Anzeigen und Herunterladen von Geheimnissen. Zweck ist die Sicherheit der IT-Infrastruktur (Art. 32 DSGVO). Das Protokoll wird nur anlassbezogen ausgewertet, nicht zur Leistungskontrolle, und nach 365 Tagen gelöscht. Auskunft erteilt die/der Datenschutzbeauftragte *[Kontakt]*.
+
+## C. Änderungshistorie
+
+| Version | Datum | Änderung |
+|---|---|---|
+| 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |

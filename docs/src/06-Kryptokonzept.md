@@ -1,0 +1,151 @@
+---
+title: "Kryptokonzept"
+subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
+version: "0.1"
+date: "Dezember 2026"
+classification: "Vertraulich – nur für den internen Gebrauch"
+audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
+---
+
+# Einleitung
+
+Dieses Kryptokonzept beschreibt nach BSI-Baustein **CON.1 Kryptokonzept**, welche kryptografischen Verfahren die Werkbank einsetzt, wo Schlüssel entstehen, liegen und wie sie gewechselt werden, und wie die Schlüsselteile von OpenBao verwahrt werden. Die Verfahren orientieren sich an **BSI TR-02102** (Teile 1, 2 und 4).
+
+::: warning
+Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlusssachen. In der Werkbank dürfen **keine** als VS eingestuften Informationen abgelegt werden.
+:::
+
+# Übersicht der Verfahren
+
+| Einsatz | Verfahren | Schlüssel | Bewertung nach TR-02102 |
+|---|---|---|---|
+| Tresor-Inhalte (Normalfall) | OpenBao Transit, AES-256-GCM96, Schlüsselableitung je Eintrag (Kontext = Eintrags-ID) | Transit-Schlüssel `werkbank-tresor` in OpenBao | empfohlen |
+| Tresor-Inhalte (Rückfall/Altbestand) | AES-256-GCM, 96-Bit-Zufalls-IV, Eintrags-ID als AAD | lokale Schlüsseldatei, 256 Bit aus `openssl rand` | empfohlen |
+| Feste Felder des CSV-Erstellers | wie Tresor-Inhalte | wie oben | empfohlen |
+| OpenBao-Speicher | Barrier AES-256-GCM, Keyring | Root Key, durch Shamir-Teilung geschützt (3 von 5) | empfohlen |
+| Browser ↔ Werkbank | TLS 1.3 / TLS 1.2 mit ECDHE und AEAD | Serverzertifikat der internen PKI | empfohlen |
+| Backend ↔ OpenBao | TLS 1.3, ECDSA P-256 | eigene CA (`secrets/openbao/`) | empfohlen |
+| Anmeldung | OIDC, JWT-Signatur RS256/PS256/ES256 | Realm-Schlüssel von Keycloak | geeignet (RS256 ≥ 3072 Bit im Realm einstellen) |
+| SSH auf den Host | Ed25519, ECDH, AES-GCM/ChaCha20 (Härtung nach TR-02102-4) | Admin-Schlüssel | empfohlen |
+| Backups | age: X25519 + ChaCha20-Poly1305 | age-Schlüsselpaar, privat offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
+| Datenträger | LUKS2, AES-XTS-512, Argon2id | Passphrase / Netzwerkentsperrung | empfohlen |
+| Protokoll-Hash-Kette | SHA-256 | – | empfohlen |
+| Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
+
+# Tresor-Verschlüsselung im Detail
+
+## OpenBao Transit
+
+```
+Werkbank-Backend                         OpenBao
+  ── POST transit/encrypt/werkbank-tresor ──▶  leitet Schlüssel ab: KDF(Transit-Schlüssel, Kontext)
+     plaintext = Base64(JSON Geheimnis)            verschlüsselt AES-256-GCM96
+     context   = Base64("werkbank-vault:<ID>")
+  ◀── ciphertext "vault:v1:…" ──────────────
+  speichert Chiffrat in vault_items.enc_data, enc_key_id = "bao:werkbank-tresor"
+```
+
+* Der Transit-Schlüssel ist **nicht exportierbar**, eine Klartext-Sicherung ist abgeschaltet, Löschen ist gesperrt.
+* Durch die Ableitung je Eintrag lässt sich ein Chiffrat nicht unbemerkt einem anderen Eintrag unterschieben.
+* Jede Ver- und Entschlüsselung steht im OpenBao-Audit-Log.
+* Ist OpenBao versiegelt, gibt es keinen Rückfall auf die lokale Datei für neue Einträge (fail secure).
+
+## Lokale Schlüsseldatei
+
+`secrets/werkbank_vault_keys` enthält Zeilen `<id>:<Base64 32 Byte>`. Die erste Zeile ist aktiv, ältere Zeilen bleiben zum Lesen. Diese Datei wird nur genutzt, solange OpenBao nicht eingerichtet ist, und für Einträge aus dieser Zeit.
+
+# OpenBao: Schlüsselhierarchie und Zugriff
+
+| Ebene | Schutz |
+|---|---|
+| Schlüsselteile (5) | Papier in versiegelten Umschlägen bei fünf Personen |
+| Root Key | entsteht nur im Speicher aus 3 Teilen |
+| Barrier-Keyring | mit Root Key verschlüsselt im Raft-Speicher |
+| Transit-Schlüssel `werkbank-tresor` | im Barrier verschlüsselt, Versionen bei Rotation |
+| AppRole `werkbank` | Policy: nur `update` auf `transit/encrypt/werkbank-tresor` und `transit/decrypt/werkbank-tresor`; Token 1 h (max. 4 h); `secret_id` und Token an `BAO_SUBNET` gebunden |
+| AppRole `werkbank-backup` | Policy: nur `read` auf `sys/storage/raft/snapshot`; Token 10 min; nur von `127.0.0.1` (im Container) |
+| Root-Token | nach Einrichtung widerrufen; neu nur mit 3 Teilen (`bao operator generate-root`) |
+
+# Schlüsselverwahrung (Shamir 3 von 5)
+
+## Rollen
+
+| Rolle | Anzahl | Anforderung |
+|---|---|---|
+| Schlüsselverwahrende | 5 | Admins oder IT-Leitung, verschiedene Teams oder Standorte wenn möglich, Vertretung geregelt |
+| Kustodin/Kustos des Verfahrens | 1 | führt die Liste der Verwahrenden und das Übergabeprotokoll (z. B. ISB) |
+
+Kein Mensch darf mehr als einen Teil besitzen. Die Linux-Administration, die den Server betreut, darf höchstens einen Teil verwahren.
+
+## Aufbewahrung
+
+* Jeder Teil auf Papier, in einem versiegelten, nummerierten Umschlag (Siegelnummer im Übergabeprotokoll).
+* Aufbewahrung im persönlichen Tresor oder abschließbaren Schrank der verwahrenden Person, nicht am Arbeitsplatzrechner, nicht in E-Mail, nicht im Kennwortmanager der Werkbank.
+* Mindestens zwei Teile an einem anderen Standort (Brandabschnitt) als der Server.
+
+## Entsperren
+
+Nach jedem Neustart geben drei Verwahrende ihren Teil über `scripts/openbao-unseal.sh` ein. Nach der Nutzung wird der Umschlag neu versiegelt und die neue Siegelnummer notiert. Jede Entsperrung steht im Betriebsbuch.
+
+## Rekey (neue Teile)
+
+Ein Rekey ist nötig bei Ausscheiden oder Wechsel einer verwahrenden Person, bei Verlust oder Offenlegung eines Teils und spätestens alle drei Jahre.
+
+```bash
+docker compose exec -it openbao bao operator rekey -init -key-shares=5 -key-threshold=3
+# drei Verwahrende geben nacheinander ihren alten Teil ein:
+docker compose exec -it openbao bao operator rekey
+# Ausgabe: fünf neue Teile → verteilen, alte Umschläge vernichten (Protokoll)
+```
+
+## Root-Token im Notfall
+
+Nur für Wartung, die die AppRoles nicht abdecken (z. B. neue `secret_id`, Policy ändern):
+
+```bash
+docker compose exec -it openbao bao operator generate-root -init
+# drei Verwahrende geben ihren Teil ein, OTP-Verfahren laut Ausgabe
+# … Wartung …
+bao token revoke -self
+```
+
+Jede Nutzung eines Root-Tokens wird mit Anlass im Betriebsbuch vermerkt und der/dem ISB gemeldet.
+
+# Schlüsselwechsel
+
+| Schlüssel | Wechsel | Vorgehen |
+|---|---|---|
+| Transit `werkbank-tresor` | automatisch jährlich | alte Versionen bleiben entschlüsselbar; bei Bedarf `transit/rewrap` aller Einträge |
+| Transit bei Verdacht | sofort | `bao write -f transit/keys/werkbank-tresor/rotate`, danach `min_decryption_version` anheben, Einträge neu verschlüsseln (Wartungsskript), betroffene Geheimnisse am Zielsystem ändern |
+| AppRole `secret_id` | bei Verdacht | mit Root-Token: neue `secret_id`, alte per `secret-id/destroy`, Datei ersetzen, Backend neu starten |
+| Lokale Schlüsseldatei | entfällt nach Umstellung | Zeile oben anfügen; bei vollständiger Umstellung auf OpenBao kann sie nach Neuverschlüsselung entfernt werden |
+| TLS-Zertifikate | nach Laufzeit | Betriebskonzept |
+| age-Backupschlüssel | bei Verdacht oder Personalwechsel | neues Paar offline erzeugen, `BACKUP_AGE_RECIPIENT` ändern, alten privaten Schlüssel aufbewahren bis alte Backups abgelaufen sind |
+
+# Zufallszahlen
+
+Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/urandom` über `openssl rand`, Node `crypto.randomBytes`, OpenBao) bzw. im Browser aus `crypto.getRandomValues`. Diese gelten nach BSI AIS 20/31 als geeignet, wenn der Kernel aktuell ist.
+
+# Anhang
+
+## A. Übergabeprotokoll Schlüsselteile (Vorlage)
+
+| Teil | Verwahrende Person | Siegel-Nr. | Ort der Aufbewahrung | Datum | Unterschrift Übergabe | Unterschrift Kustos |
+|---|---|---|---|---|---|---|
+| 1 | | | | | | |
+| 2 | | | | | | |
+| 3 | | | | | | |
+| 4 | | | | | | |
+| 5 | | | | | | |
+
+## B. Jahreskontrolle (Vorlage)
+
+| Teil | Umschlag unversehrt | Siegel-Nr. stimmt | Person noch berechtigt | Datum, Prüfer |
+|---|---|---|---|---|
+| 1–5 | | | | |
+
+## C. Änderungshistorie
+
+| Version | Datum | Änderung |
+|---|---|---|
+| 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |

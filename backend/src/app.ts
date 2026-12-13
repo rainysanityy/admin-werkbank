@@ -104,7 +104,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
-  await app.register(toolRoutes, { pool: opts.pool });
+  await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
 
   app.setNotFoundHandler((_req, reply) => { reply.code(404).send({ error: 'not_found', message: 'Nicht gefunden' }); });
   return app;

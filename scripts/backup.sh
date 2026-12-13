@@ -51,6 +51,8 @@ if [[ -s secrets/openbao/backup_approle ]]; then
   else
     echo "  ✗ Snapshot fehlgeschlagen (OpenBao versiegelt?)"; rm -f "${DEST}/openbao.snap.age"; status=partial
   fi
+  # Zugangsdaten der Werkbank-AppRoles (wertlos ohne entsperrtes OpenBao, nur aus dem internen Netz nutzbar)
+  tar -C secrets/openbao -cf - role_id secret_id backup_approle | enc "${DEST}/openbao-approle.tar.age"
 else
   echo "  (übersprungen: OpenBao noch nicht eingerichtet)"
 fi

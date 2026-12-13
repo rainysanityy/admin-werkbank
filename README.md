@@ -7,6 +7,20 @@ Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Port
 
 **Status:** 0.1.0 (MVP, in Aufbau)
 
+## Dokumentation
+
+| Dokument | Inhalt |
+|---|---|
+| [Benutzerhandbuch](docs/pdf/Benutzerhandbuch.pdf) | Bedienung aller Bereiche mit Screenshots |
+| [Installationsanleitung](docs/pdf/Installationsanleitung.pdf) | Erstinstallation Schritt für Schritt, Abnahme |
+| [Informationssicherheitskonzept](docs/pdf/Infosicherheitskonzept.pdf) | Schutzbedarf, Risikoanalyse, Maßnahmen (BSI 200-2/200-3, NIST) |
+| [Datenschutzkonzept](docs/pdf/Datenschutzkonzept.pdf) | DSGVO, Löschfristen, VVT-Entwurf |
+| [Betriebskonzept](docs/pdf/Betriebskonzept.pdf) | Betrieb, Entsperren, Backup/Restore, Runbooks |
+| [Kryptokonzept](docs/pdf/Kryptokonzept.pdf) | Verfahren, OpenBao, Verwahrung der Schlüsselteile (BSI CON.1) |
+| [Rollen- und Berechtigungskonzept](docs/pdf/Rollen-und-Berechtigungskonzept.pdf) | Rollen, Vergabe, Rezertifizierung (BSI ORP.4) |
+
+Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber).
+
 ## Funktionen
 
 | Bereich | Inhalt |
@@ -43,7 +57,8 @@ Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ip
    vorläufig: `./scripts/gen-selfsigned-cert.sh`.
 4. Keycloak des Portals vorbereiten (legt Rolle, Gruppe, Clients und Mapper an):
    ```bash
-   KC_URL=https://portal.example.local/auth KC_ADMIN=admin node scripts/keycloak-client.mjs
+   KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
+   WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs   # auf dem Portal-Server
    ```
    Die Rolle `werkbank-admin` bekommen nur Admins, am einfachsten über die Gruppe `/Werkbank-Admins`.
 5. Starten und OpenBao einrichten:

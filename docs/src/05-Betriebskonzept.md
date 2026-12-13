@@ -1,0 +1,275 @@
+---
+title: "Betriebskonzept"
+subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
+version: "0.1"
+date: "Dezember 2026"
+classification: "Intern"
+audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
+---
+
+# Einleitung
+
+Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komponenten, Routinen, Datensicherung, Wiederherstellung, Updates und Störungsbehebung. Die Erstinstallation steht in der Installationsanleitung, die Sicherheitsarchitektur im Informationssicherheitskonzept, die Schlüsselverwaltung im Kryptokonzept.
+
+## Betriebsparameter
+
+| Parameter | Wert |
+|---|---|
+| Betriebszeit | 24/7 automatisch, Betreuung zu Dienstzeiten |
+| Tolerierbare Ausfallzeit | 24 Stunden (Notfallumschlag als Rückfall) |
+| Wiederherstellungsziel (RPO) | 24 Stunden (tägliches Backup) |
+| Wiederanlaufzeit (RTO) | 4 Stunden bei vorhandenem Server, 1 Arbeitstag bei Neuaufbau |
+| Nutzende | Admins mit Rolle `werkbank-admin` (erwartet unter 30) |
+| Wartungsfenster | nach Absprache, Ankündigung an die Admins |
+
+## Verantwortlichkeiten (RACI)
+
+| Tätigkeit | Linux-Admin | Schlüsselverwahrende | ISB | IT-Leitung |
+|---|---|---|---|---|
+| Updates einspielen | R/A | – | I | – |
+| Backup prüfen | R/A | – | I | – |
+| OpenBao entsperren | R | R (3 von 5) | I | – |
+| Rekey bei Personalwechsel | R | R | C | A |
+| Rollen vergeben | R | – | C | A |
+| Wiederherstellung | R/A | R | I | I |
+| Sicherheitsvorfall | R | C | A | I |
+
+# Systemarchitektur
+
+![Architektur](img/architektur.svg)
+
+## Komponenten
+
+| Dienst | Image / Basis | Aufgabe | Daten |
+|---|---|---|---|
+| `proxy` | nginx (Alpine) | TLS, Header, Ratenbegrenzung, IP-Filter | keine |
+| `frontend` | nginx (Alpine) | statische Oberfläche | keine |
+| `backend` | Node 22 (Alpine) | API, Token-Prüfung, Uptime-Scheduler, Aufbewahrung | keine |
+| `migrate` | wie backend | Schema-Migrationen beim Start | keine |
+| `db` | PostgreSQL 17 (Alpine) | Datenbank `werkbank` | Volume `werkbank_db_data` |
+| `openbao` | OpenBao 2.7.3 | Transit-Verschlüsselung des Tresors | Volumes `werkbank_bao_data`, `werkbank_bao_audit` |
+
+## Netze und Ports
+
+| Netz | Teilnehmer | Art |
+|---|---|---|
+| `edge` | proxy | veröffentlicht 8443/8080, Firewall leitet 443/80 um |
+| `app` | proxy, frontend, backend | intern |
+| `data` | backend, migrate, db | intern |
+| `vault` | backend, openbao | intern, festes Subnetz `BAO_SUBNET` |
+| `probe` | backend | ausgehend zu Zielsystemen und Keycloak |
+
+## Verzeichnisse auf dem Server
+
+| Pfad | Inhalt |
+|---|---|
+| `/srv/werkbank/app` | Repository, `.env`, Konfiguration |
+| `/srv/werkbank/app/secrets/` | Datenbankkennwörter, lokale Tresor-Schlüsseldatei (0700) |
+| `/srv/werkbank/app/secrets/openbao/` | OpenBao-CA, TLS, AppRole-Zugangsdaten |
+| `/srv/werkbank/app/proxy/certs/` | TLS-Zertifikat der Werkbank |
+| `/srv/backup/werkbank/` | verschlüsselte Backups (0700) |
+| `~werkbank/.local/share/docker/volumes/` | Volumes (Datenbank, OpenBao) |
+
+# Laufender Betrieb
+
+## Routinetätigkeiten
+
+| Intervall | Tätigkeit |
+|---|---|
+| täglich (automatisch) | Backup 02:15, Aufbewahrungslauf, Sicherheitsupdates, AIDE-Prüfung |
+| wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
+| monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
+| vierteljährlich | Probe-Wiederherstellung auf Testsystem |
+| halbjährlich | Rezertifizierung der Gruppe `/Werkbank-Admins` |
+| jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
+
+## Wichtige Befehle
+
+Alle Befehle als Dienstkonto `werkbank` in `/srv/werkbank/app`.
+
+```bash
+docker compose ps                         # Zustand
+docker compose logs -f --tail=100 backend # Logs
+docker compose restart backend            # Neustart einzelner Dienst
+./scripts/openbao-unseal.sh               # Tresor entsperren
+./scripts/backup.sh                       # Backup sofort
+docker compose exec openbao bao status    # OpenBao-Zustand
+systemctl list-timers werkbank-backup.timer
+```
+
+## Monitoring und Logging
+
+* Die Werkbank überwacht sich selbst: Monitor „Werkbank“ auf `https://WERKBANK_HOSTNAME/healthz` und Monitor „Werkbank-Zertifikat“ (Art *Zertifikat*, Port 443).
+* Zusätzlich empfiehlt sich eine Überwachung von außen (z. B. durch das Monitoring des Portals), damit ein Ausfall des Werkbank-Servers auffällt.
+* `docker compose ps` zeigt `openbao` als `unhealthy`, solange OpenBao versiegelt ist.
+* Logs: `journalctl` für den Host, `docker compose logs` für die Container, `werkbank-backup` im Journal für das Backup.
+
+## OpenBao entsperren
+
+Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Tresor und CSV-Export sind gesperrt.
+
+1. Linux-Admin meldet sich per SSH an und informiert drei Schlüsselverwahrende.
+2. Jede Person öffnet ihren Umschlag und gibt ihren Teil verdeckt ein:
+   ```bash
+   sudo -u werkbank -i
+   cd /srv/werkbank/app && ./scripts/openbao-unseal.sh
+   ```
+   Die Eingabe kann nacheinander am selben Terminal oder in getrennten Sitzungen erfolgen.
+3. Nach dem dritten Teil meldet das Skript „OpenBao ist entsperrt“.
+4. Umschläge neu versiegeln und Entsperrung im Betriebsbuch vermerken (Datum, Personen, Anlass).
+
+`./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe).
+
+## Kapazität und Performance
+
+| Größe | Richtwert |
+|---|---|
+| Monitore | bis ca. 500 bei 1-Minuten-Intervall (`MONITOR_CONCURRENCY=10`) |
+| Datenbank | ca. 50 MB je 100 Monitore und 90 Tage |
+| OpenBao | wenige MB |
+| Backup | wenige MB je Tag, 30 Tage aufbewahrt |
+
+# Datensicherung und Wiederherstellung
+
+## Backup
+
+`scripts/backup.sh` läuft täglich über `werkbank-backup.timer` und legt unter `/srv/backup/werkbank/<Zeitstempel>/` ab:
+
+| Datei | Inhalt |
+|---|---|
+| `werkbank.dump.age` | Datenbank (pg_dump, Custom-Format) |
+| `openbao.snap.age` | Raft-Snapshot von OpenBao (zusätzlich mit dem OpenBao-Barrier verschlüsselt) |
+| `openbao-approle.tar.age` | AppRole-Zugangsdaten der Werkbank |
+| `werkbank_vault_keys.age` | lokale Tresor-Schlüsseldatei |
+| `config.tar.gz.age` | `docker-compose.yml`, `.env`, OpenBao- und Proxy-Konfiguration, OpenBao-CA |
+| `SHA256SUMS` | Prüfsummen |
+
+Alles ist mit age an den öffentlichen Schlüssel `BACKUP_AGE_RECIPIENT` verschlüsselt. Der private Schlüssel liegt **offline** (Kryptokonzept). Das Backup-Verzeichnis muss zusätzlich auf ein anderes System übertragen werden (z. B. durch die zentrale Datensicherung), sonst schützt es nicht vor Verlust des Servers.
+
+::: warning
+Ohne **drei OpenBao-Schlüsselteile** ist der OpenBao-Snapshot wertlos und alle Tresor-Einträge, die über OpenBao verschlüsselt sind, sind verloren. Backup und Schlüsselteile gehören zusammen zur Wiederherstellung.
+:::
+
+## Restore
+
+```bash
+# 1. Backup-Verzeichnis und privaten age-Schlüssel bereitstellen (z. B. USB-Stick aus dem Tresorschrank)
+# 2. Wiederherstellen
+./scripts/restore.sh /srv/backup/werkbank/20261213T021500Z /media/usb/werkbank-backup.key
+# 3. Falls OpenBao neu war: mit drei ALTEN Schlüsselteilen entsperren
+./scripts/openbao-unseal.sh
+```
+
+Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lokale Schlüsseldatei zurück. Den OpenBao-Snapshot spielt es **nur** ein, wenn OpenBao leer ist (neuer Server, gelöschtes Volume). Ist OpenBao intakt, bleibt es unverändert.
+
+## OpenBao wiederherstellen
+
+| Lage | Vorgehen |
+|---|---|
+| Nur Datenbank beschädigt | `restore.sh`, OpenBao bleibt, Einträge sind sofort lesbar |
+| OpenBao-Volume beschädigt | `docker compose down openbao`, Volume `werkbank_bao_data` löschen, `docker compose up -d openbao`, `restore.sh` |
+| Server verloren | Neuaufbau nach Installationsanleitung Schritte 1–7 (ohne Schritt 8), dann `restore.sh`, dann entsperren mit alten Teilen |
+| Rücksprung bei intaktem OpenBao (z. B. Schlüssel versehentlich gelöscht) | nicht möglich: Der Transit-Schlüssel ist gegen Löschen gesperrt. Andernfalls Volume löschen wie oben |
+
+## Wiederanlauf nach Totalausfall
+
+1. Neuen Server nach Installationsanleitung bis Schritt 7 aufsetzen.
+2. `config.tar.gz.age` entschlüsseln und `.env` sowie Konfiguration übernehmen.
+3. `restore.sh` ausführen.
+4. Drei Verwahrende entsperren OpenBao.
+5. Abnahme nach Installationsanleitung Schritt 10.
+6. Prüfen, ob ein Rekey nötig ist (falls Schlüsselteile während des Vorfalls offengelegt wurden).
+
+# Wartung und Updates
+
+## Update-Arten
+
+| Art | Vorgehen | Ausfall |
+|---|---|---|
+| Fedora-Sicherheitsupdates | automatisch (dnf-automatic), Neustart nach Ankündigung | Neustart: Tresor danach entsperren |
+| Werkbank-Version | `git pull`, Build, Start (siehe unten) | ca. 1 Minute |
+| PostgreSQL-Minor (17.x) | Image neu ziehen, `docker compose up -d db` | ca. 30 Sekunden |
+| OpenBao-Version | Versionshinweise lesen, Backup, `OPENBAO_IMAGE` in `.env` anpassen, `docker compose up -d openbao`, **entsperren** | bis zur Entsperrung |
+| PostgreSQL-Major | eigenes Verfahren mit Dump/Restore, Testsystem | geplant |
+
+## Standard-Deployment
+
+```bash
+cd /srv/werkbank/app
+./scripts/backup.sh
+git pull --ff-only
+docker compose build
+docker compose up -d
+docker compose ps
+```
+
+Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
+
+## Change-Management
+
+Änderungen am Code laufen über das Repository mit CI (Typprüfung, Tests, Build, Migrationstest, Skriptprüfung). Sicherheitsrelevante Änderungen (Authentisierung, Kryptografie, Härtung) werden vor dem Einspielen mit der/dem ISB abgestimmt. Jede Produktivsetzung wird im Betriebsbuch vermerkt.
+
+## Zertifikate und Secrets
+
+| Objekt | Gültigkeit | Erneuerung |
+|---|---|---|
+| TLS-Zertifikat der Werkbank | nach PKI | neues Zertifikat nach `proxy/certs/`, `docker compose restart proxy` |
+| OpenBao-TLS und -CA | 825 Tage / 10 Jahre | `secrets/openbao/ca.*` und `tls.*` löschen, `init-secrets.sh` (erzeugt CA und Zertifikat neu), `docker compose up -d --force-recreate openbao backend`, entsperren |
+| AppRole-`secret_id` | unbegrenzt | bei Verdacht: mit Quorum-Token neu erzeugen (Kryptokonzept) |
+| Datenbankkennwörter | – | bei Verdacht: `ALTER ROLE … PASSWORD`, Datei in `secrets/` anpassen, Neustart |
+
+# Störungs- und Eskalationsmanagement
+
+## Prioritäten
+
+| Priorität | Beispiel | Reaktion |
+|---|---|---|
+| 1 | Verdacht auf Kompromittierung | sofort, ISB einbeziehen (Informationssicherheitskonzept) |
+| 2 | Werkbank komplett nicht erreichbar | innerhalb von 4 Stunden zu Dienstzeiten |
+| 3 | Tresor versiegelt | am selben Arbeitstag entsperren |
+| 4 | einzelne Funktion gestört | nächster Arbeitstag |
+
+## Runbooks (typische Störungen)
+
+| Symptom | Ursache | Abhilfe |
+|---|---|---|
+| „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `docker compose logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, Keycloak des Portals prüfen |
+| „Zweiter Faktor erforderlich“ trotz Einmalcode | AMR-Mapper fehlt oder Ablauf setzt keinen AMR-Wert | `keycloak-client.mjs` erneut ausführen, Token prüfen (README) |
+| Tresor „versiegelt“ | Neustart | Abschnitt „OpenBao entsperren“ |
+| Tresor „nicht erreichbar“ | OpenBao-Container gestoppt oder TLS-Fehler | `docker compose ps openbao`, `docker compose logs openbao` |
+| „Anmeldung der Werkbank an OpenBao fehlgeschlagen“ | `role_id`/`secret_id` falsch oder leer | Dateien in `secrets/openbao/` prüfen, Backend neu erzeugen (`--force-recreate`) |
+| Alle Ping-Monitore rot | `ping_group_range` nicht gesetzt | `docker compose up -d --force-recreate backend` |
+| Monitor rot, Dienst läuft | Firewall vom Werkbank-Server zum Ziel | Meldung in den Details, Freigabe beantragen |
+| Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
+| `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
+
+# Anhang
+
+## A. Prüfliste vor Produktivsetzung
+
+| Nr. | Prüfpunkt | Erledigt (Datum, Name) |
+|---|---|---|
+| 1 | Härtung durchgeführt, `verify.sh` ohne Abweichung | |
+| 2 | TLS-Zertifikat der PKI eingespielt | |
+| 3 | `ALLOW_CIDR` und Firewall auf Admin-Netz beschränkt | |
+| 4 | Keycloak-Clients angelegt, alle Admins mit TOTP | |
+| 5 | OpenBao initialisiert, fünf Teile übergeben und quittiert | |
+| 6 | Root-Token widerrufen (`openbao-init.sh` Ausgabe) | |
+| 7 | Backup eingerichtet, Probelauf erfolgreich, Übertragung auf Fremdsystem | |
+| 8 | Probe-Wiederherstellung auf Testsystem | |
+| 9 | Abnahmetests (Installationsanleitung Schritt 10) | |
+| 10 | Datenschutzkonzept von DSB, ISK von ISB freigegeben | |
+| 11 | Personalvertretung beteiligt | |
+| 12 | Notfallumschlag mit Kern-Zugangsdaten angelegt | |
+
+## B. Betriebsbuch (Vorlage)
+
+| Datum | Ereignis (Entsperren, Update, Restore, Rekey) | Beteiligte | Bemerkung |
+|---|---|---|---|
+| | | | |
+
+## C. Änderungshistorie
+
+| Version | Datum | Änderung |
+|---|---|---|
+| 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |

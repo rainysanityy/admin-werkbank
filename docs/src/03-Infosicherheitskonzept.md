@@ -1,0 +1,271 @@
+---
+title: "Informationssicherheitskonzept"
+subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
+version: "0.1"
+date: "Dezember 2026"
+classification: "Vertraulich – nur für den internen Gebrauch"
+audience: "ISB, IT-Leitung, Betrieb, Revision"
+---
+
+# Einleitung
+
+## Zweck
+
+Dieses Informationssicherheitskonzept (ISK) beschreibt die Sicherheitsarchitektur der Admin-Werkbank (nachfolgend *Werkbank*), stellt den Schutzbedarf fest, analysiert Gefährdungen und dokumentiert die technischen und organisatorischen Maßnahmen. Es ist Grundlage für Freigabe, Betrieb und Revision.
+
+Methodisch folgt das Konzept der **BSI-Standard-200-2-Vorgehensweise (Standard-Absicherung)** mit ergänzender Risikoanalyse nach **BSI-Standard 200-3**, weil der Tresor einen **sehr hohen** Schutzbedarf hat. Die Maßnahmen sind zusätzlich **NIST SP 800-53 Rev. 5** und dem **NIST CSF 2.0** zugeordnet. Leitbild ist **Zero Trust** (NIST SP 800-207): Jede Anfrage wird einzeln authentisiert und autorisiert.
+
+Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- und Berechtigungskonzept, Datenschutzkonzept, Betriebskonzept.
+
+## Geltungsbereich
+
+| Im Geltungsbereich | Nicht im Geltungsbereich |
+|---|---|
+| Werkbank-Anwendung (Frontend, Backend), Datenbank, Reverse Proxy | Keycloak des Service-Portals (eigenes ISK des Portals) |
+| OpenBao (Schlüsselverwaltung des Tresors) | Überwachte Zielsysteme |
+| Fedora-Server (Host), rootless Docker | Endgeräte der Admins (Client-Konzept) |
+| Backups, Protokollierung, Betriebsprozesse | Netzinfrastruktur außerhalb des Servers |
+
+## Verantwortlichkeiten
+
+| Rolle | Verantwortung |
+|---|---|
+| IT-Leitung | Freigabe, Ressourcen, Bestellung der Schlüsselverwahrenden |
+| Informationssicherheitsbeauftragte/r (ISB) | Prüfung und Fortschreibung dieses Konzepts, Freigabe von Ausnahmen |
+| Linux-Administration (Betrieb) | Betrieb, Patchen, Backup, Wiederherstellung |
+| Schlüsselverwahrende (5 Personen) | Verwahrung je eines OpenBao-Schlüsselteils, Mitwirkung beim Entsperren |
+| Werkbank-Admins | sachgerechte Nutzung, Meldung von Sicherheitsvorfällen |
+| Datenschutzbeauftragte/r | Prüfung des Datenschutzkonzepts |
+
+# Strukturanalyse
+
+## Systemarchitektur
+
+![Architektur der Werkbank](img/architektur.svg)
+
+## Zielobjekte
+
+| Nr. | Zielobjekt | Beschreibung |
+|---|---|---|
+| A1 | Anwendung Werkbank | Frontend (React, statisch über nginx), Backend (Node 22, Fastify 5) |
+| A2 | Tresor | Verschlüsselte Geheimnisse in PostgreSQL, Schlüssel in OpenBao |
+| A3 | Uptime-Überwachung | Scheduler im Backend, prüft Ziele über das Netz `probe` |
+| A4 | Server- und IP-Dokumentation | Netze, Hosts, Zuständigkeiten |
+| A5 | Protokoll | Hash-verkettetes Audit-Log in PostgreSQL |
+| D1 | PostgreSQL 17 | Datenbank `werkbank`, Rollen `werkbank_migrator` und `werkbank_app` |
+| D2 | OpenBao 2.7 | Transit-Engine, Raft-Speicher, Audit-Log |
+| N1 | Reverse Proxy (nginx) | TLS-Terminierung, Sicherheits-Header, Ratenbegrenzung, IP-Filter |
+| S1 | Fedora Server | Host, rootless Docker, SELinux, firewalld |
+| S2 | Backup-Ziel | `/srv/backup/werkbank`, mit age verschlüsselt |
+
+## Kommunikationsbeziehungen
+
+| Von | Nach | Protokoll | Netz | Schutz |
+|---|---|---|---|---|
+| Browser | proxy | HTTPS 443 | Admin-Netz | TLS 1.2/1.3, HSTS, `ALLOW_CIDR`, Firewall |
+| Browser | Keycloak (Portal) | HTTPS | Admin-Netz | OIDC Authorization Code + PKCE S256 |
+| proxy | frontend, backend | HTTP | `app` (intern) | nur containerintern |
+| backend | db | PostgreSQL | `data` (intern) | SCRAM-SHA-256, eigene Rollen |
+| backend | openbao | HTTPS 8200 | `vault` (intern, festes Subnetz) | TLS 1.3, CA gepinnt, AppRole an Subnetz gebunden |
+| backend | Keycloak (JWKS) | HTTPS | `probe` | Vertrauen über interne CA |
+| backend | Zielsysteme | ICMP, TCP, HTTPS | `probe` | nur ausgehend, keine Zugangsdaten |
+
+# Schutzbedarfsfeststellung
+
+| Zielobjekt | Vertraulichkeit | Integrität | Verfügbarkeit | Begründung |
+|---|---|---|---|---|
+| A2 Tresor, D2 OpenBao | **sehr hoch** | **sehr hoch** | normal | Administrative Zugangsdaten und private Schlüssel. Kompromittierung gefährdet die gesamte Infrastruktur (Kumulationseffekt). Bei Ausfall bleibt der Notfallumschlag. |
+| A5 Protokoll | normal | **hoch** | normal | Nachweisführung, Revision |
+| A4 Dokumentation | **hoch** | hoch | normal | Netzpläne erleichtern Angriffe |
+| A3 Uptime | normal | normal | normal | Ausfall verzögert nur die Störungserkennung |
+| A1 Anwendung, N1, S1 | **sehr hoch** (Maximumprinzip) | sehr hoch | normal | trägt A2 |
+
+Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, weil Zugangsdaten für den Notfall zusätzlich im Notfallumschlag liegen (Betriebskonzept).
+
+# Modellierung nach IT-Grundschutz
+
+| Baustein | Anwendung auf |
+|---|---|
+| ISMS.1, ORP.1–ORP.4 | Organisation, Rollen, Identitäts- und Berechtigungsmanagement |
+| CON.1 Kryptokonzept | Tresor, OpenBao, TLS, Backups (eigenes Dokument) |
+| CON.2 Datenschutz | Datenschutzkonzept |
+| CON.3 Datensicherungskonzept | Betriebskonzept, Abschnitt Datensicherung |
+| CON.8 Software-Entwicklung | Repository, CI, Abhängigkeitsprüfung |
+| OPS.1.1.2 Ordnungsgemäße IT-Administration | Nutzung der Werkbank selbst |
+| OPS.1.1.3 Patch- und Änderungsmanagement | Betriebskonzept |
+| OPS.1.1.5 Protokollierung | Audit-Log, OpenBao-Audit, auditd, journald |
+| OPS.1.2.5 Fernwartung | SSH-Härtung des Hosts |
+| APP.3.1 Webanwendungen und Webservices | Frontend, Backend |
+| APP.3.2 Webserver | nginx |
+| APP.4.3 Relationale Datenbanken | PostgreSQL |
+| SYS.1.1 Allgemeiner Server, SYS.1.3 Server unter Linux | Fedora-Host |
+| SYS.1.6 Containerisierung | rootless Docker |
+| NET.1.1 Netzarchitektur, NET.3.2 Firewall | Netzsegmente, firewalld |
+| DER.1 Detektion, DER.2.1 Behandlung von Sicherheitsvorfällen | Notfall- und Incident-Handling |
+
+# Gefährdungs- und Risikoanalyse
+
+Bewertung nach BSI 200-3: Eintrittshäufigkeit (selten, mittel, häufig, sehr häufig) × Schadenshöhe (vernachlässigbar, begrenzt, beträchtlich, existenzbedrohend).
+
+| Nr. | Gefährdung (elementar) | Szenario | Risiko vorher | Maßnahmen | Risiko nachher |
+|---|---|---|---|---|---|
+| R1 | G 0.18 Fehlplanung, G 0.23 unbefugtes Eindringen | Gestohlenes Portal-Kennwort reicht für Zugriff | hoch | Rolle `werkbank-admin`, zweiter Faktor Pflicht (`amr`), Admin-Netz | gering |
+| R2 | G 0.19 Offenlegung schützenswerter Informationen | Datenbank-Dump gelangt in falsche Hände | sehr hoch | Geheimnisse nur verschlüsselt, Schlüssel in OpenBao, Backups mit age verschlüsselt | gering |
+| R3 | G 0.28 Software-Schwachstellen | Lücke im Backend erlaubt Lesen der Datenbank | hoch | Chiffrat ohne OpenBao wertlos, AppRole nur encrypt/decrypt, Container-Härtung, Abhängigkeitsprüfung in CI | mittel |
+| R4 | G 0.23 | Angreifer mit Root auf dem Host liest OpenBao-Speicher | sehr hoch | SELinux, SSH-Härtung, AIDE, auditd, kein Swap-Auslagern, getrennter Server | mittel (Restrisiko) |
+| R5 | G 0.21 Manipulation von Hard- oder Software | Insider liest Kennwörter unbemerkt | hoch | Jedes Anzeigen protokolliert (Werkbank + OpenBao), Protokoll unveränderlich, Vier-Augen-Prinzip beim Entsperren | mittel |
+| R6 | G 0.45 Datenverlust | Schlüsselteile gehen verloren | hoch | 3 von 5, getrennte Verwahrung, jährliche Kontrolle, Notfallumschlag | gering |
+| R7 | G 0.25 Ausfall von Geräten | Server-Neustart, Tresor versiegelt | mittel | Entsperr-Skript, Bereitschaft von 3 Verwahrenden, Rest der Werkbank läuft weiter | gering |
+| R8 | G 0.22 Manipulation von Informationen | Protokolleinträge werden gelöscht | hoch | Trigger gegen UPDATE/DELETE, Hash-Kette, App-Rolle ohne DELETE, Löschung nur über Aufbewahrungsfunktion | gering |
+| R9 | G 0.29 Verstoß gegen Gesetze | Personenbezogene Daten im Tresor/Protokoll | mittel | Datenschutzkonzept, Löschfristen | gering |
+| R10 | G 0.39 Schadprogramme, G 0.46 Integritätsverlust | Manipuliertes npm-Paket oder Container-Image | hoch | Lockfiles, `npm ci`, Images mit fester Version, Build in CI, Runtime ohne npm | mittel |
+| R11 | G 0.20 Informationen aus unzuverlässiger Quelle | SSRF über Uptime-Monitore | mittel | Monitore nur durch Admins, eigenes Netz `probe` ohne Zugriff auf `data`/`vault`, keine Weitergabe von Antwortinhalten | gering |
+
+Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Restrisiken).
+
+# Technische Maßnahmen
+
+## Identität, Authentisierung und Zugriff (Zero Trust)
+
+* Anmeldung ausschließlich über den Keycloak des Portals (OIDC, Authorization Code + PKCE S256, öffentlicher Client ohne Secret).
+* Das Backend prüft **jedes** Token selbst: Signatur (RS256/PS256/ES256 über JWKS), Aussteller, Audience `werkbank-api`, Client `werkbank-frontend`, Ablauf, Token-Typ.
+* Zugang nur mit Realm-Rolle `werkbank-admin` (ORP.4). Abgewiesene Zugriffe werden protokolliert.
+* **Zweiter Faktor Pflicht** (`REQUIRE_MFA=1`): Claim `amr` muss `otp`, `hwk` oder `swk` enthalten (IA-2(1)).
+* Netzbeschränkung zusätzlich zur Firewall (`ALLOW_CIDR`).
+* Kein lokales Konto in der Werkbank, kein eigener Kennwortspeicher.
+
+## Anwendungssicherheit (OWASP Top 10)
+
+| Risiko | Maßnahme |
+|---|---|
+| A01 Zugriffskontrolle | Globaler Auth-Hook für alle `/api/`-Routen, Origin-Prüfung bei schreibenden Anfragen |
+| A02 Kryptografie | siehe Kryptokonzept |
+| A03 Injection | ausschließlich parametrisierte SQL-Abfragen, Eingaben mit zod validiert, CSV-Export mit Schutz gegen Formel-Injection |
+| A04 Unsicheres Design | Geheimnisse nie in Listen, nur über protokolliertes `reveal`, Anzeige im Browser nach 30 s ausgeblendet |
+| A05 Fehlkonfiguration | Konfiguration wird beim Start validiert (Fail-Secure), Sicherheits-Header, CSP ohne `unsafe-inline` |
+| A06 Veraltete Komponenten | `npm audit` in CI, feste Image-Versionen, automatische OS-Updates |
+| A07 Authentisierung | siehe oben |
+| A08 Integrität | Lockfiles, Build mit `npm ci`, Container ohne npm zur Laufzeit |
+| A09 Protokollierung | Audit-Log, strukturierte Logs ohne Token |
+| A10 SSRF | Monitorziele nur von Admins, eigenes Netz, keine Weitergabe von Antwortinhalten |
+
+Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal` und manuelle Prüfungen), Größenlimits je Route, Antwort-Header `X-Request-ID` zur Nachverfolgung.
+
+## Transport- und Speicherverschlüsselung
+
+| Strecke / Ablage | Verfahren |
+|---|---|
+| Browser ↔ proxy | TLS 1.2/1.3 nach BSI TR-02102-2, HSTS |
+| backend ↔ openbao | TLS 1.3, eigene CA, Zertifikat gepinnt |
+| Tresor-Inhalte | OpenBao Transit AES-256-GCM96, abgeleiteter Schlüssel je Eintrag; Rückfall AES-256-GCM mit Schlüsseldatei |
+| OpenBao-Speicher | Barrier-Verschlüsselung, Shamir 3 von 5 |
+| Datenträger | LUKS2 für `/srv` und Swap |
+| Backups | age (X25519, ChaCha20-Poly1305) |
+
+## Plattform- und Containerhärtung
+
+* Fedora-Härtung nach SYS.1.3 (Skripte `fedora-hardening/`): SELinux enforcing, SSH nur mit Schlüssel und TR-02102-4-Algorithmen, firewalld-Zone mit Target DROP, sysctl-Härtung, Core-Dumps aus, AIDE, auditd mit unveränderlichen Regeln, automatische Sicherheitsupdates.
+* Rootless Docker unter eigenem Dienstkonto ohne Login-Shell (SYS.1.6).
+* Alle Container: read-only Dateisystem, `cap_drop: ALL`, `no-new-privileges`, Ressourcenlimits, Healthchecks, Nutzer ohne Root-Rechte.
+* Ping ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets.
+* Netze `app`, `data`, `vault` intern. OpenBao ist nur vom Backend aus erreichbar, ohne Web-UI.
+* OpenBao ohne Auslagerung in Swap (`memswap_limit` gleich Speicherlimit).
+
+## Protokollierung und Überwachung
+
+| Quelle | Inhalt | Aufbewahrung |
+|---|---|---|
+| Werkbank-Protokoll | Anlegen, Ändern, Löschen, Anzeigen von Geheimnissen, Exporte, abgewiesene Zugriffe | 365 Tage (`RETENTION_AUDIT_DAYS`) |
+| OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`, Rotation durch Betrieb |
+| Container-Logs | strukturierte JSON-Logs ohne Token | 5 × 20 MB je Container |
+| auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
+
+Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschung, jeder Eintrag enthält den Hash des vorherigen. Die Anwendungsrolle hat kein DELETE-Recht. Die Löschung nach Frist erfolgt nur über eine `SECURITY DEFINER`-Funktion und wird selbst protokolliert.
+
+# Organisatorische Maßnahmen
+
+* Zugang nur über die Gruppe `/Werkbank-Admins`, Aufnahme auf Antrag mit Freigabe der IT-Leitung, halbjährliche Rezertifizierung (Rollen- und Berechtigungskonzept).
+* Fünf benannte Schlüsselverwahrende, Übergabe mit Protokoll, getrennte Verwahrung (Kryptokonzept).
+* Notfallumschlag mit den wichtigsten Zugangsdaten außerhalb der Werkbank.
+* Verpflichtung der Admins auf Vertraulichkeit, Einweisung anhand des Benutzerhandbuchs.
+* Änderungen am Repository nur über Commits mit CI-Prüfung, Produktivsetzung nach Betriebskonzept.
+
+# Notfall- und Incident-Handling
+
+## Meldewege und Klassifikation
+
+| Klasse | Beispiel | Meldung |
+|---|---|---|
+| Kritisch | Verdacht auf Kompromittierung des Tresors oder Hosts | sofort ISB und IT-Leitung |
+| Hoch | auffällige `reveal`-Häufung, unbekannte Anmeldung | ISB am selben Tag |
+| Mittel | Ausfall der Werkbank > 4 h | Betrieb |
+
+## Phasen (angelehnt an NIST SP 800-61)
+
+1. **Erkennen:** Protokoll, OpenBao-Audit, auditd, Uptime-Meldungen.
+2. **Eindämmen:** OpenBao versiegeln (`bao operator seal` mit Quorum-Token oder Container stoppen), Proxy stoppen.
+3. **Beseitigen:** Ursache klären, Host neu aufsetzen, wenn Root-Zugriff nicht ausgeschlossen werden kann.
+4. **Wiederherstellen:** aus Backup (Betriebskonzept), Schlüsselteile neu verteilen (`bao operator rekey`).
+5. **Nachbereiten:** Bericht, Konzept fortschreiben.
+
+## Playbooks (Kurzform)
+
+| Lage | Sofortmaßnahmen |
+|---|---|
+| Admin-Konto kompromittiert | Konto in Keycloak sperren, Sitzungen beenden, Protokoll nach `vault.reveal` des Kontos durchsuchen, **alle angezeigten Geheimnisse am Zielsystem ändern** |
+| Schlüsselteil verloren | Rekey mit drei vorhandenen Teilen, neue Teile verteilen |
+| Host kompromittiert | Server vom Netz, OpenBao gilt als kompromittiert: alle Geheimnisse an den Zielsystemen ändern, Neuaufbau |
+| Datenbank-Dump abgeflossen | ohne OpenBao-Zugriff nicht entschlüsselbar; Prüfen, ob auch OpenBao betroffen ist; Metadaten (Netzpläne) als offengelegt behandeln |
+
+## Secret-Rotation
+
+| Secret | Rotation |
+|---|---|
+| Transit-Schlüssel | automatisch jährlich, alte Versionen bleiben lesbar; Neuverschlüsselung (`rewrap`) bei Bedarf |
+| AppRole-`secret_id` | bei Verdacht und bei Personalwechsel im Betrieb |
+| OpenBao-Schlüsselteile | Rekey bei Wechsel einer verwahrenden Person |
+| Datenbankkennwörter | bei Verdacht, sonst jährlich |
+| TLS-Zertifikate | vor Ablauf (Uptime-Monitor „Zertifikat“ auf die eigene Adresse) |
+| Lokale Tresor-Schlüsseldatei | neue Zeile oben anfügen; nach vollständiger Umstellung auf OpenBao entfällt sie |
+
+# Zuordnung zu NIST CSF 2.0
+
+| Funktion | Umsetzung |
+|---|---|
+| Govern (GV) | Rollen, Verantwortlichkeiten, dieses Konzept |
+| Identify (ID) | Strukturanalyse, Schutzbedarf, Risikoanalyse |
+| Protect (PR) | Authentisierung mit 2FA, Verschlüsselung, Härtung, Backups |
+| Detect (DE) | Audit-Logs, AIDE, Uptime-Überwachung |
+| Respond (RS) | Incident-Handling, Playbooks |
+| Recover (RC) | Backup und Wiederherstellung, Rekey |
+
+# Zuordnung zu NIST SP 800-53 Rev. 5 (Auszug)
+
+| Kontrolle | Umsetzung |
+|---|---|
+| AC-2, AC-3, AC-6 | Rolle `werkbank-admin`, Least Privilege in DB und OpenBao |
+| AU-2, AU-9, AU-10, AU-11 | Audit-Log, Hash-Kette, Schutz gegen Löschen, Aufbewahrungsfrist |
+| CM-6, CM-7 | Härtungsskripte, minimale Dienste |
+| CP-9, CP-10 | Backup, Wiederherstellung |
+| IA-2(1), IA-5 | 2FA, keine eigenen Kennwörter |
+| SC-7 | Netzsegmente, Firewall |
+| SC-8, SC-13 | TLS, zugelassene Verfahren |
+| SC-12 | Schlüsselverwaltung in OpenBao, Shamir |
+| SC-28 | Verschlüsselung ruhender Daten |
+| SI-2 | Patchmanagement |
+| SI-10 | Eingabevalidierung |
+
+# Restrisiken und Überprüfung
+
+| Restrisiko | Bewertung |
+|---|---|
+| Root-Zugriff auf den laufenden Host kann Schlüssel aus dem Speicher von OpenBao lesen (kein HSM). | mittel, getragen; Gegenmaßnahmen Härtung, getrennter Server, Erkennung |
+| Berechtigte Admins können jedes Geheimnis anzeigen. | mittel, getragen; jede Anzeige protokolliert |
+| Lieferkette (npm, Container-Images). | mittel, getragen; Lockfiles, CI-Prüfung |
+| Die Werkbank ist kein zugelassenes Produkt für Verschlusssachen (VS-NfD). | Einstufung: keine VS in der Werkbank ablegen |
+
+Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvorfällen überprüft.
+
+| Version | Datum | Änderung |
+|---|---|---|
+| 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |

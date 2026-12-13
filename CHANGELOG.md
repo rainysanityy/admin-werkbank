@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Neu
+- Dokumentation als Markdown und PDF: Benutzerhandbuch, Installationsanleitung, Informationssicherheitskonzept, Datenschutzkonzept, Betriebskonzept, Kryptokonzept, Rollen- und Berechtigungskonzept.
+- 23 Screenshots der Oberfläche (hell, dunkel, mobil) unter `docs/screenshots/`.
+- `scripts/restore.sh`: Wiederherstellung von Datenbank, Schlüsseldatei und OpenBao-Snapshot.
+
+### Geändert
+- Die festen Felder des CSV-Erstellers (enthalten ein Sperrkennwort) werden jetzt verschlüsselt gespeichert wie Tresor-Einträge. Ist der Tresor versiegelt, bleibt die Adressliste sichtbar und der Export gesperrt.
+- Backup sichert zusätzlich die AppRole-Zugangsdaten von OpenBao.
+
 ## [0.1.0] – 2026-12-13
 
 ### Neu

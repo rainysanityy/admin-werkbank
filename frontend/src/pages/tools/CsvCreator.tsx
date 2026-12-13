@@ -5,7 +5,7 @@ import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from
 
 interface Address { id: string; name: string; email: string }
 interface Settings { fields: string[]; delimiter: string; lineEnding: 'crlf' | 'lf' }
-interface Data { addresses: Address[]; settings: Settings; configured: boolean }
+interface Data { addresses: Address[]; settings: Settings; configured: boolean; locked?: boolean; lockedMessage?: string }
 
 /**
  * Nachbau des PowerShell-Skripts „CSV-Ersteller“: Adressen auswählen, je Adresse eine Zeile
@@ -42,11 +42,13 @@ export default function CsvCreator() {
         <p className="body-m muted mt-0">Postfächer auswählen. Je Auswahl entsteht eine Zeile im Format für das Card-Management-Tool, Dateiname ist die aktuelle Uhrzeit.</p>
         <div className="row">
           <button className="btn outlined" onClick={() => setImportOpen(true)}><Icon name="upload" size={20} /> Adressliste importieren</button>
-          <button className="btn outlined" onClick={() => setSettingsOpen(true)}><Icon name="settings" size={20} /> Felder</button>
+          <button className="btn outlined" disabled={data?.locked} onClick={() => setSettingsOpen(true)}><Icon name="settings" size={20} /> Felder</button>
         </div>
       </div>
       <ErrorBanner error={error} />
-      {data && !data.configured ? (
+      {data?.locked ? (
+        <div className="banner tone-error" role="alert"><Icon name="lock" /><div>Die festen Felder liegen verschlüsselt im Tresor. {data.lockedMessage ?? 'Der Tresor ist nicht verfügbar.'} Bis dahin ist der Export gesperrt.</div></div>
+      ) : data && !data.configured ? (
         <div className="banner tone-warning"><Icon name="warning" /><div>Die festen Felder hinter der E-Mail-Adresse sind noch nicht eingestellt. Bitte unter <strong>Felder</strong> hinterlegen.</div></div>
       ) : null}
       {loading && !data ? <ListSkeleton /> : null}
