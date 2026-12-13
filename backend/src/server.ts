@@ -4,6 +4,7 @@ import { loadConfig } from './config.js';
 import { createPool } from './db.js';
 import { startMonitorScheduler } from './monitorRunner.js';
 import { loadVaultKeys } from './vault.js';
+import { purgeShares } from './routes/shares.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
 
 const cfg = loadConfig();
@@ -24,6 +25,7 @@ const app = await buildApp({
     allowedAzp: env.OIDC_ALLOWED_AZP,
     jwks: remoteJwks(env.OIDC_JWKS_URL!),
     requiredRole: env.WERKBANK_ROLE,
+    uhdRole: env.WERKBANK_UHD_ROLE || undefined,
     requireMfa: env.REQUIRE_MFA === 1,
   },
 });
@@ -50,10 +52,18 @@ const retentionTimer = setInterval(runRetention, 24 * 60 * 60 * 1000);
 retentionTimer.unref();
 setTimeout(runRetention, 60_000).unref();
 
+// Stündlich: abgelaufene Bereitstellungen – verschlüsselte Datei sofort löschen
+const shareTimer = setInterval(() => {
+  purgeShares(pool).then((r) => { if (r.purged || r.deleted) app.log.info({ shares: r }, 'share purge finished'); })
+    .catch((err) => app.log.error({ err }, 'share purge failed'));
+}, 60 * 60 * 1000);
+shareTimer.unref();
+
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   stopScheduler();
   clearInterval(retentionTimer);
+  clearInterval(shareTimer);
   await app.close();
   await pool.end();
   process.exit(0);

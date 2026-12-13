@@ -11,6 +11,17 @@ export interface AuthUser {
   email: string | null;
   /** Keycloak-Sitzung (Claim sid); bindet die Tresor-Entsperrung an die Anmeldung */
   sid: string;
+  /** admin: alles; uhd: User-Help-Desk (Lager und freigegebene Werkzeuge) */
+  role: WerkbankRole;
+}
+
+export type WerkbankRole = 'admin' | 'uhd';
+
+/** Bereiche, die die UHD-Rolle nutzen darf. Alles andere ist nur für Admins (Default-Deny). */
+export const UHD_PREFIXES = ['/api/me', '/api/stock/'];
+export function uhdAllowed(url: string): boolean {
+  const path = url.split('?')[0]!;
+  return UHD_PREFIXES.some((p) => path === p || (p.endsWith('/') && path.startsWith(p)));
 }
 
 declare module 'fastify' {
@@ -24,8 +35,10 @@ export interface AuthOptions {
   audience: string;
   allowedAzp: string;
   jwks: JWTVerifyGetKey;
-  /** Realm-Rolle, ohne die kein Zugriff möglich ist */
+  /** Realm-Rolle für Admins (voller Zugriff) */
   requiredRole: string;
+  /** Realm-Rolle für den User-Help-Desk (nur Lager); leer = deaktiviert */
+  uhdRole?: string;
   /** Zweiter Faktor Pflicht: Claim "amr" (Keycloak-AMR-Mapper) muss einen starken Faktor enthalten */
   requireMfa?: boolean;
 }
@@ -73,18 +86,20 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
   const emailRaw = payload['email'];
   const email = typeof emailRaw === 'string' ? cleanLine(emailRaw).slice(0, 254) : null;
   const sid = typeof payload['sid'] === 'string' ? payload['sid'].slice(0, 100) : '';
-  return { user: { sub, username, name, email, sid }, allowed: realmRoles(payload).includes(opts.requiredRole), mfa: hasMfa(payload) };
+  const roles = realmRoles(payload);
+  const role: WerkbankRole | null = roles.includes(opts.requiredRole) ? 'admin' : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd' : null;
+  return { user: { sub, username, name, email, sid, role: role ?? 'uhd' }, allowed: role !== null, mfa: hasMfa(payload) };
 }
 
 /**
- * Jede /api-Anfrage außer /api/health* braucht ein gültiges Bearer-Token MIT der Werkbank-Rolle.
- * Die Werkbank kennt nur eine Rolle: wer drin ist, ist Admin.
+ * Jede /api-Anfrage außer /api/health* und /api/public/* braucht ein gültiges Bearer-Token MIT einer Werkbank-Rolle.
+ * Zwei Rollen: Admin (alles) und UHD (nur Lager). Für UHD gilt eine Positivliste, alles andere wird abgewiesen.
  */
 export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOptions): void {
   app.decorateRequest('user', null);
 
   app.addHook('onRequest', async (req: FastifyRequest) => {
-    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health')) return;
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/')) return;
 
     const header = req.headers.authorization;
     if (!header || !/^Bearer [A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+$/.test(header)) {
@@ -103,7 +118,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
         action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
         details: { reason: 'missing_role', route: req.routeOptions.url ?? req.url },
       });
-      throw new HttpError(403, `Für die Werkbank fehlt die Rolle „${opts.requiredRole}“.`, 'missing_role');
+      throw new HttpError(403, `Für die Werkbank fehlt die Rolle „${opts.requiredRole}“${opts.uhdRole ? ` oder „${opts.uhdRole}“` : ''}.`, 'missing_role');
     }
     if (opts.requireMfa && !result.mfa) {
       await writeAudit(pool, req, {
@@ -111,6 +126,13 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
         details: { reason: 'mfa_required', route: req.routeOptions.url ?? req.url },
       });
       throw new HttpError(403, 'Für die Werkbank ist eine Anmeldung mit zweitem Faktor (OTP) Pflicht.', 'mfa_required');
+    }
+    if (result.user.role === 'uhd' && !uhdAllowed(req.url)) {
+      await writeAudit(pool, req, {
+        action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
+        details: { reason: 'admin_only', role: 'uhd', route: req.routeOptions.url ?? req.url },
+      });
+      throw new HttpError(403, 'Dieser Bereich ist nur für Administratorinnen und Administratoren.', 'admin_only');
     }
   });
 }

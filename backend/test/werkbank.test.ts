@@ -7,7 +7,8 @@ import { nextStatus, parsePingMs, runCheck, statusMatches, HOST_RE, type Monitor
 import { buildCsv, csvFileName, parseAddressCsv } from '../src/csvTool.js';
 import { freeAddresses, parseCidr } from '../src/ipv4.js';
 import { parseVaultKeys, seal, unseal } from '../src/vault.js';
-import { hasMfa, verifyAccessToken } from '../src/auth.js';
+import { hasMfa, uhdAllowed, verifyAccessToken } from '../src/auth.js';
+import { nextDeviceStatus, quantityDelta } from '../src/routes/stock.js';
 
 const spec = (s: Partial<MonitorSpec>): MonitorSpec => ({
   kind: 'tcp', target: '127.0.0.1', port: null, timeout_ms: 2000, expect_status: '200-399', keyword: '', verify_tls: true, cert_warn_days: 21, ...s,
@@ -119,6 +120,21 @@ describe('Anmeldung', () => {
     expect((await verifyAccessToken(await sign(['werkbank-admin']), opts)).allowed).toBe(true);
     expect((await verifyAccessToken(await sign(['admin', 'user']), opts)).allowed).toBe(false);
     await expect(verifyAccessToken(await sign(['werkbank-admin'], 'portal-frontend'), opts)).rejects.toThrow();
+    // UHD-Rolle nur, wenn konfiguriert; Admin gewinnt bei beiden Rollen
+    expect((await verifyAccessToken(await sign(['werkbank-uhd']), opts)).allowed).toBe(false);
+    const withUhd = { ...opts, uhdRole: 'werkbank-uhd' };
+    const uhd = await verifyAccessToken(await sign(['werkbank-uhd']), withUhd);
+    expect(uhd.allowed).toBe(true);
+    expect(uhd.user.role).toBe('uhd');
+    expect((await verifyAccessToken(await sign(['werkbank-uhd', 'werkbank-admin']), withUhd)).user.role).toBe('admin');
+  });
+
+  it('UHD: nur Lager und /api/me (Default-Deny)', () => {
+    expect(uhdAllowed('/api/me')).toBe(true);
+    expect(uhdAllowed('/api/stock/articles?x=1')).toBe(true);
+    expect(uhdAllowed('/api/stock/devices/abc/move')).toBe(true);
+    for (const u of ['/api/vault', '/api/vault/status', '/api/hosts', '/api/monitors', '/api/audit', '/api/tools/csv/settings', '/api/mex', '/api/stockx', '/api/stock'])
+      expect(uhdAllowed(u)).toBe(false);
   });
 
   it('zweiter Faktor über den amr-Claim', () => {
@@ -127,5 +143,25 @@ describe('Anmeldung', () => {
     expect(hasMfa({ amr: ['pwd'] })).toBe(false);
     expect(hasMfa({})).toBe(false);
     expect(hasMfa({ amr: 'otp' })).toBe(false);
+  });
+});
+
+describe('Lager', () => {
+  it('Gerätestatus: erlaubte Buchungen', () => {
+    expect(nextDeviceStatus('stock', 'out')).toBe('issued');
+    expect(nextDeviceStatus('issued', 'out')).toBeNull();
+    expect(nextDeviceStatus('issued', 'return')).toBe('stock');
+    expect(nextDeviceStatus('repair', 'return')).toBe('stock');
+    expect(nextDeviceStatus('issued', 'repair')).toBe('repair');
+    expect(nextDeviceStatus('issued', 'retire')).toBeNull();
+    expect(nextDeviceStatus('stock', 'retire')).toBe('retired');
+    expect(nextDeviceStatus('retired', 'return')).toBeNull();
+  });
+  it('Mengenbuchung', () => {
+    expect(quantityDelta('in', 5)).toBe(5);
+    expect(quantityDelta('out', 2)).toBe(-2);
+    expect(quantityDelta('correct', -3)).toBe(-3);
+    expect(() => quantityDelta('out', 0)).toThrow();
+    expect(() => quantityDelta('in', -1)).toThrow();
   });
 });

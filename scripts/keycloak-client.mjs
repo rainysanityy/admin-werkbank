@@ -1,7 +1,8 @@
 // =============================================================================
 // Richtet die Werkbank im Keycloak des Service-Portals ein (idempotent, Node ≥ 20, ohne Abhängigkeiten)
 //
-//  - Realm-Rolle "werkbank-admin" und Gruppe /Werkbank-Admins (Mitglieder = Zugang zur Werkbank)
+//  - Realm-Rolle "werkbank-admin" und Gruppe /Werkbank-Admins (Mitglieder = voller Zugang)
+//  - Realm-Rolle "werkbank-uhd" und Gruppe /Werkbank-UHD (User-Help-Desk: nur Lager; WERKBANK_UHD_ROLE= leer → aus)
 //  - Client "werkbank-api" (nur Audience, bearer-only)
 //  - Client "werkbank-frontend" (public, Authorization Code + PKCE S256, nur https://WERKBANK_HOSTNAME)
 //      mit Audience-Mapper (aud = werkbank-api) und AMR-Mapper (Claim "amr" = pwd/otp)
@@ -19,6 +20,7 @@ const KC = env('KC_URL', 'http://127.0.0.1:8080/auth').replace(/\/$/, '');
 const REALM = env('KC_REALM', 'itportal');
 const HOST = env('WERKBANK_HOSTNAME', '').trim();
 const ROLE = env('WERKBANK_ROLE', 'werkbank-admin');
+const UHD_ROLE = env('WERKBANK_UHD_ROLE', 'werkbank-uhd').trim();
 const A = `${KC}/admin/realms/${encodeURIComponent(REALM)}`;
 const log = (m) => console.log(m);
 const die = (m) => { console.error(`✗ ${m}`); process.exit(1); };
@@ -47,23 +49,26 @@ async function api(method, path, body, allow404 = false) {
   return t ? JSON.parse(t) : null;
 }
 
-// Rolle
-if (!(await api('GET', `/roles/${encodeURIComponent(ROLE)}`, undefined, true))) {
-  await api('POST', '/roles', { name: ROLE, description: 'Zugang zur Admin-Werkbank' });
-  log(`✓ Realm-Rolle ${ROLE} angelegt`);
-} else log(`• Realm-Rolle ${ROLE} vorhanden`);
-const role = await api('GET', `/roles/${encodeURIComponent(ROLE)}`);
-
-// Gruppe
-let group = await api('GET', '/group-by-path/Werkbank-Admins', undefined, true);
-if (!group) {
-  await api('POST', '/groups', { name: 'Werkbank-Admins' });
-  group = await api('GET', '/group-by-path/Werkbank-Admins');
-  log('✓ Gruppe /Werkbank-Admins angelegt');
+// Rollen und Gruppen: Admins (alles) und User-Help-Desk (nur Lager)
+async function roleWithGroup(roleName, description, groupName) {
+  if (!(await api('GET', `/roles/${encodeURIComponent(roleName)}`, undefined, true))) {
+    await api('POST', '/roles', { name: roleName, description });
+    log(`✓ Realm-Rolle ${roleName} angelegt`);
+  } else log(`• Realm-Rolle ${roleName} vorhanden`);
+  const role = await api('GET', `/roles/${encodeURIComponent(roleName)}`);
+  let group = await api('GET', `/group-by-path/${groupName}`, undefined, true);
+  if (!group) {
+    await api('POST', '/groups', { name: groupName });
+    group = await api('GET', `/group-by-path/${groupName}`);
+    log(`✓ Gruppe /${groupName} angelegt`);
+  }
+  const groupRoles = await api('GET', `/groups/${group.id}/role-mappings/realm`);
+  if (!groupRoles.some((r) => r.name === roleName)) await api('POST', `/groups/${group.id}/role-mappings/realm`, [role]);
+  log(`✓ Gruppe /${groupName} hat Rolle ${roleName}`);
+  return group;
 }
-const groupRoles = await api('GET', `/groups/${group.id}/role-mappings/realm`);
-if (!groupRoles.some((r) => r.name === ROLE)) await api('POST', `/groups/${group.id}/role-mappings/realm`, [role]);
-log(`✓ Gruppe /Werkbank-Admins hat Rolle ${ROLE}`);
+const group = await roleWithGroup(ROLE, 'Zugang zur Admin-Werkbank (voll)', 'Werkbank-Admins');
+if (UHD_ROLE) await roleWithGroup(UHD_ROLE, 'Admin-Werkbank: User-Help-Desk (Lager)', 'Werkbank-UHD');
 
 // API-Client (nur als Audience)
 if (!(await api('GET', '/clients?clientId=werkbank-api')).length) {

@@ -16,6 +16,8 @@ const EnvSchema = z.object({
   OIDC_ALLOWED_AZP: z.string().min(1).default('werkbank-frontend'),
   // Realm-Rolle, die den Zugang zur Werkbank gewährt (alle anderen Konten: 403)
   WERKBANK_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin'),
+  // User-Help-Desk: nur Lager. Leer lassen, um die Rolle abzuschalten.
+  WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
   // 1 = Zugriff nur mit zweitem Faktor (Claim amr enthält otp/hwk/swk). 0 nur für Tests/Übergang.
   REQUIRE_MFA: z.coerce.number().int().min(0).max(1).default(1),
   DB_HOST: z.string().min(1).default('db'),

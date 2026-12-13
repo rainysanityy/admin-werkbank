@@ -13,6 +13,8 @@ import { vaultRoutes } from './routes/vault.js';
 import { vaultLockRoutes } from './routes/vaultLock.js';
 import { toolRoutes } from './routes/tools.js';
 import { auditRoutes } from './routes/audit.js';
+import { publicShareRoutes } from './routes/shares.js';
+import { stockRoutes } from './routes/stock.js';
 
 export interface BuildOptions {
   pool: pg.Pool;
@@ -103,12 +105,16 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
 
   registerAuth(app, opts.pool, opts.auth);
 
+  // Öffentliche Abholung (ohne Anmeldung, eigener Rate-Limit, PIN + Schlüssel im Link-Fragment)
+  await app.register(publicShareRoutes, { pool: opts.pool });
+
   await app.register(auditRoutes, { pool: opts.pool });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
-  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true });
+  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
+  await app.register(stockRoutes, { pool: opts.pool });
 
   app.setNotFoundHandler((_req, reply) => { reply.code(404).send({ error: 'not_found', message: 'Nicht gefunden' }); });
   return app;
