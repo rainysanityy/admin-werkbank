@@ -7,18 +7,26 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSav
 
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 
+/** Farbton je Gruppe (stabil, aus dem Gruppennamen), damit Gruppen auf einen Blick erkennbar sind */
+const TONES = ['primary', 'tertiary', 'success', 'secondary', 'warning', 'error'] as const;
+export function toneFor(group: string): string {
+  let h = 0;
+  for (const c of group) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return TONES[h % TONES.length]!;
+}
+
 /** Kachel für einen Link (auch auf der Startseite). Keine Favicons von außen (CSP, keine Datenabflüsse). */
 export function LinkTile({ l, onEdit }: { l: LinkItem; onEdit?: () => void }) {
   return (
-    <div className="link-tile card outlined">
-      <a href={l.url} target="_blank" rel="noopener noreferrer" className="link-main" title={l.url}>
-        <span className="link-badge" aria-hidden="true">{l.icon && TABLER[l.icon] ? <Icon name={l.icon} size={22} /> : (l.title.trim()[0] ?? '?').toUpperCase()}</span>
-        <span className="stack gap-xs link-text">
-          <span className="body-l link-title">{l.title}</span>
-          <span className="body-s muted mono link-host">{hostOf(l.url)}</span>
-          {l.note ? <span className="body-s muted">{l.note}</span> : null}
+    <div className={`link-tile lt-${toneFor(l.group_name)}`}>
+      <a href={l.url} target="_blank" rel="noopener noreferrer" className="link-main" title={`${l.title} – ${l.url}`}>
+        <span className="link-badge" aria-hidden="true">{l.icon && TABLER[l.icon] ? <Icon name={l.icon} size={26} /> : (l.title.trim()[0] ?? '?').toUpperCase()}</span>
+        <span className="link-text">
+          <span className="link-title">{l.title}</span>
+          <span className="link-host">{hostOf(l.url)}</span>
+          {l.note ? <span className="link-note">{l.note}</span> : null}
         </span>
-        <Icon name="external" size={18} />
+        <span className="link-go" aria-hidden="true"><Icon name="external" size={16} /></span>
       </a>
       {onEdit ? <button className="icon-btn link-edit" onClick={onEdit} aria-label={`Link bearbeiten: ${l.title}`} title="Bearbeiten"><Icon name="edit" size={18} /></button> : null}
     </div>
@@ -105,7 +113,7 @@ export default function Links() {
       </PageHead>
       <ErrorBanner error={error} />
       {(data ?? []).length > 6 ? (
-        <div className="row"><input className="input search-input" type="search" placeholder="Links durchsuchen" aria-label="Links durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="row links-search"><input className="input search-input" type="search" placeholder="Links durchsuchen" aria-label="Links durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       ) : null}
       {loading && !data ? <ListSkeleton rows={3} /> : null}
       {data && data.length === 0 ? (
@@ -115,8 +123,8 @@ export default function Links() {
         </EmptyState>
       ) : null}
       {groups.map(([g, items]) => (
-        <section key={g || '-'} aria-label={g || 'Ohne Gruppe'}>
-          <h2 className="title-m mon-group">{g || 'Ohne Gruppe'} <span className="muted body-m">· {items.length}</span></h2>
+        <section key={g || '-'} aria-label={g || 'Ohne Gruppe'} className="link-section">
+          <h2 className={`link-group lt-${toneFor(g)}`}><span className="link-group-dot" aria-hidden="true" />{g || 'Ohne Gruppe'}<span className="link-count">{items.length}</span></h2>
           <div className="link-grid">{items.map((l) => <LinkTile key={l.id} l={l} onEdit={() => setEdit(l)} />)}</div>
         </section>
       ))}
