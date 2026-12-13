@@ -50,6 +50,49 @@ function Bars({ daily }: { daily: PublicService['daily'] }) {
   );
 }
 
+const NOTICE: Record<NonNullable<Data['noticeLevel']>, { icon: string; tone: string }> = {
+  info: { icon: 'info', tone: 'tone-primary' }, maintenance: { icon: 'settings', tone: 'tone-neutral' },
+  warning: { icon: 'warning', tone: 'tone-warning' }, error: { icon: 'bolt', tone: 'tone-error' },
+};
+
+/** Darstellung der Statusseite – auch für die Vorschau in den Einstellungen. */
+export function StatusView({ data }: { data: Data }) {
+  const groups = new Map<string, PublicService[]>();
+  for (const s of data.services) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
+  const o = OVERALL[data.overall];
+  const n = data.notice ? NOTICE[data.noticeLevel ?? 'info'] : null;
+  return (
+    <>
+      <div className="pickup-brand"><span className="brand-mark"><ExpressiveShape lobes={6} depth={0.09} /></span><h1 className="title-l mt-0 mb-0">{data.title}</h1></div>
+      {data.intro ? <p className="body-m ps-intro">{data.intro}</p> : null}
+      {n ? <div className={`ps-notice ${n.tone}`}><Icon name={n.icon} size={22} /><span className="body-m pre">{data.notice}</span></div> : null}
+      <div className={`ps-overall ${TONE[data.overall]}`}><Icon name={o.icon} size={28} /><span className="title-m">{o.text}</span></div>
+      {[...groups.entries()].map(([g, items]) => (
+        <section key={g || '-'} className="card outlined ps-group" aria-label={g || 'Dienste'}>
+          {g ? <h2 className="title-m mt-0">{g}</h2> : null}
+          {items.map((s) => (
+            <div key={s.key} className="ps-item">
+              <div className="row between nowrap">
+                <span className="body-l"><strong>{s.name}</strong></span>
+                <span className={`chip status ${TONE[s.status]}`}>{LABEL[s.status]}</span>
+              </div>
+              {data.showBars !== false ? <Bars daily={s.daily} /> : null}
+              {data.showBars !== false || (data.showPercent !== false && s.uptime30d !== null) ? (
+                <div className="row between body-s muted">
+                  <span>{data.showBars !== false ? 'vor 30 Tagen' : ''}</span>
+                  <span>{data.showPercent !== false && s.uptime30d !== null ? `${s.uptime30d.toLocaleString('de-DE')} % verfügbar (30 Tage)` : ''}</span>
+                  <span>{data.showBars !== false ? 'heute' : ''}</span>
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </section>
+      ))}
+      <p className="body-s muted ps-foot">Stand {fmtDateTime(data.updatedAt)} · aktualisiert sich jede Minute.{data.contact ? <><br />{data.contact}</> : ' Bei Störungen hilft der IT-Service weiter.'}</p>
+    </>
+  );
+}
+
 export default function PublicStatus() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,36 +102,11 @@ export default function PublicStatus() {
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') run(); }, 60_000);
     return () => window.clearInterval(t);
   }, []);
-  const groups = new Map<string, PublicService[]>();
-  for (const s of data?.services ?? []) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
-  const o = OVERALL[data?.overall ?? 'unknown'];
-
   return (
     <main className="ps">
-      <div className="pickup-brand"><span className="brand-mark"><ExpressiveShape lobes={6} depth={0.09} /></span><h1 className="title-l mt-0 mb-0">{data?.title ?? 'Systemstatus'}</h1></div>
       {error ? <div className="banner tone-error"><Icon name="warning" size={20} /><span>{error}</span></div> : null}
       {!data && !error ? <p className="muted">Wird geladen …</p> : null}
-      {data ? (
-        <>
-          <div className={`ps-overall ${TONE[data.overall]}`}><Icon name={o.icon} size={28} /><span className="title-m">{o.text}</span></div>
-          {[...groups.entries()].map(([g, items]) => (
-            <section key={g || '-'} className="card outlined ps-group" aria-label={g || 'Dienste'}>
-              {g ? <h2 className="title-m mt-0">{g}</h2> : null}
-              {items.map((s) => (
-                <div key={s.key} className="ps-item">
-                  <div className="row between nowrap">
-                    <span className="body-l"><strong>{s.name}</strong></span>
-                    <span className={`chip status ${TONE[s.status]}`}>{LABEL[s.status]}</span>
-                  </div>
-                  <Bars daily={s.daily} />
-                  <div className="row between body-s muted"><span>vor 30 Tagen</span><span>{s.uptime30d === null ? '–' : `${s.uptime30d.toLocaleString('de-DE')} % verfügbar`}</span><span>heute</span></div>
-                </div>
-              ))}
-            </section>
-          ))}
-          <p className="body-s muted ps-foot">Stand {fmtDateTime(data.updatedAt)} · aktualisiert sich jede Minute. Bei Störungen hilft der IT-Service weiter.</p>
-        </>
-      ) : null}
+      {data ? <StatusView data={data} /> : null}
     </main>
   );
 }

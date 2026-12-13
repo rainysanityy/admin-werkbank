@@ -2,7 +2,7 @@
  * Demo-Modus (VITE_DEMO=1): beantwortet API-Aufrufe im Browser mit erfundenen Beispieldaten,
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
-import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StockMovement, Subnet, VaultItem } from './types';
+import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockMovement, Subnet, VaultItem } from './types';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -413,15 +413,42 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/admin/hardening') {
     return { host: { generatedAt: ago(23), hostname: 'srv-werkbank01.example.local', stale: false }, checks: HOST_CHECKS, app: APP_CHECKS, summary: summarize([...HOST_CHECKS, ...APP_CHECKS]) };
   }
-  if (path === '/api/public/status') {
-    const map: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance' };
-    const services = MONITORS.filter((x) => x.public_name).sort((a, b) => (a.public_group ?? '').localeCompare(b.public_group ?? '') || a.public_name!.localeCompare(b.public_name!))
-      .map((x, i) => { const daily = PUBLIC_DAILY(x.id); return { key: i + 1, name: x.public_name!, group: x.public_group ?? '', status: map[x.status] ?? 'unknown',
-        uptime30d: Math.round(daily.reduce((a, d) => a + d.uptime, 0) / daily.length * 100) / 100, daily }; });
-    const overall = services.some((x) => x.status === 'down') ? 'down' : services.some((x) => x.status === 'degraded') ? 'degraded' : 'up';
-    return { title: 'IT-Systemstatus', updatedAt: new Date().toISOString(), overall, services };
+  if (path === '/api/public/status') return demoStatus(demoStatusPage, MONITORS.map((m) => ({ id: m.id, public_name: m.public_name ?? null, public_group: m.public_group ?? '', public_order: demoOrder[m.id] ?? 0 })));
+  if (path === '/api/admin/status-page' && method === 'GET') {
+    return { enabled: true, defaultTitle: 'IT-Systemstatus', settings: { ...demoStatusPage },
+      monitors: MONITORS.map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, kind: m.kind, status: m.status, public_name: m.public_name ?? null, public_group: m.public_group ?? '', public_order: demoOrder[m.id] ?? 0 })) };
+  }
+  if (path === '/api/admin/status-page/preview') {
+    const d = body as { settings: StatusPageSettings; monitors: DemoPub[] };
+    return demoStatus(d.settings, d.monitors);
+  }
+  if (path === '/api/admin/status-page' && method === 'PUT') {
+    const d = body as { settings: StatusPageSettings; monitors: DemoPub[] };
+    demoStatusPage = { ...d.settings };
+    for (const x of d.monitors) {
+      const m = MONITORS.find((y) => y.id === x.id); if (!m) continue;
+      m.public_name = x.public_name?.trim() ? x.public_name.trim() : null; m.public_group = x.public_group; demoOrder[x.id] = x.public_order;
+    }
+    return { ok: true };
   }
   return undefined;
+}
+type DemoPub = { id: string; public_name: string | null; public_group: string; public_order: number };
+let demoStatusPage: StatusPageSettings = { title: '', intro: 'Hier sehen Sie, ob die zentralen IT-Dienste erreichbar sind.', notice: '', notice_level: 'info',
+  contact: 'IT-Service, Tel. 1234 · it-service@example.local', show_bars: true, show_percent: true };
+const demoOrder: Record<string, number> = {};
+function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
+  const map: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance' };
+  const services = mons.filter((x) => x.public_name?.trim())
+    .sort((a, b) => a.public_order - b.public_order || a.public_group.localeCompare(b.public_group) || a.public_name!.localeCompare(b.public_name!))
+    .map((x, i) => {
+      const m = MONITORS.find((y) => y.id === x.id)!; const daily = PUBLIC_DAILY(x.id);
+      return { key: i + 1, name: x.public_name!.trim(), group: x.public_group, status: map[m.status] ?? 'unknown',
+        uptime30d: st.show_percent ? Math.round(daily.reduce((a, d) => a + d.uptime, 0) / daily.length * 100) / 100 : null, daily: st.show_bars ? daily : [] };
+    });
+  const overall = !services.length ? 'unknown' : services.some((x) => x.status === 'down') ? 'down' : services.some((x) => x.status === 'degraded') ? 'degraded' : 'up';
+  return { title: st.title || 'IT-Systemstatus', intro: st.intro, notice: st.notice, noticeLevel: st.notice_level, contact: st.contact,
+    showBars: st.show_bars, showPercent: st.show_percent, updatedAt: new Date().toISOString(), overall, services };
 }
 let demoLastQuery = '';
 

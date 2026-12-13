@@ -145,7 +145,7 @@ Unter `https://<werkbank>/status` gibt es eine **Statusseite ohne Anmeldung** f�
 
 ![Öffentliche Statusseite](../screenshots/50-statusseite.png)
 
-Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CIDR`). Unter *Einstellungen → Statusseite* steht, welche Monitore gerade öffentlich sind.
+Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CIDR`). Texte, Hinweis-Banner, Reihenfolge und Anzeige stellen Admins unter *Einstellungen → Statusseite* ein (siehe dort).
 
 # Server & IPs
 
@@ -398,9 +398,22 @@ Der Bericht entsteht **stündlich auf dem Server** (root-Timer, `verify.sh` aus 
 
 ## Statusseite
 
-Listet die Monitore, die auf der öffentlichen Statusseite erscheinen, mit internem Namen und Status, und öffnet die Statusseite.
+Hier wird die öffentliche Statusseite gestaltet. Links steht der Editor, rechts eine **Live-Vorschau**, die genau zeigt, was Nutzerinnen und Nutzer sehen (umschaltbar zwischen *Desktop* und *Handy*). Änderungen sind zunächst nur ein Entwurf: Öffentlich werden sie erst mit **Speichern**, **Verwerfen** stellt den gespeicherten Stand wieder her.
 
-![Statusseite verwalten](../screenshots/48-statusseite-verwaltung.png)
+| Bereich | Was sich einstellen lässt |
+|---|---|
+| Texte | Überschrift (leer = Standard aus `PUBLIC_STATUS_TITLE`), Einleitung (bis 500 Zeichen), Kontakt in der Fußzeile (z. B. Funktionspostfach und Hotline) |
+| Hinweis-Banner | Text oben auf der Seite (bis 300 Zeichen) mit Art *Information*, *Wartung*, *Warnung* oder *Störung*, z. B. für angekündigte Wartungen. Leer = kein Banner |
+| Anzeige | 30-Tage-Balken und Verfügbarkeit in Prozent einzeln ein- oder ausblenden |
+| Dienste | je Monitor öffentlich ja/nein, öffentlicher Name, öffentliche Gruppe und Reihenfolge (Pfeile) |
+
+Die Vorschau rechnet mit den echten Statuswerten, zeigt aber nie mehr als die öffentliche Seite. Jede gespeicherte Änderung steht im Protokoll (`statuspage.update`). Ist die Statusseite auf dem Server ausgeschaltet (`PUBLIC_STATUS_ENABLED=0`), lässt sie sich trotzdem vorbereiten.
+
+![Statusseite gestalten mit Live-Vorschau](../screenshots/48-statusseite-verwaltung.png)
+
+![Vorschau in Handy-Breite (dunkel)](../screenshots/54-statusseite-vorschau-handy.png)
+
+**Tipp:** In den Kontakt gehören Funktionsadressen (IT-Service, Hotline), keine Namen einzelner Beschäftigter – die Seite ist ohne Anmeldung lesbar.
 
 # Protokoll
 

@@ -125,4 +125,9 @@ export type Access = 'admin' | 'uhd' | 'none';
 export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null }
 export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number }
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
-export interface PublicStatus { title: string; updatedAt: string; overall: PublicService['status']; services: PublicService[] }
+export type NoticeLevel = 'info' | 'maintenance' | 'warning' | 'error';
+export interface PublicStatus { title: string; intro?: string; notice?: string; noticeLevel?: NoticeLevel; contact?: string; showBars?: boolean; showPercent?: boolean;
+  updatedAt: string; overall: PublicService['status']; services: PublicService[] }
+export interface StatusPageSettings { title: string; intro: string; notice: string; notice_level: NoticeLevel; contact: string; show_bars: boolean; show_percent: boolean }
+export interface StatusPageMonitor { id: string; name: string; group_name: string; kind: MonitorKind; status: MonitorStatus; public_name: string | null; public_group: string; public_order: number }
+export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; settings: StatusPageSettings; monitors: StatusPageMonitor[] }

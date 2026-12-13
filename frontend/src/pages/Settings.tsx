@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
-import type { Access, AdminUser, AdminUserList, HardeningCheck, HardeningData, MonitorListItem } from '../api/types';
+import type { Access, AdminUser, AdminUserList, HardeningCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
+import { StatusView } from './PublicStatus';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
-import { fmtDateTime, fmtRelative, STATUS_LABEL } from '../util/format';
+import { fmtDateTime, fmtRelative } from '../util/format';
 
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', none: 'Kein Zugang' };
 
@@ -201,33 +202,185 @@ function Hardening() {
   );
 }
 
-function PublicStatusInfo() {
-  const { data, error, loading } = useApi(() => api.get<(MonitorListItem & { public_name: string | null; public_group: string })[]>('/api/monitors'), []);
-  const pub = (data ?? []).filter((m) => m.public_name);
+const NOTICE_LEVELS: { v: NoticeLevel; label: string }[] = [
+  { v: 'info', label: 'Information' }, { v: 'maintenance', label: 'Wartung' }, { v: 'warning', label: 'Warnung' }, { v: 'error', label: 'Störung' },
+];
+
+/** Editor der öffentlichen Statusseite mit Live-Vorschau (Entwurf wird erst mit „Speichern“ öffentlich). */
+function StatusPageEditor() {
+  const { data, error, loading, reload } = useApi(() => api.get<StatusPageAdmin>('/api/admin/status-page'), []);
+  const [settings, setSettings] = useState<StatusPageSettings | null>(null);
+  const [mons, setMons] = useState<StatusPageMonitor[]>([]);
+  const [preview, setPreview] = useState<PublicStatus | null>(null);
+  const [previewErr, setPreviewErr] = useState<unknown>(null);
+  const [width, setWidth] = useState<'desktop' | 'mobile'>('desktop');
+  const [onlyPublic, setOnlyPublic] = useState(false);
+  const { busy, error: saveErr, save } = useSaver();
+
+  useEffect(() => {
+    if (!data) return;
+    setSettings(data.settings);
+    setMons([...data.monitors].sort(byPublicOrder));
+  }, [data]);
+
+  const draft = useMemo(() => settings ? {
+    settings,
+    monitors: mons.map((m, i) => ({ id: m.id, public_name: m.public_name, public_group: m.public_group, public_order: m.public_name !== null ? (i + 1) * 10 : 0 })),
+  } : null, [settings, mons]);
+
+  useEffect(() => {
+    if (!draft) return;
+    let alive = true;
+    const t = window.setTimeout(() => {
+      api.post<PublicStatus>('/api/admin/status-page/preview', draft)
+        .then((d) => { if (alive) { setPreview(d); setPreviewErr(null); } })
+        .catch((e) => { if (alive) setPreviewErr(e); });
+    }, 400);
+    return () => { alive = false; window.clearTimeout(t); };
+  }, [draft]);
+
+  const dirty = !!data && !!draft && JSON.stringify(draft.settings) !== JSON.stringify(data.settings)
+    || !!data && JSON.stringify(mons.map(pubKey)) !== JSON.stringify([...data.monitors].sort(byPublicOrder).map(pubKey));
+  const set = <K extends keyof StatusPageSettings>(k: K, v: StatusPageSettings[K]) => setSettings((x) => (x ? { ...x, [k]: v } : x));
+  const setMon = (id: string, patch: Partial<StatusPageMonitor>) => setMons((xs) => xs.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  const move = (id: string, dir: -1 | 1) => setMons((xs) => {
+    const pub = xs.filter((m) => m.public_name !== null);
+    const i = pub.findIndex((m) => m.id === id); const j = i + dir;
+    if (i < 0 || j < 0 || j >= pub.length) return xs;
+    [pub[i], pub[j]] = [pub[j]!, pub[i]!];
+    return [...pub, ...xs.filter((m) => m.public_name === null)];
+  });
+  const togglePublic = (m: StatusPageMonitor, on: boolean) => setMons((xs) => {
+    const rest = xs.filter((x) => x.id !== m.id);
+    const pub = rest.filter((x) => x.public_name !== null);
+    const priv = rest.filter((x) => x.public_name === null);
+    return on ? [...pub, { ...m, public_name: m.name }, ...priv] : [...pub, ...priv, { ...m, public_name: null }];
+  });
+  const invalid = mons.some((m) => m.public_name !== null && !m.public_name.trim());
   const href = DEMO && import.meta.env.VITE_HASH_ROUTER === '1' ? '#/status' : '/status';
+  const pubCount = mons.filter((m) => m.public_name !== null).length;
+  const shown = onlyPublic ? mons.filter((m) => m.public_name !== null) : mons;
+  const pubIndex = new Map(mons.filter((m) => m.public_name !== null).map((m, i) => [m.id, i]));
+
+  if (loading && !data) return <ListSkeleton rows={4} />;
+  if (!settings || !data) return <ErrorBanner error={error} />;
   return (
     <>
       <div className="row between wrap">
-        <p className="body-m muted mt-0 mb-0">Die Statusseite zeigt Nutzerinnen und Nutzern ohne Anmeldung, ob die wichtigsten Dienste laufen – nur mit öffentlichem Namen, Status und Verfügbarkeit. Welche Netze sie erreichen, legt der Proxy fest (STATUS_ALLOW_CIDR).</p>
+        <p className="body-m muted mt-0 mb-0">Hier legst du fest, was Nutzerinnen und Nutzer ohne Anmeldung sehen. Rechts siehst du sofort, wie die Seite aussieht. Öffentlich wird es erst mit <strong>Speichern</strong>.</p>
         <a className="btn tonal" href={href} target="_blank" rel="noopener noreferrer"><Icon name="external" size={20} /> Statusseite öffnen</a>
       </div>
-      <ErrorBanner error={error} />
-      {loading && !data ? <ListSkeleton rows={3} /> : null}
-      {data && pub.length === 0 ? <EmptyState icon="world" title="Noch nichts öffentlich"><p className="muted">Beim Bearbeiten eines Monitors „Auf der öffentlichen Statusseite zeigen“ einschalten.</p></EmptyState> : null}
-      {pub.length ? (
-        <div className="table-wrap">
-          <table className="data">
-            <thead><tr><th>Öffentlicher Name</th><th>Öffentliche Gruppe</th><th>Interner Monitor</th><th>Status</th></tr></thead>
-            <tbody>{pub.map((m) => (
-              <tr key={m.id}><td><strong>{m.public_name}</strong></td><td>{m.public_group || '–'}</td>
-                <td><Link to={`/monitore/${m.id}`}>{m.name}</Link></td><td><span className="row nowrap"><StatusDot status={m.status} /> {STATUS_LABEL[m.status]}</span></td></tr>
-            ))}</tbody>
-          </table>
+      {!data.enabled ? <div className="banner tone-warning"><Icon name="warning" size={20} /><span>Die Statusseite ist auf dem Server ausgeschaltet (PUBLIC_STATUS_ENABLED=0). Du kannst sie trotzdem vorbereiten.</span></div> : null}
+      <ErrorBanner error={saveErr} />
+      <div className="sp-layout">
+        <div className="sp-editor">
+          <section className="card outlined sp-section" aria-labelledby="sp-h-text">
+            <h2 id="sp-h-text" className="title-m mt-0 mb-0">Texte</h2>
+            <div className="field"><label htmlFor="sp-title">Überschrift</label>
+              <input id="sp-title" className="input" maxLength={80} value={settings.title} placeholder={data.defaultTitle} onChange={(e) => set('title', e.target.value)} /></div>
+            <div className="field"><label htmlFor="sp-intro">Einleitung</label>
+              <textarea id="sp-intro" className="textarea" maxLength={500} rows={2} value={settings.intro} placeholder="z. B. Hier sehen Sie, ob unsere IT-Dienste erreichbar sind." onChange={(e) => set('intro', e.target.value)} />
+              <span className="body-s muted sp-count">{settings.intro.length}/500</span></div>
+            <div className="field"><label htmlFor="sp-contact">Kontakt in der Fußzeile</label>
+              <input id="sp-contact" className="input" maxLength={200} value={settings.contact} placeholder="z. B. IT-Service, Tel. 1234" onChange={(e) => set('contact', e.target.value)} /></div>
+          </section>
+
+          <section className="card outlined sp-section" aria-labelledby="sp-h-notice">
+            <h2 id="sp-h-notice" className="title-m mt-0 mb-0">Hinweis-Banner</h2>
+            <p className="body-s muted mt-0 mb-0">Erscheint oben auf der Seite, z. B. für geplante Wartungen. Leer lassen, um ihn auszublenden.</p>
+            <div className="field"><label htmlFor="sp-notice">Hinweistext</label>
+              <textarea id="sp-notice" className="textarea" maxLength={300} rows={2} value={settings.notice} placeholder="z. B. Am Samstag, 8–12 Uhr, ist das Service-Portal wegen Wartung nicht erreichbar." onChange={(e) => set('notice', e.target.value)} />
+              <span className="body-s muted sp-count">{settings.notice.length}/300</span></div>
+            <div className="row wrap sp-levels" role="group" aria-label="Art des Hinweises">
+              {NOTICE_LEVELS.map((l) => (
+                <button key={l.v} type="button" aria-pressed={settings.notice_level === l.v}
+                  className="chip filter" onClick={() => set('notice_level', l.v)}>{l.label}</button>
+              ))}
+            </div>
+            {settings.notice ? <button type="button" className="btn text sp-clear" onClick={() => set('notice', '')}><Icon name="close" size={18} /> Hinweis entfernen</button> : null}
+          </section>
+
+          <section className="card outlined sp-section" aria-labelledby="sp-h-view">
+            <h2 id="sp-h-view" className="title-m mt-0 mb-0">Anzeige</h2>
+            <label className="checkbox"><input type="checkbox" className="switch" checked={settings.show_bars} onChange={(e) => set('show_bars', e.target.checked)} /> Verlauf der letzten 30 Tage als Balken</label>
+            <label className="checkbox"><input type="checkbox" className="switch" checked={settings.show_percent} onChange={(e) => set('show_percent', e.target.checked)} /> Verfügbarkeit in Prozent</label>
+          </section>
+
+          <section className="card outlined sp-section" aria-labelledby="sp-h-mon">
+            <div className="row between wrap">
+              <h2 id="sp-h-mon" className="title-m mt-0 mb-0">Dienste <span className="muted body-m">({pubCount} öffentlich)</span></h2>
+              <label className="checkbox body-s"><input type="checkbox" className="switch" checked={onlyPublic} onChange={(e) => setOnlyPublic(e.target.checked)} /> Nur öffentliche</label>
+            </div>
+            <p className="body-s muted mt-0 mb-0">Öffentlich erscheinen nur Name, Gruppe, Status und Verfügbarkeit – nie Ziel, IP, Port oder Meldungen. Mit den Pfeilen legst du die Reihenfolge fest.</p>
+            {mons.length === 0 ? <EmptyState icon="world" title="Noch keine Monitore"><p className="muted">Lege zuerst unter Uptime Monitore an.</p></EmptyState> : null}
+            <ul className="sp-mons">
+              {shown.map((m) => {
+                const on = m.public_name !== null; const idx = pubIndex.get(m.id) ?? -1;
+                return (
+                  <li key={m.id} className={`sp-mon${on ? ' on' : ''}`}>
+                    <div className="row between nowrap">
+                      <label className="checkbox sp-mon-name">
+                        <input type="checkbox" className="switch" checked={on} onChange={(e) => togglePublic(m, e.target.checked)} aria-label={`${m.name} öffentlich zeigen`} />
+                        <span><StatusDot status={m.status} /> <Link to={`/monitore/${m.id}`}>{m.name}</Link> <span className="muted body-s">{m.group_name}</span></span>
+                      </label>
+                      {on ? (
+                        <span className="row nowrap sp-order">
+                          <button type="button" className="icon-btn" disabled={idx <= 0} onClick={() => move(m.id, -1)} aria-label={`${m.public_name || m.name} nach oben`} title="Nach oben"><Icon name="arrow_up" size={20} /></button>
+                          <button type="button" className="icon-btn" disabled={idx >= pubCount - 1} onClick={() => move(m.id, 1)} aria-label={`${m.public_name || m.name} nach unten`} title="Nach unten"><Icon name="arrow_down" size={20} /></button>
+                        </span>
+                      ) : null}
+                    </div>
+                    {on ? (
+                      <div className="form-grid two">
+                        <div className="field"><label htmlFor={`sp-n-${m.id}`}>Öffentlicher Name <span className="req">*</span></label>
+                          <input id={`sp-n-${m.id}`} className="input" maxLength={80} value={m.public_name ?? ''} aria-invalid={!m.public_name?.trim()} onChange={(e) => setMon(m.id, { public_name: e.target.value })} /></div>
+                        <div className="field"><label htmlFor={`sp-g-${m.id}`}>Öffentliche Gruppe</label>
+                          <input id={`sp-g-${m.id}`} className="input" maxLength={60} value={m.public_group} placeholder="z. B. Arbeitsplatz" list="sp-groups" onChange={(e) => setMon(m.id, { public_group: e.target.value })} /></div>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <datalist id="sp-groups">{[...new Set(mons.map((m) => m.public_group).filter(Boolean))].map((g) => <option key={g} value={g} />)}</datalist>
+          </section>
+
+          <div className="sp-actions">
+            {invalid ? <span className="body-s error-text">Jeder öffentliche Dienst braucht einen Namen.</span> : dirty ? <span className="body-s muted">Ungespeicherte Änderungen</span> : <span className="body-s muted">Alles gespeichert</span>}
+            <button type="button" className="btn text" disabled={!dirty || busy} onClick={() => { setSettings(data.settings); setMons([...data.monitors].sort(byPublicOrder)); }}><Icon name="undo" size={20} /> Verwerfen</button>
+            <button type="button" className="btn filled" disabled={!dirty || busy || invalid}
+              onClick={() => draft && save(() => api.put('/api/admin/status-page', draft), 'Statusseite gespeichert', reload)}><Icon name="check" size={20} /> Speichern</button>
+          </div>
         </div>
-      ) : null}
+
+        <aside className="sp-preview" aria-label="Vorschau">
+          <div className="row between wrap">
+            <h2 className="title-s mt-0 mb-0"><Icon name="visibility" size={18} /> So sieht es für Nutzer aus</h2>
+            <div className="segmented small" role="group" aria-label="Breite der Vorschau">
+              <button type="button" aria-pressed={width === 'desktop'} onClick={() => setWidth('desktop')}><Icon name="desktop" size={18} /> Desktop</button>
+              <button type="button" aria-pressed={width === 'mobile'} onClick={() => setWidth('mobile')}><Icon name="phone" size={18} /> Handy</button>
+            </div>
+          </div>
+          <div className={`sp-frame ${width}`}>
+            <div className="sp-frame-bar" aria-hidden="true"><span /><span /><span /><em>{'/status'}</em></div>
+            <div className="sp-frame-body">
+              <ErrorBanner error={previewErr} />
+              {preview ? <div className="ps ps-embed"><StatusView data={preview} /></div> : <p className="muted body-m">Vorschau wird erstellt …</p>}
+            </div>
+          </div>
+          {dirty ? <p className="body-s muted mt-0">Vorschau zeigt den Entwurf – noch nicht öffentlich.</p> : null}
+        </aside>
+      </div>
     </>
   );
 }
+
+function byPublicOrder(a: StatusPageMonitor, b: StatusPageMonitor) {
+  const pa = a.public_name !== null, pb = b.public_name !== null;
+  if (pa !== pb) return pa ? -1 : 1;
+  return pa ? a.public_order - b.public_order || a.public_group.localeCompare(b.public_group) || (a.public_name ?? '').localeCompare(b.public_name ?? '') : a.name.localeCompare(b.name);
+}
+function pubKey(m: StatusPageMonitor) { return [m.id, m.public_name, m.public_group]; }
 
 export default function Settings({ tab = 'users' }: { tab?: 'users' | 'hardening' | 'status' }) {
   return (
@@ -238,7 +391,7 @@ export default function Settings({ tab = 'users' }: { tab?: 'users' | 'hardening
         <NavLink to="/einstellungen/haertung" className="tab"><Icon name="shield_check" size={20} /> Härtung</NavLink>
         <NavLink to="/einstellungen/statusseite" className="tab"><Icon name="world" size={20} /> Statusseite</NavLink>
       </nav>
-      {tab === 'users' ? <Users /> : tab === 'hardening' ? <Hardening /> : <PublicStatusInfo />}
+      {tab === 'users' ? <Users /> : tab === 'hardening' ? <Hardening /> : <StatusPageEditor />}
     </>
   );
 }

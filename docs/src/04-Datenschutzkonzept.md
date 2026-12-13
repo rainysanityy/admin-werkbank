@@ -72,7 +72,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
 | Lager | Artikel, Seriennummern, Inventarnummern; **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
-| Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit; keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
+| Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, von Admins gepflegte Texte (Einleitung, Hinweis, Kontakt – nur Funktionsadressen, keine Namen); keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
 | Meine Links | Titel, Adresse, Gruppe, Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
 | Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
 | Nutzerverwaltung | keine eigene Speicherung: Konten, Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |

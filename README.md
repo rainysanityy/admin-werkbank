@@ -37,6 +37,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/50-statusseite.png" alt="Statusseite"><br><sub><b>Öffentliche Statusseite</b> – nur freigegebene Dienste, ohne Ziele</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/48-statusseite-verwaltung.png" alt="Statusseite gestalten"><br><sub><b>Statusseite gestalten</b> – Texte, Hinweis-Banner, Reihenfolge mit Live-Vorschau</sub></td>
+    <td width="50%"><img src="docs/screenshots/54-statusseite-vorschau-handy.png" alt="Vorschau Handy"><br><sub><b>Vorschau in Handy-Breite</b> – Darkmode</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/01-uptime-hell.png" alt="Uptime"><br><sub><b>Uptime</b> – Übersicht mit Herzschlag-Leisten</sub></td>
     <td width="50%"><img src="docs/screenshots/02-uptime-dunkel.png" alt="Uptime"><br><sub><b>Uptime</b> – Darkmode</sub></td>
   </tr>

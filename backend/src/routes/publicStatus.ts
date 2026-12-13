@@ -1,46 +1,132 @@
 /**
  * Öffentliche Statusseite (ohne Anmeldung): nur Monitore mit öffentlichem Namen.
  * Bewusst minimal – kein Ziel, keine IP, kein Port, keine Meldungstexte, keine Latenzen.
+ * Dazu die Verwaltung für Admins (Texte, Hinweis-Banner, welche Dienste, Reihenfolge) mit Vorschau.
  */
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
+import { z } from 'zod';
+import { writeAudit } from '../audit.js';
+import { mustUser } from '../auth.js';
+import { line, text, uuid } from '../util.js';
 
 const PUBLIC_STATUS: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance' };
 const CACHE_MS = 30_000;
 
-export async function publicStatusRoutes(app: FastifyInstance, opts: { pool: pg.Pool; title: string }) {
+const settingsSchema = z.object({
+  title: line(0, 80).default(''),
+  intro: text(0, 500).default(''),
+  notice: text(0, 300).default(''),
+  notice_level: z.enum(['info', 'maintenance', 'warning', 'error']).default('info'),
+  contact: line(0, 200).default(''),
+  show_bars: z.boolean().default(true),
+  show_percent: z.boolean().default(true),
+});
+type Settings = z.infer<typeof settingsSchema>;
+
+const serviceSchema = z.object({
+  id: uuid,
+  public_name: line(0, 80).nullable().transform((v) => (v ? v : null)),
+  public_group: line(0, 60).default(''),
+  public_order: z.number().int().min(0).max(100000).default(0),
+});
+type ServiceDraft = z.infer<typeof serviceSchema>;
+const draftSchema = z.object({ settings: settingsSchema, monitors: z.array(serviceSchema).max(1000) });
+
+async function loadSettings(pool: pg.Pool): Promise<Settings> {
+  const { rows } = await pool.query<Settings>('SELECT title, intro, notice, notice_level, contact, show_bars, show_percent FROM status_page WHERE id = 1');
+  return rows[0] ?? settingsSchema.parse({});
+}
+
+/** Baut die öffentliche Antwort. draft = Vorschau mit ungespeicherten Änderungen. */
+async function buildStatus(pool: pg.Pool, settings: Settings, fallbackTitle: string, draft?: ServiceDraft[]) {
+  const all = await pool.query<{ id: string; name: string | null; group_name: string; public_order: number; status: string }>(
+    'SELECT id, public_name AS name, public_group AS group_name, public_order, status FROM monitors');
+  const overrides = new Map((draft ?? []).map((d) => [d.id, d]));
+  const services = all.rows
+    .map((m) => { const d = overrides.get(m.id); return d ? { ...m, name: d.public_name, group_name: d.public_group, public_order: d.public_order } : m; })
+    .filter((m): m is typeof m & { name: string } => !!m.name)
+    .sort((a, b) => a.public_order - b.public_order || a.group_name.localeCompare(b.group_name, 'de') || a.name.localeCompare(b.name, 'de'));
+  const ids = services.map((s) => s.id);
+  const days = ids.length ? await pool.query<{ monitor_id: string; day: string; total: number; ok: number }>(
+    `SELECT monitor_id, to_char(date_trunc('day', ts AT TIME ZONE 'Europe/Berlin'), 'YYYY-MM-DD') AS day,
+            count(*)::int AS total, count(*) FILTER (WHERE ok)::int AS ok
+       FROM monitor_checks WHERE monitor_id = ANY($1::uuid[]) AND ts > now() - interval '30 days' GROUP BY 1, 2`, [ids]) : { rows: [] };
+  const byMonitor = new Map<string, { day: string; uptime: number }[]>();
+  const totals = new Map<string, { t: number; ok: number }>();
+  for (const d of days.rows) {
+    byMonitor.set(d.monitor_id, [...(byMonitor.get(d.monitor_id) ?? []), { day: d.day, uptime: d.total ? Math.round((10000 * d.ok) / d.total) / 100 : 100 }]);
+    const t = totals.get(d.monitor_id) ?? { t: 0, ok: 0 };
+    totals.set(d.monitor_id, { t: t.t + d.total, ok: t.ok + d.ok });
+  }
+  // Interne IDs nicht herausgeben: fortlaufende Nummer je Antwort
+  const items = services.map((s, i) => {
+    const t = totals.get(s.id);
+    return {
+      key: i + 1, name: s.name, group: s.group_name, status: PUBLIC_STATUS[s.status] ?? 'unknown',
+      uptime30d: settings.show_percent && t?.t ? Math.round((10000 * t.ok) / t.t) / 100 : null,
+      daily: settings.show_bars ? (byMonitor.get(s.id) ?? []).sort((a, b) => a.day.localeCompare(b.day)) : [],
+    };
+  });
+  const worst = items.some((s) => s.status === 'down') ? 'down' : items.some((s) => s.status === 'degraded') ? 'degraded' : 'up';
+  return {
+    title: settings.title || fallbackTitle, intro: settings.intro, notice: settings.notice, noticeLevel: settings.notice_level, contact: settings.contact,
+    showBars: settings.show_bars, showPercent: settings.show_percent,
+    updatedAt: new Date().toISOString(), overall: items.length ? worst : 'unknown', services: items,
+  };
+}
+
+export async function publicStatusRoutes(app: FastifyInstance, opts: { pool: pg.Pool; title: string; enabled: boolean }) {
   const { pool } = opts;
   let cache: { at: number; body: unknown } | null = null;
 
-  app.get('/api/public/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
-    reply.header('X-Robots-Tag', 'noindex');
-    if (cache && Date.now() - cache.at < CACHE_MS) return cache.body;
-    const [services, days] = await Promise.all([
-      pool.query<{ id: string; name: string; group_name: string; status: string }>(
-        `SELECT id, public_name AS name, public_group AS group_name, status FROM monitors
-          WHERE public_name IS NOT NULL ORDER BY lower(public_group), lower(public_name)`),
-      pool.query<{ monitor_id: string; day: string; total: number; ok: number }>(
-        `SELECT c.monitor_id, to_char(date_trunc('day', c.ts AT TIME ZONE 'Europe/Berlin'), 'YYYY-MM-DD') AS day,
-                count(*)::int AS total, count(*) FILTER (WHERE c.ok)::int AS ok
-           FROM monitor_checks c JOIN monitors m ON m.id = c.monitor_id
-          WHERE m.public_name IS NOT NULL AND c.ts > now() - interval '30 days' GROUP BY 1, 2`),
-    ]);
-    // Interne IDs nicht herausgeben: fortlaufende Nummer je Antwort
-    const byMonitor = new Map<string, { day: string; uptime: number }[]>();
-    for (const d of days.rows) {
-      const list = byMonitor.get(d.monitor_id) ?? [];
-      list.push({ day: d.day, uptime: d.total ? Math.round((10000 * d.ok) / d.total) / 100 : 100 });
-      byMonitor.set(d.monitor_id, list);
-    }
-    const items = services.rows.map((s, i) => {
-      const daily = (byMonitor.get(s.id) ?? []).sort((a, b) => a.day.localeCompare(b.day));
-      const totals = days.rows.filter((d) => d.monitor_id === s.id).reduce((a, d) => ({ t: a.t + d.total, ok: a.ok + d.ok }), { t: 0, ok: 0 });
-      return { key: i + 1, name: s.name, group: s.group_name, status: PUBLIC_STATUS[s.status] ?? 'unknown',
-        uptime30d: totals.t ? Math.round((10000 * totals.ok) / totals.t) / 100 : null, daily };
+  if (opts.enabled) {
+    app.get('/api/public/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+      reply.header('X-Robots-Tag', 'noindex');
+      if (cache && Date.now() - cache.at < CACHE_MS) return cache.body;
+      const body = await buildStatus(pool, await loadSettings(pool), opts.title);
+      cache = { at: Date.now(), body };
+      return body;
     });
-    const worst = items.some((s) => s.status === 'down') ? 'down' : items.some((s) => s.status === 'degraded') ? 'degraded' : 'up';
-    const body = { title: opts.title, updatedAt: new Date().toISOString(), overall: items.length ? worst : 'unknown', services: items };
-    cache = { at: Date.now(), body };
-    return body;
+  }
+
+  // Verwaltung (nur Admins: /api/admin/ ist nicht in der UHD-Positivliste)
+  app.get('/api/admin/status-page', async () => {
+    const [settings, monitors] = await Promise.all([
+      loadSettings(pool),
+      pool.query(`SELECT id, name, group_name, kind, status, public_name, public_group, public_order FROM monitors
+                   ORDER BY public_name IS NULL, public_order, lower(group_name), lower(name)`),
+    ]);
+    return { enabled: opts.enabled, defaultTitle: opts.title, settings, monitors: monitors.rows };
+  });
+
+  app.post('/api/admin/status-page/preview', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+    const d = draftSchema.parse(req.body);
+    return buildStatus(pool, d.settings, opts.title, d.monitors);
+  });
+
+  app.put('/api/admin/status-page', async (req) => {
+    const u = mustUser(req);
+    const d = draftSchema.parse(req.body);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE status_page SET title=$1, intro=$2, notice=$3, notice_level=$4, contact=$5, show_bars=$6, show_percent=$7, updated_by=$8, updated_at=now() WHERE id = 1`,
+        [d.settings.title, d.settings.intro, d.settings.notice, d.settings.notice_level, d.settings.contact, d.settings.show_bars, d.settings.show_percent, u.username]);
+      for (const m of d.monitors) {
+        await client.query('UPDATE monitors SET public_name=$2, public_group=$3, public_order=$4 WHERE id=$1', [m.id, m.public_name, m.public_group, m.public_order]);
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+    cache = null;
+    await writeAudit(pool, req, { action: 'statuspage.update', entityType: 'monitor', entityId: 'status',
+      details: { public: d.monitors.filter((m) => m.public_name).map((m) => m.public_name), notice: d.settings.notice ? d.settings.notice_level : null } });
+    return { ok: true };
   });
 }

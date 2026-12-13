@@ -123,7 +123,6 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
 
   // Öffentliche Abholung (ohne Anmeldung, eigener Rate-Limit, PIN + Schlüssel im Link-Fragment)
   await app.register(publicShareRoutes, { pool: opts.pool });
-  if (opts.publicStatus) await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus.title });
 
   await app.register(auditRoutes, { pool: opts.pool });
   await app.register(monitorRoutes, { pool: opts.pool });
@@ -137,6 +136,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(hardeningRoutes, hardening);
   await app.register(homeRoutes, { pool: opts.pool, ...hardening });
   await app.register(linkRoutes, { pool: opts.pool });
+  await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus?.title ?? 'IT-Systemstatus', enabled: !!opts.publicStatus });
   await app.register(notificationRoutes, { pool: opts.pool });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
   if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });

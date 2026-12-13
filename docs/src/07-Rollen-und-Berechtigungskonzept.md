@@ -73,6 +73,7 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
 | Monitor auf öffentlicher Statusseite zeigen | ✓ | – | – | – |
+| Statusseite gestalten (Texte, Hinweis, Reihenfolge, Vorschau) | ✓ | – | – | – |
 | Protokoll lesen | ✓ | – | Datenbank (technisch) | – |
 | OpenBao entsperren | – | – | – (allein nicht möglich) | ✓ (3 gemeinsam) |
 | Backup/Restore | – | – | ✓ | – |
