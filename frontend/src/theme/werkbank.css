@@ -92,12 +92,20 @@ button.list-item { border: none; font: inherit; text-align: left; width: 100%; c
 .unlock-chip { gap: 4px; font-variant-numeric: tabular-nums; }
 .list-item.static { cursor: default; }
 
-/* Netz-Übersicht mit Servern je VLAN */
-.net-grid { align-items: start; }
-.net-card-head { color: inherit; text-decoration: none; display: grid; gap: 4px; border-radius: 12px; }
+/* Netz-Übersicht: je VLAN/Netz die Servertabelle */
+.net-section { gap: 12px; }
+.net-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.net-card-head { color: inherit; text-decoration: none; border-radius: 12px; }
 .net-card-head:hover .title-m { text-decoration: underline; }
-.net-hosts { list-style: none; margin: 4px 0 0; padding: 8px 0 0; border-top: 1px solid var(--md-sys-color-outline-variant); display: grid; gap: 2px; }
-.net-hosts li { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; }
-.net-host-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.net-host-ip { flex: none; }
-.dot-none { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--md-sys-color-outline); flex: none; }
+.net-meter { min-width: 220px; flex: 0 1 320px; display: grid; gap: 4px; }
+.row.wrap { flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+/* gleiche Spaltenbreiten in allen Netz-Tabellen */
+.net-section table.data { table-layout: fixed; width: 100%; min-width: 860px; }
+.net-section table.data th:nth-child(1) { width: 36px; }
+.net-section table.data th:nth-child(2) { width: 15%; }
+.net-section table.data th:nth-child(3) { width: 12%; }
+.net-section table.data th:nth-child(4) { width: 9%; }
+.net-section table.data th:nth-child(5) { width: 11%; }
+.net-section table.data th:nth-child(6) { width: 15%; }
+.net-section table.data th:nth-child(8) { width: 13%; }
+.net-section table.data td { overflow-wrap: anywhere; }

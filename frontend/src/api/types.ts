@@ -41,12 +41,9 @@ export interface Subnet {
   used?: number; size?: number | null; updated_by?: string | null; updated_at?: string;
 }
 
-export interface NetHost { id: string; hostname: string; ip: string; kind: string; environment: string; monitor_status: MonitorStatus | null }
-export interface SubnetOverview { subnets: (Subnet & { hosts: NetHost[] })[]; unassigned: NetHost[] }
-
 export interface HostItem {
   id: string; hostname: string; ip: string; mac: string | null; kind: string; environment: string; os: string; purpose: string;
-  location: string; responsible: string; tags: string[]; notes: string; subnet_name?: string | null; vlan?: number | null;
+  location: string; responsible: string; tags: string[]; notes: string; subnet_id?: string | null; subnet_name?: string | null; vlan?: number | null;
   monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string;
 }
 

@@ -49,29 +49,15 @@ function csvCell(v: unknown): string {
   return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-interface NetHost { id: string; hostname: string; ip: string; kind: string; environment: string; subnet_id: string | null; monitor_status: string | null }
-
 export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
 
   // ---------------- Netze ----------------
-  // Übersicht: Netze (nach VLAN) mit allen Servern darin; Server ohne erfasstes Netz extra
   app.get('/api/subnets', async () => {
-    const [nets, hosts] = await Promise.all([
-      pool.query(`SELECT s.*, host(s.gateway) AS gateway, (SELECT count(*)::int FROM hosts h WHERE h.ip << s.cidr) AS used
-        FROM subnets s ORDER BY s.vlan NULLS LAST, s.cidr`),
-      pool.query<NetHost>(`SELECT id, hostname, host(ip) AS ip, kind, environment,
-          (SELECT s.id FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
-          (SELECT m.status FROM monitors m WHERE m.host_id = h.id AND m.enabled
-             ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END LIMIT 1) AS monitor_status
-        FROM hosts h ORDER BY h.ip`),
-    ]);
-    const bySubnet = new Map<string | null, Omit<NetHost, 'subnet_id'>[]>();
-    for (const { subnet_id, ...h } of hosts.rows) bySubnet.set(subnet_id, [...(bySubnet.get(subnet_id) ?? []), h]);
-    return {
-      subnets: nets.rows.map((r: { id: string; cidr: string; used: number }) => ({ ...r, size: parseCidr(r.cidr)?.size ?? null, hosts: bySubnet.get(r.id) ?? [] })),
-      unassigned: bySubnet.get(null) ?? [],
-    };
+    const { rows } = await pool.query(`
+      SELECT s.*, host(s.gateway) AS gateway, (SELECT count(*)::int FROM hosts h WHERE h.ip << s.cidr) AS used
+        FROM subnets s ORDER BY s.vlan NULLS LAST, s.cidr`);
+    return rows.map((r: { cidr: string }) => ({ ...r, size: parseCidr(r.cidr)?.size ?? null }));
   });
 
   app.get('/api/subnets/:id', async (req) => {
@@ -127,6 +113,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
   // ---------------- Server / Geräte ----------------
   const HOST_SELECT = `SELECT h.id, h.hostname, host(h.ip) AS ip, h.mac::text AS mac, h.kind, h.environment, h.os, h.purpose, h.location,
        h.responsible, h.tags, h.notes, h.updated_by, h.updated_at,
+       (SELECT s.id FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
        (SELECT s.name FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
        (SELECT s.vlan FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
        (SELECT m.status FROM monitors m WHERE m.host_id = h.id AND m.enabled

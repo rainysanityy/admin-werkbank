@@ -75,7 +75,7 @@ const inNet = (ip: string, cidr: string) => {
 };
 for (const h of HOSTS) {
   const s = SUBNETS.find((x) => inNet(h.ip, x.cidr));
-  h.subnet_name = s?.name ?? null; h.vlan = s?.vlan ?? null;
+  h.subnet_id = s?.id ?? null; h.subnet_name = s?.name ?? null; h.vlan = s?.vlan ?? null;
   h.monitor_status = MONITORS.find((m) => m.host_id === h.id)?.status ?? null;
   h.updated_by = 'mbeispiel'; h.updated_at = ago(60 * 24 * 4);
 }
@@ -177,16 +177,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   m = /^\/api\/monitors\/([^/]+)$/.exec(path);
   if (m && method === 'GET') return r(monitorDetail(m[1]!));
   if (path === "/api/hosts") return r([...HOSTS].sort((a, b) => ipNum(a.ip) - ipNum(b.ip)));
-  if (path === '/api/subnets') {
-    const net = (h: HostItem) => SUBNETS.filter((s) => inNet(h.ip, s.cidr)).sort((a, b) => Number(b.cidr.split('/')[1]) - Number(a.cidr.split('/')[1]))[0]?.id ?? null;
-    const brief = (h: HostItem) => ({ id: h.id, hostname: h.hostname, ip: h.ip, kind: h.kind, environment: h.environment, monitor_status: h.monitor_status ?? null });
-    const sorted = [...HOSTS].sort((a, b) => ipNum(a.ip) - ipNum(b.ip));
-    return r({
-      subnets: [...SUBNETS].sort((a, b) => (a.vlan ?? 9999) - (b.vlan ?? 9999)).map((s) => ({ ...s, used: HOSTS.filter((h) => inNet(h.ip, s.cidr)).length,
-        size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2, hosts: sorted.filter((h) => net(h) === s.id).map(brief) })),
-      unassigned: sorted.filter((h) => net(h) === null).map(brief),
-    });
-  }
+  if (path === '/api/subnets') return r([...SUBNETS].sort((a, b) => (a.vlan ?? 9999) - (b.vlan ?? 9999)).map((s) => ({ ...s, used: HOSTS.filter((h) => inNet(h.ip, s.cidr)).length, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 })));
   m = /^\/api\/subnets\/([^/]+)$/.exec(path);
   if (m && method === 'GET') {
     const s = SUBNETS.find((x) => x.id === m![1]) ?? SUBNETS[1]!;
