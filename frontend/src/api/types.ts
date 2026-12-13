@@ -99,7 +99,7 @@ export interface StockMovement {
 export type Severity = 'info' | 'success' | 'warning' | 'error';
 export interface Notice { id: string; kind: string; severity: Severity; title: string; body?: string; link: string; created_at: string; read?: boolean }
 export interface NoticeList { items: Notice[]; unread: number }
-export interface LinkItem { id: string; title: string; url: string; group_name: string; note: string; sort_order: number }
+export interface LinkItem { id: string; title: string; url: string; group_name: string; note: string; icon: string; sort_order: number }
 export interface LowStock { id: string; name: string; category: StockCategory; min_stock: number; available: number }
 export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articles: number; devices: number; issued: number }
 export interface HomeData {

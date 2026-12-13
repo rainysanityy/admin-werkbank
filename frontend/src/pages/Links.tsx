@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { LinkItem } from '../api/types';
 import { Icon } from '../components/Icon';
+import { TABLER } from '../components/tabler-icons';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
@@ -11,7 +12,7 @@ export function LinkTile({ l, onEdit }: { l: LinkItem; onEdit?: () => void }) {
   return (
     <div className="link-tile card outlined">
       <a href={l.url} target="_blank" rel="noopener noreferrer" className="link-main" title={l.url}>
-        <span className="link-badge" aria-hidden="true">{(l.title.trim()[0] ?? '?').toUpperCase()}</span>
+        <span className="link-badge" aria-hidden="true">{l.icon && TABLER[l.icon] ? <Icon name={l.icon} size={22} /> : (l.title.trim()[0] ?? '?').toUpperCase()}</span>
         <span className="stack gap-xs link-text">
           <span className="body-l link-title">{l.title}</span>
           <span className="body-s muted mono link-host">{hostOf(l.url)}</span>
@@ -24,13 +25,36 @@ export function LinkTile({ l, onEdit }: { l: LinkItem; onEdit?: () => void }) {
   );
 }
 
-const EMPTY = { title: '', url: 'https://', group_name: '', note: '' };
+const EMPTY = { title: '', url: 'https://', group_name: '', note: '', icon: '' };
+
+// Symbole aus dem Symbolsatz der Werkbank (häufige für Admin-Links zuerst)
+const PREFERRED = ['server', 'dns', 'database', 'firewall', 'router', 'wifi', 'lan', 'cloud', 'world', 'vpn', 'lock', 'key', 'certificate', 'shield_check',
+  'backup', 'monitor', 'desktop', 'laptop', 'printer2', 'phone', 'mail', 'chat', 'calendar', 'ticket', 'support', 'users_group', 'person',
+  'book', 'wiki', 'folder', 'terminal', 'code_brackets', 'chart', 'activity', 'gauge', 'settings', 'apps', 'package', 'building', 'camera', 'video', 'bookmark', 'link'];
+const ALL_ICONS = [...PREFERRED.filter((n) => TABLER[n]), ...Object.keys(TABLER).filter((n) => !PREFERRED.includes(n)).sort()];
+
+function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [q, setQ] = useState('');
+  const shown = ALL_ICONS.filter((n) => !q || n.includes(q.toLowerCase().trim()));
+  return (
+    <div className="field">
+      <label htmlFor="l-icon-q">Symbol</label>
+      <input id="l-icon-q" className="input" type="search" placeholder="Symbol suchen (englisch, z. B. server, mail, lock)" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="icon-pick" role="radiogroup" aria-label="Symbol">
+        <button type="button" role="radio" aria-checked={value === ''} className="icon-opt letter" title="Kein Symbol (Anfangsbuchstabe)" onClick={() => onChange('')}>Aa</button>
+        {shown.map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={n} title={n} className="icon-opt" onClick={() => onChange(n)}><Icon name={n} size={20} /></button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function LinkDialog({ open, link, groups, onClose, onSaved }: { open: boolean; link: LinkItem | null; groups: string[]; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState(EMPTY);
   const [shownFor, setShownFor] = useState<string | null>(null);
   const key = open ? link?.id ?? 'new' : null;
-  if (key !== shownFor) { setShownFor(key); if (open) setV(link ? { title: link.title, url: link.url, group_name: link.group_name, note: link.note } : EMPTY); }
+  if (key !== shownFor) { setShownFor(key); if (open) setV(link ? { title: link.title, url: link.url, group_name: link.group_name, note: link.note, icon: link.icon ?? '' } : EMPTY); }
   const { busy, error, save } = useSaver();
   const snack = useSnackbar();
   const valid = v.title.trim() && /^https?:\/\/[^\s/]+/.test(v.url.trim());
@@ -55,6 +79,7 @@ function LinkDialog({ open, link, groups, onClose, onSaved }: { open: boolean; l
         <div className="field"><label htmlFor="l-note">Notiz</label>
           <input id="l-note" className="input" maxLength={200} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="z. B. nur aus dem Admin-Netz" /></div>
       </div>
+      <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
       <p className="body-s muted mt-0">Nur Sie sehen Ihre Links. Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Tresor.</p>
     </Dialog>
   );

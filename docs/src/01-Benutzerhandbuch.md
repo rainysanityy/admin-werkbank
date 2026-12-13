@@ -323,7 +323,7 @@ Unter **Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberfl�
 
 ![Meine Links](../screenshots/42-meine-links.png)
 
-* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*) und eine Notiz.
+* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben.
 * Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
 * Die Links sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
 

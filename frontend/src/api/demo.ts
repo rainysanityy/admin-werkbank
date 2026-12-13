@@ -279,22 +279,22 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
 
 /* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
 const LINKS: LinkItem[] = [
-  { id: 'l1', title: 'Firewall-Verwaltung', url: 'https://fw01.example.local', group_name: 'Netzwerk', note: 'nur aus dem Admin-Netz', sort_order: 1 },
-  { id: 'l2', title: 'Switch-Management', url: 'https://sw-core01.example.local', group_name: 'Netzwerk', note: '', sort_order: 2 },
-  { id: 'l3', title: 'WLAN-Controller', url: 'https://wlc.example.local', group_name: 'Netzwerk', note: '', sort_order: 3 },
-  { id: 'l4', title: 'Hypervisor-Cluster', url: 'https://vcenter.example.local/ui', group_name: 'Server', note: '', sort_order: 1 },
-  { id: 'l5', title: 'Backup-Konsole', url: 'https://backup.example.local:9443', group_name: 'Server', note: 'Jobs täglich prüfen', sort_order: 2 },
-  { id: 'l6', title: 'Grafana', url: 'https://portal.example.local/grafana/', group_name: 'Server', note: '', sort_order: 3 },
-  { id: 'l7', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Anwendungen', note: '', sort_order: 1 },
-  { id: 'l8', title: 'Keycloak-Admin', url: 'https://portal.example.local/auth/admin/', group_name: 'Anwendungen', note: '', sort_order: 2 },
-  { id: 'l9', title: 'BSI IT-Grundschutz-Kompendium', url: 'https://www.bsi.bund.de/grundschutz', group_name: 'Doku', note: '', sort_order: 1 },
-  { id: 'l10', title: 'Betriebshandbuch (Wiki)', url: 'https://wiki.example.local/it/betrieb', group_name: 'Doku', note: '', sort_order: 2 },
+  { id: 'l1', icon: 'firewall', title: 'Firewall-Verwaltung', url: 'https://fw01.example.local', group_name: 'Netzwerk', note: 'nur aus dem Admin-Netz', sort_order: 1 },
+  { id: 'l2', icon: 'router', title: 'Switch-Management', url: 'https://sw-core01.example.local', group_name: 'Netzwerk', note: '', sort_order: 2 },
+  { id: 'l3', icon: 'wifi', title: 'WLAN-Controller', url: 'https://wlc.example.local', group_name: 'Netzwerk', note: '', sort_order: 3 },
+  { id: 'l4', icon: 'server', title: 'Hypervisor-Cluster', url: 'https://vcenter.example.local/ui', group_name: 'Server', note: '', sort_order: 1 },
+  { id: 'l5', icon: 'backup', title: 'Backup-Konsole', url: 'https://backup.example.local:9443', group_name: 'Server', note: 'Jobs täglich prüfen', sort_order: 2 },
+  { id: 'l6', icon: 'chart', title: 'Grafana', url: 'https://portal.example.local/grafana/', group_name: 'Server', note: '', sort_order: 3 },
+  { id: 'l7', icon: 'support', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Anwendungen', note: '', sort_order: 1 },
+  { id: 'l8', icon: 'key', title: 'Keycloak-Admin', url: 'https://portal.example.local/auth/admin/', group_name: 'Anwendungen', note: '', sort_order: 2 },
+  { id: 'l9', icon: 'book', title: 'BSI IT-Grundschutz-Kompendium', url: 'https://www.bsi.bund.de/grundschutz', group_name: 'Doku', note: '', sort_order: 1 },
+  { id: 'l10', icon: 'wiki', title: 'Betriebshandbuch (Wiki)', url: 'https://wiki.example.local/it/betrieb', group_name: 'Doku', note: '', sort_order: 2 },
 ];
 const UHD_LINKS: LinkItem[] = [
-  { id: 'u1', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Täglich', note: '', sort_order: 1 },
-  { id: 'u2', title: 'Geräteverwaltung (MDM)', url: 'https://mdm.example.local', group_name: 'Täglich', note: '', sort_order: 2 },
-  { id: 'u3', title: 'Bestellportal Hardware', url: 'https://shop.example.org', group_name: 'Täglich', note: 'Rahmenvertrag', sort_order: 3 },
-  { id: 'u4', title: 'Anleitung Laptop-Ausgabe', url: 'https://wiki.example.local/uhd/ausgabe', group_name: 'Anleitungen', note: '', sort_order: 1 },
+  { id: 'u1', icon: 'support', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Täglich', note: '', sort_order: 1 },
+  { id: 'u2', icon: 'phone', title: 'Geräteverwaltung (MDM)', url: 'https://mdm.example.local', group_name: 'Täglich', note: '', sort_order: 2 },
+  { id: 'u3', icon: 'package', title: 'Bestellportal Hardware', url: 'https://shop.example.org', group_name: 'Täglich', note: 'Rahmenvertrag', sort_order: 3 },
+  { id: 'u4', icon: 'book', title: 'Anleitung Laptop-Ausgabe', url: 'https://wiki.example.local/uhd/ausgabe', group_name: 'Anleitungen', note: '', sort_order: 1 },
 ];
 const myLinks = () => (isUhd ? UHD_LINKS : LINKS);
 const NOTICES: Notice[] = [
