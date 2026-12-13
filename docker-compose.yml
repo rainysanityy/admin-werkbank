@@ -45,6 +45,8 @@ services:
       WERKBANK_HOSTNAME: ${WERKBANK_HOSTNAME:?WERKBANK_HOSTNAME fehlt}
       KEYCLOAK_ORIGIN: ${KEYCLOAK_ORIGIN:?KEYCLOAK_ORIGIN fehlt}
       ALLOW_CIDR: ${ALLOW_CIDR:-all}
+      # Wer darf bereitgestellte Zertifikate abholen (nur /abholen und /api/public)? Standard: wie ALLOW_CIDR
+      SHARE_ALLOW_CIDR: ${SHARE_ALLOW_CIDR:-${ALLOW_CIDR:-all}}
     volumes:
       - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
       - ./proxy/certs/tls.key:/etc/nginx/certs/tls.key:ro,Z

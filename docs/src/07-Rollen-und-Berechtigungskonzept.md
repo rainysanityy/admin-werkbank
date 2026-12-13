@@ -22,9 +22,11 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Rolle | Wo | Rechte |
 |---|---|---|
 | **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Uptime, Server & IPs, Tresor (anlegen, anzeigen, ändern, löschen), Werkzeuge, Protokoll lesen |
+| **User-Help-Desk (UHD)** | Realm-Rolle `werkbank-uhd` (über Gruppe `/Werkbank-UHD`) | nur Lager: Artikel und Geräte anlegen, ausgeben, zurücknehmen, Journal lesen |
+| Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 
-Die Werkbank kennt bewusst nur eine Rolle. Eine Abstufung (z. B. nur lesen, Freigabe einzelner Tresor-Einträge) ist in der Roadmap.
+Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **Positivliste** (`/api/me`, `/api/stock/`). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`), auch wenn neue Bereiche dazukommen.
 
 ## Technische Rollen
 
@@ -49,18 +51,20 @@ Die Werkbank kennt bewusst nur eine Rolle. Eine Abstufung (z. B. nur lesen, Frei
 
 # Berechtigungsmatrix
 
-| Funktion | Werkbank-Admin | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
-|---|---|---|---|
-| Uptime ansehen und pflegen | ✓ | – | – |
-| Server & IPs pflegen, exportieren | ✓ | – | – |
-| Tresor entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – |
-| Tresor-TOTP anderer zurücksetzen | ✓ (nie das eigene) | Datenbank (Notfall) | – |
-| Tresor: Metadaten sehen | ✓ (nach Entsperren) | Datenbank (technisch) | – |
-| Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – (nur Chiffrat) | – |
-| CSV-Ersteller | ✓ | – | – |
-| Protokoll lesen | ✓ | Datenbank (technisch) | – |
-| OpenBao entsperren | – | – (allein nicht möglich) | ✓ (3 gemeinsam) |
-| Backup/Restore | – | ✓ | – |
+| Funktion | Werkbank-Admin | UHD | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
+|---|---|---|---|---|
+| Lager (Bestand, Geräte, Journal) | ✓ | ✓ | – | – |
+| Uptime ansehen und pflegen | ✓ | – | – | – |
+| Server & IPs pflegen, exportieren | ✓ | – | – | – |
+| Tresor entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – | – |
+| Tresor-TOTP anderer zurücksetzen | ✓ (nie das eigene) | – | Datenbank (Notfall) | – |
+| Tresor: Metadaten sehen | ✓ (nach Entsperren) | – | Datenbank (technisch) | – |
+| Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – | – (nur Chiffrat) | – |
+| Zertifikat bereitstellen (Link + PIN), zurückziehen | ✓ (protokolliert) | – | – | – |
+| CSV-Ersteller | ✓ | – | – | – |
+| Protokoll lesen | ✓ | – | Datenbank (technisch) | – |
+| OpenBao entsperren | – | – | – (allein nicht möglich) | ✓ (3 gemeinsam) |
+| Backup/Restore | – | – | ✓ | – |
 
 # Prozesse
 
@@ -97,3 +101,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | Version | Datum | Änderung |
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
+| 0.2 | Dezember 2026 | Rolle User-Help-Desk (Lager), Bereitstellung an Empfangende ohne Konto |

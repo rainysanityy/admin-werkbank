@@ -189,6 +189,80 @@ Bei Zertifikaten gibt es zusätzlich **Zertifikat herunterladen** (öffentlicher
 
 Jedes Anzeigen, Herunterladen, Ändern und Löschen steht mit Name und Zeit im Protokoll.
 
+## Zertifikat an Personen ohne Konto bereitstellen
+
+Für Dienstleister oder Kolleginnen ohne Werkbank-Zugang: Zertifikat öffnen und **Bereitstellen** wählen.
+
+![Bereitstellen](../screenshots/27-tresor-bereitstellen.png)
+
+* **Format:** `.p12` (Zertifikat + privater Schlüssel), *PEM* (Schlüssel + Kette als Text) oder *Nur Zertifikat* (`.crt`, ohne Schlüssel).
+* **Gültig für:** 24 Stunden, 3 Tage oder 7 Tage. **Abrufe:** einmal (empfohlen) bis fünfmal.
+* Optional das Kennwort der `.p12` auf der Abholseite anzeigen. Sonst teilen Sie es separat mit.
+* **Empfänger** steht nur im Protokoll. Der **Hinweis** erscheint auf der Abholseite.
+
+Nach **Link erzeugen** sehen Sie Link und PIN **nur dieses eine Mal**:
+
+![Link und PIN](../screenshots/28-bereitstellen-link-pin.png)
+
+::: warning
+Link und PIN immer auf **zwei verschiedenen Wegen** übermitteln: den Link per E-Mail, die PIN telefonisch oder per SMS. Nie beides in dieselbe Nachricht.
+:::
+
+Die empfangende Person öffnet den Link, gibt die PIN ein und bekommt die Datei. Entschlüsselt wird erst in ihrem Browser.
+
+![Abholseite](../screenshots/29-abholseite.png)
+
+![Nach dem Abruf](../screenshots/30-abholseite-fertig.png)
+
+Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *Abgelaufen*, *Zurückgezogen*, *Gesperrt*). **Zurückziehen** macht einen offenen Link sofort unbrauchbar. Nach fünf falschen PINs ist die Bereitstellung gesperrt. Dann eine neue anlegen.
+
+# Lager
+
+Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headsets und Zubehör. Es ist für Admins und für die Rolle **User-Help-Desk (UHD)** freigegeben. Der UHD sieht nur das Lager.
+
+![Lager – Bestand](../screenshots/31-lager-bestand.png)
+
+**Artikel** gibt es in zwei Arten:
+
+* **Mit Seriennummer** (Laptops, Monitore, Docks, Smartphones): jedes Gerät einzeln mit Seriennummer, Inventarnummer, Kaufdatum und Garantie.
+* **Nur Menge** (Tastaturen, Mäuse, Kabel): nur die Stückzahl.
+
+Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein Klick auf die rote Kachel *Nachbestellen* filtert die Liste.
+
+## Buchen
+
+* **Gerät einbuchen**: neues Gerät mit Seriennummer erfassen. *Speichern + nächstes* hilft bei Lieferungen mit vielen Geräten.
+* **Buchen** (Mengenartikel): *Ausgabe* (an wen, Ticket), *Eingang* (Lieferung) oder *Korrektur* (z. B. nach Inventur, mit Grund).
+
+![Menge buchen](../screenshots/34-lager-buchen.png)
+
+## Geräte
+
+Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer, Inventarnummer und bei wem sie sind. Ein Klick öffnet das Gerät mit Verlauf.
+
+![Geräte](../screenshots/32-lager-geraete.png)
+
+![Gerät](../screenshots/33-lager-geraet.png)
+
+| Status | Mögliche Buchungen |
+|---|---|
+| Auf Lager | Ausgeben, Reparatur, Ausmustern |
+| Ausgegeben | Zurücknehmen, Reparatur |
+| Reparatur | Zurücknehmen (wieder auf Lager), Ausmustern |
+| Ausgemustert | keine (Datenträger vorher löschen bzw. vernichten) |
+
+## Journal
+
+Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Person, Ticket, gebucht von). Das Journal lässt sich nicht ändern. Fehler werden mit einer *Korrektur* ausgeglichen.
+
+![Journal](../screenshots/35-lager-journal.png)
+
+## Ansicht für den User-Help-Desk
+
+Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung nur das Lager. Server, Tresor, Werkzeuge und Protokoll sind für sie gesperrt, auch direkt über die Schnittstelle.
+
+![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
+
 # Werkzeuge
 
 ![Werkzeuge](../screenshots/14-werkzeuge.png)

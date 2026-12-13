@@ -8,6 +8,7 @@ import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } fr
 import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
 import { isVaultLocked, VaultLockScreen, VaultUnlockBar } from './VaultLock';
+import { ShareDialog } from './VaultShare';
 
 type Kind = VaultItem['kind'];
 type Filter = 'all' | Kind;
@@ -130,7 +131,8 @@ const FIELD_LABEL: Record<string, string> = { password: 'Kennwort', privateKey: 
 function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void }) {
   const snack = useSnackbar();
   const [secret, setSecret] = useState<Record<string, string> | null>(null);
-  useEffect(() => { setSecret(null); }, [item]);
+  const [sharing, setSharing] = useState(false);
+  useEffect(() => { setSecret(null); setSharing(false); }, [item]);
   // angezeigte Geheimnisse nach 30 s wieder ausblenden
   useEffect(() => { if (!secret) return; const t = window.setTimeout(() => setSecret(null), 30_000); return () => window.clearTimeout(t); }, [secret]);
   if (!item) return null;
@@ -140,6 +142,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
   };
   const copy = async (v: string) => { await navigator.clipboard.writeText(v); snack('In die Zwischenablage kopiert (wird nicht automatisch geleert)'); };
   const isCert = item.kind === 'tls' || item.kind === 'smime';
+  if (sharing) return <ShareDialog item={item} onClose={() => setSharing(false)} />;
   return (
     <Dialog open title={item.name} onClose={onClose} closeOnBackdrop
       actions={<>
@@ -148,6 +151,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
           await api.del(`/api/vault/${item.id}`); snack('Eintrag gelöscht'); onDeleted();
         }}><Icon name="delete" size={20} /> Löschen</button>
         <span className="grow" />
+        {isCert ? <button className="btn tonal" onClick={() => setSharing(true)} title="Per Einmal-Link und PIN an Personen ohne Konto geben"><Icon name="share" size={20} /> Bereitstellen</button> : null}
         {isCert ? <button className="btn outlined" onClick={() => void api.download(`/api/vault/${item.id}/cert.pem`, undefined, `${item.name}.pem`)}><Icon name="download" size={20} /> Zertifikat (.pem)</button> : null}
         <button className="btn filled" onClick={onClose}>Schließen</button>
       </>}>

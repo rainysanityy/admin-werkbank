@@ -2,7 +2,7 @@
  * Demo-Modus (VITE_DEMO=1): beantwortet API-Aufrufe im Browser mit erfundenen Beispieldaten,
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
-import type { AuditEntry, HostItem, MonitorListItem, Subnet, VaultItem } from './types';
+import type { AuditEntry, HostItem, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StockMovement, Subnet, VaultItem } from './types';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -145,10 +145,166 @@ const demoLockRequired = demoSearch.includes('gesperrt') || demoSearch.includes(
 let demoEnrolled = !demoSearch.includes('einrichten');
 let demoUnlockedUntil: string | null = null;
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+// Ansicht der Rolle User-Help-Desk: ?uhd
+const isUhd = demoSearch.includes('uhd');
+
+// ---------------------------------------------------------------- Bereitstellung (Demo)
+// Feste Demo-Freigabe: jeder in der Demo erzeugte Link zeigt auf dieselbe ID, PIN 12345678.
+const DEMO_SHARE_ID = '5b0f7c1e-2d4a-4e8b-9c3f-1a2b3c4d5e6f';
+const DEMO_SHARE_KEY = 'q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80';
+const DEMO_PIN = '12345678';
+let demoShareState: ShareItem['state'] = 'ready';
+let demoShareFails = 0;
+const SHARES: ShareItem[] = [
+  { id: 'sh-1', file_name: 'intranet.example.local.pem', format: 'pem', recipient: 'Dienstleister Webhosting', message: '', expires_at: inDays(-20), max_downloads: 1, downloads: 1,
+    failed_pins: 0, revoked_at: null, revoked_by: null, created_by: 'mbeispiel', created_at: ago(60 * 24 * 23), last_access_at: ago(60 * 24 * 22), state: 'used' },
+];
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+function demoPickupUrl(): string {
+  const hashRouter = typeof location !== 'undefined' && location.hash.startsWith('#/');
+  const base = location.href.split('#')[0]!.split('?')[0]!;
+  return hashRouter ? `${base}#/abholen/${DEMO_SHARE_ID}#${DEMO_SHARE_KEY}` : `${location.origin}/abholen/${DEMO_SHARE_ID}#${DEMO_SHARE_KEY}`;
+}
+async function demoSealed(): Promise<{ iv: string; data: string }> {
+  const pem = '-----BEGIN CERTIFICATE-----\nMIIB(Demo-Zertifikat, kein echtes Zertifikat)\n-----END CERTIFICATE-----\n';
+  const payload = { fileName: 'intranet.example.local.crt', mime: 'application/x-pem-file', dataB64: btoa(pem) };
+  const key = await crypto.subtle.importKey('raw', fromB64u(DEMO_SHARE_KEY), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(DEMO_SHARE_ID) }, key, new TextEncoder().encode(JSON.stringify(payload))));
+  return { iv: btoa(String.fromCharCode(...iv)), data: btoa(String.fromCharCode(...ct)) };
+}
+void b64u;
+
+// ---------------------------------------------------------------- Lager (Demo)
+const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, location: string): StockArticle =>
+  ({ id, category, manufacturer, name, serialized, quantity, min_quantity: min, location, notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
+const ARTICLES: StockArticle[] = [
+  art('a1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 3, 'Raum 0.12, Regal 1'),
+  art('a2', 'laptop', 'Dell', 'Latitude 7450', true, 0, 2, 'Raum 0.12, Regal 1'),
+  art('a3', 'monitor', 'Dell', 'P2425H 24"', true, 0, 4, 'Raum 0.12, Regal 2'),
+  art('a4', 'dock', 'Lenovo', 'ThinkPad Universal USB-C Dock', true, 0, 2, 'Raum 0.12, Regal 2'),
+  art('a5', 'keyboard', 'Cherry', 'KC 1000 (DE)', false, 14, 10, 'Raum 0.12, Regal 3'),
+  art('a6', 'mouse', 'Logitech', 'M100', false, 6, 10, 'Raum 0.12, Regal 3'),
+  art('a7', 'headset', 'Jabra', 'Evolve2 40 USB-C', false, 4, 3, 'Raum 0.12, Regal 3'),
+  art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, 'Raum 0.12, Kiste K4'),
+  art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, 'Schrank IT-Büro'),
+];
+const dev = (id: string, article_id: string, serial_no: string, asset_tag: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0, warrantyDays = 700): StockDevice => {
+  const a = ARTICLES.find((x) => x.id === article_id)!;
+  return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, asset_tag, status, assigned_to,
+    assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', purchase_date: inDays(warrantyDays - 1095).slice(0, 10), warranty_until: inDays(warrantyDays).slice(0, 10),
+    notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
+};
+const DEVICES: StockDevice[] = [
+  dev('d1', 'a1', 'PF4XK2M1', 'INV-2026-0101', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'INV-2026-0102', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d3', 'a1', 'PF4XK2N3', 'INV-2026-0103', 'issued', 'Jonas Beispiel (Logistik)', 40), dev('d4', 'a1', 'PF3ZZ9A0', 'INV-2025-0877', 'repair', '', 0, 60),
+  dev('d5', 'a2', '7HX2KD3', 'INV-2025-0611', 'stock', '', 0, 300), dev('d6', 'a2', '9KQ1LM8', 'INV-2025-0612', 'issued', 'Leitstelle Platz 3', 120, 300),
+  dev('d7', 'a3', 'CN-0F4R2-001', 'INV-2026-0140', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'INV-2026-0141', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'INV-2026-0142', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d10', 'a4', 'S1D4X99', 'INV-2026-0155', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'INV-2026-0201', 'issued', 'Bereitschaft IT', 90),
+  dev('d12', 'a1', 'PF1OLD00', 'INV-2021-0033', 'retired', '', 0, -400),
+];
+let mvId = 100;
+const MOVES: StockMovement[] = [
+  { id: 9, article_id: 'a1', device_id: 'd2', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF4XK2M7', kind: 'out', quantity: -1, person: 'Erika Muster (Personal)', ticket: 'SR-2026-0142', note: 'Neue Mitarbeiterin', created_by: 'uhd.weber', created_at: ago(12 * 1440) },
+  { id: 8, article_id: 'a3', device_id: 'd9', article_name: 'P2425H 24"', serial_no: 'CN-0F4R2-003', kind: 'out', quantity: -1, person: 'Erika Muster (Personal)', ticket: 'SR-2026-0142', note: '', created_by: 'uhd.weber', created_at: ago(12 * 1440 - 5) },
+  { id: 7, article_id: 'a5', device_id: null, article_name: 'KC 1000 (DE)', serial_no: '', kind: 'out', quantity: -1, person: 'Erika Muster (Personal)', ticket: 'SR-2026-0142', note: '', created_by: 'uhd.weber', created_at: ago(12 * 1440 - 6) },
+  { id: 6, article_id: 'a1', device_id: 'd4', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF3ZZ9A0', kind: 'repair', quantity: 0, person: '', ticket: 'SR-2026-0131', note: 'Display defekt, an Hersteller', created_by: 'uhd.weber', created_at: ago(5 * 1440) },
+  { id: 5, article_id: 'a6', device_id: null, article_name: 'M100', serial_no: '', kind: 'out', quantity: -4, person: 'Schulungsraum 2', ticket: '', note: '', created_by: 'uhd.krause', created_at: ago(3 * 1440) },
+  { id: 4, article_id: 'a8', device_id: null, article_name: 'USB-C auf DisplayPort, 2 m', serial_no: '', kind: 'in', quantity: 20, person: 'Lieferung Bechtle', ticket: '', note: 'Bestellung 4711', created_by: 'uhd.krause', created_at: ago(20 * 1440) },
+  { id: 3, article_id: 'a1', device_id: 'd12', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF1OLD00', kind: 'retire', quantity: -1, person: '', ticket: '', note: 'SSD vernichtet (Protokoll 2026-11)', created_by: 'uhd.weber', created_at: ago(30 * 1440) },
+];
+function stockArticles(): StockArticle[] {
+  return ARTICLES.map((a) => {
+    const ds = DEVICES.filter((d) => d.article_id === a.id);
+    return { ...a, in_stock: a.serialized ? ds.filter((d) => d.status === 'stock').length : a.quantity, issued: ds.filter((d) => d.status === 'issued').length,
+      repair: ds.filter((d) => d.status === 'repair').length, devices: ds.filter((d) => d.status !== 'retired').length };
+  });
+}
+function demoStock(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const user = isUhd ? 'uhd.weber' : 'mbeispiel';
+  if (path === '/api/stock/articles' && method === 'GET') return stockArticles();
+  if (path === '/api/stock/articles' && method === 'POST') {
+    const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0), String(b['location'] ?? ''));
+    ARTICLES.push(a); return a;
+  }
+  let m = /^\/api\/stock\/articles\/([^/]+)$/.exec(path);
+  if (m) {
+    const i = ARTICLES.findIndex((x) => x.id === m![1]);
+    if (method === 'DELETE') { if (DEVICES.some((d) => d.article_id === m![1])) throw new Error('Der Artikel hat noch Geräte und kann nicht gelöscht werden.'); ARTICLES.splice(i, 1); return { ok: true }; }
+    Object.assign(ARTICLES[i]!, b, { updated_by: user, updated_at: new Date().toISOString() }); return ARTICLES[i];
+  }
+  m = /^\/api\/stock\/articles\/([^/]+)\/book$/.exec(path);
+  if (m) {
+    const a = ARTICLES.find((x) => x.id === m![1])!;
+    const q = Number(b['quantity']); const delta = b['kind'] === 'in' ? q : b['kind'] === 'out' ? -q : q;
+    if (a.quantity + delta < 0) throw new Error(`Nicht genug auf Lager (Bestand ${a.quantity})`);
+    a.quantity += delta;
+    MOVES.unshift({ id: ++mvId, article_id: a.id, device_id: null, article_name: a.name, serial_no: '', kind: b['kind'] as StockMovement['kind'], quantity: delta,
+      person: String(b['person'] ?? ''), ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+    return a;
+  }
+  m = /^\/api\/stock\/articles\/([^/]+)\/devices$/.exec(path);
+  if (m) {
+    const d = { ...dev(`d${Date.now()}`, m[1]!, String(b['serial_no']), String(b['asset_tag'] ?? ''), 'stock'), purchase_date: (b['purchase_date'] as string) ?? null, warranty_until: (b['warranty_until'] as string) ?? null, updated_by: user, updated_at: new Date().toISOString() };
+    DEVICES.push(d);
+    MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'in', quantity: 1, person: '', ticket: '', note: '', created_by: user, created_at: new Date().toISOString() });
+    return d;
+  }
+  if (path === '/api/stock/devices') return DEVICES;
+  m = /^\/api\/stock\/devices\/([^/]+)(\/move)?$/.exec(path);
+  if (m) {
+    const d = DEVICES.find((x) => x.id === m![1])!;
+    if (!m[2]) { Object.assign(d, b, { updated_by: user, updated_at: new Date().toISOString() }); return d; }
+    const kind = b['kind'] as 'out' | 'return' | 'repair' | 'retire';
+    const prev = d.assigned_to;
+    d.status = ({ out: 'issued', return: 'stock', repair: 'repair', retire: 'retired' } as const)[kind];
+    d.assigned_to = kind === 'out' ? String(b['person']) : ''; d.assigned_at = kind === 'out' ? new Date().toISOString() : null;
+    d.updated_by = user; d.updated_at = new Date().toISOString();
+    MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind,
+      quantity: kind === 'out' || kind === 'retire' ? -1 : kind === 'return' ? 1 : 0, person: kind === 'out' ? String(b['person']) : String(b['person'] || prev),
+      ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+    return d;
+  }
+  if (path === '/api/stock/movements') {
+    const devId = query.get('device');
+    return devId ? MOVES.filter((x) => x.device_id === devId) : MOVES;
+  }
+  return null;
+}
 
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
   const path = url.split('?')[0]!;
   const r = (v: unknown) => delay(v as T);
+  if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
+  if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {
+    return r({ state: demoShareState, fileName: 'intranet.example.local.crt', expiresAt: inDays(3), message: 'Zertifikat für den Webserver. Bei Fragen: IT-Leitstelle, Tel. 1234.', remaining: demoShareState === 'ready' ? 1 : 0 });
+  }
+  if (path === `/api/public/shares/${DEMO_SHARE_ID}/open`) {
+    if (demoShareState !== 'ready') throw Object.assign(new Error('Diese Freigabe wurde bereits abgerufen.'), { code: 'share_used' });
+    if ((body as { pin: string }).pin !== DEMO_PIN) {
+      demoShareFails++;
+      throw new Error(`PIN falsch (Versuch ${demoShareFails} von 5). Demo-PIN: 12345678`);
+    }
+    demoShareState = 'used';
+    return r({ ...(await demoSealed()), fileName: 'intranet.example.local.crt', remaining: 0 });
+  }
+  if (path.startsWith('/api/public/shares/')) throw new Error('Diese Freigabe gibt es nicht');
+  let sm = /^\/api\/vault\/([^/]+)\/shares$/.exec(path);
+  if (sm && method === 'GET') return r(SHARES);
+  if (sm && method === 'POST') {
+    const sb = body as { format: 'p12' | 'pem' | 'cert'; expiresHours: number; maxDownloads: number; recipient: string; message: string };
+    const it = VAULT.find((x) => x.id === sm![1]);
+    const fileName = `${(it?.name ?? 'zertifikat').replace(/[^\w.-]+/g, '_')}${sb.format === 'p12' ? '.p12' : sb.format === 'pem' ? '.pem' : '.crt'}`;
+    const expiresAt = new Date(Date.now() + sb.expiresHours * 3_600_000).toISOString();
+    SHARES.unshift({ id: `sh-${Date.now()}`, file_name: fileName, format: sb.format, recipient: sb.recipient, message: sb.message, expires_at: expiresAt, max_downloads: sb.maxDownloads,
+      downloads: 0, failed_pins: 0, revoked_at: null, revoked_by: null, created_by: 'mbeispiel', created_at: new Date().toISOString(), last_access_at: null, state: 'ready' });
+    demoShareState = 'ready';
+    return r({ id: DEMO_SHARE_ID, url: demoPickupUrl(), pin: DEMO_PIN, expiresAt, fileName });
+  }
+  sm = /^\/api\/vault\/shares\/([^/]+)$/.exec(path);
+  if (sm) { const x = SHARES.find((y) => y.id === sm![1]); if (x) { x.state = 'revoked'; x.revoked_at = new Date().toISOString(); x.revoked_by = 'mbeispiel'; } return r({ ok: true }); }
   if (path === '/api/vault/lock' && method === 'GET') {
     if (demoUnlockedUntil && new Date(demoUnlockedUntil) < new Date()) demoUnlockedUntil = null;
     return r({ required: demoLockRequired, enrolled: demoEnrolled, unlockedUntil: demoUnlockedUntil, lockedUntil: null, minutes: 10 });
@@ -165,7 +321,9 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     { sub: 'u2', username: 'lmuster', confirmed_at: ago(1440 * 30), locked_until: null, created_at: ago(1440 * 30), self: false },
     { sub: 'u3', username: 'tbeispiel', confirmed_at: ago(1440 * 3), locked_until: null, created_at: ago(1440 * 3), self: false },
   ]);
-  if (path === '/api/me') return r({ sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo' });
+  if (path === '/api/me') return r(isUhd
+    ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' });
   if (path === '/api/dashboard') return r({ monitors: MONITORS, events: EVENTS, expiringCerts: [
     { source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) },
     { source: 'vault', id: 'v3', name: 'intranet.example.local', not_after: inDays(9) },

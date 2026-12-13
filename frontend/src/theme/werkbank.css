@@ -109,3 +109,30 @@ button.list-item { border: none; font: inherit; text-align: left; width: 100%; c
 .net-section table.data th:nth-child(6) { width: 15%; }
 .net-section table.data th:nth-child(8) { width: 13%; }
 .net-section table.data td { overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- Bereitstellung */
+.radio-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 4px 2px; }
+.radio-row input { margin-top: 3px; accent-color: var(--md-sys-color-primary); }
+.radio-row.disabled { opacity: .55; cursor: not-allowed; }
+.share-url { word-break: break-all; }
+.share-pin { font-size: 26px; letter-spacing: .12em; font-weight: 600; padding: 8px 16px; }
+.share-row { align-items: center; gap: 12px; }
+.pickup { min-height: 100vh; display: grid; place-content: center; gap: 20px; padding: 32px 16px; background: var(--md-sys-color-surface-container-low, var(--md-sys-color-surface)); }
+.pickup-brand { display: flex; align-items: center; gap: 12px; justify-content: center; }
+.pickup-card { width: min(520px, 92vw); }
+.pickup-pin { font-size: 24px; letter-spacing: .2em; text-align: center; }
+.pickup-foot { max-width: 520px; text-align: center; margin: 0 auto; }
+
+/* ---------------------------------------------------------------- Lager */
+.stock-table td.num, table.data th.num, table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.stock-count { font-weight: 600; font-size: 16px; margin-right: 8px; }
+.stock-count.low { color: var(--md-sys-color-error); }
+table.data td.actions { text-align: right; white-space: nowrap; }
+.btn.small { min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.row.nowrap, td.nowrap { white-space: nowrap; flex-wrap: nowrap; }
+.kpi-btn { border: 0; text-align: left; cursor: pointer; font: inherit; }
+.kpi-btn[aria-pressed='true'] { outline: 2px solid currentColor; outline-offset: -2px; }
+.share-result .row { flex-wrap: nowrap; }
+.share-result .row .secret { min-width: 0; }
+.dialog .share-row { display: flex; grid-template-columns: none; padding: 12px 4px; }
+.share-row > .btn { flex: none; }

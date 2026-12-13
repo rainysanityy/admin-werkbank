@@ -2,8 +2,9 @@
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
 Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
-kleine Admin-Werkzeuge (u. a. CSV-Ersteller) und ein unveränderliches Protokoll.
-Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Portals, mit zweitem Faktor.
+kleine Admin-Werkzeuge (u. a. CSV-Ersteller), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
+Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben.
+Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles) oder `werkbank-uhd` (nur Lager).
 
 **Status:** 0.1.0 (MVP, in Aufbau)
 
@@ -11,7 +12,7 @@ Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Port
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
@@ -50,8 +51,22 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/13-tresor-zertifikat.png" alt="Zertifikat im Tresor"><br><sub><b>Zertifikat im Tresor</b> – Laufzeit, Fingerabdruck, Download</sub></td>
-    <td width="50%"><img src="docs/screenshots/14-werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b> – Übersicht</sub></td>
+    <td width="50%"><img src="docs/screenshots/28-bereitstellen-link-pin.png" alt="Bereitstellen"><br><sub><b>Bereitstellen</b> – Einmal-Link + PIN für Personen ohne Konto</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/29-abholseite.png" alt="Abholseite"><br><sub><b>Abholseite</b> – Entschlüsselung erst im Browser</sub></td>
+    <td width="50%"><img src="docs/screenshots/31-lager-bestand.png" alt="Lager"><br><sub><b>Lager</b> – Bestand, Mindestbestand, Nachbestellen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/32-lager-geraete.png" alt="Geräte"><br><sub><b>Geräte</b> – Seriennummer, Inventarnummer, bei wem</sub></td>
+    <td width="50%"><img src="docs/screenshots/33-lager-geraet.png" alt="Gerät"><br><sub><b>Gerät</b> – Ausgeben, Zurücknehmen, Reparatur, Verlauf</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/35-lager-journal.png" alt="Journal"><br><sub><b>Lagerjournal</b> – jede Buchung, unveränderlich</sub></td>
+    <td width="50%"><img src="docs/screenshots/36-uhd-ansicht.png" alt="UHD"><br><sub><b>User-Help-Desk</b> – sieht nur das Lager</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/14-werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b> – Übersicht</sub></td>
   <tr>
     <td width="50%"><img src="docs/screenshots/15-csv-ersteller.png" alt="CSV-Ersteller"><br><sub><b>CSV-Ersteller</b> – ersetzt das PowerShell-Skript</sub></td>
     <td width="50%"><img src="docs/screenshots/16-subnetz-rechner.png" alt="Subnetz-Rechner"><br><sub><b>Subnetz-Rechner</b></sub></td>

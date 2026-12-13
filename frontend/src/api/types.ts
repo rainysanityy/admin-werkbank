@@ -64,3 +64,33 @@ export interface AuditEntry {
 
 export interface VaultLockState { required: boolean; enrolled: boolean; unlockedUntil: string | null; lockedUntil: string | null; minutes: number }
 export interface TotpAccount { sub: string; username: string; confirmed_at: string | null; locked_until: string | null; created_at: string; self: boolean }
+
+/* ---------------------------------------------------------------- Bereitstellung */
+export type ShareState = 'ready' | 'revoked' | 'expired' | 'used' | 'blocked';
+export interface ShareItem {
+  id: string; file_name: string; format: 'p12' | 'pem' | 'cert'; recipient: string; message: string;
+  expires_at: string; max_downloads: number; downloads: number; failed_pins: number;
+  revoked_at: string | null; revoked_by: string | null; created_by: string; created_at: string; last_access_at: string | null; state: ShareState;
+}
+export interface ShareCreated { id: string; url: string; pin: string; expiresAt: string; fileName: string }
+export interface PublicShareInfo { state: ShareState; fileName: string; expiresAt: string; message: string; remaining: number }
+
+/* ---------------------------------------------------------------- Lager */
+export type StockCategory = 'laptop' | 'desktop' | 'monitor' | 'dock' | 'keyboard' | 'mouse' | 'headset' | 'phone' | 'tablet' | 'cable' | 'printer' | 'other';
+export interface StockArticle {
+  id: string; category: StockCategory; name: string; manufacturer: string; serialized: boolean;
+  quantity: number; min_quantity: number; location: string; notes: string;
+  in_stock: number; issued: number; repair: number; devices: number;
+  updated_by: string; updated_at: string;
+}
+export type DeviceStatus = 'stock' | 'issued' | 'repair' | 'retired';
+export interface StockDevice {
+  id: string; article_id: string; article_name: string; category: StockCategory; manufacturer: string;
+  serial_no: string; asset_tag: string; status: DeviceStatus; assigned_to: string; assigned_at: string | null;
+  location: string; purchase_date: string | null; warranty_until: string | null; notes: string; updated_by: string; updated_at: string;
+}
+export interface StockMovement {
+  id: number; article_id: string | null; device_id: string | null; article_name: string; serial_no: string;
+  kind: 'in' | 'out' | 'return' | 'repair' | 'retire' | 'correct'; quantity: number; person: string; ticket: string; note: string;
+  created_by: string; created_at: string;
+}

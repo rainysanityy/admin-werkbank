@@ -3,7 +3,7 @@ import { api, ApiError, DEMO } from '../api/client';
 import { PageLoader } from '../components/ui';
 import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
-export interface Me { sub: string; username: string; name: string; email: string | null; version: string }
+export interface Me { sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' }
 
 const AuthCtx = createContext<{ me: Me } | null>(null);
 
@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           <h1 className="headline-s">{error.code === 'missing_role' ? 'Kein Zugriff auf die Werkbank' : error.code === 'mfa_required' ? 'Zweiter Faktor erforderlich' : 'Anmeldung nicht möglich'}</h1>
           <p className="muted">{error.message}</p>
           {error.code === 'missing_role' ? (
-            <p className="body-m">Die Werkbank ist nur für Administratorinnen und Administratoren freigeschaltet. Die Rolle wird in Keycloak vergeben.</p>
+            <p className="body-m">Die Werkbank ist für Administration (Gruppe Werkbank-Admins) und User-Help-Desk (Gruppe Werkbank-UHD) freigeschaltet. Die Gruppe wird in Keycloak vergeben.</p>
           ) : null}
           {error.code === 'mfa_required' ? (
             <>

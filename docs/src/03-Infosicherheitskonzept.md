@@ -122,6 +122,9 @@ Bewertung nach BSI 200-3: Eintrittshäufigkeit (selten, mittel, häufig, sehr h�
 | R10 | G 0.39 Schadprogramme, G 0.46 Integritätsverlust | Manipuliertes npm-Paket oder Container-Image | hoch | Lockfiles, `npm ci`, Images mit fester Version, Build in CI, Runtime ohne npm | mittel |
 | R11 | G 0.20 Informationen aus unzuverlässiger Quelle | SSRF über Uptime-Monitore | mittel | Monitore nur durch Admins, eigenes Netz `probe` ohne Zugriff auf `data`/`vault`, keine Weitergabe von Antwortinhalten | gering |
 
+| R12 | G 0.19, G 0.23 | Bereitstellungs-Link wird abgefangen oder weitergeleitet | hoch | Schlüssel nur im #-Teil (nie an den Server, nicht im Log), zusätzlich 8-stellige PIN über zweiten Kanal (scrypt, 5 Versuche), Ablauf ≤ 7 Tage, Abruflimit, Widerruf, Chiffrat wird nach Abruf/Ablauf gelöscht, eigene Netzfreigabe `SHARE_ALLOW_CIDR`, Rate-Limit | gering |
+| R13 | G 0.23 | Konto des User-Help-Desks wird übernommen und greift auf Tresor oder Server zu | hoch | Positivliste im Backend (nur `/api/stock/` und `/api/me`), Abweisung protokolliert, zweiter Faktor auch für UHD | gering |
+
 Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Restrisiken).
 
 # Technische Maßnahmen

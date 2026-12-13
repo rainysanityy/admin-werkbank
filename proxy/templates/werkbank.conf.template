@@ -1,5 +1,5 @@
 # Wird beim Containerstart per envsubst nach /etc/nginx/conf.d/werkbank.conf gerendert.
-# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}
+# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}
 
 upstream wb_frontend { server frontend:8080; keepalive 16; }
 upstream wb_backend  { server backend:3000;  keepalive 32; }
@@ -45,13 +45,54 @@ server {
   proxy_hide_header X-Powered-By;
   proxy_hide_header Server;
 
+  # ---------------------------------------------------------------------------
+  # Abholung bereitgestellter Zertifikate durch Personen OHNE Konto.
+  # Eigene Freigabe SHARE_ALLOW_CIDR (z. B. ganzes Behördennetz), unabhängig vom Admin-Netz.
+  # Nur diese Pfade sind dann zusätzlich erreichbar: die Abholseite, ihre statischen Dateien
+  # und /api/public/. Alles andere bleibt auf ALLOW_CIDR beschränkt.
+  # ---------------------------------------------------------------------------
+  location /api/public/ {
+    allow ${SHARE_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=share burst=10 nodelay;
+    client_max_body_size 1k;
+    limit_except GET POST { deny all; }
+    proxy_read_timeout 15s;
+    proxy_pass http://wb_backend;
+  }
+
+  location ~ "^/abholen/[0-9a-f-]{36}$" {
+    allow ${SHARE_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    # Wie die SPA, aber ohne Keycloak: nur eigene Quelle
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests" always;
+    limit_req zone=share burst=10 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_pass http://wb_frontend;
+  }
+
+  # Statische Dateien der Oberfläche (kein Inhalt aus der Datenbank) – auch für die Abholseite nötig
+  location ~ ^/(assets/|fonts/|favicon\.svg$) {
+    allow ${ALLOW_CIDR};
+    allow ${SHARE_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=web burst=200 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_pass http://wb_frontend;
+  }
+
   # Größere Anfragen: Tresor (.p12) und Import der Adressliste
   location ~ ^/api/(vault|tools/csv/import)$ {
     include /etc/nginx/snippets/security-headers.conf;
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
     limit_req zone=api burst=10 nodelay;
     client_max_body_size 600k;
-    limit_except POST { deny all; }
+    limit_except GET POST { deny all; }  # GET = Tresor-Liste, POST = Anlegen/Import
     proxy_read_timeout 30s;
     proxy_pass http://wb_backend;
   }

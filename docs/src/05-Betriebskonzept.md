@@ -59,6 +59,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `vault` | backend, openbao | intern, festes Subnetz `BAO_SUBNET` |
 | `probe` | backend | ausgehend zu Zielsystemen und Keycloak |
 
+**Abholung ohne Konto:** Der Proxy lässt aus `SHARE_ALLOW_CIDR` nur `/abholen/<id>`, `/api/public/` sowie `/assets/`, `/fonts/` und `/favicon.svg` zu (Rate-Limit 20/min je IP). Alles andere bleibt auf `ALLOW_CIDR` beschränkt. Liegen die Empfangenden außerhalb des Admin-Netzes, muss die vorgelagerte Firewall Port 443 aus diesem Netz zur Werkbank erlauben. Aus dem Internet sollte die Werkbank nie erreichbar sein.
+
 ## Verzeichnisse auf dem Server
 
 | Pfad | Inhalt |
@@ -82,6 +84,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem |
 | halbjährlich | Rezertifizierung der Gruppe `/Werkbank-Admins` |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
+
+Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
 
 ## Wichtige Befehle
 

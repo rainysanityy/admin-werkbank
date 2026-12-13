@@ -31,6 +31,8 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Backups | age: X25519 + ChaCha20-Poly1305 | age-Schlüsselpaar, privat offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
 | Datenträger | LUKS2, AES-XTS-512, Argon2id | Passphrase / Netzwerkentsperrung | empfohlen |
 | Protokoll-Hash-Kette | SHA-256 | – | empfohlen |
+| Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
+| Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
 
 # Tresor-Verschlüsselung im Detail

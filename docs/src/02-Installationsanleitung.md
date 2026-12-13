@@ -82,6 +82,8 @@ vi .env
 | `KEYCLOAK_ORIGIN` | Adresse des Portal-Keycloaks ohne `/auth`, z. B. `https://portal.example.local` |
 | `KEYCLOAK_REALM` | Standard `itportal` |
 | `ALLOW_CIDR` | Netz, aus dem die Werkbank erreichbar ist (zusätzlich zur Firewall), z. B. `10.10.0.0/24` |
+| `SHARE_ALLOW_CIDR` | Netz, aus dem Personen **ohne Konto** bereitgestellte Zertifikate abholen dürfen. Gilt nur für `/abholen/…`, `/api/public/` und die statischen Dateien. Leer = wie `ALLOW_CIDR`. Beispiel: `10.0.0.0/8` |
+| `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (nur Lager), Standard `werkbank-uhd`; leer = abgeschaltet |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
@@ -116,11 +118,12 @@ ADD_USER=vorname.nachname node scripts/keycloak-client.mjs
 Das Skript ist idempotent und legt an:
 
 * Realm-Rolle `werkbank-admin` und Gruppe `/Werkbank-Admins` mit dieser Rolle,
+* Realm-Rolle `werkbank-uhd` und Gruppe `/Werkbank-UHD` (User-Help-Desk, nur Lager),
 * Client `werkbank-api` (nur Audience),
 * Client `werkbank-frontend` (öffentlich, Authorization Code mit PKCE S256, Redirect nur auf `https://WERKBANK_HOSTNAME/*`),
 * Mapper für Audience und AMR (Nachweis des zweiten Faktors im Token).
 
-Alle Mitglieder von `/Werkbank-Admins` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
+Alle Mitglieder von `/Werkbank-Admins` und `/Werkbank-UHD` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
 
 # Schritt 7 – Bauen und starten
 

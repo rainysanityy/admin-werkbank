@@ -118,3 +118,12 @@ jobs:
           for f in ca.crt tls.crt tls.key role_id secret_id; do : > secrets/openbao/$f; done
           WERKBANK_HOSTNAME=wb.example.local KEYCLOAK_ORIGIN=https://kc.example.local CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
             docker compose config -q
+      - name: nginx-Konfiguration des Proxys prüfen (nginx -t)
+        run: |
+          mkdir -p /tmp/pc && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=wb.test \
+            -keyout /tmp/pc/tls.key -out /tmp/pc/tls.crt -days 1 && chmod 644 /tmp/pc/tls.key
+          docker build -q -t wb-proxy-test proxy
+          docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 \
+            -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 \
+            -v /tmp/pc/tls.crt:/etc/nginx/certs/tls.crt:ro -v /tmp/pc/tls.key:/etc/nginx/certs/tls.key:ro \
+            wb-proxy-test nginx -t

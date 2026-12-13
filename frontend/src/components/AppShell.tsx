@@ -7,20 +7,22 @@ import { OMARCHY_PALETTES, useTheme, type Look, type ThemeMode } from '../theme/
 import { initials } from '../util/format';
 import { ExpressiveShape, Icon } from './Icon';
 
-interface NavEntry { to: string; label: string; icon: string; end?: boolean }
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; uhd?: boolean }
 
 const NAV: NavEntry[] = [
   { to: '/', label: 'Uptime', icon: 'activity', end: true },
   { to: '/inventar', label: 'Server & IPs', icon: 'dns' },
   { to: '/tresor', label: 'Tresor', icon: 'lock' },
+  { to: '/lager', label: 'Lager', icon: 'package', uhd: true },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps' },
   { to: '/protokoll', label: 'Protokoll', icon: 'history' },
 ];
 
 function NavItems() {
+  const { me } = useAuth();
   return (
     <>
-      {NAV.map((i) => (
+      {NAV.filter((i) => me.role === 'admin' || i.uhd).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>
@@ -76,7 +78,7 @@ function UserMenu() {
           <div className="menu-head">
             <div className="title-m">{me.name}</div>
             <div className="body-s muted">{me.email ?? me.username}</div>
-            <div className="row menu-roles"><span className="chip tone-secondary">Administration</span></div>
+            <div className="row menu-roles"><span className="chip tone-secondary">{me.role === 'admin' ? 'Administration' : 'User-Help-Desk'}</span></div>
           </div>
           <hr />
           <div className="menu-section">
