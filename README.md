@@ -11,13 +11,13 @@ Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Port
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Im Tresor entsperrt jeder 6-stellige Code (z. B. `123456`). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
 ## Screenshots
 
-Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`; im Demo-Modus entsperrt jeder 6-stellige Code den Tresor).
+Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
   <tr>
@@ -33,7 +33,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`; im Demo-Modus entsp
     <td width="50%"><img src="docs/screenshots/06-server-anlegen.png" alt="Server anlegen"><br><sub><b>Server anlegen</b> – IP eindeutig, MAC, Umgebung</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/07-netze.png" alt="Netze"><br><sub><b>Netze</b> – Belegung je Netz</sub></td>
+    <td width="50%"><img src="docs/screenshots/07-netze.png" alt="Netze"><br><sub><b>Netze</b> – je VLAN alle Server im Netz</sub></td>
     <td width="50%"><img src="docs/screenshots/08-netz-detail.png" alt="Netz-Detail"><br><sub><b>Netz-Detail</b> – freie Adressen</sub></td>
   </tr>
   <tr>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, Subnet } from '../api/types';
+import type { HostItem, NetHost, Subnet, SubnetOverview } from '../api/types';
 import { Meter } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -158,27 +158,66 @@ function Hosts() {
   );
 }
 
+const NET_HOSTS_SHOWN = 12;
+
+function NetHostList({ hosts, more }: { hosts: NetHost[]; more?: string }) {
+  if (hosts.length === 0) return <p className="body-s muted mb-0">Keine Server in diesem Netz.</p>;
+  return (
+    <ul className="net-hosts">
+      {hosts.slice(0, NET_HOSTS_SHOWN).map((h) => (
+        <li key={h.id} title={`${HOST_KIND_LABEL[h.kind] ?? h.kind} · ${ENV_LABEL[h.environment] ?? h.environment}`}>
+          {h.monitor_status ? <StatusDot status={h.monitor_status} /> : <span className="dot-none" aria-hidden="true" />}
+          <span className="net-host-name">{h.hostname}</span>
+          {h.environment !== 'prod' ? <span className="tag">{ENV_LABEL[h.environment] ?? h.environment}</span> : null}
+          <span className="mono body-s muted net-host-ip">{h.ip}</span>
+        </li>
+      ))}
+      {hosts.length > NET_HOSTS_SHOWN ? (
+        <li className="body-s">{more ? <Link to={more}>+ {hosts.length - NET_HOSTS_SHOWN} weitere</Link> : `+ ${hosts.length - NET_HOSTS_SHOWN} weitere`}</li>
+      ) : null}
+    </ul>
+  );
+}
+
 function Subnets() {
-  const { data, error, loading, reload } = useApi(() => api.get<Subnet[]>('/api/subnets'), []);
+  const { data, error, loading, reload } = useApi(() => api.get<SubnetOverview>('/api/subnets'), []);
   const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const match = (h: NetHost) => !needle || h.hostname.toLowerCase().includes(needle) || h.ip.includes(needle);
+  const nets = (data?.subnets ?? [])
+    .map((s) => ({ ...s, shown: s.hosts.filter(match) }))
+    .filter((s) => !needle || s.shown.length > 0 || [s.cidr, s.name, String(s.vlan ?? '')].some((v) => v.toLowerCase().includes(needle)));
+  const loose = (data?.unassigned ?? []).filter(match);
   return (
     <>
-      <div className="row between">
-        <p className="body-m muted mt-0">Netze mit Belegung. Freie Adressen zeigt die Detailansicht.</p>
+      <div className="wb-toolbar">
+        <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Netz, VLAN, Server oder IP suchen …" aria-label="Netze durchsuchen" /></div>
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Netz hinzufügen</button>
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
-      {data && data.length === 0 ? <EmptyState icon="lan" title="Noch keine Netze erfasst" /> : null}
-      <div className="grid cols-3">
-        {(data ?? []).map((s) => (
-          <Link key={s.id} to={`/inventar/netze/${s.id}`} className="card outlined interactive stack">
-            <div className="row between"><span className="title-m mono">{s.cidr}</span>{s.vlan ? <span className="chip tone-secondary">VLAN {s.vlan}</span> : null}</div>
-            <div className="body-l">{s.name}</div>
+      {data && data.subnets.length === 0 ? <EmptyState icon="lan" title="Noch keine Netze erfasst" /> : null}
+      {data && data.subnets.length > 0 && nets.length === 0 && loose.length === 0 ? <EmptyState icon="search" title="Keine Treffer" /> : null}
+      <div className="grid cols-3 net-grid">
+        {nets.map((s) => (
+          <section key={s.id} className="card outlined stack net-card" aria-label={`${s.name} ${s.cidr}`}>
+            <Link to={`/inventar/netze/${s.id}`} className="net-card-head">
+              <div className="row between"><span className="title-m mono">{s.cidr}</span>{s.vlan ? <span className="chip tone-secondary">VLAN {s.vlan}</span> : <span className="chip">ohne VLAN</span>}</div>
+              <div className="body-l">{s.name}</div>
+            </Link>
             <Meter value={s.used ?? 0} max={s.size ?? 0} label={`Belegung ${s.cidr}`} />
             <div className="row between body-s muted"><span>{s.used} von {s.size ?? '?'} Adressen belegt</span><span>{s.gateway ? `GW ${s.gateway}` : ''}</span></div>
-          </Link>
+            <NetHostList hosts={s.shown} more={`/inventar/netze/${s.id}`} />
+          </section>
         ))}
+        {loose.length > 0 ? (
+          <section className="card outlined stack net-card" aria-label="Server ohne erfasstes Netz">
+            <div className="row between"><span className="title-m">Ohne erfasstes Netz</span><span className="chip tone-warning">{loose.length}</span></div>
+            <p className="body-s muted mt-0 mb-0">IP-Adresse liegt in keinem der erfassten Netze.</p>
+            <NetHostList hosts={loose} />
+          </section>
+        ) : null}
       </div>
       <SubnetForm open={adding} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
     </>

@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- Netz-Übersicht zeigt je VLAN/Netz alle Server darin (mit Uptime-Status), Suche über Netze, VLANs, Server und IPs, Karte „Ohne erfasstes Netz“.
+- Demo-Datei: zusätzliche Tresor-Sperre standardmäßig aus (`?gesperrt` zeigt sie).
 - Tresor-Sperre mit eigenem TOTP: Der Tresor muss zusätzlich zur Anmeldung mit einem Einmalcode entsperrt werden (je Konto und Sitzung, Standard 10 Minuten). Einrichtung per QR-Code, Schutz gegen Wiederverwendung, Sperre nach 5 Fehlversuchen, Zurücksetzen nur durch eine andere Person. Alles protokolliert.
 - Dokumentation als Markdown und PDF: Benutzerhandbuch, Installationsanleitung, Informationssicherheitskonzept, Datenschutzkonzept, Betriebskonzept, Kryptokonzept, Rollen- und Berechtigungskonzept.
 - 23 Screenshots der Oberfläche (hell, dunkel, mobil) unter `docs/screenshots/`.

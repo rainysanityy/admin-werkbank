@@ -115,7 +115,7 @@ Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse:
 
 ## Netze
 
-Unter **Netze** stehen die IP-Bereiche mit VLAN, Gateway, DNS-Servern und Standort. Die Leiste zeigt, wie voll ein Netz ist.
+Unter **Netze** steht je Netz eine Karte, sortiert nach VLAN: CIDR, VLAN, Gateway, eine Leiste für die Belegung und darunter **alle Server in diesem Netz** mit IP-Adresse und Uptime-Status (grün, gelb, rot; leerer Kreis = kein Monitor). Nicht-produktive Server sind markiert. Ab 12 Servern führt „+ N weitere“ zur Detailseite. Die Suche findet Netze, VLAN-Nummern, Hostnamen und IP-Adressen. Server, deren IP in keinem erfassten Netz liegt, stehen in der Karte **Ohne erfasstes Netz**.
 
 ![Netze](../screenshots/07-netze.png)
 
