@@ -148,7 +148,10 @@ describe('Anmeldung', () => {
     expect(uhdAllowed('/api/me')).toBe(true);
     expect(uhdAllowed('/api/stock/articles?x=1')).toBe(true);
     expect(uhdAllowed('/api/stock/devices/abc/move')).toBe(true);
-    for (const u of ['/api/vault', '/api/vault/status', '/api/hosts', '/api/monitors', '/api/audit', '/api/tools/csv/settings', '/api/mex', '/api/stockx', '/api/stock'])
+    for (const u of ['/api/home', '/api/links', '/api/links/abc', '/api/notifications?limit=5', '/api/notifications/read-all'])
+      expect(uhdAllowed(u)).toBe(true);
+    for (const u of ['/api/vault', '/api/vault/status', '/api/hosts', '/api/monitors', '/api/audit', '/api/tools/csv/settings', '/api/mex', '/api/stockx', '/api/stock',
+      '/api/admin/users', '/api/admin/hardening', '/api/homex', '/api/linksx'])
       expect(uhdAllowed(u)).toBe(false);
   });
 

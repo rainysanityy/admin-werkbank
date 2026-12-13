@@ -22,6 +22,9 @@ const monitorBody = z.object({
   enabled: z.boolean().default(true),
   notes: text(0, 2000).default(''),
   host_id: uuid.nullable().default(null),
+  // Öffentliche Statusseite: leer = nicht öffentlich
+  public_name: line(0, 80).nullable().default(null).transform((v) => (v ? v : null)),
+  public_group: line(0, 60).default(''),
 }).superRefine((m, ctx) => {
   if (m.kind === 'http') {
     let ok = false;
@@ -38,7 +41,7 @@ type MonitorBody = z.infer<typeof monitorBody>;
 
 const LIST_SQL = `
   SELECT m.id, m.name, m.group_name, m.kind, m.target, m.port, m.interval_s, m.enabled, m.status, m.status_since,
-         m.last_checked_at, m.last_message, m.last_latency_ms, m.cert_expires_at, m.host_id, h.hostname AS host_name,
+         m.last_checked_at, m.last_message, m.last_latency_ms, m.cert_expires_at, m.host_id, m.public_name, m.public_group, h.hostname AS host_name,
          (SELECT round(100.0 * count(*) FILTER (WHERE c.ok) / NULLIF(count(*),0), 2)
             FROM monitor_checks c WHERE c.monitor_id = m.id AND c.ts > now() - interval '24 hours') AS uptime_24h,
          (SELECT coalesce(json_agg(json_build_array(s.status, s.latency_ms) ORDER BY s.ts), '[]'::json)
@@ -93,14 +96,14 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
   });
 
   const values = (b: MonitorBody) => [b.name, b.group_name, b.kind, b.target, b.kind === 'ping' || b.kind === 'http' ? null : b.port,
-    b.interval_s, b.timeout_ms, b.fail_threshold, b.expect_status, b.keyword, b.verify_tls, b.cert_warn_days, b.enabled, b.notes, b.host_id];
+    b.interval_s, b.timeout_ms, b.fail_threshold, b.expect_status, b.keyword, b.verify_tls, b.cert_warn_days, b.enabled, b.notes, b.host_id, b.public_name, b.public_group];
 
   app.post('/api/monitors', async (req, reply) => {
     const b = monitorBody.parse(req.body);
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO monitors (name, group_name, kind, target, port, interval_s, timeout_ms, fail_threshold, expect_status, keyword,
-                             verify_tls, cert_warn_days, enabled, notes, host_id, created_by, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, CASE WHEN $13 THEN 'pending' ELSE 'paused' END) RETURNING id`,
+                             verify_tls, cert_warn_days, enabled, notes, host_id, public_name, public_group, created_by, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $13 THEN 'pending' ELSE 'paused' END) RETURNING id`,
       [...values(b), req.user!.username],
     );
     await writeAudit(pool, req, { action: 'monitor.create', entityType: 'monitor', entityId: rows[0]!.id, details: { name: b.name, kind: b.kind, target: b.target } });
@@ -113,14 +116,14 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
     const b = monitorBody.parse(req.body);
     const r = await pool.query(
       `UPDATE monitors SET name=$1, group_name=$2, kind=$3, target=$4, port=$5, interval_s=$6, timeout_ms=$7, fail_threshold=$8,
-              expect_status=$9, keyword=$10, verify_tls=$11, cert_warn_days=$12, enabled=$13, notes=$14, host_id=$15, updated_at=now(),
+              expect_status=$9, keyword=$10, verify_tls=$11, cert_warn_days=$12, enabled=$13, notes=$14, host_id=$15, public_name=$16, public_group=$17, updated_at=now(),
               status = CASE WHEN NOT $13 THEN 'paused' WHEN status = 'paused' THEN 'pending' ELSE status END,
               last_checked_at = NULL, fail_count = 0
-        WHERE id = $16`,
+        WHERE id = $18`,
       [...values(b), id],
     );
     if (!r.rowCount) throw notFound();
-    await writeAudit(pool, req, { action: 'monitor.update', entityType: 'monitor', entityId: id, details: { name: b.name, kind: b.kind, target: b.target, enabled: b.enabled } });
+    await writeAudit(pool, req, { action: 'monitor.update', entityType: 'monitor', entityId: id, details: { name: b.name, kind: b.kind, target: b.target, enabled: b.enabled, public: b.public_name } });
     return { ok: true };
   });
 

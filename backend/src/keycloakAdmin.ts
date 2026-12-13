@@ -1,0 +1,194 @@
+/**
+ * Minimaler Client für die Keycloak-Admin-REST-API (übernommen aus dem Service-Portal).
+ *
+ * Sicherheit:
+ *  - Authentisierung per Client-Credentials des vertraulichen Clients "werkbank-admin-api"
+ *    (Service-Account mit query-users, view-users, query-groups, manage-users).
+ *  - Feste, konfigurierte Basis-URL im internen Docker-Netz (kein Nutzer-Input → kein SSRF).
+ *  - Alle Pfadbestandteile werden URL-kodiert, IDs vorher als UUID validiert.
+ *  - Die Werkbank nutzt ausschließlich: Benutzer suchen, Mitgliedschaft in den beiden Werkbank-Gruppen
+ *    ändern, Konto sperren/entsperren, Sitzungen beenden, temporäres Passwort setzen, OTP entfernen.
+ *    Kennwort, 2FA und Sperre nur für Konten mit Werkbank-Zugang (siehe routes/users.ts).
+ */
+import { randomInt } from 'node:crypto';
+import { HttpError } from './util.js';
+
+/** Gruppen, über die der Werkbank-Zugang vergeben wird (siehe scripts/keycloak-client.mjs) */
+export const WERKBANK_GROUPS = {
+  admin: '/Werkbank-Admins',
+  uhd: '/Werkbank-UHD',
+} as const;
+export type WerkbankAccess = keyof typeof WERKBANK_GROUPS | 'none';
+
+export interface KcUser {
+  id: string;
+  username: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  emailVerified?: boolean;
+  enabled: boolean;
+  createdTimestamp?: number;
+  requiredActions?: string[];
+}
+
+interface KcGroup {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export interface KeycloakAdminOptions {
+  baseUrl: string; // z. B. http://keycloak:8080/auth
+  realm: string;
+  clientId: string;
+  clientSecret: string;
+  fetchImpl?: typeof fetch;
+}
+
+export class KeycloakAdmin {
+  private token: { value: string; exp: number } | null = null;
+  private groupIds = new Map<string, string>();
+  private readonly f: typeof fetch;
+
+  constructor(private readonly o: KeycloakAdminOptions) {
+    this.f = o.fetchImpl ?? fetch;
+  }
+
+  private async accessToken(): Promise<string> {
+    if (this.token && Date.now() < this.token.exp - 20_000) return this.token.value;
+    const res = await this.f(`${this.o.baseUrl}/realms/${encodeURIComponent(this.o.realm)}/protocol/openid-connect/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: this.o.clientId, client_secret: this.o.clientSecret }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new HttpError(502, 'Anmeldung an der Benutzerverwaltung fehlgeschlagen', 'idp_unavailable');
+    const data = (await res.json()) as { access_token: string; expires_in: number };
+    this.token = { value: data.access_token, exp: Date.now() + data.expires_in * 1000 };
+    return data.access_token;
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await this.f(`${this.o.baseUrl}/admin/realms/${encodeURIComponent(this.o.realm)}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${await this.accessToken()}`,
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 404) throw new HttpError(404, 'Benutzer nicht gefunden', 'not_found');
+    if (!res.ok) throw new HttpError(502, `Benutzerverwaltung antwortet mit Fehler ${res.status}`, 'idp_error');
+    if (res.status === 204 || res.headers.get('content-length') === '0') return undefined as T;
+    const text = await res.text();
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  async groupId(path: string): Promise<string> {
+    const cached = this.groupIds.get(path);
+    if (cached) return cached;
+    const g = await this.call<KcGroup>('GET', `/group-by-path/${path.split('/').filter(Boolean).map(encodeURIComponent).join('/')}`);
+    this.groupIds.set(path, g.id);
+    return g.id;
+  }
+
+  async searchUsers(search: string, first: number, max: number): Promise<{ users: KcUser[]; total: number }> {
+    const q = new URLSearchParams({ first: String(first), max: String(max), briefRepresentation: 'true' });
+    const c = new URLSearchParams();
+    if (search) {
+      q.set('search', search);
+      c.set('search', search);
+    }
+    const [users, total] = await Promise.all([
+      this.call<KcUser[]>('GET', `/users?${q.toString()}`),
+      this.call<number>('GET', `/users/count?${c.toString()}`),
+    ]);
+    return { users: users.filter((u) => !u.username.startsWith('service-account-')), total };
+  }
+
+  async getUser(id: string): Promise<KcUser> {
+    return this.call<KcUser>('GET', `/users/${encodeURIComponent(id)}`);
+  }
+
+  async groupMemberIds(path: string): Promise<Set<string>> {
+    const gid = await this.groupId(path);
+    const ids = new Set<string>();
+    for (let first = 0; first < 10_000; first += 500) {
+      const page = await this.call<KcUser[]>('GET', `/groups/${encodeURIComponent(gid)}/members?first=${first}&max=500&briefRepresentation=true`);
+      page.forEach((u) => ids.add(u.id));
+      if (page.length < 500) break;
+    }
+    return ids;
+  }
+
+  async addToGroup(userId: string, path: string): Promise<void> {
+    await this.call('PUT', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(await this.groupId(path))}`);
+  }
+
+  async removeFromGroup(userId: string, path: string): Promise<void> {
+    await this.call('DELETE', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(await this.groupId(path))}`);
+  }
+
+  async setEnabled(userId: string, enabled: boolean): Promise<void> {
+    await this.call('PUT', `/users/${encodeURIComponent(userId)}`, { enabled });
+  }
+
+  /** Setzt ein temporäres Passwort – Keycloak verlangt beim nächsten Login ein eigenes. */
+  async resetPassword(userId: string, value: string): Promise<void> {
+    await this.call('PUT', `/users/${encodeURIComponent(userId)}/reset-password`, { type: 'password', value, temporary: true });
+  }
+
+  async credentials(userId: string): Promise<{ id: string; type: string; createdDate?: number }[]> {
+    return this.call('GET', `/users/${encodeURIComponent(userId)}/credentials`);
+  }
+
+  /** Entfernt alle OTP-Geräte (z. B. Handy verloren); die Einrichtung folgt beim nächsten Login. */
+  async removeOtp(userId: string): Promise<number> {
+    const otp = (await this.credentials(userId)).filter((c) => c.type === 'otp');
+    for (const c of otp) await this.call('DELETE', `/users/${encodeURIComponent(userId)}/credentials/${encodeURIComponent(c.id)}`);
+    return otp.length;
+  }
+
+  /**
+   * Erzwingt die Einrichtung des zweiten Faktors beim nächsten Login, sofern noch kein OTP-Gerät
+   * hinterlegt ist (z. B. nach Hochstufung zu UHD/Admin). Liefert true, wenn die Pflicht neu gesetzt wurde.
+   */
+  async requireOtpSetup(userId: string): Promise<boolean> {
+    if ((await this.credentials(userId)).some((c) => c.type === 'otp')) return false;
+    const user = await this.getUser(userId);
+    const actions = user.requiredActions ?? [];
+    if (actions.includes('CONFIGURE_TOTP')) return false;
+    await this.call('PUT', `/users/${encodeURIComponent(userId)}`, { requiredActions: [...actions, 'CONFIGURE_TOTP'] });
+    return true;
+  }
+
+  /** Beendet alle Sitzungen (Rechteentzug wirkt sofort, nicht erst nach Token-Ablauf). */
+  async logout(userId: string): Promise<void> {
+    await this.call('POST', `/users/${encodeURIComponent(userId)}/logout`);
+  }
+}
+
+/** Effektiver Werkbank-Zugang aus den Gruppen (Admin gewinnt). */
+export function accessFromGroups(id: string, admins: Set<string>, uhd: Set<string>): WerkbankAccess {
+  if (admins.has(id)) return 'admin';
+  if (uhd.has(id)) return 'uhd';
+  return 'none';
+}
+
+/**
+ * Zufälliges temporäres Passwort, das die Realm-Richtlinie erfüllt (≥ 12 Zeichen, Groß-/Kleinbuchstaben,
+ * Ziffer, Sonderzeichen). 16 Zeichen ohne verwechselbare Zeichen (0/O, 1/l/I), damit es sich diktieren lässt.
+ */
+export function temporaryPassword(length = 16): string {
+  const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!#%+-=?@'];
+  const all = sets.join('');
+  const chars = sets.map((set) => set[randomInt(set.length)]!);
+  while (chars.length < length) chars.push(all[randomInt(all.length)]!);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+  }
+  return chars.join('');
+}

@@ -16,14 +16,27 @@ import { auditRoutes } from './routes/audit.js';
 import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
 import { integrationRoutes } from './routes/integration.js';
+import { userRoutes } from './routes/users.js';
+import { linkRoutes } from './routes/links.js';
+import { notificationRoutes } from './routes/notifications.js';
+import { homeRoutes } from './routes/home.js';
+import { hardeningRoutes, type HardeningCheck } from './routes/hardening.js';
+import { publicStatusRoutes } from './routes/publicStatus.js';
+import type { KeycloakAdmin } from './keycloakAdmin.js';
 
 export interface BuildOptions {
   pool: pg.Pool;
   auth: AuthOptions;
   publicOrigin: string;
   vaultCrypto: VaultCrypto;
+  /** Keycloak-Admin-API für die Nutzerverwaltung (null = aus) */
+  kc?: KeycloakAdmin | null;
   /** Ziele für das automatische Ausrollen von Zertifikaten */
   deployTargets?: string[];
+  /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
+  hardening?: { reportFile: string; appChecks: HardeningCheck[] };
+  /** Öffentliche Statusseite (null = aus) */
+  publicStatus?: { title: string } | null;
   /** Tresor-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
   logLevel?: string;
@@ -110,6 +123,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
 
   // Öffentliche Abholung (ohne Anmeldung, eigener Rate-Limit, PIN + Schlüssel im Link-Fragment)
   await app.register(publicShareRoutes, { pool: opts.pool });
+  if (opts.publicStatus) await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus.title });
 
   await app.register(auditRoutes, { pool: opts.pool });
   await app.register(monitorRoutes, { pool: opts.pool });
@@ -118,6 +132,12 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
   await app.register(stockRoutes, { pool: opts.pool });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null });
+  const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
+  await app.register(hardeningRoutes, hardening);
+  await app.register(homeRoutes, { pool: opts.pool, ...hardening });
+  await app.register(linkRoutes, { pool: opts.pool });
+  await app.register(notificationRoutes, { pool: opts.pool });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
   if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });
 

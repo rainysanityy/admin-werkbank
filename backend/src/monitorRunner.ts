@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import type { FastifyBaseLogger } from 'fastify';
+import { notify } from './notify.js';
 import { nextStatus, runCheck, type MonitorSpec } from './checks.js';
 
 interface DueMonitor extends MonitorSpec {
@@ -31,6 +32,15 @@ export async function checkAndStore(pool: pg.Pool, m: DueMonitor): Promise<{ sta
     if (changed) {
       await client.query('INSERT INTO monitor_events (monitor_id, from_status, to_status, message) VALUES ($1,$2,$3,$4)',
         [m.id, m.status, next.status, r.message.slice(0, 500)]);
+      const bad = next.status === 'down' || next.status === 'warn';
+      if (bad || (next.status === 'up' && (m.status === 'down' || m.status === 'warn'))) {
+        await notify(client, {
+          audience: 'admin', kind: `monitor.${next.status}`,
+          severity: next.status === 'down' ? 'error' : bad ? 'warning' : 'success',
+          title: next.status === 'down' ? `Ausfall: ${m.name}` : bad ? `Warnung: ${m.name}` : `Wieder erreichbar: ${m.name}`,
+          body: r.message.slice(0, 300), link: `/monitore/${m.id}`,
+        });
+      }
     }
     await client.query('COMMIT');
   } catch (err) {

@@ -1,0 +1,92 @@
+import type { DbClient } from './db.js';
+import { cleanLine, cleanText } from './util.js';
+
+export type Audience = 'admin' | 'stock' | `user:${string}`;
+export type Severity = 'info' | 'success' | 'warning' | 'error';
+
+export interface Notice {
+  audience: Audience;
+  kind: string;
+  severity?: Severity;
+  title: string;
+  body?: string;
+  link?: string;
+  /** Gleicher Schlüssel = nur einmal anlegen (z. B. „cert:<id>:30“) */
+  dedupeKey?: string;
+}
+
+/** Artikel mit Mindestbestand > 0 und aktuellem Bestand (auch von der Startseite genutzt) */
+export const LOW_STOCK_SQL = `
+  SELECT a.id, a.name, a.category, a.min_quantity AS min_stock,
+         CASE WHEN a.serialized THEN (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status = 'stock')
+              ELSE a.quantity END AS available
+    FROM stock_articles a WHERE a.min_quantity > 0`;
+
+const LINK_RE = /^\/[A-Za-z0-9/_?=&#.-]*$/;
+
+/** Legt eine Benachrichtigung für die Glocke an. Doppelte (gleicher dedupeKey) werden ignoriert. */
+export async function notify(db: DbClient, n: Notice): Promise<void> {
+  const link = n.link && LINK_RE.test(n.link) ? n.link : '';
+  await db.query(
+    `INSERT INTO notifications (audience, kind, severity, title, body, link, dedupe_key)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+    [n.audience, n.kind, n.severity ?? 'info', cleanLine(n.title).slice(0, 160) || '–', cleanText(n.body ?? '').slice(0, 500), link, n.dedupeKey?.slice(0, 200) ?? null],
+  );
+}
+
+/** Zielgruppen, die eine Person sieht */
+export function audiencesFor(user: { role: string; username: string }): string[] {
+  const own = `user:${user.username}`;
+  return user.role === 'admin' ? ['admin', 'stock', own] : ['stock', own];
+}
+
+/**
+ * Regelmäßige Hinweise (stündlich): ablaufende Zertifikate, Lagerbestand unter Mindestmenge,
+ * fehlgeschlagene Härtungsprüfungen; danach Aufräumen (90 Tage).
+ */
+export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promise<{ generatedAt?: string; checks?: { status: string; title: string }[] } | null> } = {}): Promise<number> {
+  let count = 0;
+  const certs = await db.query<{ source: string; id: string; name: string; days: number }>(
+    `SELECT * FROM (
+       SELECT 'vault' AS source, id::text, name, floor(extract(epoch FROM cert_not_after - now()) / 86400)::int AS days
+         FROM vault_items WHERE cert_not_after IS NOT NULL
+       UNION ALL
+       SELECT 'monitor', id::text, name, floor(extract(epoch FROM cert_expires_at - now()) / 86400)::int
+         FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled) x
+      WHERE days <= 30`);
+  for (const c of certs.rows) {
+    const step = c.days < 0 ? 'abgelaufen' : c.days <= 7 ? '7' : '30';
+    await notify(db, {
+      audience: 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
+      title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tagen ab: ${c.name}`,
+      body: c.source === 'vault' ? 'Eintrag im Tresor' : 'Gesehen bei einer TLS-Prüfung',
+      link: c.source === 'vault' ? `/tresor?id=${c.id}` : `/monitore/${c.id}`,
+      dedupeKey: `cert:${c.source}:${c.id}:${step}`,
+    });
+    count++;
+  }
+  const low = await db.query<{ id: string; name: string; available: number; min_stock: number }>(`${LOW_STOCK_SQL}`);
+  const day = new Date().toISOString().slice(0, 10);
+  for (const a of low.rows) {
+    if (a.available >= a.min_stock) continue;
+    await notify(db, {
+      audience: 'stock', kind: 'stock.low', severity: a.available === 0 ? 'error' : 'warning',
+      title: a.available === 0 ? `Lager leer: ${a.name}` : `Lager knapp: ${a.name} (${a.available} von mind. ${a.min_stock})`,
+      link: '/lager', dedupeKey: `stock:${a.id}:${a.available === 0 ? 'leer' : 'knapp'}:${day}`,
+    });
+    count++;
+  }
+  const report = opts.hardening ? await opts.hardening().catch(() => null) : null;
+  const failed = report?.checks?.filter((c) => c.status === 'fail') ?? [];
+  if (report && failed.length) {
+    await notify(db, {
+      audience: 'admin', kind: 'hardening.fail', severity: 'warning',
+      title: `Härtung: ${failed.length} Prüfung${failed.length === 1 ? '' : 'en'} nicht bestanden`,
+      body: failed.slice(0, 3).map((c) => c.title).join(' · '),
+      link: '/einstellungen/haertung', dedupeKey: `hardening:${report.generatedAt ?? day}`,
+    });
+    count++;
+  }
+  await db.query("DELETE FROM notifications WHERE created_at < now() - interval '90 days'");
+  return count;
+}

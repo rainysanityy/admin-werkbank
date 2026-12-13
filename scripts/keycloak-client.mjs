@@ -16,7 +16,7 @@
 // Optional: KC_REALM (Standard itportal), ADD_USER=<Anmeldename> (Konto in die Gruppe aufnehmen),
 //           WERKBANK_USER_ADMIN=1 (Client für die Nutzerverwaltung), INTEGRATION=1 (Dienstkonto für die Portal-Kopplung)
 // =============================================================================
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
 const env = (k, d) => process.env[k] ?? d;
 const KC = env('KC_URL', 'http://127.0.0.1:8080/auth').replace(/\/$/, '');
 const REALM = env('KC_REALM', 'itportal');
@@ -123,7 +123,10 @@ async function confidentialClient(clientId, name, secretFile) {
   } else log(`• Client ${clientId} vorhanden`);
   const sec = await api('GET', `/clients/${c.id}/client-secret`);
   mkdirSync('secrets', { recursive: true, mode: 0o700 });
-  writeFileSync(`secrets/${secretFile}`, `${sec.value}\n`, { mode: 0o600 });
+  // Wie init-secrets.sh: Datei lesbar für die (rootless) Container-UID, Schutz über secrets/ (0700).
+  // Vorher löschen: der leere Platzhalter ist schreibgeschützt.
+  rmSync(`secrets/${secretFile}`, { force: true });
+  writeFileSync(`secrets/${secretFile}`, `${sec.value}\n`, { mode: 0o444 });
   log(`✓ Client-Secret nach secrets/${secretFile} geschrieben`);
   return { client: c, sa: await api('GET', `/clients/${c.id}/service-account-user`) };
 }

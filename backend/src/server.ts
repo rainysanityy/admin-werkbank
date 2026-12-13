@@ -5,6 +5,10 @@ import { createPool } from './db.js';
 import { startMonitorScheduler } from './monitorRunner.js';
 import { loadVaultKeys } from './vault.js';
 import { purgeShares } from './routes/shares.js';
+import { readFileSync } from 'node:fs';
+import { KeycloakAdmin } from './keycloakAdmin.js';
+import { readHardeningReport, type HardeningCheck } from './routes/hardening.js';
+import { runNoticeJob } from './notify.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
 
 const cfg = loadConfig();
@@ -12,8 +16,30 @@ const { env } = cfg;
 const pool = createPool(cfg);
 const vaultCrypto = createVaultCrypto(baoOptionsFromEnv(env), loadVaultKeys(env.VAULT_KEY_FILE));
 
+// Nutzerverwaltung: nur mit Secret-Datei (Keycloak-Skript mit WERKBANK_USER_ADMIN=1)
+const kcSecret = (() => { try { return readFileSync(env.KC_ADMIN_SECRET_FILE, 'utf8').trim(); } catch { return ''; } })();
+const issuer = env.OIDC_ISSUER ?? '';
+const m = /^(.*)\/realms\/([^/]+)\/?$/.exec(issuer);
+const kc = kcSecret.length >= 16 && m
+  ? new KeycloakAdmin({ baseUrl: env.KC_ADMIN_URL ?? m[1]!, realm: decodeURIComponent(m[2]!), clientId: env.KC_ADMIN_CLIENT_ID, clientSecret: kcSecret })
+  : null;
+
+// Prüfungen der Anwendungskonfiguration (erscheinen in der Härtungsübersicht neben dem Host-Bericht)
+const A = 'Anwendung';
+const appChecks: HardeningCheck[] = [
+  { section: A, title: 'Zweiter Faktor für die Anmeldung', status: env.REQUIRE_MFA === 1 ? 'pass' : 'fail', detail: env.REQUIRE_MFA === 1 ? 'REQUIRE_MFA=1' : 'REQUIRE_MFA=0 – Zugriff ohne zweiten Faktor möglich' },
+  { section: A, title: 'Tresor zusätzlich mit TOTP entsperren', status: env.VAULT_REQUIRE_TOTP === 1 ? 'pass' : 'warn', detail: env.VAULT_REQUIRE_TOTP === 1 ? `Entsperrung gilt ${env.VAULT_UNLOCK_MINUTES} Minuten` : 'VAULT_REQUIRE_TOTP=0' },
+  { section: A, title: 'Tresor-Schlüssel in OpenBao (Transit)', status: env.BAO_ADDR ? 'pass' : 'warn', detail: env.BAO_ADDR ? 'Schlüssel verlassen OpenBao nicht' : 'nur lokale Schlüsseldatei (Fallback)' },
+  { section: A, title: 'Datenbankverbindung verschlüsselt', status: env.DB_SSLMODE === 'verify-full' ? 'pass' : env.DB_SSLMODE === 'require' ? 'warn' : 'info', detail: env.DB_SSLMODE === 'disable' ? 'internes Container-Netz ohne TLS (DB_SSLMODE=disable)' : `DB_SSLMODE=${env.DB_SSLMODE}` },
+  { section: A, title: 'Nutzerverwaltung (Keycloak-Admin-API)', status: kc ? 'pass' : 'info', detail: kc ? `Client ${env.KC_ADMIN_CLIENT_ID} mit minimalen Rechten` : 'nicht eingerichtet' },
+  { section: A, title: 'Kopplung mit dem Service-Portal', status: 'info', detail: env.INTEGRATION_ENABLED === 1 ? `an (Dienstkonto ${env.INTEGRATION_CLIENT_ID}, nur /api/integration/)` : 'aus' },
+  { section: A, title: 'Öffentliche Statusseite', status: 'info', detail: env.PUBLIC_STATUS_ENABLED === 1 ? 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen' : 'aus' },
+];
+const hardening = { reportFile: env.SECURITY_REPORT_FILE, appChecks };
+
 const app = await buildApp({
   pool,
+  kc,
   vaultCrypto,
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
   publicOrigin: env.PUBLIC_ORIGIN!,
@@ -30,6 +56,8 @@ const app = await buildApp({
     integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
   deployTargets: env.CERT_DEPLOY_TARGETS.split(',').filter(Boolean),
+  hardening,
+  publicStatus: env.PUBLIC_STATUS_ENABLED === 1 ? { title: env.PUBLIC_STATUS_TITLE } : null,
 });
 vaultCrypto.status().then((st) => {
   if (!st.ready) app.log.warn({ vault: st }, 'vault not ready');
@@ -61,11 +89,19 @@ const shareTimer = setInterval(() => {
 }, 60 * 60 * 1000);
 shareTimer.unref();
 
+// Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
+const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningReport(env.SECURITY_REPORT_FILE) })
+  .catch((err) => app.log.error({ err }, 'notice job failed'));
+const noticeTimer = setInterval(runNotices, 60 * 60 * 1000);
+noticeTimer.unref();
+setTimeout(runNotices, 90_000).unref();
+
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   stopScheduler();
   clearInterval(retentionTimer);
   clearInterval(shareTimer);
+  clearInterval(noticeTimer);
   await app.close();
   await pool.end();
   process.exit(0);

@@ -1,5 +1,5 @@
 # Wird beim Containerstart per envsubst nach /etc/nginx/conf.d/werkbank.conf gerendert.
-# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}, ${INTEGRATION_ALLOW_CIDR}
+# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}, ${STATUS_ALLOW_CIDR}, ${INTEGRATION_ALLOW_CIDR}
 
 upstream wb_frontend { server frontend:8080; keepalive 16; }
 upstream wb_backend  { server backend:3000;  keepalive 32; }
@@ -74,6 +74,33 @@ server {
     proxy_pass http://wb_frontend;
   }
 
+  # ---------------------------------------------------------------------------
+  # Öffentliche Statusseite für Nutzerinnen und Nutzer (ohne Anmeldung), Freigabe STATUS_ALLOW_CIDR.
+  # Die API liefert nur Dienste mit öffentlichem Namen: Name, Gruppe, Status, Tagesverfügbarkeit.
+  # ---------------------------------------------------------------------------
+  location = /api/public/status {
+    allow ${STATUS_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    add_header X-Robots-Tag "noindex" always;
+    limit_req zone=share burst=20 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_read_timeout 10s;
+    proxy_pass http://wb_backend;
+  }
+
+  location = /status {
+    allow ${STATUS_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests" always;
+    add_header X-Robots-Tag "noindex" always;
+    limit_req zone=share burst=20 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_pass http://wb_frontend;
+  }
+
   # Kopplung mit dem Service-Portal: nur das Portal (Dienstkonto) aus INTEGRATION_ALLOW_CIDR
   location /api/integration/ {
     allow ${INTEGRATION_ALLOW_CIDR};
@@ -91,6 +118,7 @@ server {
   location ~ ^/(assets/|fonts/|favicon\.svg$) {
     allow ${ALLOW_CIDR};
     allow ${SHARE_ALLOW_CIDR};
+    allow ${STATUS_ALLOW_CIDR};
     deny all;
     include /etc/nginx/snippets/security-headers.conf;
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;

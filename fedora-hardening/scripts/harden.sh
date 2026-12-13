@@ -402,6 +402,10 @@ install_file "${FILES}/systemd/werkbank-backup.timer" /etc/systemd/system/werkba
 systemctl daemon-reload && systemctl enable werkbank-backup.timer >/dev/null && ok "Backup-Timer aktiviert (02:15)"
 
 # -----------------------------------------------------------------------------
+# Stündliche Server-Prüfung (Einstellungen → Härtung in der Werkbank)
+"${HERE}/install-security-report.sh" && ok "Server-Prüfung eingerichtet (werkbank-security-report.timer)" || warn "Server-Prüfung konnte nicht eingerichtet werden"
+
+# -----------------------------------------------------------------------------
 step "15. Abschluss"
 # Abschlussprüfung
 "${HERE}/verify.sh" || true

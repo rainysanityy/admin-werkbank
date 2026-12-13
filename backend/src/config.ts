@@ -18,12 +18,21 @@ const EnvSchema = z.object({
   WERKBANK_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin'),
   // User-Help-Desk: nur Lager. Leer lassen, um die Rolle abzuschalten.
   WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
+  // Nutzerverwaltung über die Keycloak-Admin-API (vertraulicher Client werkbank-admin-api). Ohne Secret-Datei: aus.
+  KC_ADMIN_URL: z.string().url().optional(),        // z. B. https://portal.example.local/auth (Standard: aus OIDC_ISSUER)
+  KC_ADMIN_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin-api'),
+  KC_ADMIN_SECRET_FILE: z.string().min(1).default('/run/secrets/werkbank_kc_admin_secret'),
   // Kopplung mit dem Service-Portal (Lagerstand, Ausbuchen per Ticket, Zertifikate abholen). Standard: aus.
   INTEGRATION_ENABLED: z.coerce.number().int().min(0).max(1).default(0),
   INTEGRATION_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('servicerequest-werkbank'),
   INTEGRATION_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-integration'),
   // Ziele, an die Zertifikate automatisch ausgerollt werden dürfen (kommagetrennt)
   CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
+  // Bericht der Server-Prüfung (Host-Timer, fedora-hardening/scripts/install-security-report.sh), read-only eingebunden
+  SECURITY_REPORT_FILE: z.string().min(1).default('/host-report/report.json'),
+  // Öffentliche Statusseite (/status): 1 = an. Es erscheinen nur Monitore mit öffentlichem Namen.
+  PUBLIC_STATUS_ENABLED: z.coerce.number().int().min(0).max(1).default(1),
+  PUBLIC_STATUS_TITLE: z.string().min(1).max(80).default('Systemstatus'),
   // 1 = Zugriff nur mit zweitem Faktor (Claim amr enthält otp/hwk/swk). 0 nur für Tests/Übergang.
   REQUIRE_MFA: z.coerce.number().int().min(0).max(1).default(1),
   DB_HOST: z.string().min(1).default('db'),

@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
+import { notify } from '../notify.js';
 import { parsePkcs12 } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
@@ -62,7 +63,7 @@ const createBody = z.object({
 });
 
 interface ShareRow { id: string; vault_item_id: string | null; item_name: string; file_name: string; format: string; recipient: string; message: string; pin_hash: string;
-  enc_iv: Buffer | null; enc_data: Buffer | null; expires_at: Date; max_downloads: number; downloads: number; failed_pins: number; revoked_at: Date | null }
+  enc_iv: Buffer | null; enc_data: Buffer | null; expires_at: Date; max_downloads: number; downloads: number; failed_pins: number; revoked_at: Date | null; created_by: string }
 
 function shareState(r: Pick<ShareRow, 'revoked_at' | 'expires_at' | 'downloads' | 'max_downloads' | 'failed_pins' | 'enc_data'>): 'ready' | 'revoked' | 'expired' | 'used' | 'blocked' {
   if (r.revoked_at) return 'revoked';
@@ -170,6 +171,10 @@ export async function publicShareRoutes(app: FastifyInstance, opts: { pool: pg.P
         await client.query('COMMIT');
         await writeAudit(pool, req, { action: 'share.open', entityType: 'vault', entityId: s.vault_item_id ?? id, outcome: 'denied',
           details: { name: s.item_name, share: id, reason: 'wrong_pin', fails } });
+        if (fails >= MAX_PIN_FAILS) {
+          await notify(pool, { audience: `user:${s.created_by}`, kind: 'share.blocked', severity: 'error',
+            title: `Freigabe gesperrt: ${s.item_name}`, body: `Nach ${fails} falschen PINs gesperrt (Empfänger: ${s.recipient || '–'}).`, link: '/tresor' }).catch(() => undefined);
+        }
         throw new HttpError(fails >= MAX_PIN_FAILS ? 410 : 400, fails >= MAX_PIN_FAILS ? 'Zu viele falsche PINs. Die Freigabe ist jetzt gesperrt.' : `PIN falsch (Versuch ${fails} von ${MAX_PIN_FAILS}).`,
           fails >= MAX_PIN_FAILS ? 'share_blocked' : 'share_pin');
       }
@@ -179,6 +184,8 @@ export async function publicShareRoutes(app: FastifyInstance, opts: { pool: pg.P
       await client.query('COMMIT');
       await writeAudit(pool, req, { action: 'share.open', entityType: 'vault', entityId: s.vault_item_id ?? id,
         details: { name: s.item_name, share: id, download: downloads, of: s.max_downloads, recipient: s.recipient } });
+      await notify(pool, { audience: `user:${s.created_by}`, kind: 'share.opened', severity: 'success',
+        title: `Abgeholt: ${s.item_name}`, body: `${s.recipient || 'Empfänger'} hat das Zertifikat abgerufen (${downloads} von ${s.max_downloads}).`, link: '/tresor' }).catch(() => undefined);
       return { iv: s.enc_iv!.toString('base64'), data: s.enc_data!.toString('base64'), fileName: s.file_name, remaining: s.max_downloads - downloads };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);

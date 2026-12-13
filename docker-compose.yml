@@ -47,6 +47,8 @@ services:
       ALLOW_CIDR: ${ALLOW_CIDR:-all}
       # Wer darf bereitgestellte Zertifikate abholen (nur /abholen und /api/public)? Standard: wie ALLOW_CIDR
       SHARE_ALLOW_CIDR: ${SHARE_ALLOW_CIDR:-${ALLOW_CIDR:-all}}
+      # Wer darf die öffentliche Statusseite sehen (/status, /api/public/status)? Standard: wie ALLOW_CIDR
+      STATUS_ALLOW_CIDR: ${STATUS_ALLOW_CIDR:-${ALLOW_CIDR:-all}}
       # Schnittstelle für das Service-Portal (/api/integration/); Standard: niemand
       INTEGRATION_ALLOW_CIDR: ${INTEGRATION_ALLOW_CIDR:-127.0.0.1/32}
     volumes:
@@ -135,13 +137,22 @@ services:
       MONITOR_CONCURRENCY: ${MONITOR_CONCURRENCY:-10}
       RETENTION_CHECK_DAYS: ${RETENTION_CHECK_DAYS:-90}
       RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-365}
+      # Nutzerverwaltung (leere Secret-Datei = aus), Härtungsbericht, öffentliche Statusseite
+      KC_ADMIN_SECRET_FILE: /run/secrets/werkbank_kc_admin_secret
+      SECURITY_REPORT_FILE: /host-report/report.json
+      PUBLIC_STATUS_ENABLED: ${PUBLIC_STATUS_ENABLED:-1}
+      PUBLIC_STATUS_TITLE: ${PUBLIC_STATUS_TITLE:-IT-Systemstatus}
     secrets:
+      - werkbank_kc_admin_secret
       - werkbank_app_db_password
       - werkbank_vault_keys
       - werkbank_ca_bundle
       - openbao_ca
       - openbao_role_id
       - openbao_secret_id
+    volumes:
+      # Bericht der Server-Prüfung (root-Timer auf dem Host, fedora-hardening/scripts/security-report.sh)
+      - ${SECURITY_REPORT_DIR:-./security-report}:/host-report:ro
     # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets)
     sysctls:
       net.ipv4.ping_group_range: "0 2147483647"
@@ -278,6 +289,8 @@ secrets:
     file: ./secrets/werkbank_app_db_password
   werkbank_vault_keys:
     file: ./secrets/werkbank_vault_keys
+  werkbank_kc_admin_secret:
+    file: ./secrets/werkbank_kc_admin_secret
   werkbank_ca_bundle:
     file: ${CA_BUNDLE:-/etc/pki/tls/certs/ca-bundle.crt}
   openbao_ca:

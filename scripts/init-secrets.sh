@@ -56,6 +56,10 @@ for name in role_id secret_id; do
   [[ -e "$f" ]] || { : > "$f"; chmod 0444 "$f"; }   # leer = OpenBao noch nicht eingerichtet
 done
 
+# Optionale Clients (scripts/keycloak-client.mjs): leer = Funktion aus
+f=secrets/werkbank_kc_admin_secret
+[[ -e "$f" ]] || { : > "$f"; chmod 0444 "$f"; }
+
 if [[ ! -f .env ]]; then
   cp .env.example .env
   chmod 600 .env

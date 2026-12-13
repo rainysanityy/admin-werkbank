@@ -18,7 +18,7 @@ export interface AuthUser {
 export type WerkbankRole = 'admin' | 'uhd' | 'integration';
 
 /** Bereiche, die die UHD-Rolle nutzen darf. Alles andere ist nur für Admins (Default-Deny). */
-export const UHD_PREFIXES = ['/api/me', '/api/stock/'];
+export const UHD_PREFIXES = ['/api/me', '/api/stock/', '/api/home', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/'];
 export function uhdAllowed(url: string): boolean {
   const path = url.split('?')[0]!;
   return UHD_PREFIXES.some((p) => path === p || (p.endsWith('/') && path.startsWith(p)));
