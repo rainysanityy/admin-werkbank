@@ -124,6 +124,6 @@ jobs:
             -keyout /tmp/pc/tls.key -out /tmp/pc/tls.crt -days 1 && chmod 644 /tmp/pc/tls.key
           docker build -q -t wb-proxy-test proxy
           docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 \
-            -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 \
+            -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 -e STATUS_ALLOW_CIDR=10.0.0.0/8 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 \
             -v /tmp/pc/tls.crt:/etc/nginx/certs/tls.crt:ro -v /tmp/pc/tls.key:/etc/nginx/certs/tls.key:ro \
             wb-proxy-test nginx -t
