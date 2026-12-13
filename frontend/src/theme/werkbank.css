@@ -79,3 +79,15 @@ button.list-item { border: none; font: inherit; text-align: left; width: 100%; c
 .wb-toolbar .spacer { flex: 1 1 0; }
 #main:focus { outline: none; }
 .code-out.wrap { white-space: pre-wrap; word-break: break-all; }
+
+/* Tresor-Sperre (TOTP) */
+.lock-card { max-width: 560px; margin: 8px auto; padding: 28px; align-items: flex-start; }
+.lock-icon { width: 56px; height: 56px; }
+.totp-form { flex-wrap: wrap; gap: 12px; }
+.totp-code { width: 11ch; font-size: 1.5rem; letter-spacing: .3em; text-align: center; }
+.totp-setup { gap: 20px; align-items: center; flex-wrap: wrap; }
+.totp-qr { background: #fff; border-radius: 12px; padding: 8px; }
+.totp-secret { word-break: break-all; user-select: all; }
+.setup-steps { margin: 0; padding-left: 20px; }
+.unlock-chip { gap: 4px; font-variant-numeric: tabular-nums; }
+.list-item.static { cursor: default; }

@@ -9,6 +9,8 @@ export interface AuthUser {
   username: string;
   name: string;
   email: string | null;
+  /** Keycloak-Sitzung (Claim sid); bindet die Tresor-Entsperrung an die Anmeldung */
+  sid: string;
 }
 
 declare module 'fastify' {
@@ -70,7 +72,8 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
   const name = cleanLine(String(payload['name'] ?? username)).slice(0, 160) || username;
   const emailRaw = payload['email'];
   const email = typeof emailRaw === 'string' ? cleanLine(emailRaw).slice(0, 254) : null;
-  return { user: { sub, username, name, email }, allowed: realmRoles(payload).includes(opts.requiredRole), mfa: hasMfa(payload) };
+  const sid = typeof payload['sid'] === 'string' ? payload['sid'].slice(0, 100) : '';
+  return { user: { sub, username, name, email, sid }, allowed: realmRoles(payload).includes(opts.requiredRole), mfa: hasMfa(payload) };
 }
 
 /**

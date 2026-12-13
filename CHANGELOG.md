@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- Tresor-Sperre mit eigenem TOTP: Der Tresor muss zusätzlich zur Anmeldung mit einem Einmalcode entsperrt werden (je Konto und Sitzung, Standard 10 Minuten). Einrichtung per QR-Code, Schutz gegen Wiederverwendung, Sperre nach 5 Fehlversuchen, Zurücksetzen nur durch eine andere Person. Alles protokolliert.
 - Dokumentation als Markdown und PDF: Benutzerhandbuch, Installationsanleitung, Informationssicherheitskonzept, Datenschutzkonzept, Betriebskonzept, Kryptokonzept, Rollen- und Berechtigungskonzept.
 - 23 Screenshots der Oberfläche (hell, dunkel, mobil) unter `docs/screenshots/`.
 - `scripts/restore.sh`: Wiederherstellung von Datenbank, Schlüsseldatei und OpenBao-Snapshot.

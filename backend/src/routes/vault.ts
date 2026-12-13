@@ -6,6 +6,7 @@ import { writeAudit } from '../audit.js';
 import { parsePkcs12, P12Error } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
+import { assertUnlocked } from './vaultLock.js';
 
 const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
 
@@ -69,10 +70,16 @@ const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.h
     v.created_by, v.created_at, v.updated_by, v.updated_at
   FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
 
-export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto }): Promise<void> {
+export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean }): Promise<void> {
   const { pool, crypto } = opts;
 
   app.get('/api/vault/status', async () => crypto.status());
+
+  // Alle übrigen Tresor-Routen (auch die Liste) nur bei entsperrtem Tresor (TOTP)
+  app.addHook('preHandler', async (req) => {
+    if (req.routeOptions.url === '/api/vault/status') return;
+    await assertUnlocked(pool, req, opts.requireUnlock);
+  });
 
   app.get('/api/vault', async () => (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`)).rows);
 

@@ -10,6 +10,7 @@ import type { VaultCrypto } from './vaultCrypto.js';
 import { monitorRoutes } from './routes/monitors.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { vaultRoutes } from './routes/vault.js';
+import { vaultLockRoutes } from './routes/vaultLock.js';
 import { toolRoutes } from './routes/tools.js';
 import { auditRoutes } from './routes/audit.js';
 
@@ -18,6 +19,8 @@ export interface BuildOptions {
   auth: AuthOptions;
   publicOrigin: string;
   vaultCrypto: VaultCrypto;
+  /** Tresor-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
+  vaultLock?: { required: boolean; minutes: number };
   logLevel?: string;
   rateLimitMax?: number;
 }
@@ -103,7 +106,8 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(auditRoutes, { pool: opts.pool });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
-  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
+  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true });
+  await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
 
   app.setNotFoundHandler((_req, reply) => { reply.code(404).send({ error: 'not_found', message: 'Nicht gefunden' }); });

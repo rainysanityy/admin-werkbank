@@ -240,6 +240,9 @@ Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
 | „Anmeldung der Werkbank an OpenBao fehlgeschlagen“ | `role_id`/`secret_id` falsch oder leer | Dateien in `secrets/openbao/` prüfen, Backend neu erzeugen (`--force-recreate`) |
 | Alle Ping-Monitore rot | `ping_group_range` nicht gesetzt | `docker compose up -d --force-recreate backend` |
 | Monitor rot, Dienst läuft | Firewall vom Werkbank-Server zum Ziel | Meldung in den Details, Freigabe beantragen |
+| Admin hat Telefon/Authenticator verloren | Tresor-TOTP nicht verfügbar | Eine andere Person: Tresor → TOTP-Zugänge → Zurücksetzen. Die betroffene Person richtet beim nächsten Öffnen neu ein |
+| „Zu viele Fehlversuche“ | 5 falsche Codes | 15 Minuten warten; bei Verdacht Protokoll prüfen (`vault.unlock`, denied) |
+| Alle haben ihr Tresor-TOTP verloren | keine Person kann zurücksetzen | Datenbank: `DELETE FROM werkbank.vault_totp;` als `postgres` (im Betriebsbuch vermerken, ISB informieren) |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
 | `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
 

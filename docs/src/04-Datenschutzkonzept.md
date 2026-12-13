@@ -68,6 +68,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Server & IPs | Hostname, IP, MAC, Zweck, Standort, **Verantwortliche** (Freitext), Notizen, geändert von | Verantwortliche, Admins |
 | Tresor | Name, **Benutzername**, URL, Beschreibung, Schlagwörter (unverschlüsselt); Zertifikatsbetreff (ggf. Name und E-Mail); geheime Inhalte verschlüsselt | Kontoinhabende, Zertifikatsinhabende |
 | CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Tresor-Einträge | Postfachinhabende |
+| Tresor-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
 | OpenBao-Audit-Log | Anfragen des Backends, Werte als HMAC | keiner direkt (technisches Konto) |
 
@@ -121,6 +122,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Prüfergebnisse Uptime | 90 Tage (`RETENTION_CHECK_DAYS`) | täglicher Löschlauf |
 | Statuswechsel Uptime | 90 Tage | täglicher Löschlauf |
 | Protokoll | 365 Tage (`RETENTION_AUDIT_DAYS`) | täglicher Löschlauf, selbst protokolliert |
+| Tresor-Entsperrungen | bis Ablauf (Minuten), danach beim nächsten Entsperren gelöscht | automatisch |
+| TOTP-Einrichtung eines Admins | bis zum Zurücksetzen bzw. Entzug der Rolle | Zurücksetzen in der Oberfläche |
 | Server, Netze, Tresor, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
 | Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | OpenBao-Audit-Log | 365 Tage | Rotation durch Betrieb (Betriebskonzept) |

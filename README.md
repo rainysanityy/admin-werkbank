@@ -11,7 +11,7 @@ Zugang nur für Konten mit der Realm-Rolle `werkbank-admin` im Keycloak des Port
 
 ## Screenshots
 
-Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
+Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`; im Demo-Modus entsperrt jeder 6-stellige Code den Tresor).
 
 <table>
   <tr>
@@ -29,6 +29,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   <tr>
     <td width="50%"><img src="docs/screenshots/07-netze.png" alt="Netze"><br><sub><b>Netze</b> – Belegung je Netz</sub></td>
     <td width="50%"><img src="docs/screenshots/08-netz-detail.png" alt="Netz-Detail"><br><sub><b>Netz-Detail</b> – freie Adressen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/24-tresor-gesperrt.png" alt="Tresor gesperrt"><br><sub><b>Tresor gesperrt</b> – Entsperren mit eigenem TOTP-Code</sub></td>
+    <td width="50%"><img src="docs/screenshots/25-tresor-code-einrichten.png" alt="Tresor-Code einrichten"><br><sub><b>Tresor-Code einrichten</b> – einmalig per QR-Code</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Tresor"><br><sub><b>Tresor</b> – OpenBao-Verschlüsselung, Ablaufwarnungen</sub></td>
@@ -56,7 +60,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/21-protokoll.png" alt="Protokoll"><br><sub><b>Protokoll</b> – unveränderlich, hash-verkettet</sub></td>
-    <td width="50%"></td>
+    <td width="50%"><img src="docs/screenshots/26-tresor-totp-zugaenge.png" alt="TOTP-Zugänge"><br><sub><b>TOTP-Zugänge</b> – Zurücksetzen nur durch andere Admins</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/22-mobil-uptime.png" alt="Uptime mobil" width="260"><br><sub><b>Mobil</b> – Uptime</sub></td>
@@ -84,7 +88,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 |---|---|
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). |
-| **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
+| **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
 | **Werkzeuge** | CSV-Ersteller, Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 

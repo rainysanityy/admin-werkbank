@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, VaultItem, VaultStatus } from '../api/types';
@@ -6,6 +6,8 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
 import { generatePassword } from '../util/password';
+import type { VaultLockState } from '../api/types';
+import { isVaultLocked, VaultLockScreen, VaultUnlockBar } from './VaultLock';
 
 type Kind = VaultItem['kind'];
 type Filter = 'all' | Kind;
@@ -212,9 +214,29 @@ function VaultStatusBanner({ status }: { status: VaultStatus | null | undefined 
 }
 
 export default function Vault() {
+  const lock = useApi(() => api.get<VaultLockState>('/api/vault/lock'), []);
+  const status = useApi(() => api.get<VaultStatus>('/api/vault/status'), []);
+  const relock = useCallback(() => lock.reload(), [lock.reload]);
+  const st = lock.data;
+  const unlocked = !!st && (!st.required || !!st.unlockedUntil);
+  return (
+    <>
+      {!unlocked ? (
+        <>
+          <PageHead title="Tresor" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
+          <VaultStatusBanner status={status.data} />
+          <ErrorBanner error={lock.error} />
+          {st ? <VaultLockScreen state={st} onUnlocked={relock} /> : <ListSkeleton rows={2} />}
+        </>
+      ) : <VaultContent status={status.data} unlockedUntil={st.unlockedUntil} onLocked={relock} />}
+    </>
+  );
+}
+
+function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void }) {
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
-  const status = useApi(() => api.get<VaultStatus>('/api/vault/status'), []);
+  useEffect(() => { if (isVaultLocked(error)) onLocked(); }, [error, onLocked]);
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -230,9 +252,10 @@ export default function Vault() {
   return (
     <>
       <PageHead title="Tresor" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
+        {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
-      <VaultStatusBanner status={status.data} />
+      <VaultStatusBanner status={status} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}</div></div> : null}
       <ErrorBanner error={error} />
       <div className="wb-toolbar">

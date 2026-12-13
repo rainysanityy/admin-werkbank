@@ -32,7 +32,8 @@ Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber 
 | **Fehlerschwelle** | So viele Fehlschläge in Folge, bis ein Monitor als *Ausfall* gilt. Verhindert Fehlalarme. |
 | **Netz** | Ein IP-Bereich in CIDR-Schreibweise, z. B. `10.20.30.0/24`. |
 | **Tresor-Eintrag** | Ein Geheimnis mit öffentlichen Metadaten (Name, Benutzer, Server) und verschlüsseltem Inhalt. |
-| **Versiegelt** | Zustand des Tresors nach einem Neustart. Er muss erst von mehreren Admins entsperrt werden. |
+| **Versiegelt** | Zustand des Tresors nach einem Neustart des Servers. Er muss erst von mehreren Admins entsperrt werden. |
+| **Gesperrt / entsperrt** | Der Tresor ist für jede Person zusätzlich mit einem eigenen Einmalcode gesperrt und wird damit für 10 Minuten entsperrt. |
 | **OpenBao** | Die Schlüsselverwaltung hinter dem Tresor. |
 
 # Anmeldung
@@ -134,6 +135,28 @@ Der Hinweis oben zeigt, wie verschlüsselt wird:
 * **Lokal** (Übergang): AES-256-GCM mit einer Schlüsseldatei außerhalb der Datenbank.
 * **Tresor versiegelt** (rot): Nach einem Neustart des Servers. Die Liste bleibt sichtbar, Anzeigen und Anlegen sind gesperrt, bis entsperrt wurde (siehe Betriebskonzept).
 
+## Tresor entsperren (TOTP)
+
+Auch nach der Anmeldung ist der Tresor zunächst **gesperrt**. Er wird mit einem eigenen Einmalcode geöffnet, der unabhängig vom Anmeldecode ist.
+
+**Beim ersten Mal:** **Einrichten** wählen, den QR-Code mit der Authenticator-App scannen (es entsteht ein Eintrag „Admin-Werkbank“) und den angezeigten Code eingeben. Ohne Kamera lässt sich der Schlüssel unter dem QR-Code abtippen.
+
+![Tresor-Code einrichten](../screenshots/25-tresor-code-einrichten.png)
+
+**Danach:** den aktuellen Code eingeben und **Entsperren** wählen.
+
+![Tresor gesperrt](../screenshots/24-tresor-gesperrt.png)
+
+* Der Tresor bleibt **10 Minuten** entsperrt. Die Restzeit steht oben neben den Knöpfen. Danach sperrt er sich von selbst.
+* **Sperren** schließt ihn sofort (für alle eigenen Sitzungen).
+* Die Entsperrung gilt nur für die aktuelle Anmeldung. Nach einer neuen Anmeldung oder an einem anderen Gerät ist ein neuer Code nötig.
+* Jeder Code gilt nur einmal. Nach 5 falschen Codes ist das Entsperren 15 Minuten gesperrt.
+* Neues Telefon oder App verloren: Eine **andere** Person mit Werkbank-Rolle setzt den Code unter **TOTP-Zugänge** zurück. Danach richtet man ihn beim nächsten Öffnen neu ein. Das eigene Konto kann man nicht selbst zurücksetzen.
+
+![TOTP-Zugänge](../screenshots/26-tresor-totp-zugaenge.png)
+
+Einrichten, Entsperren, Fehlversuche, Sperren und Zurücksetzen stehen im Protokoll.
+
 ## Eintrag anlegen
 
 **Neuer Eintrag** und dann die Art wählen:
@@ -213,6 +236,9 @@ Die Werkbank funktioniert auch auf dem Smartphone. Die Navigation liegt dann unt
 
 **Warum ist ein Monitor rot, obwohl der Dienst läuft?**
 Meist fehlt eine Firewall-Freigabe vom Werkbank-Server zum Ziel, oder das Zertifikat ist nicht vertrauenswürdig. Die Meldung in den Details nennt den Grund.
+
+**Der Tresor fragt nach einem Code, obwohl ich angemeldet bin.**
+Das ist gewollt: Der Tresor hat einen eigenen Einmalcode (Abschnitt „Tresor entsperren“). Er gilt 10 Minuten.
 
 **Der Tresor sagt „versiegelt“.**
 Der Server wurde neu gestartet. Drei Personen mit Schlüsselteil müssen entsperren (Betriebskonzept, Abschnitt „OpenBao entsperren“).

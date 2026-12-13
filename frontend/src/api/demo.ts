@@ -138,9 +138,30 @@ let csvSettings = { fields: ['11', '30', 'BEISPIEL00'], delimiter: ';', lineEndi
 
 const delay = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120));
 
+// Tresor-Sperre im Demo-Modus: jeder 6-stellige Code entsperrt; ?einrichten zeigt die Ersteinrichtung
+let demoEnrolled = typeof location !== 'undefined' && !location.search.includes('einrichten');
+let demoUnlockedUntil: string | null = null;
+const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
   const path = url.split('?')[0]!;
   const r = (v: unknown) => delay(v as T);
+  if (path === '/api/vault/lock' && method === 'GET') {
+    if (demoUnlockedUntil && new Date(demoUnlockedUntil) < new Date()) demoUnlockedUntil = null;
+    return r({ required: true, enrolled: demoEnrolled, unlockedUntil: demoUnlockedUntil, lockedUntil: null, minutes: 10 });
+  }
+  if (path === '/api/vault/lock') { demoUnlockedUntil = null; return r({ ok: true }); }
+  if (path === '/api/vault/totp/setup') return r({ secret: DEMO_TOTP, uri: `otpauth://totp/Admin-Werkbank%3Ambeispiel?secret=${DEMO_TOTP}&issuer=Admin-Werkbank&algorithm=SHA1&digits=6&period=30` });
+  if (path === '/api/vault/unlock' || path === '/api/vault/totp/confirm') {
+    demoEnrolled = true;
+    demoUnlockedUntil = new Date(Date.now() + 10 * 60_000).toISOString();
+    return r({ unlockedUntil: demoUnlockedUntil });
+  }
+  if (path === '/api/vault/totp' && method === 'GET') return r([
+    { sub: 'demo', username: 'mbeispiel', confirmed_at: ago(1440 * 12), locked_until: null, created_at: ago(1440 * 12), self: true },
+    { sub: 'u2', username: 'lmuster', confirmed_at: ago(1440 * 30), locked_until: null, created_at: ago(1440 * 30), self: false },
+    { sub: 'u3', username: 'tbeispiel', confirmed_at: ago(1440 * 3), locked_until: null, created_at: ago(1440 * 3), self: false },
+  ]);
   if (path === '/api/me') return r({ sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo' });
   if (path === '/api/dashboard') return r({ monitors: MONITORS, events: EVENTS, expiringCerts: [
     { source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) },

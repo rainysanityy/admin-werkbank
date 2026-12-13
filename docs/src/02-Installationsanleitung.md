@@ -84,6 +84,8 @@ vi .env
 | `ALLOW_CIDR` | Netz, aus dem die Werkbank erreichbar ist (zusätzlich zur Firewall), z. B. `10.10.0.0/24` |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
+| `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
+| `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
 
@@ -179,7 +181,9 @@ sudo systemctl enable --now werkbank-backup.timer
 | Anmeldung ohne Einmalcode | „Zweiter Faktor erforderlich“ |
 | Anmeldung mit Rolle und Einmalcode | Uptime-Seite |
 | Monitor auf `https://WERKBANK_HOSTNAME/healthz` anlegen | nach 1 Minute *Online* |
+| Tresor öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
 | Tresor-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |
+| „Sperren“, dann falschen Code 5-mal | „Zu viele Fehlversuche“, Einträge `vault.unlock` (denied) im Protokoll |
 | `docker compose restart openbao` | Tresor zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
 | `./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
 | `sudo fedora-hardening/scripts/verify.sh` | Exit-Code 0 |

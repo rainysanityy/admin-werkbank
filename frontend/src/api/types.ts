@@ -61,3 +61,6 @@ export interface AuditEntry {
   id: number; ts: string; actor_name: string | null; action: string; entity_type: string; entity_id: string | null;
   outcome: 'success' | 'denied' | 'failure'; details: Record<string, unknown>;
 }
+
+export interface VaultLockState { required: boolean; enrolled: boolean; unlockedUntil: string | null; lockedUntil: string | null; minutes: number }
+export interface TotpAccount { sub: string; username: string; confirmed_at: string | null; locked_until: string | null; created_at: string; self: boolean }

@@ -53,7 +53,9 @@ Die Werkbank kennt bewusst nur eine Rolle. Eine Abstufung (z. B. nur lesen, Frei
 |---|---|---|---|
 | Uptime ansehen und pflegen | ✓ | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – |
-| Tresor: Metadaten sehen | ✓ | Datenbank (technisch) | – |
+| Tresor entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – |
+| Tresor-TOTP anderer zurücksetzen | ✓ (nie das eigene) | Datenbank (Notfall) | – |
+| Tresor: Metadaten sehen | ✓ (nach Entsperren) | Datenbank (technisch) | – |
 | Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – (nur Chiffrat) | – |
 | CSV-Ersteller | ✓ | – | – |
 | Protokoll lesen | ✓ | Datenbank (technisch) | – |
@@ -69,16 +71,18 @@ Die Werkbank kennt bewusst nur eine Rolle. Eine Abstufung (z. B. nur lesen, Frei
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
 4. Aufnahme in die Gruppe `/Werkbank-Admins` durch die Keycloak-Administration.
 5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
+6. Die Person richtet am selben Tag ihr Tresor-TOTP ein (Benutzerhandbuch, „Tresor entsperren“).
 
 ## Entzug
 
 * Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: Gruppe entfernen, Sitzungen in Keycloak beenden.
 * Prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
+* Tresor-TOTP der Person unter „TOTP-Zugänge“ zurücksetzen.
 * War die Person schlüsselverwahrend: Rekey (Kryptokonzept).
 
 ## Rezertifizierung
 
-Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins` und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
 |---|---|---|---|---|

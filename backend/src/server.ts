@@ -14,6 +14,7 @@ const vaultCrypto = createVaultCrypto(baoOptionsFromEnv(env), loadVaultKeys(env.
 const app = await buildApp({
   pool,
   vaultCrypto,
+  vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
   publicOrigin: env.PUBLIC_ORIGIN!,
   logLevel: env.LOG_LEVEL,
   rateLimitMax: env.RATE_LIMIT_MAX,

@@ -109,7 +109,8 @@ Bewertung nach BSI 200-3: Eintrittshäufigkeit (selten, mittel, häufig, sehr h�
 
 | Nr. | Gefährdung (elementar) | Szenario | Risiko vorher | Maßnahmen | Risiko nachher |
 |---|---|---|---|---|---|
-| R1 | G 0.18 Fehlplanung, G 0.23 unbefugtes Eindringen | Gestohlenes Portal-Kennwort reicht für Zugriff | hoch | Rolle `werkbank-admin`, zweiter Faktor Pflicht (`amr`), Admin-Netz | gering |
+| R1 | G 0.18 Fehlplanung, G 0.23 unbefugtes Eindringen | Gestohlenes Portal-Kennwort oder übernommene Sitzung reicht für Zugriff auf den Tresor | hoch | Rolle `werkbank-admin`, zweiter Faktor Pflicht (`amr`), eigene TOTP-Sperre des Tresors je Sitzung, Admin-Netz | gering |
+| R1a | G 0.23 | Angreifer mit fremder Sitzung richtet das Tresor-TOTP eines Kontos ein, das es noch nicht eingerichtet hat | mittel | Einrichtung wird protokolliert, Admins richten das TOTP direkt nach Freischaltung ein, Rezertifizierung prüft die Liste der TOTP-Zugänge | gering |
 | R2 | G 0.19 Offenlegung schützenswerter Informationen | Datenbank-Dump gelangt in falsche Hände | sehr hoch | Geheimnisse nur verschlüsselt, Schlüssel in OpenBao, Backups mit age verschlüsselt | gering |
 | R3 | G 0.28 Software-Schwachstellen | Lücke im Backend erlaubt Lesen der Datenbank | hoch | Chiffrat ohne OpenBao wertlos, AppRole nur encrypt/decrypt, Container-Härtung, Abhängigkeitsprüfung in CI | mittel |
 | R4 | G 0.23 | Angreifer mit Root auf dem Host liest OpenBao-Speicher | sehr hoch | SELinux, SSH-Härtung, AIDE, auditd, kein Swap-Auslagern, getrennter Server | mittel (Restrisiko) |
@@ -131,6 +132,7 @@ Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Res
 * Das Backend prüft **jedes** Token selbst: Signatur (RS256/PS256/ES256 über JWKS), Aussteller, Audience `werkbank-api`, Client `werkbank-frontend`, Ablauf, Token-Typ.
 * Zugang nur mit Realm-Rolle `werkbank-admin` (ORP.4). Abgewiesene Zugriffe werden protokolliert.
 * **Zweiter Faktor Pflicht** (`REQUIRE_MFA=1`): Claim `amr` muss `otp`, `hwk` oder `swk` enthalten (IA-2(1)).
+* **Tresor-Sperre mit eigenem TOTP** (`VAULT_REQUIRE_TOTP=1`): Liste, Anzeigen, Anlegen, Ändern und Löschen von Tresor-Einträgen erst nach Eingabe eines Einmalcodes, der unabhängig von Keycloak ist (eigenes Geheimnis je Admin, verschlüsselt wie Tresor-Einträge). Die Entsperrung gilt je Konto **und** Keycloak-Sitzung (`sid`) für `VAULT_UNLOCK_MINUTES` (Standard 10). Codes sind nur einmal gültig, nach 5 Fehlversuchen 15 Minuten Sperre, Zurücksetzen nur durch eine andere Person (Vier-Augen-Prinzip). Ein gestohlenes Sitzungstoken allein öffnet den Tresor damit nicht.
 * Netzbeschränkung zusätzlich zur Firewall (`ALLOW_CIDR`).
 * Kein lokales Konto in der Werkbank, kein eigener Kennwortspeicher.
 
@@ -175,7 +177,7 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 
 | Quelle | Inhalt | Aufbewahrung |
 |---|---|---|
-| Werkbank-Protokoll | Anlegen, Ändern, Löschen, Anzeigen von Geheimnissen, Exporte, abgewiesene Zugriffe | 365 Tage (`RETENTION_AUDIT_DAYS`) |
+| Werkbank-Protokoll | Anlegen, Ändern, Löschen, Anzeigen von Geheimnissen, Exporte, abgewiesene Zugriffe, Einrichten/Entsperren/Sperren/Zurücksetzen der Tresor-Sperre inkl. Fehlversuche | 365 Tage (`RETENTION_AUDIT_DAYS`) |
 | OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`, Rotation durch Betrieb |
 | Container-Logs | strukturierte JSON-Logs ohne Token | 5 × 20 MB je Container |
 | auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
@@ -212,7 +214,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 | Lage | Sofortmaßnahmen |
 |---|---|
-| Admin-Konto kompromittiert | Konto in Keycloak sperren, Sitzungen beenden, Protokoll nach `vault.reveal` des Kontos durchsuchen, **alle angezeigten Geheimnisse am Zielsystem ändern** |
+| Admin-Konto kompromittiert | Konto in Keycloak sperren, Tresor-TOTP des Kontos zurücksetzen, Sitzungen beenden, Protokoll nach `vault.reveal` des Kontos durchsuchen, **alle angezeigten Geheimnisse am Zielsystem ändern** |
 | Schlüsselteil verloren | Rekey mit drei vorhandenen Teilen, neue Teile verteilen |
 | Host kompromittiert | Server vom Netz, OpenBao gilt als kompromittiert: alle Geheimnisse an den Zielsystemen ändern, Neuaufbau |
 | Datenbank-Dump abgeflossen | ohne OpenBao-Zugriff nicht entschlüsselbar; Prüfen, ob auch OpenBao betroffen ist; Metadaten (Netzpläne) als offengelegt behandeln |
@@ -248,6 +250,8 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 | CM-6, CM-7 | Härtungsskripte, minimale Dienste |
 | CP-9, CP-10 | Backup, Wiederherstellung |
 | IA-2(1), IA-5 | 2FA, keine eigenen Kennwörter |
+| IA-11 | erneute Authentisierung (TOTP) vor Zugriff auf den Tresor, zeitlich begrenzt |
+| AC-7 | Sperre nach 5 Fehlversuchen |
 | SC-7 | Netzsegmente, Firewall |
 | SC-8, SC-13 | TLS, zugelassene Verfahren |
 | SC-12 | Schlüsselverwaltung in OpenBao, Shamir |

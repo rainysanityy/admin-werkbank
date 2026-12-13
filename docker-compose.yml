@@ -109,6 +109,8 @@ services:
       OIDC_ALLOWED_AZP: ${OIDC_ALLOWED_AZP:-werkbank-frontend}
       WERKBANK_ROLE: ${WERKBANK_ROLE:-werkbank-admin}
       REQUIRE_MFA: ${REQUIRE_MFA:-1}
+      VAULT_REQUIRE_TOTP: ${VAULT_REQUIRE_TOTP:-1}
+      VAULT_UNLOCK_MINUTES: ${VAULT_UNLOCK_MINUTES:-10}
       # Vertrauensspeicher für das TLS-Zertifikat des Portal-Keycloaks (interne CA)
       NODE_EXTRA_CA_CERTS: /run/secrets/werkbank_ca_bundle
       DB_HOST: db

@@ -22,6 +22,7 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Tresor-Inhalte (Normalfall) | OpenBao Transit, AES-256-GCM96, Schlüsselableitung je Eintrag (Kontext = Eintrags-ID) | Transit-Schlüssel `werkbank-tresor` in OpenBao | empfohlen |
 | Tresor-Inhalte (Rückfall/Altbestand) | AES-256-GCM, 96-Bit-Zufalls-IV, Eintrags-ID als AAD | lokale Schlüsseldatei, 256 Bit aus `openssl rand` | empfohlen |
 | Feste Felder des CSV-Erstellers | wie Tresor-Inhalte | wie oben | empfohlen |
+| Tresor-Sperre (TOTP) | RFC 6238, HMAC-SHA1, 30 s, 6 Ziffern, ±1 Schritt, Einmalverwendung | 160-Bit-Geheimnis je Admin, verschlüsselt wie Tresor-Inhalte | geeignet (HMAC-SHA1 ist für HOTP/TOTP weiterhin sicher; SHA-1 nicht für Signaturen) |
 | OpenBao-Speicher | Barrier AES-256-GCM, Keyring | Root Key, durch Shamir-Teilung geschützt (3 von 5) | empfohlen |
 | Browser ↔ Werkbank | TLS 1.3 / TLS 1.2 mit ECDHE und AEAD | Serverzertifikat der internen PKI | empfohlen |
 | Backend ↔ OpenBao | TLS 1.3, ECDSA P-256 | eigene CA (`secrets/openbao/`) | empfohlen |
