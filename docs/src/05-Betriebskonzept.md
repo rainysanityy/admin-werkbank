@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.1"
+version: "0.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -61,6 +61,10 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 **Abholung ohne Konto:** Der Proxy lässt aus `SHARE_ALLOW_CIDR` nur `/abholen/<id>`, `/api/public/` sowie `/assets/`, `/fonts/` und `/favicon.svg` zu (Rate-Limit 20/min je IP). Alles andere bleibt auf `ALLOW_CIDR` beschränkt. Liegen die Empfangenden außerhalb des Admin-Netzes, muss die vorgelagerte Firewall Port 443 aus diesem Netz zur Werkbank erlauben. Aus dem Internet sollte die Werkbank nie erreichbar sein.
 
+**Statusseite für alle Beschäftigten:** aus `STATUS_ALLOW_CIDR` nur `/status`, `/api/public/status` und die statischen Dateien (Rate-Limit 20/min je IP mit Puffer, Antwort 30 s zwischengespeichert). Erreichen viele Clients die Werkbank über eine gemeinsame NAT-Adresse, die Freigabe auf das Nutzernetz begrenzen und bei Bedarf die Zone `share` in `proxy/nginx.conf` anheben.
+
+**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf, nie umgekehrt.
+
 ## Verzeichnisse auf dem Server
 
 | Pfad | Inhalt |
@@ -70,6 +74,9 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `/srv/werkbank/app/secrets/openbao/` | OpenBao-CA, TLS, AppRole-Zugangsdaten |
 | `/srv/werkbank/app/proxy/certs/` | TLS-Zertifikat der Werkbank |
 | `/srv/backup/werkbank/` | verschlüsselte Backups (0700) |
+| `/var/lib/werkbank-security/report.json` | Härtungsbericht (root-Timer `werkbank-security-report.timer`, stündlich; im Backend nur lesend) |
+| `/usr/local/libexec/werkbank/` | `verify.sh` und `security-report.sh` (root-eigen) |
+| `/srv/werkbank/app/secrets/werkbank_kc_admin_secret` | Secret des Clients `werkbank-admin-api` (leer = Nutzerverwaltung aus) |
 | `~werkbank/.local/share/docker/volumes/` | Volumes (Datenbank, OpenBao) |
 
 # Laufender Betrieb
@@ -82,7 +89,9 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
 | monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem |
-| halbjährlich | Rezertifizierung der Gruppe `/Werkbank-Admins` |
+| stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
+| täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten |
+| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins` und `/Werkbank-UHD` (*Einstellungen → Nutzer*), Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
 
 Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
@@ -98,7 +107,8 @@ docker compose restart backend            # Neustart einzelner Dienst
 ./scripts/openbao-unseal.sh               # Tresor entsperren
 ./scripts/backup.sh                       # Backup sofort
 docker compose exec openbao bao status    # OpenBao-Zustand
-systemctl list-timers werkbank-backup.timer
+systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
+sudo systemctl start werkbank-security-report.service   # Härtungsbericht sofort neu
 ```
 
 ## Monitoring und Logging
@@ -123,6 +133,10 @@ Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao ve
 4. Umschläge neu versiegeln und Entsperrung im Betriebsbuch vermerken (Datum, Personen, Anlass).
 
 `./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe).
+
+## Nutzerverwaltung: Secret erneuern
+
+Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Keycloak unter *Clients → werkbank-admin-api → Credentials* neu erzeugen, danach `WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs` (schreibt die Datei neu) und `docker compose up -d backend`. Bis zum Neustart zeigt *Einstellungen → Nutzer* einen Fehler; die übrige Werkbank ist nicht betroffen.
 
 ## Kapazität und Performance
 
@@ -247,6 +261,11 @@ Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
 | Admin hat Telefon/Authenticator verloren | Tresor-TOTP nicht verfügbar | Eine andere Person: Tresor → TOTP-Zugänge → Zurücksetzen. Die betroffene Person richtet beim nächsten Öffnen neu ein |
 | „Zu viele Fehlversuche“ | 5 falsche Codes | 15 Minuten warten; bei Verdacht Protokoll prüfen (`vault.unlock`, denied) |
 | Alle haben ihr Tresor-TOTP verloren | keine Person kann zurücksetzen | Datenbank: `DELETE FROM werkbank.vault_totp;` als `postgres` (im Betriebsbuch vermerken, ISB informieren) |
+| Admin hat Telefon verloren, kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Tresor-TOTP zurücksetzen |
+| *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | Installationsanleitung Schritt 6 (`WERKBANK_USER_ADMIN=1`), Backend neu starten |
+| *Einstellungen → Nutzer*: Fehler 502 | Secret abgelaufen/erneuert oder Keycloak nicht erreichbar | Secret erneuern (siehe oben), Erreichbarkeit von Keycloak aus dem Netz `probe` prüfen |
+| Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
+| Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `docker compose up -d proxy` |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
 | `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
 
@@ -280,3 +299,4 @@ Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
 | Version | Datum | Änderung |
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
+| 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Härtungsbericht, Nutzerverwaltung, Kopplung, Benachrichtigungen |

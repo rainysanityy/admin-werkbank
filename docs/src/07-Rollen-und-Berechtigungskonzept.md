@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "0.1"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -21,12 +21,14 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 
 | Rolle | Wo | Rechte |
 |---|---|---|
-| **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Uptime, Server & IPs, Tresor (anlegen, anzeigen, ändern, löschen), Werkzeuge, Protokoll lesen |
-| **User-Help-Desk (UHD)** | Realm-Rolle `werkbank-uhd` (über Gruppe `/Werkbank-UHD`) | nur Lager: Artikel und Geräte anlegen, ausgeben, zurücknehmen, Journal lesen |
+| **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Startseite, Uptime, Server & IPs, Tresor (anlegen, anzeigen, ändern, löschen), Lager, Werkzeuge, Protokoll lesen, Einstellungen (Nutzerverwaltung, Härtung, Statusseite) |
+| **User-Help-Desk (UHD)** | Realm-Rolle `werkbank-uhd` (über Gruppe `/Werkbank-UHD`) | Startseite (nur Lager), Lager: Artikel und Geräte anlegen, ausgeben, zurücknehmen, Journal lesen; eigene Links, eigene Benachrichtigungen |
+| Öffentlichkeit im Nutzernetz | keine Anmeldung, Proxy-Freigabe `STATUS_ALLOW_CIDR` | nur die Statusseite: öffentliche Namen, Status und Verfügbarkeit freigegebener Dienste |
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
+| Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
-Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **Positivliste** (`/api/me`, `/api/stock/`). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`), auch wenn neue Bereiche dazukommen.
+Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **Positivliste** (`/api/me`, `/api/home`, `/api/stock/`, `/api/links`, `/api/notifications`). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`), auch wenn neue Bereiche dazukommen.
 
 ## Technische Rollen
 
@@ -48,6 +50,8 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 |---|---|---|
 | `werkbank-frontend` | öffentlich, PKCE S256, Redirect nur auf die Werkbank | Anmeldung im Browser |
 | `werkbank-api` | nur Audience (bearer-only) | Zielgruppe der Tokens |
+| `werkbank-admin-api` | vertraulich, nur Service-Account (optional) | Nutzerverwaltung. Rechte aus `realm-management`: nur `query-users`, `view-users`, `query-groups`, `manage-users`. Keine Realm-, Client-, Rollen- oder Gruppenverwaltung |
+| `servicerequest-werkbank` | vertraulich, nur Service-Account (optional) | Kopplung mit dem Service-Portal, Rolle `werkbank-integration` |
 
 # Berechtigungsmatrix
 
@@ -62,6 +66,13 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 | Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – | – (nur Chiffrat) | – |
 | Zertifikat bereitstellen (Link + PIN), zurückziehen | ✓ (protokolliert) | – | – | – |
 | CSV-Ersteller | ✓ | – | – | – |
+| Startseite | ✓ (alles) | ✓ (Lager, Benachrichtigungen) | – | – |
+| Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
+| Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben | Lager | – | – |
+| Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
+| Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
+| Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
+| Monitor auf öffentlicher Statusseite zeigen | ✓ | – | – | – |
 | Protokoll lesen | ✓ | – | Datenbank (technisch) | – |
 | OpenBao entsperren | – | – | – (allein nicht möglich) | ✓ (3 gemeinsam) |
 | Backup/Restore | – | – | ✓ | – |
@@ -73,16 +84,23 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 1. Antrag der vorgesetzten Stelle (Ticket im Service-Portal) mit Begründung.
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
-4. Aufnahme in die Gruppe `/Werkbank-Admins` durch die Keycloak-Administration.
+4. Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins` bzw. `/Werkbank-UHD`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
 5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
 6. Die Person richtet am selben Tag ihr Tresor-TOTP ein (Benutzerhandbuch, „Tresor entsperren“).
 
 ## Entzug
 
-* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: Gruppe entfernen, Sitzungen in Keycloak beenden.
+* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen (beendet die Sitzungen sofort).
 * Prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
 * Tresor-TOTP der Person unter „TOTP-Zugänge“ zurücksetzen.
 * War die Person schlüsselverwahrend: Rekey (Kryptokonzept).
+
+## Kennwort und zweiter Faktor (Helpdesk)
+
+* Identität vorher sicher prüfen (Rückruf über die bekannte Nummer oder persönlich). Nie auf Zuruf per E-Mail.
+* Das temporäre Kennwort persönlich oder telefonisch weitergeben, nicht per E-Mail oder Chat.
+* Das eigene Konto kann niemand selbst zurücksetzen; dafür ist immer eine zweite Admin-Person nötig (Vier-Augen-Prinzip).
+* Jede Aktion steht im Protokoll (`user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`).
 
 ## Rezertifizierung
 
@@ -102,3 +120,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Rolle User-Help-Desk (Lager), Bereitstellung an Empfangende ohne Konto |
+| 0.3 | Dezember 2026 | Nutzerverwaltung (Client `werkbank-admin-api`), Startseite, Links, Benachrichtigungen, Härtungsübersicht, öffentliche Statusseite, Kopplung mit dem Service-Portal |

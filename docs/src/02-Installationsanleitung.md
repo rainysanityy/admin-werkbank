@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.1"
+version: "0.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -56,6 +56,8 @@ sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen
 sudo systemctl reboot
 ```
 
+`harden.sh` richtet außerdem die **stündliche Server-Prüfung** für *Einstellungen → Härtung* ein (`werkbank-security-report.timer`, Bericht unter `/var/lib/werkbank-security/report.json`, SELinux-Typ `container_ro_file_t`, für die Werkbank nur lesbar). Nachträglich oder nach Updates: `sudo fedora-hardening/scripts/install-security-report.sh`.
+
 Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Docker an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
 
 # Schritt 3 – Projekt bereitstellen
@@ -83,6 +85,9 @@ vi .env
 | `KEYCLOAK_REALM` | Standard `itportal` |
 | `ALLOW_CIDR` | Netz, aus dem die Werkbank erreichbar ist (zusätzlich zur Firewall), z. B. `10.10.0.0/24` |
 | `SHARE_ALLOW_CIDR` | Netz, aus dem Personen **ohne Konto** bereitgestellte Zertifikate abholen dürfen. Gilt nur für `/abholen/…`, `/api/public/` und die statischen Dateien. Leer = wie `ALLOW_CIDR`. Beispiel: `10.0.0.0/8` |
+| `STATUS_ALLOW_CIDR` | Netz, aus dem die **öffentliche Statusseite** `/status` erreichbar ist (nur `/status`, `/api/public/status` und die statischen Dateien). Leer = wie `ALLOW_CIDR`. Für alle Beschäftigten z. B. `10.0.0.0/8` |
+| `PUBLIC_STATUS_ENABLED`, `PUBLIC_STATUS_TITLE` | Statusseite an/aus (Standard `1`) und Überschrift (Standard *IT-Systemstatus*) |
+| `SECURITY_REPORT_DIR` | Verzeichnis des Härtungsberichts, `/var/lib/werkbank-security` |
 | `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (nur Lager), Standard `werkbank-uhd`; leer = abgeschaltet |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
@@ -122,6 +127,12 @@ Das Skript ist idempotent und legt an:
 * Client `werkbank-api` (nur Audience),
 * Client `werkbank-frontend` (öffentlich, Authorization Code mit PKCE S256, Redirect nur auf `https://WERKBANK_HOSTNAME/*`),
 * Mapper für Audience und AMR (Nachweis des zweiten Faktors im Token).
+
+**Nutzerverwaltung (empfohlen):** mit `WERKBANK_USER_ADMIN=1` legt das Skript zusätzlich den vertraulichen Client `werkbank-admin-api` an. Sein Dienstkonto bekommt nur die Rechte `query-users`, `view-users`, `query-groups` und `manage-users` aus `realm-management` (keine Realm-, Client- oder Rollenverwaltung). Das Secret landet in `secrets/werkbank_kc_admin_secret` und wird nicht ausgegeben. Läuft das Skript auf dem Portal-Server, die Datei per `scp` in `secrets/` der Werkbank kopieren (`chmod 0444`, Verzeichnis `0700`). Ohne diese Datei ist *Einstellungen → Nutzer* abgeschaltet.
+
+```bash
+WERKBANK_USER_ADMIN=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
+```
 
 Alle Mitglieder von `/Werkbank-Admins` und `/Werkbank-UHD` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
 
@@ -174,6 +185,23 @@ Den öffentlichen Schlüssel (`age1…`) in `.env` als `BACKUP_AGE_RECIPIENT` ei
 sudo systemctl enable --now werkbank-backup.timer
 ```
 
+# Optional – Kopplung mit dem Service-Portal
+
+Vorbereitet, aber **standardmäßig aus**. Die Kopplung erlaubt dem Portal (Pull-Modell, kein Datenbankzugriff):
+
+* dem UHD im Ticket den Lagerstand zu zeigen und vor leeren Artikeln zu warnen,
+* aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal als `portal:<Person>`),
+* das im Tresor zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
+
+Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht; Personen können diesen Pfad nicht nutzen.
+
+1. Keycloak: `INTEGRATION=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… node scripts/keycloak-client.mjs` legt den vertraulichen Client `servicerequest-werkbank` mit der Rolle `werkbank-integration` an und schreibt das Secret nach `secrets/servicerequest_werkbank_secret`.
+2. Werkbank `.env`: `INTEGRATION_ENABLED=1`, `INTEGRATION_ALLOW_CIDR=<IP des Portal-Servers>/32`, bei Bedarf `CERT_DEPLOY_TARGETS=portal`. Danach `docker compose up -d`.
+3. Portal: das Secret als `secrets/werkbank/client_secret` ablegen und in dessen `.env` `WERKBANK_URL=https://WERKBANK_HOSTNAME`, optional `WERKBANK_CA_FILE` und `WERKBANK_CERT_TARGET=portal` setzen (siehe Betriebskonzept des Portals).
+4. Im Tresor beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen. Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
+
+Abschalten: `INTEGRATION_ENABLED=0` – die Schnittstelle existiert dann nicht mehr (404), das Portal zeigt die Lagerfunktionen nicht an.
+
 # Schritt 10 – Abnahme
 
 | Prüfung | Erwartung |
@@ -182,7 +210,10 @@ sudo systemctl enable --now werkbank-backup.timer
 | Aufruf aus einem anderen Netz | keine Verbindung (Firewall) bzw. 403 (`ALLOW_CIDR`) |
 | Anmeldung ohne Rolle | „Kein Zugriff auf die Werkbank“, Eintrag `auth.denied` im Protokoll |
 | Anmeldung ohne Einmalcode | „Zweiter Faktor erforderlich“ |
-| Anmeldung mit Rolle und Einmalcode | Uptime-Seite |
+| Anmeldung mit Rolle und Einmalcode | Startseite mit Kacheln, Glocke oben rechts |
+| *Einstellungen → Nutzer* | Liste der Admins und UHD; bei Testkonto Kennwort zurücksetzen → temporäres Kennwort, Eintrag `user.password_reset` |
+| *Einstellungen → Härtung* | Bericht vom Server, nicht älter als eine Stunde |
+| `https://WERKBANK_HOSTNAME/status` aus dem Nutzernetz | Statusseite ohne Anmeldung, nur Dienste mit öffentlichem Namen |
 | Monitor auf `https://WERKBANK_HOSTNAME/healthz` anlegen | nach 1 Minute *Online* |
 | Tresor öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
 | Tresor-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |

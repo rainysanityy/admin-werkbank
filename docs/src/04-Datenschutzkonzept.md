@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "0.1"
+version: "0.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -72,6 +72,11 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
 | Lager | Artikel, Seriennummern, Inventarnummern; **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
+| Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit; keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
+| Meine Links | Titel, Adresse, Gruppe, Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
+| Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
+| Nutzerverwaltung | keine eigene Speicherung: Konten, Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
+| Härtungsbericht | Prüfergebnisse des Servers, Hostname, Anzahl fehlgeschlagener SSH-Anmeldungen (ohne Namen oder IPs) | keiner (technische Daten) |
 | OpenBao-Audit-Log | Anfragen des Backends, Werte als HMAC | keiner direkt (technisches Konto) |
 
 **Cookies und Endgerätezugriff:** Die Werkbank setzt keine eigenen Cookies. Keycloak verwendet technisch notwendige Sitzungscookies. Die Darstellungswahl liegt im `localStorage`. Beides ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG), eine Einwilligung ist nicht nötig. Zugriffstokens liegen nur im Arbeitsspeicher.
@@ -82,6 +87,8 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 |---|---|
 | Admins mit Rolle `werkbank-admin` | alle Bereiche einschließlich Protokoll |
 | User-Help-Desk mit Rolle `werkbank-uhd` | nur Lager (Bestand, Geräte, Journal) |
+| Beschäftigte im Nutzernetz (ohne Konto) | nur die öffentliche Statusseite |
+| Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person und Ticketnummer landen im Journal), freigegebenes TLS-Zertifikat abholen |
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
 | Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
 | Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
@@ -115,7 +122,10 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Kein eigener Kontenspeicher | Identitätsdaten bleiben in Keycloak |
 | Geheimnisse verschlüsselt, Anzeige nur einzeln | Kontodaten Dritter sind auch für Datenbank-Admins nicht lesbar |
 | Freitextfelder mit Hinweis | Admins werden angehalten, keine unnötigen Personendaten zu erfassen |
-| Automatische Löschung | Prüfergebnisse 90 Tage, Protokoll 365 Tage |
+| Automatische Löschung | Prüfergebnisse 90 Tage, Benachrichtigungen 90 Tage, Protokoll 365 Tage |
+| Öffentliche Statusseite nur auf Freigabe | erscheint nur, was ein Admin ausdrücklich mit öffentlichem Namen versieht; keine internen Namen, Ziele oder Fehlermeldungen |
+| Persönliche Links strikt getrennt | jede Abfrage ist an die eigene Kennung gebunden; Adressen mit Zugangsdaten werden abgelehnt |
+| Nutzerverwaltung ohne Kopie | Kontodaten werden nicht in die Werkbank übernommen; temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
 
@@ -126,6 +136,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Prüfergebnisse Uptime | 90 Tage (`RETENTION_CHECK_DAYS`) | täglicher Löschlauf |
 | Statuswechsel Uptime | 90 Tage | täglicher Löschlauf |
 | Protokoll | 365 Tage (`RETENTION_AUDIT_DAYS`) | täglicher Löschlauf, selbst protokolliert |
+| Benachrichtigungen und Gelesen-Vermerke | 90 Tage | stündlicher Löschlauf |
+| Meine Links | bis zur Löschung durch die Person; bei Entzug des Zugangs auf Antrag bzw. jährliche Durchsicht | manuell |
 | Tresor-Entsperrungen | bis Ablauf (Minuten), danach beim nächsten Entsperren gelöscht | automatisch |
 | TOTP-Einrichtung eines Admins | bis zum Zurücksetzen bzw. Entzug der Rolle | Zurücksetzen in der Oberfläche |
 | Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage); stündlicher Löschlauf | automatisch |
@@ -204,3 +216,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | Version | Datum | Änderung |
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
+| 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Meine Links, Benachrichtigungen, Nutzerverwaltung, Härtungsbericht, Kopplung |

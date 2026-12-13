@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "0.1"
+version: "0.2"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -52,6 +52,10 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | A3 | Uptime-Überwachung | Scheduler im Backend, prüft Ziele über das Netz `probe` |
 | A4 | Server- und IP-Dokumentation | Netze, Hosts, Zuständigkeiten |
 | A5 | Protokoll | Hash-verkettetes Audit-Log in PostgreSQL |
+| A6 | Lager | Bestand, Geräte, Journal (Admins, UHD) |
+| A7 | Nutzerverwaltung | Änderungen an Keycloak-Konten über den Client `werkbank-admin-api` |
+| A8 | Öffentliche Statusseite | Lesender, anonymer Endpunkt `/api/public/status` und Seite `/status` |
+| A9 | Härtungsbericht | Root-Timer auf dem Host, Bericht nur lesend im Backend eingebunden |
 | D1 | PostgreSQL 17 | Datenbank `werkbank`, Rollen `werkbank_migrator` und `werkbank_app` |
 | D2 | OpenBao 2.7 | Transit-Engine, Raft-Speicher, Audit-Log |
 | N1 | Reverse Proxy (nginx) | TLS-Terminierung, Sicherheits-Header, Ratenbegrenzung, IP-Filter |
@@ -136,7 +140,10 @@ Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Res
 * Zugang nur mit Realm-Rolle `werkbank-admin` (ORP.4). Abgewiesene Zugriffe werden protokolliert.
 * **Zweiter Faktor Pflicht** (`REQUIRE_MFA=1`): Claim `amr` muss `otp`, `hwk` oder `swk` enthalten (IA-2(1)).
 * **Tresor-Sperre mit eigenem TOTP** (`VAULT_REQUIRE_TOTP=1`): Liste, Anzeigen, Anlegen, Ändern und Löschen von Tresor-Einträgen erst nach Eingabe eines Einmalcodes, der unabhängig von Keycloak ist (eigenes Geheimnis je Admin, verschlüsselt wie Tresor-Einträge). Die Entsperrung gilt je Konto **und** Keycloak-Sitzung (`sid`) für `VAULT_UNLOCK_MINUTES` (Standard 10). Codes sind nur einmal gültig, nach 5 Fehlversuchen 15 Minuten Sperre, Zurücksetzen nur durch eine andere Person (Vier-Augen-Prinzip). Ein gestohlenes Sitzungstoken allein öffnet den Tresor damit nicht.
-* Netzbeschränkung zusätzlich zur Firewall (`ALLOW_CIDR`).
+* Netzbeschränkung zusätzlich zur Firewall (`ALLOW_CIDR`). Anonyme Bereiche haben eigene, enge Freigaben: Abholseite (`SHARE_ALLOW_CIDR`), Statusseite (`STATUS_ALLOW_CIDR`), Kopplung (`INTEGRATION_ALLOW_CIDR`, Standard nur `127.0.0.1`).
+* **Nutzerverwaltung** (ORP.4.A2, A4, A8): eigener vertraulicher Client mit minimalen `realm-management`-Rechten (Konten lesen/ändern, Gruppen lesen); keine Rollen-, Client- oder Realm-Verwaltung. Nicht am eigenen Konto, letzter Admin geschützt, Kennwort/2FA/Sperre nur für Konten mit Werkbank-Zugang. Nach jeder Rechte- oder Sicherheitsänderung werden die Sitzungen des Kontos beendet. Temporäre Kennwörter (16 Zeichen, 4 Klassen) werden einmal angezeigt, nie gespeichert oder protokolliert.
+* **Öffentliche Statusseite:** nur Dienste mit ausdrücklich gesetztem öffentlichem Namen; Antwort ohne Ziele, IDs, Meldungen oder Latenzen; 30 s Cache und Ratenbegrenzung gegen Last; `noindex`.
+* **UHD** nach Positivliste (Default-Deny) für neue Bereiche.
 * Kein lokales Konto in der Werkbank, kein eigener Kennwortspeicher.
 
 ## Anwendungssicherheit (OWASP Top 10)
@@ -146,13 +153,13 @@ Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Res
 | A01 Zugriffskontrolle | Globaler Auth-Hook für alle `/api/`-Routen, Origin-Prüfung bei schreibenden Anfragen |
 | A02 Kryptografie | siehe Kryptokonzept |
 | A03 Injection | ausschließlich parametrisierte SQL-Abfragen, Eingaben mit zod validiert, CSV-Export mit Schutz gegen Formel-Injection |
-| A04 Unsicheres Design | Geheimnisse nie in Listen, nur über protokolliertes `reveal`, Anzeige im Browser nach 30 s ausgeblendet |
+| A04 Unsicheres Design | Geheimnisse nie in Listen, nur über protokolliertes `reveal`, Anzeige im Browser nach 30 s ausgeblendet; persönliche Links nur `http(s)` ohne Zugangsdaten, Benachrichtigungslinks nur relative Pfade |
 | A05 Fehlkonfiguration | Konfiguration wird beim Start validiert (Fail-Secure), Sicherheits-Header, CSP ohne `unsafe-inline` |
 | A06 Veraltete Komponenten | `npm audit` in CI, feste Image-Versionen, automatische OS-Updates |
 | A07 Authentisierung | siehe oben |
 | A08 Integrität | Lockfiles, Build mit `npm ci`, Container ohne npm zur Laufzeit |
 | A09 Protokollierung | Audit-Log, strukturierte Logs ohne Token |
-| A10 SSRF | Monitorziele nur von Admins, eigenes Netz, keine Weitergabe von Antwortinhalten |
+| A10 SSRF | Monitorziele nur von Admins, eigenes Netz, keine Weitergabe von Antwortinhalten (auch nicht auf der Statusseite) |
 
 Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal` und manuelle Prüfungen), Größenlimits je Route, Antwort-Header `X-Request-ID` zur Nachverfolgung.
 
@@ -276,3 +283,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | Version | Datum | Änderung |
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
+| 0.2 | Dezember 2026 | Bereitstellung, UHD/Lager, Nutzerverwaltung, Statusseite, Härtungsbericht, Kopplung mit dem Service-Portal |

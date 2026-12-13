@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.1"
+version: "0.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -11,16 +11,20 @@ audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
 
 Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche Aufgaben, die bisher in Skripten, Tabellen und Notizen verteilt waren:
 
-* **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen.
+* **Start:** das Wichtigste auf einen Blick, dazu die **Glocke** für Benachrichtigungen.
+* **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen, auf Wunsch mit öffentlicher **Statusseite** für alle Beschäftigten.
 * **Server & IPs:** Netze und Server mit festen IP-Adressen dokumentieren.
 * **Tresor:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
+* **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
+* **Links:** persönliche Linksammlung statt Browser-Favoriten.
+* **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
 * **Werkzeuge:** CSV-Ersteller, Subnetz-Rechner, chmod-Rechner, Cron-Erklärer, Kennwort-Generator und Zertifikats-Decoder.
 * **Protokoll:** nachvollziehen, wer wann was getan hat.
 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
 
 ::: tip
-**Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Links (am Handy unten) zwischen Uptime, Server & IPs, Tresor, Werkzeuge und Protokoll wechseln. Alles, was Geheimnisse berührt, wird protokolliert.
+**Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Links (am Handy unten) zwischen Start, Uptime, Server & IPs, Tresor, Lager, Werkzeuge, Links, Protokoll und Einstellungen wechseln. Neues meldet die Glocke oben rechts. Alles, was Geheimnisse berührt, wird protokolliert.
 :::
 
 ## Begriffe
@@ -58,9 +62,38 @@ Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der 
 
 ![Uptime-Übersicht im dunklen Modus](../screenshots/02-uptime-dunkel.png)
 
+# Startseite
+
+Nach der Anmeldung öffnet sich die **Startseite**. Sie fasst zusammen, was gerade Aufmerksamkeit braucht:
+
+* **Kacheln:** Dienste online (mit Ausfällen und Warnungen), Zertifikate, die in 30 Tagen ablaufen, Lagerartikel unter Mindestbestand und der Härtungsgrad des Servers. Ein Klick führt in den jeweiligen Bereich.
+* **Aktuelle Störungen** mit Dauer und Meldung, **Zertifikate**, die bald ablaufen, und **Lager knapp**.
+* Rechts: **ungelesene Benachrichtigungen**, der **Bestand** (Server, Netze, Tresor-Einträge, offene Freigaben) und die **letzte Aktivität** aus dem Protokoll.
+* Unten: die ersten **eigenen Links**.
+
+![Startseite](../screenshots/38-startseite.png)
+
+Die Seite aktualisiert sich jede Minute von selbst.
+
+## Glocke (Benachrichtigungen)
+
+Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Service-Portal. Ein Klick öffnet die Liste; ein Klick auf eine Meldung springt an die passende Stelle und markiert sie als gelesen. **Alle gelesen** leert den Zähler. Auf Wunsch zeigt der Browser zusätzlich Desktop-Hinweise, wenn die Werkbank im Hintergrund ist.
+
+![Glocke](../screenshots/41-glocke.png)
+
+| Meldung | Wer sieht sie |
+|---|---|
+| Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
+| Zertifikat läuft in 30 bzw. 7 Tagen ab oder ist abgelaufen | Admins |
+| Lager knapp oder leer | Admins und UHD |
+| Abweichungen bei der Server-Härtung | Admins |
+| Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
+
+Meldungen werden nach 90 Tagen gelöscht.
+
 # Uptime
 
-Die Startseite zeigt alle Monitore, gruppiert (z. B. *Anwendungen*, *Infrastruktur*, *Netzwerk*). Oben stehen die Zähler **Online**, **Warnung**, **Ausfall** und **Pausiert/ausstehend**. Rechts stehen die letzten Statuswechsel und Zertifikate, die bald ablaufen (aus Monitoren und Tresor).
+Die Seite **Uptime** zeigt alle Monitore, gruppiert (z. B. *Anwendungen*, *Infrastruktur*, *Netzwerk*). Oben stehen die Zähler **Online**, **Warnung**, **Ausfall** und **Pausiert/ausstehend**. Rechts stehen die letzten Statuswechsel und Zertifikate, die bald ablaufen (aus Monitoren und Tresor).
 
 ![Uptime-Übersicht](../screenshots/01-uptime-hell.png)
 
@@ -88,6 +121,7 @@ Jede Karte zeigt eine **Herzschlag-Leiste** der letzten Prüfungen (grün = erre
 | Zertifikatskette prüfen | Nur für Testsysteme mit selbstsigniertem Zertifikat ausschalten. |
 | Zugehöriger Server | Verknüpft den Monitor mit einem Eintrag unter *Server & IPs*. |
 | Prüfung aktiv | Ausgeschaltet = pausiert (z. B. während einer Wartung). |
+| Öffentliche Statusseite | Zeigt den Dienst unter einem **öffentlichen Namen** und einer **öffentlichen Gruppe** auf der Statusseite (siehe unten). |
 
 ::: note
 Die Prüfungen laufen vom Werkbank-Server aus. Ein Ziel muss also von dort erreichbar sein. Gegebenenfalls Firewall-Freigaben vom Werkbank-Server zu den Zielen einrichten.
@@ -98,6 +132,20 @@ Die Prüfungen laufen vom Werkbank-Server aus. Ein Ziel muss also von dort errei
 Ein Klick auf eine Karte öffnet die Details: Verfügbarkeit über 24 Stunden, 7 und 30 Tage, die Antwortzeit der letzten 24 Stunden, die Verfügbarkeit je Tag, die letzten Prüfungen mit Meldung und alle Statuswechsel. **Jetzt prüfen** startet sofort eine Prüfung. Über **Bearbeiten** und **Löschen** wird der Monitor geändert oder entfernt.
 
 ![Monitor-Details](../screenshots/03-monitor-detail.png)
+
+## Öffentliche Statusseite
+
+Unter `https://<werkbank>/status` gibt es eine **Statusseite ohne Anmeldung** für alle Beschäftigten. Sie beantwortet nur die Frage „Läuft E-Mail / das Portal / die Dateiablage gerade?“:
+
+* Es erscheinen **nur Monitore, bei denen „Auf der öffentlichen Statusseite zeigen“ eingeschaltet ist**, und zwar unter ihrem öffentlichen Namen (z. B. *E-Mail* statt *Mailserver SMTP*).
+* Je Dienst: Status (*In Betrieb*, *Eingeschränkt*, *Störung*, *Wartung*), 30 Tagesbalken und die Verfügbarkeit in Prozent.
+* **Nicht** zu sehen: Hostnamen, IP-Adressen, Ports, URLs, Fehlermeldungen, Antwortzeiten, interne Namen.
+
+![Monitor öffentlich schalten](../screenshots/49-monitor-oeffentlich.png)
+
+![Öffentliche Statusseite](../screenshots/50-statusseite.png)
+
+Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CIDR`). Unter *Einstellungen → Statusseite* steht, welche Monitore gerade öffentlich sind.
 
 # Server & IPs
 
@@ -189,6 +237,10 @@ Bei Zertifikaten gibt es zusätzlich **Zertifikat herunterladen** (öffentlicher
 
 Jedes Anzeigen, Herunterladen, Ändern und Löschen steht mit Name und Zeit im Protokoll.
 
+## Zertifikat automatisch ausrollen
+
+Bei TLS-Einträgen mit privatem Schlüssel gibt es im Eintrag den Bereich **Automatisch ausrollen**. Ist dort *Service-Portal* gewählt und die Kopplung eingeschaltet (Installationsanleitung, „Kopplung mit dem Service-Portal“), holt sich das Portal das Zertifikat selbst ab und tauscht es aus. Daneben steht, wann es zuletzt abgeholt wurde. Für ein neues Zertifikat: neuen Eintrag anlegen und dort das Ziel wählen – das vorherige wird damit abgelöst.
+
 ## Zertifikat an Personen ohne Konto bereitstellen
 
 Für Dienstleister oder Kolleginnen ohne Werkbank-Zugang: Zertifikat öffnen und **Bereitstellen** wählen.
@@ -259,9 +311,27 @@ Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Pers
 
 ## Ansicht für den User-Help-Desk
 
-Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung nur das Lager. Server, Tresor, Werkzeuge und Protokoll sind für sie gesperrt, auch direkt über die Schnittstelle.
+Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links. Server, Tresor, Werkzeuge, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle.
 
 ![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
+
+![Startseite für den UHD](../screenshots/40-startseite-uhd.png)
+
+# Meine Links
+
+Unter **Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberflächen von Firewall, Switches und Hypervisor, Wiki, Herstellerportale. So braucht es keine Browser-Favoriten, und die Sammlung ist an jedem Rechner gleich.
+
+![Meine Links](../screenshots/42-meine-links.png)
+
+* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*) und eine Notiz.
+* Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
+* Die Links sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
+
+![Link anlegen](../screenshots/43-link-anlegen.png)
+
+::: warning
+Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Tresor.
+:::
 
 # Werkzeuge
 
@@ -292,6 +362,46 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 
 ![Cron-Erklärer](../screenshots/18-cron-erklaerer.png)
 
+# Einstellungen
+
+Nur für Admins. Drei Reiter: **Nutzer**, **Härtung** und **Statusseite**.
+
+## Nutzer
+
+Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hier den **Werkbank-Zugang** und hilft bei Kennwort und zweitem Faktor, ähnlich wie die Benutzerverwaltung im Portal.
+
+![Nutzerverwaltung](../screenshots/44-nutzerverwaltung.png)
+
+| Aktion | Wirkung |
+|---|---|
+| **Zugang** (Admin / User-Help-Desk / Kein Zugang) | setzt die Gruppe `/Werkbank-Admins` bzw. `/Werkbank-UHD`. Laufende Sitzungen werden beendet, damit die Änderung sofort gilt. Ohne Authenticator-App muss die Person sie bei der nächsten Anmeldung einrichten. |
+| **Kennwort zurücksetzen** (Schlüssel) | erzeugt ein temporäres Kennwort, das **nur einmal** angezeigt wird. Bei der nächsten Anmeldung muss ein eigenes vergeben werden. |
+| **Zweiten Faktor zurücksetzen** (Handy) | entfernt die Authenticator-App, z. B. bei Handyverlust. Die Einrichtung wird bei der nächsten Anmeldung verlangt. |
+| **Sitzungen beenden** | meldet die Person überall ab. |
+| **Sperren / Entsperren** | Das Konto kann sich danach nirgends mehr anmelden, auch nicht im Portal. |
+
+Über das Suchfeld lassen sich auch Konten **ohne** Werkbank-Zugang finden, um ihnen einen Zugang zu geben.
+
+![Temporäres Kennwort](../screenshots/45-nutzer-kennwort.png)
+
+::: note
+Schutzregeln: Das **eigene Konto** lässt sich hier nicht ändern, der **letzte Admin** kann weder entfernt noch gesperrt werden. Kennwort, 2FA und Sperre gehen nur bei Konten mit Werkbank-Zugang; alle anderen Konten verwaltet das Service-Portal. Jede Aktion steht im Protokoll, das temporäre Kennwort nicht. Es bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.
+:::
+
+## Härtung
+
+Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen und Hinweise, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Tresor-TOTP, OpenBao, Kopplung, Statusseite).
+
+![Härtung](../screenshots/47-haertung.png)
+
+Der Bericht entsteht **stündlich auf dem Server** (root-Timer, `verify.sh` aus der BSI-Härtung). Die Werkbank liest ihn nur. *Nur Abweichungen und Hinweise* blendet alles Erfüllte aus. Bei neuen Abweichungen meldet sich die Glocke. Ist der Bericht älter als drei Stunden, steht *veraltet* daneben.
+
+## Statusseite
+
+Listet die Monitore, die auf der öffentlichen Statusseite erscheinen, mit internem Namen und Status, und öffnet die Statusseite.
+
+![Statusseite verwalten](../screenshots/48-statusseite-verwaltung.png)
+
 # Protokoll
 
 Das Protokoll zeigt jede Änderung und jeden Zugriff auf Geheimnisse: Zeit, Person, Aktion, Objekt und Ergebnis. Auch abgewiesene Zugriffe (fehlende Rolle, fehlender zweiter Faktor) stehen darin. Über den Filter lässt sich nach Bereich eingrenzen.
@@ -304,9 +414,17 @@ Einträge können weder geändert noch gelöscht werden. Nach der Aufbewahrungsf
 
 Die Werkbank funktioniert auch auf dem Smartphone. Die Navigation liegt dann unten.
 
-![Uptime mobil](../screenshots/22-mobil-uptime.png){width=40%} ![Tresor mobil, dunkel](../screenshots/23-mobil-tresor.png){width=40%}
+![Startseite mobil](../screenshots/52-mobil-startseite.png){width=32%} ![Uptime mobil](../screenshots/22-mobil-uptime.png){width=32%} ![Statusseite mobil](../screenshots/53-mobil-statusseite.png){width=32%}
+
+Die Navigation lässt sich am Handy seitlich wischen, wenn nicht alle Bereiche nebeneinander passen.
 
 # Häufige Fragen
+
+**Eine Kollegin hat ihr Handy verloren und kommt nicht mehr rein.**
+*Einstellungen → Nutzer*, beim Konto **Zweiten Faktor zurücksetzen**. Bei der nächsten Anmeldung richtet sie die App neu ein. Das geht nur durch eine andere Admin-Person, nicht am eigenen Konto.
+
+**Die Härtung zeigt „Noch kein Bericht vom Server“.**
+Der Timer ist noch nicht eingerichtet (Installationsanleitung, Schritt 2) oder `SECURITY_REPORT_DIR` fehlt in der `.env`.
 
 **Warum ist ein Monitor rot, obwohl der Dienst läuft?**
 Meist fehlt eine Firewall-Freigabe vom Werkbank-Server zum Ziel, oder das Zertifikat ist nicht vertrauenswürdig. Die Meldung in den Details nennt den Grund.

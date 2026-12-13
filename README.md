@@ -3,7 +3,10 @@
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
 Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
 kleine Admin-Werkzeuge (u. a. CSV-Ersteller), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
-Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben.
+Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
+(Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
+Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
+Service-Portal (Lager im Ticket, Zertifikate automatisch ausrollen) ist vorbereitet und standardmäßig aus.
 Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles) oder `werkbank-uhd` (nur Lager).
 
 **Status:** 0.1.0 (MVP, in Aufbau)
@@ -12,7 +15,7 @@ Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
@@ -21,6 +24,18 @@ Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit 
 Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/38-startseite.png" alt="Startseite"><br><sub><b>Startseite</b> – Störungen, Zertifikate, Lager, Härtung auf einen Blick</sub></td>
+    <td width="50%"><img src="docs/screenshots/41-glocke.png" alt="Glocke"><br><sub><b>Glocke</b> – Benachrichtigungen wie im Service-Portal</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/44-nutzerverwaltung.png" alt="Nutzerverwaltung"><br><sub><b>Nutzerverwaltung</b> – Zugang, Kennwort, 2FA, Sperre</sub></td>
+    <td width="50%"><img src="docs/screenshots/47-haertung.png" alt="Härtung"><br><sub><b>Härtung</b> – stündlicher Bericht vom Server (BSI)</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/42-meine-links.png" alt="Meine Links"><br><sub><b>Meine Links</b> – statt Browser-Favoriten</sub></td>
+    <td width="50%"><img src="docs/screenshots/50-statusseite.png" alt="Statusseite"><br><sub><b>Öffentliche Statusseite</b> – nur freigegebene Dienste, ohne Ziele</sub></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/01-uptime-hell.png" alt="Uptime"><br><sub><b>Uptime</b> – Übersicht mit Herzschlag-Leisten</sub></td>
     <td width="50%"><img src="docs/screenshots/02-uptime-dunkel.png" alt="Uptime"><br><sub><b>Uptime</b> – Darkmode</sub></td>
@@ -63,7 +78,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/35-lager-journal.png" alt="Journal"><br><sub><b>Lagerjournal</b> – jede Buchung, unveränderlich</sub></td>
-    <td width="50%"><img src="docs/screenshots/36-uhd-ansicht.png" alt="UHD"><br><sub><b>User-Help-Desk</b> – sieht nur das Lager</sub></td>
+    <td width="50%"><img src="docs/screenshots/36-uhd-ansicht.png" alt="UHD"><br><sub><b>User-Help-Desk</b> – sieht nur Start, Lager und Links</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/14-werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b> – Übersicht</sub></td>
@@ -84,7 +99,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/26-tresor-totp-zugaenge.png" alt="TOTP-Zugänge"><br><sub><b>TOTP-Zugänge</b> – Zurücksetzen nur durch andere Admins</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/22-mobil-uptime.png" alt="Uptime mobil" width="260"><br><sub><b>Mobil</b> – Uptime</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/52-mobil-startseite.png" alt="Startseite mobil" width="260"><br><sub><b>Mobil</b> – Startseite</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/23-mobil-tresor.png" alt="Tresor mobil" width="260"><br><sub><b>Mobil</b> – Tresor im Darkmode</sub></td>
   </tr>
 </table>
