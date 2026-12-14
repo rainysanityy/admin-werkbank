@@ -1,0 +1,28 @@
+{
+  "name": "werkbank-sshgw",
+  "version": "0.1.0",
+  "description": "Admin-Werkbank – SSH-Gateway für das Web-Terminal (WebSocket ↔ SSH, Aufzeichnung)",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/gateway.js"
+  },
+  "dependencies": {
+    "ssh2": "^1.17.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.5",
+    "@types/ssh2": "^1.15.6",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.12"
+  }
+}

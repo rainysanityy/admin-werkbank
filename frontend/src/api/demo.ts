@@ -6,6 +6,7 @@ import { demoWhiteboard } from './demoWhiteboard';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
+import { demoFeatures, demoPublicMaintenances } from './demoFeatures';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -21,7 +22,7 @@ const MON: M[] = [
   { id: 'm4', name: 'Fileserver SMB', group_name: 'Infrastruktur', kind: 'tcp', target: 'srv-file01.example.local', port: 445, interval_s: 60, enabled: true, status: 'up', last_message: 'Port 445 erreichbar', last_latency_ms: 2, cert_expires_at: null, host_id: 'h2', host_name: 'srv-file01', base: 2 },
   { id: 'm5', name: 'Domänencontroller LDAPS', group_name: 'Infrastruktur', kind: 'tls', target: 'dc01.example.local', port: 636, interval_s: 300, enabled: true, status: 'up', last_message: 'TLSv1.3 · Zertifikat gültig noch 301 Tage', last_latency_ms: 9, cert_expires_at: inDays(301), host_id: 'h3', host_name: 'dc01', base: 9 },
   { id: 'm6', name: 'Backup-Server SSH', group_name: 'Infrastruktur', kind: 'tcp', target: '10.20.30.40', port: 22, interval_s: 60, enabled: true, status: 'down', last_message: 'Zeitüberschreitung (Port 22)', last_latency_ms: null, cert_expires_at: null, host_id: 'h5', host_name: 'srv-backup01', base: 4, flaky: 1 },
-  { id: 'm7', name: 'Datenbank PostgreSQL', group_name: 'Infrastruktur', kind: 'tcp', target: 'srv-db01.example.local', port: 5432, interval_s: 60, enabled: true, status: 'up', last_message: 'Port 5432 erreichbar', last_latency_ms: 1, cert_expires_at: null, host_id: 'h6', host_name: 'srv-db01', base: 1 },
+  { id: 'm7', name: 'Datenbank PostgreSQL', group_name: 'Infrastruktur', kind: 'tcp', target: 'srv-db01.example.local', port: 5432, interval_s: 60, enabled: true, status: 'maintenance', last_message: 'Wartung: Updates Datenbankserver', last_latency_ms: 1, cert_expires_at: null, host_id: 'h6', host_name: 'srv-db01', base: 1 },
   { id: 'm8', name: 'Core-Switch', group_name: 'Netzwerk', kind: 'ping', target: '10.20.0.1', port: null, interval_s: 30, enabled: true, status: 'up', last_message: 'Antwort in 1 ms', last_latency_ms: 1, cert_expires_at: null, host_id: 'h7', host_name: 'sw-core01', base: 1 },
   { id: 'm9', name: 'Firewall extern', group_name: 'Netzwerk', kind: 'ping', target: '10.20.0.254', port: null, interval_s: 30, enabled: true, status: 'up', last_message: 'Antwort in 3 ms', last_latency_ms: 3, cert_expires_at: null, host_id: 'h8', host_name: 'fw01', base: 3, flaky: 0.05 },
   { id: 'm10', name: 'Mailserver SMTP', group_name: 'Netzwerk', kind: 'tcp', target: 'mail.example.local', port: 25, interval_s: 60, enabled: true, status: 'up', last_message: 'Port 25 erreichbar', last_latency_ms: 12, cert_expires_at: null, host_id: null, host_name: null, base: 12 },
@@ -32,6 +33,7 @@ function recent(m: M): [string, number | null][] {
   return Array.from({ length: 40 }, (_, i) => {
     if (m.status === 'paused') return ['up', m.base] as [string, number];
     if (m.status === 'down' && i >= 36) return ['down', null];
+    if (m.status === 'maintenance' && i >= 37) return ['maint', null];
     if (m.flaky && rnd() < m.flaky * 0.08) return ['down', null];
     const v = Math.max(1, Math.round(m.base * (0.7 + rnd() * 0.7)));
     return [m.status === 'warn' ? 'warn' : 'up', v];
@@ -160,7 +162,7 @@ let demoGrants: { tool: string; role: 'uhd' | 'lead'; granted_by: string; grante
   { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
-type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager';
+type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
 let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
   { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
   { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
@@ -168,13 +170,13 @@ let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'wri
   { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
-  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write' }
+  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write' }
   : Object.fromEntries(demoPageGrants.filter((g) => g.role === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
   { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
   { id: 'cron', name: 'Cron-Erklärer', server: false }, { id: 'kennwort', name: 'Kennwort-Generator', server: false },
-  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true },
+  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'konverter', name: 'Datei-Konverter', server: false },
 ];
 const demoTools = () => (demoRole === 'admin' ? DEMO_TOOL_CATALOG.map((t) => t.id) : DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === demoRole)));
 
@@ -598,7 +600,7 @@ let demoStatusPage: StatusPageSettings = { title: '', intro: 'Hier sehen Sie, ob
   contact: 'IT-Service, Tel. 1234 · it-service@example.local', show_bars: true, show_percent: true };
 const demoOrder: Record<string, number> = {};
 function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
-  const map: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance' };
+  const map: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance', maintenance: 'maintenance' };
   const services = mons.filter((x) => x.public_name?.trim())
     .sort((a, b) => a.public_order - b.public_order || a.public_group.localeCompare(b.public_group) || a.public_name!.localeCompare(b.public_name!))
     .map((x, i) => {
@@ -608,7 +610,8 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
     });
   const overall = !services.length ? 'unknown' : services.some((x) => x.status === 'down') ? 'down' : services.some((x) => x.status === 'degraded') ? 'degraded' : 'up';
   return { title: st.title || 'IT-Systemstatus', intro: st.intro, notice: st.notice, noticeLevel: st.notice_level, contact: st.contact,
-    showBars: st.show_bars, showPercent: st.show_percent, updatedAt: new Date().toISOString(), overall, services };
+    showBars: st.show_bars, showPercent: st.show_percent, updatedAt: new Date().toISOString(), overall, services,
+    maintenances: demoPublicMaintenances(new Map(mons.filter((x) => x.public_name?.trim()).map((x) => [x.id, x.public_name!.trim()]))) };
 }
 let demoLastQuery = '';
 
@@ -618,6 +621,10 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   demoLastQuery = url.split('?')[1] ?? '';
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
+  if (/^\/api\/(maintenance|patches|search|ssh|docs)\b/.test(path)) {
+    const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
+    if (f !== undefined) return r(f);
+  }
   if (path.startsWith('/api/whiteboards')) { const w = await demoWhiteboard(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (w !== undefined) return r(w); }
   if (path.startsWith('/api/tasks')) { const t = demoTasks(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (t !== undefined) return r(t); }
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
@@ -679,7 +686,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead'],
-    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }],
+    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' }],
     locked: [
       { id: 'tresor', name: 'Tresor', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
       { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },

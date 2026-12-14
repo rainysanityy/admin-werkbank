@@ -7,6 +7,7 @@
 #    data  : Backend/Migrator <-> PostgreSQL                 (internal)
 #    probe : NUR das Backend – ausgehend zu den überwachten Servern und zum Keycloak des Portals
 #    vault : NUR Backend <-> OpenBao (internal, festes Subnetz für die AppRole-Bindung)
+#    ssh   : NUR das SSH-Gateway – ausgehend per SSH zu den Servern aus dem Inventar
 #  Alle Container: non-root, read-only rootfs, cap_drop ALL, no-new-privileges,
 #  Ressourcenlimits, Healthchecks. Anmeldung über den Keycloak des Service-Portals.
 # =============================================================================
@@ -51,6 +52,8 @@ services:
       STATUS_ALLOW_CIDR: ${STATUS_ALLOW_CIDR:-${ALLOW_CIDR:-all}}
       # Schnittstelle für das Service-Portal (/api/integration/); Standard: niemand
       INTEGRATION_ALLOW_CIDR: ${INTEGRATION_ALLOW_CIDR:-127.0.0.1/32}
+      # Patch-Agenten der Server (/api/agent/patch-report), z. B. die Servernetze; Standard: niemand
+      AGENT_ALLOW_CIDR: ${AGENT_ALLOW_CIDR:-127.0.0.1/32}
     volumes:
       - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
       - ./proxy/certs/tls.key:/etc/nginx/certs/tls.key:ro,Z
@@ -64,6 +67,7 @@ services:
     depends_on:
       frontend: { condition: service_healthy }
       backend: { condition: service_healthy }
+      sshgw: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:8443/healthz"]
       interval: 30s
@@ -148,11 +152,22 @@ services:
       PROXY_TLS_ADDR: proxy:8443
       PUBLIC_STATUS_ENABLED: ${PUBLIC_STATUS_ENABLED:-1}
       PUBLIC_STATUS_TITLE: ${PUBLIC_STATUS_TITLE:-IT-Systemstatus}
+      # Patch-Stand: Meldung nur von der Server-IP, Fristen für Hinweise
+      PATCH_STRICT_IP: ${PATCH_STRICT_IP:-1}
+      PATCH_STALE_HOURS: ${PATCH_STALE_HOURS:-48}
+      PATCH_SECURITY_DAYS: ${PATCH_SECURITY_DAYS:-7}
+      # Web-SSH (leere Token-Datei = aus)
+      SSH_GATEWAY_TOKEN_FILE: /run/secrets/werkbank_sshgw_token
+      SSH_IDLE_MINUTES: ${SSH_IDLE_MINUTES:-15}
+      SSH_MAX_HOURS: ${SSH_MAX_HOURS:-8}
+      SSH_RECORDING_DAYS: ${SSH_RECORDING_DAYS:-180}
+      SSH_ALLOW_CIDR: ${SSH_ALLOW_CIDR:-}
     secrets:
       - werkbank_kc_admin_secret
       - werkbank_app_db_password
       - werkbank_vault_keys
       - werkbank_audit_key
+      - werkbank_sshgw_token
       - werkbank_ca_bundle
       - openbao_ca
       - openbao_role_id
@@ -182,6 +197,36 @@ services:
     deploy:
       resources:
         limits: { cpus: "1.0", memory: 384M, pids: 256 }
+
+  # SSH-Gateway für das Web-Terminal: WebSocket vom Proxy, SSH ausgehend zu den Servern.
+  # Kein Zugriff auf Datenbank oder OpenBao – Schlüssel und Aufzeichnung laufen über das Backend (internes Token).
+  sshgw:
+    <<: *hardening
+    build:
+      context: ./sshgw
+      args: *build-args
+      secrets: [build_ca]
+    image: werkbank/sshgw:${WERKBANK_VERSION:-0.1.0}
+    environment:
+      NODE_ENV: production
+      TZ: Europe/Berlin
+      PORT: "3100"
+      PUBLIC_ORIGIN: https://${WERKBANK_HOSTNAME}
+      BACKEND_URL: http://backend:3000
+      GATEWAY_TOKEN_FILE: /run/secrets/werkbank_sshgw_token
+      SSH_MAX_SESSIONS: ${SSH_MAX_SESSIONS:-20}
+    secrets: [werkbank_sshgw_token]
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [app, ssh]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 192M, pids: 128 }
 
   migrate:
     <<: *hardening
@@ -275,6 +320,8 @@ networks:
     internal: true
   probe:
     driver: bridge
+  ssh:
+    driver: bridge
   vault:
     driver: bridge
     internal: true
@@ -301,6 +348,8 @@ secrets:
     file: ./secrets/werkbank_vault_keys
   werkbank_audit_key:
     file: ./secrets/werkbank_audit_key
+  werkbank_sshgw_token:
+    file: ./secrets/werkbank_sshgw_token
   werkbank_kc_admin_secret:
     file: ./secrets/werkbank_kc_admin_secret
   werkbank_ca_bundle:

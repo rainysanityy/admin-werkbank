@@ -1,8 +1,9 @@
 # Wird beim Containerstart per envsubst nach /etc/nginx/conf.d/werkbank.conf gerendert.
-# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}, ${STATUS_ALLOW_CIDR}, ${INTEGRATION_ALLOW_CIDR}
+# Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}, ${STATUS_ALLOW_CIDR}, ${INTEGRATION_ALLOW_CIDR}, ${AGENT_ALLOW_CIDR}
 
 upstream wb_frontend { server frontend:8080; keepalive 16; }
 upstream wb_backend  { server backend:3000;  keepalive 32; }
+upstream wb_sshgw    { server sshgw:3100; }
 
 server {
   listen 8080 default_server;
@@ -114,6 +115,49 @@ server {
     proxy_pass http://wb_backend;
   }
 
+  # Patch-Agenten der Server (Token je Server, ohne Keycloak) – eigene Freigabe AGENT_ALLOW_CIDR (Servernetze)
+  location = /api/agent/patch-report {
+    allow ${AGENT_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=agent burst=10 nodelay;
+    client_max_body_size 192k;
+    limit_except POST { deny all; }
+    proxy_read_timeout 15s;
+    proxy_pass http://wb_backend;
+  }
+
+  # Agent-Skripte zum Herunterladen auf die Server (statisch, keine Geheimnisse) – auch aus den Servernetzen
+  location ^~ /agent/ {
+    allow ${ALLOW_CIDR};
+    allow ${AGENT_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=agent burst=10 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_pass http://wb_frontend;
+  }
+
+  # Web-SSH: WebSocket zum Gateway (nur aus ALLOW_CIDR wie die Oberfläche). Das Gateway prüft Origin und Einmal-Ticket.
+  location = /ssh/ws {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=login burst=10 nodelay;
+    limit_except GET { deny all; }
+    # eigene Header-Liste (proxy_set_header wird nicht vererbt, sobald die Location eigene setzt)
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host       $host;
+    proxy_set_header X-Real-IP  $remote_addr;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass http://wb_sshgw;
+  }
+
   # Statische Dateien der Oberfläche (kein Inhalt aus der Datenbank) – auch für die Abholseite nötig
   location ~ ^/(assets/|fonts/|favicon\.svg$) {
     allow ${ALLOW_CIDR};
@@ -125,6 +169,19 @@ server {
     limit_req zone=web burst=200 nodelay;
     limit_except GET HEAD { deny all; }
     proxy_pass http://wb_frontend;
+  }
+
+  # Dokumentation: Dateien ablegen (bis 25 MB, Prüfung von Endung und Inhalt im Backend)
+  location ~ "^/api/docs/(upload|[0-9a-f-]{36}/upload)$" {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=api burst=5 nodelay;
+    client_max_body_size 26m;
+    client_body_buffer_size 1m;
+    limit_except POST { deny all; }
+    proxy_request_buffering on;
+    proxy_read_timeout 60s;
+    proxy_pass http://wb_backend;
   }
 
   # Größere Anfragen: Tresor (.p12) und Import der Adressliste

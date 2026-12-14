@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "0.6"
+version: "0.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -138,6 +138,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Nutzerverwaltung ohne Kopie | Kontodaten werden nicht in die Werkbank übernommen; temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
+| Datei-Konverter im Browser | Dateien (z. B. Fotos mit Standortdaten) verlassen das Endgerät nicht; beim Umwandeln von Bildern fallen Metadaten weg |
+| SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
 
 ## Whiteboard (ab Dezember 2026)
 
@@ -145,6 +147,21 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Daten:** Inhalt der Tafeln; je Tafel Name der anlegenden und zuletzt ändernden Person mit Zeit; je Element die zuletzt ändernde Person (Anmeldename) und Zeit – nötig, damit Änderungen zusammengeführt werden können. **Anwesenheit** (Name, Mausposition) nur im Arbeitsspeicher, nach 30 Sekunden verworfen, nie gespeichert. Einzelne Striche werden nicht protokolliert, nur Anlegen, Umbenennen und Löschen von Tafeln.
 * **Hinweis:** Tafeln sollen keine personenbezogenen Daten Dritter und keine Geheimnisse enthalten (Hinweis in Oberfläche und Benutzerhandbuch).
 * **Löschung:** Tafeln löscht die anlegende Person oder eine Admin-Person; entfernte Elemente werden nach einem Tag endgültig gelöscht.
+
+## Web-SSH-Sitzungen und Aufzeichnungen (ab Dezember 2026)
+
+* **Zweck:** Nachvollziehbarkeit administrativer Eingriffe auf Servern (BSI OPS.1.2.5, Fernwartung) und Aufklärung von Sicherheitsvorfällen. **Keine** Leistungs- oder Verhaltenskontrolle.
+* **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Login-Benutzer, verwendeter Tresor-Eintrag (Name), Beginn, Ende, Grund des Endes, Datenmenge; die **Bildschirmausgabe** der Sitzung (asciicast). Tastatureingaben werden nicht gesondert gespeichert; was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht. Die Ausgabe kann personenbezogene Daten Dritter enthalten (z. B. Konten in `/etc/passwd`, Logzeilen).
+* **Schutz:** Aufzeichnung verschlüsselt (OpenBao Transit), Abspielen nur durch Admins mit entsperrtem Tresor, jedes Abspielen protokolliert (`ssh.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar im Terminal (Transparenz, Art. 13).
+* **Personalvertretung:** Die Aufzeichnung ist zur Verhaltenskontrolle objektiv geeignet; die Regelungen unter *Beteiligung der Personalvertretung* gelten entsprechend (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
+* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`), täglicher Löschlauf.
+
+## Patch-Stand, Dokumentation, Wartungsfenster (ab Dezember 2026)
+
+* **Patch-Stand:** Server-Daten (Betriebssystem, Pakete, Kernel, Laufzeit, IP der Meldung). Personenbezug nur mittelbar über die verantwortliche Person im Inventar. Wer einen Agenten eingerichtet hat, steht im Protokoll.
+* **Dokumentation:** Inhalt der Seiten und Dateien; je Version die ändernde Person und Zeit, Freigabe mit Name und Datum, *Verantwortlich* als Freitext. Zweck ist die Nachweisführung (ISMS, Revision). Hinweis in der Oberfläche: keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten o. Ä. gehören nicht in die Werkbank.
+* **Wartungsfenster:** Titel, Zeitraum, Beschreibung und anlegende Person; öffentlich angekündigte Fenster zeigen auf der Statusseite **keine** Namen.
+* **Globale Suche und Datei-Konverter:** keine zusätzliche Speicherung; der Konverter verarbeitet Dateien nur im Browser.
 
 # Speicher- und Löschfristen
 
@@ -164,6 +181,10 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
 | Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
 | Whiteboard: Anwesenheit (Name, Mauszeiger) | 30 Sekunden, nur im Arbeitsspeicher | automatisch |
+| Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`) | täglicher Löschlauf |
+| Patch-Stand je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | automatisch |
+| Dokumentation (alle Versionen) | bis zur Löschung durch Admins; Überprüfungsdatum je Dokument, jährliche Durchsicht | manuell |
+| Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
 | Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | OpenBao-Audit-Log | 365 Tage | Rotation durch Betrieb (Betriebskonzept) |
 | Container-Logs | ca. 100 MB je Container | Rotation durch Docker |
@@ -241,3 +262,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.4 | Dezember 2026 | Nutzer anlegen, Protokoll als Hashkette (Export für die Revision) |
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter (Empfänger), Whiteboard (Zweck, Daten, Löschung) |
 | 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle (Empfängerkreis, nicht freigebbare Bereiche) |
+| 0.7 | Dezember 2026 | Web-SSH-Aufzeichnungen (Zweck, Daten, 180 Tage, Personalvertretung), Patch-Stand, Dokumentation, Wartungsfenster, Suche, Datei-Konverter |

@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.4"
+version: "0.5"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -37,6 +37,14 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
 | Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
 | Whiteboard-Inhalte | keine eigene Verschlüsselung (Transport per TLS, Datenbank im internen Netz); Tafeln sind nicht für Geheimnisse gedacht | – | – |
+| Web-SSH Gateway → Server | KEX curve25519-sha256, ECDH P-256/384/521, DH group16/18; Chiffren AES-GCM, AES-CTR; MAC HMAC-SHA2-256/512 (ETM bevorzugt); Host-Schlüssel Ed25519, ECDSA, RSA-SHA2; keine Kompression, kein SHA-1, kein CBC | SSH-Schlüssel aus dem Tresor (nur für die Dauer des Verbindungsaufbaus im Speicher) | empfohlen (TR-02102-4) |
+| Web-SSH Host-Schlüssel | SHA-256-Fingerabdruck, TOFU mit Bestätigung, danach feste Prüfung; nur bekannte Schlüsseltypen werden ausgehandelt | – | geeignet |
+| Web-SSH Sitzungsticket | 256 Bit aus CSPRNG, einmalig, 30 s gültig; gespeichert nur als SHA-256 | – | empfohlen |
+| Web-SSH Gateway ↔ Backend | Bearer-Token (256 Bit, `secrets/werkbank_sshgw_token`), Vergleich zeitkonstant über SHA-256 | Gateway-Token | empfohlen |
+| SSH-Aufzeichnungen | wie Tresor-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
+| Patch-Agent-Token | 256 Bit aus CSPRNG (`wbp_…`), gespeichert nur als SHA-256, beim Agent nur für root/SYSTEM lesbar; Transport per TLS | je Server | empfohlen |
+| Dokumentation und Anhänge | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Tresor nutzen | – | – |
+| Datei-Konverter | läuft vollständig im Browser, keine Übertragung an den Server | – | – |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
 
 ## TLS-Zertifikat der Werkbank (Upload)
@@ -135,6 +143,8 @@ Jede Nutzung eines Root-Tokens wird mit Anlass im Betriebsbuch vermerkt und der/
 | AppRole `secret_id` | bei Verdacht | mit Root-Token: neue `secret_id`, alte per `secret-id/destroy`, Datei ersetzen, Backend neu starten |
 | Lokale Schlüsseldatei | entfällt nach Umstellung | Zeile oben anfügen; bei vollständiger Umstellung auf OpenBao kann sie nach Neuverschlüsselung entfernt werden |
 | TLS-Zertifikate | nach Laufzeit | Betriebskonzept |
+| Gateway-Token Web-SSH | jährlich oder bei Verdacht | Betriebskonzept (Zertifikate und Secrets); laufende Sitzungen enden |
+| Patch-Agent-Token | bei Verdacht oder Serveraustausch | unter *Patch-Stand* widerrufen und neu ausstellen |
 | age-Backupschlüssel | bei Verdacht oder Personalwechsel | neues Paar offline erzeugen, `BACKUP_AGE_RECIPIENT` ändern, alten privaten Schlüssel aufbewahren bis alte Backups abgelaufen sind |
 
 # Zufallszahlen
@@ -167,3 +177,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.2 | Dezember 2026 | TLS-Zertifikat per Upload (PKCS#12-Verfahren, Prüfungen, Ablage) |
 | 0.3 | Dezember 2026 | Protokoll-Hashkette v2 und HMAC-Checkpoints |
 | 0.4 | Dezember 2026 | Host-Kryptografie (Crypto-Policy, SSH mit FIDO2, yescrypt) in der Härtungsprüfung; Whiteboard-Inhalte bewusst unverschlüsselt (keine Geheimnisse) |
+| 0.5 | Dezember 2026 | Web-SSH (Algorithmen nach TR-02102-4, Tickets, Gateway-Token, verschlüsselte Aufzeichnungen), Patch-Agent-Token, Dokumentation und Datei-Konverter |

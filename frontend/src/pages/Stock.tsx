@@ -1,6 +1,6 @@
 import { useCanEdit } from '../auth/AuthProvider';
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { DeviceStatus, StockArticle, StockCategory, StockDevice, StockMovement } from '../api/types';
 import { Icon } from '../components/Icon';
@@ -262,7 +262,8 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
 function Articles({ onChanged }: { onChanged: () => void }) {
   const canEdit = useCanEdit('lager');
   const { data, error, loading, reload } = useApi(() => api.get<StockArticle[]>('/api/stock/articles'), []);
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(() => params.get('q') ?? '');
   const [cat, setCat] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
   const [edit, setEdit] = useState<StockArticle | null | undefined>(undefined);
@@ -331,7 +332,8 @@ function Articles({ onChanged }: { onChanged: () => void }) {
 
 function Devices() {
   const { data, error, loading, reload } = useApi(() => api.get<StockDevice[]>('/api/stock/devices'), []);
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(() => params.get('q') ?? '');
   const [status, setStatus] = useState<string>('active');
   const [open, setOpen] = useState<StockDevice | null>(null);
   const list = useMemo(() => {

@@ -68,6 +68,17 @@ const EnvSchema = z.object({
   BAO_SECRET_ID_FILE: z.string().min(1).optional(),
   BAO_TRANSIT_MOUNT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('transit'),
   BAO_TRANSIT_KEY: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('werkbank-tresor'),
+  // Patch-Stand: Meldung nur von der im Inventar hinterlegten IP (1 = Pflicht), Fristen für Hinweise
+  PATCH_STRICT_IP: z.coerce.number().int().min(0).max(1).default(1),
+  PATCH_STALE_HOURS: z.coerce.number().int().min(2).max(720).default(48),
+  PATCH_SECURITY_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  // Web-SSH: Gateway-Token (Docker-Secret, gemeinsam mit dem Container sshgw). Ohne Datei: SSH aus.
+  SSH_GATEWAY_TOKEN_FILE: z.string().min(1).default('/run/secrets/werkbank_sshgw_token'),
+  SSH_IDLE_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  SSH_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+  SSH_RECORDING_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
+  // Ziele nur aus diesen Netzen (kommagetrennte CIDR, leer = alle Server aus dem Inventar)
+  SSH_ALLOW_CIDR: z.string().regex(/^[0-9a-fA-F:./,\s]*$/).default(''),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.6"
+version: "0.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -61,6 +61,14 @@ Abmelden über das Kürzel oben rechts. Nach Ablauf der Sitzung in Keycloak ist 
 Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der Knopf mit dem Sonnensymbol die Darstellung um: *Hell*, *Dunkel* oder *System* (folgt dem Betriebssystem).
 
 ![Uptime-Übersicht im dunklen Modus](../screenshots/02-uptime-dunkel.png)
+
+## Suche (Strg+K)
+
+Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Inventarnummer), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Tresor-Einträge, aber nur deren Namen, nie Geheimnisse.
+
+Mit den Pfeiltasten auswählen, mit **Enter** öffnen. Treffer erscheinen nur aus Bereichen, die die eigene Rolle sehen darf.
+
+![Globale Suche](../screenshots/78-suche.png)
 
 # Startseite
 
@@ -198,6 +206,21 @@ Ein Klick auf eine Karte öffnet die Details: Verfügbarkeit über 24 Stunden, 7
 
 ![Monitor-Details](../screenshots/03-monitor-detail.png)
 
+## Wartungsfenster
+
+Geplante Arbeiten (Updates, Neustarts, Umbauten) werden unter *Uptime → Wartungsfenster* eingetragen. Während eines Wartungsfensters gilt für die betroffenen Monitore:
+
+* Sie zeigen **Wartung** (violett) statt Ausfall.
+* Es gibt **keine Benachrichtigungen** und keine Statuswechsel-Meldungen.
+* Die Zeit zählt **nicht** gegen die Verfügbarkeit (24 h, 7 und 30 Tage, Statusseite).
+* Nach dem Ende wird sofort wieder geprüft.
+
+![Wartungsfenster](../screenshots/79-wartungsfenster.png)
+
+**Wartung planen**: Titel, Beginn, Ende (höchstens 14 Tage), betroffene Monitore oder *Alle Monitore*, optional eine Beschreibung. **Auf der Statusseite ankündigen** zeigt die Wartung ab dem gewählten Vorlauf (z. B. 72 Stunden vorher) auf der öffentlichen Statusseite, mit den öffentlichen Namen der betroffenen Dienste. Laufende Wartungen lassen sich **jetzt beenden**, geplante **absagen**. Alle Änderungen stehen im Protokoll.
+
+![Wartung planen](../screenshots/80-wartung-planen.png)
+
 ## Öffentliche Statusseite
 
 Unter `https://<werkbank>/status` gibt es eine **Statusseite ohne Anmeldung** für alle Beschäftigten. Sie beantwortet nur die Frage „Läuft E-Mail / das Portal / die Dateiablage gerade?“:
@@ -235,6 +258,54 @@ Unter **Netze** steht je Netz eine Karte, sortiert nach VLAN: CIDR, VLAN, Gatewa
 Die Detailseite eines Netzes zeigt alle Server darin, die Belegung und die **nächsten freien Adressen**. Gateway und Broadcast werden dabei nie als frei angeboten.
 
 ![Netz-Detail mit freien Adressen](../screenshots/08-netz-detail.png)
+
+## Patch-Stand
+
+Unter *Server & IPs → Patch-Stand* steht für jeden Server, wie aktuell er ist. Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
+
+* offene Updates und davon **Sicherheitsupdates** (mit Paketliste: installierte und verfügbare Version),
+* ob ein **Neustart nötig** ist (z. B. neuer Kernel installiert, aber alter läuft),
+* laufender und installierter Kernel, Laufzeit, letzte Aktualisierung.
+
+Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* und *Aktuell*; der Filter *Handlungsbedarf* zeigt nur Server mit offenen Sicherheitsupdates, Neustartbedarf oder ohne Meldung. Ein Klick öffnet die Details mit allen offenen Paketen.
+
+![Patch-Stand](../screenshots/82-patch-stand.png)
+
+![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
+
+**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
+
+![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
+
+Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adresse** angenommen. Die Glocke meldet Sicherheitsupdates, die länger als 7 Tage offen sind, nötige Neustarts und Server, die seit 48 Stunden nicht gemeldet haben (Werte einstellbar, siehe Installationsanleitung).
+
+## SSH-Terminal (nur Admins)
+
+Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, ohne lokalen SSH-Client und ohne den privaten Schlüssel auf den eigenen Rechner zu holen.
+
+1. Tresor entsperren (eigener TOTP-Code, siehe *Tresor*), denn die SSH-Schlüssel liegen im Tresor.
+2. Server öffnen → **SSH-Terminal**. Schlüssel aus dem Tresor wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
+3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
+
+![SSH-Terminal öffnen](../screenshots/85-ssh-verbinden.png)
+
+![Fingerabdruck bestätigen](../screenshots/87-ssh-hostkey.png)
+
+![SSH-Terminal](../screenshots/86-ssh-terminal.png)
+
+Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt sich an, Kopieren mit Markieren). **Trennen** beendet die Sitzung. Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank automatisch.
+
+::: warning
+Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+:::
+
+## SSH-Sitzungen und Aufzeichnungen
+
+*Server & IPs → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Tresor entsperrt sein, und jedes Abspielen steht im Protokoll.
+
+![SSH-Sitzungen](../screenshots/88-ssh-sitzungen.png)
+
+![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
 
 # Tresor
 
@@ -382,6 +453,33 @@ Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Start
 
 ![Startseite für den UHD](../screenshots/40-startseite-uhd.png)
 
+# Dokumentation
+
+Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
+
+![Dokumentation](../screenshots/90-doku.png)
+
+**Zwei Arten von Dokumenten:**
+
+* **Seiten** werden direkt in der Werkbank geschrieben (Markdown mit Vorschau). **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
+* **Dateien** (PDF, Word, Excel, PowerPoint, OpenDocument, Visio, Text, CSV, PNG, JPG; bis 25 MB) werden mit **Datei ablegen** oder per Ziehen auf die Liste hochgeladen. Der Inhalt wird beim Hochladen geprüft; Dateien öffnen sich immer als Download, nie im Browser.
+
+![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
+
+**Schreiben:** **Bearbeiten** öffnet den Editor mit Werkzeugleiste (Überschrift, fett, kursiv, Listen, Checkliste, Zitat, Code, Tabelle, Link) und Vorschau daneben (*Schreiben*, *Geteilt*, *Vorschau*). **Strg+S** speichert. Unter *Eigenschaften* stehen Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Eine kurze Änderungsnotiz erscheint in den Versionen.
+
+![Editor mit Vorschau](../screenshots/92-doku-editor.png)
+
+**Versionen und Freigabe:** Jede Änderung am Inhalt ist eine neue Version; alte Versionen lassen sich ansehen bzw. herunterladen. **Version N freigeben** markiert genau diese Version als freigegeben (mit Name und Datum). Wird eine freigegebene Seite danach geändert, ist die neue Version wieder **Entwurf**. Überholte Dokumente werden **als veraltet markiert** statt gelöscht. Ist das Datum *Nächste Überprüfung* erreicht, meldet die Glocke das Dokument; oben in der Liste steht die Zahl der fälligen Dokumente.
+
+![Seite mit Inhaltsverzeichnis](../screenshots/91-doku-seite.png)
+
+**Drucken / PDF** druckt eine Seite ohne Navigation; **Markdown** lädt den Text herunter. Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
+
+::: warning
+Keine Kennwörter in Dokumente schreiben – dafür ist der Tresor da. Dokumente liegen nicht verschlüsselt wie der Tresor in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.
+:::
+
 # Meine Links
 
 Unter **Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberflächen von Firewall, Switches und Hypervisor, Wiki, Herstellerportale. So braucht es keine Browser-Favoriten, und die Sammlung ist an jedem Rechner gleich.
@@ -422,10 +520,27 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 | **Cron-Erklärer** | Cron-Ausdruck auf Deutsch erklärt, mit den nächsten Ausführungszeiten. |
 | **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
+| **Datei-Konverter** | Bilder, CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER – alles im Browser (siehe unten). |
 
 ![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
 
 ![Cron-Erklärer](../screenshots/18-cron-erklaerer.png)
+
+## Datei-Konverter
+
+Wandelt Dateien **nur im Browser** um – nichts wird an die Werkbank oder ins Internet geschickt.
+
+| Bereich | Was geht |
+|---|---|
+| **Bilder** | PNG, JPG, WebP, GIF, BMP nach WebP, JPG oder PNG; Breite begrenzen (z. B. 1280 px), Qualität wählen. Metadaten wie GPS-Position fallen dabei weg. |
+| **CSV ↔ JSON** | Trennzeichen automatisch (Semikolon, Komma, Tab), erste Zeile als Spaltennamen; JSON → CSV wahlweise mit BOM, damit Excel Umlaute richtig zeigt. |
+| **Base64** | Text oder Datei kodieren (auch URL-sicher, mit Zeilenumbruch nach 76 Zeichen) und dekodieren, Ergebnis als Text oder Datei. |
+| **Zeichensatz** | Erkennt UTF-8, UTF-8 mit BOM, UTF-16 und ANSI; speichert als UTF-8 (mit/ohne BOM) oder Windows-1252, Zeilenenden LF oder CRLF. Typisch: Excel-CSV nach UTF-8, Skripte von CRLF nach LF. |
+| **PEM ↔ DER** | Zertifikat, Anfrage (CSR) oder Sperrliste zwischen Text- (PEM) und Binärform (DER) umwandeln. PKCS#12 wird bewusst nicht entpackt. |
+
+![Datei-Konverter: Bilder](../screenshots/95-konverter-bild.png)
+
+![Datei-Konverter: CSV zu JSON](../screenshots/96-konverter-csv.png)
 
 ## Whiteboard
 
@@ -437,14 +552,17 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
 3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
 4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
-5. **Export** als SVG oder PNG, z. B. für die Doku oder ein Ticket.
-6. **Dunkle Tafel** (Mond-Symbol): dunkler Hintergrund, helle Zeichnung. Farben werden nur in der Anzeige umgerechnet; die anderen sehen die Tafel weiter in ihrer eigenen Einstellung. Der Export nutzt die gewählte Ansicht. Standard ist das Farbschema der Werkbank.
+5. **Icons einfügen**: Werkzeug *Icon einfügen* (Taste I) öffnet die Auswahl mit denselben Symbolen wie in der Werkbank, sortiert nach *Server & Netz*, *Geräte*, *Systeme*, *Sicherheit*, *Personen*, *Markierungen* und *Dateien* und mit Suche. Icon wählen, auf die Tafel tippen. Farbe und Strichstärke gelten wie beim Zeichnen; bei ausgewähltem Icon ändern **S/M/L** die Größe. Ideal für Netzpläne.
+6. **Export** als SVG oder PNG, z. B. für die Doku oder ein Ticket.
+7. **Dunkle Tafel** (Mond-Symbol): dunkler Hintergrund, helle Zeichnung. Farben werden nur in der Anzeige umgerechnet; die anderen sehen die Tafel weiter in ihrer eigenen Einstellung. Der Export nutzt die gewählte Ansicht. Standard ist das Farbschema der Werkbank.
 
 ![Whiteboard mit Netzplan](../screenshots/67-whiteboard.png)
 
 Änderungen der anderen erscheinen nach etwa einer Sekunde, ihre Mauszeiger mit Namen ebenfalls. Oben rechts steht, wer gerade auf der Tafel ist. Der Name der Tafel lässt sich oben direkt ändern.
 
 ![Notizzettel schreiben](../screenshots/68-whiteboard-zeichnen.png)
+
+![Icons einfügen](../screenshots/94-whiteboard-icons.png)
 
 ::: warning
 Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Tresor und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
@@ -635,3 +753,12 @@ Alle Konten mit der Werkbank-Rolle sehen alle Einträge. Feinere Freigaben sind 
 
 **Eine Kollegin sieht das Whiteboard (oder ein anderes Werkzeug) nicht.**
 Für ihre Rolle ist das Werkzeug nicht freigegeben. Admin: *Werkzeuge → Berechtigungen* den Haken setzen.
+
+**Ein Server meldet seinen Patch-Stand nicht.**
+Auf dem Server `werkbank-patch-agent` von Hand starten (Windows: `C:\ProgramData\WerkbankAgent\werkbank-patch-agent.ps1`); die Meldung nennt den Grund. Häufig: Token widerrufen (401), Meldung von einer anderen IP als im Inventar (403) oder Firewall/`AGENT_ALLOW_CIDR`.
+
+**Das SSH-Terminal sagt „Tresor gesperrt“.**
+Erst im Tresor mit dem TOTP-Code entsperren; die Entsperrung gilt 10 Minuten, eine laufende Sitzung bleibt danach bestehen.
+
+**Ein Monitor zeigt „Wartung“, obwohl nichts geplant ist.**
+*Uptime → Wartungsfenster* prüfen; ein Fenster mit *Alle Monitore* betrifft alles. **Jetzt beenden** hebt es auf.

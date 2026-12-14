@@ -27,7 +27,7 @@ const elId = z.string().regex(/^[A-Za-z0-9_-]{6,40}$/);
 
 export const elementSchema = z.object({
   id: elId,
-  type: z.enum(['pen', 'line', 'arrow', 'rect', 'ellipse', 'text', 'note']),
+  type: z.enum(['pen', 'line', 'arrow', 'rect', 'ellipse', 'text', 'note', 'icon']),
   x: coord, y: coord,
   w: size.default(0), h: size.default(0),
   /** pen/line/arrow: Punkte relativ zu x/y, flach [x1,y1,x2,y2,…] */
@@ -38,7 +38,13 @@ export const elementSchema = z.object({
   text: z.string().max(2000).regex(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/, 'Steuerzeichen sind nicht erlaubt').optional(),
   fontSize: z.number().min(8).max(160).optional(),
   z: z.number().finite().default(0),
-}).strict();
+}).strict().superRefine((e, ctx) => {
+  // Icon: Name eines eingebauten Tabler-Icons im Feld text (kein freies SVG – es wird nur aus der eigenen Icon-Tabelle gezeichnet)
+  if (e.type === 'icon') {
+    if (!e.text || !/^[a-z0-9_]{1,40}$/.test(e.text)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'Ungültiger Icon-Name' });
+    if (e.w < 8 || e.w > 2000 || e.h < 8 || e.h > 2000) ctx.addIssue({ code: 'custom', path: ['w'], message: 'Icon-Größe 8–2000' });
+  }
+});
 export type BoardElement = z.infer<typeof elementSchema>;
 
 const opsBody = z.object({

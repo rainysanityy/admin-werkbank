@@ -3,10 +3,11 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { DEMO } from '../api/client';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
-import { OMARCHY_PALETTES, useTheme, type Look, type ThemeMode } from '../theme/ThemeProvider';
+import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
 import { initials } from '../util/format';
 import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
+import { SearchButton } from './SearchPalette';
 
 interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId }
 
@@ -17,6 +18,7 @@ const NAV: NavEntry[] = [
   { to: '/inventar', label: 'Server & IPs', icon: 'dns', page: 'server' },
   { to: '/tresor', label: 'Tresor', icon: 'lock' },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
+  { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
   { to: '/protokoll', label: 'Protokoll', icon: 'history' },
@@ -42,10 +44,6 @@ const MODES: { value: ThemeMode; label: string; icon: string }[] = [
   { value: 'dark', label: 'Dunkel', icon: 'dark' },
   { value: 'system', label: 'System', icon: 'auto' },
 ];
-const LOOKS: { value: Look; label: string }[] = [
-  { value: 'prism', label: 'Standard' },
-  { value: 'omarchy', label: 'Omarchy' },
-];
 
 function ThemeToggle() {
   const { mode, setMode, resolved } = useTheme();
@@ -62,7 +60,7 @@ function ThemeToggle() {
 
 function UserMenu() {
   const { me } = useAuth();
-  const { mode, setMode, resolved, look, setLook, palette, setPalette } = useTheme();
+  const { mode, setMode } = useTheme();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -87,12 +85,6 @@ function UserMenu() {
           </div>
           <hr />
           <div className="menu-section">
-            <div className="label-m muted">Stil</div>
-            <div className="segmented" role="group" aria-label="Stil">
-              {LOOKS.map((l) => (
-                <button key={l.value} type="button" aria-pressed={look === l.value} onClick={() => setLook(l.value)}>{l.label}</button>
-              ))}
-            </div>
             <div className="label-m muted">Darstellung</div>
             <div className="segmented" role="group" aria-label="Farbmodus">
               {MODES.map((m) => (
@@ -101,17 +93,6 @@ function UserMenu() {
                 </button>
               ))}
             </div>
-            {look === 'omarchy' ? (
-              <>
-                <div className="label-m muted">Omarchy-Theme</div>
-                <div className="row" role="group" aria-label="Omarchy-Theme">
-                  {OMARCHY_PALETTES.map((p) => (
-                    <button key={p.id} type="button" className={`swatch swatch-omarchy-${p.id}`} aria-pressed={palette === p.id}
-                      aria-label={resolved === 'dark' ? p.dark.label : p.light.label} title={`${p.dark.label} / ${p.light.label}`} onClick={() => setPalette(p.id)} />
-                  ))}
-                </div>
-              </>
-            ) : null}
           </div>
           <hr />
           {DEMO ? null : (
@@ -151,6 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>Admin-Werkbank</span>
             </Link>
             <span className="grow" />
+            <SearchButton />
             <NotificationBell />
             <ThemeToggle />
             <UserMenu />

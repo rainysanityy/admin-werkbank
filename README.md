@@ -2,7 +2,8 @@
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
 Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
-kleine Admin-Werkzeuge (u. a. CSV-Ersteller und ein gemeinsames Whiteboard), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
+kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Datei-Konverter und ein gemeinsames Whiteboard), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
+Neu: **SSH-Terminal im Browser** (Schlüssel aus dem Tresor, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
 Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
@@ -25,6 +26,22 @@ Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit 
 Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Tresor, Sitzung wird aufgezeichnet</sub></td>
+    <td width="50%"><img src="docs/screenshots/82-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/91-doku-seite.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Konzepte und Handbücher mit Versionen und Freigabe</sub></td>
+    <td width="50%"><img src="docs/screenshots/79-wartungsfenster.png" alt="Wartungsfenster"><br><sub><b>Wartungsfenster</b> – keine Alarme, optional auf der Statusseite</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/78-suche.png" alt="Suche"><br><sub><b>Globale Suche</b> – Strg+K über Server, Monitore, Aufgaben, Doku</sub></td>
+    <td width="50%"><img src="docs/screenshots/95-konverter-bild.png" alt="Datei-Konverter"><br><sub><b>Datei-Konverter</b> – Bilder, CSV/JSON, Base64, Zertifikate, nur im Browser</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/94-whiteboard-icons.png" alt="Whiteboard-Icons"><br><sub><b>Whiteboard mit Icons</b> – Server, Netz, Firewall für Skizzen</sub></td>
+    <td width="50%"><img src="docs/screenshots/88-ssh-sitzungen.png" alt="SSH-Sitzungen"><br><sub><b>SSH-Sitzungen</b> – wer, wann, wohin, Aufzeichnung abspielen</sub></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
     <td width="50%"><img src="docs/screenshots/75-abteilungsleiter-uptime-lesen.png" alt="Nur lesen"><br><sub><b>Nur lesend freigegeben</b> – Abteilungsleiter sieht Uptime ohne Bearbeiten</sub></td>
@@ -156,10 +173,14 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | Bereich | Inhalt |
 |---|---|
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
-| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). |
+| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). |
+| **Web-SSH** | Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Tresor, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. |
+| **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
+| **Dokumentation** | Markdown-Seiten in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
+| **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
-| **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Tresor, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
+| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
+| **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Tresor, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 
 ## Aufbau

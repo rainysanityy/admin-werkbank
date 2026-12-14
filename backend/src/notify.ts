@@ -1,3 +1,5 @@
+import { PATCH_NOTICE_SQL } from './routes/patches.js';
+import { DOC_REVIEW_SQL } from './routes/docs.js';
 import type { DbClient } from './db.js';
 import { cleanLine, cleanText } from './util.js';
 
@@ -45,8 +47,40 @@ export function audiencesFor(user: { role: string; username: string }, pages: { 
  * Regelmäßige Hinweise (stündlich): ablaufende Zertifikate, Lagerbestand unter Mindestmenge,
  * fehlgeschlagene Härtungsprüfungen; danach Aufräumen (90 Tage).
  */
-export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promise<{ generatedAt?: string; checks?: { status: string; title: string }[] } | null> } = {}): Promise<number> {
+function isoWeek(d: Date): string {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return `${t.getUTCFullYear()}-W${Math.ceil(((t.getTime() - y.getTime()) / 86400000 + 1) / 7)}`;
+}
+
+export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promise<{ generatedAt?: string; checks?: { status: string; title: string }[] } | null>;
+  patches?: { securityDays: number; staleHours: number } } = {}): Promise<number> {
   let count = 0;
+  if (opts.patches) {
+    const week = isoWeek(new Date());
+    const rows = await db.query<{ id: string; hostname: string; updates_security: number | null; reboot_required: boolean | null; overdue: boolean; stale: boolean }>(
+      PATCH_NOTICE_SQL, [opts.patches.securityDays, opts.patches.staleHours]);
+    for (const h of rows.rows) {
+      if (h.overdue) {
+        await notify(db, { audience: 'admin', kind: 'patch.security', severity: 'error',
+          title: `${h.hostname}: ${h.updates_security} Sicherheitsupdate${h.updates_security === 1 ? '' : 's'} seit über ${opts.patches.securityDays} Tagen offen`,
+          link: `/inventar/patches?host=${h.id}`, dedupeKey: `patch:sec:${h.id}:${week}` });
+        count++;
+      }
+      if (h.reboot_required) {
+        await notify(db, { audience: 'admin', kind: 'patch.reboot', severity: 'warning', title: `${h.hostname}: Neustart nötig (Kernel oder Bibliotheken aktualisiert)`,
+          link: `/inventar/patches?host=${h.id}`, dedupeKey: `patch:reboot:${h.id}:${week}` });
+        count++;
+      }
+      if (h.stale) {
+        await notify(db, { audience: 'admin', kind: 'patch.stale', severity: 'warning', title: `${h.hostname}: Patch-Agent meldet sich nicht (über ${opts.patches.staleHours} h)`,
+          link: `/inventar/patches?host=${h.id}`, dedupeKey: `patch:stale:${h.id}:${week}` });
+        count++;
+      }
+    }
+  }
   const certs = await db.query<{ source: string; id: string; name: string; days: number }>(
     `SELECT * FROM (
        SELECT 'vault' AS source, id::text, name, floor(extract(epoch FROM cert_not_after - now()) / 86400)::int AS days
@@ -64,6 +98,12 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
       link: c.source === 'vault' ? `/tresor?id=${c.id}` : `/monitore/${c.id}`,
       dedupeKey: `cert:${c.source}:${c.id}:${step}`,
     });
+    count++;
+  }
+  const reviews = await db.query<{ id: string; title: string }>(DOC_REVIEW_SQL);
+  for (const d of reviews.rows) {
+    await notify(db, { audience: 'admin', kind: 'doc.review', severity: 'info', title: `Dokument überprüfen: ${d.title}`,
+      body: 'Die Wiedervorlage ist fällig.', link: `/doku/${d.id}`, dedupeKey: `doc:review:${d.id}:${isoWeek(new Date())}` });
     count++;
   }
   const low = await db.query<{ id: string; name: string; available: number; min_stock: number }>(`${LOW_STOCK_SQL}`);

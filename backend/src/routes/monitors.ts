@@ -43,9 +43,9 @@ const LIST_SQL = `
   SELECT m.id, m.name, m.group_name, m.kind, m.target, m.port, m.interval_s, m.enabled, m.status, m.status_since,
          m.last_checked_at, m.last_message, m.last_latency_ms, m.cert_expires_at, m.host_id, m.public_name, m.public_group, h.hostname AS host_name,
          (SELECT round(100.0 * count(*) FILTER (WHERE c.ok) / NULLIF(count(*),0), 2)
-            FROM monitor_checks c WHERE c.monitor_id = m.id AND c.ts > now() - interval '24 hours') AS uptime_24h,
+            FROM monitor_checks c WHERE c.monitor_id = m.id AND NOT c.maint AND c.ts > now() - interval '24 hours') AS uptime_24h,
          (SELECT coalesce(json_agg(json_build_array(s.status, s.latency_ms) ORDER BY s.ts), '[]'::json)
-            FROM (SELECT status, latency_ms, ts FROM monitor_checks c WHERE c.monitor_id = m.id ORDER BY ts DESC LIMIT 40) s) AS recent
+            FROM (SELECT CASE WHEN maint THEN 'maint' ELSE status END AS status, latency_ms, ts FROM monitor_checks c WHERE c.monitor_id = m.id ORDER BY ts DESC LIMIT 40) s) AS recent
     FROM monitors m LEFT JOIN hosts h ON h.id = m.host_id`;
 
 export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
@@ -84,15 +84,15 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
           round(100.0 * count(*) FILTER (WHERE ok) / NULLIF(count(*),0), 2) AS uptime_30d,
           round(avg(latency_ms) FILTER (WHERE ts > now() - interval '24 hours')) AS avg_latency_24h,
           max(latency_ms) FILTER (WHERE ts > now() - interval '24 hours') AS max_latency_24h
-        FROM monitor_checks WHERE monitor_id = $1 AND ts > now() - interval '30 days'`, [id]),
+        FROM monitor_checks WHERE monitor_id = $1 AND NOT maint AND ts > now() - interval '30 days'`, [id]),
       pool.query(`SELECT to_char(date_trunc('day', ts AT TIME ZONE 'Europe/Berlin'), 'YYYY-MM-DD') AS day,
                          count(*)::int AS total, count(*) FILTER (WHERE ok)::int AS ok
-                    FROM monitor_checks WHERE monitor_id = $1 AND ts > now() - interval '30 days' GROUP BY 1 ORDER BY 1`, [id]),
+                    FROM monitor_checks WHERE monitor_id = $1 AND NOT maint AND ts > now() - interval '30 days' GROUP BY 1 ORDER BY 1`, [id]),
       pool.query(`SELECT to_timestamp(floor(extract(epoch FROM ts) / 900) * 900) AS t,
                          round(avg(latency_ms))::int AS latency, bool_and(ok) AS ok
                     FROM monitor_checks WHERE monitor_id = $1 AND ts > now() - interval '24 hours' GROUP BY 1 ORDER BY 1`, [id]),
       pool.query('SELECT ts, from_status, to_status, message FROM monitor_events WHERE monitor_id = $1 ORDER BY ts DESC LIMIT 50', [id]),
-      pool.query('SELECT ts, status, latency_ms, message FROM monitor_checks WHERE monitor_id = $1 ORDER BY ts DESC LIMIT 50', [id]),
+      pool.query('SELECT ts, status, latency_ms, message, maint FROM monitor_checks WHERE monitor_id = $1 ORDER BY ts DESC LIMIT 50', [id]),
     ]);
     return { monitor: m.rows[0], stats: stats.rows[0], daily: daily.rows, series: series.rows, events: events.rows, checks: checks.rows };
   });

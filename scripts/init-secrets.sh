@@ -67,6 +67,16 @@ else
   echo "✓ $f erzeugt"
 fi
 
+f=secrets/werkbank_sshgw_token
+if [[ -s "$f" ]]; then
+  echo "• $f existiert bereits – unverändert"
+else
+  # Gemeinsames Token von Backend und SSH-Gateway (Web-Terminal). Leere Datei = Web-SSH aus.
+  openssl rand -base64 48 | tr -d '\n=+/' > "$f"
+  chmod 0444 "$f"
+  echo "✓ $f erzeugt (Web-SSH an; zum Abschalten Datei leeren)"
+fi
+
 # Optionale Clients (scripts/keycloak-client.mjs): leer = Funktion aus
 f=secrets/werkbank_kc_admin_secret
 [[ -e "$f" ]] || { : > "$f"; chmod 0444 "$f"; }

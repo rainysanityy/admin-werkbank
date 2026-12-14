@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "0.7"
+version: "0.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -38,13 +38,16 @@ Unter *Einstellungen → Rollen* legt eine Admin-Person je Seite und Rolle die S
 | Seite | Schnittstellen | Standard UHD | Standard Abteilungsleiter |
 |---|---|---|---|
 | Aufgaben | `/api/tasks` | Aus | Aus |
-| Uptime | `/api/monitors`, `/api/dashboard` | Aus | Aus |
-| Server & IPs | `/api/hosts`, `/api/subnets` | Aus | Aus |
+| Uptime (mit Wartungsfenstern) | `/api/monitors`, `/api/dashboard`, `/api/maintenance` | Aus | Aus |
+| Server & IPs (mit Patch-Stand) | `/api/hosts`, `/api/subnets`, `/api/patches` | Aus | Aus |
 | Lager | `/api/stock` | Bearbeiten | Aus |
+| Dokumentation | `/api/docs` | Aus | Aus |
+| Web-SSH, SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Tresor, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 
 * **Lesen** erlaubt nur `GET`/`HEAD`; jede ändernde Anfrage wird mit 403 (`read_only`) abgewiesen und protokolliert. Die Oberfläche blendet die Bearbeiten-Knöpfe aus und zeigt einen Hinweis.
-* Auch auf freigegebenen Seiten bleiben Admin-Daten verborgen: Tresor-Einträge an Servern und im Zertifikatsüberblick, die Felder der öffentlichen Statusseite an Monitoren. Aufgaben löschen darf nur eine Admin-Person.
+* Auch auf freigegebenen Seiten bleiben Admin-Daten verborgen: Tresor-Einträge an Servern und im Zertifikatsüberblick, die Felder der öffentlichen Statusseite an Monitoren. Aufgaben und Doku-Seiten löschen darf nur eine Admin-Person; Agent-Token für den Patch-Stand ausstellen oder widerrufen ebenfalls.
+* Die globale Suche (`/api/search`) liefert je Rolle nur Treffer aus freigegebenen Seiten; Tresor-Einträge findet sie nur für Admins, Geheimnisse nie.
 * „Zuständig“ in den Aufgaben kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat. Lager-Hinweise der Glocke gehen an Rollen mit Lager-Freigabe.
 * Tresor, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
@@ -54,7 +57,7 @@ Unter *Einstellungen → Rollen* legt eine Admin-Person je Seite und Rolle die S
 Unter *Werkzeuge → Berechtigungen* legt eine Admin-Person fest, welche Werkzeuge UHD und Abteilungsleiter nutzen dürfen (Tabelle `tool_grants`). Grundsatz **Default-Deny**: ohne Freigabe sieht die Rolle das Werkzeug nicht. Admins haben immer alle Werkzeuge.
 
 * **Werkzeuge mit Server-Anteil** (CSV-Ersteller, Whiteboard, Zertifikat lesen) prüft das Backend bei jedem Aufruf; fehlt die Freigabe, antwortet es mit 403 und protokolliert `auth.denied` (Grund `tool_not_granted`).
-* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
+* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator, Datei-Konverter) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
 * Die Felder des CSV-Erstellers (fester Inhalt der Zeilen) ändert nur eine Admin-Person; anderen Rollen zeigt die Werkbank sie maskiert.
 * Jede Änderung wird protokolliert (`tool.permissions`, mit hinzugefügten und entzogenen Freigaben). Änderungen wirken nach spätestens 15 Sekunden.
 
@@ -93,6 +96,15 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Aufgabe löschen (mit Kommentaren und Verlauf) | ✓ (protokolliert) | – | – | – |
 | Kommentare und Verlauf ändern oder löschen | – (append-only) | – | – | – |
 | Uptime ansehen und pflegen | ✓ | – | – | – |
+| Wartungsfenster planen, beenden | ✓ | wenn *Uptime: Bearbeiten* | – | – |
+| Patch-Stand ansehen | ✓ | wenn *Server & IPs* freigegeben | – | – |
+| Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |
+| Web-SSH-Terminal öffnen (Schlüssel aus dem Tresor) | ✓ (Tresor entsperrt, protokolliert, aufgezeichnet) | – | – | – |
+| SSH-Aufzeichnungen abspielen, Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – | – | – |
+| Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
+| Dokumentation schreiben, hochladen, freigeben | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
+| Doku-Seite löschen | ✓ (protokolliert) | – | – | – |
+| Globale Suche | ✓ | nur freigegebene Seiten | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
 | Tresor entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – | – |
 | Tresor-TOTP anderer zurücksetzen | ✓ (nie das eigene) | – | Datenbank (Notfall) | – |
@@ -103,7 +115,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | CSV-Ersteller: feste Felder ändern | ✓ | – | – | – |
 | Whiteboard: Tafeln ansehen, anlegen, gemeinsam zeichnen | ✓ | wenn freigegeben | Datenbank (technisch) | – |
 | Whiteboard: Tafel löschen | ✓ (alle) | nur selbst angelegte (wenn freigegeben) | – | – |
-| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen) | ✓ | wenn freigegeben | – | – |
+| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen, Datei-Konverter) | ✓ | wenn freigegeben | – | – |
 | Werkzeug-Freigaben je Rolle festlegen | ✓ (protokolliert) | – | – | – |
 | Startseite | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
@@ -174,3 +186,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.5 | Dezember 2026 | Nutzer anlegen, selbst registrierte Konten ohne Werkbank-Rechte, Protokoll als Hashkette |
 | 0.6 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben je Rolle (Default-Deny), Whiteboard |
 | 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Tresor/Protokoll/Einstellungen fest Admin |
+| 0.8 | Dezember 2026 | Seite Dokumentation, Wartungsfenster und Patch-Stand in bestehenden Freigaben, Web-SSH nur Admin, globale Suche, Datei-Konverter |

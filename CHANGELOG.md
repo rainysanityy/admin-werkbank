@@ -5,6 +5,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- **SSH-Terminal im Browser**: xterm.js, eigener Container `sshgw` im Netz `ssh`, Schlüssel aus dem Tresor (Tresor muss entsperrt sein), Einmal-Ticket (30 s), Host-Schlüssel beim ersten Mal bestätigen und danach fest prüfen, Algorithmen nach BSI TR-02102-4, Leerlauf-/Höchstdauer, Sitzungsliste und verschlüsselte Aufzeichnung (Transit) zum Abspielen. Nur Admins. **Update:** `scripts/init-secrets.sh` (Gateway-Token), `docker compose up -d`.
+- **Patch-Stand je Server**: Agent `werkbank-patch-agent.sh` (dnf, apt, zypper) und `werkbank-patch-agent.ps1` (Windows Update) melden stündlich offene Updates, Sicherheitsupdates, Neustart nötig, Kernel; nur lesend. Token je Server (nur als Hash gespeichert), Proxy-Freigabe `AGENT_ALLOW_CIDR`, optional IP-Bindung. Hinweis in der Glocke bei alten Sicherheitsupdates oder fehlender Meldung.
+- **Wartungsfenster** für Monitore: keine Benachrichtigungen, Status *Wartung*, zählt nicht in die Verfügbarkeit, optional öffentlich auf der Statusseite.
+- **Dokumentation**: Markdown-Seiten in Ordnern mit Vorlagen (Infosicherheitskonzept, Betriebshandbuch, Notfallhandbuch), Vorschau, Versionen mit Wiederherstellen, Status Entwurf/Freigegeben, Prüfdatum, Upload beliebiger Dateien (Drag & Drop), Inhaltsverzeichnis, Druckansicht. Seite `doku` in der Rollenverwaltung. Migration 015.
+- **Globale Suche** (Strg+K / ⌘K oder `/`): Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager, Tresor-Titel (nur Admin), je Rolle gefiltert.
+- **Datei-Konverter** als Werkzeug (nur im Browser): Bilder (PNG/JPEG/WebP, Größe, Qualität), CSV ↔ JSON (Trennzeichen, Excel-tauglich), Base64/Hex/URL, Text (Kodierung, Zeilenenden), Zertifikate PEM ↔ DER.
+- **Whiteboard**: Icons aus dem Symbolsatz der Werkbank einfügen (Server, Netz, Firewall, Cloud …) in drei Größen.
+
+### Entfernt
+- Design „Omarchy“ (Farbpaletten und Stil); es gibt nur noch das Werkbank-Design.
+
+### Neu (davor)
 - **Rollenverwaltung** unter *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager) für UHD und Abteilungsleiter je *Aus*, *Lesen* oder *Bearbeiten*, dazu die Werkzeug-Freigaben in einer Ansicht. Backend prüft jede Anfrage (Default-Deny, *Lesen* = nur GET), Abweisungen und Änderungen im Protokoll (`auth.denied` mit Seite, `role.pages`). Tresor, Protokoll und Einstellungen sind fest Admin. Auf freigegebenen Seiten bleiben Tresor-Bezüge und Statusseiten-Felder verborgen, Aufgaben löschen nur Admins. Startseite und Navigation folgen den Freigaben, Nur-Lesen-Hinweis in der Oberfläche. Migration 013 (übernimmt UHD → Lager).
 - **Whiteboard dunkel**: dunkle Tafel mit hellen Strichen (Farben nur in der Anzeige umgerechnet), Umschalter in der Leiste, Export in der gewählten Ansicht.
 - **Whiteboard am Tablet**: zwei Finger verschieben und zoomen, Doppeltipp bearbeitet Text/Notiz, größere Bedienelemente, kein Seiten-Scrollen beim Zeichnen.

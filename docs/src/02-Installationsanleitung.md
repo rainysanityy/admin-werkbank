@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.6"
+version: "0.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -101,8 +101,15 @@ vi .env
 | `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
+| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise; für mehrere Servernetze einen Sammelbereich, z. B. `10.20.0.0/16`. Standard `127.0.0.1/32` = aus |
+| `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers (empfohlen) |
+| `PATCH_STALE_HOURS`, `PATCH_SECURITY_DAYS` | Glocke, wenn ein Server so lange nicht meldet (Standard 48 h) bzw. Sicherheitsupdates so lange offen sind (Standard 7 Tage) |
+| `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
+| `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
+| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
+| `SSH_MAX_SESSIONS` | gleichzeitige Sitzungen im Gateway, Standard 20 (je Person höchstens 5) |
 
-`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`; bei einem Update von 0.4 einfach `init-secrets.sh` erneut ausführen) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
+`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
 
 ::: warning
 Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: CA nach `/etc/pki/ca-trust/source/anchors/` legen und `sudo update-ca-trust` ausführen.
@@ -215,6 +222,30 @@ Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` e
 
 Abschalten: `INTEGRATION_ENABLED=0` – die Schnittstelle existiert dann nicht mehr (404), das Portal zeigt die Lagerfunktionen nicht an.
 
+# Optional – Patch-Agenten auf den Servern
+
+Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der stündlich per HTTPS an die Werkbank meldet (Push, die Werkbank braucht keinen Zugang zu den Servern).
+
+1. `.env`: `AGENT_ALLOW_CIDR` auf die Servernetze setzen, `docker compose up -d proxy backend`.
+2. Firewall: Server → Werkbank **TCP 443** freigeben.
+3. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
+   * **Linux** (Fedora/RHEL/Rocky: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
+   * **Windows Server** (PowerShell 5.1 als Administrator): Skript und Token nach `C:\ProgramData\WerkbankAgent`, `-Install -Url https://WERKBANK_HOSTNAME` setzt die Rechte (nur SYSTEM und Administratoren) und legt eine stündliche Aufgabe als SYSTEM an.
+4. Nach einigen Minuten steht der Server unter *Server & IPs → Patch-Stand* als *Aktuell*, *Updates offen* usw.
+
+Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.
+
+# Optional – Web-SSH-Terminal
+
+Das Gateway (`sshgw`, eigener Container ohne Datenbankzugang) baut die SSH-Verbindungen auf. Voraussetzungen:
+
+1. `secrets/werkbank_sshgw_token` vorhanden (`init-secrets.sh`), dann `docker compose up -d --build`.
+2. Firewall: Werkbank-Host → Zielserver **TCP 22** (oder abweichender Port) freigeben, nur für die Netze in `SSH_ALLOW_CIDR`.
+3. Auf den Zielservern einen persönlichen oder Funktions-Account mit öffentlichem Schlüssel einrichten; den privaten Schlüssel als Tresor-Eintrag *SSH-Schlüssel* ablegen (optional dem Server zuordnen).
+4. Prüfen: Server öffnen → **SSH-Terminal** → Fingerabdruck mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` vergleichen und bestätigen.
+
+Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel, curve25519/ECDH-Schlüsseltausch, AES-GCM/ChaCha20-Poly1305. Ältere Server (z. B. nur `ssh-rsa` mit SHA-1) werden abgewiesen.
+
 # Schritt 10 – Abnahme
 
 | Prüfung | Erwartung |
@@ -234,6 +265,10 @@ Abschalten: `INTEGRATION_ENABLED=0` – die Schnittstelle existiert dann nicht m
 | `docker compose restart openbao` | Tresor zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
 | `./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
 | `sudo fedora-hardening/scripts/verify.sh` | Exit-Code 0 |
+| Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
+| Agent von fremder IP (Token kopiert) | HTTP 403, Eintrag `patch.report` (denied, `ip_mismatch`) im Protokoll |
+| SSH-Terminal auf Testserver, danach *SSH-Sitzungen → Abspielen* | Sitzung läuft; Aufzeichnung abspielbar, Einträge `ssh.session.*` und `ssh.recording.view` |
+| Wartungsfenster für einen Monitor, Dienst stoppen | Monitor zeigt *Wartung*, keine Benachrichtigung |
 | Header-Prüfung (z. B. `curl -I`) | HSTS, CSP, `X-Content-Type-Options`, kein `Server`-Versionsstring |
 
 Die Abnahme wird mit Datum und Namen im Betriebskonzept (Anhang „Prüfliste vor Produktivsetzung“) dokumentiert.

@@ -1,0 +1,160 @@
+/**
+ * Globale Suche (Strg+K / ⌘K): Seiten und Werkzeuge sofort, Daten aus /api/search
+ * (das Backend liefert nur Treffer aus Seiten, die die Rolle sehen darf).
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api/client';
+import type { SearchHit } from '../api/types';
+import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
+import { TOOLS } from '../pages/Tools';
+import { Icon } from './Icon';
+
+interface Entry { key: string; title: string; subtitle: string; icon: string; link: string; group: string }
+
+const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?: boolean; words?: string }[] = [
+  { title: 'Startseite', link: '/', icon: 'home' },
+  { title: 'Aufgaben', link: '/aufgaben', icon: 'list_check', page: 'aufgaben' },
+  { title: 'Uptime', link: '/uptime', icon: 'activity', page: 'uptime', words: 'monitore überwachung' },
+  { title: 'Wartungsfenster', link: '/uptime/wartung', icon: 'calendar_time', page: 'uptime' },
+  { title: 'Server & IPs', link: '/inventar', icon: 'dns', page: 'server', words: 'inventar hosts' },
+  { title: 'Netze', link: '/inventar/netze', icon: 'lan', page: 'server', words: 'subnetze vlan' },
+  { title: 'Patch-Stand', link: '/inventar/patches', icon: 'shield', page: 'server', words: 'updates agent' },
+  { title: 'SSH-Sitzungen', link: '/inventar/ssh', icon: 'terminal', admin: true, words: 'aufzeichnung terminal' },
+  { title: 'Tresor', link: '/tresor', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
+  { title: 'Lager', link: '/lager', icon: 'package', page: 'lager', words: 'bestand' },
+  { title: 'Lager: Geräte', link: '/lager/geraete', icon: 'laptop', page: 'lager' },
+  { title: 'Dokumentation', link: '/doku', icon: 'book', page: 'doku', words: 'konzepte handbuch' },
+  { title: 'Werkzeuge', link: '/werkzeuge', icon: 'apps' },
+  { title: 'Meine Links', link: '/links', icon: 'bookmark' },
+  { title: 'Protokoll', link: '/protokoll', icon: 'history', admin: true, words: 'audit' },
+  { title: 'Einstellungen', link: '/einstellungen', icon: 'settings', admin: true, words: 'nutzer' },
+  { title: 'Rollen', link: '/einstellungen/rollen', icon: 'settings', admin: true },
+  { title: 'Härtung', link: '/einstellungen/haertung', icon: 'shield', admin: true, words: 'bsi' },
+  { title: 'Statusseite', link: '/einstellungen/statusseite', icon: 'settings', admin: true },
+];
+
+const TYPE: Record<string, { label: string; icon: string }> = {
+  host: { label: 'Server', icon: 'dns' }, subnet: { label: 'Netze', icon: 'lan' }, monitor: { label: 'Monitore', icon: 'activity' },
+  task: { label: 'Aufgaben', icon: 'list_check' }, device: { label: 'Geräte', icon: 'laptop' }, article: { label: 'Lagerartikel', icon: 'package' },
+  doc: { label: 'Dokumentation', icon: 'file_text' }, vault: { label: 'Tresor', icon: 'lock' }, whiteboard: { label: 'Whiteboards', icon: 'chalkboard' },
+  link: { label: 'Meine Links', icon: 'bookmark' },
+};
+
+export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
+export function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { me } = useAuth();
+  const nav = useNavigate();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [sel, setSel] = useState(0);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) { setQ(''); setHits([]); setSel(0); d.showModal(); }
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setHits([]); return; }
+    let live = true;
+    setBusy(true);
+    const t = window.setTimeout(() => {
+      api.get<SearchHit[]>('/api/search', { q: term })
+        .then((r) => { if (live) setHits(r); })
+        .catch(() => { if (live) setHits([]); })
+        .finally(() => { if (live) setBusy(false); });
+    }, 180);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [q]);
+
+  const entries = useMemo<Entry[]>(() => {
+    const needle = q.trim().toLowerCase();
+    const okPage = (p: (typeof PAGES)[number]) => me.role === 'admin' || (!p.admin && (!p.page || pageLevel(me, p.page)));
+    const pages = PAGES.filter(okPage)
+      .filter((p) => !needle || `${p.title} ${p.words ?? ''}`.toLowerCase().includes(needle))
+      .slice(0, needle ? 5 : 8)
+      .map((p) => ({ key: `p:${p.link}`, title: p.title, subtitle: 'Seite', icon: p.icon, link: p.link, group: 'Seiten' }));
+    const tools = TOOLS.filter((t) => me.role === 'admin' || me.tools?.includes(t.id))
+      .filter((t) => needle && `${t.name} ${t.desc}`.toLowerCase().includes(needle))
+      .slice(0, 4)
+      .map((t) => ({ key: `t:${t.id}`, title: t.name, subtitle: 'Werkzeug', icon: t.icon, link: `/werkzeuge/${t.id}`, group: 'Werkzeuge' }));
+    const data = hits.map((h) => ({ key: `${h.type}:${h.id}`, title: h.title, subtitle: h.subtitle, icon: TYPE[h.type]?.icon ?? 'search', link: h.link, group: TYPE[h.type]?.label ?? h.type }));
+    return [...pages, ...tools, ...data];
+  }, [q, hits, me]);
+
+  useEffect(() => { setSel(0); }, [entries.length]);
+
+  const go = (e: Entry | undefined) => {
+    if (!e) return;
+    onClose();
+    if (/^https?:\/\//.test(e.link)) window.open(e.link, '_blank', 'noopener,noreferrer');
+    else nav(e.link);
+  };
+  const onKey = (ev: React.KeyboardEvent) => {
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); setSel((s) => Math.min(entries.length - 1, s + 1)); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); go(entries[sel]); }
+  };
+  useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
+
+  let lastGroup = '';
+  return (
+    <dialog ref={ref} className="dialog search-palette" aria-label="Suche" onClose={onClose} onCancel={onClose}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="sp-input">
+        <Icon name="search" />
+        <input autoFocus className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
+          placeholder="Server, IP, Aufgabe, Seriennummer, Dokument …" aria-label="Suchbegriff" role="combobox" aria-expanded="true"
+          aria-controls="sp-list" aria-activedescendant={entries[sel] ? `sp-${sel}` : undefined} />
+        {busy ? <span className="body-s muted" role="status">sucht …</span> : null}
+        <kbd>Esc</kbd>
+      </div>
+      <ul id="sp-list" className="sp-list" role="listbox" aria-label="Treffer">
+        {entries.map((e, i) => {
+          const head = e.group !== lastGroup ? e.group : null;
+          lastGroup = e.group;
+          return (
+            <li key={e.key} role="presentation">
+              {head ? <div className="sp-group label-m muted">{head}</div> : null}
+              <button id={`sp-${i}`} type="button" role="option" aria-selected={i === sel} className="sp-item"
+                onMouseEnter={() => setSel(i)} onClick={() => go(e)}>
+                <Icon name={e.icon} size={20} />
+                <span className="sp-text"><span className="body-l">{e.title}</span>{e.subtitle ? <span className="body-s muted">{e.subtitle}</span> : null}</span>
+                {i === sel ? <Icon name="enter" size={18} /> : null}
+              </button>
+            </li>
+          );
+        })}
+        {q.trim().length >= 2 && !busy && !entries.length ? <li className="sp-empty body-m muted">Keine Treffer für „{q.trim()}“</li> : null}
+      </ul>
+      <div className="sp-foot body-s muted"><span><kbd>↑</kbd><kbd>↓</kbd> auswählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>{isMac() ? '⌘' : 'Strg'}</kbd><kbd>K</kbd> Suche</span></div>
+    </dialog>
+  );
+}
+
+/** Knopf in der Kopfleiste + Tastenkürzel. */
+export function SearchButton() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); }
+      else if (e.key === '/' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable)) { e.preventDefault(); setOpen(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <>
+      <button type="button" className="search-trigger" onClick={() => setOpen(true)} aria-label="Suchen (Strg+K)" aria-keyshortcuts="Control+K Meta+K /">
+        <Icon name="search" size={20} /><span className="st-label">Suchen …</span><kbd className="st-kbd">{isMac() ? '⌘K' : 'Strg K'}</kbd>
+      </button>
+      <SearchPalette open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}

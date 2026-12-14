@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.6"
+version: "0.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -48,6 +48,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `migrate` | wie backend | Schema-Migrationen beim Start | keine |
 | `db` | PostgreSQL 17 (Alpine) | Datenbank `werkbank` | Volume `werkbank_db_data` |
 | `openbao` | OpenBao 2.7.3 | Transit-Verschlüsselung des Tresors | Volumes `werkbank_bao_data`, `werkbank_bao_audit` |
+| `sshgw` | Node 22 (Alpine) | Web-SSH-Gateway (Browser ↔ SSH), Aufzeichnung über das Backend | keine (Aufzeichnungen verschlüsselt in der DB) |
 
 ## Netze und Ports
 
@@ -58,10 +59,13 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `data` | backend, migrate, db | intern |
 | `vault` | backend, openbao | intern, festes Subnetz `BAO_SUBNET` |
 | `probe` | backend | ausgehend zu Zielsystemen und Keycloak |
+| `ssh` | sshgw | ausgehend Port 22 (bzw. Host-Port) zu den Servern; optional eingeschränkt durch `SSH_ALLOW_CIDR` |
 
 **Abholung ohne Konto:** Der Proxy lässt aus `SHARE_ALLOW_CIDR` nur `/abholen/<id>`, `/api/public/` sowie `/assets/`, `/fonts/` und `/favicon.svg` zu (Rate-Limit 20/min je IP). Alles andere bleibt auf `ALLOW_CIDR` beschränkt. Liegen die Empfangenden außerhalb des Admin-Netzes, muss die vorgelagerte Firewall Port 443 aus diesem Netz zur Werkbank erlauben. Aus dem Internet sollte die Werkbank nie erreichbar sein.
 
 **Statusseite für alle Beschäftigten:** aus `STATUS_ALLOW_CIDR` nur `/status`, `/api/public/status` und die statischen Dateien (Rate-Limit 20/min je IP mit Puffer, Antwort 30 s zwischengespeichert). Erreichen viele Clients die Werkbank über eine gemeinsame NAT-Adresse, die Freigabe auf das Nutzernetz begrenzen und bei Bedarf die Zone `share` in `proxy/nginx.conf` anheben.
+
+**Patch-Agenten:** aus `AGENT_ALLOW_CIDR` nur `/agent/` (Skripte zum Herunterladen, nur GET) und `/api/agent/patch-report` (POST mit Agent-Token, Rate-Limit). Die Server-Netze dort eintragen, sonst lehnt der Proxy die Berichte mit 403 ab. Mit `PATCH_STRICT_IP=1` (Standard) nimmt das Backend Berichte nur von der in der Inventarliste hinterlegten IP an.
 
 **Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf, nie umgekehrt.
 
@@ -92,6 +96,9 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
+| täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), Ende abgelaufener Wartungsfenster |
+| wöchentlich | *Inventar → Patch-Stand*: Server mit *meldet nicht* (älter als `PATCH_STALE_HOURS`) oder offenen Sicherheitsupdates älter als `PATCH_SECURITY_DAYS` klären |
+| monatlich | *Doku*: Seiten mit überschrittenem Prüfdatum überarbeiten oder neu freigeben; Wartungsfenster für Patch-Tage vorab eintragen |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
 
 Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
@@ -99,6 +106,22 @@ Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stünd
 ## Whiteboard
 
 Zusammenarbeit läuft über normale HTTPS-Anfragen (Long-Polling, je offene Tafel eine wartende Anfrage bis 25 s); Proxy und Firewall brauchen keine Änderung. Anwesenheit liegt nur im Speicher des Backends und ist nach einem Neustart weg – Inhalte nicht. Entfernte Elemente löscht der tägliche Aufbewahrungslauf nach einem Tag. Grenzen: 5000 Elemente je Tafel. Einmal im Jahr nicht mehr benötigte Tafeln löschen.
+
+## Wartungsfenster
+
+Während eines aktiven Fensters laufen die Prüfungen der betroffenen Monitore weiter, lösen aber keine Benachrichtigung aus und zählen nicht in die Verfügbarkeit; der Status heißt *Wartung*. Fenster mit *öffentlich* erscheinen vorab auf der Statusseite. Fenster rechtzeitig eintragen (Patch-Tage, Neustarts nach `harden.sh`) und nach Ende kontrollieren, ob alle Monitore wieder grün sind.
+
+## Patch-Stand und Agent
+
+Der Agent (`werkbank-patch-agent.sh` für dnf/apt/zypper, `werkbank-patch-agent.ps1` für Windows) **liest nur** den Update-Stand und meldet ihn stündlich; er installiert nichts. Token je Server unter *Inventar → Server → Patch-Stand*; das Token liegt beim Agent nur für root bzw. SYSTEM/Administratoren lesbar. Bei Austausch eines Servers das alte Token **widerrufen**. Läuft ein Agent nicht mehr: unter Linux `systemctl status werkbank-patch-agent.timer`, unter Windows die Aufgabe *Werkbank Patch-Agent* in der Aufgabenplanung prüfen; manueller Test mit `--dry-run` bzw. `-DryRun`.
+
+## Web-SSH
+
+Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gateway trennt Sitzungen nach `SSH_IDLE_MINUTES` Leerlauf und spätestens nach `SSH_MAX_HOURS`; höchstens `SSH_MAX_SESSIONS` gleichzeitig. Host-Schlüssel werden beim ersten Verbinden bestätigt (TOFU) und danach fest geprüft. Nach einer geplanten Neuinstallation eines Servers den gespeicherten Host-Schlüssel unter *Inventar → Server → SSH* zurücksetzen – bei einem **unerwarteten** Wechsel nicht zurücksetzen, sondern wie einen Sicherheitsvorfall behandeln. Aufzeichnungen sind verschlüsselt (Transit) und nur für Admins abspielbar; jeder Abruf wird protokolliert. Bei Störung des Gateways: `docker compose logs sshgw`, `docker compose up -d --force-recreate sshgw`.
+
+## Dokumentation
+
+Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), hochgeladene Dateien ebenfalls in der Datenbank und damit im normalen Backup. Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
 
 ## Zentrale Protokollierung (optional)
 
@@ -254,6 +277,8 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | TLS-Zertifikat der Werkbank | nach PKI | neues Zertifikat nach `proxy/certs/`, `docker compose restart proxy` |
 | OpenBao-TLS und -CA | 825 Tage / 10 Jahre | `secrets/openbao/ca.*` und `tls.*` löschen, `init-secrets.sh` (erzeugt CA und Zertifikat neu), `docker compose up -d --force-recreate openbao backend`, entsperren |
 | AppRole-`secret_id` | unbegrenzt | bei Verdacht: mit Quorum-Token neu erzeugen (Kryptokonzept) |
+| Gateway-Token `werkbank_sshgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `docker compose up -d --force-recreate backend sshgw` |
+| Agent-Token je Server | bis Widerruf | bei Verdacht oder Serveraustausch: unter *Patch-Stand* widerrufen und neu ausstellen |
 | Datenbankkennwörter | – | bei Verdacht: `ALTER ROLE … PASSWORD`, Datei in `secrets/` anpassen, Neustart |
 
 # Störungs- und Eskalationsmanagement
@@ -287,6 +312,12 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
 | Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `docker compose up -d proxy` |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
+| Patch-Agent: HTTP 403 | Server-IP nicht in `AGENT_ALLOW_CIDR` oder weicht von der Inventar-IP ab (`PATCH_STRICT_IP=1`) | `.env` anpassen und `docker compose up -d proxy`, IP im Inventar korrigieren |
+| Patch-Agent: HTTP 401 | Token widerrufen, falsch kopiert oder anderer Server | neues Token ausstellen, Agent mit `--install-timer` bzw. `-Install` neu einrichten |
+| Server zeigt *meldet nicht* | Timer/Aufgabe gestoppt, Server aus, Proxy nicht erreichbar | Abschnitt „Patch-Stand und Agent“ |
+| Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `docker compose up -d --force-recreate backend sshgw` |
+| Web-SSH: „Host-Schlüssel geändert“ | Neuinstallation – oder Angriff | Vor dem Zurücksetzen mit der zuständigen Person klären; ungeklärt: ISB, Priorität 1 |
+| Web-SSH: Aufzeichnung lässt sich nicht abspielen | Tresor versiegelt | OpenBao entsperren |
 | `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
 
 # Anhang
@@ -324,3 +355,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.4 | Dezember 2026 | Nutzer anlegen, tägliche Prüfung der Protokoll-Hashkette, Revision mit `verify-audit.mjs` |
 | 0.5 | Dezember 2026 | Whiteboard, Rolle Abteilungsleiter und Werkzeug-Freigaben in der Rezertifizierung, zentrale Protokollierung, nicht umgesetzte Härtungsmaßnahmen |
 | 0.6 | Dezember 2026 | Seiten-Freigaben in der Rezertifizierung, Neustart nach Bootparametern, Prüfungen für Container, TLS, Ports, Backup und Keycloak |
+| 0.7 | Dezember 2026 | Web-SSH-Gateway, Patch-Agent, Wartungsfenster, Dokumentation, neue Runbooks und Secrets |

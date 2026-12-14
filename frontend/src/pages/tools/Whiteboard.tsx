@@ -3,23 +3,25 @@
  * Zusammenarbeit über kleine Operationen + Long-Polling (siehe backend/src/routes/whiteboard.ts).
  * Alles wird als SVG gezeichnet; Texte nur als Text (kein HTML). Keine style-Attribute (CSP style-src 'self').
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError, saveBlob } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../components/Icon';
+import { TABLER } from '../../components/tabler-icons';
+import { WB_ICON_GROUPS, iconLabel } from './whiteboardIcons';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../../components/ui';
 import { fmtRelative } from '../../util/format';
 
-export type ElType = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'note';
+export type ElType = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'note' | 'icon';
 export interface El {
   id: string; type: ElType; x: number; y: number; w: number; h: number; points?: number[];
   stroke: string; fill: string; width: number; text?: string; fontSize?: number; z: number;
 }
 interface BoardInfo { id: string; name: string; seq: string; created_by: string; created_at: string; updated_by: string; updated_at: string; elements: number; online: number }
 interface Presence { client: string; name: string; x: number | null; y: number | null; color: string }
-type Tool = 'select' | 'hand' | 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'note' | 'eraser';
+type Tool = 'select' | 'hand' | 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'note' | 'icon' | 'eraser';
 
 const COLORS = ['#1f1f1f', '#c62828', '#ef6c00', '#2e7d32', '#1565c0', '#6a1b9a', '#757575'];
 const NOTE_COLORS = ['#fff59d', '#ffcc80', '#a5d6a7', '#90caf9', '#f48fb1'];
@@ -51,6 +53,7 @@ export function paper(c: string, dark: boolean): string {
 }
 export const DARK_BG = '#16171b';
 const WIDTHS = [2, 4, 8];
+const ICON_SIZES = [48, 96, 160];
 const CURSOR_COLORS = ['#c62828', '#1565c0', '#2e7d32', '#6a1b9a', '#ef6c00', '#00838f'];
 const TOOLS: { id: Tool; label: string; icon: string; key: string }[] = [
   { id: 'select', label: 'Auswählen und verschieben', icon: 'pointer', key: 'v' },
@@ -62,6 +65,7 @@ const TOOLS: { id: Tool; label: string; icon: string; key: string }[] = [
   { id: 'ellipse', label: 'Ellipse', icon: 'circle_shape', key: 'o' },
   { id: 'text', label: 'Text', icon: 'text_tool', key: 't' },
   { id: 'note', label: 'Notizzettel', icon: 'sticky', key: 'n' },
+  { id: 'icon', label: 'Icon einfügen', icon: 'icons', key: 'i' },
   { id: 'eraser', label: 'Radierer', icon: 'eraser', key: 'e' },
 ];
 
@@ -160,6 +164,18 @@ export function Shape({ e, dark = false }: { e: El; dark?: boolean }): ReactNode
         </text>
       );
     }
+    case 'icon': {
+      const nodes = TABLER[e.text ?? ''] ?? TABLER['help']!;
+      return (
+        <g data-id={e.id}>
+          <rect data-id={e.id} x={e.x} y={e.y} width={e.w} height={e.h} fill="#000000" fillOpacity={0} />
+          <svg data-id={e.id} x={e.x} y={e.y} width={e.w} height={e.h} viewBox="0 0 24 24" fill="none" stroke={stroke}
+            strokeWidth={Math.min(3, 1.25 + e.width * 0.2)} strokeLinecap="round" strokeLinejoin="round">
+            {nodes.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs, 'data-id': e.id }))}
+          </svg>
+        </g>
+      );
+    }
     case 'note': {
       const fs = e.fontSize ?? 16;
       const lines = wrapText(e.text ?? '', e.w - 24, fs);
@@ -174,6 +190,37 @@ export function Shape({ e, dark = false }: { e: El; dark?: boolean }): ReactNode
       );
     }
   }
+}
+
+/** Auswahl der eingebauten Icons (gleiche Tabler-Icons wie in der Oberfläche), mit Suche */
+function IconPicker({ value, onPick, onClose }: { value: string; onPick: (name: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const groups = useMemo(() => {
+    if (!needle) return WB_ICON_GROUPS;
+    const all = Object.keys(TABLER).filter((n) => n.includes(needle.replace(/\s+/g, '_')) || iconLabel(n).toLowerCase().includes(needle));
+    return [{ name: `Treffer (${all.length})`, icons: all.slice(0, 120) }];
+  }, [needle]);
+  return (
+    <div className="wb-iconpicker card" role="dialog" aria-label="Icon auswählen" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      <div className="row between"><span className="title-s">Icon einfügen</span>
+        <button className="icon-btn small" aria-label="Schließen" onClick={onClose}><Icon name="close" size={18} /></button></div>
+      <input className="input" type="search" autoFocus placeholder="Suchen: server, cloud, user …" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Icon suchen" />
+      <div className="wb-icongroups">
+        {groups.map((g) => (
+          <section key={g.name}>
+            <div className="label-m muted">{g.name}</div>
+            <div className="wb-icongrid">
+              {g.icons.filter((n) => TABLER[n]).map((n) => (
+                <button key={n} type="button" className={`icon-btn ${value === n ? 'selected' : ''}`} title={iconLabel(n)} aria-label={iconLabel(n)} onClick={() => onPick(n)}><Icon name={n} /></button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <p className="body-s muted mb-0">Icon wählen, dann auf die Tafel tippen. Farbe und Strichstärke wie beim Zeichnen.</p>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------------------------------------ Übersicht
@@ -265,6 +312,8 @@ function BoardView({ id }: { id: string }) {
   const [color, setColor] = useState(COLORS[0]!);
   const [noteColor, setNoteColor] = useState(NOTE_COLORS[0]!);
   const [width, setWidth] = useState(WIDTHS[1]!);
+  const [iconName, setIconName] = useState('server2');
+  const [iconPicker, setIconPicker] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, s: 1 });
@@ -422,6 +471,14 @@ function BoardView({ id }: { id: string }) {
     if (tool === 'eraser') {
       drag.current = { kind: 'erase' };
       if (hit) commit(els.current.get(hit)!, null);
+      return;
+    }
+    if (tool === 'icon') {
+      const size = ICON_SIZES[1]!;
+      const el: El = { id: rid(), type: 'icon', x: round(p.x - size / 2), y: round(p.y - size / 2), w: size, h: size, stroke: color, fill: 'none', width, text: iconName, z: topZ() };
+      commit(null, el);
+      setSelected(el.id);
+      setTool('select');
       return;
     }
     if (tool === 'text' || tool === 'note') {
@@ -627,8 +684,19 @@ function BoardView({ id }: { id: string }) {
         <div className="wb-tools" role="toolbar" aria-label="Werkzeuge">
           {TOOLS.map((t) => (
             <button key={t.id} className={`icon-btn ${tool === t.id ? 'selected' : ''}`} aria-pressed={tool === t.id} title={`${t.label} (${t.key.toUpperCase()})`} aria-label={t.label}
-              onClick={() => { setTool(t.id); if (t.id !== 'select') setSelected(null); }}><Icon name={t.icon} /></button>
+              onClick={() => { if (t.id === 'icon') { setIconPicker((o) => !o); setTool('icon'); return; } setIconPicker(false); setTool(t.id); if (t.id !== 'select') setSelected(null); }}><Icon name={t.icon} /></button>
           ))}
+          {sel?.type === 'icon' ? (
+            <>
+              <span className="wb-sep" />
+              {ICON_SIZES.map((sz, i) => (
+                <button key={sz} className={`wb-swatch ${Math.round(sel.w) === sz ? 'selected' : ''}`} aria-label={`Icon-Größe ${['klein', 'mittel', 'groß'][i]}`} title={`Größe ${['S', 'M', 'L'][i]}`}
+                  onClick={() => commit(sel, { ...sel, x: round(sel.x + (sel.w - sz) / 2), y: round(sel.y + (sel.h - sz) / 2), w: sz, h: sz })}>
+                  <span className="label-m">{['S', 'M', 'L'][i]}</span>
+                </button>
+              ))}
+            </>
+          ) : null}
           <span className="wb-sep" />
           {(tool === 'note' ? NOTE_COLORS : COLORS).map((c) => (
             <button key={c} className={`wb-swatch ${(tool === 'note' ? noteColor : color) === c ? 'selected' : ''}`} aria-label={`Farbe ${c}`} title={c}
@@ -648,6 +716,10 @@ function BoardView({ id }: { id: string }) {
             </button>
           ))}
         </div>
+        {iconPicker ? (
+          <IconPicker value={iconName} onClose={() => setIconPicker(false)}
+            onPick={(n) => { setIconName(n); setIconPicker(false); if (sel?.type === 'icon') commit(sel, { ...sel, text: n }); else { setTool('icon'); setSelected(null); } }} />
+        ) : null}
         <svg ref={svg} className={toolClass} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => sendPresence(null, null)}
           onDoubleClick={(ev) => { const hit = hitId(ev.target); const e = hit ? els.current.get(hit) : undefined; if (e && (e.type === 'text' || e.type === 'note')) { setSelected(hit); setEditing(hit); } }}
           role="img" aria-label={`Whiteboard ${name}`}>

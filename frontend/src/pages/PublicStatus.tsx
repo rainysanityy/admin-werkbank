@@ -67,6 +67,16 @@ export function StatusView({ data }: { data: Data }) {
       {data.intro ? <p className="body-m ps-intro">{data.intro}</p> : null}
       {n ? <div className={`ps-notice ${n.tone}`}><Icon name={n.icon} size={22} /><span className="body-m pre">{data.notice}</span></div> : null}
       <div className={`ps-overall ${TONE[data.overall]}`}><Icon name={o.icon} size={28} /><span className="title-m">{o.text}</span></div>
+      {(data.maintenances ?? []).map((m, i) => (
+        <div key={i} className={`ps-notice ${m.active ? 'tone-tertiary' : 'tone-neutral'} ps-maint`}>
+          <Icon name="calendar_time" size={22} />
+          <div>
+            <div className="body-l"><strong>{m.active ? 'Laufende Wartung' : 'Geplante Wartung'}: {m.title}</strong></div>
+            <div className="body-m">{fmtDateTime(m.startsAt)} bis {fmtDateTime(m.endsAt)} · {m.allServices ? 'alle Dienste' : m.services.join(', ') || 'einzelne interne Dienste'}</div>
+            {m.description ? <div className="body-m pre">{m.description}</div> : null}
+          </div>
+        </div>
+      ))}
       {[...groups.entries()].map(([g, items]) => (
         <section key={g || '-'} className="card outlined ps-group" aria-label={g || 'Dienste'}>
           {g ? <h2 className="title-m mt-0">{g}</h2> : null}

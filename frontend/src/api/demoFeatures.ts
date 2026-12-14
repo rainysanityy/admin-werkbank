@@ -1,0 +1,308 @@
+/**
+ * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
+ * Nur im Demo-Build (VITE_DEMO=1) geladen.
+ */
+import type { DocDetail, DocFolder, DocItem, HostItem, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, SearchHit, SshSession } from './types';
+
+const now = Date.now();
+const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+const at = (min: number) => new Date(now + min * 60_000).toISOString();
+
+export interface DemoCtx { hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' }
+
+/* ---------------------------------------------------------------- Wartung */
+let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string; updated_by: string | null; updated_at: string; cancelled_at: string | null })[] = [
+  { id: 'w1', title: 'Updates Datenbankserver', description: 'Sicherheitsupdates PostgreSQL und Neustart srv-db01.', starts_at: ago(25), ends_at: at(35), all_monitors: false, monitor_ids: ['m7'],
+    public: false, announce_hours: 0, created_by: 'mbeispiel', created_at: ago(60 * 26), updated_by: null, updated_at: ago(60 * 26), cancelled_at: null },
+  { id: 'w2', title: 'Wartung Service-Portal', description: 'Einspielen der neuen Version. Das Portal ist bis zu 30 Minuten nicht erreichbar.', starts_at: at(60 * 44), ends_at: at(60 * 45),
+    all_monitors: false, monitor_ids: ['m1', 'm2'], public: true, announce_hours: 72, created_by: 'mbeispiel', created_at: ago(60 * 5), updated_by: null, updated_at: ago(60 * 5), cancelled_at: null },
+  { id: 'w3', title: 'Stromwartung Rechenzentrum 1', description: 'USV-Prüfung durch den Hersteller.', starts_at: ago(60 * 24 * 9), ends_at: ago(60 * 24 * 9 - 120), all_monitors: true, monitor_ids: [],
+    public: true, announce_hours: 168, created_by: 'tadmin', created_at: ago(60 * 24 * 20), updated_by: null, updated_at: ago(60 * 24 * 20), cancelled_at: null },
+];
+const mwState = (w: (typeof MW)[number]): MaintenanceWindow['state'] => w.cancelled_at ? 'cancelled' : Date.parse(w.ends_at) <= Date.now() ? 'done' : Date.parse(w.starts_at) <= Date.now() ? 'active' : 'planned';
+export const demoMaintActive = (monitorId: string) => MW.some((w) => mwState(w) === 'active' && (w.all_monitors || w.monitor_ids.includes(monitorId)));
+export function demoPublicMaintenances(publicNames: Map<string, string>): PublicMaintenance[] {
+  return MW.filter((w) => w.public && !w.cancelled_at && Date.parse(w.ends_at) > Date.now() && Date.parse(w.starts_at) - w.announce_hours * 3600_000 <= Date.now())
+    .map((w) => ({ title: w.title, description: w.description, startsAt: w.starts_at, endsAt: w.ends_at, active: mwState(w) === 'active', allServices: w.all_monitors,
+      services: w.monitor_ids.map((id) => publicNames.get(id)).filter((x): x is string => !!x) }));
+}
+
+/* ---------------------------------------------------------------- Patch-Stand */
+const P = (name: string, from: string, to: string, security = false): PatchPackage => ({ name, from, to, security });
+type Rep = Partial<PatchHost> & { packages?: PatchPackage[] };
+const REPORTS: Record<string, Rep> = {
+  h1: { token_hint: 'Q2x9', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
+    reboot_required: true, updates_total: 3, updates_security: 0, last_update_at: ago(60 * 30), uptime_s: 86400 * 12, reported_at: ago(14),
+    packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43'), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43'), P('tzdata', '2025b-1.fc43', '2025c-1.fc43')] },
+  h9: { token_hint: 'aW3k', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
+    reboot_required: false, updates_total: 0, updates_security: 0, last_update_at: ago(60 * 20), uptime_s: 86400 * 1 + 3600 * 4, reported_at: ago(31), packages: [] },
+  h6: { token_hint: 'Zt0p', os_name: 'Rocky Linux', os_version: '10.1 (Red Quartz)', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
+    reboot_required: false, updates_total: 6, updates_security: 3, security_since: ago(60 * 24 * 9), last_update_at: ago(60 * 24 * 31), uptime_s: 86400 * 47, reported_at: ago(8),
+    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true), P('postgresql17-server', '17.6-1PGDG', '17.7-1PGDG', true), P('glibc', '2.39-37.el10', '2.39-43.el10', true),
+      P('curl', '8.12.1-2.el10', '8.12.1-3.el10'), P('rsyslog', '8.2412.0-1.el10', '8.2412.0-2.el10'), P('tuned', '2.25.1-1.el10', '2.26.0-1.el10')] },
+  h4: { token_hint: 'Lm7e', os_name: 'Debian GNU/Linux', os_version: '13 (trixie)', pkg_manager: 'apt', kernel_running: '6.12.48+deb13-amd64', kernel_latest: '6.12.57+deb13-amd64',
+    reboot_required: true, updates_total: 4, updates_security: 2, security_since: ago(60 * 26), last_update_at: ago(60 * 24 * 6), uptime_s: 86400 * 6, reported_at: ago(22),
+    packages: [P('linux-image-amd64', '6.12.48-1', '6.12.57-1', true), P('nginx', '1.26.3-3', '1.26.3-3+deb13u1', true), P('libc-bin', '2.41-12', '2.41-12+deb13u1'), P('base-files', '13.8', '13.9')] },
+  h5: { token_hint: 'Rb4c', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.9-300.fc43.x86_64',
+    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), packages: [P('borgbackup', '1.4.1-1.fc43', '1.4.2-1.fc43', true)] },
+  h3: { token_hint: 'Wn5x', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.6899', pkg_manager: 'windows', reboot_required: false, updates_total: 1, updates_security: 1,
+    security_since: ago(60 * 5), last_update_at: ago(60 * 24 * 13), uptime_s: 86400 * 13, reported_at: ago(40),
+    packages: [P('KB5070773', '', '2025-12', true)] },
+  h10: { token_hint: 'Vv8q', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.7019', pkg_manager: 'windows', reboot_required: false, updates_total: 0, updates_security: 0,
+    last_update_at: ago(60 * 24 * 2), uptime_s: 86400 * 2, reported_at: ago(12), packages: [] },
+  h11: { token_hint: 'Xy1z', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
+    reboot_required: false, updates_total: 0, updates_security: 0, last_update_at: ago(60 * 3), uptime_s: 3600 * 3, reported_at: ago(5), packages: [] },
+};
+function patchHost(h: HostItem): PatchHost {
+  const r = REPORTS[h.id] ?? {};
+  return {
+    host_id: h.id, hostname: h.hostname, ip: h.ip, os: h.os, environment: h.environment, kind: h.kind,
+    token_hint: r.token_hint ?? null, agent_since: r.token_hint ? ago(60 * 24 * 30) : null, last_seen_at: r.reported_at ?? null, last_ip: r.reported_at ? h.ip : null,
+    reported_at: r.reported_at ?? null, os_name: r.os_name ?? null, os_version: r.os_version ?? null, pkg_manager: r.pkg_manager ?? null,
+    kernel_running: r.kernel_running ?? null, kernel_latest: r.kernel_latest ?? null, reboot_required: r.reboot_required ?? null,
+    updates_total: r.updates_total ?? null, updates_security: r.updates_security ?? null, last_update_at: r.last_update_at ?? null, uptime_s: r.uptime_s ?? null,
+    agent_version: r.token_hint ? (r.pkg_manager === 'windows' ? '1.0.0-win' : '1.0.0') : null, security_since: r.security_since ?? null,
+  };
+}
+
+/* ---------------------------------------------------------------- SSH */
+const SESSIONS: SshSession[] = [
+  { id: 's1', username: 'mbeispiel', display_name: 'Max Beispiel', host_id: 'h6', hostname: 'srv-db01', target_ip: '10.20.30.30', port: 22, login_user: 'admin', vault_name: 'Admin-Schlüssel Linux',
+    client_ip: '10.20.10.15', status: 'active', kill_requested: false, host_key_fp: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8', created_at: ago(12), started_at: ago(12), ended_at: null, end_reason: '',
+    bytes_out: 48211, rec_chunks: 9, rec_bytes: 9120, cols: 120, rows: 32 },
+  { id: 's2', username: 'tadmin', display_name: 'Tina Admin', host_id: 'h5', hostname: 'srv-backup01', target_ip: '10.20.30.40', port: 22, login_user: 'borg', vault_name: 'Deploy-Schlüssel Backup',
+    client_ip: '10.20.10.22', status: 'ended', kill_requested: false, host_key_fp: 'SHA256:p3Rk0Nn2xkAq8pTzVb1fJcL0cX8wq4pU2nS1mE6hQyA', created_at: ago(60 * 5), started_at: ago(60 * 5), ended_at: ago(60 * 5 - 18), end_reason: 'Vom Nutzer beendet',
+    bytes_out: 120533, rec_chunks: 14, rec_bytes: 15800, cols: 140, rows: 36 },
+  { id: 's3', username: 'mbeispiel', display_name: 'Max Beispiel', host_id: 'h1', hostname: 'srv-portal01', target_ip: '10.20.30.11', port: 22, login_user: 'admin', vault_name: 'Admin-Schlüssel Linux',
+    client_ip: '10.20.10.15', status: 'ended', kill_requested: false, host_key_fp: 'SHA256:8aL3s1qWm0yZQ7Kc2b5n4xV9tR6pE1fH3jU0oI7kN2M', created_at: ago(60 * 26), started_at: ago(60 * 26), ended_at: ago(60 * 26 - 41), end_reason: 'Leerlauf (15 min)',
+    bytes_out: 380112, rec_chunks: 31, rec_bytes: 40200, cols: 120, rows: 32 },
+  { id: 's4', username: 'tadmin', display_name: 'Tina Admin', host_id: 'h4', hostname: 'srv-web02', target_ip: '10.20.30.51', port: 22, login_user: 'root', vault_name: 'Admin-Schlüssel Linux',
+    client_ip: '10.20.10.22', status: 'failed', kill_requested: false, host_key_fp: null, created_at: ago(60 * 50), started_at: ago(60 * 50), ended_at: ago(60 * 50), end_reason: 'Anmeldung abgelehnt (root-Login gesperrt)',
+    bytes_out: 0, rec_chunks: 0, rec_bytes: 0, cols: 120, rows: 32 },
+];
+const REC_EVENTS: [number, string, string][] = (() => {
+  const out: [number, string, string][] = [];
+  let t = 0.3;
+  const type = (s: string) => { for (const c of s) { out.push([t, 'o', c]); t += 0.06; } };
+  const say = (s: string, pause = 0.4) => { out.push([t, 'o', s]); t += pause; };
+  say('Last login: Sun Dec 14 09:12:03 2026 from 10.20.30.12\r\n', 0.5);
+  say('\x1b[32madmin@srv-db01\x1b[0m:~$ ', 0.6); type('sudo dnf -q check-update --security'); say('\r\n', 1.2);
+  say('openssl-libs.x86_64     3.5.1-4.el10    baseos\r\nglibc.x86_64            2.39-43.el10    baseos\r\npostgresql17-server     17.7-1PGDG      pgdg17\r\n', 0.8);
+  say('\x1b[32madmin@srv-db01\x1b[0m:~$ ', 0.7); type('systemctl status postgresql-17 --no-pager | head -3'); say('\r\n', 0.6);
+  say('\x1b[1;32m●\x1b[0m postgresql-17.service - PostgreSQL 17 database server\r\n     Loaded: loaded (/usr/lib/systemd/system/postgresql-17.service; enabled)\r\n     Active: \x1b[1;32mactive (running)\x1b[0m since Fri 2026-10-28 08:01:44 CET; 47 days ago\r\n', 1);
+  say('\x1b[32madmin@srv-db01\x1b[0m:~$ ', 0.8); type('exit'); say('\r\nlogout\r\n', 0.2);
+  return out;
+})();
+
+/* ---------------------------------------------------------------- Doku */
+const FOLDERS: DocFolder[] = [
+  { id: 'f1', parent_id: null, name: 'Konzepte', sort_order: 0 },
+  { id: 'f2', parent_id: 'f1', name: 'Informationssicherheit', sort_order: 0 },
+  { id: 'f3', parent_id: null, name: 'Betriebshandbücher', sort_order: 1 },
+  { id: 'f4', parent_id: null, name: 'Notfallvorsorge', sort_order: 2 },
+  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3 },
+];
+const ISK = `# Informationssicherheitskonzept Admin-Werkbank
+
+| | |
+|---|---|
+| Geltungsbereich | Admin-Werkbank, Keycloak-Realm, Fedora-Host srv-werkbank01 |
+| Verantwortlich (ISB) | Max Beispiel |
+| Nächste Überprüfung | 30.06.2027 |
+
+## 1 Einleitung und Geltungsbereich
+
+Die Admin-Werkbank bündelt Werkzeuge der IT-Administration. Sie verarbeitet **Zugangsdaten** (Tresor) und **Bildschirmausgaben von SSH-Sitzungen** und hat daher Schutzbedarf *hoch* in Vertraulichkeit und Integrität.
+
+> Grundlage: BSI-Standard 200-2, IT-Grundschutz-Kompendium Edition 2023.
+
+## 2 Strukturanalyse
+
+### 2.1 Anwendungen
+- Werkbank (Frontend, Backend, SSH-Gateway)
+- Keycloak (gemeinsamer Realm mit dem Service-Portal)
+- PostgreSQL 17, OpenBao (Transit)
+
+### 2.2 IT-Systeme
+| System | Rolle | Netz |
+|---|---|---|
+| srv-werkbank01 | Container-Host (rootless Docker) | 10.20.30.0/24 |
+| srv-portal01 | Keycloak | 10.20.30.0/24 |
+
+## 3 Schutzbedarfsfeststellung
+
+| Objekt | Vertraulichkeit | Integrität | Verfügbarkeit |
+|---|:---:|:---:|:---:|
+| Tresor | sehr hoch | hoch | normal |
+| SSH-Aufzeichnungen | hoch | hoch | normal |
+| Dokumentation | hoch | normal | normal |
+
+## 4 Maßnahmen (Auszug)
+
+- [x] Zwei-Faktor-Anmeldung für alle Rollen (REQUIRE_MFA)
+- [x] Tresor zusätzlich mit eigenem TOTP gesperrt
+- [x] Protokoll als Hash-Kette mit HMAC-Prüfpunkten
+- [ ] Jährlicher Penetrationstest durch Dritte
+`;
+const BH = `# Betriebshandbuch Service-Portal
+
+## Überblick
+
+- **Zweck:** Ticketsystem und Self-Service für alle Beschäftigten
+- **Verantwortlich:** Tina Admin
+- **Server:** \`srv-portal01\` (10.20.30.11)
+
+## Regelbetrieb
+
+### Wöchentliche Aufgaben
+- [x] Updates im Wartungsfenster Dienstag 18 Uhr
+- [ ] Backup-Wiederherstellung stichprobenartig prüfen
+
+## Datensicherung
+
+\`\`\`
+borg list ssh://borg@srv-backup01/./portal
+\`\`\`
+`;
+let DOCS: (DocItem & { content: string | null; versions: DocDetail['versions'] })[] = [
+  mkDoc('d1', 'f2', 'page', 'Informationssicherheitskonzept Admin-Werkbank', 'vertraulich', 'freigegeben', ['BSI', 'ISMS'], 'Max Beispiel', '2027-06-30', 4, ISK, 60 * 24 * 12, 'mbeispiel'),
+  mkDoc('d2', 'f2', 'page', 'Kryptokonzept', 'intern', 'entwurf', ['BSI', 'Krypto'], 'Max Beispiel', '2027-03-31', 2, '# Kryptokonzept\n\n## Verfahren\n\n| Zweck | Verfahren |\n|---|---|\n| Tresor | AES-256-GCM / OpenBao Transit |\n| SSH | Ed25519, ChaCha20-Poly1305 |\n', 60 * 3, 'tadmin'),
+  mkDoc('d3', 'f1', 'page', 'Rollen- und Berechtigungskonzept', 'intern', 'freigegeben', ['Rollen'], 'Max Beispiel', '2026-11-30', 8, '# Rollen- und Berechtigungskonzept\n\nAdmin, User-Help-Desk, Abteilungsleiter …\n', 60 * 24 * 40, 'mbeispiel'),
+  mkDoc('d4', 'f3', 'page', 'Betriebshandbuch Service-Portal', 'intern', 'freigegeben', ['Portal'], 'Tina Admin', null, 3, BH, 60 * 24 * 5, 'tadmin'),
+  mkDoc('d5', 'f4', 'page', 'Notfallhandbuch Rechenzentrum 1', 'vertraulich', 'entwurf', ['Notfall', 'BSI 200-4'], 'Max Beispiel', '2027-01-15', 1, '# Notfallhandbuch Rechenzentrum 1\n\n> Im Notfall zuerst: Ruhe bewahren.\n', 60 * 24 * 2, 'mbeispiel'),
+  mkDoc('d6', 'f5', 'file', 'Wartungsvertrag Firewall 2026', 'vertraulich', 'freigegeben', ['Vertrag'], 'Einkauf', null, 1, null, 60 * 24 * 90, 'tadmin', ['Wartungsvertrag_Firewall_2026.pdf', 'application/pdf', 482113]),
+  mkDoc('d7', 'f3', 'file', 'Netzplan Gebäude A', 'intern', 'veraltet', ['Netz'], 'Tina Admin', null, 2, null, 60 * 24 * 200, 'tadmin', ['Netzplan_Gebaeude_A.vsdx', 'application/vnd.ms-visio.drawing', 1290331]),
+];
+function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: string, cls: DocItem['classification'], status: DocItem['status'], tags: string[], owner: string,
+  review: string | null, version: number, content: string | null, minAgo: number, by: string, file?: [string, string, number]) {
+  return {
+    id, folder_id: folder, kind, title, classification: cls, status, tags, owner, review_due: review, version,
+    approved_by: status === 'freigegeben' ? 'mbeispiel' : null, approved_at: status === 'freigegeben' ? ago(minAgo - 30) : null,
+    created_by: by, created_at: ago(minAgo + 60 * 24 * 30), updated_by: by, updated_at: ago(minAgo),
+    file_name: file?.[0] ?? null, file_mime: file?.[1] ?? null, file_size: file?.[2] ?? null,
+    review_overdue: !!review && review < new Date().toISOString().slice(0, 10), content,
+    versions: Array.from({ length: version }, (_, i) => ({
+      version: version - i, comment: i === version - 1 ? 'Angelegt' : ['Kapitel 4 ergänzt', 'Schutzbedarf überarbeitet', 'Korrekturen nach Review', 'Tabellen aktualisiert'][i % 4]!,
+      created_by: i % 2 ? 'tadmin' : by, created_at: ago(minAgo + i * 60 * 24 * 7), file_name: file?.[0] ?? null, file_size: file ? file[2] - i * 1000 : null,
+      file_sha256: file ? 'b7f2c4d81e0a9f3d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615' : null, content_size: content ? content.length - i * 120 : null,
+    })),
+  };
+}
+const docItem = (d: (typeof DOCS)[number]): DocItem => { const { content: _c, versions: _v, ...rest } = d; return rest; };
+
+/* ---------------------------------------------------------------- Router */
+export function demoFeatures(method: string, path: string, q: URLSearchParams, body: unknown, ctx: DemoCtx): unknown {
+  // Wartung
+  if (path === '/api/maintenance' && method === 'GET') {
+    return MW.map((w) => ({ ...w, state: mwState(w), monitors: w.monitor_ids.map((id) => ({ id, name: ctx.monitors.find((m) => m.id === id)?.name ?? id })) }))
+      .sort((a, b) => ['active', 'planned', 'done', 'cancelled'].indexOf(a.state) - ['active', 'planned', 'done', 'cancelled'].indexOf(b.state) || a.starts_at.localeCompare(b.starts_at));
+  }
+  if (path === '/api/maintenance' && method === 'POST') {
+    const id = `w${Date.now()}`;
+    MW = [...MW, { ...(body as MaintenanceInput), id, created_by: 'mbeispiel', created_at: new Date().toISOString(), updated_by: null, updated_at: new Date().toISOString(), cancelled_at: null }];
+    return { id };
+  }
+  let m = /^\/api\/maintenance\/([^/]+)(\/end)?$/.exec(path);
+  if (m) {
+    const w = MW.find((x) => x.id === m![1]);
+    if (!w) throw new Error('Nicht gefunden');
+    if (m[2]) { if (mwState(w) === 'active') w.ends_at = new Date().toISOString(); else w.cancelled_at = new Date().toISOString(); return { ok: true }; }
+    Object.assign(w, body as MaintenanceInput, { updated_by: 'mbeispiel', updated_at: new Date().toISOString() });
+    return { ok: true };
+  }
+  // Patches
+  if (path === '/api/patches') return { hosts: ctx.hosts.map(patchHost), staleHours: 48, securityDays: 7, strictIp: true };
+  m = /^\/api\/patches\/([^/]+)(\/token)?$/.exec(path);
+  if (m) {
+    const h = ctx.hosts.find((x) => x.id === m![1]);
+    if (!h) throw new Error('Nicht gefunden');
+    if (m[2] && method === 'POST') {
+      const rnd = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b % 64]).join('') + 'abcdefghijk';
+      const token = `wbp_${rnd.slice(0, 43)}`;
+      REPORTS[h.id] = { ...(REPORTS[h.id] ?? {}), token_hint: token.slice(-4) };
+      return { token, hint: token.slice(-4) };
+    }
+    if (m[2] && method === 'DELETE') { if (REPORTS[h.id]) REPORTS[h.id]!.token_hint = undefined; return { ok: true }; }
+    return { ...patchHost(h), packages: REPORTS[h.id]?.packages ?? [], staleHours: 48, securityDays: 7 };
+  }
+  // Suche
+  if (path === '/api/search') {
+    const term = (q.get('q') ?? '').toLowerCase();
+    const has = (...v: (string | null | undefined)[]) => v.some((x) => x?.toLowerCase().includes(term));
+    const hits: SearchHit[] = [];
+    {
+      for (const h of ctx.hosts.filter((x) => has(x.hostname, x.ip, x.purpose, x.os)).slice(0, 6)) hits.push({ type: 'host', id: h.id, title: h.hostname, subtitle: `${h.ip} · ${h.purpose}`, link: `/inventar?host=${h.id}` });
+      for (const x of ctx.monitors.filter((y) => has(y.name, y.target)).slice(0, 6)) hits.push({ type: 'monitor', id: x.id, title: x.name, subtitle: `${x.target} · ${x.status}`, link: `/monitore/${x.id}` });
+      for (const d of DOCS.filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/doku/${d.id}` });
+      if (has('Notebook Lenovo ThinkPad T14', 'PF4X2K1')) hits.push({ type: 'device', id: 'dv1', title: 'Lenovo ThinkPad T14 Gen 5', subtitle: 'SN PF4X2K1 · im Lager', link: '/lager/geraete?q=PF4X2K1' });
+      if (has('Zertifikat Intranet erneuern', 'Patch')) hits.push({ type: 'task', id: 't1', title: '#12 Sicherheitsupdates srv-db01 einspielen', subtitle: 'In Arbeit · Max Beispiel', link: '/aufgaben' });
+    }
+    return hits;
+  }
+  // SSH
+  if (path === '/api/ssh/status') return { enabled: true, idleMinutes: 15, maxHours: 8, recordingDays: 180 };
+  if (path === '/api/ssh/keys') return [{ id: 'v7', name: 'Deploy-Schlüssel Backup', username: 'borg', host_id: 'h5', host_name: 'srv-backup01' }, { id: 'v8', name: 'Admin-Schlüssel Linux', username: 'admin', host_id: null, host_name: null }];
+  m = /^\/api\/ssh\/hostkeys\/([^/]+)$/.exec(path);
+  if (m) return m[1] === 'h6' || m[1] === 'h1' ? [{ key_type: 'ssh-ed25519', fingerprint: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8', accepted_by: 'mbeispiel', accepted_at: ago(60 * 24 * 20) }] : [];
+  if (path === '/api/ssh/sessions' && method === 'GET') return SESSIONS;
+  if (path === '/api/ssh/sessions' && method === 'POST') return { id: 'demo', ticket: 'wbs_demo' };
+  m = /^\/api\/ssh\/sessions\/([^/]+)\/(recording|terminate)$/.exec(path);
+  if (m && m[2] === 'recording') { const s = SESSIONS.find((x) => x.id === m![1])!; return { cols: s.cols, rows: s.rows, hostname: s.hostname, login_user: s.login_user, username: s.username, events: REC_EVENTS }; }
+  if (m && m[2] === 'terminate') { const s = SESSIONS.find((x) => x.id === m![1]); if (s) { s.status = 'ended'; s.ended_at = new Date().toISOString(); s.end_reason = 'Von Admin beendet'; } return { ok: true }; }
+  // Doku
+  if (path === '/api/docs' && method === 'GET') return { folders: FOLDERS, docs: DOCS.map(docItem).sort((a, b) => a.title.localeCompare(b.title)) };
+  if (path === '/api/docs/search') {
+    const term = (q.get('q') ?? '').toLowerCase();
+    return DOCS.filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
+      const i = d.content?.toLowerCase().indexOf(term) ?? -1;
+      return { ...docItem(d), excerpt: i >= 0 ? d.content!.slice(Math.max(0, i - 60), i + 120) : null };
+    });
+  }
+  if (path === '/api/docs' && method === 'POST') {
+    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; comment: string };
+    const d = mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', [], '', null, 1, b.content, 0, 'mbeispiel');
+    d.versions[0]!.comment = b.comment;
+    DOCS = [...DOCS, d];
+    return { id: d.id };
+  }
+  if (path === '/api/docs/upload') {
+    const b = body as { fileName: string; size: number };
+    const d = mkDoc(`d${Date.now()}`, q.get('folder_id'), 'file', b.fileName.replace(/\.[^.]+$/, ''), (q.get('classification') ?? 'intern') as DocItem['classification'], 'entwurf', [], '', null, 1, null, 0, 'mbeispiel', [b.fileName, 'application/octet-stream', b.size]);
+    DOCS = [...DOCS, d];
+    return { id: d.id, version: 1 };
+  }
+  if (path === '/api/docs/folders' && method === 'POST') { const f = { id: `f${Date.now()}`, sort_order: 9, ...(body as { name: string; parent_id: string | null }) }; FOLDERS.push(f); return f; }
+  m = /^\/api\/docs\/folders\/([^/]+)$/.exec(path);
+  if (m) {
+    const i = FOLDERS.findIndex((f) => f.id === m![1]);
+    if (method === 'DELETE') { if (DOCS.some((d) => d.folder_id === m![1]) || FOLDERS.some((f) => f.parent_id === m![1])) throw new Error('Der Ordner ist nicht leer'); FOLDERS.splice(i, 1); }
+    else Object.assign(FOLDERS[i]!, body);
+    return { ok: true };
+  }
+  m = /^\/api\/docs\/([^/]+)(?:\/(versions|status|upload)(?:\/(\d+))?)?$/.exec(path);
+  if (m) {
+    const d = DOCS.find((x) => x.id === m![1]);
+    if (!d) throw new Error('Nicht gefunden');
+    if (m[2] === 'versions') { const v = d.versions.find((x) => x.version === Number(m![3])); return { ...v, content: Number(m[3]) === d.version ? d.content : `${d.content ?? ''}\n\n*(ältere Fassung – Demo)*` }; }
+    if (m[2] === 'status') {
+      const s = (body as { status: DocItem['status'] }).status;
+      Object.assign(d, { status: s, approved_by: s === 'freigegeben' ? 'mbeispiel' : null, approved_at: s === 'freigegeben' ? new Date().toISOString() : null });
+      return { ok: true };
+    }
+    if (m[2] === 'upload') { d.version++; d.versions.unshift({ ...d.versions[0]!, version: d.version, comment: 'Neue Datei', created_at: new Date().toISOString() }); return { id: d.id, version: d.version }; }
+    if (method === 'DELETE') { DOCS = DOCS.filter((x) => x !== d); return { ok: true }; }
+    if (method === 'PUT') {
+      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; content?: string; comment: string };
+      const changed = b.content !== undefined && b.content !== d.content;
+      Object.assign(d, { title: b.title, folder_id: b.folder_id, classification: b.classification, tags: b.tags, owner: b.owner, review_due: b.review_due, updated_at: new Date().toISOString(), updated_by: 'mbeispiel' });
+      if (changed) {
+        d.content = b.content!; d.version++;
+        d.versions.unshift({ version: d.version, comment: b.comment, created_by: 'mbeispiel', created_at: new Date().toISOString(), file_name: null, file_size: null, file_sha256: null, content_size: b.content!.length });
+        if (d.status === 'freigegeben') Object.assign(d, { status: 'entwurf', approved_by: null, approved_at: null });
+      }
+      return { version: d.version };
+    }
+    return { ...docItem(d), content: d.content, versions: d.versions };
+  }
+  return undefined;
+}

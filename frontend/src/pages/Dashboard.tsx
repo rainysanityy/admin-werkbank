@@ -2,11 +2,11 @@ import { useCanEdit } from '../auth/AuthProvider';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Dashboard as DashboardData, MonitorListItem } from '../api/types';
+import type { Dashboard as DashboardData, MaintenanceWindow, MonitorListItem } from '../api/types';
 import { HeartbeatBar } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, StatusDot, useApi } from '../components/ui';
-import { daysUntil, fmtDate, fmtPct, fmtRelative, KIND_LABEL, STATUS_LABEL } from '../util/format';
+import { daysUntil, fmtDate, fmtDateTime, fmtPct, fmtRelative, KIND_LABEL, STATUS_LABEL } from '../util/format';
 import { MonitorForm } from './MonitorForm';
 
 type Filter = 'all' | 'problems';
@@ -24,7 +24,7 @@ function MonitorCard({ m }: { m: MonitorListItem }) {
       </div>
       <HeartbeatBar items={m.recent} />
       <div className="mon-foot">
-        <span>{m.status === 'paused' ? 'Pausiert' : `${fmtPct(m.uptime_24h)} in 24 h`}</span>
+        <span>{m.status === 'paused' ? 'Pausiert' : m.status === 'maintenance' ? 'In Wartung' : `${fmtPct(m.uptime_24h)} in 24 h`}</span>
         <span>{m.last_latency_ms !== null ? `${m.last_latency_ms} ms` : m.last_message || '–'}</span>
       </div>
     </Link>
@@ -37,6 +37,8 @@ export default function Dashboard() {
   const [adding, setAdding] = useState(false);
   const canEdit = useCanEdit('uptime');
   const { data, error, loading, reload } = useApi(() => api.get<DashboardData>('/api/dashboard'), []);
+  const mw = useApi(() => api.get<MaintenanceWindow[]>('/api/maintenance'), []);
+  const openWindows = (mw.data ?? []).filter((w) => w.state === 'active' || w.state === 'planned');
 
   // alle 30 s aktualisieren, solange die Seite sichtbar ist
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function Dashboard() {
     <>
       <PageHead title="Uptime" sub="Erreichbarkeit von Servern und Diensten, automatisch geprüft">
         <button className="btn tonal" onClick={reload}><Icon name="refresh" size={20} /> Aktualisieren</button>
+        <Link className="btn tonal" to="/uptime/wartung"><Icon name="tool" size={20} /> Wartungsfenster</Link>
         {canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Monitor hinzufügen</button> : null}
       </PageHead>
       <ErrorBanner error={error} />
@@ -97,6 +100,23 @@ export default function Dashboard() {
         </section>
 
         <aside className="stack sticky-side">
+          {openWindows.length ? (
+            <div className="card stack">
+              <h2 className="title-m mt-0 mb-0">Wartung</h2>
+              <div className="list">
+                {openWindows.slice(0, 4).map((w) => (
+                  <Link key={w.id} to="/uptime/wartung" className="list-item">
+                    <Icon name="tool" />
+                    <div>
+                      <div className="body-m"><strong>{w.title}</strong></div>
+                      <div className="meta"><span>{fmtDateTime(w.starts_at)} – {fmtDateTime(w.ends_at)}</span><span>{w.all_monitors ? 'alle Monitore' : `${w.monitors.length} Monitor${w.monitors.length === 1 ? '' : 'e'}`}</span></div>
+                    </div>
+                    <span className={`chip status ${w.state === 'active' ? 'tone-tertiary' : 'tone-neutral'}`}>{w.state === 'active' ? 'läuft' : 'geplant'}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="card stack">
             <h2 className="title-m mt-0 mb-0">Letzte Statuswechsel</h2>
             {(data?.events ?? []).length === 0 ? <p className="muted body-m">Keine Ereignisse.</p> : null}

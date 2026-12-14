@@ -11,6 +11,7 @@ import { readHardeningReport, type HardeningCheck } from './routes/hardening.js'
 import { runNoticeJob } from './notify.js';
 import { taskDueNotices } from './routes/tasks.js';
 import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
+import { purgeSshSessions } from './routes/ssh.js';
 import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
 import { notify } from './notify.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
@@ -29,6 +30,9 @@ const kc = kcSecret.length >= 16 && m
   ? new KeycloakAdmin({ baseUrl: env.KC_ADMIN_URL ?? m[1]!, realm: decodeURIComponent(m[2]!), clientId: env.KC_ADMIN_CLIENT_ID, clientSecret: kcSecret })
   : null;
 
+// Web-SSH: Gateway-Token (gemeinsames Docker-Secret mit dem Container sshgw); fehlt es, ist SSH aus
+const sshGatewayToken = (() => { try { const t = readFileSync(env.SSH_GATEWAY_TOKEN_FILE, 'utf8').trim(); return t.length >= 32 ? t : null; } catch { return null; } })();
+
 // Prüfungen der Anwendungskonfiguration (erscheinen in der Härtungsübersicht neben dem Host-Bericht)
 const A = 'Anwendung';
 const appChecks: HardeningCheck[] = [
@@ -42,6 +46,9 @@ const appChecks: HardeningCheck[] = [
   { section: A, title: 'Container-Basis: Prozesse ohne Root, Dateisystem nur lesend', status: 'pass', detail: 'read_only, cap_drop ALL, no-new-privileges, eigene Nutzer-IDs (docker-compose.yml)' },
   { section: A, title: 'Web Application Firewall (WAF)', status: 'skip', detail: 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.' },
   { section: A, title: 'Signaturprüfung der Container-Images', status: 'skip', detail: 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.' },
+  { section: A, title: 'Web-SSH: Sitzungsaufzeichnung und Schlüssel aus dem Tresor', status: sshGatewayToken ? 'pass' : 'info',
+    detail: sshGatewayToken ? `an – nur Admins, Tresor-TOTP nötig, Host-Schlüssel fest, Aufzeichnung verschlüsselt (${env.SSH_RECORDING_DAYS} Tage), Leerlauf ${env.SSH_IDLE_MINUTES} min, höchstens ${env.SSH_MAX_HOURS} h${env.SSH_ALLOW_CIDR ? `, nur ${env.SSH_ALLOW_CIDR}` : ''}` : 'aus (kein Gateway-Token)' },
+  { section: A, title: 'Patch-Agenten nur von der Server-IP', status: env.PATCH_STRICT_IP === 1 ? 'pass' : 'warn', detail: env.PATCH_STRICT_IP === 1 ? 'Meldung nur von der im Inventar hinterlegten IP, Token je Server' : 'PATCH_STRICT_IP=0 – Token allein genügt' },
   { section: A, title: 'Öffentliche Statusseite', status: 'info', detail: env.PUBLIC_STATUS_ENABLED === 1 ? 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen' : 'aus' },
 ];
 const hardening = { reportFile: env.SECURITY_REPORT_FILE, appChecks };
@@ -51,6 +58,8 @@ const app = await buildApp({
   kc,
   auditKey,
   vaultCrypto,
+  patches: { strictIp: env.PATCH_STRICT_IP === 1, staleHours: env.PATCH_STALE_HOURS, securityDays: env.PATCH_SECURITY_DAYS },
+  ssh: { gatewayToken: sshGatewayToken, idleMinutes: env.SSH_IDLE_MINUTES, maxHours: env.SSH_MAX_HOURS, allowCidr: env.SSH_ALLOW_CIDR },
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
   publicOrigin: env.PUBLIC_ORIGIN!,
   tls: { dir: env.TLS_DIR, proxyAddr: env.PROXY_TLS_ADDR },
@@ -122,7 +131,9 @@ const shareTimer = setInterval(() => {
 shareTimer.unref();
 
 // Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
-const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningReport(env.SECURITY_REPORT_FILE) })
+const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningReport(env.SECURITY_REPORT_FILE),
+  patches: { securityDays: env.PATCH_SECURITY_DAYS, staleHours: env.PATCH_STALE_HOURS } })
+  .then(() => purgeSshSessions(pool, env.SSH_RECORDING_DAYS, env.SSH_MAX_HOURS))
   .then(() => taskDueNotices(pool))
   .catch((err) => app.log.error({ err }, 'notice job failed'));
 const noticeTimer = setInterval(runNotices, 60 * 60 * 1000);

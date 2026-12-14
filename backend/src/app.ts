@@ -29,6 +29,11 @@ import { hardeningRoutes, type HardeningCheck } from './routes/hardening.js';
 import { publicStatusRoutes } from './routes/publicStatus.js';
 import { taskRoutes } from './routes/tasks.js';
 import { tlsRoutes } from './routes/tls.js';
+import { maintenanceRoutes } from './routes/maintenance.js';
+import { patchRoutes } from './routes/patches.js';
+import { searchRoutes } from './routes/search.js';
+import { sshRoutes } from './routes/ssh.js';
+import { docRoutes } from './routes/docs.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 import type { AuditKey } from './auditChain.js';
 
@@ -51,6 +56,10 @@ export interface BuildOptions {
   vaultLock?: { required: boolean; minutes: number };
   /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
   auditKey?: AuditKey | null;
+  /** Patch-Stand: IP-Bindung der Agenten, Fristen */
+  patches?: { strictIp: boolean; staleHours: number; securityDays: number };
+  /** Web-SSH (gatewayToken null = aus) */
+  ssh?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string };
   logLevel?: string;
   rateLimitMax?: number;
 }
@@ -156,6 +165,12 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus?.title ?? 'IT-Systemstatus', enabled: !!opts.publicStatus });
   await app.register(notificationRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(taskRoutes, { pool: opts.pool, pages: pageAccess });
+  await app.register(maintenanceRoutes, { pool: opts.pool });
+  await app.register(docRoutes, { pool: opts.pool });
+  await app.register(patchRoutes, { pool: opts.pool, ...(opts.patches ?? { strictIp: true, staleHours: 48, securityDays: 7 }) });
+  await app.register(searchRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
+  await app.register(sshRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
+    ...(opts.ssh ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '' }) });
   let tlsHost: string | null = null;
   try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
   await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });

@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "0.6"
+version: "0.7"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -56,6 +56,9 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | A7 | Nutzerverwaltung | Änderungen an Keycloak-Konten über den Client `werkbank-admin-api` |
 | A8 | Öffentliche Statusseite | Lesender, anonymer Endpunkt `/api/public/status` und Seite `/status` |
 | A9 | Härtungsbericht | Root-Timer auf dem Host, Bericht nur lesend im Backend eingebunden |
+| A10 | SSH-Gateway (`sshgw`) | Eigener Container ohne Datenbank- und OpenBao-Zugang; baut SSH-Verbindungen für das Web-Terminal auf, zeichnet die Ausgabe auf |
+| A11 | Patch-Agenten | Skripte auf den Servern (Linux/Windows), melden stündlich per Token an `/api/agent/patch-report` |
+| A12 | Dokumentation | Seiten (Markdown) und Dateien mit Versionen und Freigabe in PostgreSQL |
 | D1 | PostgreSQL 17 | Datenbank `werkbank`, Rollen `werkbank_migrator` und `werkbank_app` |
 | D2 | OpenBao 2.7 | Transit-Engine, Raft-Speicher, Audit-Log |
 | N1 | Reverse Proxy (nginx) | TLS-Terminierung, Sicherheits-Header, Ratenbegrenzung, IP-Filter |
@@ -73,6 +76,10 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | backend | openbao | HTTPS 8200 | `vault` (intern, festes Subnetz) | TLS 1.3, CA gepinnt, AppRole an Subnetz gebunden |
 | backend | Keycloak (JWKS) | HTTPS | `probe` | Vertrauen über interne CA |
 | backend | Zielsysteme | ICMP, TCP, HTTPS | `probe` | nur ausgehend, keine Zugangsdaten |
+| Browser | proxy → sshgw | WSS `/ssh/ws` | Admin-Netz, `app` | TLS, `ALLOW_CIDR`, Origin-Prüfung, Einmal-Ticket (30 s) |
+| sshgw | backend | HTTP `/internal/ssh/` | `app` (intern) | Gateway-Token (≥ 32 Zeichen, zeitkonstanter Vergleich); Pfad liegt außerhalb `/api` und ist am Proxy nicht erreichbar |
+| sshgw | Zielserver | SSH 22 | `ssh` | TR-02102-4-Verfahren, Host-Schlüssel gepinnt (TOFU mit Bestätigung), `SSH_ALLOW_CIDR` |
+| Server (Agent) | proxy → backend | HTTPS 443 | Servernetze | TLS, `AGENT_ALLOW_CIDR`, Token je Server, Abgleich mit Inventar-IP |
 
 # Schutzbedarfsfeststellung
 
@@ -82,6 +89,9 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | A5 Protokoll | normal | **hoch** | normal | Nachweisführung, Revision |
 | A4 Dokumentation | **hoch** | hoch | normal | Netzpläne erleichtern Angriffe |
 | A3 Uptime | normal | normal | normal | Ausfall verzögert nur die Störungserkennung |
+| A10 SSH-Gateway, SSH-Aufzeichnungen | **sehr hoch** | **hoch** | normal | Hält während der Sitzung den privaten Schlüssel im Speicher; Aufzeichnungen können vertrauliche Ausgaben enthalten |
+| A11 Patch-Stand | normal | **hoch** | normal | Falsche Meldungen könnten Lücken verschleiern; offene Sicherheitsupdates sind für Angreifer interessant |
+| A12 Dokumentation | **hoch** (bei „Vertraulich“) | hoch | normal | Sicherheitskonzepte und Notfallpläne beschreiben Schwachstellen und Abläufe |
 | A1 Anwendung, N1, S1 | **sehr hoch** (Maximumprinzip) | sehr hoch | normal | trägt A2 |
 
 Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, weil Zugangsdaten für den Notfall zusätzlich im Notfallumschlag liegen (Betriebskonzept).
@@ -98,7 +108,9 @@ Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, 
 | OPS.1.1.2 Ordnungsgemäße IT-Administration | Nutzung der Werkbank selbst |
 | OPS.1.1.3 Patch- und Änderungsmanagement | Betriebskonzept |
 | OPS.1.1.5 Protokollierung | Audit-Log, OpenBao-Audit, auditd, journald |
-| OPS.1.2.5 Fernwartung | SSH-Härtung des Hosts |
+| OPS.1.2.5 Fernwartung | SSH-Härtung des Hosts, Web-SSH-Terminal (Aufzeichnung, Host-Schlüssel-Pinning) |
+| OPS.1.1.3 Patch- und Änderungsmanagement | Patch-Agenten, Wartungsfenster |
+| ISMS.1 / ORP.1 Dokumentation | Dokumentenablage mit Versionen, Freigabe, Überprüfungsdatum |
 | APP.3.1 Webanwendungen und Webservices | Frontend, Backend |
 | APP.3.2 Webserver | nginx |
 | APP.4.3 Relationale Datenbanken | PostgreSQL |
@@ -129,6 +141,11 @@ Bewertung nach BSI 200-3: Eintrittshäufigkeit (selten, mittel, häufig, sehr h�
 
 | R12 | G 0.19, G 0.23 | Bereitstellungs-Link wird abgefangen oder weitergeleitet | hoch | Schlüssel nur im #-Teil (nie an den Server, nicht im Log), zusätzlich 8-stellige PIN über zweiten Kanal (scrypt, 5 Versuche), Ablauf ≤ 7 Tage, Abruflimit, Widerruf, Chiffrat wird nach Abruf/Ablauf gelöscht, eigene Netzfreigabe `SHARE_ALLOW_CIDR`, Rate-Limit | gering |
 | R13 | G 0.23 | Konto des User-Help-Desks wird übernommen und greift auf Tresor oder Server zu | hoch | Positivliste im Backend (nur `/api/stock/` und `/api/me`), Abweisung protokolliert, zweiter Faktor auch für UHD | gering |
+| R14 | G 0.23, G 0.21 | Übernommene Admin-Sitzung öffnet Root-Shells auf Servern über das Web-Terminal | sehr hoch | nur Rolle Admin, Tresor-Entsperrung mit eigenem TOTP **und** passender Keycloak-Sitzung bei jedem Verbindungsaufbau, Einmal-Ticket an Person, Sitzung und Client-IP gebunden, Origin-Prüfung, Zielnetze `SSH_ALLOW_CIDR`, max. 5 Sitzungen je Person, Leerlauf 15 min, Höchstdauer 8 h, laufende Sitzungen durch andere Admins beendbar, Aufzeichnung | mittel |
+| R15 | G 0.23 | Man-in-the-Middle zwischen Gateway und Zielserver | hoch | Host-Schlüssel je Server gespeichert (Erstbestätigung durch Fingerabdruck-Vergleich), Abweichung bricht ab und alarmiert alle Admins, nur TR-02102-4-Algorithmen | gering |
+| R16 | G 0.19 | Aufzeichnungen enthalten vertrauliche Ausgaben (z. B. `cat` einer Konfigurationsdatei) | hoch | Aufzeichnung nur der Ausgabe, verschlüsselt über OpenBao Transit (Kontext je Sitzung und Block), Abspielen nur Admins mit entsperrtem Tresor und protokolliert, Löschung nach 180 Tagen | mittel |
+| R17 | G 0.22, G 0.28 | Gefälschte Patch-Meldungen (Token gestohlen) verschleiern offene Lücken | mittel | Token nur als SHA-256 gespeichert, einmal angezeigt, je Server, widerrufbar; Meldung nur aus `AGENT_ALLOW_CIDR` und von der Inventar-IP; strenge Schema-Prüfung, Ablehnungen protokolliert, „meldet nicht“-Alarm | gering |
+| R18 | G 0.39 | Schadhafte Datei in der Dokumentation (z. B. präpariertes Office-Dokument) | mittel | Positivliste der Dateitypen mit Signaturprüfung, kein SVG/HTML, Auslieferung nur als Download mit `nosniff`, 25 MB-Grenze; Virenschutz am Client | mittel |
 
 Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Restrisiken).
 
@@ -241,6 +258,14 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Dunkelmodus und Tablet:** reine Darstellung im Browser (Farben werden nur angezeigt umgerechnet, gespeichert bleibt das Original); Zwei-Finger-Gesten ohne neue Schnittstellen.
 * **Werkzeug-Freigaben:** nur Admins ändern sie (Advisory-Lock gegen parallele Änderungen), jede Änderung als `tool.permissions` protokolliert. Feste Felder des CSV-Erstellers sehen andere Rollen nur maskiert.
 
+## Web-SSH, Patch-Agent, Dokumentation und Wartungsfenster (ab Dezember 2026)
+
+* **Web-SSH-Terminal:** Das Gateway ist ein eigener Container (Node, `ssh2`, nicht-root, schreibgeschütztes Dateisystem, keine Capabilities) **ohne** Zugang zu Datenbank und OpenBao. Ablauf: Das Backend prüft Rolle, Tresor-Entsperrung (TOTP, gebunden an Konto und Keycloak-Sitzung), Zielnetz und Sitzungslimit und gibt ein Einmal-Ticket (30 s, nur als Hash gespeichert) aus. Der Browser übergibt es über WebSocket an das Gateway; das Gateway löst es mit dem Gateway-Token beim Backend ein (atomar, einmalig, an Client-IP und Origin gebunden) und erhält erst dann den privaten Schlüssel – er wird nur im Speicher gehalten und nie an den Browser gegeben. Host-Schlüssel werden je Server gepinnt; eine Abweichung bricht ab, wird protokolliert und an alle Admins gemeldet. Die Bildschirmausgabe wird als asciicast in Blöcken gzip-komprimiert und über OpenBao Transit verschlüsselt (Kontext `ssh:<Sitzung>:<Block>`); fällt die Aufzeichnung aus, endet die Sitzung (*fail closed*). Abspielen nur für Admins mit entsperrtem Tresor (`ssh.recording.view`). Die strenge CSP bleibt unverändert: die Stile des Terminals werden als Constructable Stylesheet gesetzt, `'unsafe-inline'` ist nicht nötig.
+* **Patch-Agenten:** Push-Modell, die Werkbank erhält keine Zugangsdaten zu Servern. Token `wbp_…` (256 Bit) je Server, nur der SHA-256-Hash liegt in der Datenbank; eigener Proxy-Pfad mit Netzfreigabe `AGENT_ALLOW_CIDR` und Ratenbegrenzung, im Backend zusätzlich Abgleich mit der Inventar-IP (`PATCH_STRICT_IP`). Der Agent hält das Token aus der Prozessliste heraus (Header aus Datei), läuft unter Linux als gehärteter systemd-Dienst, unter Windows als SYSTEM-Aufgabe mit geschützter Token-Datei. Paketnamen und Versionen werden auf eine Zeichen-Positivliste geprüft.
+* **Dokumentation:** Seiten werden mit einem eigenen Markdown-Renderer als React-Elemente dargestellt (kein HTML, Links nur `http(s)`, `mailto` und relativ). Dateien nur aus einer Positivliste mit Signaturprüfung, Auslieferung als Anhang. Versionen sind append-only (`SELECT`/`INSERT`, Löschen nur mit dem Dokument durch Admins); jede inhaltliche Änderung erzeugt eine neue Version und hebt eine Freigabe auf. Abrufe als *vertraulich* eingestufter Dokumente werden protokolliert. **Risikoakzeptanz:** Dokumente werden nicht wie der Tresor verschlüsselt (Volltextsuche); Schutz über Zugriffskontrolle, verschlüsselte Backups und den Hinweis, keine Geheimnisse abzulegen.
+* **Wartungsfenster:** unterdrücken nur Alarme und die Wertung in der Verfügbarkeit; Prüfungen laufen weiter und sind markiert. Höchstdauer 14 Tage; Änderungen protokolliert.
+* **Globale Suche:** nutzt dieselben Seiten- und Werkzeugfreigaben wie die einzelnen Bereiche; Tresor-Treffer nur für Admins und nur mit Namen. **Datei-Konverter:** läuft vollständig im Browser, keine Server-Schnittstelle.
+
 # Organisatorische Maßnahmen
 
 * Zugang nur über die Gruppe `/Werkbank-Admins`, Aufnahme auf Antrag mit Freigabe der IT-Leitung, halbjährliche Rezertifizierung (Rollen- und Berechtigungskonzept).
@@ -324,6 +349,8 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 | Berechtigte Admins können jedes Geheimnis anzeigen. | mittel, getragen; jede Anzeige protokolliert |
 | Lieferkette (npm, Container-Images). | mittel, getragen; Lockfiles, CI-Prüfung |
 | Die Werkbank ist kein zugelassenes Produkt für Verschlusssachen (VS-NfD). | Einstufung: keine VS in der Werkbank ablegen |
+| Admins mit Web-SSH haben über die Werkbank denselben Zugriff wie mit eigenem SSH-Client. | mittel, getragen; Aufzeichnung, Sitzungsliste, Beendigung durch andere Admins |
+| Dokumente liegen unverschlüsselt in der Datenbank. | gering, getragen; Zugriffskontrolle, Backups mit age |
 
 Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvorfällen überprüft.
 
@@ -335,3 +362,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 0.4 | Dezember 2026 | Nutzer anlegen, selbst registrierte Konten ohne Rechte, Protokoll als Hashkette mit signierten Checkpoints |
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben, Whiteboard; erweiterte Host-Härtung, nicht umgesetzte Maßnahmen mit Begründung (Risikoakzeptanz) |
 | 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle; weitere Host-Härtung (Bootparameter, Paketsignaturen, Dateien, Container, TLS, Ports, Backup); Live-Prüfung der Keycloak-Einstellungen |
+| 0.7 | Dezember 2026 | Web-SSH-Terminal mit Gateway und Aufzeichnung, Patch-Agenten, Dokumentation, Wartungsfenster, globale Suche, Datei-Konverter (R14–R18) |

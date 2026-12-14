@@ -10,7 +10,7 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { line, text, uuid } from '../util.js';
 
-const PUBLIC_STATUS: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance' };
+const PUBLIC_STATUS: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance', maintenance: 'maintenance' };
 const CACHE_MS = 30_000;
 
 const settingsSchema = z.object({
@@ -51,7 +51,7 @@ async function buildStatus(pool: pg.Pool, settings: Settings, fallbackTitle: str
   const days = ids.length ? await pool.query<{ monitor_id: string; day: string; total: number; ok: number }>(
     `SELECT monitor_id, to_char(date_trunc('day', ts AT TIME ZONE 'Europe/Berlin'), 'YYYY-MM-DD') AS day,
             count(*)::int AS total, count(*) FILTER (WHERE ok)::int AS ok
-       FROM monitor_checks WHERE monitor_id = ANY($1::uuid[]) AND ts > now() - interval '30 days' GROUP BY 1, 2`, [ids]) : { rows: [] };
+       FROM monitor_checks WHERE monitor_id = ANY($1::uuid[]) AND NOT maint AND ts > now() - interval '30 days' GROUP BY 1, 2`, [ids]) : { rows: [] };
   const byMonitor = new Map<string, { day: string; uptime: number }[]>();
   const totals = new Map<string, { t: number; ok: number }>();
   for (const d of days.rows) {
@@ -68,11 +68,23 @@ async function buildStatus(pool: pg.Pool, settings: Settings, fallbackTitle: str
       daily: settings.show_bars ? (byMonitor.get(s.id) ?? []).sort((a, b) => a.day.localeCompare(b.day)) : [],
     };
   });
-  const worst = items.some((s) => s.status === 'down') ? 'down' : items.some((s) => s.status === 'degraded') ? 'degraded' : 'up';
+  const worst = items.some((s) => s.status === 'down') ? 'down' : items.some((s) => s.status === 'degraded') ? 'degraded'
+    : items.some((s) => s.status === 'maintenance') ? 'maintenance' : 'up';
+  // Angekündigte und laufende Wartungen – nur mit öffentlichen Dienstnamen
+  const publicName = new Map(services.map((s) => [s.id, s.name]));
+  const mw = await pool.query<{ title: string; description: string; starts_at: Date; ends_at: Date; all_monitors: boolean; monitor_ids: string[] }>(
+    `SELECT title, description, starts_at, ends_at, all_monitors, monitor_ids FROM maintenance_windows
+      WHERE public AND cancelled_at IS NULL AND ends_at > now() AND starts_at < now() + make_interval(hours => announce_hours)
+      ORDER BY starts_at LIMIT 10`);
+  const maintenances = mw.rows.map((w) => {
+    const names = w.all_monitors ? [] : w.monitor_ids.map((id) => publicName.get(id)).filter((n): n is string => !!n);
+    return { title: w.title, description: w.description, startsAt: w.starts_at.toISOString(), endsAt: w.ends_at.toISOString(),
+      active: w.starts_at.getTime() <= Date.now(), allServices: w.all_monitors, services: names };
+  }).filter((w) => w.allServices || w.services.length > 0);
   return {
     title: settings.title || fallbackTitle, intro: settings.intro, notice: settings.notice, noticeLevel: settings.notice_level, contact: settings.contact,
     showBars: settings.show_bars, showPercent: settings.show_percent,
-    updatedAt: new Date().toISOString(), overall: items.length ? worst : 'unknown', services: items,
+    updatedAt: new Date().toISOString(), overall: items.length ? worst : 'unknown', services: items, maintenances,
   };
 }
 

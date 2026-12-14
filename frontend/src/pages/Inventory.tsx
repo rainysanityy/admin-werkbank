@@ -1,6 +1,6 @@
-import { useCanEdit } from '../auth/AuthProvider';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { useAuth, useCanEdit } from '../auth/AuthProvider';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, Subnet } from '../api/types';
 import { Meter } from '../components/charts';
@@ -9,6 +9,11 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, use
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { RelatedTasks } from '../components/RelatedTasks';
 
+const Patches = lazy(() => import('./Patches'));
+// xterm.js nur laden, wenn das SSH-Terminal wirklich gebraucht wird
+const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
+const SshSessions = lazy(() => import('./Ssh').then((m) => ({ default: m.SshSessions })));
+
 type HostInput = Omit<HostItem, 'id' | 'subnet_name' | 'vlan' | 'monitor_status' | 'updated_by' | 'updated_at'>;
 const EMPTY_HOST: HostInput = { hostname: '', ip: '', mac: null, kind: 'server', environment: 'prod', os: '', purpose: '', location: '', responsible: '', tags: [], notes: '' };
 type SubnetInput = Omit<Subnet, 'id' | 'used' | 'size' | 'updated_by' | 'updated_at'>;
@@ -16,6 +21,8 @@ const EMPTY_SUBNET: SubnetInput = { cidr: '', name: '', vlan: null, gateway: nul
 
 export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boolean; host?: HostItem | null; presetIp?: string; onClose: () => void; onSaved: () => void }) {
   const canEdit = useCanEdit('server');
+  const { me } = useAuth();
+  const [ssh, setSsh] = useState(false);
   const [h, setH] = useState<HostInput>(EMPTY_HOST);
   const [tags, setTags] = useState('');
   const { busy, error, save, setError } = useSaver();
@@ -45,6 +52,12 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
       </>}>
       {canEdit ? null : <ReadOnlyNote />}
       <ErrorBanner error={error} />
+      {host ? (
+        <div className="row wrap">
+          {me.role === 'admin' ? <button type="button" className="btn tonal" onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
+          <Link className="btn outlined" to={`/inventar/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link>
+        </div>
+      ) : null}
       <div className="form-grid two">
         <div className="field"><label htmlFor="h-name">Hostname <span className="req">*</span></label>
           <input id="h-name" className="input mono" value={h.hostname} onChange={(e) => set('hostname', e.target.value)} placeholder="srv-app01" /></div>
@@ -72,6 +85,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
       <div className="field"><label htmlFor="h-notes">Notizen</label>
         <textarea id="h-notes" className="textarea" value={h.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       {host ? <RelatedTasks host={host.id} compact /> : null}
+      {host && ssh ? <Suspense fallback={null}><SshConnectDialog host={host} open={ssh} onClose={() => setSsh(false)} /></Suspense> : null}
     </Dialog>
   );
 }
@@ -144,9 +158,18 @@ const hostMatches = (h: HostItem, needle: string) => !needle
 function Hosts() {
   const canEdit = useCanEdit('server');
   const { data, error, loading, reload } = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
+  const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [env, setEnv] = useState('');
   const [edit, setEdit] = useState<HostItem | null | undefined>(undefined);
+  // ?host=<id> (aus der globalen Suche) öffnet den Eintrag direkt
+  const wanted = params.get('host');
+  useEffect(() => {
+    if (!wanted || !data) return;
+    const hit = data.find((x) => x.id === wanted);
+    if (hit) setEdit(hit);
+    setParams({}, { replace: true });
+  }, [wanted, data, setParams]);
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (data ?? []).filter((h) => (!env || h.environment === env) && hostMatches(h, needle));
@@ -232,15 +255,20 @@ function Subnets() {
   );
 }
 
-export default function Inventory({ tab = 'hosts' }: { tab?: 'hosts' | 'subnets' }) {
+export default function Inventory({ tab = 'hosts' }: { tab?: 'hosts' | 'subnets' | 'patches' | 'ssh' }) {
+  const { me } = useAuth();
   return (
     <>
       <PageHead title="Server & IP-Adressen" sub="Dokumentation statischer IP-Adressen, Server und Netze" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/inventar" end className="tab"><Icon name="dns" size={20} /> Server</NavLink>
         <NavLink to="/inventar/netze" className="tab"><Icon name="lan" size={20} /> Netze</NavLink>
+        <NavLink to="/inventar/patches" className="tab"><Icon name="shield" size={20} /> Patch-Stand</NavLink>
+        {me.role === 'admin' ? <NavLink to="/inventar/ssh" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink> : null}
       </nav>
-      <div className="stack">{tab === 'hosts' ? <Hosts /> : <Subnets />}</div>
+      <div className="stack">
+        {tab === 'hosts' ? <Hosts /> : tab === 'subnets' ? <Subnets /> : tab === 'patches' ? <Suspense fallback={<ListSkeleton />}><Patches /></Suspense> : <Suspense fallback={<ListSkeleton />}><SshSessions /></Suspense>}
+      </div>
     </>
   );
 }

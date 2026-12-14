@@ -26,7 +26,9 @@ export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'integration';
  */
 const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/', '/api/tools/',
   // Whiteboard: Tür für alle Rollen, die eigentliche Freigabe prüft routes/whiteboard.ts (Werkzeug „whiteboard“)
-  '/api/whiteboards', '/api/whiteboards/'];
+  '/api/whiteboards', '/api/whiteboards/',
+  // Globale Suche: Tür für alle, Treffer nur aus freigegebenen Seiten (routes/search.ts)
+  '/api/search'];
 // Feste Positivliste je Rolle. Weitere Bereiche (Aufgaben, Uptime, Server & IPs, Lager) nur über die
 // Rollenverwaltung (page_grants, siehe pageAccess.ts) – lesen oder bearbeiten.
 export const ROLE_PREFIXES: Record<'uhd' | 'lead', string[]> = {
@@ -145,7 +147,8 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
   };
 
   app.addHook('onRequest', async (req: FastifyRequest) => {
-    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/')) return;
+    // /api/agent/: Patch-Agenten der Server mit eigenem Token je Server (routes/patches.ts), kein Keycloak
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/') || req.url.startsWith('/api/agent/')) return;
 
     const header = req.headers.authorization;
     if (!header || !/^Bearer [A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+$/.test(header)) {

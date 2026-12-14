@@ -1,0 +1,221 @@
+/**
+ * API-Tests gegen PostgreSQL: Wartungsfenster, Patch-Stand, globale Suche, Web-SSH (Backend-Seite), Dokumentation.
+ * Läuft nur mit TEST_DB_HOST.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
+import pg from 'pg';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { createVaultCrypto } from '../src/vaultCrypto.js';
+import { parseVaultKeys } from '../src/vault.js';
+import { checkAndStore, MONITOR_COLUMNS } from '../src/monitorRunner.js';
+import { runNoticeJob } from '../src/notify.js';
+
+const HOST = process.env.TEST_DB_HOST;
+const ORIGIN = 'https://werkbank.test';
+const GW = 'g'.repeat(48);
+const tag = `t${Date.now().toString(36)}`;
+
+describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku', () => {
+  let app: FastifyInstance;
+  let pool: pg.Pool;
+  let key: KeyLike;
+  const iss = 'https://kc.example.local/auth/realms/itportal';
+  const roleOf = { admin: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'] };
+  const token = (who: string, roles: string[]) =>
+    new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
+      .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
+      .setIssuedAt().setExpirationTime('5m').sign(key);
+  const call = async (who: keyof typeof roleOf, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, headers: Record<string, string> = {}) => {
+    const res = await app.inject({ method, url, payload: payload as object, headers: { authorization: `Bearer ${await token(`${who}-${tag}`, roleOf[who])}`, origin: ORIGIN, ...headers } });
+    let body: unknown = null; try { body = res.body ? JSON.parse(res.body) : null; } catch { body = res.body; }
+    return { status: res.statusCode, body: body as any, raw: res };
+  };
+  const internal = async (url: string, payload: unknown, tokenValue = GW) => {
+    const res = await app.inject({ method: 'POST', url, payload: payload as object, headers: { 'x-gateway-token': tokenValue } });
+    return { status: res.statusCode, body: JSON.parse(res.body || 'null') };
+  };
+
+  let hostId = '';
+  let otherHostId = '';
+  beforeAll(async () => {
+    const kp = await generateKeyPair('RS256');
+    key = kp.privateKey;
+    const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
+    pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
+      user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
+    app = await buildApp({
+      pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
+      vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),
+      patches: { strictIp: true, staleHours: 48, securityDays: 7 },
+      ssh: { gatewayToken: GW, idleMinutes: 15, maxHours: 8, allowCidr: '127.0.0.0/8,10.0.0.0/8' },
+      auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
+        requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', leadRole: 'werkbank-abteilungsleiter', requireMfa: true },
+    });
+    // Testserver: einer mit der Adresse, von der inject() kommt (127.0.0.1), einer woanders
+    await pool.query("DELETE FROM hosts WHERE hostname LIKE 'wbtest-%' OR ip IN ('127.0.0.1','10.99.0.7')");
+    hostId = (await pool.query<{ id: string }>(`INSERT INTO hosts (hostname, ip, purpose, kind) VALUES ($1, '127.0.0.1', 'Testserver ${tag}', 'server') RETURNING id`, [`wbtest-${tag}`])).rows[0]!.id;
+    otherHostId = (await pool.query<{ id: string }>(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, '10.99.0.7', 'vm') RETURNING id`, [`wbtest-b-${tag}`])).rows[0]!.id;
+  });
+  afterAll(async () => {
+    await pool.query("DELETE FROM page_grants WHERE NOT (page='lager' AND role='uhd')");
+    await pool.query('DELETE FROM hosts WHERE id = ANY($1::uuid[])', [[hostId, otherHostId]]);
+    await app?.close(); await pool?.end();
+  });
+
+  it('Wartungsfenster: Monitor in Wartung, keine Alarme, Statusseite kündigt an', async () => {
+    const m = await call('admin', 'POST', '/api/monitors', { name: `Wartungstest ${tag}`, kind: 'tcp', target: '127.0.0.1', port: 1, fail_threshold: 1, public_name: `Dienst ${tag}` });
+    expect(m.status).toBe(201);
+    const now = Date.now();
+    const bad = await call('admin', 'POST', '/api/maintenance', { title: 'x', starts_at: new Date(now).toISOString(), ends_at: new Date(now - 1000).toISOString(), monitor_ids: [m.body.id] });
+    expect(bad.status).toBe(400);
+    const w = await call('admin', 'POST', '/api/maintenance', { title: `Patchday ${tag}`, description: 'Updates', starts_at: new Date(now - 60_000).toISOString(),
+      ends_at: new Date(now + 3600_000).toISOString(), monitor_ids: [m.body.id] });
+    expect(w.status).toBe(201);
+    const row = (await pool.query(`SELECT ${MONITOR_COLUMNS} FROM monitors WHERE id = $1`, [m.body.id])).rows[0];
+    const r = await checkAndStore(pool, row);
+    expect(r.status).toBe('maintenance');
+    const ev = await pool.query('SELECT count(*)::int AS n FROM monitor_events WHERE monitor_id = $1', [m.body.id]);
+    expect(ev.rows[0].n).toBe(0);
+    const checks = await pool.query('SELECT maint FROM monitor_checks WHERE monitor_id = $1', [m.body.id]);
+    expect(checks.rows.every((c) => c.maint)).toBe(true);
+    const list = await call('admin', 'GET', '/api/maintenance');
+    expect(list.body.find((x: { id: string }) => x.id === w.body.id).state).toBe('active');
+    // Ende: danach normal prüfen → Ausfall wird gemeldet
+    expect((await call('admin', 'POST', `/api/maintenance/${w.body.id}/end`)).status).toBe(200);
+    const r2 = await checkAndStore(pool, { ...row, status: 'maintenance' });
+    expect(r2.status).toBe('down');
+    // Lesend freigegeben: ansehen ja, planen nein
+    await pool.query("INSERT INTO page_grants (page, role, level, granted_by) VALUES ('uptime','lead','read','test') ON CONFLICT (page, role) DO UPDATE SET level='read'");
+    await new Promise((res) => setTimeout(res, 16_000));
+    expect((await call('lead', 'GET', '/api/maintenance')).status).toBe(200);
+    expect((await call('lead', 'POST', '/api/maintenance', { title: 'y', starts_at: new Date().toISOString(), ends_at: new Date(Date.now() + 1000).toISOString(), all_monitors: true })).body.error).toBe('read_only');
+    await call('admin', 'DELETE', `/api/monitors/${m.body.id}`);
+  }, 30_000);
+
+  it('Patch-Stand: Token einmal, Meldung nur von der Server-IP, Hinweise', async () => {
+    expect((await call('lead', 'POST', `/api/patches/${hostId}/token`)).status).toBe(403);
+    const t = await call('admin', 'POST', `/api/patches/${hostId}/token`);
+    expect(t.status).toBe(200);
+    expect(t.body.token).toMatch(/^wbp_/);
+    const report = { pkg_manager: 'dnf', os_name: 'Fedora Linux', os_version: '43', kernel_running: '6.17.1-300.fc43.x86_64', kernel_latest: '6.17.4-300.fc43.x86_64',
+      reboot_required: true, updates_total: 12, updates_security: 3, packages: [{ name: 'openssl', from: '3.5.1-1', to: '3.5.2-1', security: true }] };
+    const send = (tok: string, body: unknown = report) => app.inject({ method: 'POST', url: '/api/agent/patch-report', payload: body as object, headers: { authorization: `Bearer ${tok}` } });
+    expect((await send('wbp_falsch')).statusCode).toBe(401);
+    expect((await send(t.body.token, { ...report, evil: 1 })).statusCode).toBe(400);
+    expect((await send(t.body.token)).statusCode).toBe(200);
+    const detail = await call('admin', 'GET', `/api/patches/${hostId}`);
+    expect(detail.body.updates_security).toBe(3);
+    expect(detail.body.packages[0].name).toBe('openssl');
+    // Anderer Server: Token stimmt, IP nicht
+    const t2 = await call('admin', 'POST', `/api/patches/${otherHostId}/token`);
+    const mism = await send(t2.body.token);
+    expect(mism.statusCode).toBe(403);
+    // Token erneuern → alter ungültig
+    const t3 = await call('admin', 'POST', `/api/patches/${hostId}/token`);
+    expect((await send(t.body.token)).statusCode).toBe(401);
+    expect((await send(t3.body.token)).statusCode).toBe(200);
+    // Hinweise: Sicherheitsupdates über Frist
+    await pool.query("UPDATE patch_reports SET security_since = now() - interval '10 days' WHERE host_id = $1", [hostId]);
+    await runNoticeJob(pool, { patches: { securityDays: 7, staleHours: 48 } });
+    const n = await pool.query("SELECT kind FROM notifications WHERE link = $1", [`/inventar/patches?host=${hostId}`]);
+    expect(n.rows.map((r) => r.kind)).toEqual(expect.arrayContaining(['patch.security', 'patch.reboot']));
+    const audit = await pool.query("SELECT details->>'reason' AS r FROM audit_log WHERE action = 'patch.report' AND outcome = 'denied' ORDER BY id DESC LIMIT 2");
+    expect(audit.rows.map((r) => r.r)).toEqual(expect.arrayContaining(['ip_mismatch', 'unknown_token']));
+  });
+
+  it('Suche: Treffer nur aus freigegebenen Bereichen', async () => {
+    const a = await call('admin', 'GET', `/api/search?q=${tag}`);
+    expect(a.body.results.some((r: { type: string; id: string }) => r.type === 'host' && r.id === hostId)).toBe(true);
+    const ip = await call('admin', 'GET', '/api/search?q=127.0.0.1');
+    expect(ip.body.results.some((r: { type: string }) => r.type === 'host')).toBe(true);
+    const l = await call('lead', 'GET', `/api/search?q=${tag}`);
+    expect(l.status).toBe(200);
+    expect(l.body.results.some((r: { type: string }) => r.type === 'host' || r.type === 'vault')).toBe(false);
+    expect((await call('admin', 'GET', '/api/search?q=a')).status).toBe(400);
+  });
+
+  it('SSH: Ticket nur mit entsperrtem Tresor, einmal einlösbar, Aufzeichnung verschlüsselt', async () => {
+    const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nTESTKEY\n-----END OPENSSH PRIVATE KEY-----\n';
+    expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: hostId, login_user: 'root' })).body.error).toBe('vault_locked');
+    await pool.query(`INSERT INTO vault_unlocks (sub, sid, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
+                      ON CONFLICT (sub, sid) DO UPDATE SET expires_at = EXCLUDED.expires_at`, [`sub-admin-${tag}`, `s-admin-${tag}`]);
+    const v = await call('admin', 'POST', '/api/vault', { kind: 'ssh', name: `SSH ${tag}`, username: 'deploy', host_id: hostId, secret: { privateKey: pem } });
+    expect(v.status).toBe(201);
+    const keys = await call('admin', 'GET', '/api/ssh/keys');
+    expect(keys.body.some((k: { id: string }) => k.id === v.body.id)).toBe(true);
+    expect((await call('lead', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).status).toBe(403);
+    expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Root;rm' })).status).toBe(400);
+    const s = await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' });
+    expect(s.status).toBe(201);
+    expect(s.body.ticket).toMatch(/^wbs_/);
+    // falsches Gateway-Token, falscher Origin
+    expect((await internal('/internal/ssh/claim', { ticket: s.body.ticket, client_ip: '127.0.0.1', origin: ORIGIN }, 'x'.repeat(48))).status).toBe(401);
+    const c = await internal('/internal/ssh/claim', { ticket: s.body.ticket, client_ip: '127.0.0.1', origin: ORIGIN });
+    expect(c.status).toBe(200);
+    expect(c.body.private_key).toBe(pem);
+    expect(c.body.username).toBe('deploy');
+    // zweites Einlösen scheitert
+    expect((await internal('/internal/ssh/claim', { ticket: s.body.ticket, client_ip: '127.0.0.1', origin: ORIGIN })).status).toBe(401);
+    // Host-Schlüssel bestätigen, zweiter gleicher Typ wird abgelehnt
+    const fp = `SHA256:${'A'.repeat(43)}`;
+    expect((await internal(`/internal/ssh/${c.body.session_id}/hostkey`, { key_type: 'ssh-ed25519', fingerprint: fp })).status).toBe(200);
+    expect((await internal(`/internal/ssh/${c.body.session_id}/hostkey`, { key_type: 'ssh-ed25519', fingerprint: fp })).status).toBe(409);
+    // Aufzeichnung
+    expect((await internal(`/internal/ssh/${c.body.session_id}/chunk`, { seq: 0, events: [[0, 'r', '120x32'], [0.5, 'o', 'deploy@srv:~$ ']] })).body.terminate).toBe(false);
+    expect((await internal(`/internal/ssh/${c.body.session_id}/chunk`, { seq: 1, events: [[1.2, 'o', 'uptime\r\n 10:00 up 3 days\r\n']] })).status).toBe(200);
+    const raw = await pool.query('SELECT enc_data FROM ssh_recordings WHERE session_id = $1', [c.body.session_id]);
+    expect(raw.rows.every((r) => !r.enc_data.toString('latin1').includes('uptime'))).toBe(true);
+    const rec = await call('admin', 'GET', `/api/ssh/sessions/${c.body.session_id}/recording`);
+    expect(rec.body.events.map((e: string[]) => e[2]).join('')).toContain('10:00 up 3 days');
+    // Beenden durch Admin → nächste Antwort an das Gateway: terminate
+    expect((await call('admin', 'POST', `/api/ssh/sessions/${c.body.session_id}/terminate`)).status).toBe(200);
+    expect((await internal(`/internal/ssh/${c.body.session_id}/chunk`, { seq: 2, events: [] })).body.terminate).toBe(true);
+    expect((await internal(`/internal/ssh/${c.body.session_id}/end`, { reason: 'Von einer Admin-Person beendet', bytes_out: 42 })).status).toBe(200);
+    const list = await call('admin', 'GET', `/api/ssh/sessions?host=${hostId}`);
+    expect(list.body[0].status).toBe('ended');
+    const actions = await pool.query("SELECT action FROM audit_log WHERE entity_id = $1 ORDER BY id", [c.body.session_id]);
+    expect(actions.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['ssh.session.create', 'ssh.session.start', 'ssh.recording.view', 'ssh.session.terminate', 'ssh.session.end']));
+    // Ziel außerhalb SSH_ALLOW_CIDR
+    await pool.query("UPDATE hosts SET ip = '192.168.77.7' WHERE id = $1", [otherHostId]);
+    expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: otherHostId, vault_id: v.body.id, login_user: 'deploy' })).body.error).toBe('ssh_target_denied');
+    await call('admin', 'DELETE', `/api/vault/${v.body.id}`);
+  });
+
+  it('Dokumentation: Seiten mit Versionen, Dateien mit Typprüfung, Rollen', async () => {
+    const f = await call('admin', 'POST', '/api/docs/folders', { name: `Konzepte ${tag}` });
+    expect(f.status).toBe(201);
+    const d = await call('admin', 'POST', '/api/docs', { title: `ISK ${tag}`, folder_id: f.body.id, content: '# Einleitung\n\nText', classification: 'intern' });
+    expect(d.status).toBe(201);
+    const up = await call('admin', 'PUT', `/api/docs/${d.body.id}`, { title: `ISK ${tag}`, folder_id: f.body.id, base_version: 1, content: '# Einleitung\n\nNeuer Text', comment: 'Kapitel 1' });
+    expect(up.body.version).toBe(2);
+    expect((await call('admin', 'PUT', `/api/docs/${d.body.id}`, { title: 'x', base_version: 1, content: 'alt' })).status).toBe(409);
+    expect((await call('admin', 'POST', `/api/docs/${d.body.id}/status`, { status: 'freigegeben' })).status).toBe(200);
+    const doc = await call('admin', 'GET', `/api/docs/${d.body.id}`);
+    expect(doc.body.status).toBe('freigegeben');
+    expect(doc.body.versions).toHaveLength(2);
+    // Datei ablegen: PDF ok, getarnte Datei nein, SVG nein
+    const pdf = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n');
+    const upl = (name: string, body: Buffer) => call('admin', 'POST', `/api/docs/upload?folder_id=${f.body.id}`, body, { 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(name) });
+    const p = await upl('Notfallhandbuch.pdf', pdf);
+    expect(p.status).toBe(201);
+    expect((await upl('trick.pdf', Buffer.from('<script>alert(1)</script>'))).body.error).toBe('doc_mismatch');
+    expect((await upl('bild.svg', Buffer.from('<svg/>'))).body.error).toBe('doc_type');
+    const dl = await call('admin', 'GET', `/api/docs/${p.body.id}/file`);
+    expect(dl.raw.headers['content-disposition']).toContain('attachment');
+    expect(dl.raw.rawPayload.equals(pdf)).toBe(true);
+    // Suche über Inhalt
+    const s = await call('admin', 'GET', `/api/search?q=Neuer Text`);
+    expect(s.body.results.some((r: { type: string; id: string }) => r.type === 'doc' && r.id === d.body.id)).toBe(true);
+    // Abteilungsleiter: ohne Freigabe nichts, mit „Lesen“ nur lesen
+    expect((await call('lead', 'GET', '/api/docs')).body.error).toBe('page_not_granted');
+    await pool.query("INSERT INTO page_grants (page, role, level, granted_by) VALUES ('doku','lead','read','test') ON CONFLICT (page, role) DO UPDATE SET level='read'");
+    await new Promise((res) => setTimeout(res, 16_000));
+    expect((await call('lead', 'GET', `/api/docs/${d.body.id}`)).status).toBe(200);
+    expect((await call('lead', 'PUT', `/api/docs/${d.body.id}`, { title: 'x', base_version: 2 })).body.error).toBe('read_only');
+    expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(409);
+    for (const id of [d.body.id, p.body.id]) expect((await call('admin', 'DELETE', `/api/docs/${id}`)).status).toBe(200);
+    expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(200);
+  }, 30_000);
+});

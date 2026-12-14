@@ -10,7 +10,7 @@ ARG NPM_REGISTRY=https://registry.npmjs.org/
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
     npm ci --ignore-scripts --no-audit --registry="$NPM_REGISTRY"
-COPY tsconfig.json ./
+COPY tsconfig.json vitest.config.ts ./
 COPY src ./src
 COPY test ./test
 COPY migrations ./migrations

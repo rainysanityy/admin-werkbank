@@ -31,10 +31,10 @@ export function initials(name: string): string {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  up: 'Online', warn: 'Warnung', down: 'Ausfall', pending: 'Ausstehend', paused: 'Pausiert',
+  up: 'Online', warn: 'Warnung', down: 'Ausfall', pending: 'Ausstehend', paused: 'Pausiert', maintenance: 'Wartung', maint: 'Wartung',
 };
 export const STATUS_TONE: Record<string, string> = {
-  up: 'tone-success', warn: 'tone-warning', down: 'tone-error', pending: 'tone-neutral', paused: 'tone-neutral',
+  up: 'tone-success', warn: 'tone-warning', down: 'tone-error', pending: 'tone-neutral', paused: 'tone-neutral', maintenance: 'tone-tertiary', maint: 'tone-tertiary',
 };
 export const KIND_LABEL: Record<string, string> = { ping: 'Ping', tcp: 'TCP-Port', http: 'HTTP(S)', tls: 'TLS-Zertifikat' };
 export const HOST_KIND_LABEL: Record<string, string> = {

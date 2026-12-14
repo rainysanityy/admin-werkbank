@@ -17,6 +17,9 @@ const Stock = lazy(() => import('./pages/Stock'));
 const Links = lazy(() => import('./pages/Links'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Tasks = lazy(() => import('./pages/Tasks'));
+const Maintenance = lazy(() => import('./pages/Maintenance'));
+const Docs = lazy(() => import('./pages/Docs'));
+const SshTerminal = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshTerminalPage })));
 
 function NotFound() {
   return (
@@ -35,6 +38,7 @@ const taskRoutes = (
 const uptimeRoutes = (
   <>
     <Route path="/uptime" element={<Dashboard />} />
+    <Route path="/uptime/wartung" element={<Maintenance />} />
     <Route path="/monitore/:id" element={<MonitorDetail />} />
   </>
 );
@@ -43,6 +47,7 @@ const serverRoutes = (
     <Route path="/inventar" element={<Inventory />} />
     <Route path="/inventar/netze" element={<Inventory tab="subnets" />} />
     <Route path="/inventar/netze/:id" element={<SubnetDetail />} />
+    <Route path="/inventar/patches" element={<Inventory tab="patches" />} />
   </>
 );
 const stockRoutes = (
@@ -50,6 +55,12 @@ const stockRoutes = (
     <Route path="/lager" element={<Stock />} />
     <Route path="/lager/geraete" element={<Stock tab="devices" />} />
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
+  </>
+);
+const docRoutes = (
+  <>
+    <Route path="/doku" element={<Docs />} />
+    <Route path="/doku/:id" element={<Docs />} />
   </>
 );
 
@@ -68,6 +79,7 @@ export default function App() {
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}
             {pageLevel(me, 'server') ? serverRoutes : null}
+            {pageLevel(me, 'doku') ? docRoutes : null}
             <Route path="/werkzeuge" element={<Tools />} />
             <Route path="/werkzeuge/:tool" element={<Tools />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -85,6 +97,9 @@ export default function App() {
           {taskRoutes}
           {uptimeRoutes}
           {serverRoutes}
+          <Route path="/inventar/ssh" element={<Inventory tab="ssh" />} />
+          <Route path="/ssh/terminal" element={<SshTerminal />} />
+          {docRoutes}
           <Route path="/tresor" element={<Vault />} />
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />

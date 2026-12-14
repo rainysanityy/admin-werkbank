@@ -10,9 +10,10 @@ import { GRANTABLE_ROLES, type GrantRole } from './toolAccess.js';
 
 export const PAGE_CATALOG = [
   { id: 'aufgaben', name: 'Aufgaben', prefixes: ['/api/tasks'] },
-  { id: 'uptime', name: 'Uptime', prefixes: ['/api/monitors', '/api/dashboard'] },
-  { id: 'server', name: 'Server & IPs', prefixes: ['/api/hosts', '/api/subnets'] },
+  { id: 'uptime', name: 'Uptime', prefixes: ['/api/monitors', '/api/dashboard', '/api/maintenance'] },
+  { id: 'server', name: 'Server & IPs', prefixes: ['/api/hosts', '/api/subnets', '/api/patches'] },
   { id: 'lager', name: 'Lager', prefixes: ['/api/stock'] },
+  { id: 'doku', name: 'Dokumentation', prefixes: ['/api/docs'] },
 ] as const;
 export type PageId = (typeof PAGE_CATALOG)[number]['id'];
 export const PAGE_IDS = PAGE_CATALOG.map((p) => p.id) as PageId[];

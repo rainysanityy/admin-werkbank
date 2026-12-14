@@ -1,4 +1,4 @@
-export type MonitorStatus = 'pending' | 'up' | 'warn' | 'down' | 'paused';
+export type MonitorStatus = 'pending' | 'up' | 'warn' | 'down' | 'paused' | 'maintenance';
 export type MonitorKind = 'ping' | 'tcp' | 'http' | 'tls';
 
 export interface MonitorListItem {
@@ -151,7 +151,8 @@ export interface ToolPermissions { tools: { id: string; name: string; server: bo
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
 export type NoticeLevel = 'info' | 'maintenance' | 'warning' | 'error';
 export interface PublicStatus { title: string; intro?: string; notice?: string; noticeLevel?: NoticeLevel; contact?: string; showBars?: boolean; showPercent?: boolean;
-  updatedAt: string; overall: PublicService['status']; services: PublicService[] }
+  updatedAt: string; overall: PublicService['status']; services: PublicService[]; maintenances?: PublicMaintenance[] }
+export interface PublicMaintenance { title: string; description: string; startsAt: string; endsAt: string; active: boolean; allServices: boolean; services: string[] }
 export interface StatusPageSettings { title: string; intro: string; notice: string; notice_level: NoticeLevel; contact: string; show_bars: boolean; show_percent: boolean }
 export interface StatusPageMonitor { id: string; name: string; group_name: string; kind: MonitorKind; status: MonitorStatus; public_name: string | null; public_group: string; public_order: number }
 export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; settings: StatusPageSettings; monitors: StatusPageMonitor[] }
@@ -181,3 +182,54 @@ export interface TaskInput {
   host_id: string | null; monitor_id: string | null; labels: string[]; ticket: string;
 }
 export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }
+
+/* ---------------------------------------------------------------- Wartungsfenster */
+export interface MaintenanceWindow {
+  id: string; title: string; description: string; starts_at: string; ends_at: string; all_monitors: boolean; monitor_ids: string[];
+  public: boolean; announce_hours: number; created_by: string; created_at: string; updated_by: string | null; updated_at: string;
+  cancelled_at: string | null; state: 'planned' | 'active' | 'done' | 'cancelled'; monitors: { id: string; name: string }[];
+}
+export interface MaintenanceInput {
+  title: string; description: string; starts_at: string; ends_at: string; all_monitors: boolean; monitor_ids: string[]; public: boolean; announce_hours: number;
+}
+
+/* ---------------------------------------------------------------- Patch-Stand */
+export interface PatchHost {
+  host_id: string; hostname: string; ip: string; os: string; environment: string; kind: string;
+  token_hint: string | null; agent_since: string | null; last_seen_at: string | null; last_ip: string | null;
+  reported_at: string | null; os_name: string | null; os_version: string | null; pkg_manager: string | null;
+  kernel_running: string | null; kernel_latest: string | null; reboot_required: boolean | null;
+  updates_total: number | null; updates_security: number | null; last_update_at: string | null; uptime_s: number | null;
+  agent_version: string | null; security_since: string | null;
+}
+export interface PatchList { hosts: PatchHost[]; staleHours: number; securityDays: number; strictIp: boolean }
+export interface PatchPackage { name: string; from: string; to: string; security: boolean }
+export interface PatchDetail extends PatchHost { packages: PatchPackage[]; staleHours: number; securityDays: number }
+
+/* ---------------------------------------------------------------- Suche */
+export interface SearchHit { type: string; id: string; title: string; subtitle: string; link: string }
+
+/* ---------------------------------------------------------------- Web-SSH */
+export interface SshKey { id: string; name: string; username: string; host_id: string | null; host_name: string | null }
+export interface SshSession {
+  id: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string; port: number; login_user: string;
+  vault_name: string; client_ip: string | null; status: 'pending' | 'active' | 'ended' | 'failed' | 'expired'; kill_requested: boolean;
+  host_key_fp: string | null; created_at: string; started_at: string | null; ended_at: string | null; end_reason: string;
+  bytes_out: number; rec_chunks: number; rec_bytes: number; cols: number; rows: number;
+}
+export interface SshRecording { cols: number; rows: number; hostname: string; login_user: string; username: string; events: [number, string, string][] }
+export interface SshHostKey { key_type: string; fingerprint: string; accepted_by: string; accepted_at: string }
+
+/* ---------------------------------------------------------------- Dokumentation */
+export type DocClass = 'offen' | 'intern' | 'vertraulich';
+export type DocStatus = 'entwurf' | 'freigegeben' | 'veraltet';
+export interface DocFolder { id: string; parent_id: string | null; name: string; sort_order: number }
+export interface DocItem {
+  id: string; folder_id: string | null; kind: 'page' | 'file'; title: string; classification: DocClass; status: DocStatus; tags: string[];
+  owner: string; review_due: string | null; version: number; approved_by: string | null; approved_at: string | null;
+  created_by: string; created_at: string; updated_by: string; updated_at: string;
+  file_name: string | null; file_mime: string | null; file_size: number | null; review_overdue: boolean; excerpt?: string | null;
+}
+export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
+export interface DocDetail extends DocItem { content: string | null; versions: DocVersion[] }
+export interface DocTree { folders: DocFolder[]; docs: DocItem[] }

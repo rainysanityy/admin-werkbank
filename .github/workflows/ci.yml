@@ -33,6 +33,35 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
 
+  sshgw:
+    name: SSH-Gateway – Typecheck, Tests gegen sshd
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sshgw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: Test-sshd mit eigenem Benutzer und Schlüssel
+        run: |
+          [ -x /usr/sbin/sshd ] || { sudo apt-get update -q && sudo apt-get install -y -q openssh-server; }
+          sudo useradd -m -s /bin/bash wbtest && sudo usermod -p '*' wbtest
+          mkdir -p /tmp/sshtest && ssh-keygen -q -t ed25519 -N '' -f /tmp/sshtest/hk && ssh-keygen -q -t ed25519 -N '' -f /tmp/sshtest/userkey
+          sudo install -d -o wbtest -m 700 /home/wbtest/.ssh && sudo install -o wbtest -m 600 /tmp/sshtest/userkey.pub /home/wbtest/.ssh/authorized_keys
+          printf 'Port 2222\nListenAddress 127.0.0.1\nHostKey /tmp/sshtest/hk\nPasswordAuthentication no\nUsePAM no\nPidFile /tmp/sshtest/pid\n' > /tmp/sshtest/cfg
+          sudo mkdir -p /run/sshd && sudo /usr/sbin/sshd -f /tmp/sshtest/cfg
+      - run: npm test
+        env:
+          SSH_TEST_HOST: 127.0.0.1
+          SSH_TEST_PORT: "2222"
+          SSH_TEST_USER: wbtest
+          SSH_TEST_KEY: /tmp/sshtest/userkey
+      - run: npm run build
+
   frontend:
     name: Frontend – Typecheck & Build
     runs-on: ubuntu-latest
@@ -117,10 +146,10 @@ jobs:
       - name: Shell-Syntax
         run: for f in scripts/*.sh fedora-hardening/scripts/*.sh db/init/*.sh; do bash -n "$f"; done
       - name: ShellCheck
-        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
+        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -S warning frontend/public/agent/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
       - name: docker compose config
         run: |
-          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key; do echo x > secrets/$f; done
+          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token; do echo x > secrets/$f; done
           for f in ca.crt tls.crt tls.key role_id secret_id; do : > secrets/openbao/$f; done
           WERKBANK_HOSTNAME=wb.example.local KEYCLOAK_ORIGIN=https://kc.example.local CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
             docker compose config -q
@@ -129,7 +158,7 @@ jobs:
           mkdir -p /tmp/pc && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=wb.test \
             -keyout /tmp/pc/tls.key -out /tmp/pc/tls.crt -days 1 && chmod 644 /tmp/pc/tls.key
           docker build -q -t wb-proxy-test proxy
-          docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 \
-            -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 -e STATUS_ALLOW_CIDR=10.0.0.0/8 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 \
+          docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 --add-host sshgw:127.0.0.1 \
+            -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 -e STATUS_ALLOW_CIDR=10.0.0.0/8 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 -e AGENT_ALLOW_CIDR=10.3.0.0/16 \
             -v /tmp/pc/tls.crt:/etc/nginx/certs/tls.crt:ro -v /tmp/pc/tls.key:/etc/nginx/certs/tls.key:ro \
             wb-proxy-test nginx -t

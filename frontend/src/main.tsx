@@ -9,7 +9,6 @@ import Pickup, { isPickupUrl } from './pages/Pickup';
 import PublicStatus, { isStatusUrl } from './pages/PublicStatus';
 import './theme/tokens.css';
 import './theme/app.css';
-import './theme/omarchy.css';
 import './theme/prism.css';
 import './theme/werkbank.css';
 

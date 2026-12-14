@@ -1,0 +1,388 @@
+/**
+ * Web-SSH: Verbinden (Schlüssel aus dem Tresor), Terminal (xterm.js über WebSocket zum Gateway),
+ * Liste der Sitzungen mit Abspielen der Aufzeichnung.
+ */
+import '@xterm/xterm/css/xterm.css';
+import { FitAddon } from '@xterm/addon-fit';
+import { Terminal } from '@xterm/xterm';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { api, ApiError, DEMO } from '../api/client';
+import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
+import { Icon } from '../components/Icon';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../components/ui';
+import { useTheme } from '../theme/ThemeProvider';
+import { fmtDateTime, fmtRelative } from '../util/format';
+import { isVaultLocked } from './VaultLock';
+
+interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string }
+
+/* ---------------------------------------------------------------- Verbinden */
+export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open: boolean; onClose: () => void }) {
+  const nav = useNavigate();
+  const snack = useSnackbar();
+  const keys = useApi(() => (open ? api.get<SshKey[]>('/api/ssh/keys') : Promise.resolve([] as SshKey[])), [open]);
+  const hostKeys = useApi(() => (open ? api.get<SshHostKey[]>(`/api/ssh/hostkeys/${host.id}`) : Promise.resolve([] as SshHostKey[])), [open, host.id]);
+  const [keyId, setKeyId] = useState('');
+  const [login, setLogin] = useState('');
+  const [port, setPort] = useState(22);
+  const { busy, error, save, setError } = useSaver();
+  const sorted = useMemo(() => [...(keys.data ?? [])].sort((a, b) => Number(b.host_id === host.id) - Number(a.host_id === host.id)), [keys.data, host.id]);
+  useEffect(() => {
+    if (!open) return;
+    setError(null); setPort(22);
+    const k = sorted[0];
+    setKeyId(k?.id ?? ''); setLogin(k?.username || 'root');
+  }, [open, sorted, setError]);
+  const locked = isVaultLocked(keys.error);
+
+  const connect = () => save(async () => {
+    const t = document.querySelector('.content');
+    const cols = Math.max(80, Math.min(240, Math.floor(((t?.clientWidth ?? 1100) - 40) / 8.4)));
+    const r = await api.post<{ id: string; ticket: string }>('/api/ssh/sessions', { host_id: host.id, vault_id: keyId, login_user: login.trim(), port, cols, rows: 34 });
+    onClose();
+    nav('/ssh/terminal', { state: { id: r.id, ticket: r.ticket, hostname: host.hostname, ip: host.ip, login: login.trim() } satisfies TermState });
+  }, 'Verbindung wird aufgebaut');
+
+  const resetKeys = async () => {
+    if (!window.confirm(`Gespeicherte Host-Schlüssel von ${host.hostname} vergessen? Nur nach einer Neuinstallation – sonst könnte ein Angriff vorliegen.`)) return;
+    try { await api.del(`/api/ssh/hostkeys/${host.id}`); snack('Host-Schlüssel zurückgesetzt'); hostKeys.reload(); } catch (e) { setError(e); }
+  };
+
+  return (
+    <Dialog open={open} title={`SSH-Terminal: ${host.hostname}`} onClose={onClose}
+      actions={<>
+        <button className="btn text" onClick={onClose}>Abbrechen</button>
+        <button className="btn filled" disabled={busy || locked || !keyId || !/^[a-z_][a-z0-9_.-]{0,31}$/.test(login.trim())} onClick={() => void connect()}>
+          <Icon name="terminal" size={20} /> Verbinden</button>
+      </>}>
+      {locked ? (
+        <div className="banner tone-warning"><Icon name="lock" /><div>Der Tresor ist gesperrt. Die SSH-Schlüssel liegen im Tresor – bitte zuerst <Link to="/tresor">im Tresor mit dem TOTP-Code entsperren</Link>.</div></div>
+      ) : <ErrorBanner error={keys.error ?? error} />}
+      <div className="form-grid two">
+        <div className="field span-2"><label htmlFor="ssh-key">SSH-Schlüssel aus dem Tresor</label>
+          <select id="ssh-key" className="select" value={keyId} onChange={(e) => { setKeyId(e.target.value); const k = sorted.find((x) => x.id === e.target.value); if (k?.username) setLogin(k.username); }}>
+            {!sorted.length ? <option value="">– kein SSH-Schlüssel im Tresor –</option> : null}
+            {sorted.map((k) => <option key={k.id} value={k.id}>{k.name}{k.host_name ? ` (${k.host_name})` : ''}</option>)}
+          </select></div>
+        <div className="field"><label htmlFor="ssh-user">Benutzer auf dem Server</label>
+          <input id="ssh-user" className="input mono" value={login} onChange={(e) => setLogin(e.target.value)} autoCapitalize="off" spellCheck={false} /></div>
+        <div className="field"><label htmlFor="ssh-port">Port</label>
+          <input id="ssh-port" className="input" type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Number(e.target.value) || 22)} /></div>
+      </div>
+      <div className="card filled stack ssh-facts">
+        <div className="row"><Icon name="fingerprint" size={20} /><strong>Host-Schlüssel</strong></div>
+        {(hostKeys.data ?? []).length === 0
+          ? <span className="body-s muted">Noch keiner gespeichert – beim ersten Verbinden zeigt die Werkbank den Fingerabdruck zur Bestätigung (vorher z. B. mit <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> auf dem Server vergleichen).</span>
+          : (hostKeys.data ?? []).map((k) => <div key={k.key_type} className="body-s"><span className="mono">{k.key_type} {k.fingerprint}</span><span className="muted"> · bestätigt von {k.accepted_by}, {fmtDateTime(k.accepted_at)}</span></div>)}
+        {(hostKeys.data ?? []).length ? <div><button className="btn text" onClick={() => void resetKeys()}><Icon name="refresh" size={18} /> Zurücksetzen (nach Neuinstallation)</button></div> : null}
+      </div>
+      <p className="body-s muted mt-0"><Icon name="video" size={16} /> Die Sitzung wird aufgezeichnet (nur Bildschirmausgabe, keine Tastatureingaben) und im Protokoll vermerkt. Der private Schlüssel verlässt den Server nicht.</p>
+    </Dialog>
+  );
+}
+
+/* ---------------------------------------------------------------- Terminal */
+/** Terminal immer dunkel (wie gewohnt), unabhängig vom Farbmodus der Werkbank */
+function termTheme(dark: boolean) {
+  return dark
+    ? { background: '#111318', foreground: '#e3e4ea', cursor: '#c3c8ff', selectionBackground: '#3d4377' }
+    : { background: '#fbfbfe', foreground: '#1a1b21', cursor: '#4652b8', selectionBackground: '#cfd5ff', black: '#1a1b21', brightBlack: '#5c5e6a' };
+}
+
+/**
+ * CSP ohne 'unsafe-inline': xterm.js legt eigene <style>-Elemente an (Farben, Zeichenmaße), die der Browser
+ * bei style-src 'self' verwirft. Wir spiegeln deren Inhalt in ein Constructable Stylesheet
+ * (CSSOM, von style-src nicht betroffen) – so bleibt die strenge CSP für die ganze Werkbank bestehen.
+ */
+function mirrorXtermStyles(root: HTMLElement): () => void {
+  if (!('adoptedStyleSheets' in document) || typeof CSSStyleSheet === 'undefined') return () => undefined;
+  const sheet = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  const sync = () => {
+    const css = [...root.querySelectorAll('style')].map((el) => el.textContent ?? '').join('\n');
+    try { sheet.replaceSync(css); } catch { /* ungültiges CSS ignorieren */ }
+  };
+  const mo = new MutationObserver(sync);
+  mo.observe(root, { subtree: true, childList: true, characterData: true });
+  sync();
+  return () => { mo.disconnect(); document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet); };
+}
+
+function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { readOnly?: boolean; cols?: number; rows?: number }) {
+  const { resolved } = useTheme();
+  const [term, setTerm] = useState<{ t: Terminal; fit: FitAddon } | null>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const t = new Terminal({
+      cursorBlink: !opts.readOnly, disableStdin: !!opts.readOnly, fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      fontSize: 14, lineHeight: 1.15, scrollback: 5000, theme: termTheme(true), cols: opts.cols ?? 120, rows: opts.rows ?? 32,
+      allowProposedApi: false, convertEol: false,
+    });
+    const fit = new FitAddon();
+    t.loadAddon(fit);
+    const unmirror = mirrorXtermStyles(ref.current);
+    t.open(ref.current);
+    if (!opts.readOnly) { try { fit.fit(); } catch { /* unsichtbar */ } }
+    setTerm({ t, fit });
+    return () => { t.dispose(); unmirror(); setTerm(null); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (term) term.t.options.theme = termTheme(true); }, [resolved, term]);
+  return term;
+}
+
+type Phase = 'connecting' | 'hostkey' | 'ready' | 'closed' | 'error';
+
+export function SshTerminalPage() {
+  const loc = useLocation();
+  const nav = useNavigate();
+  const st = loc.state as TermState | null;
+  const box = useRef<HTMLDivElement>(null);
+  const term = useXterm(box, {});
+  const ws = useRef<WebSocket | null>(null);
+  const [phase, setPhase] = useState<Phase>('connecting');
+  const [msg, setMsg] = useState('Verbindung wird aufgebaut …');
+  const [hostkey, setHostkey] = useState<{ type: string; fp: string } | null>(null);
+  const [info, setInfo] = useState<{ idle_s: number; max_s: number } | null>(null);
+  const [since, setSince] = useState<number | null>(null);
+  const [, tick] = useState(0);
+
+  useEffect(() => { const t = window.setInterval(() => tick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
+
+  const sendJson = useCallback((m: unknown) => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m)); }, []);
+
+  useEffect(() => {
+    if (!term || !st) return;
+    const { t, fit } = term;
+    // Nach Neuladen/Zurück: Ticket nicht erneut verwenden
+    window.history.replaceState({}, '');
+    if (DEMO) { runDemo(t, setPhase, setMsg, setHostkey, setSince, setInfo, st); return; }
+    const sock = new WebSocket(`${window.location.origin.replace(/^http/, 'ws')}/ssh/ws`);
+    ws.current = sock;
+    sock.onopen = () => { fit.fit(); sock.send(JSON.stringify({ t: 'auth', ticket: st.ticket, cols: t.cols, rows: t.rows })); };
+    sock.onmessage = (ev) => {
+      let m: Record<string, unknown>;
+      try { m = JSON.parse(String(ev.data)) as Record<string, unknown>; } catch { return; }
+      switch (m['t']) {
+        case 'out': t.write(String(m['d'])); break;
+        case 'info': setInfo({ idle_s: Number(m['idle_s']), max_s: Number(m['max_s']) }); break;
+        case 'status':
+          if (m['s'] === 'ready') { setPhase('ready'); setSince(Date.now()); setMsg(''); fit.fit(); sock.send(JSON.stringify({ t: 'resize', cols: t.cols, rows: t.rows })); t.focus(); }
+          else setMsg(m['s'] === 'connecting' ? `Verbinde mit ${st.hostname} …` : 'Ticket wird geprüft …');
+          break;
+        case 'hostkey': setHostkey({ type: String(m['type']), fp: String(m['fp']) }); setPhase('hostkey'); break;
+        case 'hostkey-mismatch':
+          setPhase('error');
+          setMsg(`Achtung: Der Host-Schlüssel von ${st.hostname} hat sich geändert (${String(m['type'])} ${String(m['fp'])}, erwartet ${String(m['expected'])}). Verbindung abgebrochen – Admins wurden benachrichtigt.`);
+          break;
+        case 'error': setPhase('error'); setMsg(String(m['msg'] ?? 'Fehler')); break;
+        case 'closed': setPhase((p) => (p === 'error' ? p : 'closed')); setMsg((x) => x || String(m['reason'] ?? 'Verbindung beendet')); break;
+      }
+    };
+    sock.onclose = () => { setPhase((p) => (p === 'error' ? p : 'closed')); setMsg((x) => x || 'Verbindung beendet'); };
+    const d1 = t.onData((d) => { if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ t: 'in', d })); });
+    const onResize = () => { try { fit.fit(); } catch { /* egal */ } };
+    const d2 = t.onResize(({ cols, rows }) => { if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ t: 'resize', cols, rows })); });
+    window.addEventListener('resize', onResize);
+    return () => { d1.dispose(); d2.dispose(); window.removeEventListener('resize', onResize); sock.close(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
+
+  const answer = (ok: boolean) => { setHostkey(null); setPhase(ok ? 'connecting' : 'closed'); if (DEMO) { demoAnswer?.(ok); return; } sendJson({ t: 'hostkey', accept: ok }); };
+  const elapsed = since ? Math.floor((Date.now() - since) / 1000) : 0;
+
+  if (!st) {
+    return (
+      <EmptyState icon="terminal" title="Keine aktive SSH-Sitzung">
+        <p className="muted">Ein Terminal öffnen Sie über <Link to="/inventar">Server & IPs</Link> → Server → <em>SSH-Terminal</em>. Nach dem Neuladen der Seite muss neu verbunden werden.</p>
+      </EmptyState>
+    );
+  }
+  return (
+    <div className="ssh-page">
+      <div className="ssh-bar">
+        <Icon name="terminal" />
+        <div className="grow">
+          <div className="title-m mono">{st.login}@{st.hostname}</div>
+          <div className="body-s muted">{st.ip} · {phase === 'ready' ? `verbunden seit ${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}` : msg}
+            {info ? ` · Leerlauf-Abbruch nach ${Math.round(info.idle_s / 60)} min` : ''}</div>
+        </div>
+        <span className="chip tone-error ssh-rec" title="Bildschirmausgabe wird verschlüsselt aufgezeichnet"><span className="rec-dot" /> Aufzeichnung</span>
+        {phase === 'ready' || phase === 'connecting' || phase === 'hostkey'
+          ? <button className="btn tonal" onClick={() => { ws.current?.close(); setPhase('closed'); setMsg('Getrennt'); }}><Icon name="plug_off" size={18} /> Trennen</button>
+          : <button className="btn filled" onClick={() => nav(-1)}><Icon name="back" size={18} /> Zurück</button>}
+      </div>
+      {phase === 'error' || phase === 'closed' ? (
+        <div className={`banner ${phase === 'error' ? 'tone-error' : 'tone-neutral'}`}><Icon name={phase === 'error' ? 'warning' : 'info'} /><div>{msg || 'Verbindung beendet.'}</div></div>
+      ) : null}
+      <div className="ssh-term" ref={box} />
+      {hostkey ? (
+        <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
+          <div className="card stack">
+            <h2 id="hk-title" className="title-l mt-0 mb-0"><Icon name="fingerprint" /> Unbekannter Server-Schlüssel</h2>
+            <p className="body-m mt-0">Die Werkbank kennt den Host-Schlüssel von <strong>{st.hostname}</strong> noch nicht. Bitte den Fingerabdruck mit dem Server vergleichen
+              (<code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>). Nach dem Bestätigen gilt er fest; spätere Abweichungen brechen ab.</p>
+            <div className="code-out mono">{hostkey.type}<br />{hostkey.fp}</div>
+            <div className="row end">
+              <button className="btn text" onClick={() => answer(false)}>Ablehnen</button>
+              <button className="btn filled" onClick={() => answer(true)}><Icon name="check" size={18} /> Fingerabdruck stimmt</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Sitzungen + Aufzeichnung */
+function Player({ id, onClose }: { id: string; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { data, error } = useApi(() => api.get<SshRecording>(`/api/ssh/sessions/${id}/recording`), [id]);
+  const term = useXterm(box, { readOnly: true, cols: data?.cols ?? 120, rows: data?.rows ?? 32 });
+  const [speed, setSpeed] = useState(2);
+  const [playing, setPlaying] = useState(true);
+  const [pos, setPos] = useState(0);
+  const state = useRef({ i: 0, t: 0 });
+  const duration = data?.events.length ? data.events[data.events.length - 1]![0] : 0;
+
+  useEffect(() => {
+    if (!term || !data || !playing) return;
+    let alive = true;
+    let last = performance.now();
+    const step = () => {
+      if (!alive) return;
+      const now = performance.now();
+      // lange Pausen (> 2 s) abkürzen
+      const next = data.events[state.current.i];
+      const dt = ((now - last) / 1000) * speed;
+      last = now;
+      state.current.t += next && next[0] - state.current.t > 2 ? next[0] - state.current.t : dt;
+      while (state.current.i < data.events.length && data.events[state.current.i]![0] <= state.current.t) {
+        const [, type, d] = data.events[state.current.i]!;
+        if (type === 'o') term.t.write(d);
+        else if (type === 'r') { const [c, r] = d.split('x').map(Number); if (c && r) term.t.resize(c, r); }
+        state.current.i++;
+      }
+      setPos(Math.min(state.current.t, duration));
+      if (state.current.i >= data.events.length) { setPlaying(false); return; }
+      window.setTimeout(step, 30);
+    };
+    step();
+    return () => { alive = false; };
+  }, [term, data, playing, speed, duration]);
+
+  const restart = () => { term?.t.reset(); state.current = { i: 0, t: 0 }; setPos(0); setPlaying(true); };
+  return (
+    <Dialog open title={data ? `Aufzeichnung: ${data.login_user}@${data.hostname} (${data.username})` : 'Aufzeichnung'} onClose={onClose} wide
+      actions={<button className="btn text" onClick={onClose}>Schließen</button>}>
+      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Tresor-Inhalte geschützt – bitte <Link to="/tresor">den Tresor entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
+      <div className="row">
+        <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} onClick={() => (state.current.i >= (data?.events.length ?? 0) ? restart() : setPlaying((p) => !p))}><Icon name={playing ? 'player_pause' : 'player_play'} /></button>
+        <button className="icon-btn" aria-label="Von vorn" onClick={restart}><Icon name="refresh" /></button>
+        <div className="grow ssh-progress" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(pos)}>
+          <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="ssh-progress-svg"><rect x="0" y="0" width="100" height="4" rx="2" className="track" /><rect x="0" y="0" width={duration ? (100 * pos) / duration : 0} height="4" rx="2" className="fill" /></svg>
+        </div>
+        <span className="body-s mono">{Math.floor(pos / 60)}:{String(Math.floor(pos % 60)).padStart(2, '0')} / {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>
+        <select className="select ssh-speed" aria-label="Geschwindigkeit" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+          {[1, 2, 4, 8].map((s) => <option key={s} value={s}>{s}×</option>)}
+        </select>
+      </div>
+      <div className="ssh-term player" ref={box} />
+      <p className="body-s muted mt-0">Nur Bildschirmausgabe; Tastatureingaben (z. B. Kennwörter) werden nicht aufgezeichnet. Das Ansehen steht im Protokoll.</p>
+    </Dialog>
+  );
+}
+
+const SSH_STATE: Record<SshSession['status'], { label: string; tone: string }> = {
+  pending: { label: 'wartet', tone: 'tone-neutral' }, active: { label: 'aktiv', tone: 'tone-success' }, ended: { label: 'beendet', tone: 'tone-neutral' },
+  failed: { label: 'fehlgeschlagen', tone: 'tone-error' }, expired: { label: 'nicht eingelöst', tone: 'tone-neutral' },
+};
+const dur = (a: string | null, b: string | null) => {
+  if (!a) return '–';
+  const s = Math.max(0, Math.round(((b ? Date.parse(b) : Date.now()) - Date.parse(a)) / 1000));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+};
+
+export function SshSessions() {
+  const { data, error, loading, reload } = useApi(() => api.get<SshSession[]>('/api/ssh/sessions'), []);
+  const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
+  const [play, setPlay] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const snack = useSnackbar();
+  const kill = async (s: SshSession) => {
+    if (!window.confirm(`Sitzung von ${s.display_name || s.username} auf ${s.hostname} beenden?`)) return;
+    try { await api.post(`/api/ssh/sessions/${s.id}/terminate`); snack('Sitzung wird beendet'); reload(); } catch (e) { setErr(e); }
+  };
+  return (
+    <>
+      {status.data && !status.data.enabled ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
+      {status.data?.enabled ? <p className="body-m muted mt-0">Terminal öffnen: Server anklicken → <em>SSH-Terminal</em>. Leerlauf-Abbruch nach {status.data.idleMinutes} min, höchstens {status.data.maxHours} h je Sitzung. Aufzeichnungen sind verschlüsselt.</p> : null}
+      <ErrorBanner error={error ?? err} />
+      {loading && !data ? <ListSkeleton /> : null}
+      {data && !data.length ? <EmptyState icon="terminal" title="Noch keine SSH-Sitzungen" /> : null}
+      {data?.length ? (
+        <div className="table-wrap">
+          <table className="data">
+            <thead><tr><th>Beginn</th><th>Person</th><th>Server</th><th>Benutzer</th><th>Schlüssel</th><th>Dauer</th><th>Status</th><th aria-label="Aktionen" /></tr></thead>
+            <tbody>
+              {data.map((s) => (
+                <tr key={s.id}>
+                  <td title={fmtDateTime(s.created_at)}>{fmtRelative(s.started_at ?? s.created_at)}</td>
+                  <td>{s.display_name || s.username}<div className="body-s muted mono">{s.client_ip}</div></td>
+                  <td className="mono"><strong>{s.hostname}</strong><div className="body-s muted">{s.target_ip}:{s.port}</div></td>
+                  <td className="mono">{s.login_user}</td>
+                  <td>{s.vault_name}</td>
+                  <td>{dur(s.started_at, s.ended_at)}</td>
+                  <td><span className={`chip status ${SSH_STATE[s.status].tone}`}>{SSH_STATE[s.status].label}</span>{s.end_reason ? <div className="body-s muted">{s.end_reason}</div> : null}</td>
+                  <td className="row end">
+                    {s.rec_chunks ? <button className="btn text" onClick={() => setPlay(s.id)}><Icon name="player_play" size={18} /> Abspielen</button> : null}
+                    {s.status === 'active' ? <button className="btn text danger-text" onClick={() => void kill(s)}><Icon name="player_stop" size={18} /> Beenden</button> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {play ? <Player id={play} onClose={() => setPlay(null)} /> : null}
+    </>
+  );
+}
+
+export const sshErrorText = (e: unknown) => (e instanceof ApiError ? e.message : 'Fehler');
+
+/* ---------------------------------------------------------------- Demo (ohne Gateway) */
+let demoAnswer: ((ok: boolean) => void) | null = null;
+function runDemo(t: Terminal, setPhase: (p: Phase) => void, setMsg: (m: string) => void, setHostkey: (h: { type: string; fp: string } | null) => void,
+  setSince: (n: number) => void, setInfo: (i: { idle_s: number; max_s: number }) => void, st: TermState) {
+  setInfo({ idle_s: 900, max_s: 28800 });
+  const prompt = () => t.write(`\x1b[1;32m${st.login}@${st.hostname}\x1b[0m:\x1b[1;34m~\x1b[0m$ `);
+  const start = () => {
+    setPhase('ready'); setSince(Date.now() - 83_000); setMsg('');
+    t.write(`Last login: ${new Date(Date.now() - 86400000).toUTCString()} from 10.20.0.15\r\n`);
+    t.write('\x1b[33mAutorisierte Nutzung. Zugriffe werden protokolliert (BSI SYS.1.1).\x1b[0m\r\n\r\n');
+    prompt();
+    const cmds: [string, string][] = [
+      ['uptime', ' 11:52:04 up 12 days,  3:41,  1 user,  load average: 0.08, 0.11, 0.09\r\n'],
+      ['systemctl --failed', '  UNIT LOAD ACTIVE SUB DESCRIPTION\r\n0 loaded units listed.\r\n'],
+      ['sudo dnf check-update --security | tail -4', 'openssl-libs.x86_64          1:3.5.2-1.fc43        updates\r\nkernel.x86_64                6.17.4-300.fc43       updates\r\nkernel-core.x86_64           6.17.4-300.fc43       updates\r\n\x1b[2m3 Sicherheitsupdates verfügbar\x1b[0m\r\n'],
+      ['df -h /var', 'Dateisystem             Größe Benutzt Verf. Verw% Eingehängt auf\r\n/dev/mapper/fedora-var    40G     11G   29G   28% /var\r\n'],
+    ];
+    let i = 0;
+    const next = () => {
+      if (i >= cmds.length) return;
+      const [c, out] = cmds[i++]!;
+      let k = 0;
+      const typeCh = () => { if (k < c.length) { t.write(c[k++]!); window.setTimeout(typeCh, 18); } else { t.write('\r\n' + out); prompt(); window.setTimeout(next, 250); } };
+      typeCh();
+    };
+    window.setTimeout(next, 200);
+    t.onData((d) => { t.write(d === '\r' ? '\r\n' : d); if (d === '\r') prompt(); });
+  };
+  t.write('\x1b[2mTicket geprüft · Verbinde …\x1b[0m\r\n');
+  if (new URLSearchParams(window.location.search).has('hostkey') || sessionStorage.getItem('wb-demo-hostkey')) {
+    setPhase('hostkey'); setHostkey({ type: 'ssh-ed25519', fp: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8' });
+    demoAnswer = (ok) => { demoAnswer = null; if (ok) start(); else { setPhase('closed'); setMsg('Fingerabdruck abgelehnt'); } };
+  } else window.setTimeout(start, 300);
+}
