@@ -12,6 +12,7 @@ interface NavEntry { to: string; label: string; icon: string; end?: boolean; uhd
 
 const NAV: NavEntry[] = [
   { to: '/', label: 'Start', icon: 'home', end: true, uhd: true },
+  { to: '/aufgaben', label: 'Aufgaben', icon: 'list_check' },
   { to: '/uptime', label: 'Uptime', icon: 'activity' },
   { to: '/inventar', label: 'Server & IPs', icon: 'dns' },
   { to: '/tresor', label: 'Tresor', icon: 'lock' },

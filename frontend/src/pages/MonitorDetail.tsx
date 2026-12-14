@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, PageLoader, StatusChip, StatusDot, useApi, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, fmtPct, fmtRelative, KIND_LABEL, STATUS_LABEL } from '../util/format';
 import { MonitorForm } from './MonitorForm';
+import { RelatedTasks } from '../components/RelatedTasks';
 
 export default function MonitorDetail() {
   const { id = '' } = useParams();
@@ -88,6 +89,7 @@ export default function MonitorDetail() {
           </div>
         </div>
         <aside className="stack">
+          <RelatedTasks monitor={id} />
           <div className="card stack">
             <h2 className="title-m mt-0 mb-0">Einstellungen</h2>
             <dl className="kv">

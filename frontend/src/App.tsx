@@ -16,6 +16,7 @@ const AuditLog = lazy(() => import('./pages/AuditLog'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Links = lazy(() => import('./pages/Links'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Tasks = lazy(() => import('./pages/Tasks'));
 
 function NotFound() {
   return (
@@ -54,6 +55,8 @@ export default function App() {
     <AppShell>
       <Suspense fallback={<PageLoader />}>
         <Routes>
+          <Route path="/aufgaben" element={<Tasks />} />
+          <Route path="/aufgaben/liste" element={<Tasks view="list" />} />
           <Route path="/uptime" element={<Dashboard />} />
           <Route path="/monitore/:id" element={<MonitorDetail />} />
           <Route path="/inventar" element={<Inventory />} />

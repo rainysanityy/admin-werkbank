@@ -97,6 +97,12 @@ jobs:
         run: |
           npm ci --ignore-scripts && npm run build
           node dist/migrate.js && node dist/migrate.js
+      - name: API-Tests gegen PostgreSQL (Aufgaben)
+        working-directory: backend
+        env:
+          TEST_DB_HOST: localhost
+          TEST_DB_PASSWORD: apppw
+        run: npx vitest run test/tasks.db.test.ts
       - name: Protokoll ist unveränderlich
         run: |
           PGUSER=werkbank_app PGPASSWORD=apppw psql -v ON_ERROR_STOP=1 -c "SET search_path TO werkbank; INSERT INTO audit_log (action, entity_type, entity_id) VALUES ('ci.test','system','ci');"

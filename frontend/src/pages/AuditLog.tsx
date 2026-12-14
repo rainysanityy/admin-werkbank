@@ -14,6 +14,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.access': 'Werkbank-Zugang geändert', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
   'share.create': 'Zertifikat bereitgestellt', 'share.revoke': 'Freigabe zurückgezogen', 'share.open': 'Freigabe abgerufen',
+  'task.create': 'Aufgabe angelegt', 'task.update': 'Aufgabe geändert', 'task.move': 'Aufgabe verschoben', 'task.delete': 'Aufgabe gelöscht',
+  'task.comment': 'Aufgabe kommentiert', 'task.checklist.add': 'Checkliste ergänzt', 'task.checklist.update': 'Checkliste abgehakt', 'task.checklist.delete': 'Checklistenpunkt entfernt',
   'stock.article.create': 'Lagerartikel angelegt', 'stock.article.update': 'Lagerartikel geändert', 'stock.article.delete': 'Lagerartikel gelöscht',
   'stock.device.create': 'Gerät erfasst', 'stock.device.update': 'Gerät geändert', 'stock.integration.out': 'Ausgabe per Ticket (Portal)',
   'stock.book.in': 'Lager: Eingang', 'stock.book.out': 'Lager: Ausgabe', 'stock.book.correct': 'Lager: Korrektur',
@@ -51,7 +53,7 @@ export default function AuditLog() {
                   <td className="mono">{fmtDateTime(e.ts)}</td>
                   <td>{e.actor_name ?? 'System'}</td>
                   <td><span className={`chip ${e.outcome === 'success' ? (e.action === 'vault.reveal' ? 'tone-warning' : 'tone-neutral') : 'tone-error'}`}>{ACTION_LABEL[e.action] ?? e.action}</span></td>
-                  <td className="mono body-s">{String(e.details['name'] ?? e.details['hostname'] ?? e.details['cidr'] ?? e.entity_id ?? '–')}</td>
+                  <td className="mono body-s">{String(e.details['name'] ?? e.details['hostname'] ?? (e.details['number'] !== undefined ? `#${String(e.details['number'])}` : undefined) ?? e.details['cidr'] ?? e.entity_id ?? '–')}</td>
                   <td className="body-s muted">{Object.entries(e.details).filter(([k]) => !['name', 'hostname'].includes(k)).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</td>
                 </tr>
               ))}

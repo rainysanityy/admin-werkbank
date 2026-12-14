@@ -9,6 +9,7 @@ import { ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi } from '../compo
 import { daysUntil, fmtDate, fmtRelative, STATUS_LABEL } from '../util/format';
 import { ACTION_LABEL } from './AuditLog';
 import { LinkTile } from './Links';
+import { DueChip, TASK_STATUS } from './Tasks';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -65,6 +66,34 @@ function StockCard({ stock }: { stock: HomeData['stock'] }) {
   );
 }
 
+function MyTasks({ tasks }: { tasks: NonNullable<HomeData['tasks']> }) {
+  return (
+    <div className="card stack">
+      <div className="row between">
+        <h2 className="title-m mt-0 mb-0">Meine Aufgaben</h2>
+        <Link to="/aufgaben" className="btn text small">Zum Board</Link>
+      </div>
+      <div className="row wrap home-task-facts body-s">
+        <Link to="/aufgaben"><strong>{tasks.open}</strong> offen im Team</Link>
+        {tasks.overdue ? <Link to="/aufgaben/liste" className="bad"><strong>{tasks.overdue}</strong> überfällig</Link> : null}
+        {tasks.unassigned ? <Link to="/aufgaben"><strong>{tasks.unassigned}</strong> ohne Zuständige</Link> : null}
+      </div>
+      {tasks.items.length === 0 ? <p className="muted body-m mt-0 mb-0"><Icon name="check" size={18} /> Dir ist gerade nichts zugewiesen.</p> : null}
+      <div className="list">
+        {tasks.items.map((t) => (
+          <Link key={t.id} to={`/aufgaben?id=${t.id}`} className="list-item">
+            <Icon name={TASK_STATUS[t.status].icon} />
+            <div><div className="body-m"><strong>#{t.number}</strong> {t.title}</div>
+              <div className="meta"><span>{TASK_STATUS[t.status].label}</span>{t.host_name ? <span>{t.host_name}</span> : null}
+                {t.checklist_total ? <span>{t.checklist_done}/{t.checklist_total} Schritte</span> : null}</div></div>
+            {t.due_date ? <DueChip due={t.due_date} status={t.status} /> : <span />}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function MyLinks() {
   const links = useApi(() => api.get<LinkItem[]>('/api/links'), []);
   const items = (links.data ?? []).slice(0, 8);
@@ -113,7 +142,7 @@ export default function Home() {
   const h = data.hardening!;
   return (
     <>
-      <PageHead title={`${greeting()}, ${first}`} sub="Das Wichtigste aus Uptime, Tresor, Lager und Server-Härtung" />
+      <PageHead title={`${greeting()}, ${first}`} sub="Das Wichtigste aus Uptime, Aufgaben, Tresor, Lager und Server-Härtung" />
       <ErrorBanner error={error} />
       <div className="kpi-row home-kpis">
         <Tile to="/uptime" icon={m.down ? 'bolt' : m.warn ? 'warning' : 'check'} tone={m.down ? 'tone-error' : m.warn ? 'tone-warning' : 'tone-success'}
@@ -143,6 +172,7 @@ export default function Home() {
               ))}
             </div>
           </div>
+          {data.tasks ? <MyTasks tasks={data.tasks} /> : null}
           <div className="grid cols-2">
             <div className="card stack">
               <h2 className="title-m mt-0 mb-0">Zertifikate, die bald ablaufen</h2>

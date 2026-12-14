@@ -6,6 +6,7 @@ import { Meter } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
+import { RelatedTasks } from '../components/RelatedTasks';
 
 type HostInput = Omit<HostItem, 'id' | 'subnet_name' | 'vlan' | 'monitor_status' | 'updated_by' | 'updated_at'>;
 const EMPTY_HOST: HostInput = { hostname: '', ip: '', mac: null, kind: 'server', environment: 'prod', os: '', purpose: '', location: '', responsible: '', tags: [], notes: '' };
@@ -67,6 +68,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
         <input id="h-tags" className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="docker, backup" /></div>
       <div className="field"><label htmlFor="h-notes">Notizen</label>
         <textarea id="h-notes" className="textarea" value={h.notes} onChange={(e) => set('notes', e.target.value)} /></div>
+      {host ? <RelatedTasks host={host.id} compact /> : null}
     </Dialog>
   );
 }

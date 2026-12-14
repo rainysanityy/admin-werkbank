@@ -102,6 +102,8 @@ export function noticeIcon(n: Pick<Notice, 'kind' | 'severity'>): { icon: string
   const tone = n.severity === 'error' ? 'bad' : n.severity === 'warning' ? 'warn' : n.severity === 'success' ? 'good' : 'info';
   const icon = n.kind.startsWith('monitor.') ? (n.kind === 'monitor.up' ? 'check' : 'activity')
     : n.kind.startsWith('stock.') ? 'package'
+      : n.kind === 'task.comment' ? 'chat'
+      : n.kind.startsWith('task.') ? 'list_check'
       : n.kind.startsWith('cert.') ? 'certificate'
         : n.kind.startsWith('share.') ? 'share'
           : n.kind.startsWith('hardening.') ? 'shield_x'

@@ -52,3 +52,34 @@ describe('Nutzerverwaltung', () => {
     expect(temporaryPassword()).not.toBe(pw);
   });
 });
+
+import { diffTask, dueStep, normalizeLabels, sortBetween, type TaskRow } from '../src/routes/tasks.js';
+import { uhdAllowed } from '../src/auth.js';
+
+describe('Aufgaben', () => {
+  const base: TaskRow = { title: 'A', description: 'x', status: 'open', priority: 'normal', assignee_sub: null, assignee_name: '', due_date: null,
+    host_id: null, monitor_id: null, labels: [], ticket: '' };
+  it('Verlauf nur für geänderte Felder, Beschreibung ohne Inhalt', () => {
+    expect(diffTask(base, { ...base })).toEqual([]);
+    const d = diffTask(base, { ...base, status: 'done', description: 'geheim', assignee_sub: 's1', assignee_name: 'Ben' });
+    expect(d).toEqual([
+      { field: 'description', old_value: '', new_value: '' },
+      { field: 'status', old_value: 'Offen', new_value: 'Erledigt' },
+      { field: 'assignee', old_value: '', new_value: 'Ben' },
+    ]);
+  });
+  it('Sortierwerte und Fälligkeitsstufen', () => {
+    expect(sortBetween(null, null)).toBe(1024);
+    expect(sortBetween(null, 10)).toBe(-1014);
+    expect(sortBetween(10, null)).toBe(1034);
+    expect(sortBetween(10, 20)).toBe(15);
+    expect([dueStep(-2), dueStep(0), dueStep(1), dueStep(5)]).toEqual(['overdue', 'today', 'tomorrow', null]);
+  });
+  it('Schlagworte ohne Dubletten', () => {
+    expect(normalizeLabels(['Backup', 'backup', 'DNS'])).toEqual(['Backup', 'DNS']);
+  });
+  it('UHD hat keinen Zugriff auf Aufgaben', () => {
+    expect(uhdAllowed('/api/tasks')).toBe(false);
+    expect(uhdAllowed('/api/tasks/people')).toBe(false);
+  });
+});

@@ -107,6 +107,21 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
  */
 export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOptions): void {
   app.decorateRequest('user', null);
+  // Wer sich anmeldet, steht in werkbank_people (Auswahl „Zuständig“ bei Aufgaben). Höchstens alle 10 Minuten je Konto.
+  const seen = new Map<string, number>();
+  const remember = (u: AuthUser) => {
+    if (u.role === 'integration') return;
+    const now = Date.now();
+    const key = `${u.sub}|${u.role}|${u.name}`;
+    if ((seen.get(key) ?? 0) > now - 10 * 60_000) return;
+    if (seen.size > 5000) seen.clear();
+    seen.set(key, now);
+    pool.query(
+      `INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (sub) DO UPDATE SET username = EXCLUDED.username, name = EXCLUDED.name, role = EXCLUDED.role, last_seen_at = now()`,
+      [u.sub.slice(0, 100), u.username.slice(0, 120) || u.sub.slice(0, 100), u.name.slice(0, 160) || u.username.slice(0, 160), u.role],
+    ).catch((err: Error) => { seen.delete(key); app.log.warn({ err: err.name }, 'werkbank_people update failed'); });
+  };
 
   app.addHook('onRequest', async (req: FastifyRequest) => {
     if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/')) return;
@@ -153,6 +168,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
       });
       throw new HttpError(403, 'Dieser Bereich ist nur für Administratorinnen und Administratoren.', 'admin_only');
     }
+    remember(result.user);
   });
 }
 

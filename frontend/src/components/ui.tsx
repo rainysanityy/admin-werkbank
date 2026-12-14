@@ -119,7 +119,9 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
 }
 
 /* ---------------------------------------------------------------- Dialog */
-export function Dialog({ open, title, children, onClose, actions, closeOnBackdrop = false }: {
+export function Dialog({ open, title, children, onClose, actions, closeOnBackdrop = false, wide = false }: {
+  /** breites Fenster (z. B. Aufgabe mit Seitenleiste) */
+  wide?: boolean;
   open: boolean; title: string; children: ReactNode; onClose: () => void; actions: ReactNode;
   /** Klick neben das Fenster schließt es (nur für reine Infofenster – Formulare verlieren sonst Eingaben) */
   closeOnBackdrop?: boolean;
@@ -142,7 +144,7 @@ export function Dialog({ open, title, children, onClose, actions, closeOnBackdro
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby="dlg-title" tabIndex={-1} onClose={onClose} onCancel={onClose}
+    <dialog ref={ref} className={`dialog${wide ? ' dialog-wide' : ''}`} aria-labelledby="dlg-title" tabIndex={-1} onClose={onClose} onCancel={onClose}
       onClick={closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose(); } : undefined}>
       <div className="dialog-head">
         <h2 id="dlg-title" className="headline-s">{title}</h2>

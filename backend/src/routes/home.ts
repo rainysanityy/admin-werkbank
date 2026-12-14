@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mustUser } from '../auth.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
+import { homeTasks } from './tasks.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
 
 export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[] }) {
@@ -27,7 +28,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       const [low, moves, counts, unread] = await stockQ;
       return { role: u.role, stock: { low: low.rows, movements: moves.rows, ...counts.rows[0] }, notifications: unread.rows };
     }
-    const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report] = await Promise.all([
+    const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks] = await Promise.all([
       stockQ,
       pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
       pool.query(`SELECT id, name, group_name, status, status_since, last_message FROM monitors
@@ -43,6 +44,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
         `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL`),
       pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log ORDER BY ts DESC LIMIT 8`),
       readHardeningReport(opts.reportFile),
+      homeTasks(pool, u.sub),
     ]);
     const byStatus = Object.fromEntries(monitors.rows.map((r) => [r.status, r.n]));
     const all = [...(report?.checks ?? []), ...opts.appChecks];
@@ -57,6 +59,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       hardening: { generatedAt: report?.generatedAt ?? null, ...summarize(all) },
       audit: audit.rows,
       notifications: unread.rows,
+      tasks,
     };
   });
 }

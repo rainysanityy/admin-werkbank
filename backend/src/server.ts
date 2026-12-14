@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { KeycloakAdmin } from './keycloakAdmin.js';
 import { readHardeningReport, type HardeningCheck } from './routes/hardening.js';
 import { runNoticeJob } from './notify.js';
+import { taskDueNotices } from './routes/tasks.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
 
 const cfg = loadConfig();
@@ -91,6 +92,7 @@ shareTimer.unref();
 
 // Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
 const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningReport(env.SECURITY_REPORT_FILE) })
+  .then(() => taskDueNotices(pool))
   .catch((err) => app.log.error({ err }, 'notice job failed'));
 const noticeTimer = setInterval(runNotices, 60 * 60 * 1000);
 noticeTimer.unref();

@@ -4,6 +4,8 @@
  */
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockMovement, Subnet, VaultItem } from './types';
 
+import { demoHomeTasks, demoTasks } from './demoTasks';
+
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const now = Date.now();
@@ -298,6 +300,7 @@ const UHD_LINKS: LinkItem[] = [
 ];
 const myLinks = () => (isUhd ? UHD_LINKS : LINKS);
 const NOTICES: Notice[] = [
+  { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
   { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
   { id: '8', kind: 'share.opened', severity: 'success', title: 'Abgeholt: intranet.example.local', body: 'Webagentur Beispiel hat das Zertifikat abgerufen (1 von 1).', link: '/tresor', created_at: ago(95), read: false },
   { id: '7', kind: 'stock.low', severity: 'warning', title: 'Lager knapp: M100 (6 von mind. 10)', body: '', link: '/lager', created_at: ago(60 * 5), read: false },
@@ -372,6 +375,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
         { source: 'vault', id: 'v5', name: 'Funktionspostfach IT-Leitstelle', not_after: inDays(24) }],
       inventory: { hosts: HOSTS.length, subnets: SUBNETS.length, vault: VAULT.length }, shares: { active: SHARES.filter((x) => x.state === 'ready').length },
       hardening: { generatedAt: ago(23), ...summarize([...HOST_CHECKS, ...APP_CHECKS]) },
+      tasks: demoHomeTasks(),
       audit: AUDIT.slice(0, 7).map((a) => ({ id: String(a.id), ts: a.ts, actor_name: a.actor_name, action: a.action, entity_type: a.entity_type, outcome: a.outcome })),
     };
   }
@@ -458,6 +462,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   demoLastQuery = url.split('?')[1] ?? '';
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
+  if (path.startsWith('/api/tasks')) { const t = demoTasks(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (t !== undefined) return r(t); }
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
   if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {
     return r({ state: demoShareState, fileName: 'intranet.example.local.crt', expiresAt: inDays(3), message: 'Zertifikat für den Webserver. Bei Fragen: IT-Leitstelle, Tel. 1234.', remaining: demoShareState === 'ready' ? 1 : 0 });

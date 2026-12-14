@@ -1,0 +1,139 @@
+/**
+ * API-Tests der Aufgaben gegen eine echte PostgreSQL (nach den Migrationen).
+ * Läuft nur mit TEST_DB_HOST (CI-Job „Datenbank“); sonst übersprungen.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
+import pg from 'pg';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { createVaultCrypto } from '../src/vaultCrypto.js';
+import { taskDueNotices } from '../src/routes/tasks.js';
+
+const HOST = process.env.TEST_DB_HOST;
+const ORIGIN = 'https://wb.example.local';
+
+describe.skipIf(!HOST)('Aufgaben-API (PostgreSQL)', () => {
+  let app: FastifyInstance;
+  let pool: pg.Pool;
+  let key: KeyLike;
+  const iss = 'https://kc.example.local/auth/realms/itportal';
+  const token = (sub: string, name: string, roles = ['werkbank-admin']) =>
+    new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: sub, name, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${sub}` })
+      .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${sub}`)
+      .setIssuedAt().setExpirationTime('5m').sign(key);
+  const call = async (who: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, roles?: string[]) => {
+    const res = await app.inject({ method, url, payload: payload as object, headers: { authorization: `Bearer ${await token(who, `${who[0]!.toUpperCase()}${who.slice(1)} Admin`, roles)}`, origin: ORIGIN } });
+    return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
+  };
+
+  beforeAll(async () => {
+    const kp = await generateKeyPair('RS256');
+    key = kp.privateKey;
+    const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
+    pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
+      user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
+    app = await buildApp({
+      pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
+      vaultCrypto: createVaultCrypto(null, null, null),
+      auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
+        requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', requireMfa: true },
+    });
+    // Beide Admins einmal anmelden (werkbank_people wird asynchron befüllt)
+    await call('anna', 'GET', '/api/me');
+    await call('ben', 'GET', '/api/me');
+    await new Promise((r) => setTimeout(r, 300));
+  });
+  afterAll(async () => { await app?.close(); await pool?.end(); });
+
+  it('UHD darf keine Aufgaben sehen', async () => {
+    const r = await call('uhd', 'GET', '/api/tasks', undefined, ['werkbank-uhd']);
+    expect(r.status).toBe(403);
+  });
+
+  it('anlegen, zuweisen, kommentieren, verschieben, Verlauf, Glocke', async () => {
+    const people = await call('anna', 'GET', '/api/tasks/people');
+    const ben = people.body.find((p: { username: string }) => p.username === 'ben');
+    expect(ben).toBeTruthy();
+
+    const created = await call('anna', 'POST', '/api/tasks', {
+      title: 'Backup-Server prüfen\u0007', priority: 'high', assignee_sub: ben.sub, labels: ['Backup', 'backup', 'RZ 2'],
+      checklist: ['Borg-Log lesen', 'Platten prüfen'], due_date: '2026-12-20',
+    });
+    expect(created.status).toBe(201);
+    const t = created.body;
+    expect(t.title).toBe('Backup-Server prüfen');
+    expect(t.labels).toEqual(['Backup', 'RZ 2']);
+    expect(t.checklist_total).toBe(2);
+    expect(t.assignee_name).toBe('Ben Admin');
+
+    // Ben bekommt eine Benachrichtigung
+    const bell = await call('ben', 'GET', '/api/notifications');
+    expect(bell.body.items.some((n: { kind: string; link: string }) => n.kind === 'task.assigned' && n.link === `/aufgaben?id=${t.id}`)).toBe(true);
+
+    // Unbekannte Zuständige werden abgewiesen
+    expect((await call('anna', 'POST', '/api/tasks', { title: 'x', assignee_sub: 'gibt-es-nicht' })).status).toBe(400);
+
+    // Ändern mit veralteter Version → 409
+    const upd = await call('anna', 'PUT', `/api/tasks/${t.id}`, { ...t, status: 'progress', description: 'Neu', version: t.version });
+    expect(upd.status).toBe(200);
+    expect(upd.body.version).toBe(t.version + 1);
+    expect((await call('anna', 'PUT', `/api/tasks/${t.id}`, { ...t, version: t.version })).status).toBe(409);
+
+    // Kommentar von Ben → Anna (Erstellerin) wird benachrichtigt
+    expect((await call('ben', 'POST', `/api/tasks/${t.id}/comments`, { body: 'Platte 3 meldet SMART-Fehler' })).status).toBe(201);
+    const annaBell = await call('anna', 'GET', '/api/notifications');
+    expect(annaBell.body.items.some((n: { kind: string }) => n.kind === 'task.comment')).toBe(true);
+
+    // Checkliste abhaken
+    const detail = await call('ben', 'GET', `/api/tasks/${t.id}`);
+    const item = detail.body.checklist[0];
+    const tick = await call('ben', 'PUT', `/api/tasks/${t.id}/checklist/${item.id}`, { done: true });
+    expect(tick.body.done).toBe(true);
+    expect(tick.body.done_by).toBe('Ben Admin');
+
+    // Zweite Aufgabe und Board-Reihenfolge
+    const t2 = (await call('anna', 'POST', '/api/tasks', { title: 'Zertifikat Intranet erneuern', status: 'progress' })).body;
+    const mv = await call('anna', 'POST', `/api/tasks/${t2.id}/move`, { status: 'progress', before: null });
+    expect(mv.status).toBe(200);
+    const mv2 = await call('anna', 'POST', `/api/tasks/${t2.id}/move`, { status: 'progress', before: t.id });
+    expect(mv2.body.sort_order).toBeLessThan(upd.body.sort_order);
+    const done = await call('anna', 'POST', `/api/tasks/${t2.id}/move`, { status: 'done', before: null });
+    expect(done.body.done_at).toBeTruthy();
+
+    // Verlauf enthält Status- und Beschreibungsänderung (ohne Inhalt)
+    const d2 = await call('anna', 'GET', `/api/tasks/${t.id}`);
+    const fields = d2.body.activity.map((a: { field: string }) => a.field);
+    expect(fields).toEqual(expect.arrayContaining(['created', 'status', 'description']));
+    expect(d2.body.activity.find((a: { field: string }) => a.field === 'description').new_value).toBe('');
+    expect(d2.body.comments).toHaveLength(1);
+
+    // Filter und Suche
+    expect((await call('ben', 'GET', '/api/tasks?assignee=me')).body.map((x: { id: string }) => x.id)).toEqual([t.id]);
+    expect((await call('anna', 'GET', `/api/tasks?q=%23${t.number}`)).body).toHaveLength(1);
+    expect((await call('anna', 'GET', '/api/tasks?label=rz%202')).body).toHaveLength(1);
+    expect((await call('anna', 'GET', '/api/tasks?q=100%25')).status).toBe(200);
+
+    // Startseite
+    const home = await call('ben', 'GET', '/api/home');
+    expect(home.body.tasks.mine).toBe(1);
+    expect(home.body.tasks.items[0].id).toBe(t.id);
+
+    // Fälligkeiten
+    await pool.query("UPDATE werkbank.tasks SET due_date = current_date - 3 WHERE id = $1", [t.id]);
+    expect(await taskDueNotices(pool)).toBeGreaterThanOrEqual(1);
+    await taskDueNotices(pool); // doppelt → keine zweite Meldung
+    const due = await pool.query("SELECT count(*)::int AS n FROM werkbank.notifications WHERE kind = 'task.due' AND link = $1", [`/aufgaben?id=${t.id}`]);
+    expect(due.rows[0].n).toBe(1);
+
+    // Kommentare und Verlauf sind append-only
+    await expect(pool.query('DELETE FROM werkbank.task_comments')).rejects.toThrow();
+    await expect(pool.query("UPDATE werkbank.task_activity SET actor_name = 'x'")).rejects.toThrow();
+
+    // Löschen nimmt Kommentare/Verlauf mit und steht im Protokoll
+    expect((await call('anna', 'DELETE', `/api/tasks/${t.id}`)).status).toBe(200);
+    expect((await call('anna', 'GET', `/api/tasks/${t.id}`)).status).toBe(404);
+    const audit = await pool.query("SELECT action FROM werkbank.audit_log WHERE entity_type = 'task' AND entity_id = $1 ORDER BY id", [t.id]);
+    expect(audit.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['task.create', 'task.update', 'task.comment', 'task.delete']));
+  });
+});

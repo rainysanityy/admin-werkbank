@@ -113,6 +113,7 @@ export interface HomeData {
   shares?: { active: number };
   hardening?: { generatedAt: string | null; pass: number; fail: number; warn: number; info: number; score: number | null };
   audit?: { id: string; ts: string; actor_name: string | null; action: string; entity_type: string; outcome: string }[];
+  tasks?: HomeTasks;
 }
 export type CheckStatus = 'pass' | 'fail' | 'warn' | 'info' | 'na';
 export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string }
@@ -131,3 +132,29 @@ export interface PublicStatus { title: string; intro?: string; notice?: string; 
 export interface StatusPageSettings { title: string; intro: string; notice: string; notice_level: NoticeLevel; contact: string; show_bars: boolean; show_percent: boolean }
 export interface StatusPageMonitor { id: string; name: string; group_name: string; kind: MonitorKind; status: MonitorStatus; public_name: string | null; public_group: string; public_order: number }
 export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; settings: StatusPageSettings; monitors: StatusPageMonitor[] }
+
+/* ---------------------------------------------------------------- Aufgaben */
+export type TaskStatus = 'open' | 'progress' | 'waiting' | 'done';
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+export interface TaskItem {
+  id: string; number: number; title: string; status: TaskStatus; priority: TaskPriority;
+  assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
+  host_id: string | null; host_name: string | null; monitor_id: string | null; monitor_name: string | null;
+  labels: string[]; ticket: string; sort_order: number; version: number;
+  created_by: string; created_at: string; updated_by: string; updated_at: string; done_at: string | null;
+  comments: number; checklist_total: number; checklist_done: number;
+}
+export interface TaskChecklistItem { id: string; text: string; done: boolean; done_by: string; sort_order: number }
+export interface TaskComment { id: string; author_name: string; body: string; created_at: string }
+export interface TaskActivity { id: string; actor_name: string; field: string; old_value: string; new_value: string; created_at: string }
+export interface TaskDetail extends Omit<TaskItem, 'comments'> {
+  comment_count?: number;
+  description: string; created_by_sub: string;
+  checklist: TaskChecklistItem[]; comments: TaskComment[]; activity: TaskActivity[];
+}
+export interface TaskPerson { sub: string; username: string; name: string }
+export interface TaskInput {
+  title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
+  host_id: string | null; monitor_id: string | null; labels: string[]; ticket: string;
+}
+export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }

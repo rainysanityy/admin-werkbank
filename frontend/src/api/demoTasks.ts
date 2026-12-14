@@ -1,0 +1,157 @@
+/** Demo-Modus: Beispielaufgaben (nur im Demo-Build geladen) */
+import type { TaskActivity, TaskChecklistItem, TaskComment, TaskDetail, TaskItem, TaskPerson, TaskPriority, TaskStatus } from './types';
+
+const now = Date.now();
+const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+const day = (d: number) => { const x = new Date(now + d * 86_400_000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
+export const DEMO_PEOPLE: TaskPerson[] = [
+  { sub: 'u2', username: 'lmuster', name: 'Lara Muster' },
+  { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel' },
+  { sub: 'u3', username: 'tbeispiel', name: 'Tim Beispiel' },
+];
+const P = Object.fromEntries(DEMO_PEOPLE.map((p) => [p.sub, p]));
+const HOSTS: Record<string, string> = { h1: 'srv-portal01', h4: 'srv-web02', h5: 'srv-backup01', h6: 'srv-db01', h9: 'srv-werkbank01', h3: 'dc01', h7: 'sw-core01' };
+const MONS: Record<string, string> = { m3: 'Intranet', m6: 'Backup-Server SSH', m5: 'Domänencontroller LDAPS' };
+
+interface Seed {
+  title: string; status: TaskStatus; priority?: TaskPriority; who?: string; due?: number | null; host?: string; mon?: string; labels?: string[]; ticket?: string;
+  desc?: string; check?: [string, boolean][]; comments?: [string, string, number][]; created?: number; by?: string; doneAgo?: number;
+}
+const SEEDS: Seed[] = [
+  { title: 'Backup-Server: SSH antwortet nicht – Ursache klären', status: 'progress', priority: 'urgent', who: 'demo', due: 0, host: 'h5', mon: 'm6', labels: ['Backup', 'Störung'],
+    desc: 'Seit heute früh meldet die Uptime „Zeitüberschreitung (Port 22)“. Borg-Jobs der Nacht prüfen, ggf. iDRAC-Konsole nutzen.\nRunbook: https://wiki.example.local/backup/runbook',
+    check: [['iDRAC-Konsole prüfen', true], ['Borg-Log der Nacht lesen', true], ['sshd neu starten bzw. Ursache beheben', false], ['Offsite-Sync nachholen', false]],
+    comments: [['Lara Muster', 'Platte 3 meldet SMART-Fehler, Ersatz ist bestellt (SR-2026-0198).', 50], ['Max Beispiel', 'sshd hing nach dem Kernel-Update, Reboot ist für 12 Uhr angekündigt.', 12]], created: 70, by: 'Lara Muster' },
+  { title: 'Zertifikat intranet.example.local erneuern', status: 'open', priority: 'high', who: 'u3', due: 6, host: 'h4', mon: 'm3', labels: ['Zertifikat'], ticket: 'SR-2026-0187',
+    desc: 'Läuft in 9 Tagen ab. CSR mit SAN intranet.example.local und intranet erzeugen, bei der Issuing CA 02 einreichen, danach im Tresor ablegen.',
+    check: [['CSR erzeugen', false], ['Bei der CA einreichen', false], ['Im Tresor ablegen und ausrollen', false]], created: 60 * 20, by: 'Max Beispiel' },
+  { title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: 'u2', due: 3, labels: ['Patchday'],
+    desc: 'Reihenfolge: Test → Fachanwendungen → Portal/Werkbank. Wartungsfenster auf der Statusseite ankündigen.',
+    check: [['srv-test01', true], ['srv-db01', false], ['srv-portal01', false], ['srv-werkbank01', false], ['Statusseite: Wartungshinweis', false]], created: 60 * 48, by: 'Lara Muster',
+    comments: [['Tim Beispiel', 'Test lief sauber durch, keine Auffälligkeiten.', 60 * 3]] },
+  { title: 'Firewall-Regeln für das neue Drucker-VLAN 40 dokumentieren', status: 'waiting', priority: 'low', who: 'u3', due: 10, host: 'h7', labels: ['Netz', 'Doku'],
+    desc: 'Warten auf die Freigabe vom Datenschutz.', created: 60 * 24 * 4, by: 'Tim Beispiel', comments: [['Tim Beispiel', 'Anfrage an den Datenschutz ist raus.', 60 * 24 * 2]] },
+  { title: 'Keycloak auf 26.5 aktualisieren', status: 'open', priority: 'normal', due: 14, host: 'h1', labels: ['Update', 'Portal'], created: 60 * 24 * 2, by: 'Max Beispiel' },
+  { title: 'LDAPS-Zertifikat dc01: Kette mit neuer Zwischen-CA prüfen', status: 'waiting', priority: 'normal', who: 'demo', host: 'h3', mon: 'm5', labels: ['Zertifikat', 'AD'],
+    desc: 'Dienstleister liefert die neue Zwischen-CA bis Freitag.', created: 60 * 24 * 6, by: 'Lara Muster' },
+  { title: 'Restore-Test PostgreSQL (quartalsweise)', status: 'open', priority: 'high', who: 'demo', due: -2, host: 'h6', labels: ['Backup', 'BSI'],
+    check: [['Dump vom Vortag auf srv-test01 einspielen', false], ['Stichprobe Fachanwendung', false], ['Ergebnis im Betriebshandbuch vermerken', false]], created: 60 * 24 * 12, by: 'Lara Muster' },
+  { title: 'Alte VPN-Konten deaktivieren (Austritte Q4)', status: 'progress', priority: 'normal', who: 'u2', due: 2, labels: ['Konten'], ticket: 'SR-2026-0171',
+    check: [['Liste von der Personalabteilung', true], ['Konten sperren', true], ['Zertifikate widerrufen', false]], created: 60 * 24 * 3, by: 'Lara Muster' },
+  { title: 'Werkbank: Härtungsabweichung „Sicherheitsupdates“ beheben', status: 'done', priority: 'high', who: 'demo', host: 'h9', labels: ['BSI'], created: 60 * 24 * 2, by: 'Max Beispiel', doneAgo: 60 * 20 },
+  { title: 'Monitor für den neuen Mailserver anlegen', status: 'done', priority: 'low', who: 'u3', labels: ['Uptime'], created: 60 * 24 * 5, by: 'Tim Beispiel', doneAgo: 60 * 24 * 2 },
+];
+
+let seq = 0;
+let TASKS: (TaskItem & { description: string; checklist: TaskChecklistItem[]; commentList: TaskComment[]; activity: TaskActivity[] })[] = SEEDS.map((s, i) => {
+  const id = `t${i + 1}`;
+  const who = s.who ? P[s.who]! : null;
+  const checklist = (s.check ?? []).map(([text, done], k) => ({ id: `${id}c${k}`, text, done, done_by: done ? (who?.name ?? 'Max Beispiel') : '', sort_order: k }));
+  const commentList = (s.comments ?? []).map(([author_name, body, min], k) => ({ id: `${id}k${k}`, author_name, body, created_at: ago(min) }));
+  const activity: TaskActivity[] = [{ id: `${id}a0`, actor_name: s.by ?? 'Max Beispiel', field: 'created', old_value: '', new_value: 'Offen', created_at: ago(s.created ?? 600) }];
+  if (who) activity.push({ id: `${id}a1`, actor_name: s.by ?? 'Max Beispiel', field: 'assignee', old_value: '', new_value: who.name, created_at: ago((s.created ?? 600) - 1) });
+  if (s.status !== 'open') activity.push({ id: `${id}a2`, actor_name: who?.name ?? 'Max Beispiel', field: 'status', old_value: 'Offen', new_value: ({ progress: 'In Arbeit', waiting: 'Wartet', done: 'Erledigt', open: 'Offen' })[s.status], created_at: ago(s.doneAgo ?? Math.max(5, (s.created ?? 600) / 2)) });
+  return {
+    id, number: 101 + i, title: s.title, status: s.status, priority: s.priority ?? 'normal',
+    assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: s.due === undefined || s.due === null ? null : day(s.due),
+    host_id: s.host ?? null, host_name: s.host ? HOSTS[s.host]! : null, monitor_id: s.mon ?? null, monitor_name: s.mon ? MONS[s.mon]! : null,
+    labels: s.labels ?? [], ticket: s.ticket ?? '', sort_order: (i + 1) * 1024, version: 1,
+    created_by: s.by ?? 'Max Beispiel', created_at: ago(s.created ?? 600), updated_by: s.by ?? 'Max Beispiel', updated_at: ago(Math.min(s.created ?? 600, (s.comments?.at(-1)?.[2] ?? 99999), s.doneAgo ?? 99999)),
+    done_at: s.status === 'done' ? ago(s.doneAgo ?? 60) : null,
+    comments: commentList.length, checklist_total: checklist.length, checklist_done: checklist.filter((c) => c.done).length,
+    description: s.desc ?? '', checklist, commentList, activity,
+  };
+});
+seq = TASKS.length;
+
+const STATUS_DE: Record<TaskStatus, string> = { open: 'Offen', progress: 'In Arbeit', waiting: 'Wartet', done: 'Erledigt' };
+const PRIO_DE: Record<TaskPriority, string> = { low: 'Niedrig', normal: 'Normal', high: 'Hoch', urgent: 'Dringend' };
+const ME = 'Max Beispiel';
+
+function item(t: (typeof TASKS)[number]): TaskItem {
+  const { description: _d, checklist, commentList, activity: _a, ...rest } = t;
+  return { ...rest, comments: commentList.length, checklist_total: checklist.length, checklist_done: checklist.filter((c) => c.done).length };
+}
+function detail(t: (typeof TASKS)[number]): TaskDetail {
+  const { commentList, comments: _c, ...rest } = t;
+  return { ...rest, ...{ checklist_total: t.checklist.length, checklist_done: t.checklist.filter((c) => c.done).length }, created_by_sub: 'demo', comments: commentList };
+}
+const touch = (t: (typeof TASKS)[number]) => { t.updated_at = new Date().toISOString(); t.updated_by = ME; t.version++; };
+const log = (t: (typeof TASKS)[number], field: string, old_value: string, new_value: string) =>
+  t.activity.push({ id: `${t.id}a${t.activity.length + 10}`, actor_name: ME, field, old_value, new_value, created_at: new Date().toISOString() });
+
+export function demoTasks(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (path === '/api/tasks' && method === 'GET') {
+    const done = query.get('done') ?? 'recent';
+    return TASKS.filter((t) => (!query.get('host') || t.host_id === query.get('host')) && (!query.get('monitor') || t.monitor_id === query.get('monitor'))
+      && (done === 'all' || (done === 'none' ? t.status !== 'done' : t.status !== 'done' || Date.parse(t.done_at!) > now - 14 * 86_400_000)))
+      .sort((a, b2) => ['open', 'progress', 'waiting', 'done'].indexOf(a.status) - ['open', 'progress', 'waiting', 'done'].indexOf(b2.status) || a.sort_order - b2.sort_order).map(item);
+  }
+  if (path === '/api/tasks/people') return DEMO_PEOPLE;
+  if (path === '/api/tasks/labels') {
+    const c = new Map<string, number>();
+    TASKS.forEach((t) => t.labels.forEach((l) => c.set(l, (c.get(l) ?? 0) + 1)));
+    return [...c.entries()].sort((a, b2) => b2[1] - a[1] || a[0].localeCompare(b2[0])).map(([l]) => l);
+  }
+  if (path === '/api/tasks' && method === 'POST') {
+    seq++;
+    const who = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null;
+    const status = (b['status'] as TaskStatus) ?? 'open';
+    const t = {
+      id: `t${seq}`, number: 100 + seq, title: String(b['title']).trim(), status, priority: (b['priority'] as TaskPriority) ?? 'normal',
+      assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: (b['due_date'] as string) ?? null,
+      host_id: (b['host_id'] as string) ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
+      monitor_id: (b['monitor_id'] as string) ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null,
+      labels: (b['labels'] as string[]) ?? [], ticket: (b['ticket'] as string) ?? '', sort_order: Math.min(0, ...TASKS.filter((x) => x.status === status).map((x) => x.sort_order)) - 1024, version: 1,
+      created_by: ME, created_at: new Date().toISOString(), updated_by: ME, updated_at: new Date().toISOString(), done_at: status === 'done' ? new Date().toISOString() : null,
+      comments: 0, checklist_total: 0, checklist_done: 0, description: (b['description'] as string) ?? '',
+      checklist: ((b['checklist'] as string[]) ?? []).map((text, k) => ({ id: `t${seq}c${k}`, text, done: false, done_by: '', sort_order: k })),
+      commentList: [], activity: [{ id: `t${seq}a0`, actor_name: ME, field: 'created', old_value: '', new_value: STATUS_DE[status], created_at: new Date().toISOString() }],
+    };
+    TASKS.push(t);
+    return item(t);
+  }
+  const m = /^\/api\/tasks\/([^/]+)(?:\/(move|comments|checklist)(?:\/([^/]+))?)?$/.exec(path);
+  const t = m ? TASKS.find((x) => x.id === m[1]) : undefined;
+  if (!m) return undefined;
+  if (!t) throw new Error('Nicht gefunden');
+  if (!m[2] && method === 'GET') return detail(t);
+  if (!m[2] && method === 'DELETE') { TASKS = TASKS.filter((x) => x !== t); return { ok: true }; }
+  if (!m[2] && method === 'PUT') {
+    if (b['status'] !== t.status) log(t, 'status', STATUS_DE[t.status], STATUS_DE[b['status'] as TaskStatus]);
+    if (b['priority'] !== t.priority) log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]);
+    if ((b['assignee_sub'] ?? null) !== t.assignee_sub) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
+    if ((b['due_date'] ?? null) !== t.due_date) log(t, 'due_date', t.due_date ?? '', (b['due_date'] as string) ?? '');
+    if (b['description'] !== t.description) log(t, 'description', '', '');
+    if (b['title'] !== t.title) log(t, 'title', t.title, String(b['title']));
+    Object.assign(t, { title: b['title'], description: b['description'], status: b['status'], priority: b['priority'], due_date: b['due_date'] ?? null,
+      host_id: b['host_id'] ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
+      monitor_id: b['monitor_id'] ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null, labels: b['labels'], ticket: b['ticket'] });
+    t.done_at = t.status === 'done' ? t.done_at ?? new Date().toISOString() : null;
+    touch(t); return item(t);
+  }
+  if (m[2] === 'move') {
+    const status = b['status'] as TaskStatus;
+    if (status !== t.status) log(t, 'status', STATUS_DE[t.status], STATUS_DE[status]);
+    const col = TASKS.filter((x) => x.status === status && x !== t).sort((a, c) => a.sort_order - c.sort_order);
+    const i = b['before'] ? col.findIndex((x) => x.id === b['before']) : -1;
+    t.sort_order = i < 0 ? (col.at(-1)?.sort_order ?? 0) + 1024 : ((col[i - 1]?.sort_order ?? col[i]!.sort_order - 2048) + col[i]!.sort_order) / 2;
+    t.status = status; t.done_at = status === 'done' ? new Date().toISOString() : null;
+    touch(t); return item(t);
+  }
+  if (m[2] === 'comments') { t.commentList.push({ id: `${t.id}k${t.commentList.length + 10}`, author_name: ME, body: String(b['body']).trim(), created_at: new Date().toISOString() }); touch(t); return { ok: true }; }
+  if (m[2] === 'checklist' && method === 'POST') { const c = { id: `${t.id}c${t.checklist.length + 10}`, text: String(b['text']).trim(), done: false, done_by: '', sort_order: t.checklist.length }; t.checklist.push(c); touch(t); return c; }
+  if (m[2] === 'checklist' && method === 'PUT') { const c = t.checklist.find((x) => x.id === m[3])!; if (typeof b['done'] === 'boolean') { c.done = b['done']; c.done_by = c.done ? ME : ''; } touch(t); return c; }
+  if (m[2] === 'checklist' && method === 'DELETE') { t.checklist = t.checklist.filter((x) => x.id !== m[3]); touch(t); return { ok: true }; }
+  return undefined;
+}
+
+export function demoHomeTasks() {
+  const active = TASKS.filter((t) => t.status !== 'done');
+  const mine = active.filter((t) => t.assignee_sub === 'demo')
+    .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'));
+  return { items: mine.slice(0, 6).map(item), open: active.length, mine: mine.length,
+    overdue: active.filter((t) => t.due_date && t.due_date < day(0)).length, unassigned: active.filter((t) => !t.assignee_sub).length };
+}

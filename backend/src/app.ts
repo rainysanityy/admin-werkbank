@@ -22,6 +22,7 @@ import { notificationRoutes } from './routes/notifications.js';
 import { homeRoutes } from './routes/home.js';
 import { hardeningRoutes, type HardeningCheck } from './routes/hardening.js';
 import { publicStatusRoutes } from './routes/publicStatus.js';
+import { taskRoutes } from './routes/tasks.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 
 export interface BuildOptions {
@@ -138,6 +139,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(linkRoutes, { pool: opts.pool });
   await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus?.title ?? 'IT-Systemstatus', enabled: !!opts.publicStatus });
   await app.register(notificationRoutes, { pool: opts.pool });
+  await app.register(taskRoutes, { pool: opts.pool });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
   if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });
 

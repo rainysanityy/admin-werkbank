@@ -1,0 +1,443 @@
+/**
+ * Aufgaben (nur Admins): einfaches Kanban mit Liste, Zuständigen, Fälligkeit, Priorität, Checkliste,
+ * Kommentaren und Verlauf. Verknüpfung mit Server (hosts) und Monitor.
+ *
+ * Sicherheit:
+ *  - Nur Rolle Admin (UHD-Positivliste in auth.ts enthält /api/tasks nicht → Default-Deny).
+ *  - Alle Eingaben über Zod mit Längengrenzen und Steuerzeichen-Bereinigung; Ausgabe im Browser nur als Text.
+ *  - Optimistisches Sperren (version) gegen versehentliches Überschreiben.
+ *  - Jede Änderung im Protokoll (ohne Beschreibungs- und Kommentartext) und im Verlauf der Aufgabe.
+ *  - Kommentare und Verlauf sind append-only (Datenbankrechte).
+ */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { writeAudit } from '../audit.js';
+import { mustUser, type AuthUser } from '../auth.js';
+import type { DbClient } from '../db.js';
+import { withTx } from '../db.js';
+import { notify } from '../notify.js';
+import { conflict, HttpError, likeEscape, line, notFound, text, uuid } from '../util.js';
+
+export const TASK_STATUS = ['open', 'progress', 'waiting', 'done'] as const;
+export const TASK_PRIORITY = ['low', 'normal', 'high', 'urgent'] as const;
+export type TaskStatus = (typeof TASK_STATUS)[number];
+export type TaskPriority = (typeof TASK_PRIORITY)[number];
+
+export const STATUS_LABEL: Record<TaskStatus, string> = { open: 'Offen', progress: 'In Arbeit', waiting: 'Wartet', done: 'Erledigt' };
+export const PRIORITY_LABEL: Record<TaskPriority, string> = { low: 'Niedrig', normal: 'Normal', high: 'Hoch', urgent: 'Dringend' };
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
+const label = line(1, 30).refine((s) => !/[,;]/.test(s), 'Schlagworte ohne Komma oder Semikolon');
+
+const taskBody = z.object({
+  title: line(1, 200),
+  description: text(0, 10_000).default(''),
+  status: z.enum(TASK_STATUS).default('open'),
+  priority: z.enum(TASK_PRIORITY).default('normal'),
+  assignee_sub: z.string().min(1).max(100).nullable().default(null),
+  due_date: isoDate.nullable().default(null),
+  host_id: uuid.nullable().default(null),
+  monitor_id: uuid.nullable().default(null),
+  labels: z.array(label).max(8).default([]),
+  ticket: line(0, 60).default(''),
+});
+const createBody = taskBody.extend({ checklist: z.array(line(1, 300)).max(30).default([]) });
+const updateBody = taskBody.extend({ version: z.number().int().min(1) });
+const moveBody = z.object({ status: z.enum(TASK_STATUS), before: uuid.nullable().default(null) });
+const listQuery = z.object({
+  q: line(0, 100).default(''),
+  status: z.enum(TASK_STATUS).optional(),
+  assignee: z.union([z.literal('me'), z.literal('none'), z.string().min(1).max(100)]).optional(),
+  priority: z.enum(TASK_PRIORITY).optional(),
+  label: line(1, 30).optional(),
+  host: uuid.optional(),
+  monitor: uuid.optional(),
+  /** Erledigte älter als 14 Tage ausblenden (Board) – „all“ zeigt alles */
+  done: z.enum(['recent', 'all', 'none']).default('recent'),
+});
+
+export type TaskRow = z.infer<typeof taskBody> & { assignee_name: string };
+
+/** Eindeutige, sortierte Schlagworte (Groß-/Kleinschreibung zählt nicht doppelt) */
+export function normalizeLabels(labels: string[]): string[] {
+  const seen = new Map<string, string>();
+  for (const l of labels) { const k = l.toLowerCase(); if (!seen.has(k)) seen.set(k, l); }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+const short = (v: string) => (v.length > 300 ? `${v.slice(0, 299)}…` : v);
+
+/** Verlaufseinträge für die geänderten Felder (Beschreibung nur als „geändert“, ohne Inhalt) */
+export function diffTask(
+  before: TaskRow & { host_name?: string | null; monitor_name?: string | null },
+  after: TaskRow & { host_name?: string | null; monitor_name?: string | null },
+): { field: string; old_value: string; new_value: string }[] {
+  const out: { field: string; old_value: string; new_value: string }[] = [];
+  const add = (field: string, o: string, n: string) => { if (o !== n) out.push({ field, old_value: short(o), new_value: short(n) }); };
+  add('title', before.title, after.title);
+  if (before.description !== after.description) out.push({ field: 'description', old_value: '', new_value: '' });
+  add('status', STATUS_LABEL[before.status], STATUS_LABEL[after.status]);
+  add('priority', PRIORITY_LABEL[before.priority], PRIORITY_LABEL[after.priority]);
+  if ((before.assignee_sub ?? '') !== (after.assignee_sub ?? '')) out.push({ field: 'assignee', old_value: short(before.assignee_name), new_value: short(after.assignee_name) });
+  add('due_date', before.due_date ?? '', after.due_date ?? '');
+  if ((before.host_id ?? '') !== (after.host_id ?? '')) out.push({ field: 'host', old_value: short(before.host_name ?? ''), new_value: short(after.host_name ?? '') });
+  if ((before.monitor_id ?? '') !== (after.monitor_id ?? '')) out.push({ field: 'monitor', old_value: short(before.monitor_name ?? ''), new_value: short(after.monitor_name ?? '') });
+  add('labels', before.labels.join(', '), after.labels.join(', '));
+  add('ticket', before.ticket, after.ticket);
+  return out;
+}
+
+/** Sortierwert zwischen zwei Nachbarn (Board-Spalte); null = Rand */
+export function sortBetween(prev: number | null, next: number | null): number {
+  if (prev === null && next === null) return 1024;
+  if (prev === null) return next! - 1024;
+  if (next === null) return prev + 1024;
+  return (prev + next) / 2;
+}
+
+/** Hinweisstufe für Fälligkeiten: überfällig, heute, morgen – sonst null */
+export function dueStep(days: number): 'overdue' | 'today' | 'tomorrow' | null {
+  if (days < 0) return 'overdue';
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return null;
+}
+
+const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
+    to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.host_id, h.hostname AS host_name, t.monitor_id, m.name AS monitor_name,
+    t.labels, t.ticket, t.sort_order, t.version, t.created_by, t.created_at, t.updated_by, t.updated_at, t.done_at,
+    (SELECT count(*)::int FROM task_comments c WHERE c.task_id = t.id) AS comments,
+    (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id) AS checklist_total,
+    (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id AND k.done) AS checklist_done
+  FROM tasks t LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id`;
+
+const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
+
+const link = (id: string) => `/aufgaben?id=${id}`;
+
+export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
+  const { pool } = opts;
+  const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
+
+  /** Zuständige: nur Personen mit Admin-Zugang, die sich schon angemeldet haben */
+  const person = async (db: DbClient, sub: string | null) => {
+    if (!sub) return { sub: null, username: '', name: '' };
+    const { rows } = await db.query<{ sub: string; username: string; name: string }>(
+      "SELECT sub, username, name FROM werkbank_people WHERE sub = $1 AND role = 'admin'", [sub]);
+    if (!rows[0]) throw new HttpError(400, 'Diese Person kann keine Aufgaben übernehmen (kein Admin-Zugang).', 'task_assignee');
+    return rows[0];
+  };
+  const names = async (db: DbClient, hostId: string | null, monitorId: string | null) => {
+    const [h, m] = await Promise.all([
+      hostId ? db.query<{ hostname: string }>('SELECT hostname FROM hosts WHERE id = $1', [hostId]) : null,
+      monitorId ? db.query<{ name: string }>('SELECT name FROM monitors WHERE id = $1', [monitorId]) : null,
+    ]);
+    if (hostId && !h?.rows[0]) throw new HttpError(400, 'Den Server gibt es nicht (mehr).', 'task_host');
+    if (monitorId && !m?.rows[0]) throw new HttpError(400, 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
+    return { host_name: h?.rows[0]?.hostname ?? null, monitor_name: m?.rows[0]?.name ?? null };
+  };
+  const assignedNotice = async (db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; assignee_username: string; assignee_sub: string | null; due_date: string | null }) => {
+    if (!t.assignee_sub || t.assignee_sub === u.sub) return;
+    await notify(db, {
+      audience: `user:${t.assignee_username}`, kind: 'task.assigned', severity: 'info',
+      title: `Neue Aufgabe für dich: #${t.number} ${t.title}`,
+      body: `Zugewiesen von ${u.name}${t.due_date ? ` · fällig ${t.due_date.split('-').reverse().join('.')}` : ''}`,
+      link: link(t.id),
+    });
+  };
+
+  app.get('/api/tasks', async (req) => {
+    const u = mustUser(req);
+    const q = listQuery.parse(req.query);
+    const where: string[] = [];
+    const args: unknown[] = [];
+    const arg = (v: unknown) => { args.push(v); return `$${args.length}`; };
+    if (q.status) where.push(`t.status = ${arg(q.status)}`);
+    if (q.priority) where.push(`t.priority = ${arg(q.priority)}`);
+    if (q.assignee === 'me') where.push(`t.assignee_sub = ${arg(u.sub)}`);
+    else if (q.assignee === 'none') where.push('t.assignee_sub IS NULL');
+    else if (q.assignee) where.push(`t.assignee_sub = ${arg(q.assignee)}`);
+    if (q.label) where.push(`lower(${arg(q.label)}) = ANY (SELECT lower(x) FROM unnest(t.labels) x)`);
+    if (q.host) where.push(`t.host_id = ${arg(q.host)}`);
+    if (q.monitor) where.push(`t.monitor_id = ${arg(q.monitor)}`);
+    if (q.done === 'recent') where.push("(t.status <> 'done' OR t.done_at > now() - interval '14 days')");
+    if (q.done === 'none') where.push("t.status <> 'done'");
+    if (q.q) {
+      const n = q.q.replace(/^#/, '');
+      const like = arg(`%${likeEscape(q.q)}%`);
+      where.push(`(t.title ILIKE ${like} OR t.ticket ILIKE ${like} OR t.assignee_name ILIKE ${like} OR h.hostname ILIKE ${like}
+        OR array_to_string(t.labels, ' ') ILIKE ${like}${/^\d{1,9}$/.test(n) ? ` OR t.number = ${arg(Number(n))}` : ''})`);
+    }
+    const { rows } = await pool.query(`${LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'progress' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END, t.sort_order, t.number LIMIT 1000`, args);
+    return rows;
+  });
+
+  app.get('/api/tasks/people', async () =>
+    (await pool.query("SELECT sub, username, name FROM werkbank_people WHERE role = 'admin' ORDER BY lower(name)")).rows);
+
+  app.get('/api/tasks/labels', async () =>
+    (await pool.query<{ label: string }>(
+      `SELECT min(x) AS label FROM tasks, unnest(labels) x GROUP BY lower(x) ORDER BY count(*) DESC, lower(min(x)) LIMIT 50`)).rows.map((r) => r.label));
+
+  app.get('/api/tasks/:id', async (req) => {
+    const id = idParam(req);
+    const { rows } = await pool.query(`${DETAIL_SQL} WHERE t.id = $1`, [id]);
+    if (!rows[0]) throw notFound();
+    const [checklist, comments, activity] = await Promise.all([
+      pool.query('SELECT id, text, done, done_by, sort_order FROM task_checklist WHERE task_id = $1 ORDER BY sort_order, created_at', [id]),
+      pool.query('SELECT id::text, author_name, body, created_at FROM task_comments WHERE task_id = $1 ORDER BY created_at, id', [id]),
+      pool.query('SELECT id::text, actor_name, field, old_value, new_value, created_at FROM task_activity WHERE task_id = $1 ORDER BY created_at, id', [id]),
+    ]);
+    return { ...rows[0], checklist: checklist.rows, comments: comments.rows, activity: activity.rows };
+  });
+
+  app.post('/api/tasks', async (req, reply) => {
+    const u = mustUser(req);
+    const b = createBody.parse(req.body);
+    const labels = normalizeLabels(b.labels);
+    const created = await withTx(pool, async (c) => {
+      const p = await person(c, b.assignee_sub);
+      await names(c, b.host_id, b.monitor_id);
+      const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE status = $1', [b.status]);
+      const { rows } = await c.query<{ id: string; number: number }>(
+        `INSERT INTO tasks (title, description, status, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
+           labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id, number`,
+        [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id,
+          labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null]);
+      const t = rows[0]!;
+      for (const [i, item] of b.checklist.entries()) {
+        await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3)', [t.id, item, i]);
+      }
+      await c.query("INSERT INTO task_activity (task_id, actor_name, field, new_value) VALUES ($1,$2,'created',$3)", [t.id, u.name, STATUS_LABEL[b.status]]);
+      await assignedNotice(c, u, { ...t, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
+      return t;
+    });
+    await writeAudit(pool, req, { action: 'task.create', entityType: 'task', entityId: created.id,
+      details: { number: created.number, title: b.title, status: b.status, priority: b.priority, assignee: b.assignee_sub ? 'gesetzt' : 'keine' } });
+    reply.code(201);
+    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [created.id])).rows[0];
+  });
+
+  app.put('/api/tasks/:id', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = updateBody.parse(req.body);
+    const labels = normalizeLabels(b.labels);
+    const changes = await withTx(pool, async (c) => {
+      const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
+      const old = rows[0] as (TaskRow & { number: number; version: number; host_name: string | null; monitor_name: string | null; assignee_username: string }) | undefined;
+      if (!old) throw notFound();
+      if (old.version !== b.version) throw conflict('Die Aufgabe wurde zwischenzeitlich geändert. Bitte neu laden.');
+      const p = (b.assignee_sub ?? null) === (old.assignee_sub ?? null)
+        ? { sub: old.assignee_sub, username: old.assignee_username, name: old.assignee_name } : await person(c, b.assignee_sub);
+      const n = await names(c, b.host_id, b.monitor_id);
+      const next = { ...b, labels, assignee_sub: p.sub, assignee_name: p.name, ...n };
+      const diff = diffTask(old, next);
+      if (!diff.length) return { diff, number: old.number };
+      const statusChanged = old.status !== b.status;
+      let sort: number | null = null;
+      if (statusChanged) {
+        const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE status = $1', [b.status]);
+        sort = sortBetween(null, s[0]?.min ?? null);
+      }
+      await c.query(
+        `UPDATE tasks SET title=$2, description=$3, status=$4, priority=$5, assignee_sub=$6, assignee_username=$7, assignee_name=$8, due_date=$9,
+           host_id=$10, monitor_id=$11, labels=$12, ticket=$13, sort_order=COALESCE($14, sort_order), updated_by=$15, updated_at=now(), version=version+1,
+           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END
+         WHERE id=$1`,
+        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id, labels, b.ticket, sort, u.name]);
+      for (const d of diff) {
+        await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
+      }
+      if ((old.assignee_sub ?? null) !== p.sub) {
+        await assignedNotice(c, u, { id, number: old.number, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
+      }
+      return { diff, number: old.number };
+    });
+    if (changes.diff.length) {
+      await writeAudit(pool, req, { action: 'task.update', entityType: 'task', entityId: id,
+        details: { number: changes.number, fields: changes.diff.map((d) => d.field) } });
+    }
+    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
+  });
+
+  // Board: Karte in eine Spalte verschieben, vor die Karte „before“ (null = ans Ende)
+  app.post('/api/tasks/:id/move', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = moveBody.parse(req.body);
+    if (b.before === id) throw new HttpError(400, 'Ungültige Position', 'task_position');
+    const res = await withTx(pool, async (c) => {
+      const { rows } = await c.query<{ status: TaskStatus; number: number }>('SELECT status, number FROM tasks WHERE id = $1 FOR UPDATE', [id]);
+      const t = rows[0];
+      if (!t) throw notFound();
+      let prev: number | null = null;
+      let next: number | null = null;
+      if (b.before) {
+        const { rows: br } = await c.query<{ sort_order: number; status: string }>('SELECT sort_order, status FROM tasks WHERE id = $1', [b.before]);
+        if (!br[0] || br[0].status !== b.status) throw new HttpError(409, 'Die Spalte hat sich geändert. Bitte neu laden.', 'task_position');
+        next = br[0].sort_order;
+        const { rows: pr } = await c.query<{ sort_order: number }>(
+          'SELECT sort_order FROM tasks WHERE status = $1 AND sort_order < $2 AND id <> $3 ORDER BY sort_order DESC LIMIT 1', [b.status, next, id]);
+        prev = pr[0]?.sort_order ?? null;
+      } else {
+        const { rows: pr } = await c.query<{ max: number | null }>('SELECT max(sort_order) AS max FROM tasks WHERE status = $1 AND id <> $2', [b.status, id]);
+        prev = pr[0]?.max ?? null;
+      }
+      let sort = sortBetween(prev, next);
+      // Sehr eng gewordene Abstände: Spalte neu durchnummerieren
+      if (prev !== null && next !== null && Math.abs(next - prev) < 1e-6) {
+        await c.query(`UPDATE tasks t SET sort_order = x.rn * 1024 FROM (SELECT id, row_number() OVER (ORDER BY sort_order, number) AS rn FROM tasks WHERE status = $1) x
+                        WHERE t.id = x.id`, [b.status]);
+        const { rows: br } = await c.query<{ sort_order: number }>('SELECT sort_order FROM tasks WHERE id = $1', [b.before]);
+        sort = br[0]!.sort_order - 512;
+      }
+      await c.query(
+        `UPDATE tasks SET status = $2, sort_order = $3, updated_by = $4, updated_at = now(), version = version + 1,
+           done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END WHERE id = $1`, [id, b.status, sort, u.name]);
+      if (t.status !== b.status) {
+        await c.query("INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,'status',$3,$4)",
+          [id, u.name, STATUS_LABEL[t.status], STATUS_LABEL[b.status]]);
+      }
+      return { from: t.status, number: t.number };
+    });
+    if (res.from !== b.status) {
+      await writeAudit(pool, req, { action: 'task.move', entityType: 'task', entityId: id, details: { number: res.number, from: res.from, to: b.status } });
+    }
+    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
+  });
+
+  app.delete('/api/tasks/:id', async (req) => {
+    const id = idParam(req);
+    const { rows } = await pool.query<{ number: number; title: string }>('DELETE FROM tasks WHERE id = $1 RETURNING number, title', [id]);
+    if (!rows[0]) throw notFound();
+    await writeAudit(pool, req, { action: 'task.delete', entityType: 'task', entityId: id, details: { number: rows[0].number, title: rows[0].title } });
+    return { ok: true };
+  });
+
+  /* ---------------------------------------------------------------- Kommentare */
+  app.post('/api/tasks/:id/comments', async (req, reply) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = z.object({ body: text(1, 5000) }).parse(req.body);
+    const t = await withTx(pool, async (c) => {
+      const { rows } = await c.query<{ number: number; title: string; assignee_sub: string | null; assignee_username: string; created_by_sub: string }>(
+        'SELECT number, title, assignee_sub, assignee_username, created_by_sub FROM tasks WHERE id = $1', [id]);
+      const task = rows[0];
+      if (!task) throw notFound();
+      await c.query('INSERT INTO task_comments (task_id, author_sub, author_name, body) VALUES ($1,$2,$3,$4)', [id, u.sub, u.name, b.body]);
+      await c.query('UPDATE tasks SET updated_at = now(), updated_by = $2 WHERE id = $1', [id, u.name]);
+      // Zuständige Person und Ersteller benachrichtigen (nicht sich selbst)
+      const targets = new Map<string, string>();
+      if (task.assignee_sub && task.assignee_sub !== u.sub) targets.set(task.assignee_sub, task.assignee_username);
+      if (task.created_by_sub !== u.sub && !targets.has(task.created_by_sub)) {
+        const { rows: cr } = await c.query<{ username: string }>("SELECT username FROM werkbank_people WHERE sub = $1 AND role = 'admin'", [task.created_by_sub]);
+        if (cr[0]) targets.set(task.created_by_sub, cr[0].username);
+      }
+      for (const username of targets.values()) {
+        await notify(c, { audience: `user:${username}`, kind: 'task.comment', title: `${u.name} hat #${task.number} kommentiert: ${task.title}`,
+          body: b.body.slice(0, 200), link: link(id) });
+      }
+      return task;
+    });
+    await writeAudit(pool, req, { action: 'task.comment', entityType: 'task', entityId: id, details: { number: t.number, length: b.body.length } });
+    reply.code(201);
+    return { ok: true };
+  });
+
+  /* ---------------------------------------------------------------- Checkliste */
+  const touch = async (c: DbClient, id: string, u: AuthUser) => {
+    const r = await c.query('UPDATE tasks SET updated_at = now(), updated_by = $2 WHERE id = $1', [id, u.name]);
+    if (!r.rowCount) throw notFound();
+  };
+
+  app.post('/api/tasks/:id/checklist', async (req, reply) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = z.object({ text: line(1, 300) }).parse(req.body);
+    const item = await withTx(pool, async (c) => {
+      await touch(c, id, u);
+      const { rows: n } = await c.query<{ n: number; max: number | null }>('SELECT count(*)::int AS n, max(sort_order) AS max FROM task_checklist WHERE task_id = $1', [id]);
+      if (n[0]!.n >= 30) throw new HttpError(400, 'Höchstens 30 Punkte je Checkliste', 'task_checklist');
+      const { rows } = await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3) RETURNING id, text, done, done_by, sort_order',
+        [id, b.text, (n[0]!.max ?? -1) + 1]);
+      return rows[0];
+    });
+    await writeAudit(pool, req, { action: 'task.checklist.add', entityType: 'task', entityId: id });
+    reply.code(201);
+    return item;
+  });
+
+  app.put('/api/tasks/:id/checklist/:item', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const itemId = uuid.parse((req.params as { item: string }).item);
+    const b = z.object({ text: line(1, 300).optional(), done: z.boolean().optional() }).parse(req.body);
+    const item = await withTx(pool, async (c) => {
+      await touch(c, id, u);
+      const { rows } = await c.query(
+        `UPDATE task_checklist SET text = COALESCE($3, text), done = COALESCE($4, done),
+           done_by = CASE WHEN $4::boolean IS NULL THEN done_by WHEN $4 THEN $5 ELSE '' END
+         WHERE id = $2 AND task_id = $1 RETURNING id, text, done, done_by, sort_order`, [id, itemId, b.text ?? null, b.done ?? null, u.name]);
+      if (!rows[0]) throw notFound();
+      return rows[0];
+    });
+    await writeAudit(pool, req, { action: 'task.checklist.update', entityType: 'task', entityId: id, details: { done: b.done } });
+    return item;
+  });
+
+  app.delete('/api/tasks/:id/checklist/:item', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const itemId = uuid.parse((req.params as { item: string }).item);
+    await withTx(pool, async (c) => {
+      await touch(c, id, u);
+      const r = await c.query('DELETE FROM task_checklist WHERE id = $2 AND task_id = $1', [id, itemId]);
+      if (!r.rowCount) throw notFound();
+    });
+    await writeAudit(pool, req, { action: 'task.checklist.delete', entityType: 'task', entityId: id });
+    return { ok: true };
+  });
+}
+
+/** Stündlicher Hinweis-Job: fällige und überfällige Aufgaben an die zuständige Person (ohne Zuständige: an alle Admins). */
+export async function taskDueNotices(db: DbClient): Promise<number> {
+  const { rows } = await db.query<{ id: string; number: number; title: string; assignee_username: string; due: string; days: number }>(
+    `SELECT id, number, title, assignee_username, to_char(due_date, 'YYYY-MM-DD') AS due, (due_date - current_date)::int AS days
+       FROM tasks WHERE status <> 'done' AND due_date IS NOT NULL AND due_date <= current_date + 1`);
+  let count = 0;
+  for (const t of rows) {
+    const step = dueStep(t.days);
+    if (!step) continue;
+    // überfällig: höchstens einmal pro Woche erinnern
+    const key = step === 'overdue' ? `overdue:${Math.floor(-t.days / 7)}` : step;
+    await notify(db, {
+      audience: t.assignee_username ? `user:${t.assignee_username}` : 'admin', kind: 'task.due',
+      severity: step === 'overdue' ? 'error' : step === 'today' ? 'warning' : 'info',
+      title: step === 'overdue' ? `Überfällig seit ${-t.days} Tag${t.days === -1 ? '' : 'en'}: #${t.number} ${t.title}`
+        : step === 'today' ? `Heute fällig: #${t.number} ${t.title}` : `Morgen fällig: #${t.number} ${t.title}`,
+      body: t.assignee_username ? '' : 'Noch niemand zuständig',
+      link: link(t.id), dedupeKey: `task:${t.id}:${t.due}:${key}`,
+    });
+    count++;
+  }
+  return count;
+}
+
+/** Für die Startseite: eigene offene Aufgaben und Zähler */
+export async function homeTasks(db: DbClient, sub: string) {
+  const [mine, counts] = await Promise.all([
+    db.query(`${LIST_SQL} WHERE t.assignee_sub = $1 AND t.status <> 'done'
+      ORDER BY t.due_date NULLS LAST, CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.number LIMIT 6`, [sub]),
+    db.query<{ open: number; mine: number; overdue: number; unassigned: number }>(
+      `SELECT count(*) FILTER (WHERE status <> 'done')::int AS open,
+              count(*) FILTER (WHERE status <> 'done' AND assignee_sub = $1)::int AS mine,
+              count(*) FILTER (WHERE status <> 'done' AND due_date < current_date)::int AS overdue,
+              count(*) FILTER (WHERE status <> 'done' AND assignee_sub IS NULL)::int AS unassigned
+         FROM tasks`, [sub]),
+  ]);
+  return { items: mine.rows, ...counts.rows[0]! };
+}
