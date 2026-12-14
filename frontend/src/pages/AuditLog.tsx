@@ -9,8 +9,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'monitor.create': 'Monitor angelegt', 'monitor.update': 'Monitor geändert', 'monitor.delete': 'Monitor gelöscht',
   'host.create': 'Server angelegt', 'host.update': 'Server geändert', 'host.delete': 'Server gelöscht', 'host.export': 'Server-Liste exportiert',
   'subnet.create': 'Netz angelegt', 'subnet.update': 'Netz geändert', 'subnet.delete': 'Netz gelöscht',
-  'vault.create': 'Tresor-Eintrag angelegt', 'vault.reveal': 'Geheimnis angezeigt', 'vault.update': 'Tresor-Eintrag geändert',
-  'vault.delete': 'Tresor-Eintrag gelöscht', 'vault.download': 'Zertifikat heruntergeladen',
+  'vault.create': 'Vault-Eintrag angelegt', 'vault.reveal': 'Geheimnis angezeigt', 'vault.update': 'Vault-Eintrag geändert',
+  'vault.delete': 'Vault-Eintrag gelöscht', 'vault.download': 'Zertifikat heruntergeladen',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
   'user.access': 'Werkbank-Zugang geändert', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
@@ -23,14 +23,14 @@ export const ACTION_LABEL: Record<string, string> = {
   'stock.book.in': 'Lager: Eingang', 'stock.book.out': 'Lager: Ausgabe', 'stock.book.correct': 'Lager: Korrektur',
   'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
-  'vault.lock': 'Tresor gesperrt', 'vault.totp.reset': 'Tresor-TOTP zurückgesetzt',
+  'vault.lock': 'Vault gesperrt', 'vault.totp.reset': 'Vault-TOTP zurückgesetzt',
   'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'onboarding.create': 'Onboarding gestartet', 'onboarding.update': 'Onboarding geändert', 'onboarding.delete': 'Onboarding gelöscht', 'onboarding.template': 'Onboarding-Vorlage geändert', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
-  { value: 'vault', label: 'Tresor' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
+  { value: 'vault', label: 'Vault' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
   { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'system', label: 'System & Protokoll' },
 ];
 

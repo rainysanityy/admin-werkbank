@@ -14,7 +14,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Start:** das Wichtigste auf einen Blick, dazu die **Glocke** für Benachrichtigungen.
 * **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen, auf Wunsch mit öffentlicher **Statusseite** für alle Beschäftigten.
 * **Server & IPs:** Netze und Server mit festen IP-Adressen dokumentieren.
-* **Tresor:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
+* **Vault:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
 * **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
 * **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
@@ -24,7 +24,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
 
 ::: tip
-**Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Links (am Handy unten) zwischen Start, Uptime, Server & IPs, Tresor, Lager, Werkzeuge, Links, Protokoll und Einstellungen wechseln. Neues meldet die Glocke oben rechts. Alles, was Geheimnisse berührt, wird protokolliert.
+**Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Links (am Handy unten) zwischen Start, Uptime, Server & IPs, Vault, Lager, Werkzeuge, Links, Protokoll und Einstellungen wechseln. Neues meldet die Glocke oben rechts. Alles, was Geheimnisse berührt, wird protokolliert.
 :::
 
 ## Begriffe
@@ -35,10 +35,10 @@ Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber 
 | **Online / Warnung / Ausfall** | Status eines Monitors. *Warnung* heißt erreichbar, aber z. B. Zertifikat läuft bald ab. |
 | **Fehlerschwelle** | So viele Fehlschläge in Folge, bis ein Monitor als *Ausfall* gilt. Verhindert Fehlalarme. |
 | **Netz** | Ein IP-Bereich in CIDR-Schreibweise, z. B. `10.20.30.0/24`. |
-| **Tresor-Eintrag** | Ein Geheimnis mit öffentlichen Metadaten (Name, Benutzer, Server) und verschlüsseltem Inhalt. |
-| **Versiegelt** | Zustand des Tresors nach einem Neustart des Servers. Er muss erst von mehreren Admins entsperrt werden. |
-| **Gesperrt / entsperrt** | Der Tresor ist für jede Person zusätzlich mit einem eigenen Einmalcode gesperrt und wird damit für 10 Minuten entsperrt. |
-| **OpenBao** | Die Schlüsselverwaltung hinter dem Tresor. |
+| **Vault-Eintrag** | Ein Geheimnis mit öffentlichen Metadaten (Name, Benutzer, Server) und verschlüsseltem Inhalt. |
+| **Versiegelt** | Zustand des Vaults nach einem Neustart des Servers. Er muss erst von mehreren Admins entsperrt werden. |
+| **Gesperrt / entsperrt** | Der Vault ist für jede Person zusätzlich mit einem eigenen Einmalcode gesperrt und wird damit für 10 Minuten entsperrt. |
+| **OpenBao** | Die Schlüsselverwaltung hinter dem Vault. |
 
 # Anmeldung
 
@@ -64,7 +64,7 @@ Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der 
 
 ## Suche (Strg+K)
 
-Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Inventarnummer), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Tresor-Einträge, aber nur deren Namen, nie Geheimnisse.
+Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Inventarnummer), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Vault-Einträge, aber nur deren Namen, nie Geheimnisse.
 
 Mit den Pfeiltasten auswählen, mit **Enter** öffnen. Treffer erscheinen nur aus Bereichen, die die eigene Rolle sehen darf.
 
@@ -76,7 +76,7 @@ Nach der Anmeldung öffnet sich die **Startseite**. Sie fasst zusammen, was gera
 
 * **Kacheln:** Dienste online (mit Ausfällen und Warnungen), Zertifikate, die in 30 Tagen ablaufen, Lagerartikel unter Mindestbestand und der Härtungsgrad des Servers. Ein Klick führt in den jeweiligen Bereich.
 * **Aktuelle Störungen** mit Dauer und Meldung, **Zertifikate**, die bald ablaufen, und **Lager knapp**.
-* Rechts: **ungelesene Benachrichtigungen**, der **Bestand** (Server, Netze, Tresor-Einträge, offene Freigaben) und die **letzte Aktivität** aus dem Protokoll.
+* Rechts: **ungelesene Benachrichtigungen**, der **Bestand** (Server, Netze, Vault-Einträge, offene Freigaben) und die **letzte Aktivität** aus dem Protokoll.
 * Unten: die ersten **eigenen Links**.
 
 ![Startseite](../screenshots/38-startseite.png)
@@ -144,7 +144,7 @@ Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; j
 * **Änderungen zeigen** blendet den Verlauf ein: wer Status, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
 
 ::: warning
-In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** – dafür ist der Tresor da. Im Kommentar auf den Tresor-Eintrag verweisen.
+In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** – dafür ist der Vault da. Im Kommentar auf den Vault-Eintrag verweisen.
 :::
 
 ## Benachrichtigungen und Startseite
@@ -171,7 +171,7 @@ Auf dem Handy liegen die Spalten nebeneinander und werden seitlich gewischt.
 
 # Uptime
 
-Die Seite **Uptime** zeigt alle Monitore, gruppiert (z. B. *Anwendungen*, *Infrastruktur*, *Netzwerk*). Oben stehen die Zähler **Online**, **Warnung**, **Ausfall** und **Pausiert/ausstehend**. Rechts stehen die letzten Statuswechsel und Zertifikate, die bald ablaufen (aus Monitoren und Tresor).
+Die Seite **Uptime** zeigt alle Monitore, gruppiert (z. B. *Anwendungen*, *Infrastruktur*, *Netzwerk*). Oben stehen die Zähler **Online**, **Warnung**, **Ausfall** und **Pausiert/ausstehend**. Rechts stehen die letzten Statuswechsel und Zertifikate, die bald ablaufen (aus Monitoren und Vault).
 
 ![Uptime-Übersicht](../screenshots/01-uptime-hell.png)
 
@@ -288,8 +288,8 @@ Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adres
 
 Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, ohne lokalen SSH-Client und ohne den privaten Schlüssel auf den eigenen Rechner zu holen.
 
-1. Tresor entsperren (eigener TOTP-Code, siehe *Tresor*), denn die SSH-Schlüssel liegen im Tresor.
-2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Tresor wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
+1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault.
+2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
 
 ![Menüpunkt SSH: Server wählen](../screenshots/97-ssh-start.png)
@@ -308,37 +308,37 @@ Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage
 
 ## SSH-Sitzungen und Aufzeichnungen
 
-*Server & IPs → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Tresor entsperrt sein, und jedes Abspielen steht im Protokoll.
+*Server & IPs → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
 
 ![SSH-Sitzungen](../screenshots/88-ssh-sitzungen.png)
 
 ![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
 
-# Tresor
+# Vault
 
-Der Tresor nimmt Geheimnisse auf, die bisher in Kennwortdateien, Mails oder auf Zetteln lagen.
+Der Vault nimmt Geheimnisse auf, die bisher in Kennwortdateien, Mails oder auf Zetteln lagen.
 
-![Tresor](../screenshots/09-tresor.png)
+![Vault](../screenshots/09-tresor.png)
 
 Der Hinweis oben zeigt, wie verschlüsselt wird:
 
 * **Über OpenBao** (Normalfall): Der Schlüssel liegt nur in OpenBao, je Eintrag wird ein eigener Schlüssel abgeleitet.
 * **Lokal** (Übergang): AES-256-GCM mit einer Schlüsseldatei außerhalb der Datenbank.
-* **Tresor versiegelt** (rot): Nach einem Neustart des Servers. Die Liste bleibt sichtbar, Anzeigen und Anlegen sind gesperrt, bis entsperrt wurde (siehe Betriebskonzept).
+* **Vault versiegelt** (rot): Nach einem Neustart des Servers. Die Liste bleibt sichtbar, Anzeigen und Anlegen sind gesperrt, bis entsperrt wurde (siehe Betriebskonzept).
 
-## Tresor entsperren (TOTP)
+## Vault entsperren (TOTP)
 
-Auch nach der Anmeldung ist der Tresor zunächst **gesperrt**. Er wird mit einem eigenen Einmalcode geöffnet, der unabhängig vom Anmeldecode ist.
+Auch nach der Anmeldung ist der Vault zunächst **gesperrt**. Er wird mit einem eigenen Einmalcode geöffnet, der unabhängig vom Anmeldecode ist.
 
 **Beim ersten Mal:** **Einrichten** wählen, den QR-Code mit der Authenticator-App scannen (es entsteht ein Eintrag „Admin-Werkbank“) und den angezeigten Code eingeben. Ohne Kamera lässt sich der Schlüssel unter dem QR-Code abtippen.
 
-![Tresor-Code einrichten](../screenshots/25-tresor-code-einrichten.png)
+![Vault-Code einrichten](../screenshots/25-tresor-code-einrichten.png)
 
 **Danach:** den aktuellen Code eingeben und **Entsperren** wählen.
 
-![Tresor gesperrt](../screenshots/24-tresor-gesperrt.png)
+![Vault gesperrt](../screenshots/24-tresor-gesperrt.png)
 
-* Der Tresor bleibt **10 Minuten** entsperrt. Die Restzeit steht oben neben den Knöpfen. Danach sperrt er sich von selbst.
+* Der Vault bleibt **10 Minuten** entsperrt. Die Restzeit steht oben neben den Knöpfen. Danach sperrt er sich von selbst.
 * **Sperren** schließt ihn sofort (für alle eigenen Sitzungen).
 * Die Entsperrung gilt nur für die aktuelle Anmeldung. Nach einer neuen Anmeldung oder an einem anderen Gerät ist ein neuer Code nötig.
 * Jeder Code gilt nur einmal. Nach 5 falschen Codes ist das Entsperren 15 Minuten gesperrt.
@@ -360,7 +360,7 @@ Einrichten, Entsperren, Fehlversuche, Sperren und Zurücksetzen stehen im Protok
 | **SSH** | privater Schlüssel | Name, Benutzer, Server |
 | **Notiz** | Freitext (z. B. Wiederanlaufreihenfolge) | Name, Schlagwörter |
 
-![Neuer Tresor-Eintrag](../screenshots/11-tresor-neuer-eintrag.png)
+![Neuer Vault-Eintrag](../screenshots/11-tresor-neuer-eintrag.png)
 
 **Erzeugen** neben dem Kennwortfeld schlägt ein starkes Kennwort vor. Bei Zertifikaten liest die Werkbank Laufzeit und Betreff selbst aus. Ein PKCS#12-Container wird nur mit richtigem Kennwort angenommen.
 
@@ -376,7 +376,7 @@ Ein Klick auf einen Eintrag öffnet ihn. **Anzeigen (wird protokolliert)** entsc
 
 Bei Zertifikaten gibt es zusätzlich **Zertifikat herunterladen** (öffentlicher Teil als PEM). Der Ablauf wird farbig angezeigt: *Gültig*, *Läuft in N T. ab* (unter 30 Tagen) oder *Abgelaufen*.
 
-![Zertifikat im Tresor](../screenshots/13-tresor-zertifikat.png)
+![Zertifikat im Vault](../screenshots/13-tresor-zertifikat.png)
 
 Jedes Anzeigen, Herunterladen, Ändern und Löschen steht mit Name und Zeit im Protokoll.
 
@@ -494,7 +494,7 @@ Die Werkbank ersetzt nicht die Schließanlagen-Software: Sie dokumentiert nur, w
 
 ## Ansicht für den User-Help-Desk
 
-Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links, dazu weitere Seiten, wenn sie unter *Einstellungen → Rollen* freigegeben sind. Tresor, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle. Werkzeuge sehen sie nur, wenn eine Admin-Person sie für den UHD freigegeben hat (Abschnitt „Berechtigungen je Rolle“).
+Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links, dazu weitere Seiten, wenn sie unter *Einstellungen → Rollen* freigegeben sind. Vault, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle. Werkzeuge sehen sie nur, wenn eine Admin-Person sie für den UHD freigegeben hat (Abschnitt „Berechtigungen je Rolle“).
 
 ![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
 
@@ -539,7 +539,7 @@ Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; w
 **Drucken / PDF** druckt eine Seite ohne Navigation; **Word** lädt die Seite als Word-Datei (.doc) herunter, die sich in Word oder LibreOffice weiterbearbeiten lässt (ältere Markdown-Seiten bis zur ersten Änderung als **Markdown**). Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
 
 ::: warning
-Keine Kennwörter in Dokumente schreiben – dafür ist der Tresor da. Dokumente liegen nicht verschlüsselt wie der Tresor in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.
+Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.
 :::
 
 # Links
@@ -565,7 +565,7 @@ Unter **Meine Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-O
 ![Link anlegen](../screenshots/43-link-anlegen.png)
 
 ::: warning
-Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Tresor.
+Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Vault.
 :::
 
 # Werkzeuge
@@ -637,7 +637,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 ![Icons einfügen](../screenshots/94-whiteboard-icons.png)
 
 ::: warning
-Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Tresor und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
+Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
 :::
 
 ![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
@@ -658,7 +658,7 @@ Die festen Felder des CSV-Erstellers ändern nur Admins; andere Rollen sehen sie
 
 ## Ansicht für Abteilungsleiter
 
-Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite mit ihren freigegebenen Werkzeugen, Benachrichtigungen und eigenen Links, außerdem den Werkzeugkasten und die Seiten, die unter *Einstellungen → Rollen* freigegeben sind. Tresor, Protokoll und Einstellungen sind für sie immer gesperrt – auch direkt über die Schnittstelle.
+Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite mit ihren freigegebenen Werkzeugen, Benachrichtigungen und eigenen Links, außerdem den Werkzeugkasten und die Seiten, die unter *Einstellungen → Rollen* freigegeben sind. Vault, Protokoll und Einstellungen sind für sie immer gesperrt – auch direkt über die Schnittstelle.
 
 Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen, Ändern und Löschen, und oben steht *Nur lesend freigegeben*.
 
@@ -727,7 +727,7 @@ Der Papierkorb in der Zeile löscht ein Konto **endgültig** in Keycloak. Weil s
 
 * Löschen geht nur für Konten **mit Werkbank-Zugang** und für Konten, die **in der Werkbank angelegt** wurden. Reine Portal-Konten verwaltet das Service-Portal.
 * Das **eigene Konto** und der **letzte Admin** lassen sich nicht löschen.
-* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Tresor-TOTP und der Eintrag in der Auswahl „Zuständig“. Ihre **offenen Aufgaben** werden frei (ohne Zuständige), der Verlauf der Aufgabe vermerkt das.
+* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Vault-TOTP und der Eintrag in der Auswahl „Zuständig“. Ihre **offenen Aufgaben** werden frei (ohne Zuständige), der Verlauf der Aufgabe vermerkt das.
 * **Bleiben** als Nachweis: Protokoll, Aufgabenverlauf und Kommentare, Lagerjournal, Transponder-Verlauf.
 
 Nur vorübergehend abwesend (Elternzeit, Krankheit)? Dann **sperren** statt löschen.
@@ -748,11 +748,11 @@ Hier legen Admins fest, welche Seiten der **User-Help-Desk**, die **Abteilungsle
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
-Tresor, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin** – der Grund steht daneben. Auch auf freigegebenen Seiten sehen andere Rollen keine Tresor-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+Vault, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin** – der Grund steht daneben. Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
 
 ### Rolle Extern
 
-Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Seiten und Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* freigegeben sind, z. B. *Server & IPs* nur lesen für den Netzwerkdienstleister. Die **Abteilungs-Links**, Tresor, Protokoll und Einstellungen sehen sie nie.
+Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Seiten und Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* freigegeben sind, z. B. *Server & IPs* nur lesen für den Netzwerkdienstleister. Die **Abteilungs-Links**, Vault, Protokoll und Einstellungen sehen sie nie.
 
 ![Startseite für Externe](../screenshots/104-extern-start.png)
 
@@ -760,7 +760,7 @@ Externe Zugänge möglichst befristen: nach Ende des Auftrags den Zugang entzieh
 
 ## Härtung
 
-Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Tresor-TOTP, OpenBao, Kopplung, Statusseite). Neu sind der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
+Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Vault-TOTP, OpenBao, Kopplung, Statusseite). Neu sind der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
 
 ![Härtung](../screenshots/47-haertung.png)
 
@@ -853,10 +853,10 @@ Der Timer ist noch nicht eingerichtet (Installationsanleitung, Schritt 2) oder `
 **Warum ist ein Monitor rot, obwohl der Dienst läuft?**
 Meist fehlt eine Firewall-Freigabe vom Werkbank-Server zum Ziel, oder das Zertifikat ist nicht vertrauenswürdig. Die Meldung in den Details nennt den Grund.
 
-**Der Tresor fragt nach einem Code, obwohl ich angemeldet bin.**
-Das ist gewollt: Der Tresor hat einen eigenen Einmalcode (Abschnitt „Tresor entsperren“). Er gilt 10 Minuten.
+**Der Vault fragt nach einem Code, obwohl ich angemeldet bin.**
+Das ist gewollt: Der Vault hat einen eigenen Einmalcode (Abschnitt „Vault entsperren“). Er gilt 10 Minuten.
 
-**Der Tresor sagt „versiegelt“.**
+**Der Vault sagt „versiegelt“.**
 Der Server wurde neu gestartet. Drei Personen mit Schlüsselteil müssen entsperren (Betriebskonzept, Abschnitt „OpenBao entsperren“).
 
 **Ich habe ein Kennwort versehentlich in die Beschreibung geschrieben.**
@@ -871,8 +871,8 @@ Für ihre Rolle ist das Werkzeug nicht freigegeben. Admin: *Werkzeuge → Berech
 **Ein Server meldet seinen Patch-Stand nicht.**
 Auf dem Server `werkbank-patch-agent` von Hand starten (Windows: `C:\ProgramData\WerkbankAgent\werkbank-patch-agent.ps1`); die Meldung nennt den Grund. Häufig: Token widerrufen (401), Meldung von einer anderen IP als im Inventar (403) oder Firewall/`AGENT_ALLOW_CIDR`.
 
-**Das SSH-Terminal sagt „Tresor gesperrt“.**
-Erst im Tresor mit dem TOTP-Code entsperren; die Entsperrung gilt 10 Minuten, eine laufende Sitzung bleibt danach bestehen.
+**Das SSH-Terminal sagt „Vault gesperrt“.**
+Erst im Vault mit dem TOTP-Code entsperren; die Entsperrung gilt 10 Minuten, eine laufende Sitzung bleibt danach bestehen.
 
 **Ein Monitor zeigt „Wartung“, obwohl nichts geplant ist.**
 *Uptime → Wartungsfenster* prüfen; ein Fenster mit *Alle Monitore* betrifft alles. **Jetzt beenden** hebt es auf.

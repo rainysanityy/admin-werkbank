@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- **Tresor heißt jetzt Vault** (Menü, Seiten, Meldungen, Doku). Adresse `/vault`; alte Links auf `/tresor` leiten weiter.
+- **Keycloak-Einrichtung nur einmal**: `install/keycloak-setup.sh` merkt sich die Anmeldenamen (nie Kennwörter) unter `/var/lib/werkbank-install/keycloak.env`; `install.sh` fragt nur noch, wenn eine neue Version neue Keycloak-Einstellungen mitbringt.
 - **Rolle Extern: Seiten freigeben** – unter *Einstellungen → Rollen* jetzt auch für Externe je Seite Aus/Lesen/Bearbeiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation). Abteilungs-Links, Tresor, Protokoll und Einstellungen bleiben gesperrt. Migration 024.
 - **Installation mit `git clone` und `sudo ./install.sh`**: fragt Hostname, Portal, Admin-Konten, Netze, CA und Zertifikat mit Vorschlägen ab, speichert sie und installiert; am Ende optional Keycloak. Updates: `git pull && sudo ./install.sh --update`.
 - **2FA-Erkennung**: `keycloak-client.mjs` hinterlegt jetzt am Login-Flow des Realms die AMR-Werte (`pwd`, `otp`, `hwk` mit Gültigkeit = maximale SSO-Sitzung). Ohne sie blieb der Claim `amr` leer und die Werkbank verlangte trotz eingerichtetem TOTP „Zweiter Faktor erforderlich“. **Update:** `install/keycloak-setup.sh` erneut ausführen, dann neu anmelden.

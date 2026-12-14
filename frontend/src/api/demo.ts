@@ -135,7 +135,7 @@ function monitorDetail(id: string) {
     return { day, total: 1440, ok: 1440 - bad };
   });
   return {
-    monitor: { ...m, timeout_ms: 5000, fail_threshold: 2, expect_status: '200-399', keyword: '', verify_tls: true, cert_warn_days: 21, notes: m.id === 'm6' ? 'Bei Ausfall: iDRAC prüfen (Zugang im Tresor), danach Borg-Job nachholen.' : '', created_by: 'mbeispiel', created_at: ago(60 * 24 * 40) },
+    monitor: { ...m, timeout_ms: 5000, fail_threshold: 2, expect_status: '200-399', keyword: '', verify_tls: true, cert_warn_days: 21, notes: m.id === 'm6' ? 'Bei Ausfall: iDRAC prüfen (Zugang im Vault), danach Borg-Job nachholen.' : '', created_by: 'mbeispiel', created_at: ago(60 * 24 * 40) },
     stats: { uptime_24h: m.uptime_24h, uptime_7d: m.status === 'down' ? '99.82' : '99.97', uptime_30d: m.status === 'down' ? '99.91' : '99.98', avg_latency_24h: String(base), max_latency_24h: base * 3 },
     daily, series,
     events: EVENTS.filter((e) => e.monitor_id === m.id),
@@ -147,7 +147,7 @@ let csvSettings = { fields: ['11', '30', 'BEISPIEL00'], delimiter: ';', lineEndi
 
 const delay = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120));
 
-// Tresor-Sperre (extra TOTP) ist in der Demo aus. Nur für Screenshots/Vorführung einschaltbar:
+// Vault-Sperre (extra TOTP) ist in der Demo aus. Nur für Screenshots/Vorführung einschaltbar:
 // ?gesperrt (Code-Abfrage, jeder 6-stellige Code entsperrt) oder ?einrichten (Ersteinrichtung mit QR-Code)
 const demoSearch = typeof location !== 'undefined' ? location.search + location.hash : '';
 const demoLockRequired = demoSearch.includes('gesperrt') || demoSearch.includes('einrichten');
@@ -395,10 +395,10 @@ const myLinks = () => (isUhd ? UHD_LINKS : isExtern ? EXTERN_LINKS : LINKS);
 const NOTICES: Notice[] = [
   { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
   { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
-  { id: '8', kind: 'share.opened', severity: 'success', title: 'Abgeholt: intranet.example.local', body: 'Webagentur Beispiel hat das Zertifikat abgerufen (1 von 1).', link: '/tresor', created_at: ago(95), read: false },
+  { id: '8', kind: 'share.opened', severity: 'success', title: 'Abgeholt: intranet.example.local', body: 'Webagentur Beispiel hat das Zertifikat abgerufen (1 von 1).', link: '/vault', created_at: ago(95), read: false },
   { id: '7', kind: 'stock.low', severity: 'warning', title: 'Lager knapp: M100 (6 von mind. 10)', body: '', link: '/lager', created_at: ago(60 * 5), read: false },
   { id: '6', kind: 'stock.low', severity: 'error', title: 'Lager leer: Galaxy A55', body: '', link: '/lager', created_at: ago(60 * 7), read: true },
-  { id: '5', kind: 'cert.expiring', severity: 'warning', title: 'Zertifikat läuft in 9 Tagen ab: intranet.example.local', body: 'Eintrag im Tresor', link: '/tresor?id=v3', created_at: ago(60 * 20), read: false },
+  { id: '5', kind: 'cert.expiring', severity: 'warning', title: 'Zertifikat läuft in 9 Tagen ab: intranet.example.local', body: 'Eintrag im Vault', link: '/vault?id=v3', created_at: ago(60 * 20), read: false },
   { id: '4', kind: 'hardening.fail', severity: 'warning', title: 'Härtung: 1 Prüfung nicht bestanden', body: 'Sicherheitsupdates', link: '/einstellungen/haertung', created_at: ago(60 * 22), read: true },
   { id: '3', kind: 'monitor.up', severity: 'success', title: 'Wieder erreichbar: Firewall extern', body: 'Antwort in 3 ms', link: '/monitore/m9', created_at: ago(60 * 31), read: true },
 ];
@@ -462,7 +462,7 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Dateisysteme', 'Eigene Partition /var/log', 'pass', ''),
   H('Dateisysteme', 'Eigene Partition /var/log/audit', 'skip', 'Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd hält bei voller Platte an, Plattenplatz-Überwachung in diesem Bericht.'),
   H('Dateisysteme', 'Eigene Partition /home', 'skip', 'Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd hält bei voller Platte an, Plattenplatz-Überwachung in diesem Bericht.'),
-  H('Dateisysteme', 'Festplattenverschlüsselung (LUKS)', 'skip', 'Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Tresor (OpenBao/AES-256-GCM), Backups mit age.'),
+  H('Dateisysteme', 'Festplattenverschlüsselung (LUKS)', 'skip', 'Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Vault (OpenBao/AES-256-GCM), Backups mit age.'),
   H('Protokollierung', 'auditd aktiv', 'pass', ''),
   H('Protokollierung', 'Audit-Regeln geladen (>20)', 'pass', '78 Regeln'),
   H('Protokollierung', 'Audit-Regeln immutable', 'pass', ''),
@@ -533,8 +533,8 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Betrieb', 'Letzte Datensicherung', 'pass', 'erfolgreich vor 8 Stunden'),
 ];
 const APP_CHECKS: HardeningCheck[] = [
-  H('Anwendung', 'Zweiter Faktor für die Anmeldung', 'pass', 'REQUIRE_MFA=1'), H('Anwendung', 'Tresor zusätzlich mit TOTP entsperren', 'pass', 'Entsperrung gilt 10 Minuten'),
-  H('Anwendung', 'Tresor-Schlüssel in OpenBao (Transit)', 'pass', 'Schlüssel verlassen OpenBao nicht'), H('Anwendung', 'Datenbankverbindung verschlüsselt', 'skip', 'Nicht umgesetzt: Backend und Datenbank sprechen nur über das interne Docker-Netz ohne Host-Port (internal: true); die Daten verlassen den Server nicht. Bei externer Datenbank DB_SSLMODE=verify-full setzen.'),
+  H('Anwendung', 'Zweiter Faktor für die Anmeldung', 'pass', 'REQUIRE_MFA=1'), H('Anwendung', 'Vault zusätzlich mit TOTP entsperren', 'pass', 'Entsperrung gilt 10 Minuten'),
+  H('Anwendung', 'Vault-Schlüssel in OpenBao (Transit)', 'pass', 'Schlüssel verlassen OpenBao nicht'), H('Anwendung', 'Datenbankverbindung verschlüsselt', 'skip', 'Nicht umgesetzt: Backend und Datenbank sprechen nur über das interne Docker-Netz ohne Host-Port (internal: true); die Daten verlassen den Server nicht. Bei externer Datenbank DB_SSLMODE=verify-full setzen.'),
   H('Anwendung', 'Protokoll: Hashkette mit signierten Checkpoints', 'pass', 'HMAC-SHA256, Schlüssel a1b2c3d4 außerhalb der Datenbank; tägliche Prüfung'),
   H('Anwendung', 'Container-Basis: Prozesse ohne Root, Dateisystem nur lesend', 'pass', 'read_only, cap_drop ALL, no-new-privileges, eigene Nutzer-IDs (docker-compose.yml)'),
   H('Anwendung', 'Web Application Firewall (WAF)', 'skip', 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.'),
@@ -774,7 +774,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' }],
     locked: [
-      { id: 'tresor', name: 'Tresor', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
+      { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
       { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
       { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
     ],

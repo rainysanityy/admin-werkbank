@@ -3,10 +3,10 @@
  * Admins: alles. UHD, Abteilungsleiter und Externe: nur, was ein Admin unter Einstellungen → Rollen freigibt
  * (Tabelle page_grants, Default-Deny). Die Prüfung geschieht im Auth-Hook für jede Anfrage:
  * „Lesen“ erlaubt nur GET/HEAD, „Bearbeiten“ zusätzlich schreibende Methoden.
- * Tresor, Protokoll und Einstellungen sind bewusst nicht freigebbar.
+ * Vault, Protokoll und Einstellungen sind bewusst nicht freigebbar.
  */
 import type pg from 'pg';
-/** Rollen mit Seiten-Freigaben (Default-Deny). Externe: Tresor, Protokoll, Einstellungen und Abteilungs-Links nie. */
+/** Rollen mit Seiten-Freigaben (Default-Deny). Externe: Vault, Protokoll, Einstellungen und Abteilungs-Links nie. */
 export const PAGE_ROLES = ['uhd', 'lead', 'extern'] as const;
 export type PageRole = (typeof PAGE_ROLES)[number];
 const GRANTABLE_ROLES = PAGE_ROLES;
@@ -26,7 +26,7 @@ export type PageMap = Partial<Record<PageId, PageLevel>>;
 
 /** Fest nur für Admins – mit Begründung (wird in der Oberfläche angezeigt). */
 export const LOCKED_PAGES = [
-  { id: 'tresor', name: 'Tresor', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
+  { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
   { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
   { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
 ] as const;

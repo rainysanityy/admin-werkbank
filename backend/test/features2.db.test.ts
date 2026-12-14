@@ -136,7 +136,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('admin', 'GET', '/api/search?q=a')).status).toBe(400);
   });
 
-  it('SSH: Ticket nur mit entsperrtem Tresor, einmal einlösbar, Aufzeichnung verschlüsselt', async () => {
+  it('SSH: Ticket nur mit entsperrtem Vault, einmal einlösbar, Aufzeichnung verschlüsselt', async () => {
     const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nTESTKEY\n-----END OPENSSH PRIVATE KEY-----\n';
     expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: hostId, login_user: 'root' })).body.error).toBe('vault_locked');
     await pool.query(`INSERT INTO vault_unlocks (sub, sid, expires_at) VALUES ($1, $2, now() + interval '10 minutes')

@@ -135,7 +135,7 @@ function widgets(data: HomeData, nav: (to: string) => void): Widget[] {
         <div className="kpi-row home-kpis">
           {m ? <Tile to="/uptime" icon={m.down ? 'bolt' : m.warn ? 'warning' : 'check'} tone={m.down ? 'tone-error' : m.warn ? 'tone-warning' : 'tone-success'}
             value={`${m.up}/${m.total}`} label={m.down ? `${m.down} Ausfall · ${m.warn} Warnung` : m.warn ? `${m.warn} Warnung` : 'Dienste online'} /> : null}
-          {admin ? <Tile to="/tresor" icon="certificate" tone={(data.certs ?? []).some((c) => (daysUntil(c.not_after) ?? 0) < 7) ? 'tone-error' : (data.certs ?? []).length ? 'tone-warning' : 'tone-success'}
+          {admin ? <Tile to="/vault" icon="certificate" tone={(data.certs ?? []).some((c) => (daysUntil(c.not_after) ?? 0) < 7) ? 'tone-error' : (data.certs ?? []).length ? 'tone-warning' : 'tone-success'}
             value={(data.certs ?? []).length} label="Zertifikate laufen bald ab" /> : null}
           {!admin && data.tasks ? <Tile to="/aufgaben" icon="list_check" tone={data.tasks.overdue ? 'tone-warning' : 'tone-neutral'} value={data.tasks.mine} label={data.tasks.overdue ? `meine Aufgaben · ${data.tasks.overdue} überfällig` : 'meine offenen Aufgaben'} /> : null}
           {!admin && data.stock ? <Tile to="/lager/geraete" icon="laptop" tone="tone-success" value={data.stock.devices} label="Geräte im Lager" /> : null}
@@ -176,7 +176,7 @@ function widgets(data: HomeData, nav: (to: string) => void): Widget[] {
             {(data.certs ?? []).map((c) => {
               const d = daysUntil(c.not_after) ?? 0;
               return (
-                <button key={`${c.source}${c.id}`} type="button" className="list-item" onClick={() => nav(c.source === 'monitor' ? `/monitore/${c.id}` : `/tresor?id=${c.id}`)}>
+                <button key={`${c.source}${c.id}`} type="button" className="list-item" onClick={() => nav(c.source === 'monitor' ? `/monitore/${c.id}` : `/vault?id=${c.id}`)}>
                   <Icon name={c.source === 'monitor' ? 'activity' : 'certificate'} />
                   <div><div className="body-m"><strong>{c.name}</strong></div><div className="meta"><span>{fmtDate(c.not_after)}</span></div></div>
                   <span className={`chip status ${d < 7 ? 'tone-error' : 'tone-warning'}`}>{d < 0 ? 'abgelaufen' : `${d} Tage`}</span>
@@ -212,8 +212,8 @@ function widgets(data: HomeData, nav: (to: string) => void): Widget[] {
           <div className="home-facts">
             <Link to="/inventar"><Icon name="dns" size={20} /><strong>{data.inventory?.hosts ?? 0}</strong> Server</Link>
             <Link to="/inventar/netze"><Icon name="lan" size={20} /><strong>{data.inventory?.subnets ?? 0}</strong> Netze</Link>
-            <Link to="/tresor"><Icon name="lock" size={20} /><strong>{data.inventory?.vault ?? 0}</strong> Tresor-Einträge</Link>
-            <Link to="/tresor"><Icon name="share" size={20} /><strong>{data.shares?.active ?? 0}</strong> offene Freigaben</Link>
+            <Link to="/vault"><Icon name="lock" size={20} /><strong>{data.inventory?.vault ?? 0}</strong> Vault-Einträge</Link>
+            <Link to="/vault"><Icon name="share" size={20} /><strong>{data.shares?.active ?? 0}</strong> offene Freigaben</Link>
           </div>
         </div>
       ),

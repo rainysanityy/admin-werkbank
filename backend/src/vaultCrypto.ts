@@ -1,5 +1,5 @@
 /**
- * Verschlüsselung der Tresor-Einträge – zwei Wege:
+ * Verschlüsselung der Vault-Einträge – zwei Wege:
  *  - OpenBao (empfohlen): Transit-Engine mit abgeleiteten Schlüsseln (derived, Kontext = Eintrags-ID).
  *    Der Schlüssel verlässt OpenBao nie; jede Ver-/Entschlüsselung steht zusätzlich im Audit-Log von OpenBao.
  *    Ist OpenBao versiegelt (nach Neustart), sind Anzeigen und Anlegen gesperrt, bis entsperrt wird.
@@ -76,7 +76,7 @@ export class BaoClient {
   private async login(): Promise<string> {
     if (this.token && Date.now() < this.tokenExpires - 60_000) return this.token;
     const r = await this.request<{ auth?: { client_token: string; lease_duration: number } }>('POST', 'auth/approle/login', { role_id: this.o.roleId, secret_id: this.o.secretId });
-    if (r.status === 503) throw new HttpError(503, 'Der Tresor ist versiegelt. Bitte OpenBao entsperren (scripts/openbao-unseal.sh).', 'vault_sealed');
+    if (r.status === 503) throw new HttpError(503, 'Der Vault ist versiegelt. Bitte OpenBao entsperren (scripts/openbao-unseal.sh).', 'vault_sealed');
     if (r.status !== 200 || !r.data.auth) throw new HttpError(503, 'Anmeldung der Werkbank an OpenBao fehlgeschlagen', 'vault_auth');
     this.token = r.data.auth.client_token;
     this.tokenExpires = Date.now() + r.data.auth.lease_duration * 1000;
@@ -92,7 +92,7 @@ export class BaoClient {
       }
       if (r.status === 200 && r.data.data) return r.data.data;
       if (r.status === 403 && attempt === 0) { this.token = null; continue; } // Token abgelaufen/widerrufen
-      if (r.status === 503) throw new HttpError(503, 'Der Tresor ist versiegelt. Bitte OpenBao entsperren (scripts/openbao-unseal.sh).', 'vault_sealed');
+      if (r.status === 503) throw new HttpError(503, 'Der Vault ist versiegelt. Bitte OpenBao entsperren (scripts/openbao-unseal.sh).', 'vault_sealed');
       throw new HttpError(502, `OpenBao: ${op === 'encrypt' ? 'Verschlüsseln' : 'Entschlüsseln'} fehlgeschlagen`, 'vault_transit');
     }
     throw new HttpError(503, 'Anmeldung der Werkbank an OpenBao fehlgeschlagen', 'vault_auth');
@@ -107,11 +107,11 @@ export function createVaultCrypto(bao: BaoOptions | null, local: VaultKeys | nul
         const h = await client.health();
         if (!h) return { backend: 'openbao', ready: false, message: 'OpenBao ist nicht erreichbar.' };
         if (!h.initialized) return { backend: 'openbao', ready: false, message: 'OpenBao ist noch nicht initialisiert (scripts/openbao-init.sh).' };
-        if (h.sealed) return { backend: 'openbao', ready: false, sealed: true, message: 'Der Tresor ist versiegelt. Zum Entsperren werden Schlüsselteile mehrerer Admins benötigt (scripts/openbao-unseal.sh).' };
+        if (h.sealed) return { backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren werden Schlüsselteile mehrerer Admins benötigt (scripts/openbao-unseal.sh).' };
         return { backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' };
       }
       if (local) return { backend: 'local', ready: true, message: 'Verschlüsselung mit lokaler Schlüsseldatei (AES-256-GCM). Empfohlen: OpenBao einrichten.' };
-      return { backend: 'none', ready: false, message: 'Der Tresor ist nicht eingerichtet.' };
+      return { backend: 'none', ready: false, message: 'Der Vault ist nicht eingerichtet.' };
     },
     async seal(itemId, secret) {
       if (client) {
@@ -119,7 +119,7 @@ export function createVaultCrypto(bao: BaoOptions | null, local: VaultKeys | nul
         return { keyId: `${BAO_PREFIX}${bao!.key}`, iv: EMPTY, tag: EMPTY, data: Buffer.from(d.ciphertext, 'utf8') };
       }
       if (local) return localSeal(local, itemId, secret);
-      throw new HttpError(503, 'Der Tresor ist nicht eingerichtet.', 'vault_disabled');
+      throw new HttpError(503, 'Der Vault ist nicht eingerichtet.', 'vault_disabled');
     },
     async unseal(itemId, s) {
       if (s.keyId.startsWith(BAO_PREFIX)) {

@@ -17,7 +17,7 @@ Dieses Konzept beschreibt, welche personenbezogenen Daten die Admin-Werkbank (*W
 Dieses Konzept ist eine fachlich-technische Vorlage. Die abschließende rechtliche Bewertung erfolgt durch die/den Datenschutzbeauftragte/n.
 :::
 
-Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeitet überwiegend technische Daten (Server, IP-Adressen, Zertifikate, Erreichbarkeit). Personenbezug entsteht vor allem durch die Konten der Admins, das Protokoll, Verantwortlichen-Angaben bei Servern, Benutzernamen im Tresor und die Adressliste des CSV-Erstellers.
+Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeitet überwiegend technische Daten (Server, IP-Adressen, Zertifikate, Erreichbarkeit). Personenbezug entsteht vor allem durch die Konten der Admins, das Protokoll, Verantwortlichen-Angaben bei Servern, Benutzernamen im Vault und die Adressliste des CSV-Erstellers.
 
 ## Verantwortlichkeit
 
@@ -57,7 +57,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 * Admins mit Werkbank-Rolle (Nutzende),
 * Beschäftigte, die bei Servern als verantwortlich eingetragen sind,
 * Inhaberinnen und Inhaber von Funktions- oder Personenpostfächern in der Adressliste des CSV-Erstellers,
-* Personen, deren Benutzerkonten oder Zertifikate im Tresor abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail),
+* Personen, deren Benutzerkonten oder Zertifikate im Vault abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail),
 * neue Beschäftigte während ihres Onboardings,
 * Beschäftigte externer Dienstleister mit der Rolle *Extern*.
 
@@ -68,9 +68,9 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Anmeldung | Keycloak-Kennung (`sub`), Anmeldename, Name, E-Mail (aus dem Token, nicht dauerhaft gespeichert außer im Protokoll) | Admins |
 | Protokoll | Zeit, Kennung und Name der handelnden Person, Aktion, Objekt, Ergebnis, IP-Adresse des Clients, Request-ID | Admins |
 | Server & IPs | Hostname, IP, MAC, Zweck, Standort, **Verantwortliche** (Freitext), Notizen, geändert von | Verantwortliche, Admins |
-| Tresor | Name, **Benutzername**, URL, Beschreibung, Schlagwörter (unverschlüsselt); Zertifikatsbetreff (ggf. Name und E-Mail); geheime Inhalte verschlüsselt | Kontoinhabende, Zertifikatsinhabende |
-| CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Tresor-Einträge | Postfachinhabende |
-| Tresor-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
+| Vault | Name, **Benutzername**, URL, Beschreibung, Schlagwörter (unverschlüsselt); Zertifikatsbetreff (ggf. Name und E-Mail); geheime Inhalte verschlüsselt | Kontoinhabende, Zertifikatsinhabende |
+| CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Vault-Einträge | Postfachinhabende |
+| Vault-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
 | Lager | Artikel, Seriennummern, Inventarnummern; **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
 | Übernahmeprotokolle (Lager) | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
@@ -101,7 +101,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
 | Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
 
-Seiten-Freigaben erweitern den Empfängerkreis. Deshalb gilt: Tresor, Protokoll (mit IP-Adressen und Handlungen aller Admins) und Einstellungen (Nutzerliste) sind nie freigebbar. Wird *Aufgaben* freigegeben, werden Personen dieser Rolle in der Auswahl „Zuständig“ geführt; Lager-Hinweise der Glocke erhalten alle Rollen mit Lager-Freigabe. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich rezertifiziert.
+Seiten-Freigaben erweitern den Empfängerkreis. Deshalb gilt: Vault, Protokoll (mit IP-Adressen und Handlungen aller Admins) und Einstellungen (Nutzerliste) sind nie freigebbar. Wird *Aufgaben* freigegeben, werden Personen dieser Rolle in der Auswahl „Zuständig“ geführt; Lager-Hinweise der Glocke erhalten alle Rollen mit Lager-Freigabe. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich rezertifiziert.
 
 ## Aufgabenverwaltung (ab Dezember 2026)
 
@@ -158,8 +158,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 ## Web-SSH-Sitzungen und Aufzeichnungen (ab Dezember 2026)
 
 * **Zweck:** Nachvollziehbarkeit administrativer Eingriffe auf Servern (BSI OPS.1.2.5, Fernwartung) und Aufklärung von Sicherheitsvorfällen. **Keine** Leistungs- oder Verhaltenskontrolle.
-* **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Login-Benutzer, verwendeter Tresor-Eintrag (Name), Beginn, Ende, Grund des Endes, Datenmenge; die **Bildschirmausgabe** der Sitzung (asciicast). Tastatureingaben werden nicht gesondert gespeichert; was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht. Die Ausgabe kann personenbezogene Daten Dritter enthalten (z. B. Konten in `/etc/passwd`, Logzeilen).
-* **Schutz:** Aufzeichnung verschlüsselt (OpenBao Transit), Abspielen nur durch Admins mit entsperrtem Tresor, jedes Abspielen protokolliert (`ssh.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar im Terminal (Transparenz, Art. 13).
+* **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Login-Benutzer, verwendeter Vault-Eintrag (Name), Beginn, Ende, Grund des Endes, Datenmenge; die **Bildschirmausgabe** der Sitzung (asciicast). Tastatureingaben werden nicht gesondert gespeichert; was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht. Die Ausgabe kann personenbezogene Daten Dritter enthalten (z. B. Konten in `/etc/passwd`, Logzeilen).
+* **Schutz:** Aufzeichnung verschlüsselt (OpenBao Transit), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`ssh.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar im Terminal (Transparenz, Art. 13).
 * **Personalvertretung:** Die Aufzeichnung ist zur Verhaltenskontrolle objektiv geeignet; die Regelungen unter *Beteiligung der Personalvertretung* gelten entsprechend (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
 * **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`), täglicher Löschlauf.
 
@@ -179,7 +179,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Protokoll | 365 Tage (`RETENTION_AUDIT_DAYS`) | täglicher Löschlauf, selbst protokolliert |
 | Benachrichtigungen und Gelesen-Vermerke | 90 Tage | stündlicher Löschlauf |
 | Meine Links | bis zur Löschung durch die Person; bei Entzug des Zugangs auf Antrag bzw. jährliche Durchsicht | manuell |
-| Tresor-Entsperrungen | bis Ablauf (Minuten), danach beim nächsten Entsperren gelöscht | automatisch |
+| Vault-Entsperrungen | bis Ablauf (Minuten), danach beim nächsten Entsperren gelöscht | automatisch |
 | TOTP-Einrichtung eines Admins | bis zum Zurücksetzen bzw. Entzug der Rolle | Zurücksetzen in der Oberfläche |
 | Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage); stündlicher Löschlauf | automatisch |
 | Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | täglicher Löschlauf |
@@ -189,7 +189,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Türtransponder: Verlauf | 1095 Tage (`TRANSPONDER_HISTORY_DAYS`, mind. 365) – Nachweis, wer wann Zutritt hatte (Aufklärung von Vorfällen, Rückforderung) | täglicher Löschlauf |
 | Onboarding | bis 1 Jahr nach Abschluss; danach löschen (jährliche Durchsicht unter *Onboarding intern → Abgeschlossen*) | manuell |
 | Gelöschte Konten | sofort in Keycloak und in den Werkbank-Daten der Person; Protokoll, Aufgabenverlauf und Lagerjournal bleiben bis zu ihren Fristen (Nachweis) | automatisch beim Löschen |
-| Server, Netze, Tresor, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
+| Server, Netze, Vault, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
 | Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
 | Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
 | Whiteboard: Anwesenheit (Name, Mauszeiger) | 30 Sekunden, nur im Arbeitsspeicher | automatisch |
@@ -207,7 +207,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 |---|---|
 | Auskunft (Art. 15) | Protokoll nach Name filtern, Server nach Verantwortlichen durchsuchen, Adressliste durchsuchen; Export durch Admins |
 | Berichtigung (Art. 16) | Namen aus Keycloak; übrige Daten in der Oberfläche änderbar |
-| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Konten unter *Einstellungen → Nutzer* endgültig löschbar (mit Werkbank-Daten der Person: Links, Gelesen-Vermerke, Tresor-TOTP, Auswahlliste; offene Aufgaben werden frei); Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
+| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Konten unter *Einstellungen → Nutzer* endgültig löschbar (mit Werkbank-Daten der Person: Links, Gelesen-Vermerke, Vault-TOTP, Auswahlliste; offene Aufgaben werden frei); Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
 | Einschränkung, Widerspruch | Prüfung im Einzelfall durch DSB |
 
 # Auftragsverarbeitung und Dienstleister

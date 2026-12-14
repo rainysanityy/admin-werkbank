@@ -1,6 +1,6 @@
 /**
  * TOTP nach RFC 6238 (HMAC-SHA1, 30 s, 6 Ziffern) – kompatibel mit gängigen Authenticator-Apps.
- * Für die zusätzliche Entsperrung des Tresors.
+ * Für die zusätzliche Entsperrung des Vaults.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 

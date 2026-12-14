@@ -112,7 +112,7 @@ const ISK = `# Informationssicherheitskonzept Admin-Werkbank
 
 ## 1 Einleitung und Geltungsbereich
 
-Die Admin-Werkbank bündelt Werkzeuge der IT-Administration. Sie verarbeitet **Zugangsdaten** (Tresor) und **Bildschirmausgaben von SSH-Sitzungen** und hat daher Schutzbedarf *hoch* in Vertraulichkeit und Integrität.
+Die Admin-Werkbank bündelt Werkzeuge der IT-Administration. Sie verarbeitet **Zugangsdaten** (Vault) und **Bildschirmausgaben von SSH-Sitzungen** und hat daher Schutzbedarf *hoch* in Vertraulichkeit und Integrität.
 
 > Grundlage: BSI-Standard 200-2, IT-Grundschutz-Kompendium Edition 2023.
 
@@ -133,14 +133,14 @@ Die Admin-Werkbank bündelt Werkzeuge der IT-Administration. Sie verarbeitet **Z
 
 | Objekt | Vertraulichkeit | Integrität | Verfügbarkeit |
 |---|:---:|:---:|:---:|
-| Tresor | sehr hoch | hoch | normal |
+| Vault | sehr hoch | hoch | normal |
 | SSH-Aufzeichnungen | hoch | hoch | normal |
 | Dokumentation | hoch | normal | normal |
 
 ## 4 Maßnahmen (Auszug)
 
 - [x] Zwei-Faktor-Anmeldung für alle Rollen (REQUIRE_MFA)
-- [x] Tresor zusätzlich mit eigenem TOTP gesperrt
+- [x] Vault zusätzlich mit eigenem TOTP gesperrt
 - [x] Protokoll als Hash-Kette mit HMAC-Prüfpunkten
 - [ ] Jährlicher Penetrationstest durch Dritte
 `;
@@ -168,7 +168,7 @@ const NOTFALL_RICH = '{"type": "doc", "content": [{"type": "heading", "attrs": {
 
 let DOCS: (DocItem & { content: string | null; versions: DocDetail['versions'] })[] = [
   mkDoc('d1', 'f2', 'page', 'Informationssicherheitskonzept Admin-Werkbank', 'vertraulich', 'freigegeben', ['BSI', 'ISMS'], 'Max Beispiel', '2027-06-30', 4, ISK, 60 * 24 * 12, 'mbeispiel'),
-  mkDoc('d2', 'f2', 'page', 'Kryptokonzept', 'intern', 'entwurf', ['BSI', 'Krypto'], 'Max Beispiel', '2027-03-31', 2, '# Kryptokonzept\n\n## Verfahren\n\n| Zweck | Verfahren |\n|---|---|\n| Tresor | AES-256-GCM / OpenBao Transit |\n| SSH | Ed25519, ChaCha20-Poly1305 |\n', 60 * 3, 'tadmin'),
+  mkDoc('d2', 'f2', 'page', 'Kryptokonzept', 'intern', 'entwurf', ['BSI', 'Krypto'], 'Max Beispiel', '2027-03-31', 2, '# Kryptokonzept\n\n## Verfahren\n\n| Zweck | Verfahren |\n|---|---|\n| Vault | AES-256-GCM / OpenBao Transit |\n| SSH | Ed25519, ChaCha20-Poly1305 |\n', 60 * 3, 'tadmin'),
   mkDoc('d3', 'f1', 'page', 'Rollen- und Berechtigungskonzept', 'intern', 'freigegeben', ['Rollen'], 'Max Beispiel', '2026-11-30', 8, '# Rollen- und Berechtigungskonzept\n\nAdmin, User-Help-Desk, Abteilungsleiter …\n', 60 * 24 * 40, 'mbeispiel'),
   mkDoc('d4', 'f3', 'page', 'Betriebshandbuch Service-Portal', 'intern', 'freigegeben', ['Portal'], 'Tina Admin', null, 3, BH, 60 * 24 * 5, 'tadmin'),
   { ...mkDoc('d5', 'f4', 'page', 'Notfallhandbuch Rechenzentrum 1', 'vertraulich', 'entwurf', ['Notfall', 'BSI 200-4'], 'Max Beispiel', '2027-01-15', 3, NOTFALL_RICH, 60 * 24 * 2, 'mbeispiel'), format: 'richtext' as const },

@@ -46,19 +46,19 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
   return (
     <div className="card lock-card stack">
       <span className="avatar tone-primary lock-icon"><Icon name="lock" size={28} /></span>
-      <h2 className="headline-s mt-0 mb-0">{state.enrolled ? 'Tresor gesperrt' : 'Tresor-Code einrichten'}</h2>
+      <h2 className="headline-s mt-0 mb-0">{state.enrolled ? 'Vault gesperrt' : 'Vault-Code einrichten'}</h2>
       {state.lockedUntil ? (
         <div className="banner tone-error" role="alert"><Icon name="warning" /><div>Zu viele Fehlversuche. Entsperren ist bis {fmtTime(state.lockedUntil)} Uhr gesperrt.</div></div>
       ) : null}
       {state.enrolled ? (
         <>
-          <p className="body-m muted mt-0">Zum Öffnen den Code „Werkbank-Tresor“ aus der Authenticator-App eingeben. Der Tresor bleibt {state.minutes} Minuten entsperrt.</p>
+          <p className="body-m muted mt-0">Zum Öffnen den Code „Werkbank-Vault“ aus der Authenticator-App eingeben. Der Vault bleibt {state.minutes} Minuten entsperrt.</p>
           <CodeInput value={code} onChange={setCode} onSubmit={() => void submit()} busy={busy || !!state.lockedUntil} label="Entsperren" />
           {DEMO ? <p className="body-s muted mb-0">Demo: Jeder 6-stellige Code entsperrt, z. B. 123456.</p> : null}
         </>
       ) : !setup ? (
         <>
-          <p className="body-m muted mt-0">Der Tresor ist zusätzlich mit einem eigenen Einmalcode geschützt, unabhängig von der Anmeldung. Richte dafür einmalig einen Eintrag in deiner Authenticator-App ein.</p>
+          <p className="body-m muted mt-0">Der Vault ist zusätzlich mit einem eigenen Einmalcode geschützt, unabhängig von der Anmeldung. Richte dafür einmalig einen Eintrag in deiner Authenticator-App ein.</p>
           <div><button className="btn filled" disabled={busy} onClick={() => void startSetup()}><Icon name="qr" size={20} /> Einrichten</button></div>
         </>
       ) : (
@@ -106,7 +106,7 @@ function TotpAccountsDialog({ open, onClose }: { open: boolean; onClose: () => v
   const [confirm, setConfirm] = useState<TotpAccount | null>(null);
   const [err, setErr] = useState<unknown>(null);
   return (
-    <Dialog open={open} title="TOTP-Zugänge zum Tresor" onClose={onClose} closeOnBackdrop
+    <Dialog open={open} title="TOTP-Zugänge zum Vault" onClose={onClose} closeOnBackdrop
       actions={<button className="btn filled" onClick={onClose}>Schließen</button>}>
       <p className="body-m muted mt-0">Wer sein Telefon verliert, wird hier von einer anderen Person zurückgesetzt und richtet den Code beim nächsten Öffnen neu ein. Das eigene Konto kann man nicht zurücksetzen.</p>
       <ErrorBanner error={error ?? err} />

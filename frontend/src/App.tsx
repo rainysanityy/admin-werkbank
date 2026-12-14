@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { pageLevel, useAuth } from './auth/AuthProvider';
 import { AppShell } from './components/AppShell';
 import { EmptyState, PageLoader } from './components/ui';
@@ -69,6 +69,12 @@ const docRoutes = (
   </>
 );
 
+/** Alte Adresse /tresor (z. B. Links in älteren Benachrichtigungen) → /vault */
+function TresorRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/vault${search}`} replace />;
+}
+
 export default function App() {
   const { me } = useAuth();
   if (me.role === 'uhd' || me.role === 'lead' || me.role === 'extern') {
@@ -108,7 +114,8 @@ export default function App() {
           <Route path="/ssh" element={<SshStart />} />
           <Route path="/ssh/terminal" element={<SshTerminal />} />
           {docRoutes}
-          <Route path="/tresor" element={<Vault />} />
+          <Route path="/vault" element={<Vault />} />
+          <Route path="/tresor" element={<TresorRedirect />} />
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}

@@ -136,7 +136,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
     const id = uuid.parse((req.params as { id: string }).id);
     const h = await pool.query(`${HOST_SELECT} WHERE h.id = $1`, [id]);
     if (!h.rows[0]) throw notFound();
-    const admin = req.user?.role === 'admin'; // Tresor-Einträge am Server sehen nur Admins
+    const admin = req.user?.role === 'admin'; // Vault-Einträge am Server sehen nur Admins
     const [monitors, vault] = await Promise.all([
       pool.query('SELECT id, name, kind, status, last_message FROM monitors WHERE host_id = $1 ORDER BY name', [id]),
       admin ? pool.query('SELECT id, name, kind, cert_not_after FROM vault_items WHERE host_id = $1 ORDER BY name', [id]) : { rows: [] },

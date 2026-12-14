@@ -108,7 +108,7 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (`/etc/pki/ca-trust/source/anchors/werkbank-bw-pki-pca3.pem`, abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Läuft auch bei `--update`. Über `CA_BUNDLE` vertrauen damit Backend (`NODE_EXTRA_CA_CERTS`) und `keycloak-setup.sh` dem Keycloak des Portals; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker, Docker Hub und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion, aber auch `download.docker.com` selbst), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
 4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Docker, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
 5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
-6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Tresor-Schlüssel, Protokoll-Schlüssel, SSH-Gateway-Token und die OpenBao-CA.
+6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Vault-Schlüssel, Protokoll-Schlüssel, SSH-Gateway-Token und die OpenBao-CA.
 7. **TLS-Zertifikat:** eingespielt (Schlüssel und Name werden geprüft) oder vorläufig selbstsigniert.
 8. **Bauen und starten:** `docker compose build` und `up -d`, wartet, bis alle Dienste `healthy` sind (`openbao` bleibt bis Schritt 6 absichtlich `unhealthy`).
 
@@ -158,14 +158,14 @@ Das Skript
 
 Jede verwahrende Person notiert **ihren** Teil handschriftlich oder druckt ihn aus und legt ihn in einen versiegelten, beschrifteten Umschlag. Die Übergabe wird im Übergabeprotokoll (Kryptokonzept, Anhang) quittiert. Danach Terminal schließen und Verlauf löschen.
 
-Prüfung: In der Werkbank unter **Tresor** steht „Geheime Daten werden über OpenBao verschlüsselt“.
+Prüfung: In der Werkbank unter **Vault** steht „Geheime Daten werden über OpenBao verschlüsselt“.
 
 # Schritt 7 – Backup einrichten
 
 Auf einem **Offline-Rechner** ein age-Schlüsselpaar erzeugen:
 
 ```bash
-age-keygen -o werkbank-backup.key      # privater Schlüssel: offline, Tresor
+age-keygen -o werkbank-backup.key      # privater Schlüssel: offline, Vault
 ```
 
 Den öffentlichen Schlüssel (`age1…`) in `/srv/werkbank/app/.env` als `BACKUP_AGE_RECIPIENT` eintragen (`sudo vi /srv/werkbank/app/.env`), falls nicht schon in der Konfiguration. Dann:
@@ -193,14 +193,14 @@ Vorbereitet, aber **standardmäßig aus**. Die Kopplung erlaubt dem Portal (Pull
 
 * dem UHD im Ticket den Lagerstand zu zeigen und vor leeren Artikeln zu warnen,
 * aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal als `portal:<Person>`),
-* das im Tresor zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
+* das im Vault zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
 
 Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht; Personen können diesen Pfad nicht nutzen.
 
 1. Keycloak: `INTEGRATION=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… node scripts/keycloak-client.mjs` legt den vertraulichen Client `servicerequest-werkbank` mit der Rolle `werkbank-integration` an und schreibt das Secret nach `secrets/servicerequest_werkbank_secret`.
 2. Werkbank `.env`: `INTEGRATION_ENABLED=1`, `INTEGRATION_ALLOW_CIDR=<IP des Portal-Servers>/32`, bei Bedarf `CERT_DEPLOY_TARGETS=portal`. Danach `docker compose up -d`.
 3. Portal: das Secret als `secrets/werkbank/client_secret` ablegen und in dessen `.env` `WERKBANK_URL=https://WERKBANK_HOSTNAME`, optional `WERKBANK_CA_FILE` und `WERKBANK_CERT_TARGET=portal` setzen (siehe Betriebskonzept des Portals).
-4. Im Tresor beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen. Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
+4. Im Vault beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen. Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
 
 Abschalten: `INTEGRATION_ENABLED=0` – die Schnittstelle existiert dann nicht mehr (404), das Portal zeigt die Lagerfunktionen nicht an.
 
@@ -223,7 +223,7 @@ Das Gateway (`sshgw`, eigener Container ohne Datenbankzugang) baut die SSH-Verbi
 
 1. `secrets/werkbank_sshgw_token` vorhanden (`init-secrets.sh`), dann `docker compose up -d --build`.
 2. Firewall: Werkbank-Host → Zielserver **TCP 22** (oder abweichender Port) freigeben, nur für die Netze in `SSH_ALLOW_CIDR`.
-3. Auf den Zielservern einen persönlichen oder Funktions-Account mit öffentlichem Schlüssel einrichten; den privaten Schlüssel als Tresor-Eintrag *SSH-Schlüssel* ablegen (optional dem Server zuordnen).
+3. Auf den Zielservern einen persönlichen oder Funktions-Account mit öffentlichem Schlüssel einrichten; den privaten Schlüssel als Vault-Eintrag *SSH-Schlüssel* ablegen (optional dem Server zuordnen).
 4. Prüfen: Server öffnen → **SSH-Terminal** → Fingerabdruck mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` vergleichen und bestätigen.
 
 Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel, curve25519/ECDH-Schlüsseltausch, AES-GCM/ChaCha20-Poly1305. Ältere Server (z. B. nur `ssh-rsa` mit SHA-1) werden abgewiesen.
@@ -241,10 +241,10 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | *Einstellungen → Härtung* | Bericht vom Server, nicht älter als eine Stunde |
 | `https://WERKBANK_HOSTNAME/status` aus dem Nutzernetz | Statusseite ohne Anmeldung, nur Dienste mit öffentlichem Namen |
 | Monitor auf `https://WERKBANK_HOSTNAME/healthz` anlegen | nach 1 Minute *Online* |
-| Tresor öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
-| Tresor-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |
+| Vault öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
+| Vault-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |
 | „Sperren“, dann falschen Code 5-mal | „Zu viele Fehlversuche“, Einträge `vault.unlock` (denied) im Protokoll |
-| `sudo werkbank-ctl docker compose restart openbao` | Tresor zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
+| `sudo werkbank-ctl docker compose restart openbao` | Vault zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
 | `sudo werkbank-ctl ./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
 | `sudo fedora-hardening/scripts/verify.sh` | Exit-Code 0 |
 | Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
@@ -310,7 +310,7 @@ vi .env
 
 Bedeutung der Einstellungen: Anhang B.
 
-`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
+`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Vault-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
 
 ::: warning
 Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: `install/ca/bw-pki-pca3.pem` (Bw-PKI, PCA3) und ggf. weitere CAs nach `/etc/pki/ca-trust/source/anchors/` legen, `sudo update-ca-trust` ausführen und das Backend neu starten.
@@ -387,7 +387,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Seiten und Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
-| `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
+| `VAULT_REQUIRE_TOTP` | `1` = Vault zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
 | `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |

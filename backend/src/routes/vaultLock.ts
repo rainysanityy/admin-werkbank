@@ -1,5 +1,5 @@
 /**
- * Zusätzliche Tresor-Sperre: Auch angemeldete Admins (Keycloak + 2FA) müssen den Tresor
+ * Zusätzliche Vault-Sperre: Auch angemeldete Admins (Keycloak + 2FA) müssen den Vault
  * mit einem eigenen TOTP-Code entsperren. Die Entsperrung gilt je Konto UND Keycloak-Sitzung
  * für VAULT_UNLOCK_MINUTES und kann jederzeit beendet werden.
  *
@@ -25,12 +25,12 @@ interface TotpRow { sub: string; username: string; enc_key_id: string; enc_iv: B
 
 export interface VaultLockOptions { pool: pg.Pool; crypto: VaultCrypto; unlockMinutes: number; required: boolean }
 
-/** Wirft 403 vault_locked, wenn der Tresor für diese Sitzung nicht entsperrt ist. */
+/** Wirft 403 vault_locked, wenn der Vault für diese Sitzung nicht entsperrt ist. */
 export async function assertUnlocked(pool: pg.Pool, req: FastifyRequest, required: boolean): Promise<void> {
   if (!required) return;
   const u = req.user!;
   const { rowCount } = await pool.query('SELECT 1 FROM vault_unlocks WHERE sub = $1 AND sid = $2 AND expires_at > now()', [u.sub, u.sid]);
-  if (!rowCount) throw new HttpError(403, 'Der Tresor ist gesperrt. Bitte mit dem TOTP-Code entsperren.', 'vault_locked');
+  if (!rowCount) throw new HttpError(403, 'Der Vault ist gesperrt. Bitte mit dem TOTP-Code entsperren.', 'vault_locked');
 }
 
 export async function vaultLockRoutes(app: FastifyInstance, opts: VaultLockOptions): Promise<void> {
@@ -114,7 +114,7 @@ export async function vaultLockRoutes(app: FastifyInstance, opts: VaultLockOptio
     return { ok: true };
   });
 
-  // Übersicht und Zurücksetzen (nur bei entsperrtem Tresor, nie das eigene Konto)
+  // Übersicht und Zurücksetzen (nur bei entsperrtem Vault, nie das eigene Konto)
   app.get('/api/vault/totp', async (req) => {
     await assertUnlocked(pool, req, required);
     const { rows } = await pool.query('SELECT sub, username, confirmed_at, locked_until, created_at FROM vault_totp ORDER BY lower(username)');

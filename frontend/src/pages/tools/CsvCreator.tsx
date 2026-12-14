@@ -50,7 +50,7 @@ export default function CsvCreator() {
       </div>
       <ErrorBanner error={error} />
       {data?.locked ? (
-        <div className="banner tone-error" role="alert"><Icon name="lock" /><div>Die festen Felder liegen verschlüsselt im Tresor. {data.lockedMessage ?? 'Der Tresor ist nicht verfügbar.'} Bis dahin ist der Export gesperrt.</div></div>
+        <div className="banner tone-error" role="alert"><Icon name="lock" /><div>Die festen Felder liegen verschlüsselt im Vault. {data.lockedMessage ?? 'Der Vault ist nicht verfügbar.'} Bis dahin ist der Export gesperrt.</div></div>
       ) : data && !data.configured ? (
         <div className="banner tone-warning"><Icon name="warning" /><div>Die festen Felder hinter der E-Mail-Adresse sind noch nicht eingestellt. Bitte unter <strong>Felder</strong> hinterlegen.</div></div>
       ) : null}

@@ -82,7 +82,7 @@ button.list-item { border: none; font: inherit; text-align: left; width: 100%; c
 #main:focus { outline: none; }
 .code-out.wrap { white-space: pre-wrap; word-break: break-all; }
 
-/* Tresor-Sperre (TOTP) */
+/* Vault-Sperre (TOTP) */
 .lock-card { max-width: 560px; margin: 8px auto; padding: 28px; align-items: flex-start; }
 .lock-icon { width: 56px; height: 56px; }
 .totp-form { flex-wrap: wrap; gap: 12px; }

@@ -11,7 +11,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 
 * **Least Privilege:** Jede Rolle hat nur die Rechte, die sie für ihre Aufgabe braucht.
 * **Need to know:** Zugang zur Werkbank nur für Personen, die Server administrieren.
-* **Funktionstrennung:** Wer den Server betreibt, kann den Tresor nicht allein entsperren.
+* **Funktionstrennung:** Wer den Server betreibt, kann den Vault nicht allein entsperren.
 * **Nachvollziehbarkeit:** Vergabe, Entzug und Nutzung von Rechten werden protokolliert.
 * **Keine Sammelkonten:** Jede Person nutzt ihr persönliches Konto mit zweitem Faktor.
 
@@ -21,13 +21,13 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 
 | Rolle | Wo | Rechte |
 |---|---|---|
-| **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Startseite, Uptime, Server & IPs, Tresor (anlegen, anzeigen, ändern, löschen), Lager, Werkzeuge, Protokoll lesen, Einstellungen (Nutzerverwaltung, Härtung, Statusseite) |
+| **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Startseite, Uptime, Server & IPs, Vault (anlegen, anzeigen, ändern, löschen), Lager, Werkzeuge, Protokoll lesen, Einstellungen (Nutzerverwaltung, Härtung, Statusseite) |
 | **User-Help-Desk (UHD)** | Realm-Rolle `werkbank-uhd` (über Gruppe `/Werkbank-UHD`) | Startseite (nur Lager), Lager: Artikel und Geräte anlegen, ausgeben, zurücknehmen, Journal lesen; eigene Links, eigene Benachrichtigungen |
-| **Abteilungsleiter** | Realm-Rolle `werkbank-abteilungsleiter` (über Gruppe `/Werkbank-Abteilungsleiter`, Name per `WERKBANK_LEAD_ROLE` änderbar) | Startseite (freigegebene Werkzeuge, Benachrichtigungen), Werkzeugkasten mit den für die Rolle freigegebenen Werkzeugen, eigene Links, eigene Benachrichtigungen. Kein Tresor, keine Server, kein Lager, keine Einstellungen |
+| **Abteilungsleiter** | Realm-Rolle `werkbank-abteilungsleiter` (über Gruppe `/Werkbank-Abteilungsleiter`, Name per `WERKBANK_LEAD_ROLE` änderbar) | Startseite (freigegebene Werkzeuge, Benachrichtigungen), Werkzeugkasten mit den für die Rolle freigegebenen Werkzeugen, eigene Links, eigene Benachrichtigungen. Kein Vault, keine Server, kein Lager, keine Einstellungen |
 | Öffentlichkeit im Nutzernetz | keine Anmeldung, Proxy-Freigabe `STATUS_ALLOW_CIDR` | nur die Statusseite: öffentliche Namen, Status und Verfügbarkeit freigegebener Dienste |
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
-| **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Tresor, Protokoll oder Einstellungen |
+| **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Vault, Protokoll oder Einstellungen |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
@@ -46,13 +46,13 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 | Lager | `/api/stock` | Bearbeiten | Aus |
 | Dokumentation | `/api/docs` | Aus | Aus |
 | Web-SSH, SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
-| Tresor, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
+| Vault, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 
 * **Lesen** erlaubt nur `GET`/`HEAD`; jede ändernde Anfrage wird mit 403 (`read_only`) abgewiesen und protokolliert. Die Oberfläche blendet die Bearbeiten-Knöpfe aus und zeigt einen Hinweis.
-* Auch auf freigegebenen Seiten bleiben Admin-Daten verborgen: Tresor-Einträge an Servern und im Zertifikatsüberblick, die Felder der öffentlichen Statusseite an Monitoren. Aufgaben und Doku-Seiten löschen darf nur eine Admin-Person; Agent-Token für den Patch-Stand ausstellen oder widerrufen ebenfalls.
-* Die globale Suche (`/api/search`) liefert je Rolle nur Treffer aus freigegebenen Seiten; Tresor-Einträge findet sie nur für Admins, Geheimnisse nie.
+* Auch auf freigegebenen Seiten bleiben Admin-Daten verborgen: Vault-Einträge an Servern und im Zertifikatsüberblick, die Felder der öffentlichen Statusseite an Monitoren. Aufgaben und Doku-Seiten löschen darf nur eine Admin-Person; Agent-Token für den Patch-Stand ausstellen oder widerrufen ebenfalls.
+* Die globale Suche (`/api/search`) liefert je Rolle nur Treffer aus freigegebenen Seiten; Vault-Einträge findet sie nur für Admins, Geheimnisse nie.
 * „Zuständig“ in den Aufgaben kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat. Lager-Hinweise der Glocke gehen an Rollen mit Lager-Freigabe.
-* Tresor, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
+* Vault, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
 ## Werkzeug-Freigaben je Rolle
@@ -106,17 +106,17 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Wartungsfenster planen, beenden | ✓ | wenn *Uptime: Bearbeiten* | – | – |
 | Patch-Stand ansehen | ✓ | wenn *Server & IPs* freigegeben | – | – |
 | Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |
-| Web-SSH-Terminal öffnen (Schlüssel aus dem Tresor) | ✓ (Tresor entsperrt, protokolliert, aufgezeichnet) | – | – | – |
+| Web-SSH-Terminal öffnen (Schlüssel aus dem Vault) | ✓ (Vault entsperrt, protokolliert, aufgezeichnet) | – | – | – |
 | SSH-Aufzeichnungen abspielen, Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – | – | – |
 | Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
 | Dokumentation schreiben, hochladen, freigeben | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
 | Doku-Seite löschen | ✓ (protokolliert) | – | – | – |
 | Globale Suche | ✓ | nur freigegebene Seiten | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
-| Tresor entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – | – |
-| Tresor-TOTP anderer zurücksetzen | ✓ (nie das eigene) | – | Datenbank (Notfall) | – |
-| Tresor: Metadaten sehen | ✓ (nach Entsperren) | – | Datenbank (technisch) | – |
-| Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – | – (nur Chiffrat) | – |
+| Vault entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – | – |
+| Vault-TOTP anderer zurücksetzen | ✓ (nie das eigene) | – | Datenbank (Notfall) | – |
+| Vault: Metadaten sehen | ✓ (nach Entsperren) | – | Datenbank (technisch) | – |
+| Vault: Geheimnis anzeigen | ✓ (protokolliert) | – | – (nur Chiffrat) | – |
 | Zertifikat bereitstellen (Link + PIN), zurückziehen | ✓ (protokolliert) | – | – | – |
 | CSV-Ersteller (Zeilen erzeugen) | ✓ | wenn freigegeben | – | – |
 | CSV-Ersteller: feste Felder ändern | ✓ | – | – | – |
@@ -151,7 +151,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
 4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
 5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
-6. Die Person richtet am selben Tag ihr Tresor-TOTP ein (Benutzerhandbuch, „Tresor entsperren“).
+6. Die Person richtet am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, „Vault entsperren“).
 
 ## Neue und selbst registrierte Konten
 
@@ -165,7 +165,7 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 * Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen (beendet die Sitzungen sofort).
 * Prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
-* Tresor-TOTP der Person unter „TOTP-Zugänge“ zurücksetzen.
+* Vault-TOTP der Person unter „TOTP-Zugänge“ zurücksetzen.
 * War die Person schlüsselverwahrend: Rekey (Kryptokonzept).
 
 ## Kennwort und zweiter Faktor (Helpdesk)
@@ -179,7 +179,7 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 ## Rezertifizierung
 
-Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (Externe: läuft der Auftrag noch?), die Seiten- und Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (Externe: läuft der Auftrag noch?), die Seiten- und Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Vault (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
 |---|---|---|---|---|
@@ -199,7 +199,7 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.4 | Dezember 2026 | Aufgabenverwaltung (Board, Liste, Kommentare, Verlauf), TLS-Zertifikat per Oberfläche hochladen |
 | 0.5 | Dezember 2026 | Nutzer anlegen, selbst registrierte Konten ohne Werkbank-Rechte, Protokoll als Hashkette |
 | 0.6 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben je Rolle (Default-Deny), Whiteboard |
-| 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Tresor/Protokoll/Einstellungen fest Admin |
+| 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Vault/Protokoll/Einstellungen fest Admin |
 | 0.8 | Dezember 2026 | Seite Dokumentation, Wartungsfenster und Patch-Stand in bestehenden Freigaben, Web-SSH nur Admin, globale Suche, Datei-Konverter |
 | 0.9 | Dezember 2026 | Türtransponder unter der Freigabe *Lager*, Abteilungs-Links (lesen alle, ändern Admins) |
 | 1.0 | Dezember 2026 | Rolle Extern (nur einzelne Werkzeuge), Konten löschen, Onboarding je Rolle, Protokoll unter Einstellungen |

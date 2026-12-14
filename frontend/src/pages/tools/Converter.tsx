@@ -346,7 +346,7 @@ function CertConv() {
         <textarea className="textarea mono conv-text" value={pem} onChange={(e) => setPem(e.target.value)} spellCheck={false} placeholder="-----BEGIN CERTIFICATE-----" aria-label="PEM" />
         <label className="btn text start"><Icon name="file_upload" size={18} /> PEM-Datei laden
           <input type="file" hidden accept=".pem,.crt,.cer,.csr,.key" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPem(await f.text()); e.target.value = ''; }} /></label>
-        {blocks.some((b) => isKey(b.label)) ? <div className="banner tone-warning"><Icon name="key" /><div>Enthält einen privaten Schlüssel. Er bleibt im Browser – trotzdem nur an vertrauenswürdigen Rechnern umwandeln und danach den Tresor nutzen.</div></div> : null}
+        {blocks.some((b) => isKey(b.label)) ? <div className="banner tone-warning"><Icon name="key" /><div>Enthält einen privaten Schlüssel. Er bleibt im Browser – trotzdem nur an vertrauenswürdigen Rechnern umwandeln und danach den Vault nutzen.</div></div> : null}
         {blocks.map((b, i) => (
           <div key={i} className="row between card filled">
             <span className="body-m"><strong>{b.label}</strong> {b.bytes ? `· ${fmtSize(b.bytes.length)}` : '· ungültig'}</span>

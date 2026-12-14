@@ -1,9 +1,9 @@
 # Admin-Werkbank
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
-Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
+Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
 kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Datei-Konverter und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
-Neu: **SSH-Terminal im Browser** (Schlüssel aus dem Tresor, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
+Neu: **SSH-Terminal im Browser** (Schlüssel aus dem Vault, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
 Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
@@ -17,7 +17,7 @@ Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die der Abteilungsleiter `admin-werkbank-demo.html?lead`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die der Abteilungsleiter `admin-werkbank-demo.html?lead`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
@@ -27,7 +27,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Tresor, Sitzung wird aufgezeichnet</sub></td>
+    <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
     <td width="50%"><img src="docs/screenshots/82-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
   </tr>
   <tr>
@@ -115,19 +115,19 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/08-netz-detail.png" alt="Netz-Detail"><br><sub><b>Netz-Detail</b> – freie Adressen</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/24-tresor-gesperrt.png" alt="Tresor gesperrt"><br><sub><b>Tresor gesperrt</b> – Entsperren mit eigenem TOTP-Code</sub></td>
-    <td width="50%"><img src="docs/screenshots/25-tresor-code-einrichten.png" alt="Tresor-Code einrichten"><br><sub><b>Tresor-Code einrichten</b> – einmalig per QR-Code</sub></td>
+    <td width="50%"><img src="docs/screenshots/24-tresor-gesperrt.png" alt="Vault gesperrt"><br><sub><b>Vault gesperrt</b> – Entsperren mit eigenem TOTP-Code</sub></td>
+    <td width="50%"><img src="docs/screenshots/25-tresor-code-einrichten.png" alt="Vault-Code einrichten"><br><sub><b>Vault-Code einrichten</b> – einmalig per QR-Code</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Tresor"><br><sub><b>Tresor</b> – OpenBao-Verschlüsselung, Ablaufwarnungen</sub></td>
-    <td width="50%"><img src="docs/screenshots/10-tresor-dunkel.png" alt="Tresor"><br><sub><b>Tresor</b> – Darkmode</sub></td>
+    <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Vault"><br><sub><b>Vault</b> – OpenBao-Verschlüsselung, Ablaufwarnungen</sub></td>
+    <td width="50%"><img src="docs/screenshots/10-tresor-dunkel.png" alt="Vault"><br><sub><b>Vault</b> – Darkmode</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/11-tresor-neuer-eintrag.png" alt="Neuer Tresor-Eintrag"><br><sub><b>Neuer Tresor-Eintrag</b> – Kennwort, TLS, S/MIME, SSH, Notiz</sub></td>
+    <td width="50%"><img src="docs/screenshots/11-tresor-neuer-eintrag.png" alt="Neuer Vault-Eintrag"><br><sub><b>Neuer Vault-Eintrag</b> – Kennwort, TLS, S/MIME, SSH, Notiz</sub></td>
     <td width="50%"><img src="docs/screenshots/12-tresor-kennwort.png" alt="Kennwort anzeigen"><br><sub><b>Kennwort anzeigen</b> – wird protokolliert</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/13-tresor-zertifikat.png" alt="Zertifikat im Tresor"><br><sub><b>Zertifikat im Tresor</b> – Laufzeit, Fingerabdruck, Download</sub></td>
+    <td width="50%"><img src="docs/screenshots/13-tresor-zertifikat.png" alt="Zertifikat im Vault"><br><sub><b>Zertifikat im Vault</b> – Laufzeit, Fingerabdruck, Download</sub></td>
     <td width="50%"><img src="docs/screenshots/28-bereitstellen-link-pin.png" alt="Bereitstellen"><br><sub><b>Bereitstellen</b> – Einmal-Link + PIN für Personen ohne Konto</sub></td>
   </tr>
   <tr>
@@ -162,7 +162,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/52-mobil-startseite.png" alt="Startseite mobil" width="260"><br><sub><b>Mobil</b> – Startseite</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/23-mobil-tresor.png" alt="Tresor mobil" width="260"><br><sub><b>Mobil</b> – Tresor im Darkmode</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/23-mobil-tresor.png" alt="Vault mobil" width="260"><br><sub><b>Mobil</b> – Vault im Darkmode</sub></td>
   </tr>
 </table>
 
@@ -186,7 +186,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 |---|---|
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). |
-| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Tresor, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. |
+| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. |
 | **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
 | **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Bilder, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
@@ -194,9 +194,9 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
-| **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
+| **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
 | **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
-| **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Tresor, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
+| **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Vault, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 
 ## Aufbau
@@ -239,7 +239,7 @@ Prüfen, ob Keycloak `amr` liefert: anmelden, im Browser die Netzwerkanfrage an 
 z. B. mit `jq -R 'split(".")[1] | @base64d | fromjson'` dekodieren. Ohne `amr` den AMR-Mapper (legt `keycloak-client.mjs` an)
 und im Anmeldeablauf die Referenzwerte der Schritte prüfen. `REQUIRE_MFA=0` nur vorübergehend beim Einrichten.
 
-## Tresor und OpenBao
+## Vault und OpenBao
 
 OpenBao ist der quelloffene Fork von HashiCorp Vault (MPL 2.0, Linux Foundation). Die Werkbank nutzt nur die **Transit-Engine**:
 Der Schlüssel verlässt OpenBao nie, die Werkbank schickt Klartext hin und bekommt Chiffrat zurück.
@@ -255,8 +255,8 @@ Je Eintrag wird ein eigener Schlüssel abgeleitet (Kontext = Eintrags-ID), damit
 | Nachvollziehbarkeit | OpenBao-Audit-Log (Volume `werkbank_bao_audit`, Werte nur als HMAC) zusätzlich zum Werkbank-Protokoll |
 | Speicher | kein Auslagern in Swap (`memswap_limit` = Speicherlimit); Host-Swap verschlüsselt oder aus |
 
-**Nach jedem Neustart** (Host, Docker, Container) ist OpenBao versiegelt. Die Werkbank läuft weiter, nur der Tresor
-zeigt „Tresor versiegelt“ und sperrt Anzeigen und Anlegen. Entsperren: jede berechtigte Person gibt ihren Teil ein,
+**Nach jedem Neustart** (Host, Docker, Container) ist OpenBao versiegelt. Die Werkbank läuft weiter, nur der Vault
+zeigt „Vault versiegelt“ und sperrt Anzeigen und Anlegen. Entsperren: jede berechtigte Person gibt ihren Teil ein,
 gemeinsam oder nacheinander:
 
 ```bash
@@ -266,11 +266,11 @@ gemeinsam oder nacheinander:
 Solange OpenBao nicht eingerichtet ist, verschlüsselt die Werkbank lokal mit `secrets/werkbank_vault_keys`
 (AES-256-GCM, Schlüssel außerhalb der Datenbank). Diese Einträge bleiben nach der Umstellung lesbar, neue Einträge gehen an OpenBao.
 
-> Der Tresor ist kein zugelassenes Produkt für Verschlusssachen (VS-NfD). Für eingestufte Daten das zugelassene Verfahren der Organisation nutzen.
+> Der Vault ist kein zugelassenes Produkt für Verschlusssachen (VS-NfD). Für eingestufte Daten das zugelassene Verfahren der Organisation nutzen.
 
 ## Backup
 
-`scripts/backup.sh` sichert Datenbank, OpenBao-Snapshot, lokale Tresor-Schlüsseldatei und Konfiguration,
+`scripts/backup.sh` sichert Datenbank, OpenBao-Snapshot, lokale Vault-Schlüsseldatei und Konfiguration,
 verschlüsselt mit [age](https://age-encryption.org) an `BACKUP_AGE_RECIPIENT`. Der private age-Schlüssel und
 die OpenBao-Schlüsselteile gehören **nicht** auf den Server. Täglicher Lauf über `werkbank-backup.timer` (fedora-hardening).
 

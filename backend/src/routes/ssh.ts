@@ -2,7 +2,7 @@
  * Web-SSH-Terminal (nur Admins).
  *
  * Ablauf:
- *  1. Admin wählt Server und SSH-Schlüssel aus dem Tresor (Tresor muss mit TOTP entsperrt sein).
+ *  1. Admin wählt Server und SSH-Schlüssel aus dem Vault (Vault muss mit TOTP entsperrt sein).
  *     POST /api/ssh/sessions legt eine Sitzung mit Einmal-Ticket an (30 s gültig, nur Hash gespeichert,
  *     an Keycloak-Sitzung und Client-IP gebunden).
  *  2. Der Browser öffnet die WebSocket-Verbindung zum Gateway (Container sshgw) und schickt das Ticket.
@@ -92,7 +92,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
 
   app.get('/api/ssh/status', admin, async () => ({ enabled, idleMinutes: opts.idleMinutes, maxHours: opts.maxHours }));
 
-  // Auswahl: SSH-Schlüssel aus dem Tresor (nur Namen) – Tresor muss entsperrt sein
+  // Auswahl: SSH-Schlüssel aus dem Vault (nur Namen) – Vault muss entsperrt sein
   app.get('/api/ssh/keys', admin, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
     const { rows } = await pool.query(
@@ -113,7 +113,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
       throw new HttpError(403, `Ziel ${host.ip} liegt nicht in SSH_ALLOW_CIDR.`, 'ssh_target_denied');
     }
     const key = (await pool.query<{ name: string; kind: string; fields: string[] }>('SELECT name, kind, secret_fields AS fields FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
-    if (!key || key.kind !== 'ssh' || !key.fields.includes('privateKey')) throw new HttpError(400, 'Bitte einen SSH-Schlüssel aus dem Tresor wählen', 'ssh_key_invalid');
+    if (!key || key.kind !== 'ssh' || !key.fields.includes('privateKey')) throw new HttpError(400, 'Bitte einen SSH-Schlüssel aus dem Vault wählen', 'ssh_key_invalid');
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ssh_sessions WHERE sub = $1 AND status IN ('pending','active')
       AND created_at > now() - make_interval(hours => $2)`, [u.sub, opts.maxHours]);
     if (open.rows[0]!.n >= 5) throw new HttpError(429, 'Höchstens 5 gleichzeitige SSH-Sitzungen je Person.', 'ssh_too_many');
@@ -148,7 +148,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     return rows[0];
   });
 
-  // Aufzeichnung ansehen: Tresor entsperrt, jede Einsicht im Protokoll
+  // Aufzeichnung ansehen: Vault entsperrt, jede Einsicht im Protokoll
   app.get('/api/ssh/sessions/:id/recording', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
     const id = uuid.parse((req.params as { id: string }).id);
@@ -220,7 +220,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     if ((s.client_ip ?? '').replace(/^::ffff:/, '') !== b.client_ip.replace(/^::ffff:/, '')) await fail('client_ip_mismatch', 'Ticket gehört zu einer anderen Adresse');
     if (opts.requireUnlock) {
       const ok = await pool.query('SELECT 1 FROM vault_unlocks WHERE sub = $1 AND sid = $2 AND expires_at > now()', [s.sub, s.sid]);
-      if (!ok.rowCount) await fail('vault_locked', 'Der Tresor ist gesperrt');
+      if (!ok.rowCount) await fail('vault_locked', 'Der Vault ist gesperrt');
     }
     if (!s.vault_id) await fail('key_missing', 'SSH-Schlüssel wurde gelöscht');
     const v = (await pool.query<{ enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(

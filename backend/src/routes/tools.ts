@@ -15,7 +15,7 @@ const settingsBody = z.object({
   lineEnding: z.enum(['crlf', 'lf']).default('crlf'),
 });
 
-/** Gespeicherte Form: Zeilenende im Klartext, die festen Felder (enthalten u. a. ein Sperrkennwort) verschlüsselt wie Tresor-Einträge. */
+/** Gespeicherte Form: Zeilenende im Klartext, die festen Felder (enthalten u. a. ein Sperrkennwort) verschlüsselt wie Vault-Einträge. */
 interface StoredSettings { lineEnding: CsvSettings['lineEnding']; delimiter: ';'; sealed?: { keyId: string; iv: string; tag: string; data: string }; fields?: string[] }
 const SETTINGS_ID = 'tool:csv.settings';
 
@@ -80,7 +80,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
       const shown = admin ? settings : { ...settings, fields: settings.fields.map(() => '••••') };
       return { addresses: addresses.rows, settings: shown, configured: settings.fields.length > 0, locked: false, canEdit: admin };
     } catch (err) {
-      // Tresor versiegelt/nicht erreichbar: Adressliste trotzdem zeigen, Export sperren
+      // Vault versiegelt/nicht erreichbar: Adressliste trotzdem zeigen, Export sperren
       if (!(err instanceof HttpError) || err.statusCode !== 503) throw err;
       return { addresses: addresses.rows, settings: { ...DEFAULT_CSV_SETTINGS }, configured: false, locked: true, lockedMessage: err.message, canEdit: admin };
     }

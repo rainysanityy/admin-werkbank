@@ -56,7 +56,7 @@ export function checkpointMac(key: Buffer, a: { last_id: string; last_hash: stri
   return createHmac('sha256', key).update(checkpointMessage(a), 'utf8').digest('hex');
 }
 
-/** Schlüsseldatei "id:base64(32 Byte)" (wie der Tresor-Schlüssel, aber eigener Schlüssel). Fehlt sie: null. */
+/** Schlüsseldatei "id:base64(32 Byte)" (wie der Vault-Schlüssel, aber eigener Schlüssel). Fehlt sie: null. */
 export function loadAuditKey(file: string | undefined): AuditKey | null {
   if (!file) return null;
   let text: string;

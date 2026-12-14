@@ -84,7 +84,7 @@ Beschreiben Sie, welcher Informationsverbund betrachtet wird und welche Ziele ve
 
 ## Zugänge
 
-Zugangsdaten liegen im **Tresor** der Werkbank, nicht in diesem Dokument.
+Zugangsdaten liegen im **Vault** der Werkbank, nicht in diesem Dokument.
 
 ## Bekannte Störungen und Lösungen
 

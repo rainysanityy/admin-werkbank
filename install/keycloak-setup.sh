@@ -38,12 +38,28 @@ fi
 echo "Werkbank:  https://${HOST}"
 echo "Keycloak:  ${ORIGIN}/auth  (Realm ${REALM:-itportal})"
 echo
-read -rp "Master-Admin von Keycloak (Anmeldename): " KC_USER
-read -rsp "Kennwort: " KC_PW; echo
-read -rp "Eigenes Konto in /Werkbank-Admins aufnehmen (Anmeldename im Realm ${REALM:-itportal}, leer = nein): " ADD
-read -rp "Nutzerverwaltung in der Werkbank einrichten (Client werkbank-admin-api)? [J/n] " UA
-[[ "${UA,,}" == n* ]] && UA=0 || UA=1
-read -rp "Einmalcode des Master-Admins (nur falls TOTP eingerichtet, sonst leer): " KC_OTP
+# Gemerkte Angaben (nur Anmeldenamen, NIE Kennwörter) aus dem letzten Lauf
+MEM=/var/lib/werkbank-install/keycloak.env
+M_USER="" M_ADD="" M_UA=1
+# shellcheck disable=SC1090
+[[ -f "$MEM" ]] && source "$MEM"
+KC_USER="${KC_ADMIN_USER:-}"
+if [[ -z "$KC_USER" ]]; then
+  read -rp "Master-Admin von Keycloak (Anmeldename)${M_USER:+ [$M_USER]}: " KC_USER; KC_USER="${KC_USER:-$M_USER}"
+fi
+[[ -n "$KC_USER" ]] || { echo "Anmeldename fehlt"; exit 1; }
+if [[ -n "${KC_ADMIN_PASSWORD:-}" ]]; then KC_PW="$KC_ADMIN_PASSWORD"
+else read -rsp "Kennwort von ${KC_USER} (wird nicht gespeichert): " KC_PW; echo; fi
+if [[ -f "$MEM" ]]; then
+  ADD="$M_ADD"; UA="$M_UA"
+  echo "Wie beim letzten Mal: Konto in /Werkbank-Admins: ${ADD:-keins} · Nutzerverwaltung: $([[ $UA == 1 ]] && echo ja || echo nein)  (neu fragen: rm ${MEM})"
+else
+  read -rp "Eigenes Konto in /Werkbank-Admins aufnehmen (Anmeldename im Realm ${REALM:-itportal}, leer = nein): " ADD
+  read -rp "Nutzerverwaltung in der Werkbank einrichten (Client werkbank-admin-api)? [J/n] " UA
+  [[ "${UA,,}" == n* ]] && UA=0 || UA=1
+fi
+KC_OTP="${KC_ADMIN_OTP:-}"
+[[ -n "$KC_OTP" || -n "${KC_ADMIN_PASSWORD:-}" ]] || read -rp "Einmalcode von ${KC_USER} (nur falls TOTP eingerichtet, sonst leer): " KC_OTP
 [[ -z "$KC_OTP" || "$KC_OTP" =~ ^[0-9]{6,8}$ ]] || { echo "Einmalcode: 6–8 Ziffern"; exit 1; }
 
 # Zugangsdaten nur über eine kurzlebige Datei (0600, Dienstkonto) an den Container – nicht über die Prozessliste
@@ -81,6 +97,13 @@ werkbank-ctl docker run --rm --network bridge --env-file "$ENVTMP" \
   -v "${APP_DIR}/scripts/keycloak-client.mjs:/work/keycloak-client.mjs:ro" \
   -v "${APP_DIR}/secrets:/work/secrets" -v "${CA}:/ca.pem:ro" -w /work \
   "$NODE_IMAGE" node keycloak-client.mjs
+
+# Erfolgreich: Anmeldenamen und Stand des Skripts merken. install.sh fragt danach nur noch,
+# wenn sich keycloak-client.mjs geändert hat (neue Keycloak-Einstellungen nötig).
+install -d -m 0700 /var/lib/werkbank-install
+umask 077
+printf 'M_USER=%q\nM_ADD=%q\nM_UA=%q\nM_SCRIPT=%q\n' "$KC_USER" "$ADD" "$UA" \
+  "$(sha256sum "${APP_DIR}/scripts/keycloak-client.mjs" | cut -c1-64)" > "$MEM"
 
 if [[ "$UA" == 1 ]]; then
   werkbank-ctl docker compose up -d backend >/dev/null

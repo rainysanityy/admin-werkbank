@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Richtet OpenBao für den Tresor der Admin-Werkbank ein – EINMALIG nach dem ersten Start.
+# Richtet OpenBao für den Vault der Admin-Werkbank ein – EINMALIG nach dem ersten Start.
 #
 #   docker compose up -d openbao && ./scripts/openbao-init.sh
 #
@@ -17,7 +17,7 @@
 #      (bao operator generate-root).
 #
 # Die Schlüsselteile werden NUR auf dem Terminal ausgegeben und nirgends gespeichert.
-# Jeden Teil an eine andere berechtigte Person geben (z. B. versiegelter Umschlag / Tresor).
+# Jeden Teil an eine andere berechtigte Person geben (z. B. versiegelter Umschlag / Vault).
 # Voraussetzungen auf dem Host: docker compose, jq.
 # =============================================================================
 set -euo pipefail
@@ -104,7 +104,7 @@ cat <<TXT
 ═══════════════════════════════════════════════════════════════════════════════
   SCHLÜSSELTEILE – jetzt verteilen, danach Terminal-Verlauf/Scrollback löschen!
   Zum Entsperren nach jedem Neustart werden ${THRESHOLD} von ${SHARES} Teilen gebraucht.
-  Geht die Mehrheit verloren, ist der Tresor NICHT wiederherstellbar.
+  Geht die Mehrheit verloren, ist der Vault NICHT wiederherstellbar.
 ═══════════════════════════════════════════════════════════════════════════════
 TXT
 for i in "${!SHARE_LIST[@]}"; do

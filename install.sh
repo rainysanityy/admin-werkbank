@@ -36,10 +36,12 @@ yes_no() { local v; read -rp "$(b "$1") [J/n]: " v; [[ ! "${v,,}" =~ ^n ]]; }
 
 if [[ "$MODE" == update ]]; then
   [[ -f "$CONF" ]] || { echo "$CONF fehlt – zuerst sudo ./install.sh"; exit 1; }
-  exec "${HERE}/install/werkbank-install.sh" --update "$CONF"
+  "${HERE}/install/werkbank-install.sh" --update "$CONF"
 fi
 
-if [[ -f "$CONF" ]]; then
+if [[ "$MODE" == update ]]; then
+  :
+elif [[ -f "$CONF" ]]; then
   echo "Gespeicherte Angaben aus ${CONF} werden verwendet (neu abfragen: sudo ./install.sh --neu)."
 else
   echo
@@ -115,10 +117,22 @@ else
   chmod 600 "$CONF"
 fi
 
-"${HERE}/install/werkbank-install.sh" "${EXTRA[@]}" "$CONF"
+[[ "$MODE" == update ]] || "${HERE}/install/werkbank-install.sh" "${EXTRA[@]}" "$CONF"
 
 echo
-if yes_no "Keycloak jetzt einrichten (braucht ein Master-Admin-Konto des Portals)?"; then
+# Keycloak nur, wenn noch nie eingerichtet oder das Einrichtungsskript neue Einstellungen mitbringt
+MEM=/var/lib/werkbank-install/keycloak.env
+M_SCRIPT=""
+# shellcheck disable=SC1090
+[[ -f "$MEM" ]] && source "$MEM"
+now="$(sha256sum /srv/werkbank/app/scripts/keycloak-client.mjs 2>/dev/null | cut -c1-64)"
+if [[ -n "$M_SCRIPT" && "$M_SCRIPT" == "$now" ]]; then
+  echo "Keycloak ist eingerichtet und aktuell – keine Anmeldung nötig."
+elif [[ -n "$M_SCRIPT" ]]; then
+  echo "Die neue Version bringt Keycloak-Einstellungen mit (einmal Master-Admin-Kennwort nötig)."
+  if yes_no "Jetzt übernehmen?"; then /srv/werkbank/app/install/keycloak-setup.sh
+  else echo "Später:  sudo /srv/werkbank/app/install/keycloak-setup.sh"; fi
+elif yes_no "Keycloak jetzt einrichten (einmalig, braucht ein Master-Admin-Konto des Portals)?"; then
   /srv/werkbank/app/install/keycloak-setup.sh
 else
   echo "Später:  sudo /srv/werkbank/app/install/keycloak-setup.sh"

@@ -58,10 +58,10 @@ const EnvSchema = z.object({
   TRANSPONDER_HISTORY_DAYS: z.coerce.number().int().min(365).max(3650).default(1095),
   // 0 = Scheduler aus (z. B. für eine zweite Instanz)
   MONITOR_SCHEDULER: z.coerce.number().int().min(0).max(1).default(1),
-  // Tresor: Schlüsseldatei (Docker-Secret). Fehlt sie, ist der Tresor abgeschaltet.
+  // Vault: Schlüsseldatei (Docker-Secret). Fehlt sie, ist der Vault abgeschaltet.
   VAULT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_vault_keys'),
   AUDIT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_audit_key'),
-  // Tresor zusätzlich mit eigenem TOTP entsperren (1 = Pflicht) und wie lange die Entsperrung gilt
+  // Vault zusätzlich mit eigenem TOTP entsperren (1 = Pflicht) und wie lange die Entsperrung gilt
   VAULT_REQUIRE_TOTP: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNLOCK_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
   // OpenBao (Transit-Engine). Ist BAO_ADDR gesetzt, werden neue Einträge über OpenBao verschlüsselt.

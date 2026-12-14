@@ -54,7 +54,7 @@ export interface BuildOptions {
   publicStatus?: { title: string } | null;
   /** Hochgeladenes TLS-Zertifikat (Volume „tls“) und Proxy-Adresse für die Abfrage des aktiven Zertifikats */
   tls?: { dir: string; proxyAddr: string };
-  /** Tresor-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
+  /** Vault-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
   /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
   auditKey?: AuditKey | null;

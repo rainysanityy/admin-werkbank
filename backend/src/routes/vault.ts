@@ -77,7 +77,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
 
   app.get('/api/vault/status', async () => crypto.status());
 
-  // Alle übrigen Tresor-Routen (auch die Liste) nur bei entsperrtem Tresor (TOTP)
+  // Alle übrigen Vault-Routen (auch die Liste) nur bei entsperrtem Vault (TOTP)
   app.addHook('preHandler', async (req) => {
     if (req.routeOptions.url === '/api/vault/status') return;
     await assertUnlocked(pool, req, opts.requireUnlock);

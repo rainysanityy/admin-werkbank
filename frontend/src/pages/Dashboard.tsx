@@ -141,11 +141,11 @@ export default function Dashboard() {
                 const d = daysUntil(c.not_after) ?? 0;
                 return (
                   <button key={`${c.source}${c.id}`} type="button" className="list-item"
-                    onClick={() => nav(c.source === 'monitor' ? `/monitore/${c.id}` : `/tresor?id=${c.id}`)}>
+                    onClick={() => nav(c.source === 'monitor' ? `/monitore/${c.id}` : `/vault?id=${c.id}`)}>
                     <Icon name={c.source === 'monitor' ? 'activity' : 'certificate'} />
                     <div>
                       <div className="body-m"><strong>{c.name}</strong></div>
-                      <div className="meta"><span>{fmtDate(c.not_after)}</span><span>{c.source === 'monitor' ? 'live gemessen' : 'aus dem Tresor'}</span></div>
+                      <div className="meta"><span>{fmtDate(c.not_after)}</span><span>{c.source === 'monitor' ? 'live gemessen' : 'aus dem Vault'}</span></div>
                     </div>
                     <span className={`chip status ${d < 0 ? 'tone-error' : d < 21 ? 'tone-warning' : 'tone-success'}`}>{d < 0 ? 'abgelaufen' : `${d} Tage`}</span>
                   </button>

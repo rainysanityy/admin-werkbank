@@ -6,7 +6,7 @@
 #
 # Ablauf:
 #   1. Prüfsummen prüfen, Bestätigung abfragen
-#   2. Datenbank zurückspielen, lokale Tresor-Schlüsseldatei zurücklegen
+#   2. Datenbank zurückspielen, lokale Vault-Schlüsseldatei zurücklegen
 #   3. OpenBao: nur wenn das OpenBao-Volume LEER ist (neuer Server / Totalausfall).
 #      Dann wird ein Hilfs-Init gemacht, der Snapshot eingespielt, und OpenBao ist danach
 #      mit den ALTEN Schlüsselteilen versiegelt → scripts/openbao-unseal.sh.
@@ -35,7 +35,7 @@ echo "→ Datenbank"
 age -d -i "$KEY" "${SRC}/werkbank.dump.age" \
   | docker compose exec -T db pg_restore -U postgres -d werkbank --clean --if-exists --single-transaction --no-owner --role=werkbank_migrator
 
-echo "→ Lokale Tresor-Schlüsseldatei"
+echo "→ Lokale Vault-Schlüsseldatei"
 umask 077
 chmod 0600 secrets/werkbank_vault_keys 2>/dev/null || true
 age -d -i "$KEY" "${SRC}/werkbank_vault_keys.age" > secrets/werkbank_vault_keys

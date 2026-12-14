@@ -61,7 +61,7 @@ describe('Uptime-Prüfungen', () => {
   });
 });
 
-describe('Tresor-Verschlüsselung', () => {
+describe('Vault-Verschlüsselung', () => {
   const keyfile = `# Kommentar\nk2:${randomBytes(32).toString('base64')}\nk1:${randomBytes(32).toString('base64')}\n`;
   const keys = parseVaultKeys(keyfile);
   it('erste Zeile ist aktiv, Rundweg klappt', () => {

@@ -13,7 +13,7 @@ audience: "ISB, IT-Leitung, Betrieb, Revision"
 
 Dieses Informationssicherheitskonzept (ISK) beschreibt die Sicherheitsarchitektur der Admin-Werkbank (nachfolgend *Werkbank*), stellt den Schutzbedarf fest, analysiert Gefährdungen und dokumentiert die technischen und organisatorischen Maßnahmen. Es ist Grundlage für Freigabe, Betrieb und Revision.
 
-Methodisch folgt das Konzept der **BSI-Standard-200-2-Vorgehensweise (Standard-Absicherung)** mit ergänzender Risikoanalyse nach **BSI-Standard 200-3**, weil der Tresor einen **sehr hohen** Schutzbedarf hat. Die Maßnahmen sind zusätzlich **NIST SP 800-53 Rev. 5** und dem **NIST CSF 2.0** zugeordnet. Leitbild ist **Zero Trust** (NIST SP 800-207): Jede Anfrage wird einzeln authentisiert und autorisiert.
+Methodisch folgt das Konzept der **BSI-Standard-200-2-Vorgehensweise (Standard-Absicherung)** mit ergänzender Risikoanalyse nach **BSI-Standard 200-3**, weil der Vault einen **sehr hohen** Schutzbedarf hat. Die Maßnahmen sind zusätzlich **NIST SP 800-53 Rev. 5** und dem **NIST CSF 2.0** zugeordnet. Leitbild ist **Zero Trust** (NIST SP 800-207): Jede Anfrage wird einzeln authentisiert und autorisiert.
 
 Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- und Berechtigungskonzept, Datenschutzkonzept, Betriebskonzept.
 
@@ -22,7 +22,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | Im Geltungsbereich | Nicht im Geltungsbereich |
 |---|---|
 | Werkbank-Anwendung (Frontend, Backend), Datenbank, Reverse Proxy | Keycloak des Service-Portals (eigenes ISK des Portals) |
-| OpenBao (Schlüsselverwaltung des Tresors) | Überwachte Zielsysteme |
+| OpenBao (Schlüsselverwaltung des Vaults) | Überwachte Zielsysteme |
 | Fedora-Server (Host), rootless Docker | Endgeräte der Admins (Client-Konzept) |
 | Backups, Protokollierung, Betriebsprozesse | Netzinfrastruktur außerhalb des Servers |
 
@@ -48,7 +48,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | Nr. | Zielobjekt | Beschreibung |
 |---|---|---|
 | A1 | Anwendung Werkbank | Frontend (React, statisch über nginx), Backend (Node 22, Fastify 5) |
-| A2 | Tresor | Verschlüsselte Geheimnisse in PostgreSQL, Schlüssel in OpenBao |
+| A2 | Vault | Verschlüsselte Geheimnisse in PostgreSQL, Schlüssel in OpenBao |
 | A3 | Uptime-Überwachung | Scheduler im Backend, prüft Ziele über das Netz `probe` |
 | A4 | Server- und IP-Dokumentation | Netze, Hosts, Zuständigkeiten |
 | A5 | Protokoll | Hash-verkettetes Audit-Log in PostgreSQL |
@@ -85,7 +85,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 
 | Zielobjekt | Vertraulichkeit | Integrität | Verfügbarkeit | Begründung |
 |---|---|---|---|---|
-| A2 Tresor, D2 OpenBao | **sehr hoch** | **sehr hoch** | normal | Administrative Zugangsdaten und private Schlüssel. Kompromittierung gefährdet die gesamte Infrastruktur (Kumulationseffekt). Bei Ausfall bleibt der Notfallumschlag. |
+| A2 Vault, D2 OpenBao | **sehr hoch** | **sehr hoch** | normal | Administrative Zugangsdaten und private Schlüssel. Kompromittierung gefährdet die gesamte Infrastruktur (Kumulationseffekt). Bei Ausfall bleibt der Notfallumschlag. |
 | A5 Protokoll | normal | **hoch** | normal | Nachweisführung, Revision |
 | A4 Dokumentation | **hoch** | hoch | normal | Netzpläne erleichtern Angriffe |
 | A3 Uptime | normal | normal | normal | Ausfall verzögert nur die Störungserkennung |
@@ -101,7 +101,7 @@ Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, 
 | Baustein | Anwendung auf |
 |---|---|
 | ISMS.1, ORP.1–ORP.4 | Organisation, Rollen, Identitäts- und Berechtigungsmanagement |
-| CON.1 Kryptokonzept | Tresor, OpenBao, TLS, Backups (eigenes Dokument) |
+| CON.1 Kryptokonzept | Vault, OpenBao, TLS, Backups (eigenes Dokument) |
 | CON.2 Datenschutz | Datenschutzkonzept |
 | CON.3 Datensicherungskonzept | Betriebskonzept, Abschnitt Datensicherung |
 | CON.8 Software-Entwicklung | Repository, CI, Abhängigkeitsprüfung |
@@ -125,25 +125,25 @@ Bewertung nach BSI 200-3: Eintrittshäufigkeit (selten, mittel, häufig, sehr h�
 
 | Nr. | Gefährdung (elementar) | Szenario | Risiko vorher | Maßnahmen | Risiko nachher |
 |---|---|---|---|---|---|
-| R1 | G 0.18 Fehlplanung, G 0.23 unbefugtes Eindringen | Gestohlenes Portal-Kennwort oder übernommene Sitzung reicht für Zugriff auf den Tresor | hoch | Rolle `werkbank-admin`, zweiter Faktor Pflicht (`amr`), eigene TOTP-Sperre des Tresors je Sitzung, Admin-Netz | gering |
-| R1a | G 0.23 | Angreifer mit fremder Sitzung richtet das Tresor-TOTP eines Kontos ein, das es noch nicht eingerichtet hat | mittel | Einrichtung wird protokolliert, Admins richten das TOTP direkt nach Freischaltung ein, Rezertifizierung prüft die Liste der TOTP-Zugänge | gering |
+| R1 | G 0.18 Fehlplanung, G 0.23 unbefugtes Eindringen | Gestohlenes Portal-Kennwort oder übernommene Sitzung reicht für Zugriff auf den Vault | hoch | Rolle `werkbank-admin`, zweiter Faktor Pflicht (`amr`), eigene TOTP-Sperre des Vaults je Sitzung, Admin-Netz | gering |
+| R1a | G 0.23 | Angreifer mit fremder Sitzung richtet das Vault-TOTP eines Kontos ein, das es noch nicht eingerichtet hat | mittel | Einrichtung wird protokolliert, Admins richten das TOTP direkt nach Freischaltung ein, Rezertifizierung prüft die Liste der TOTP-Zugänge | gering |
 | R2 | G 0.19 Offenlegung schützenswerter Informationen | Datenbank-Dump gelangt in falsche Hände | sehr hoch | Geheimnisse nur verschlüsselt, Schlüssel in OpenBao, Backups mit age verschlüsselt | gering |
 | R3 | G 0.28 Software-Schwachstellen | Lücke im Backend erlaubt Lesen der Datenbank | hoch | Chiffrat ohne OpenBao wertlos, AppRole nur encrypt/decrypt, Container-Härtung, Abhängigkeitsprüfung in CI | mittel |
 | R4 | G 0.23 | Angreifer mit Root auf dem Host liest OpenBao-Speicher | sehr hoch | SELinux, SSH-Härtung, AIDE, auditd, kein Swap-Auslagern, getrennter Server | mittel (Restrisiko) |
 | R5 | G 0.21 Manipulation von Hard- oder Software | Insider liest Kennwörter unbemerkt | hoch | Jedes Anzeigen protokolliert (Werkbank + OpenBao), Protokoll unveränderlich, Vier-Augen-Prinzip beim Entsperren | mittel |
 | R6 | G 0.45 Datenverlust | Schlüsselteile gehen verloren | hoch | 3 von 5, getrennte Verwahrung, jährliche Kontrolle, Notfallumschlag | gering |
-| R7 | G 0.25 Ausfall von Geräten | Server-Neustart, Tresor versiegelt | mittel | Entsperr-Skript, Bereitschaft von 3 Verwahrenden, Rest der Werkbank läuft weiter | gering |
+| R7 | G 0.25 Ausfall von Geräten | Server-Neustart, Vault versiegelt | mittel | Entsperr-Skript, Bereitschaft von 3 Verwahrenden, Rest der Werkbank läuft weiter | gering |
 | R8 | G 0.22 Manipulation von Informationen | Protokolleinträge werden gelöscht oder geändert | hoch | Trigger gegen UPDATE/DELETE, Hash-Kette über alle Felder, signierte Checkpoints (Schlüssel außerhalb der DB), tägliche Prüfung mit Alarm, App-Rolle ohne DELETE, Löschung nur über Aufbewahrungsfunktion mit Anker | gering |
 | R12 | G 0.42 Social Engineering | Selbst registriertes Portal-Konto erhält Werkbank-Rechte | hoch | Zugang nur über Werkbank-Gruppen (Default-Deny), Werkbank-Rollen nicht in Standardrollen/-gruppen (Skript + laufende Prüfung), Gegenprobe beim Anlegen | gering |
-| R9 | G 0.29 Verstoß gegen Gesetze | Personenbezogene Daten im Tresor/Protokoll | mittel | Datenschutzkonzept, Löschfristen | gering |
+| R9 | G 0.29 Verstoß gegen Gesetze | Personenbezogene Daten im Vault/Protokoll | mittel | Datenschutzkonzept, Löschfristen | gering |
 | R10 | G 0.39 Schadprogramme, G 0.46 Integritätsverlust | Manipuliertes npm-Paket oder Container-Image | hoch | Lockfiles, `npm ci`, Images mit fester Version, Build in CI, Runtime ohne npm | mittel |
 | R11 | G 0.20 Informationen aus unzuverlässiger Quelle | SSRF über Uptime-Monitore | mittel | Monitore nur durch Admins, eigenes Netz `probe` ohne Zugriff auf `data`/`vault`, keine Weitergabe von Antwortinhalten | gering |
 
 | R12 | G 0.19, G 0.23 | Bereitstellungs-Link wird abgefangen oder weitergeleitet | hoch | Schlüssel nur im #-Teil (nie an den Server, nicht im Log), zusätzlich 8-stellige PIN über zweiten Kanal (scrypt, 5 Versuche), Ablauf ≤ 7 Tage, Abruflimit, Widerruf, Chiffrat wird nach Abruf/Ablauf gelöscht, eigene Netzfreigabe `SHARE_ALLOW_CIDR`, Rate-Limit | gering |
-| R13 | G 0.23 | Konto des User-Help-Desks wird übernommen und greift auf Tresor oder Server zu | hoch | Positivliste im Backend (nur `/api/stock/` und `/api/me`), Abweisung protokolliert, zweiter Faktor auch für UHD | gering |
-| R14 | G 0.23, G 0.21 | Übernommene Admin-Sitzung öffnet Root-Shells auf Servern über das Web-Terminal | sehr hoch | nur Rolle Admin, Tresor-Entsperrung mit eigenem TOTP **und** passender Keycloak-Sitzung bei jedem Verbindungsaufbau, Einmal-Ticket an Person, Sitzung und Client-IP gebunden, Origin-Prüfung, Zielnetze `SSH_ALLOW_CIDR`, max. 5 Sitzungen je Person, Leerlauf 15 min, Höchstdauer 8 h, laufende Sitzungen durch andere Admins beendbar, Aufzeichnung | mittel |
+| R13 | G 0.23 | Konto des User-Help-Desks wird übernommen und greift auf Vault oder Server zu | hoch | Positivliste im Backend (nur `/api/stock/` und `/api/me`), Abweisung protokolliert, zweiter Faktor auch für UHD | gering |
+| R14 | G 0.23, G 0.21 | Übernommene Admin-Sitzung öffnet Root-Shells auf Servern über das Web-Terminal | sehr hoch | nur Rolle Admin, Vault-Entsperrung mit eigenem TOTP **und** passender Keycloak-Sitzung bei jedem Verbindungsaufbau, Einmal-Ticket an Person, Sitzung und Client-IP gebunden, Origin-Prüfung, Zielnetze `SSH_ALLOW_CIDR`, max. 5 Sitzungen je Person, Leerlauf 15 min, Höchstdauer 8 h, laufende Sitzungen durch andere Admins beendbar, Aufzeichnung | mittel |
 | R15 | G 0.23 | Man-in-the-Middle zwischen Gateway und Zielserver | hoch | Host-Schlüssel je Server gespeichert (Erstbestätigung durch Fingerabdruck-Vergleich), Abweichung bricht ab und alarmiert alle Admins, nur TR-02102-4-Algorithmen | gering |
-| R16 | G 0.19 | Aufzeichnungen enthalten vertrauliche Ausgaben (z. B. `cat` einer Konfigurationsdatei) | hoch | Aufzeichnung nur der Ausgabe, verschlüsselt über OpenBao Transit (Kontext je Sitzung und Block), Abspielen nur Admins mit entsperrtem Tresor und protokolliert, Löschung nach 180 Tagen | mittel |
+| R16 | G 0.19 | Aufzeichnungen enthalten vertrauliche Ausgaben (z. B. `cat` einer Konfigurationsdatei) | hoch | Aufzeichnung nur der Ausgabe, verschlüsselt über OpenBao Transit (Kontext je Sitzung und Block), Abspielen nur Admins mit entsperrtem Vault und protokolliert, Löschung nach 180 Tagen | mittel |
 | R17 | G 0.22, G 0.28 | Gefälschte Patch-Meldungen (Token gestohlen) verschleiern offene Lücken | mittel | Token nur als SHA-256 gespeichert, einmal angezeigt, je Server, widerrufbar; Meldung nur aus `AGENT_ALLOW_CIDR` und von der Inventar-IP; strenge Schema-Prüfung, Ablehnungen protokolliert, „meldet nicht“-Alarm | gering |
 | R18 | G 0.39 | Schadhafte Datei in der Dokumentation (z. B. präpariertes Office-Dokument) | mittel | Positivliste der Dateitypen mit Signaturprüfung, kein SVG/HTML, Auslieferung nur als Download mit `nosniff`, 25 MB-Grenze; Virenschutz am Client | mittel |
 
@@ -157,7 +157,7 @@ Restrisiken R3, R4, R5 und R10 werden von der IT-Leitung getragen (Abschnitt Res
 * Das Backend prüft **jedes** Token selbst: Signatur (RS256/PS256/ES256 über JWKS), Aussteller, Audience `werkbank-api`, Client `werkbank-frontend`, Ablauf, Token-Typ.
 * Zugang nur mit Realm-Rolle `werkbank-admin` (ORP.4). Abgewiesene Zugriffe werden protokolliert.
 * **Zweiter Faktor Pflicht** (`REQUIRE_MFA=1`): Claim `amr` muss `otp`, `hwk` oder `swk` enthalten (IA-2(1)).
-* **Tresor-Sperre mit eigenem TOTP** (`VAULT_REQUIRE_TOTP=1`): Liste, Anzeigen, Anlegen, Ändern und Löschen von Tresor-Einträgen erst nach Eingabe eines Einmalcodes, der unabhängig von Keycloak ist (eigenes Geheimnis je Admin, verschlüsselt wie Tresor-Einträge). Die Entsperrung gilt je Konto **und** Keycloak-Sitzung (`sid`) für `VAULT_UNLOCK_MINUTES` (Standard 10). Codes sind nur einmal gültig, nach 5 Fehlversuchen 15 Minuten Sperre, Zurücksetzen nur durch eine andere Person (Vier-Augen-Prinzip). Ein gestohlenes Sitzungstoken allein öffnet den Tresor damit nicht.
+* **Vault-Sperre mit eigenem TOTP** (`VAULT_REQUIRE_TOTP=1`): Liste, Anzeigen, Anlegen, Ändern und Löschen von Vault-Einträgen erst nach Eingabe eines Einmalcodes, der unabhängig von Keycloak ist (eigenes Geheimnis je Admin, verschlüsselt wie Vault-Einträge). Die Entsperrung gilt je Konto **und** Keycloak-Sitzung (`sid`) für `VAULT_UNLOCK_MINUTES` (Standard 10). Codes sind nur einmal gültig, nach 5 Fehlversuchen 15 Minuten Sperre, Zurücksetzen nur durch eine andere Person (Vier-Augen-Prinzip). Ein gestohlenes Sitzungstoken allein öffnet den Vault damit nicht.
 * Netzbeschränkung zusätzlich zur Firewall (`ALLOW_CIDR`). Anonyme Bereiche haben eigene, enge Freigaben: Abholseite (`SHARE_ALLOW_CIDR`), Statusseite (`STATUS_ALLOW_CIDR`), Kopplung (`INTEGRATION_ALLOW_CIDR`, Standard nur `127.0.0.1`).
 * **Nutzerverwaltung** (ORP.4.A2, A4, A8): eigener vertraulicher Client mit minimalen `realm-management`-Rechten (Konten lesen/ändern, Gruppen lesen); keine Rollen-, Client- oder Realm-Verwaltung. Nicht am eigenen Konto, letzter Admin geschützt, Kennwort/2FA/Sperre nur für Konten mit Werkbank-Zugang. Nach jeder Rechte- oder Sicherheitsänderung werden die Sitzungen des Kontos beendet. Temporäre Kennwörter (16 Zeichen, 4 Klassen) werden einmal angezeigt, nie gespeichert oder protokolliert.
 * **Öffentliche Statusseite:** nur Dienste mit ausdrücklich gesetztem öffentlichem Namen; Antwort ohne Ziele, IDs, Meldungen oder Latenzen; 30 s Cache und Ratenbegrenzung gegen Last; `noindex`. Texte (Einleitung, Hinweis, Kontakt) pflegen nur Admins, sie werden als reiner Text dargestellt (kein HTML/Markdown), Länge begrenzt, Änderungen protokolliert. Die Vorschau ist ein Admin-Endpunkt und verändert nichts.
@@ -187,7 +187,7 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 |---|---|
 | Browser ↔ proxy | TLS 1.2/1.3 nach BSI TR-02102-2, HSTS |
 | backend ↔ openbao | TLS 1.3, eigene CA, Zertifikat gepinnt |
-| Tresor-Inhalte | OpenBao Transit AES-256-GCM96, abgeleiteter Schlüssel je Eintrag; Rückfall AES-256-GCM mit Schlüsseldatei |
+| Vault-Inhalte | OpenBao Transit AES-256-GCM96, abgeleiteter Schlüssel je Eintrag; Rückfall AES-256-GCM mit Schlüsseldatei |
 | OpenBao-Speicher | Barrier-Verschlüsselung, Shamir 3 von 5 |
 | Datenträger | LUKS2 für `/srv` und Swap |
 | Backups | age (X25519, ChaCha20-Poly1305) |
@@ -210,7 +210,7 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 |---|---|---|
 | GRUB-Passwort | interaktiv zu vergeben, nicht skriptfähig | Konsolenzugriff über Rechenzentrum/Hypervisor-Rechte beschränkt |
 | Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei Installation | journald-Limits, auditd hält bei voller Platte an, Plattenplatz-Prüfung |
-| Festplattenverschlüsselung (LUKS) | nur bei Installation, verhindert unbeaufsichtigten Neustart | Hypervisor-/Storage-Verschlüsselung, Tresor und Backups zusätzlich verschlüsselt |
+| Festplattenverschlüsselung (LUKS) | nur bei Installation, verhindert unbeaufsichtigten Neustart | Hypervisor-/Storage-Verschlüsselung, Vault und Backups zusätzlich verschlüsselt |
 | Secure Boot | nur in Firmware/Hypervisor | AIDE, signierte Pakete |
 | `kernel.modules_disabled` | blockiert Docker-Module und Treiber bis Neustart | Modul-Sperrliste, SELinux |
 | FIPS-Modus | vom BSI nicht gefordert | Crypto-Policy BSI (TR-02102) |
@@ -232,7 +232,7 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 
 | Quelle | Inhalt | Aufbewahrung |
 |---|---|---|
-| Werkbank-Protokoll | Anlegen, Ändern, Löschen, Anzeigen von Geheimnissen, Exporte, abgewiesene Zugriffe, Einrichten/Entsperren/Sperren/Zurücksetzen der Tresor-Sperre inkl. Fehlversuche | 365 Tage (`RETENTION_AUDIT_DAYS`) |
+| Werkbank-Protokoll | Anlegen, Ändern, Löschen, Anzeigen von Geheimnissen, Exporte, abgewiesene Zugriffe, Einrichten/Entsperren/Sperren/Zurücksetzen der Vault-Sperre inkl. Fehlversuche | 365 Tage (`RETENTION_AUDIT_DAYS`) |
 | OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`, Rotation durch Betrieb |
 | Container-Logs | strukturierte JSON-Logs ohne Token | 5 × 20 MB je Container |
 | auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
@@ -243,13 +243,13 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 ## Aufgaben und Zertifikats-Upload (ab Dezember 2026)
 
-* **Aufgaben** sind nur für die Rolle Admin erreichbar (`/api/tasks` steht nicht auf der UHD-Positivliste, Default-Deny). Eingaben werden serverseitig mit Längengrenzen geprüft und von Steuerzeichen bereinigt; die Oberfläche gibt Texte nur als Text aus (kein HTML, Links nur für `http(s)`), die CSP bleibt unverändert. Optimistisches Sperren verhindert unbemerktes Überschreiben. Kommentare und Verlauf sind **append-only** (die App-Rolle hat nur `SELECT`/`INSERT`); jede Änderung steht zusätzlich im Protokoll, ohne Beschreibungs- und Kommentartext. Zuständig können nur angemeldete Personen mit Admin-Zugang werden (Tabelle `werkbank_people`). Restrisiko: Admins schreiben Geheimnisse in Aufgaben – Gegenmaßnahme: Hinweis im Benutzerhandbuch, Geheimnisse gehören in den Tresor.
+* **Aufgaben** sind nur für die Rolle Admin erreichbar (`/api/tasks` steht nicht auf der UHD-Positivliste, Default-Deny). Eingaben werden serverseitig mit Längengrenzen geprüft und von Steuerzeichen bereinigt; die Oberfläche gibt Texte nur als Text aus (kein HTML, Links nur für `http(s)`), die CSP bleibt unverändert. Optimistisches Sperren verhindert unbemerktes Überschreiben. Kommentare und Verlauf sind **append-only** (die App-Rolle hat nur `SELECT`/`INSERT`); jede Änderung steht zusätzlich im Protokoll, ohne Beschreibungs- und Kommentartext. Zuständig können nur angemeldete Personen mit Admin-Zugang werden (Tabelle `werkbank_people`). Restrisiko: Admins schreiben Geheimnisse in Aufgaben – Gegenmaßnahme: Hinweis im Benutzerhandbuch, Geheimnisse gehören in den Vault.
 * **TLS-Zertifikat hochladen** (*Einstellungen → Zertifikat*, nur Admin, 10 Versuche/Minute): Prüfung von Schlüsselpaar, Hostname, Laufzeit, Schlüsselstärke nach BSI TR-02102 und EKU vor dem Aktivieren; unsichere PKCS#12-Verfahren (RC2-40, ohne MAC) werden abgelehnt. Ablage als PEM im Volume `werkbank_tls` (Verzeichnis 0750, Besitz Backend, Gruppe nginx), der Proxy bindet es nur lesend ein und übernimmt es nur nach erfolgreichem `nginx -t`. Passwort und Schlüssel werden nie protokolliert. Restrisiko: Eine Admin-Person mit kompromittiertem Konto könnte ein eigenes, gültiges Zertifikat der internen CA einspielen – Gegenmaßnahmen: 2FA-Pflicht, Protokolleintrag `admin.tls.install` mit Fingerabdruck, Prüfung im Rahmen der Protokollsichtung.
 
 ## Seiten-Freigaben je Rolle (ab Dezember 2026)
 
 * Admins geben unter *Einstellungen → Rollen* den Rollen UHD und Abteilungsleiter Seiten frei (Aufgaben, Uptime, Server & IPs, Lager) mit der Stufe *Lesen* oder *Bearbeiten*. Das Backend prüft jede Anfrage im zentralen Auth-Hook gegen die Tabelle `page_grants` (Default-Deny, Cache 15 s); *Lesen* lässt nur `GET`/`HEAD` zu. Abweisungen stehen als `auth.denied` mit Seite und Grund im Protokoll, Änderungen als `role.pages`.
-* Tresor, Protokoll und Einstellungen sind technisch nicht freigebbar (Datenbank-Constraint und Prüfung im Code). Auch auf freigegebenen Seiten werden Tresor-Bezüge (Einträge am Server, Zertifikate im Uptime-Überblick) nur Admins ausgeliefert; Felder der öffentlichen Statusseite und das Löschen von Aufgaben bleiben Admins vorbehalten.
+* Vault, Protokoll und Einstellungen sind technisch nicht freigebbar (Datenbank-Constraint und Prüfung im Code). Auch auf freigegebenen Seiten werden Vault-Bezüge (Einträge am Server, Zertifikate im Uptime-Überblick) nur Admins ausgeliefert; Felder der öffentlichen Statusseite und das Löschen von Aufgaben bleiben Admins vorbehalten.
 * Restrisiko: zu weite Freigaben – Gegenmaßnahme: Anzeige der Freigaben in der Härtungsübersicht, halbjährliche Rezertifizierung.
 
 ## Whiteboard und Werkzeug-Freigaben (ab Dezember 2026)
@@ -260,11 +260,11 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 ## Web-SSH, Patch-Agent, Dokumentation und Wartungsfenster (ab Dezember 2026)
 
-* **Web-SSH-Terminal:** Das Gateway ist ein eigener Container (Node, `ssh2`, nicht-root, schreibgeschütztes Dateisystem, keine Capabilities) **ohne** Zugang zu Datenbank und OpenBao. Ablauf: Das Backend prüft Rolle, Tresor-Entsperrung (TOTP, gebunden an Konto und Keycloak-Sitzung), Zielnetz und Sitzungslimit und gibt ein Einmal-Ticket (30 s, nur als Hash gespeichert) aus. Der Browser übergibt es über WebSocket an das Gateway; das Gateway löst es mit dem Gateway-Token beim Backend ein (atomar, einmalig, an Client-IP und Origin gebunden) und erhält erst dann den privaten Schlüssel – er wird nur im Speicher gehalten und nie an den Browser gegeben. Host-Schlüssel werden je Server gepinnt; eine Abweichung bricht ab, wird protokolliert und an alle Admins gemeldet. Die Bildschirmausgabe wird als asciicast in Blöcken gzip-komprimiert und über OpenBao Transit verschlüsselt (Kontext `ssh:<Sitzung>:<Block>`); fällt die Aufzeichnung aus, endet die Sitzung (*fail closed*). Abspielen nur für Admins mit entsperrtem Tresor (`ssh.recording.view`). Die strenge CSP bleibt unverändert: die Stile des Terminals werden als Constructable Stylesheet gesetzt, `'unsafe-inline'` ist nicht nötig.
+* **Web-SSH-Terminal:** Das Gateway ist ein eigener Container (Node, `ssh2`, nicht-root, schreibgeschütztes Dateisystem, keine Capabilities) **ohne** Zugang zu Datenbank und OpenBao. Ablauf: Das Backend prüft Rolle, Vault-Entsperrung (TOTP, gebunden an Konto und Keycloak-Sitzung), Zielnetz und Sitzungslimit und gibt ein Einmal-Ticket (30 s, nur als Hash gespeichert) aus. Der Browser übergibt es über WebSocket an das Gateway; das Gateway löst es mit dem Gateway-Token beim Backend ein (atomar, einmalig, an Client-IP und Origin gebunden) und erhält erst dann den privaten Schlüssel – er wird nur im Speicher gehalten und nie an den Browser gegeben. Host-Schlüssel werden je Server gepinnt; eine Abweichung bricht ab, wird protokolliert und an alle Admins gemeldet. Die Bildschirmausgabe wird als asciicast in Blöcken gzip-komprimiert und über OpenBao Transit verschlüsselt (Kontext `ssh:<Sitzung>:<Block>`); fällt die Aufzeichnung aus, endet die Sitzung (*fail closed*). Abspielen nur für Admins mit entsperrtem Vault (`ssh.recording.view`). Die strenge CSP bleibt unverändert: die Stile des Terminals werden als Constructable Stylesheet gesetzt, `'unsafe-inline'` ist nicht nötig.
 * **Patch-Agenten:** Push-Modell, die Werkbank erhält keine Zugangsdaten zu Servern. Token `wbp_…` (256 Bit) je Server, nur der SHA-256-Hash liegt in der Datenbank; eigener Proxy-Pfad mit Netzfreigabe `AGENT_ALLOW_CIDR` und Ratenbegrenzung, im Backend zusätzlich Abgleich mit der Inventar-IP (`PATCH_STRICT_IP`). Der Agent hält das Token aus der Prozessliste heraus (Header aus Datei), läuft unter Linux als gehärteter systemd-Dienst, unter Windows als SYSTEM-Aufgabe mit geschützter Token-Datei. Paketnamen und Versionen werden auf eine Zeichen-Positivliste geprüft.
-* **Dokumentation:** Der Editor (TipTap/ProseMirror) speichert **kein HTML**, sondern ein JSON-Dokument; das Backend prüft es gegen eine Positivliste (Knoten, Formatierungen, Attribute), Farben nur aus einer festen Palette, Links nur `http(s)`, `mailto` und relativ, Bilder nur eingebettet als PNG/JPEG/WebP/GIF (keine externen Quellen, kein SVG), Tiefe und Umfang begrenzt. Darstellung ausschließlich über das Schema des Editors; Ausrichtung und Farben über CSS-Klassen, damit die strenge CSP (`style-src 'self'`) unverändert bleibt. Ältere Markdown-Seiten werden mit dem eigenen Renderer (Text immer maskiert) übernommen. Der Word-Export maskiert alle Inhalte. Dateien nur aus einer Positivliste mit Signaturprüfung, Auslieferung als Anhang. Versionen sind append-only (`SELECT`/`INSERT`, Löschen nur mit dem Dokument durch Admins); jede inhaltliche Änderung erzeugt eine neue Version und hebt eine Freigabe auf. Abrufe als *vertraulich* eingestufter Dokumente werden protokolliert. **Risikoakzeptanz:** Dokumente werden nicht wie der Tresor verschlüsselt (Volltextsuche); Schutz über Zugriffskontrolle, verschlüsselte Backups und den Hinweis, keine Geheimnisse abzulegen.
+* **Dokumentation:** Der Editor (TipTap/ProseMirror) speichert **kein HTML**, sondern ein JSON-Dokument; das Backend prüft es gegen eine Positivliste (Knoten, Formatierungen, Attribute), Farben nur aus einer festen Palette, Links nur `http(s)`, `mailto` und relativ, Bilder nur eingebettet als PNG/JPEG/WebP/GIF (keine externen Quellen, kein SVG), Tiefe und Umfang begrenzt. Darstellung ausschließlich über das Schema des Editors; Ausrichtung und Farben über CSS-Klassen, damit die strenge CSP (`style-src 'self'`) unverändert bleibt. Ältere Markdown-Seiten werden mit dem eigenen Renderer (Text immer maskiert) übernommen. Der Word-Export maskiert alle Inhalte. Dateien nur aus einer Positivliste mit Signaturprüfung, Auslieferung als Anhang. Versionen sind append-only (`SELECT`/`INSERT`, Löschen nur mit dem Dokument durch Admins); jede inhaltliche Änderung erzeugt eine neue Version und hebt eine Freigabe auf. Abrufe als *vertraulich* eingestufter Dokumente werden protokolliert. **Risikoakzeptanz:** Dokumente werden nicht wie der Vault verschlüsselt (Volltextsuche); Schutz über Zugriffskontrolle, verschlüsselte Backups und den Hinweis, keine Geheimnisse abzulegen.
 * **Wartungsfenster:** unterdrücken nur Alarme und die Wertung in der Verfügbarkeit; Prüfungen laufen weiter und sind markiert. Höchstdauer 14 Tage; Änderungen protokolliert.
-* **Globale Suche:** nutzt dieselben Seiten- und Werkzeugfreigaben wie die einzelnen Bereiche; Tresor-Treffer nur für Admins und nur mit Namen. **Datei-Konverter:** läuft vollständig im Browser, keine Server-Schnittstelle.
+* **Globale Suche:** nutzt dieselben Seiten- und Werkzeugfreigaben wie die einzelnen Bereiche; Vault-Treffer nur für Admins und nur mit Namen. **Datei-Konverter:** läuft vollständig im Browser, keine Server-Schnittstelle.
 
 ## Türtransponder und Abteilungs-Links (ab Dezember 2026)
 
@@ -275,7 +275,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 * **Konten löschen:** nur Admins, Bestätigung durch Eingabe des Anmeldenamens, Ratenbegrenzung. Erlaubt nur für Konten mit Werkbank-Zugang oder in der Werkbank angelegte (Nachweis über `user.create` im Protokoll); reine Portal-Konten bleiben Sache des Portals. Eigenes Konto und letzter Admin sind geschützt. Vor dem Löschen werden alle Sitzungen beendet. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis, Revisionssicherheit).
 * **Onboarding:** Verwaltung nur durch Admins; die neue Person liest nur ihr eigenes laufendes Onboarding (Abgleich über den Anmeldenamen aus dem Token) und hakt nur Schritte mit Zuständigkeit *Neue Person* ab. Links in Schritten nur auf interne Pfade (kein Phishing-Link in einer Anleitung). Unterstützt ORP.2 (Personal: Einarbeitung, Verpflichtung) und ORP.4 (Zugänge geregelt vergeben).
-* **Rolle Extern:** eigene Rolle für Dienstleister (OPS.2.3, ORP.4): Default-Deny, nur einzeln freigegebene Werkzeuge und Seiten (Aus/Lesen/Bearbeiten, Empfehlung: nur Lesen und nur für die Dauer des Auftrags), nie Tresor, Protokoll, Einstellungen und Abteilungs-Links (interne Admin-Adressen). Zweiter Faktor wie für alle Rollen Pflicht. Rezertifizierung halbjährlich mit Prüfung des Auftragsendes.
+* **Rolle Extern:** eigene Rolle für Dienstleister (OPS.2.3, ORP.4): Default-Deny, nur einzeln freigegebene Werkzeuge und Seiten (Aus/Lesen/Bearbeiten, Empfehlung: nur Lesen und nur für die Dauer des Auftrags), nie Vault, Protokoll, Einstellungen und Abteilungs-Links (interne Admin-Adressen). Zweiter Faktor wie für alle Rollen Pflicht. Rezertifizierung halbjährlich mit Prüfung des Auftragsendes.
 
 # Organisatorische Maßnahmen
 
@@ -291,7 +291,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 | Klasse | Beispiel | Meldung |
 |---|---|---|
-| Kritisch | Verdacht auf Kompromittierung des Tresors oder Hosts | sofort ISB und IT-Leitung |
+| Kritisch | Verdacht auf Kompromittierung des Vaults oder Hosts | sofort ISB und IT-Leitung |
 | Hoch | auffällige `reveal`-Häufung, unbekannte Anmeldung | ISB am selben Tag |
 | Mittel | Ausfall der Werkbank > 4 h | Betrieb |
 
@@ -307,7 +307,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 | Lage | Sofortmaßnahmen |
 |---|---|
-| Admin-Konto kompromittiert | Konto in Keycloak sperren, Tresor-TOTP des Kontos zurücksetzen, Sitzungen beenden, Protokoll nach `vault.reveal` des Kontos durchsuchen, **alle angezeigten Geheimnisse am Zielsystem ändern** |
+| Admin-Konto kompromittiert | Konto in Keycloak sperren, Vault-TOTP des Kontos zurücksetzen, Sitzungen beenden, Protokoll nach `vault.reveal` des Kontos durchsuchen, **alle angezeigten Geheimnisse am Zielsystem ändern** |
 | Schlüsselteil verloren | Rekey mit drei vorhandenen Teilen, neue Teile verteilen |
 | Host kompromittiert | Server vom Netz, OpenBao gilt als kompromittiert: alle Geheimnisse an den Zielsystemen ändern, Neuaufbau |
 | Datenbank-Dump abgeflossen | ohne OpenBao-Zugriff nicht entschlüsselbar; Prüfen, ob auch OpenBao betroffen ist; Metadaten (Netzpläne) als offengelegt behandeln |
@@ -321,7 +321,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 | OpenBao-Schlüsselteile | Rekey bei Wechsel einer verwahrenden Person |
 | Datenbankkennwörter | bei Verdacht, sonst jährlich |
 | TLS-Zertifikate | vor Ablauf (Uptime-Monitor „Zertifikat“ auf die eigene Adresse) |
-| Lokale Tresor-Schlüsseldatei | neue Zeile oben anfügen; nach vollständiger Umstellung auf OpenBao entfällt sie |
+| Lokale Vault-Schlüsseldatei | neue Zeile oben anfügen; nach vollständiger Umstellung auf OpenBao entfällt sie |
 
 # Zuordnung zu NIST CSF 2.0
 
@@ -343,7 +343,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 | CM-6, CM-7 | Härtungsskripte, minimale Dienste |
 | CP-9, CP-10 | Backup, Wiederherstellung |
 | IA-2(1), IA-5 | 2FA, keine eigenen Kennwörter |
-| IA-11 | erneute Authentisierung (TOTP) vor Zugriff auf den Tresor, zeitlich begrenzt |
+| IA-11 | erneute Authentisierung (TOTP) vor Zugriff auf den Vault, zeitlich begrenzt |
 | AC-7 | Sperre nach 5 Fehlversuchen |
 | SC-7 | Netzsegmente, Firewall |
 | SC-8, SC-13 | TLS, zugelassene Verfahren |

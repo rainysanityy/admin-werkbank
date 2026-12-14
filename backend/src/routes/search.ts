@@ -1,7 +1,7 @@
 /**
- * Globale Suche (Strg+K): Server, Netze, Monitore, Aufgaben, Lager, Tresor-Namen, Whiteboards, eigene Links.
+ * Globale Suche (Strg+K): Server, Netze, Monitore, Aufgaben, Lager, Vault-Namen, Whiteboards, eigene Links.
  * Treffer nur aus Bereichen, die der Rolle freigegeben sind (Rollenverwaltung, Werkzeug-Freigaben);
- * Tresor nur für Admins und nur Metadaten (Name, Benutzername, Typ) – nie Geheimnisse.
+ * Vault nur für Admins und nur Metadaten (Name, Benutzername, Typ) – nie Geheimnisse.
  */
 import { isIP } from 'node:net';
 import type { FastifyInstance } from 'fastify';
@@ -72,7 +72,7 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
             ORDER BY (d.title ILIKE $1) DESC, d.updated_at DESC LIMIT ${PER_TYPE}`, [like]);
     }
     if (u.role === 'admin') {
-      run(`SELECT 'vault' AS type, v.id::text, v.name AS title, concat_ws(' · ', v.kind, nullif(v.username, ''), h.hostname) AS subtitle, '/tresor?id=' || v.id AS link
+      run(`SELECT 'vault' AS type, v.id::text, v.name AS title, concat_ws(' · ', v.kind, nullif(v.username, ''), h.hostname) AS subtitle, '/vault?id=' || v.id AS link
              FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
             WHERE v.name ILIKE $1 OR v.username ILIKE $1 OR v.url ILIKE $1 OR array_to_string(v.tags, ' ') ILIKE $1 OR v.cert_subject ILIKE $1
             ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like]);

@@ -241,7 +241,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     await call('anna', 'PUT', '/api/tools/permissions', { grants: [] });
   });
 
-  it('Rollenverwaltung: Seiten je Rolle (Aus/Lesen/Bearbeiten), Tresor & Co. bleiben Admin', async () => {
+  it('Rollenverwaltung: Seiten je Rolle (Aus/Lesen/Bearbeiten), Vault & Co. bleiben Admin', async () => {
     const LEAD = ['werkbank-abteilungsleiter'];
     const UHD = ['werkbank-uhd'];
     const roles = await call('anna', 'GET', '/api/admin/roles');

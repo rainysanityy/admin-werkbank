@@ -10,7 +10,7 @@ export interface AuthUser {
   username: string;
   name: string;
   email: string | null;
-  /** Keycloak-Sitzung (Claim sid); bindet die Tresor-Entsperrung an die Anmeldung */
+  /** Keycloak-Sitzung (Claim sid); bindet die Vault-Entsperrung an die Anmeldung */
   sid: string;
   /** admin: alles; uhd: User-Help-Desk (Lager + freigegebene Werkzeuge); lead: Abteilungsleiter (nur freigegebene Werkzeuge);
    *  integration: Dienstkonto des Service-Portals */

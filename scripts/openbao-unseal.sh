@@ -27,7 +27,7 @@ while :; do
     echo "OpenBao ist noch nicht initialisiert → scripts/openbao-init.sh"; exit 1
   fi
   if [[ "$(jq -r '.sealed' <<<"$st")" == "false" ]]; then
-    echo "✓ OpenBao ist entsperrt. Der Tresor der Werkbank ist wieder verfügbar."
+    echo "✓ OpenBao ist entsperrt. Der Vault der Werkbank ist wieder verfügbar."
     exit 0
   fi
   echo "Versiegelt – Fortschritt $(jq -r '.progress' <<<"$st") von $(jq -r '.t' <<<"$st") Teilen."

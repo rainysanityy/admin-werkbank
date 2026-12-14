@@ -3,7 +3,7 @@
 # Verschlüsseltes Backup der Admin-Werkbank (BSI CON.3 / OPS.1.2.2, NIST CP-9, SC-28)
 #  - pg_dump der Werkbank-Datenbank (Custom-Format)
 #  - OpenBao: Raft-Snapshot (zusätzlich durch OpenBao selbst verschlüsselt)
-#  - lokale Tresor-Schlüsseldatei (für Einträge aus der Zeit vor OpenBao)
+#  - lokale Vault-Schlüsseldatei (für Einträge aus der Zeit vor OpenBao)
 #  - Konfiguration ohne Klartext-Passwörter
 #  Alles wird mit age an BACKUP_AGE_RECIPIENT verschlüsselt (privater Schlüssel offline),
 #  SHA-256-Prüfsummen, Rotation nach BACKUP_RETENTION_DAYS.
@@ -57,7 +57,7 @@ else
   echo "  (übersprungen: OpenBao noch nicht eingerichtet)"
 fi
 
-echo "→ Sichere lokale Tresor-Schlüsseldatei"
+echo "→ Sichere lokale Vault-Schlüsseldatei"
 enc "${DEST}/werkbank_vault_keys.age" < secrets/werkbank_vault_keys
 [[ -s secrets/werkbank_audit_key ]] && enc "${DEST}/werkbank_audit_key.age" < secrets/werkbank_audit_key
 

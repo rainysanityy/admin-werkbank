@@ -19,10 +19,10 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 
 | Einsatz | Verfahren | Schlüssel | Bewertung nach TR-02102 |
 |---|---|---|---|
-| Tresor-Inhalte (Normalfall) | OpenBao Transit, AES-256-GCM96, Schlüsselableitung je Eintrag (Kontext = Eintrags-ID) | Transit-Schlüssel `werkbank-tresor` in OpenBao | empfohlen |
-| Tresor-Inhalte (Rückfall/Altbestand) | AES-256-GCM, 96-Bit-Zufalls-IV, Eintrags-ID als AAD | lokale Schlüsseldatei, 256 Bit aus `openssl rand` | empfohlen |
-| Feste Felder des CSV-Erstellers | wie Tresor-Inhalte | wie oben | empfohlen |
-| Tresor-Sperre (TOTP) | RFC 6238, HMAC-SHA1, 30 s, 6 Ziffern, ±1 Schritt, Einmalverwendung | 160-Bit-Geheimnis je Admin, verschlüsselt wie Tresor-Inhalte | geeignet (HMAC-SHA1 ist für HOTP/TOTP weiterhin sicher; SHA-1 nicht für Signaturen) |
+| Vault-Inhalte (Normalfall) | OpenBao Transit, AES-256-GCM96, Schlüsselableitung je Eintrag (Kontext = Eintrags-ID) | Transit-Schlüssel `werkbank-tresor` in OpenBao | empfohlen |
+| Vault-Inhalte (Rückfall/Altbestand) | AES-256-GCM, 96-Bit-Zufalls-IV, Eintrags-ID als AAD | lokale Schlüsseldatei, 256 Bit aus `openssl rand` | empfohlen |
+| Feste Felder des CSV-Erstellers | wie Vault-Inhalte | wie oben | empfohlen |
+| Vault-Sperre (TOTP) | RFC 6238, HMAC-SHA1, 30 s, 6 Ziffern, ±1 Schritt, Einmalverwendung | 160-Bit-Geheimnis je Admin, verschlüsselt wie Vault-Inhalte | geeignet (HMAC-SHA1 ist für HOTP/TOTP weiterhin sicher; SHA-1 nicht für Signaturen) |
 | OpenBao-Speicher | Barrier AES-256-GCM, Keyring | Root Key, durch Shamir-Teilung geschützt (3 von 5) | empfohlen |
 | Browser ↔ Werkbank | TLS 1.3 / TLS 1.2 mit ECDHE und AEAD | Serverzertifikat der internen PKI | empfohlen |
 | Backend ↔ OpenBao | TLS 1.3, ECDSA P-256 | eigene CA (`secrets/openbao/`) | empfohlen |
@@ -37,13 +37,13 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
 | Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
 | Whiteboard-Inhalte | keine eigene Verschlüsselung (Transport per TLS, Datenbank im internen Netz); Tafeln sind nicht für Geheimnisse gedacht | – | – |
-| Web-SSH Gateway → Server | KEX curve25519-sha256, ECDH P-256/384/521, DH group16/18; Chiffren AES-GCM, AES-CTR; MAC HMAC-SHA2-256/512 (ETM bevorzugt); Host-Schlüssel Ed25519, ECDSA, RSA-SHA2; keine Kompression, kein SHA-1, kein CBC | SSH-Schlüssel aus dem Tresor (nur für die Dauer des Verbindungsaufbaus im Speicher) | empfohlen (TR-02102-4) |
+| Web-SSH Gateway → Server | KEX curve25519-sha256, ECDH P-256/384/521, DH group16/18; Chiffren AES-GCM, AES-CTR; MAC HMAC-SHA2-256/512 (ETM bevorzugt); Host-Schlüssel Ed25519, ECDSA, RSA-SHA2; keine Kompression, kein SHA-1, kein CBC | SSH-Schlüssel aus dem Vault (nur für die Dauer des Verbindungsaufbaus im Speicher) | empfohlen (TR-02102-4) |
 | Web-SSH Host-Schlüssel | SHA-256-Fingerabdruck, TOFU mit Bestätigung, danach feste Prüfung; nur bekannte Schlüsseltypen werden ausgehandelt | – | geeignet |
 | Web-SSH Sitzungsticket | 256 Bit aus CSPRNG, einmalig, 30 s gültig; gespeichert nur als SHA-256 | – | empfohlen |
 | Web-SSH Gateway ↔ Backend | Bearer-Token (256 Bit, `secrets/werkbank_sshgw_token`), Vergleich zeitkonstant über SHA-256 | Gateway-Token | empfohlen |
-| SSH-Aufzeichnungen | wie Tresor-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
+| SSH-Aufzeichnungen | wie Vault-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
 | Patch-Agent-Token | 256 Bit aus CSPRNG (`wbp_…`), gespeichert nur als SHA-256, beim Agent nur für root/SYSTEM lesbar; Transport per TLS | je Server | empfohlen |
-| Dokumentation und Anhänge | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Tresor nutzen | – | – |
+| Dokumentation und Anhänge | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
 | Datei-Konverter | läuft vollständig im Browser, keine Übertragung an den Server | – | – |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
 
@@ -51,7 +51,7 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 
 Das per Oberfläche hochgeladene Zertifikat kommt als PKCS#12 (.p12/.pfx). Akzeptiert werden PBES2 mit AES und 3DES (Altbestand), abgelehnt RC2-40 und Dateien ohne MAC. Vor dem Aktivieren wird geprüft: Schlüssel passt zum Zertifikat, Hostname im SAN, Laufzeit, RSA ≥ 3000 bit bzw. ECDSA P-256/P-384 (BSI TR-02102-1), EKU *serverAuth*. Gespeichert werden Zertifikat (mit Kette, ohne Wurzel) und privater Schlüssel als PEM im Volume `werkbank_tls` (Verzeichnis 0750, nur Backend und Proxy); das Passwort der Datei wird nicht gespeichert. Der Proxy kopiert beides in ein tmpfs und liefert es mit den TLS-Einstellungen aus *Transport* aus.
 
-# Tresor-Verschlüsselung im Detail
+# Vault-Verschlüsselung im Detail
 
 ## OpenBao Transit
 
@@ -103,7 +103,7 @@ Kein Mensch darf mehr als einen Teil besitzen. Die Linux-Administration, die den
 ## Aufbewahrung
 
 * Jeder Teil auf Papier, in einem versiegelten, nummerierten Umschlag (Siegelnummer im Übergabeprotokoll).
-* Aufbewahrung im persönlichen Tresor oder abschließbaren Schrank der verwahrenden Person, nicht am Arbeitsplatzrechner, nicht in E-Mail, nicht im Kennwortmanager der Werkbank.
+* Aufbewahrung im persönlichen Vault oder abschließbaren Schrank der verwahrenden Person, nicht am Arbeitsplatzrechner, nicht in E-Mail, nicht im Kennwortmanager der Werkbank.
 * Mindestens zwei Teile an einem anderen Standort (Brandabschnitt) als der Server.
 
 ## Entsperren

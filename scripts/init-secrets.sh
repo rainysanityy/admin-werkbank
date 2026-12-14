@@ -3,8 +3,8 @@
 # Erzeugt zufällige Secrets und die Laufzeitkonfiguration – einmalig vor dem 1. Start.
 # Vorhandene Dateien werden NICHT überschrieben.
 #
-# WICHTIG: secrets/werkbank_vault_keys ist der Schlüssel des Tresors. Geht er verloren,
-# sind alle Tresor-Einträge unwiederbringlich verloren. Das Backup (scripts/backup.sh)
+# WICHTIG: secrets/werkbank_vault_keys ist der Schlüssel des Vaults. Geht er verloren,
+# sind alle Vault-Einträge unwiederbringlich verloren. Das Backup (scripts/backup.sh)
 # sichert ihn verschlüsselt mit; zusätzlich offline (z. B. versiegelt) hinterlegen.
 # =============================================================================
 set -euo pipefail
@@ -26,7 +26,7 @@ f=secrets/werkbank_vault_keys
 if [[ -s "$f" ]]; then
   echo "• $f existiert bereits – unverändert"
 else
-  printf '# Tresor-Schlüssel (erste Zeile = aktiv). Rotation: neue Zeile OBEN einfügen, alte behalten.\nk%s:%s\n' \
+  printf '# Vault-Schlüssel (erste Zeile = aktiv). Rotation: neue Zeile OBEN einfügen, alte behalten.\nk%s:%s\n' \
     "$(date +%Y%m%d)" "$(openssl rand -base64 32)" > "$f"
   echo "✓ $f erzeugt – bitte zusätzlich offline sichern!"
 fi

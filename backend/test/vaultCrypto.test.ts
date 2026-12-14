@@ -37,7 +37,7 @@ class FakeBao extends BaoClient {
 
 const localKeys = () => parseVaultKeys(`k1:${randomBytes(32).toString('base64')}\n`);
 
-describe('Tresor über OpenBao', () => {
+describe('Vault über OpenBao', () => {
   it('verschlüsselt neue Einträge über Transit und entschlüsselt sie wieder', async () => {
     const bao = new FakeBao();
     const c = createVaultCrypto(opts, null, bao);
@@ -80,7 +80,7 @@ describe('Tresor über OpenBao', () => {
     expect((await c.seal('id-2', { password: 'neu' })).keyId).toBe('bao:werkbank-tresor');
   });
 
-  it('ohne Schlüssel und ohne OpenBao ist der Tresor aus', async () => {
+  it('ohne Schlüssel und ohne OpenBao ist der Vault aus', async () => {
     const c = createVaultCrypto(null, null);
     expect((await c.status()).backend).toBe('none');
     await expect(c.seal('a', {})).rejects.toMatchObject({ statusCode: 503 });

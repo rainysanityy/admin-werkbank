@@ -90,7 +90,7 @@ function LinkDialog({ open, link, groups, base, team, onClose, onSaved }: { open
           <input id="l-note" className="input" maxLength={200} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="z. B. nur aus dem Admin-Netz" /></div>
       </div>
       <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
-      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle mit Zugang zur Werkbank (Admins, UHD, Abteilungsleiter), nicht aber Externe. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Tresor.</p>
+      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle mit Zugang zur Werkbank (Admins, UHD, Abteilungsleiter), nicht aber Externe. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Vault.</p>
     </Dialog>
   );
 }

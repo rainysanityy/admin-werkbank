@@ -21,7 +21,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?:
   { title: 'Netze', link: '/inventar/netze', icon: 'lan', page: 'server', words: 'subnetze vlan' },
   { title: 'Patch-Stand', link: '/inventar/patches', icon: 'shield', page: 'server', words: 'updates agent' },
   { title: 'SSH-Sitzungen', link: '/inventar/ssh', icon: 'terminal', admin: true, words: 'aufzeichnung terminal' },
-  { title: 'Tresor', link: '/tresor', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
+  { title: 'Vault', link: '/vault', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
   { title: 'Lager', link: '/lager', icon: 'package', page: 'lager', words: 'bestand' },
   { title: 'Lager: Geräte', link: '/lager/geraete', icon: 'laptop', page: 'lager' },
   { title: 'Dokumentation', link: '/doku', icon: 'book', page: 'doku', words: 'konzepte handbuch' },
@@ -38,7 +38,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?:
 const TYPE: Record<string, { label: string; icon: string }> = {
   host: { label: 'Server', icon: 'dns' }, subnet: { label: 'Netze', icon: 'lan' }, monitor: { label: 'Monitore', icon: 'activity' },
   task: { label: 'Aufgaben', icon: 'list_check' }, device: { label: 'Geräte', icon: 'laptop' }, article: { label: 'Lagerartikel', icon: 'package' },
-  doc: { label: 'Dokumentation', icon: 'file_text' }, vault: { label: 'Tresor', icon: 'lock' }, whiteboard: { label: 'Whiteboards', icon: 'chalkboard' },
+  doc: { label: 'Dokumentation', icon: 'file_text' }, vault: { label: 'Vault', icon: 'lock' }, whiteboard: { label: 'Whiteboards', icon: 'chalkboard' },
   link: { label: 'Meine Links', icon: 'bookmark' },
 };
 

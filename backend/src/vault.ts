@@ -1,5 +1,5 @@
 /**
- * Tresor-Verschlüsselung: AES-256-GCM, Schlüssel liegen außerhalb der Datenbank
+ * Vault-Verschlüsselung: AES-256-GCM, Schlüssel liegen außerhalb der Datenbank
  * (Docker-Secret, Datei mit Zeilen "schlüssel-id:base64(32 Byte)"; die erste Zeile ist der aktive Schlüssel,
  * weitere Zeilen sind ältere Schlüssel zum Entschlüsseln nach einer Rotation).
  * Die Datensatz-ID ist als AAD gebunden: ein Chiffrat lässt sich nicht unbemerkt einem anderen Eintrag unterschieben.
@@ -16,14 +16,14 @@ export function parseVaultKeys(text: string): VaultKeys {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
     const m = /^([a-z0-9-]{1,32}):([A-Za-z0-9+/=]{40,})$/.exec(line);
-    if (!m) throw new Error('Tresor-Schlüsseldatei: ungültige Zeile (Format "id:base64")');
+    if (!m) throw new Error('Vault-Schlüsseldatei: ungültige Zeile (Format "id:base64")');
     const key = Buffer.from(m[2]!, 'base64');
-    if (key.length !== 32) throw new Error(`Tresor-Schlüssel ${m[1]} muss 32 Byte lang sein`);
-    if (keys.has(m[1]!)) throw new Error(`Tresor-Schlüssel ${m[1]} doppelt vorhanden`);
+    if (key.length !== 32) throw new Error(`Vault-Schlüssel ${m[1]} muss 32 Byte lang sein`);
+    if (keys.has(m[1]!)) throw new Error(`Vault-Schlüssel ${m[1]} doppelt vorhanden`);
     keys.set(m[1]!, key);
     if (!activeId) activeId = m[1]!;
   }
-  if (!activeId) throw new Error('Tresor-Schlüsseldatei enthält keinen Schlüssel');
+  if (!activeId) throw new Error('Vault-Schlüsseldatei enthält keinen Schlüssel');
   return { activeId, keys };
 }
 
@@ -49,7 +49,7 @@ export function seal(keys: VaultKeys, itemId: string, secret: Record<string, str
 
 export function unseal(keys: VaultKeys, itemId: string, s: Sealed): Record<string, string> {
   const key = keys.keys.get(s.keyId);
-  if (!key) throw new Error(`Tresor-Schlüssel ${s.keyId} ist nicht geladen`);
+  if (!key) throw new Error(`Vault-Schlüssel ${s.keyId} ist nicht geladen`);
   const d = createDecipheriv('aes-256-gcm', key, s.iv);
   d.setAAD(Buffer.from(`werkbank-vault:${itemId}`));
   d.setAuthTag(s.tag);

@@ -57,10 +57,10 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
       tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
     });
     onSaved();
-  }, 'Im Tresor gespeichert');
+  }, 'Im Vault gespeichert');
 
   return (
-    <Dialog open={open} title="Neuer Tresor-Eintrag" onClose={onClose}
+    <Dialog open={open} title="Neuer Vault-Eintrag" onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !n.name} onClick={() => void submit()}><Icon name="lock" size={20} /> Verschlüsselt speichern</button></>}>
       <ErrorBanner error={error} />
@@ -147,7 +147,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
     <Dialog open title={item.name} onClose={onClose} closeOnBackdrop
       actions={<>
         <button className="btn text" onClick={async () => {
-          if (!window.confirm(`„${item.name}“ endgültig aus dem Tresor löschen?`)) return;
+          if (!window.confirm(`„${item.name}“ endgültig aus dem Vault löschen?`)) return;
           await api.del(`/api/vault/${item.id}`); snack('Eintrag gelöscht'); onDeleted();
         }}><Icon name="delete" size={20} /> Löschen</button>
         <span className="grow" />
@@ -202,7 +202,7 @@ function VaultStatusBanner({ status }: { status: VaultStatus | null | undefined 
     return (
       <div className="banner tone-error" role="alert">
         <Icon name={status.sealed ? 'lock' : 'warning'} />
-        <div className="body-m"><strong>{status.sealed ? 'Tresor versiegelt.' : 'Tresor nicht verfügbar.'}</strong> {status.message}
+        <div className="body-m"><strong>{status.sealed ? 'Vault versiegelt.' : 'Vault nicht verfügbar.'}</strong> {status.message}
           {status.sealed ? ' Anzeigen und Anlegen sind gesperrt, die Liste bleibt sichtbar.' : ''}</div>
       </div>
     );
@@ -211,7 +211,7 @@ function VaultStatusBanner({ status }: { status: VaultStatus | null | undefined 
     <div className="banner tone-info">
       <Icon name="lock" />
       <div className="body-m">{status.backend === 'openbao'
-        ? 'Geheime Daten werden über OpenBao verschlüsselt (Transit, ein Schlüssel je Eintrag abgeleitet). Der Schlüssel verlässt OpenBao nie, nach einem Neustart muss der Tresor von mehreren Admins entsperrt werden.'
+        ? 'Geheime Daten werden über OpenBao verschlüsselt (Transit, ein Schlüssel je Eintrag abgeleitet). Der Schlüssel verlässt OpenBao nie, nach einem Neustart muss der Vault von mehreren Admins entsperrt werden.'
         : 'Geheime Daten werden mit AES-256-GCM verschlüsselt, der Schlüssel liegt außerhalb der Datenbank. Empfohlen: OpenBao einrichten.'}
         {' '}Jedes Anzeigen, Herunterladen und Ändern steht im Protokoll.</div>
     </div>
@@ -228,7 +228,7 @@ export default function Vault() {
     <>
       {!unlocked ? (
         <>
-          <PageHead title="Tresor" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
+          <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
           <VaultStatusBanner status={status.data} />
           <ErrorBanner error={lock.error} />
           {st ? <VaultLockScreen state={st} onUnlocked={relock} /> : <ListSkeleton rows={2} />}
@@ -256,7 +256,7 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
 
   return (
     <>
-      <PageHead title="Tresor" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
+      <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
@@ -264,12 +264,12 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}</div></div> : null}
       <ErrorBanner error={error} />
       <div className="wb-toolbar">
-        <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Tresor durchsuchen" /></div>
+        <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Vault durchsuchen" /></div>
         <Segmented<Filter> label="Art" value={filter} onChange={setFilter} options={[
           { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
       </div>
       {loading && !data ? <ListSkeleton /> : null}
-      {data && list.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Tresor ist leer'} /> : null}
+      {data && list.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
       <div className="list">
         {list.map((i) => (
           <button key={i.id} type="button" className="list-item" onClick={() => setParams({ id: i.id })}>

@@ -76,7 +76,7 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
                 return (
                   <label key={f} className={`radio-row ${disabled ? 'disabled' : ''}`}>
                     <input type="radio" name="fmt" value={f} checked={format === f} disabled={disabled} onChange={() => setFormat(f)} />
-                    <span>{FORMAT_LABEL[f]}{disabled ? <span className="muted"> – nicht im Tresor</span> : null}</span>
+                    <span>{FORMAT_LABEL[f]}{disabled ? <span className="muted"> – nicht im Vault</span> : null}</span>
                   </label>
                 );
               })}

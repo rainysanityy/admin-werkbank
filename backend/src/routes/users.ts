@@ -11,7 +11,7 @@
  *    Die Werkbank prüft das beim Anlegen (effektive Rollen) und zeigt, was der Realm neuen Konten automatisch gibt.
  *  - Löschen: endgültig im Realm (auch für das Service-Portal). Nur Konten MIT Werkbank-Zugang oder in der Werkbank
  *    angelegte Konten, nie das eigene, nie der letzte Admin; Bestätigung durch Eingabe des Anmeldenamens.
- *    Werkbank-eigene Daten der Person (Links, Gelesen-Vermerke, Tresor-TOTP, Personenliste) werden entfernt,
+ *    Werkbank-eigene Daten der Person (Links, Gelesen-Vermerke, Vault-TOTP, Personenliste) werden entfernt,
  *    offene Aufgaben werden frei. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis).
  * Alles steht im Protokoll; das temporäre Kennwort wird nur einmal angezeigt und nie protokolliert.
  */

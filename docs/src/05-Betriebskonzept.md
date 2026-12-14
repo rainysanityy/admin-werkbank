@@ -47,7 +47,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `backend` | Node 22 (Alpine) | API, Token-Prüfung, Uptime-Scheduler, Aufbewahrung | keine |
 | `migrate` | wie backend | Schema-Migrationen beim Start | keine |
 | `db` | PostgreSQL 17 (Alpine) | Datenbank `werkbank` | Volume `werkbank_db_data` |
-| `openbao` | OpenBao 2.7.3 | Transit-Verschlüsselung des Tresors | Volumes `werkbank_bao_data`, `werkbank_bao_audit` |
+| `openbao` | OpenBao 2.7.3 | Transit-Verschlüsselung des Vaults | Volumes `werkbank_bao_data`, `werkbank_bao_audit` |
 | `sshgw` | Node 22 (Alpine) | Web-SSH-Gateway (Browser ↔ SSH), Aufzeichnung über das Backend | keine (Aufzeichnungen verschlüsselt in der DB) |
 
 ## Netze und Ports
@@ -74,7 +74,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | Pfad | Inhalt |
 |---|---|
 | `/srv/werkbank/app` | Repository, `.env`, Konfiguration |
-| `/srv/werkbank/app/secrets/` | Datenbankkennwörter, lokale Tresor-Schlüsseldatei (0700) |
+| `/srv/werkbank/app/secrets/` | Datenbankkennwörter, lokale Vault-Schlüsseldatei (0700) |
 | `/srv/werkbank/app/secrets/openbao/` | OpenBao-CA, TLS, AppRole-Zugangsdaten |
 | `/srv/werkbank/app/proxy/certs/` | TLS-Zertifikat der Werkbank |
 | `/srv/backup/werkbank/` | verschlüsselte Backups (0700) |
@@ -148,7 +148,7 @@ Das Dienstkonto `werkbank` hat keine Anmelde-Shell (Härtung). Befehle für die 
 sudo werkbank-ctl docker compose ps                         # Zustand
 sudo werkbank-ctl docker compose logs -f --tail=100 backend # Logs
 sudo werkbank-ctl docker compose restart backend            # Neustart einzelner Dienst
-sudo werkbank-ctl ./scripts/openbao-unseal.sh               # Tresor entsperren
+sudo werkbank-ctl ./scripts/openbao-unseal.sh               # Vault entsperren
 sudo werkbank-ctl ./scripts/backup.sh                       # Backup sofort
 sudo werkbank-ctl docker compose exec openbao bao status    # OpenBao-Zustand
 systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
@@ -166,7 +166,7 @@ In den folgenden Abschnitten steht `docker compose …` und `./scripts/…` kurz
 
 ## OpenBao entsperren
 
-Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Tresor und CSV-Export sind gesperrt.
+Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Vault und CSV-Export sind gesperrt.
 
 1. Linux-Admin meldet sich per SSH an und informiert drei Schlüsselverwahrende.
 2. Jede Person öffnet ihren Umschlag und gibt ihren Teil verdeckt ein:
@@ -203,7 +203,7 @@ Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Key
 | `werkbank.dump.age` | Datenbank (pg_dump, Custom-Format) |
 | `openbao.snap.age` | Raft-Snapshot von OpenBao (zusätzlich mit dem OpenBao-Barrier verschlüsselt) |
 | `openbao-approle.tar.age` | AppRole-Zugangsdaten der Werkbank |
-| `werkbank_vault_keys.age` | lokale Tresor-Schlüsseldatei |
+| `werkbank_vault_keys.age` | lokale Vault-Schlüsseldatei |
 | `werkbank_audit_key.age` | Schlüssel der Protokoll-Checkpoints |
 | `config.tar.gz.age` | `docker-compose.yml`, `.env`, OpenBao- und Proxy-Konfiguration, OpenBao-CA |
 | `SHA256SUMS` | Prüfsummen |
@@ -211,7 +211,7 @@ Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Key
 Alles ist mit age an den öffentlichen Schlüssel `BACKUP_AGE_RECIPIENT` verschlüsselt. Der private Schlüssel liegt **offline** (Kryptokonzept). Das Backup-Verzeichnis muss zusätzlich auf ein anderes System übertragen werden (z. B. durch die zentrale Datensicherung), sonst schützt es nicht vor Verlust des Servers.
 
 ::: warning
-Ohne **drei OpenBao-Schlüsselteile** ist der OpenBao-Snapshot wertlos und alle Tresor-Einträge, die über OpenBao verschlüsselt sind, sind verloren. Backup und Schlüsselteile gehören zusammen zur Wiederherstellung.
+Ohne **drei OpenBao-Schlüsselteile** ist der OpenBao-Snapshot wertlos und alle Vault-Einträge, die über OpenBao verschlüsselt sind, sind verloren. Backup und Schlüsselteile gehören zusammen zur Wiederherstellung.
 :::
 
 ## Restore
@@ -250,7 +250,7 @@ Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lok
 
 | Art | Vorgehen | Ausfall |
 |---|---|---|
-| Fedora-Sicherheitsupdates | automatisch (dnf-automatic), Neustart nach Ankündigung | Neustart: Tresor danach entsperren |
+| Fedora-Sicherheitsupdates | automatisch (dnf-automatic), Neustart nach Ankündigung | Neustart: Vault danach entsperren |
 | Werkbank-Version | `git pull`, Build, Start (siehe unten) | ca. 1 Minute |
 | PostgreSQL-Minor (17.x) | Image neu ziehen, `docker compose up -d db` | ca. 30 Sekunden |
 | OpenBao-Version | Versionshinweise lesen, Backup, `OPENBAO_IMAGE` in `.env` anpassen, `docker compose up -d openbao`, **entsperren** | bis zur Entsperrung |
@@ -268,7 +268,7 @@ sudo ./install.sh --update
 
 Ohne GitHub-Zugang: Paket aus `scripts/make-release.sh` kopieren, `sha256sum -c`, entpacken und darin `sudo ./install.sh --update` ausführen.
 
-`install.sh --update` nutzt die gespeicherten Angaben, überspringt die Härtung, kopiert die neuen Dateien nach `/srv/werkbank/app`, ergänzt neue Einstellungen aus `.env.example` in `.env` (vorhandene Werte bleiben), erzeugt fehlende Secrets, baut die Images und wartet, bis alle Dienste `healthy` sind. `.env`, `secrets/` und das Zertifikat bleiben unverändert; Datenbank-Migrationen laufen beim Start automatisch. Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status. Versionshinweise (CHANGELOG) beachten, z. B. ob `install/keycloak-setup.sh` erneut laufen muss.
+`install.sh --update` nutzt die gespeicherten Angaben, überspringt die Härtung, kopiert die neuen Dateien nach `/srv/werkbank/app`, ergänzt neue Einstellungen aus `.env.example` in `.env` (vorhandene Werte bleiben), erzeugt fehlende Secrets, baut die Images und wartet, bis alle Dienste `healthy` sind. `.env`, `secrets/` und das Zertifikat bleiben unverändert; Datenbank-Migrationen laufen beim Start automatisch. Danach kurz prüfen: Anmeldung, Uptime-Seite, Vault-Status. Versionshinweise (CHANGELOG) beachten, z. B. ob `install/keycloak-setup.sh` erneut laufen muss.
 
 ## Change-Management
 
@@ -296,7 +296,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 |---|---|---|
 | 1 | Verdacht auf Kompromittierung | sofort, ISB einbeziehen (Informationssicherheitskonzept) |
 | 2 | Werkbank komplett nicht erreichbar | innerhalb von 4 Stunden zu Dienstzeiten |
-| 3 | Tresor versiegelt | am selben Arbeitstag entsperren |
+| 3 | Vault versiegelt | am selben Arbeitstag entsperren |
 | 4 | einzelne Funktion gestört | nächster Arbeitstag |
 
 ## Runbooks (typische Störungen)
@@ -305,16 +305,16 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 |---|---|---|
 | „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `docker compose logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, Keycloak des Portals prüfen |
 | „Zweiter Faktor erforderlich“ trotz Einmalcode | AMR-Mapper fehlt oder Ablauf setzt keinen AMR-Wert | `keycloak-client.mjs` erneut ausführen, Token prüfen (README) |
-| Tresor „versiegelt“ | Neustart | Abschnitt „OpenBao entsperren“ |
-| Tresor „nicht erreichbar“ | OpenBao-Container gestoppt oder TLS-Fehler | `docker compose ps openbao`, `docker compose logs openbao` |
+| Vault „versiegelt“ | Neustart | Abschnitt „OpenBao entsperren“ |
+| Vault „nicht erreichbar“ | OpenBao-Container gestoppt oder TLS-Fehler | `docker compose ps openbao`, `docker compose logs openbao` |
 | „Anmeldung der Werkbank an OpenBao fehlgeschlagen“ | `role_id`/`secret_id` falsch oder leer | Dateien in `secrets/openbao/` prüfen, Backend neu erzeugen (`--force-recreate`) |
 | Alle Ping-Monitore rot | `ping_group_range` nicht gesetzt | `docker compose up -d --force-recreate backend` |
 | Monitor rot, Dienst läuft | Firewall vom Werkbank-Server zum Ziel | Meldung in den Details, Freigabe beantragen |
 | Transponder verloren gemeldet | Person hat Transponder verloren | **Sofort** im Schließsystem sperren, in der Werkbank *Verlust melden* und *Gesperrt bestätigen*; neuen Transponder ausgeben. Bei Generalschlüsseln ISB informieren (Sicherheitsvorfall) |
-| Admin hat Telefon/Authenticator verloren | Tresor-TOTP nicht verfügbar | Eine andere Person: Tresor → TOTP-Zugänge → Zurücksetzen. Die betroffene Person richtet beim nächsten Öffnen neu ein |
+| Admin hat Telefon/Authenticator verloren | Vault-TOTP nicht verfügbar | Eine andere Person: Vault → TOTP-Zugänge → Zurücksetzen. Die betroffene Person richtet beim nächsten Öffnen neu ein |
 | „Zu viele Fehlversuche“ | 5 falsche Codes | 15 Minuten warten; bei Verdacht Protokoll prüfen (`vault.unlock`, denied) |
-| Alle haben ihr Tresor-TOTP verloren | keine Person kann zurücksetzen | Datenbank: `DELETE FROM werkbank.vault_totp;` als `postgres` (im Betriebsbuch vermerken, ISB informieren) |
-| Admin hat Telefon verloren, kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Tresor-TOTP zurücksetzen |
+| Alle haben ihr Vault-TOTP verloren | keine Person kann zurücksetzen | Datenbank: `DELETE FROM werkbank.vault_totp;` als `postgres` (im Betriebsbuch vermerken, ISB informieren) |
+| Admin hat Telefon verloren, kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Vault-TOTP zurücksetzen |
 | *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | Installationsanleitung Schritt 6 (`WERKBANK_USER_ADMIN=1`), Backend neu starten |
 | *Einstellungen → Nutzer*: Fehler 502 | Secret abgelaufen/erneuert oder Keycloak nicht erreichbar | Secret erneuern (siehe oben), Erreichbarkeit von Keycloak aus dem Netz `probe` prüfen |
 | Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
@@ -325,7 +325,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | Server zeigt *meldet nicht* | Timer/Aufgabe gestoppt, Server aus, Proxy nicht erreichbar | Abschnitt „Patch-Stand und Agent“ |
 | Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `docker compose up -d --force-recreate backend sshgw` |
 | Web-SSH: „Host-Schlüssel geändert“ | Neuinstallation – oder Angriff | Vor dem Zurücksetzen mit der zuständigen Person klären; ungeklärt: ISB, Priorität 1 |
-| Web-SSH: Aufzeichnung lässt sich nicht abspielen | Tresor versiegelt | OpenBao entsperren |
+| Web-SSH: Aufzeichnung lässt sich nicht abspielen | Vault versiegelt | OpenBao entsperren |
 | `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
 
 # Anhang

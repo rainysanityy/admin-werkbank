@@ -99,7 +99,7 @@ function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
           <select id="nu-access" className="select" value={f.access} onChange={set('access')}>
             {(['none', 'extern', 'lead', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
           </select>
-          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : f.access === 'extern' ? 'Für Dienstleister und Partner: sieht nur die Seiten und Werkzeuge, die unter Einstellungen → Rollen für Externe freigegeben sind – nie Tresor, Protokoll, Einstellungen oder Abteilungs-Links. TOTP-Einrichtung beim ersten Login.' : f.access === 'lead' ? 'Sieht nur die Werkzeuge, die unter Werkzeuge → Berechtigungen für Abteilungsleiter freigegeben sind. TOTP-Einrichtung beim ersten Login.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
+          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : f.access === 'extern' ? 'Für Dienstleister und Partner: sieht nur die Seiten und Werkzeuge, die unter Einstellungen → Rollen für Externe freigegeben sind – nie Vault, Protokoll, Einstellungen oder Abteilungs-Links. TOTP-Einrichtung beim ersten Login.' : f.access === 'lead' ? 'Sieht nur die Werkzeuge, die unter Werkzeuge → Berechtigungen für Abteilungsleiter freigegeben sind. TOTP-Einrichtung beim ersten Login.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
       </form>
       <p className="body-s muted mb-0">Keycloak verlangt bei der ersten Anmeldung ein eigenes Kennwort. Das temporäre Kennwort wird nur einmal angezeigt und nicht protokolliert.</p>
     </Dialog>
@@ -127,7 +127,7 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: AdminUser | null
       <ErrorBanner error={error} />
       <div className="banner tone-error"><Icon name="warning" /><span>Das Konto <strong>{user.name}</strong> wird in Keycloak gelöscht und kann sich danach <strong>nirgends</strong> mehr anmelden – auch nicht im Service-Portal. Das lässt sich nicht rückgängig machen.</span></div>
       <ul className="body-m del-list">
-        <li>Entfernt werden: Werkbank-Zugang, Sitzungen, persönliche Links, Tresor-TOTP{user.access === 'admin' ? ' (Admin)' : ''}.</li>
+        <li>Entfernt werden: Werkbank-Zugang, Sitzungen, persönliche Links, Vault-TOTP{user.access === 'admin' ? ' (Admin)' : ''}.</li>
         <li>Offene Aufgaben der Person werden frei (ohne Zuständige).</li>
         <li>Bleiben als Nachweis: Protokoll, Aufgabenverlauf und Kommentare, Lagerjournal, Transponder-Verlauf.</li>
       </ul>

@@ -1,5 +1,5 @@
 /**
- * Web-SSH: Verbinden (Schlüssel aus dem Tresor), Terminal (xterm.js über WebSocket zum Gateway),
+ * Web-SSH: Verbinden (Schlüssel aus dem Vault), Terminal (xterm.js über WebSocket zum Gateway),
  * Liste der Sitzungen mit Abspielen der Aufzeichnung.
  */
 import '@xterm/xterm/css/xterm.css';
@@ -57,12 +57,12 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
           <Icon name="terminal" size={20} /> Verbinden</button>
       </>}>
       {locked ? (
-        <div className="banner tone-warning"><Icon name="lock" /><div>Der Tresor ist gesperrt. Die SSH-Schlüssel liegen im Tresor – bitte zuerst <Link to="/tresor">im Tresor mit dem TOTP-Code entsperren</Link>.</div></div>
+        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to="/vault">im Vault mit dem TOTP-Code entsperren</Link>.</div></div>
       ) : <ErrorBanner error={keys.error ?? error} />}
       <div className="form-grid two">
-        <div className="field span-2"><label htmlFor="ssh-key">SSH-Schlüssel aus dem Tresor</label>
+        <div className="field span-2"><label htmlFor="ssh-key">SSH-Schlüssel aus dem Vault</label>
           <select id="ssh-key" className="select" value={keyId} onChange={(e) => { setKeyId(e.target.value); const k = sorted.find((x) => x.id === e.target.value); if (k?.username) setLogin(k.username); }}>
-            {!sorted.length ? <option value="">– kein SSH-Schlüssel im Tresor –</option> : null}
+            {!sorted.length ? <option value="">– kein SSH-Schlüssel im Vault –</option> : null}
             {sorted.map((k) => <option key={k.id} value={k.id}>{k.name}{k.host_name ? ` (${k.host_name})` : ''}</option>)}
           </select></div>
         <div className="field"><label htmlFor="ssh-user">Benutzer auf dem Server</label>
@@ -276,7 +276,7 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Dialog open title={data ? `Aufzeichnung: ${data.login_user}@${data.hostname} (${data.username})` : 'Aufzeichnung'} onClose={onClose} wide
       actions={<button className="btn text" onClick={onClose}>Schließen</button>}>
-      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Tresor-Inhalte geschützt – bitte <Link to="/tresor">den Tresor entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
+      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to="/vault">den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
       <div className="row">
         <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} onClick={() => (state.current.i >= (data?.events.length ?? 0) ? restart() : setPlaying((p) => !p))}><Icon name={playing ? 'player_pause' : 'player_play'} /></button>
         <button className="icon-btn" aria-label="Von vorn" onClick={restart}><Icon name="refresh" /></button>
@@ -380,7 +380,7 @@ export function SshStart() {
   const off = status.data && !status.data.enabled;
   return (
     <>
-      <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Tresor, jede Sitzung wird verschlüsselt aufgezeichnet." >
+      <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Vault, jede Sitzung wird verschlüsselt aufgezeichnet." >
         <Link className="btn outlined" to="/inventar/ssh"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}

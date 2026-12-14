@@ -96,8 +96,8 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
     await notify(db, {
       audience: 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
       title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tagen ab: ${c.name}`,
-      body: c.source === 'vault' ? 'Eintrag im Tresor' : 'Gesehen bei einer TLS-Prüfung',
-      link: c.source === 'vault' ? `/tresor?id=${c.id}` : `/monitore/${c.id}`,
+      body: c.source === 'vault' ? 'Eintrag im Vault' : 'Gesehen bei einer TLS-Prüfung',
+      link: c.source === 'vault' ? `/vault?id=${c.id}` : `/monitore/${c.id}`,
       dedupeKey: `cert:${c.source}:${c.id}:${step}`,
     });
     count++;

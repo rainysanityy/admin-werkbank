@@ -143,7 +143,7 @@ if [[ $IS_WSL == yes ]]; then
   na "Festplattenverschlüsselung (LUKS)" "WSL2: Verschlüsselung über BitLocker des Windows-Hosts"
 else
   opt "Festplattenverschlüsselung (LUKS)" 'lsblk -rno TYPE | grep -qx crypt' \
-    "Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Tresor (OpenBao/AES-256-GCM), Backups mit age."
+    "Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Vault (OpenBao/AES-256-GCM), Backups mit age."
 fi
 sec "Dateien"
 ww=$(timeout 120 find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)

@@ -19,7 +19,7 @@ import { privateKeyPem } from './shares.js';
 
 const targetParam = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
-/** Admin-Seite (im Tresor-Plugin registriert, Tresor muss entsperrt sein): Zertifikat einem Ziel zuweisen. */
+/** Admin-Seite (im Vault-Plugin registriert, Vault muss entsperrt sein): Zertifikat einem Ziel zuweisen. */
 export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, targets: string[]): void {
   app.get('/api/vault/deploy-targets', async () => {
     const { rows } = await pool.query(
@@ -157,7 +157,7 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
     const secret = await crypto.unseal(r.vault_item_id, { keyId: r.enc_key_id, iv: r.enc_iv, tag: r.enc_tag, data: r.enc_data });
     const chain = secret['certPem'] ?? '';
     const key = privateKeyPem(secret);
-    if (!chain || !key) throw new HttpError(409, 'Zertifikat oder Schlüssel fehlt im Tresor-Eintrag', 'deploy_incomplete');
+    if (!chain || !key) throw new HttpError(409, 'Zertifikat oder Schlüssel fehlt im Vault-Eintrag', 'deploy_incomplete');
     // Zur Sicherheit vor der Ausgabe prüfen, dass Schlüssel und Zertifikat zusammenpassen
     const leaf = new X509Certificate(chain.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)![0]);
     const { createPrivateKey } = await import('node:crypto');
