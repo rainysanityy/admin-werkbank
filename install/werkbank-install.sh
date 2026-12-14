@@ -280,7 +280,12 @@ if [[ "$(realpath "$SRC")" != "$(realpath "$APP_DIR")" ]]; then
 fi
 install -d -m 0700 -o "$WB_USER" -g "$WB_USER" "${APP_DIR}/proxy/certs"
 chown -R "$WB_USER:$WB_USER" "$APP_DIR"
-chmod -R go-w "$APP_DIR"
+# Quellcode für alle lesbar machen (nicht Secrets, .env, Zertifikate): Nach der Härtung (umask 027) legt
+# "git pull" geänderte Dateien mit 0640/0750 an. Im Image sind sie dann für die Container-Nutzer
+# (nginx 101, node 65532) unlesbar – z. B. 403 auf /agent/, fehlende Migrationen. Schutz bleibt über /srv/werkbank (0750).
+find "$APP_DIR" -mindepth 1 \( -path "${APP_DIR}/secrets" -o -path "${APP_DIR}/config" -o -path "${APP_DIR}/proxy/certs" \
+  -o -path "${APP_DIR}/.env" -o -path "${APP_DIR}/.git" \) -prune -o -exec chmod a+rX,go-w {} +
+chmod 0750 "$APP_DIR"
 restorecon -RF "$APP_DIR" 2>/dev/null || true
 install -m 0755 -o root -g root "${APP_DIR}/install/werkbank-ctl" /usr/local/sbin/werkbank-ctl
 restorecon -F /usr/local/sbin/werkbank-ctl 2>/dev/null || true

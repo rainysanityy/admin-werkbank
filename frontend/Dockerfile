@@ -10,7 +10,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
 COPY tsconfig.json vite.config.ts index.html ./
 COPY public ./public
 COPY src ./src
-RUN npm run build
+RUN npm run build && chmod -R a+rX dist   # Dateien aus public/ behalten sonst Host-Rechte (umask 027)
 
 # -------- Stage 2: Runtime (nginx unprivileged, UID 101) ------------------
 FROM docker.io/nginxinc/nginx-unprivileged:1.31-alpine
