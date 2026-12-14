@@ -1,3 +1,4 @@
+import { useCanEdit } from '../auth/AuthProvider';
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { api } from '../api/client';
@@ -45,6 +46,7 @@ const EMPTY_ARTICLE: ArticleInput = { category: 'laptop', name: '', manufacturer
 const SERIALIZED_DEFAULT = new Set<StockCategory>(['laptop', 'desktop', 'monitor', 'dock', 'phone', 'tablet', 'printer']);
 
 function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; article: StockArticle | null; onClose: () => void; onSaved: () => void }) {
+  const canEdit = useCanEdit('lager');
   const [a, setA] = useState<ArticleInput>(EMPTY_ARTICLE);
   const { busy, error, save, setError } = useSaver();
   const snack = useSnackbar();
@@ -61,10 +63,10 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
   return (
     <Dialog open={open} title={article ? articleTitle(article) : 'Artikel anlegen'} onClose={onClose}
       actions={<>
-        {article ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
+        {article && canEdit ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
         <span className="grow" />
-        <button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !a.name} onClick={() => void submit()}>Speichern</button>
+        <button className="btn text" onClick={onClose}>{canEdit ? 'Abbrechen' : 'Schließen'}</button>
+        {canEdit ? <button className="btn filled" disabled={busy || !a.name} onClick={() => void submit()}>Speichern</button> : null}
       </>}>
       <ErrorBanner error={error} />
       <div className="form-grid two">
@@ -178,6 +180,7 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
 }
 
 function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null; onClose: () => void; onSaved: () => void }) {
+  const canEdit = useCanEdit('lager');
   const [mode, setMode] = useState<'view' | 'edit' | 'out' | 'return' | 'repair' | 'retire'>('view');
   const [d, setD] = useState<DeviceInput>(EMPTY_DEVICE);
   const [person, setPerson] = useState('');
@@ -197,7 +200,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
   const moveForm = mode === 'out' || mode === 'return' || mode === 'repair' || mode === 'retire';
   return (
     <Dialog open title={`${deviceTitle(device)} · ${device.serial_no}`} onClose={onClose} closeOnBackdrop={mode === 'view'}
-      actions={mode === 'view' ? <>
+      actions={mode === 'view' && !canEdit ? <><span className="grow" /><button className="btn text" onClick={onClose}>Schließen</button></> : mode === 'view' ? <>
         <button className="btn text" onClick={() => setMode('edit')}><Icon name="edit" size={20} /> Bearbeiten</button>
         <span className="grow" />
         {device.status === 'stock' || device.status === 'repair' ? <button className="btn text" onClick={() => setMode('retire')}><Icon name="archive" size={20} /> Ausmustern</button> : null}
@@ -257,6 +260,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
 
 /* ---------------------------------------------------------------- Ansichten */
 function Articles({ onChanged }: { onChanged: () => void }) {
+  const canEdit = useCanEdit('lager');
   const { data, error, loading, reload } = useApi(() => api.get<StockArticle[]>('/api/stock/articles'), []);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -288,7 +292,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
           <option value="">Alle Kategorien</option>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
         {onlyLow ? <button className="chip filter" aria-pressed onClick={() => setOnlyLow(false)}><Icon name="close" size={16} /> Nur Nachbestellen</button> : null}
         <span className="spacer" />
-        <button className="btn filled" onClick={() => setEdit(null)}><Icon name="add" size={20} /> Artikel anlegen</button>
+        {canEdit ? <button className="btn filled" onClick={() => setEdit(null)}><Icon name="add" size={20} /> Artikel anlegen</button> : null}
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
@@ -308,7 +312,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
                   <td className="num">{a.min_quantity || <span className="muted">–</span>}</td>
                   <td>{a.location}</td>
                   <td className="actions" onClick={(e) => e.stopPropagation()}>
-                    {a.serialized
+                    {!canEdit ? null : a.serialized
                       ? <button className="btn tonal small" onClick={() => setAddDev(a)}><Icon name="package_in" size={18} /> Gerät einbuchen</button>
                       : <button className="btn tonal small" onClick={() => setBook(a)}><Icon name="package" size={18} /> Buchen</button>}
                   </td>

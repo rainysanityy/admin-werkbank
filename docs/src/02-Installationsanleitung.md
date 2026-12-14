@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -58,6 +58,8 @@ sudo systemctl reboot
 ```
 
 `harden.sh` richtet außerdem die **stündliche Server-Prüfung** für *Einstellungen → Härtung* ein (`werkbank-security-report.timer`, Bericht unter `/var/lib/werkbank-security/report.json`, SELinux-Typ `container_ro_file_t`, für die Werkbank nur lesbar). Nachträglich oder nach Updates: `sudo fedora-hardening/scripts/install-security-report.sh`.
+
+Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh` setzt sie per `grubby`, Liste in `/etc/werkbank/boot-args.env`; eigene Werte über `BOOT_ARGS=…`). Der stündliche Bericht braucht `jq` (installiert `harden.sh`). Für Ansible: `ansible-galaxy collection install -r ansible/requirements.yml` (jetzt mit `community.general`).
 
 `LOG_SERVER` (host:port, TCP) ist optional und leitet alle Protokolle per rsyslog an einen zentralen Log-Server weiter; ohne ihn erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
 
@@ -142,6 +144,8 @@ WERKBANK_USER_ADMIN=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… WERKBAN
 ```
 
 **Update auf 0.6:** Das Skript einmal erneut ausführen (mit `WERKBANK_USER_ADMIN=1`, falls die Nutzerverwaltung genutzt wird), damit Rolle und Gruppe für Abteilungsleiter entstehen. Die Datenbank-Migrationen `011` (Werkzeug-Freigaben) und `012` (Whiteboard) laufen beim Start automatisch. Nach dem Update sehen UHD und Abteilungsleiter **kein** Werkzeug, bis eine Admin-Person es unter *Werkzeuge → Berechtigungen* freigibt.
+
+**Update auf 0.7:** Migration `013` (Seiten-Freigaben) läuft beim Start automatisch und übernimmt den bisherigen Stand (UHD: Lager bearbeiten). Weitere Seiten gibt eine Admin-Person unter *Einstellungen → Rollen* frei. Danach `harden.sh` erneut ausführen und den Server neu starten (Bootparameter).
 
 Alle Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
 

@@ -68,6 +68,65 @@ if systemctl list-unit-files aide-check.service >/dev/null 2>&1; then
   esac
 fi
 
+# Laufende Container prüfen (rootless Docker des Dienstkontos): kein privileged, read-only, cap_drop ALL,
+# no-new-privileges, kein Root-Nutzer im Container
+WB_USER="${WB_USER:-werkbank}"
+if id "$WB_USER" >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  WB_UID=$(id -u "$WB_USER")
+  dk() { runuser -u "$WB_USER" -- env XDG_RUNTIME_DIR="/run/user/$WB_UID" DOCKER_HOST="unix:///run/user/$WB_UID/docker.sock" docker "$@"; }
+  ids=$(dk ps -q 2>/dev/null)
+  if [[ -n "$ids" ]]; then
+    # shellcheck disable=SC2086
+    dk inspect $ids 2>/dev/null | jq -r '.[] | [ (.Name|ltrimstr("/")), (.HostConfig.Privileged|tostring), (.HostConfig.ReadonlyRootfs|tostring),
+        ((.HostConfig.CapDrop // []) | map(ascii_upcase) | index("ALL") != null | tostring),
+        ((.HostConfig.SecurityOpt // []) | map(select(startswith("no-new-privileges"))) | length > 0 | tostring),
+        (.Config.User // "") ] | @tsv' |
+    while IFS=$'\t' read -r name priv ro capall nnp user; do
+      probs=()
+      [[ $priv == true ]] && probs+=("privileged")
+      [[ $ro != true ]] && probs+=("Dateisystem beschreibbar")
+      [[ $capall != true ]] && probs+=("Capabilities nicht entzogen")
+      [[ $nnp != true ]] && probs+=("ohne no-new-privileges")
+      [[ -z "$user" || "$user" == root || "$user" == 0 || "$user" == 0:* ]] && probs+=("Prozess als root im Container (durch rootless Docker auf dem Host unprivilegiert)")
+      if (( ${#probs[@]} == 0 )); then add "Container" "Container $name" pass "read-only, cap_drop ALL, no-new-privileges, Nutzer $user"
+      elif [[ ${#probs[@]} -eq 1 && "${probs[0]}" == Prozess* ]]; then add "Container" "Container $name" warn "${probs[0]}"
+      else add "Container" "Container $name" fail "$(IFS=', '; echo "${probs[*]}")"; fi
+    done
+  else
+    add "Container" "Laufende Container" info "keine Container gestartet"
+  fi
+fi
+# TLS der Werkbank: alte Protokolle abgelehnt, Zertifikat gültig
+if command -v openssl >/dev/null 2>&1 && (exec 3<>/dev/tcp/127.0.0.1/8443) 2>/dev/null; then
+  if timeout 5 openssl s_client -connect 127.0.0.1:8443 -tls1_1 </dev/null >/dev/null 2>&1; then add "Netz" "TLS 1.0/1.1 abgelehnt" fail "Proxy akzeptiert TLS 1.1"
+  else add "Netz" "TLS 1.0/1.1 abgelehnt" pass "nur TLS 1.2/1.3 (TR-02102-2)"; fi
+  end=$(timeout 5 openssl s_client -connect 127.0.0.1:8443 </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+  if [[ -n "$end" ]]; then
+    days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+    st=pass; (( days < 30 )) && st=warn; (( days < 7 )) && st=fail
+    add "Netz" "TLS-Zertifikat der Werkbank" "$st" "gültig noch ${days} Tage (bis $(date -d "$end" +%d.%m.%Y))"
+  fi
+fi
+# Offene Ports: nur SSH, Werkbank (8080/8443) und lokale Dienste erwartet
+if command -v ss >/dev/null 2>&1; then
+  ports=$(ss -Hltn 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1)' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu | paste -sd' ' -)
+  extra=$(tr ' ' '\n' <<<"$ports" | grep -vxE '22|8080|8443' | paste -sd' ' -)
+  if [[ -z "$extra" ]]; then add "Netz" "Offene TCP-Ports" pass "nur ${ports:-keine} (SSH, Werkbank)"
+  else add "Netz" "Offene TCP-Ports" warn "zusätzlich offen: ${extra} – prüfen, ob benötigt (firewalld lässt sie trotzdem nicht durch, außer freigegeben)"; fi
+fi
+# Letzte Datensicherung
+if systemctl list-unit-files werkbank-backup.service >/dev/null 2>&1; then
+  res=$(systemctl show werkbank-backup.service -p Result --value 2>/dev/null)
+  ts=$(systemctl show werkbank-backup.service -p ExecMainExitTimestamp --value 2>/dev/null)
+  if [[ -z "$ts" || "$ts" == "n/a" ]]; then add "Betrieb" "Letzte Datensicherung" warn "noch nicht gelaufen"
+  else
+    age=$(( ( $(date +%s) - $(date -d "$ts" +%s) ) / 3600 ))
+    if [[ "$res" != success ]]; then add "Betrieb" "Letzte Datensicherung" fail "fehlgeschlagen ($res) am $(date -d "$ts" '+%d.%m.%Y %H:%M') – prüfen mit: journalctl -u werkbank-backup"
+    elif (( age > 30 )); then add "Betrieb" "Letzte Datensicherung" warn "vor ${age} Stunden – Timer prüfen"
+    else add "Betrieb" "Letzte Datensicherung" pass "erfolgreich vor ${age} Stunden"; fi
+  fi
+fi
+
 # --- Bericht schreiben (atomar) -----------------------------------------------
 {
   printf '{"generatedAt":"%s","hostname":"%s","checks":[' "$(date -Is)" "$(jesc "$(hostname -f 2>/dev/null || hostname)")"

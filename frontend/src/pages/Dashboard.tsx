@@ -1,3 +1,4 @@
+import { useCanEdit } from '../auth/AuthProvider';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -34,6 +35,7 @@ export default function Dashboard() {
   const nav = useNavigate();
   const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
+  const canEdit = useCanEdit('uptime');
   const { data, error, loading, reload } = useApi(() => api.get<DashboardData>('/api/dashboard'), []);
 
   // alle 30 s aktualisieren, solange die Seite sichtbar ist
@@ -62,7 +64,7 @@ export default function Dashboard() {
     <>
       <PageHead title="Uptime" sub="Erreichbarkeit von Servern und Diensten, automatisch geprüft">
         <button className="btn tonal" onClick={reload}><Icon name="refresh" size={20} /> Aktualisieren</button>
-        <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Monitor hinzufügen</button>
+        {canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Monitor hinzufügen</button> : null}
       </PageHead>
       <ErrorBanner error={error} />
 
@@ -83,7 +85,7 @@ export default function Dashboard() {
           {data && groups.length === 0 ? (
             <EmptyState icon="activity" title={filter === 'problems' ? 'Keine Probleme' : 'Noch keine Monitore'}>
               {filter === 'problems' ? <p className="muted">Alle Dienste sind erreichbar.</p>
-                : <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Ersten Monitor anlegen</button>}
+                : canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Ersten Monitor anlegen</button> : null}
             </EmptyState>
           ) : null}
           {groups.map(([group, items]) => (

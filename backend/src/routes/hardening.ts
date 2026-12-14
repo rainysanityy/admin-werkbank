@@ -42,15 +42,16 @@ export function summarize(checks: HardeningCheck[]) {
   return { pass, fail, warn, info: count('info'), na: count('na'), skip: count('skip'), score: scored ? Math.round((100 * pass) / scored) : null };
 }
 
-export async function hardeningRoutes(app: FastifyInstance, opts: { reportFile: string; appChecks: HardeningCheck[] }) {
+export async function hardeningRoutes(app: FastifyInstance, opts: { reportFile: string; appChecks: HardeningCheck[]; liveChecks?: () => Promise<HardeningCheck[]> }) {
   app.get('/api/admin/hardening', async () => {
-    const report = await readHardeningReport(opts.reportFile);
+    const [report, live] = await Promise.all([readHardeningReport(opts.reportFile), opts.liveChecks ? opts.liveChecks() : []]);
     const ageH = report ? (Date.now() - Date.parse(report.generatedAt)) / 3_600_000 : null;
-    const all = [...(report?.checks ?? []), ...opts.appChecks];
+    const appAll = [...opts.appChecks, ...live];
+    const all = [...(report?.checks ?? []), ...appAll];
     return {
       host: report ? { generatedAt: report.generatedAt, hostname: report.hostname, stale: ageH === null || !Number.isFinite(ageH) || ageH > STALE_HOURS } : null,
       checks: report?.checks ?? [],
-      app: opts.appChecks,
+      app: appAll,
       summary: summarize(all),
     };
   });

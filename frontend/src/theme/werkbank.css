@@ -433,3 +433,32 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
 
 .hard-filter { margin: 8px 0 4px; }
 @media (max-width: 600px) { .hard-item { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+/* Einstellungen → Rollen */
+.role-table td:not(:first-child), .role-table th:not(:first-child) { width: 250px; }
+.role-table tr.locked td { opacity: .8; }
+.role-table tr.locked .body-m .icon { vertical-align: -2px; }
+.row.end { justify-content: flex-end; }
+.sticky-actions { position: sticky; bottom: 12px; padding: 8px 12px; border-radius: 16px; background: var(--md-sys-color-surface-container); z-index: 2; }
+@media (max-width: 840px) { .sticky-actions { bottom: 88px; } }
+
+/* Whiteboard: dunkle Tafel (Striche hell, Notizzettel gedeckt) */
+.wb-canvas.dark { background: #16171b; border-color: #2c2e35; }
+.wb-canvas.dark .wb-editor { background: #22242aee; color: #eceef2; border-color: #8c88ff; }
+.wb-canvas.dark .wb-editor.note { background: transparent; }
+.wb-canvas.dark .wb-selection { stroke: #8c88ff; }
+
+/* Whiteboard am Tablet/Handy */
+.wb-canvas { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.wb-hint-touch { display: none; }
+@media (pointer: coarse) {
+  .wb-hint-touch { display: block; }
+  .wb-hint-mouse { display: none; }
+  .wb-tools .icon-btn, .wb-actions .icon-btn { width: 44px; height: 44px; }
+  .wb-swatch { width: 40px; height: 40px; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .wb-stage { height: calc(100vh - 260px); min-height: 480px; }
+  .wb-topbar { flex-wrap: wrap; }
+}
+@media (max-width: 720px) { .wb-hint-touch { display: none; } }

@@ -34,7 +34,9 @@ describe('Härtungsübersicht', () => {
 describe('Glocke', () => {
   it('Zielgruppen je Rolle', () => {
     expect(audiencesFor({ role: 'admin', username: 'a' })).toEqual(['admin', 'stock', 'user:a']);
-    expect(audiencesFor({ role: 'uhd', username: 'u' })).toEqual(['stock', 'user:u']);
+    expect(audiencesFor({ role: 'uhd', username: 'u' }, { lager: 'write' })).toEqual(['stock', 'user:u']);
+    expect(audiencesFor({ role: 'lead', username: 'l' }, { lager: 'read' })).toEqual(['stock', 'user:l']);
+    expect(audiencesFor({ role: 'uhd', username: 'u' })).toEqual(['user:u']);
   });
 });
 
@@ -56,6 +58,20 @@ describe('Nutzerverwaltung', () => {
 
 import { diffTask, dueStep, normalizeLabels, sortBetween, type TaskRow } from '../src/routes/tasks.js';
 import { roleAllowed, uhdAllowed } from '../src/auth.js';
+import { pageOf } from '../src/pageAccess.js';
+
+describe('Rollenverwaltung: Seiten', () => {
+  it('ordnet Schnittstellen den Seiten zu', () => {
+    expect(pageOf('/api/tasks')).toBe('aufgaben');
+    expect(pageOf('/api/tasks/abc/comments?x=1')).toBe('aufgaben');
+    expect(pageOf('/api/monitors/1/check')).toBe('uptime');
+    expect(pageOf('/api/dashboard')).toBe('uptime');
+    expect(pageOf('/api/hosts/export.csv')).toBe('server');
+    expect(pageOf('/api/subnets')).toBe('server');
+    expect(pageOf('/api/stock/articles')).toBe('lager');
+    for (const u of ['/api/vault', '/api/audit', '/api/admin/roles', '/api/tasksx', '/api/stockx', '/api/hostsx']) expect(pageOf(u)).toBeNull();
+  });
+});
 
 describe('Aufgaben', () => {
   const base: TaskRow = { title: 'A', description: 'x', status: 'open', priority: 'normal', assignee_sub: null, assignee_name: '', due_date: null,
@@ -86,5 +102,20 @@ describe('Aufgaben', () => {
     expect(roleAllowed('lead', '/api/tools/access')).toBe(true);
     expect(roleAllowed('lead', '/api/home')).toBe(true);
     for (const u of ['/api/stock/articles', '/api/tasks', '/api/vault', '/api/audit', '/api/admin/users', '/api/monitors']) expect(roleAllowed('lead', u)).toBe(false);
+  });
+});
+
+import { keycloakChecks } from '../src/liveChecks.js';
+describe('Härtung: Keycloak-Realm-Prüfung', () => {
+  it('bewertet sichere und unsichere Einstellungen', () => {
+    const good = keycloakChecks({ bruteForceProtected: true, failureFactor: 5, sslRequired: 'external', passwordPolicy: 'length(14) and notUsername(undefined)',
+      accessTokenLifespan: 300, ssoSessionIdleTimeout: 1800, eventsEnabled: true, adminEventsEnabled: true, revokeRefreshToken: false, registrationAllowed: true },
+    { defaultRoles: ['offline_access'], defaultGroups: [] }, ['werkbank-admin', 'werkbank-uhd']);
+    expect(good.filter((c) => c.status === 'fail' || c.status === 'warn')).toEqual([]);
+    expect(good.find((c) => c.title.startsWith('Refresh'))?.status).toBe('skip');
+    const bad = keycloakChecks({ bruteForceProtected: false, sslRequired: 'none', passwordPolicy: '', accessTokenLifespan: 3600 },
+      { defaultRoles: ['werkbank-uhd'], defaultGroups: ['/Werkbank-Admins'] }, ['werkbank-admin', 'werkbank-uhd']);
+    expect(bad.filter((c) => c.status === 'fail').map((c) => c.title)).toEqual(['Schutz gegen Kennwortraten', 'HTTPS erzwungen', 'Neue Konten erhalten keine Werkbank-Rechte']);
+    expect(keycloakChecks(null, null, [])[0]!.status).toBe('info');
   });
 });

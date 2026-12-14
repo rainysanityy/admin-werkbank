@@ -4,23 +4,25 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import { audiencesFor } from '../notify.js';
+import type { PageAccess } from '../pageAccess.js';
 
-export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.Pool }) {
+export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }) {
   const { pool } = opts;
+  const aud = async (u: { role: string; username: string }) => audiencesFor(u, await opts.pages.pagesFor(u.role));
 
   app.get('/api/notifications', async (req) => {
     const u = mustUser(req);
     const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
-    const aud = audiencesFor(u);
+    const audList = await aud(u);
     const [items, unread] = await Promise.all([
       pool.query(
         `SELECT n.id::text, n.kind, n.severity, n.title, n.body, n.link, n.created_at, (r.read_at IS NOT NULL) AS read
            FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_sub = $2
-          WHERE n.audience = ANY($1) ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [aud, u.sub, q.limit]),
+          WHERE n.audience = ANY($1) ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [audList, u.sub, q.limit]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM notifications n
           WHERE n.audience = ANY($1) AND n.created_at > now() - interval '90 days'
-            AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)`, [aud, u.sub]),
+            AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)`, [audList, u.sub]),
     ]);
     return { items: items.rows, unread: unread.rows[0]!.n };
   });
@@ -30,7 +32,7 @@ export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.
     const id = z.coerce.number().int().positive().parse((req.params as { id: string }).id);
     await pool.query(
       `INSERT INTO notification_reads (notification_id, user_sub)
-       SELECT id, $2 FROM notifications WHERE id = $1 AND audience = ANY($3) ON CONFLICT DO NOTHING`, [id, u.sub, audiencesFor(u)]);
+       SELECT id, $2 FROM notifications WHERE id = $1 AND audience = ANY($3) ON CONFLICT DO NOTHING`, [id, u.sub, await aud(u)]);
     return { ok: true };
   });
 
@@ -38,7 +40,7 @@ export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.
     const u = mustUser(req);
     await pool.query(
       `INSERT INTO notification_reads (notification_id, user_sub)
-       SELECT id, $1 FROM notifications WHERE audience = ANY($2) ON CONFLICT DO NOTHING`, [u.sub, audiencesFor(u)]);
+       SELECT id, $1 FROM notifications WHERE audience = ANY($2) ON CONFLICT DO NOTHING`, [u.sub, await aud(u)]);
     return { ok: true };
   });
 }

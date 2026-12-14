@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -376,7 +376,7 @@ Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Pers
 
 ## Ansicht für den User-Help-Desk
 
-Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links. Server, Tresor, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle. Werkzeuge sehen sie nur, wenn eine Admin-Person sie für den UHD freigegeben hat (Abschnitt „Berechtigungen je Rolle“).
+Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links, dazu weitere Seiten, wenn sie unter *Einstellungen → Rollen* freigegeben sind. Tresor, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle. Werkzeuge sehen sie nur, wenn eine Admin-Person sie für den UHD freigegeben hat (Abschnitt „Berechtigungen je Rolle“).
 
 ![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
 
@@ -438,6 +438,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
 4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
 5. **Export** als SVG oder PNG, z. B. für die Doku oder ein Ticket.
+6. **Dunkle Tafel** (Mond-Symbol): dunkler Hintergrund, helle Zeichnung. Farben werden nur in der Anzeige umgerechnet; die anderen sehen die Tafel weiter in ihrer eigenen Einstellung. Der Export nutzt die gewählte Ansicht. Standard ist das Farbschema der Werkbank.
 
 ![Whiteboard mit Netzplan](../screenshots/67-whiteboard.png)
 
@@ -448,6 +449,12 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 ::: warning
 Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Tresor und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
 :::
+
+![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
+
+**Tablet:** Mit einem Finger zeichnen, mit **zwei Fingern** verschieben und zoomen. **Doppeltipp** auf einen Text oder Notizzettel bearbeitet ihn (Auswahlwerkzeug). Knöpfe sind groß genug für die Fingerbedienung.
+
+![Whiteboard am Tablet](../screenshots/77-tablet-whiteboard.png)
 
 ![Whiteboard am Handy](../screenshots/72-mobil-whiteboard.png){width=40%}
 
@@ -461,7 +468,11 @@ Die festen Felder des CSV-Erstellers ändern nur Admins; andere Rollen sehen sie
 
 ## Ansicht für Abteilungsleiter
 
-Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite mit ihren freigegebenen Werkzeugen, Benachrichtigungen und eigenen Links, außerdem den Werkzeugkasten. Server, Tresor, Lager, Protokoll und Einstellungen sind für sie gesperrt – auch direkt über die Schnittstelle.
+Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite mit ihren freigegebenen Werkzeugen, Benachrichtigungen und eigenen Links, außerdem den Werkzeugkasten und die Seiten, die unter *Einstellungen → Rollen* freigegeben sind. Tresor, Protokoll und Einstellungen sind für sie immer gesperrt – auch direkt über die Schnittstelle.
+
+Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen, Ändern und Löschen, und oben steht *Nur lesend freigegeben*.
+
+![Abteilungsleiter: Uptime nur lesend](../screenshots/75-abteilungsleiter-uptime-lesen.png)
 
 ![Startseite für Abteilungsleiter](../screenshots/70-abteilungsleiter-start.png)
 
@@ -469,7 +480,7 @@ Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite 
 
 # Einstellungen
 
-Nur für Admins. Vier Reiter: **Nutzer**, **Härtung**, **Statusseite** und **Zertifikat**.
+Nur für Admins. Reiter: **Nutzer**, **Rollen**, **Härtung**, **Statusseite** und **Zertifikat**.
 
 ## Nutzer
 
@@ -507,9 +518,17 @@ Die Selbstregistrierung gehört dem Service-Portal und bleibt dort an. Solche Ko
 Schutzregeln: Das **eigene Konto** lässt sich hier nicht ändern, der **letzte Admin** kann weder entfernt noch gesperrt werden. Kennwort, 2FA und Sperre gehen nur bei Konten mit Werkbank-Zugang; alle anderen Konten verwaltet das Service-Portal. Jede Aktion steht im Protokoll, das temporäre Kennwort nicht. Es bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.
 :::
 
+## Rollen
+
+Hier legen Admins fest, welche Seiten der **User-Help-Desk** und die **Abteilungsleiter** sehen: je Seite *Aus*, *Lesen* oder *Bearbeiten*. Darunter stehen die Werkzeug-Freigaben (wie unter *Werkzeuge → Berechtigungen*). **Speichern** übernimmt beides; die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
+
+![Rollenverwaltung](../screenshots/74-rollen.png)
+
+Tresor, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin** – der Grund steht daneben. Auch auf freigegebenen Seiten sehen andere Rollen keine Tresor-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+
 ## Härtung
 
-Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Tresor-TOTP, OpenBao, Kopplung, Statusseite).
+Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Tresor-TOTP, OpenBao, Kopplung, Statusseite). Neu sind der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
 
 ![Härtung](../screenshots/47-haertung.png)
 

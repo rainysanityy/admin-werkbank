@@ -49,7 +49,7 @@ function Notices({ items }: { items: HomeData['notifications'] }) {
   );
 }
 
-function StockCard({ stock }: { stock: HomeData['stock'] }) {
+function StockCard({ stock }: { stock: NonNullable<HomeData['stock']> }) {
   return (
     <div className="card stack">
       <div className="row between"><h2 className="title-m mt-0 mb-0">Lager knapp</h2><Link to="/lager" className="btn text small">Zum Lager</Link></div>
@@ -119,46 +119,42 @@ export default function Home() {
 
   if (!data) return <><PageHead title={`${greeting()}, ${first}`} /><ErrorBanner error={error} />{loading ? <ListSkeleton rows={4} /> : null}</>;
 
-  if (data.role === 'lead') {
-    const tools = TOOLS.filter((t) => (data.tools ?? []).includes(t.id));
-    return (
-      <>
-        <PageHead title={`${greeting()}, ${first}`} sub="Ihre Werkzeuge und Benachrichtigungen" />
-        <ErrorBanner error={error} />
-        <div className="grid cols-2">
-          <div className="card stack">
-            <div className="row between"><h2 className="title-m mt-0 mb-0">Werkzeuge</h2><Link to="/werkzeuge" className="btn text small">Alle</Link></div>
-            {tools.length === 0 ? <p className="muted body-m">Für Ihre Rolle ist noch kein Werkzeug freigegeben.</p> : null}
-            <div className="list">
-              {tools.map((t) => (
-                <Link key={t.id} to={`/werkzeuge/${t.id}`} className="list-item">
-                  <span className={`tile-icon small ${t.tone}`}><Icon name={t.icon} size={20} /></span>
-                  <div><div className="body-m"><strong>{t.name}</strong></div><div className="meta"><span>{t.desc}</span></div></div>
-                  <span />
-                </Link>
-              ))}
-            </div>
-          </div>
-          <Notices items={data.notifications} />
-        </div>
-        <MyLinks />
-      </>
-    );
-  }
-
   if (data.role !== 'admin' || !data.monitors) {
+    // UHD und Abteilungsleiter: zeigt, was für die Rolle freigegeben ist (Rollenverwaltung)
+    const tools = TOOLS.filter((t) => (data.tools ?? []).includes(t.id));
+    const m = data.monitors;
+    const parts = [data.tasks ? 'Aufgaben' : '', m ? 'Uptime' : '', data.stock ? 'Lager' : '', tools.length ? 'Werkzeuge' : ''].filter(Boolean);
     return (
       <>
-        <PageHead title={`${greeting()}, ${first}`} sub="Lager und Benachrichtigungen auf einen Blick" />
+        <PageHead title={`${greeting()}, ${first}`} sub={`${parts.length ? `${parts.join(', ')} und ` : ''}Benachrichtigungen auf einen Blick`} />
         <ErrorBanner error={error} />
-        <div className="kpi-row">
-          <Tile to="/lager" icon="package" tone="tone-neutral" value={data.stock.articles} label="Artikel" />
-          <Tile to="/lager/geraete" icon="laptop" tone="tone-success" value={data.stock.devices} label="Geräte im Lager" />
-          <Tile to="/lager/geraete" icon="person" tone="tone-neutral" value={data.stock.issued} label="Geräte ausgegeben" />
-          <Tile to="/lager" icon="warning" tone={data.stock.low.length ? 'tone-warning' : 'tone-success'} value={data.stock.low.length} label="unter Mindestbestand" />
-        </div>
+        {m || data.tasks || data.stock ? (
+          <div className="kpi-row">
+            {m ? <Tile to="/uptime" icon={m.down ? 'bolt' : m.warn ? 'warning' : 'check'} tone={m.down ? 'tone-error' : m.warn ? 'tone-warning' : 'tone-success'}
+              value={`${m.up}/${m.total}`} label={m.down ? `${m.down} Ausfall · ${m.warn} Warnung` : m.warn ? `${m.warn} Warnung` : 'Dienste online'} /> : null}
+            {data.tasks ? <Tile to="/aufgaben" icon="list_check" tone={data.tasks.overdue ? 'tone-warning' : 'tone-neutral'} value={data.tasks.mine} label={data.tasks.overdue ? `meine Aufgaben · ${data.tasks.overdue} überfällig` : 'meine offenen Aufgaben'} /> : null}
+            {data.stock ? <Tile to="/lager/geraete" icon="laptop" tone="tone-success" value={data.stock.devices} label="Geräte im Lager" /> : null}
+            {data.stock ? <Tile to="/lager" icon="warning" tone={data.stock.low.length ? 'tone-warning' : 'tone-success'} value={data.stock.low.length} label="unter Mindestbestand" /> : null}
+          </div>
+        ) : null}
+        {data.tasks ? <MyTasks tasks={data.tasks} /> : null}
         <div className="grid cols-2">
-          <StockCard stock={data.stock} />
+          {data.stock ? <StockCard stock={data.stock} /> : null}
+          {tools.length || !data.stock ? (
+            <div className="card stack">
+              <div className="row between"><h2 className="title-m mt-0 mb-0">Werkzeuge</h2><Link to="/werkzeuge" className="btn text small">Alle</Link></div>
+              {tools.length === 0 ? <p className="muted body-m">Für Ihre Rolle ist noch kein Werkzeug freigegeben.</p> : null}
+              <div className="list">
+                {tools.map((t) => (
+                  <Link key={t.id} to={`/werkzeuge/${t.id}`} className="list-item">
+                    <span className={`tile-icon small ${t.tone}`}><Icon name={t.icon} size={20} /></span>
+                    <div><div className="body-m"><strong>{t.name}</strong></div><div className="meta"><span>{t.desc}</span></div></div>
+                    <span />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <Notices items={data.notifications} />
         </div>
         <MyLinks />
@@ -177,7 +173,7 @@ export default function Home() {
           value={`${m.up}/${m.total}`} label={m.down ? `${m.down} Ausfall · ${m.warn} Warnung` : m.warn ? `${m.warn} Warnung` : 'Dienste online'} />
         <Tile to="/tresor" icon="certificate" tone={(data.certs ?? []).some((c) => (daysUntil(c.not_after) ?? 0) < 7) ? 'tone-error' : (data.certs ?? []).length ? 'tone-warning' : 'tone-success'}
           value={(data.certs ?? []).length} label="Zertifikate laufen bald ab" />
-        <Tile to="/lager" icon="package" tone={data.stock.low.length ? 'tone-warning' : 'tone-success'} value={data.stock.low.length} label="Artikel unter Mindestbestand" />
+        <Tile to="/lager" icon="package" tone={data.stock?.low.length ? 'tone-warning' : 'tone-success'} value={data.stock?.low.length ?? 0} label="Artikel unter Mindestbestand" />
         <Tile to="/einstellungen/haertung" icon={h.fail ? 'shield_x' : 'shield_check'} tone={h.fail ? 'tone-error' : h.warn ? 'tone-warning' : 'tone-success'}
           value={h.score === null ? '–' : `${h.score} %`} label={h.generatedAt ? `Härtung · ${h.fail} Abweichung${h.fail === 1 ? '' : 'en'}` : 'Härtung: kein Bericht'} />
       </div>
@@ -218,7 +214,7 @@ export default function Home() {
                 })}
               </div>
             </div>
-            <StockCard stock={data.stock} />
+            {data.stock ? <StockCard stock={data.stock} /> : null}
           </div>
           <MyLinks />
         </div>

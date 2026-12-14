@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError, saveBlob } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
+import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../../components/ui';
 import { fmtRelative } from '../../util/format';
@@ -22,6 +23,33 @@ type Tool = 'select' | 'hand' | 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 
 
 const COLORS = ['#1f1f1f', '#c62828', '#ef6c00', '#2e7d32', '#1565c0', '#6a1b9a', '#757575'];
 const NOTE_COLORS = ['#fff59d', '#ffcc80', '#a5d6a7', '#90caf9', '#f48fb1'];
+
+// Dunkle Darstellung: gespeichert wird immer die helle Farbe, angezeigt wird umgerechnet
+// (Striche und Text hell auf dunklem Grund, Notizzettel als gedeckte dunkle Variante).
+const hexToHsl = (hex: string): [number, number, number] | null => {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return null;
+  const n = parseInt(m[1]!, 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, sat, l];
+};
+const hsl = (h: number, sat: number, l: number) => `hsl(${Math.round(h)} ${Math.round(sat * 100)}% ${Math.round(l * 100)}%)`;
+export function ink(c: string, dark: boolean): string {
+  if (!dark) return c;
+  const v = hexToHsl(c);
+  return v ? hsl(v[0], v[1], Math.min(0.92, 0.95 - 0.6 * v[2])) : c;
+}
+export function paper(c: string, dark: boolean): string {
+  if (!dark) return c;
+  const v = hexToHsl(c);
+  return v ? hsl(v[0], Math.min(0.45, v[1]), 0.18 + 0.2 * v[2]) : c;
+}
+export const DARK_BG = '#16171b';
 const WIDTHS = [2, 4, 8];
 const CURSOR_COLORS = ['#c62828', '#1565c0', '#2e7d32', '#6a1b9a', '#ef6c00', '#00838f'];
 const TOOLS: { id: Tool; label: string; icon: string; key: string }[] = [
@@ -103,8 +131,10 @@ function arrowHead(e: El): string {
 }
 
 /** Ein Element als SVG (auch für den Export) */
-export function Shape({ e }: { e: El }): ReactNode {
-  const common = { 'data-id': e.id, stroke: e.stroke, strokeWidth: e.width, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+export function Shape({ e, dark = false }: { e: El; dark?: boolean }): ReactNode {
+  const stroke = ink(e.stroke, dark);
+  const fill = e.fill === 'none' ? 'transparent' : paper(e.fill, dark);
+  const common = { 'data-id': e.id, stroke, strokeWidth: e.width, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   switch (e.type) {
     case 'pen':
       return <path {...common} fill="none" d={penPath(e)} />;
@@ -114,18 +144,18 @@ export function Shape({ e }: { e: El }): ReactNode {
       return (
         <g data-id={e.id}>
           <line {...common} x1={e.x + p[0]!} y1={e.y + p[1]!} x2={e.x + p[p.length - 2]!} y2={e.y + p[p.length - 1]!} />
-          {e.type === 'arrow' ? <polygon data-id={e.id} points={arrowHead(e)} fill={e.stroke} stroke={e.stroke} strokeWidth={1} strokeLinejoin="round" /> : null}
+          {e.type === 'arrow' ? <polygon data-id={e.id} points={arrowHead(e)} fill={stroke} stroke={stroke} strokeWidth={1} strokeLinejoin="round" /> : null}
         </g>
       );
     }
     case 'rect':
-      return <rect {...common} x={e.x} y={e.y} width={e.w} height={e.h} rx={6} fill={e.fill === 'none' ? 'transparent' : e.fill} />;
+      return <rect {...common} x={e.x} y={e.y} width={e.w} height={e.h} rx={6} fill={fill} />;
     case 'ellipse':
-      return <ellipse {...common} cx={e.x + e.w / 2} cy={e.y + e.h / 2} rx={e.w / 2} ry={e.h / 2} fill={e.fill === 'none' ? 'transparent' : e.fill} />;
+      return <ellipse {...common} cx={e.x + e.w / 2} cy={e.y + e.h / 2} rx={e.w / 2} ry={e.h / 2} fill={fill} />;
     case 'text': {
       const fs = e.fontSize ?? 20;
       return (
-        <text data-id={e.id} x={e.x} y={e.y + fs} fill={e.stroke} fontSize={fs} className="wb-text">
+        <text data-id={e.id} x={e.x} y={e.y + fs} fill={stroke} fontSize={fs} className="wb-text">
           {(e.text ?? '').split('\n').map((l, i) => <tspan key={i} x={e.x} dy={i === 0 ? 0 : fs * 1.3}>{l || ' '}</tspan>)}
         </text>
       );
@@ -135,9 +165,9 @@ export function Shape({ e }: { e: El }): ReactNode {
       const lines = wrapText(e.text ?? '', e.w - 24, fs);
       return (
         <g data-id={e.id}>
-          <rect data-id={e.id} x={e.x + 3} y={e.y + 4} width={e.w} height={e.h} rx={4} fill="#000000" opacity={0.08} />
-          <rect data-id={e.id} x={e.x} y={e.y} width={e.w} height={e.h} rx={4} fill={e.fill === 'none' ? NOTE_COLORS[0] : e.fill} />
-          <text data-id={e.id} x={e.x + 12} y={e.y + 12 + fs} fill="#1f1f1f" fontSize={fs} className="wb-text">
+          <rect data-id={e.id} x={e.x + 3} y={e.y + 4} width={e.w} height={e.h} rx={4} fill="#000000" opacity={dark ? 0.35 : 0.08} />
+          <rect data-id={e.id} x={e.x} y={e.y} width={e.w} height={e.h} rx={4} fill={paper(e.fill === 'none' ? NOTE_COLORS[0]! : e.fill, dark)} />
+          <text data-id={e.id} x={e.x + 12} y={e.y + 12 + fs} fill={dark ? '#eceef2' : '#1f1f1f'} fontSize={fs} className="wb-text">
             {lines.map((l, i) => <tspan key={i} x={e.x + 12} dy={i === 0 ? 0 : fs * 1.3}>{l || ' '}</tspan>)}
           </text>
         </g>
@@ -227,6 +257,11 @@ function BoardView({ id }: { id: string }) {
   const [loaded, setLoaded] = useState(false);
   const [presence, setPresence] = useState<Presence[]>([]);
   const [tool, setTool] = useState<Tool>('pen');
+  const { resolved } = useTheme();
+  // Dunkle Tafel: folgt dem Farbschema der Werkbank, lässt sich je Gerät umschalten
+  const [darkPref, setDarkPref] = useState<boolean | null>(() => { const v = localStorage.getItem('wb-dark'); return v === null ? null : v === '1'; });
+  const dark = darkPref ?? resolved === 'dark';
+  const toggleDark = () => { const v = !dark; setDarkPref(v); localStorage.setItem('wb-dark', v ? '1' : '0'); };
   const [color, setColor] = useState(COLORS[0]!);
   const [noteColor, setNoteColor] = useState(NOTE_COLORS[0]!);
   const [width, setWidth] = useState(WIDTHS[1]!);
@@ -341,7 +376,34 @@ function BoardView({ id }: { id: string }) {
     return v && els.current.has(v) ? v : null;
   };
 
+  // ---- Touch (Tablet/Handy): zwei Finger verschieben und zoomen, Doppeltipp bearbeitet Text
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; cx0: number; cy0: number; s0: number; vx0: number; vy0: number } | null>(null);
+  const lastTap = useRef<{ id: string; t: number } | null>(null);
+  const pinchStart = () => {
+    const [a, b] = [...pointers.current.values()];
+    if (!a || !b) return;
+    // laufende Aktion abbrechen: der erste Finger war Teil der Geste, nicht des Zeichnens
+    const d = drag.current;
+    if (d?.kind === 'move') { els.current.set(d.id, d.before); redraw(); }
+    if (d?.kind === 'draw') setDraft(null);
+    drag.current = null;
+    pinch.current = { d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), cx0: (a.x + b.x) / 2, cy0: (a.y + b.y) / 2, s0: view.s, vx0: view.x, vy0: view.y };
+  };
+  const pinchMove = () => {
+    const pc = pinch.current; const [a, b] = [...pointers.current.values()];
+    if (!pc || !a || !b || !svg.current) return;
+    const r = svg.current.getBoundingClientRect();
+    const s = Math.min(4, Math.max(0.15, pc.s0 * Math.hypot(a.x - b.x, a.y - b.y) / pc.d0));
+    const wx = (pc.cx0 - r.left - pc.vx0) / pc.s0, wy = (pc.cy0 - r.top - pc.vy0) / pc.s0;
+    const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+    setView({ s, x: cx - wx * s, y: cy - wy * s });
+  };
+
   const onDown = (ev: RPointerEvent<SVGSVGElement>) => {
+    pointers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pointers.current.size === 2) { pinchStart(); return; }
+    if (pointers.current.size > 2 || pinch.current) return;
     if (editing) { setEditing(null); return; }
     (ev.target as Element).setPointerCapture?.(ev.pointerId);
     const p = world(ev);
@@ -374,6 +436,8 @@ function BoardView({ id }: { id: string }) {
   };
 
   const onMove = (ev: RPointerEvent<SVGSVGElement>) => {
+    if (pointers.current.has(ev.pointerId)) pointers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinch.current) { pinchMove(); return; }
     const p = world(ev);
     sendPresence(p.x, p.y);
     const d = drag.current;
@@ -403,13 +467,19 @@ function BoardView({ id }: { id: string }) {
     setDraft(next);
   };
 
-  const onUp = () => {
+  const onUp = (ev: RPointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(ev.pointerId);
+    if (pinch.current) { if (pointers.current.size < 2) pinch.current = null; drag.current = null; return; }
     const d = drag.current;
     drag.current = null;
     if (!d) return;
     if (d.kind === 'move') {
       const e = els.current.get(d.id);
-      if (e && (e.x !== d.before.x || e.y !== d.before.y)) commit(d.before, e);
+      if (e && (e.x !== d.before.x || e.y !== d.before.y)) { commit(d.before, e); return; }
+      // Doppeltipp (Touch) auf Text oder Notiz öffnet die Bearbeitung
+      const now = Date.now();
+      if (e && (e.type === 'text' || e.type === 'note') && lastTap.current?.id === e.id && now - lastTap.current.t < 400) { setEditing(e.id); lastTap.current = null; return; }
+      lastTap.current = e ? { id: e.id, t: now } : null;
       return;
     }
     if (d.kind === 'place') {
@@ -499,7 +569,7 @@ function BoardView({ id }: { id: string }) {
     const layer = svg.current.querySelector('.wb-layer');
     if (!layer) return null;
     const inner = layer.innerHTML;
-    return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w)}" height="${Math.ceil(h)}" viewBox="${minX} ${minY} ${w} ${h}" font-family="Inter, Arial, sans-serif"><rect x="${minX}" y="${minY}" width="${w}" height="${h}" fill="#ffffff"/>${inner}</svg>` };
+    return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w)}" height="${Math.ceil(h)}" viewBox="${minX} ${minY} ${w} ${h}" font-family="Inter, Arial, sans-serif"><rect x="${minX}" y="${minY}" width="${w}" height="${h}" fill="${dark ? DARK_BG : '#ffffff'}"/>${inner}</svg>` };
   };
   const fileBase = `whiteboard-${name.replace(/[^A-Za-z0-9äöüÄÖÜß_-]+/g, '-').slice(0, 60) || 'tafel'}`;
   const downloadSvg = () => { const x = exportSvg(); if (!x) { snack('Die Tafel ist leer'); return; } saveBlob(new Blob([x.svg], { type: 'image/svg+xml' }), `${fileBase}.svg`); };
@@ -529,7 +599,7 @@ function BoardView({ id }: { id: string }) {
   const sel = selected ? els.current.get(selected) : undefined;
   const selBox = sel ? bbox(sel) : null;
   const gridSize = 24 * view.s;
-  const toolClass = `wb-canvas tool-${tool}`;
+  const toolClass = `wb-canvas tool-${tool}${dark ? ' dark' : ''}`;
 
   return (
     <div className="wb-shell">
@@ -547,6 +617,7 @@ function BoardView({ id }: { id: string }) {
           <button className="icon-btn" title="Verkleinern" aria-label="Verkleinern" onClick={() => zoom(1 / 1.2)}><Icon name="zoom_out" /></button>
           <span className="body-s muted wb-zoom">{Math.round(view.s * 100)} %</span>
           <button className="icon-btn" title="Vergrößern" aria-label="Vergrößern" onClick={() => zoom(1.2)}><Icon name="zoom_in" /></button>
+          <button className={`icon-btn ${dark ? 'selected' : ''}`} aria-pressed={dark} title={dark ? 'Helle Tafel' : 'Dunkle Tafel'} aria-label="Dunkle Tafel" onClick={toggleDark}><Icon name={dark ? 'light' : 'dark'} /></button>
           <button className="btn text" onClick={downloadPng}><Icon name="photo" size={20} /> PNG</button>
           <button className="btn text" onClick={downloadSvg}><Icon name="download" size={20} /> SVG</button>
         </div>
@@ -566,7 +637,7 @@ function BoardView({ id }: { id: string }) {
                 if (sel && sel.type !== 'note' && tool !== 'note') commit(sel, { ...sel, stroke: c });
                 if (sel && sel.type === 'note' && tool === 'note') commit(sel, { ...sel, fill: c });
               }}>
-              <svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill={c} stroke="#00000033" /></svg>
+              <svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill={tool === 'note' ? paper(c, dark) : ink(c, dark)} stroke="#00000033" /></svg>
             </button>
           ))}
           <span className="wb-sep" />
@@ -577,20 +648,20 @@ function BoardView({ id }: { id: string }) {
             </button>
           ))}
         </div>
-        <svg ref={svg} className={toolClass} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => sendPresence(null, null)}
+        <svg ref={svg} className={toolClass} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => sendPresence(null, null)}
           onDoubleClick={(ev) => { const hit = hitId(ev.target); const e = hit ? els.current.get(hit) : undefined; if (e && (e.type === 'text' || e.type === 'note')) { setSelected(hit); setEditing(hit); } }}
           role="img" aria-label={`Whiteboard ${name}`}>
           <defs>
             <pattern id="wb-grid" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse" x={view.x % gridSize} y={view.y % gridSize}>
-              <circle cx={1} cy={1} r={1} fill="#c8c8d0" />
+              <circle cx={1} cy={1} r={1} fill={dark ? '#3a3d46' : '#c8c8d0'} />
             </pattern>
           </defs>
           <rect x={0} y={0} width="100%" height="100%" fill="url(#wb-grid)" />
           <g transform={`translate(${view.x} ${view.y}) scale(${view.s})`}>
             <g className="wb-layer">
-              {list.map((e) => (e.id === editing && e.type === 'text' ? null : <Shape key={e.id} e={e} />))}
+              {list.map((e) => (e.id === editing && e.type === 'text' ? null : <Shape key={e.id} e={e} dark={dark} />))}
             </g>
-            {draft ? <g className="wb-draft"><Shape e={draft} /></g> : null}
+            {draft ? <g className="wb-draft"><Shape e={draft} dark={dark} /></g> : null}
             {selBox && tool === 'select' ? <rect className="wb-selection" x={selBox.x - 6} y={selBox.y - 6} width={selBox.w + 12} height={selBox.h + 12} rx={6} /> : null}
             {editEl ? (
               <foreignObject x={editEl.type === 'note' ? editEl.x : editEl.x - 4} y={editEl.type === 'note' ? editEl.y : editEl.y - 4}
@@ -612,7 +683,8 @@ function BoardView({ id }: { id: string }) {
         </svg>
         {!loaded && !error ? <div className="wb-loading"><ListSkeleton rows={2} /></div> : null}
       </div>
-      <p className="body-s muted wb-hint">Tipp: Mausrad zoomt. Verschieben mit der Hand (H) oder durch Ziehen auf leerer Fläche im Auswahlmodus (V). Doppelklick bearbeitet Text, Entf löscht die Auswahl, Strg+Z macht rückgängig.</p>
+      <p className="body-s muted wb-hint wb-hint-touch">Tipp: Mit zwei Fingern verschieben und zoomen. Doppeltipp auf Text oder Notiz bearbeitet sie (Auswahlwerkzeug).</p>
+      <p className="body-s muted wb-hint wb-hint-mouse">Tipp: Mausrad zoomt. Verschieben mit der Hand (H) oder durch Ziehen auf leerer Fläche im Auswahlmodus (V). Doppelklick bearbeitet Text, Entf löscht die Auswahl, Strg+Z macht rückgängig.</p>
     </div>
   );
 }

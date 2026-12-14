@@ -352,6 +352,24 @@
       when: wb_log_server | default('') | length == 0
       tags: [logging]
 
+    - name: Kernel-Startparameter (aktiv nach Neustart)
+      ansible.builtin.command: grubby --update-kernel=ALL --args="slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 pti=on randomize_kstack_offset=on vsyscall=none debugfs=off audit=1 audit_backlog_limit=8192"
+      changed_when: false
+      tags: [sysctl]
+    - name: Paketsignaturen erzwingen
+      community.general.ini_file: { path: /etc/dnf/dnf.conf, section: main, option: "{{ item }}", value: "True", no_extra_spaces: true }
+      loop: [gpgcheck, localpkg_gpgcheck]
+      tags: [updates]
+    - name: su nur für wheel
+      ansible.builtin.replace: { path: /etc/pam.d/su, regexp: '^#\s*(auth\s+required\s+pam_wheel.so use_uid)', replace: '\1' }
+      tags: [accounts]
+    - name: Kennwort-Historie
+      ansible.builtin.copy: { dest: /etc/security/pwhistory.conf, content: "remember = 5\nenforce_for_root\n", mode: "0644" }
+      tags: [accounts]
+    - name: debug-shell sperren
+      ansible.builtin.systemd: { name: debug-shell.service, masked: true }
+      tags: [accounts]
+
     # ------------------------------------------------------------ Backup
     - name: UID des Dienstkontos
       ansible.builtin.command: "id -u {{ wb_user }}"

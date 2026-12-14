@@ -13,6 +13,9 @@ import { vaultRoutes } from './routes/vault.js';
 import { vaultLockRoutes } from './routes/vaultLock.js';
 import { toolRoutes } from './routes/tools.js';
 import { ToolAccess } from './toolAccess.js';
+import { PageAccess } from './pageAccess.js';
+import { createLiveChecks } from './liveChecks.js';
+import { roleRoutes } from './routes/roles.js';
 import { whiteboardRoutes } from './routes/whiteboard.js';
 import { auditRoutes } from './routes/audit.js';
 import { publicShareRoutes } from './routes/shares.js';
@@ -128,7 +131,9 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     try { await opts.pool.query('SELECT 1'); return { status: 'ok' }; } catch { reply.code(503); return { status: 'unavailable' }; }
   });
 
-  registerAuth(app, opts.pool, opts.auth);
+  const pageAccess = new PageAccess(opts.pool);
+  const toolAccess = new ToolAccess(opts.pool);
+  registerAuth(app, opts.pool, opts.auth, pageAccess);
 
   // Öffentliche Abholung (ohne Anmeldung, eigener Rate-Limit, PIN + Schlüssel im Link-Fragment)
   await app.register(publicShareRoutes, { pool: opts.pool });
@@ -138,18 +143,19 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(inventoryRoutes, { pool: opts.pool });
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [] });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
-  const toolAccess = new ToolAccess(opts.pool);
+  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
   await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? ''] });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
-  await app.register(hardeningRoutes, hardening);
-  await app.register(homeRoutes, { pool: opts.pool, ...hardening, access: toolAccess });
+  const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
+  await app.register(hardeningRoutes, { ...hardening, liveChecks });
+  await app.register(homeRoutes, { pool: opts.pool, ...hardening, access: toolAccess, pages: pageAccess });
   await app.register(linkRoutes, { pool: opts.pool });
   await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus?.title ?? 'IT-Systemstatus', enabled: !!opts.publicStatus });
-  await app.register(notificationRoutes, { pool: opts.pool });
-  await app.register(taskRoutes, { pool: opts.pool });
+  await app.register(notificationRoutes, { pool: opts.pool, pages: pageAccess });
+  await app.register(taskRoutes, { pool: opts.pool, pages: pageAccess });
   let tlsHost: string | null = null;
   try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
   await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });

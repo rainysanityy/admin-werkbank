@@ -35,9 +35,10 @@ export async function notify(db: DbClient, n: Notice): Promise<void> {
 }
 
 /** Zielgruppen, die eine Person sieht */
-export function audiencesFor(user: { role: string; username: string }): string[] {
+export function audiencesFor(user: { role: string; username: string }, pages: { lager?: string } = {}): string[] {
   const own = `user:${user.username}`;
-  return user.role === 'admin' ? ['admin', 'stock', own] : user.role === 'uhd' ? ['stock', own] : [own];
+  // Lager-Hinweise für alle Rollen, denen das Lager freigegeben ist (Rollenverwaltung)
+  return user.role === 'admin' ? ['admin', 'stock', own] : pages.lager ? ['stock', own] : [own];
 }
 
 /**

@@ -1,24 +1,28 @@
-/** Startseite: das Wichtigste auf einen Blick (Admins: alles; UHD: Lager + Meldungen; Abteilungsleiter: Werkzeuge + Meldungen). */
+/** Startseite: das Wichtigste auf einen Blick (Admins: alles; UHD/Abteilungsleiter: freigegebene Seiten und Werkzeuge + Meldungen). */
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mustUser } from '../auth.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
+import type { PageAccess } from '../pageAccess.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
 
-export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[]; access: ToolAccess }) {
+const PROBLEMS_SQL = `SELECT id, name, group_name, status, status_since, last_message FROM monitors
+  WHERE status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`;
+const monitorSummary = (counts: { status: string; n: number }[], problems: unknown[]) => {
+  const by = Object.fromEntries(counts.map((r) => [r.status, r.n]));
+  return { total: counts.reduce((a, r) => a + r.n, 0), up: by['up'] ?? 0, warn: by['warn'] ?? 0, down: by['down'] ?? 0,
+    pending: by['pending'] ?? 0, paused: by['paused'] ?? 0, problems };
+};
+
+export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[]; access: ToolAccess; pages: PageAccess }) {
   const { pool } = opts;
 
   app.get('/api/home', async (req) => {
     const u = mustUser(req);
-    const aud = audiencesFor(u);
-    if (u.role === 'lead') {
-      const unread = await pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at FROM notifications n
-        WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
-        ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]);
-      return { role: u.role, tools: await opts.access.allowedFor(u.role), notifications: unread.rows };
-    }
+    const pages = await opts.pages.pagesFor(u.role);
+    const aud = audiencesFor(u, pages);
     const stockQ = Promise.all([
       pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock ORDER BY available, name LIMIT 10`),
       pool.query(`SELECT id::text, article_name, serial_no, kind, quantity, person, ticket, created_by, created_at
@@ -32,14 +36,26 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
     if (u.role !== 'admin') {
+      const tools = await opts.access.allowedFor(u.role);
       const [low, moves, counts, unread] = await stockQ;
-      return { role: u.role, stock: { low: low.rows, movements: moves.rows, ...counts.rows[0] }, notifications: unread.rows };
+      const [tasks, monitors] = await Promise.all([
+        pages.aufgaben ? homeTasks(pool, u.sub) : null,
+        pages.uptime ? Promise.all([
+          pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
+          pool.query(PROBLEMS_SQL),
+        ]) : null,
+      ]);
+      return {
+        role: u.role, pages, tools, notifications: unread.rows,
+        stock: pages.lager ? { low: low.rows, movements: moves.rows, ...counts.rows[0] } : undefined,
+        tasks: tasks ?? undefined,
+        monitors: monitors ? monitorSummary(monitors[0].rows, monitors[1].rows) : undefined,
+      };
     }
     const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks] = await Promise.all([
       stockQ,
       pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
-      pool.query(`SELECT id, name, group_name, status, status_since, last_message FROM monitors
-                   WHERE status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`),
+      pool.query(PROBLEMS_SQL),
       pool.query(`SELECT * FROM (
                     SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled
                     UNION ALL SELECT 'vault', id, name, cert_not_after FROM vault_items WHERE cert_not_after IS NOT NULL) x
@@ -53,12 +69,10 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       readHardeningReport(opts.reportFile),
       homeTasks(pool, u.sub),
     ]);
-    const byStatus = Object.fromEntries(monitors.rows.map((r) => [r.status, r.n]));
     const all = [...(report?.checks ?? []), ...opts.appChecks];
     return {
       role: u.role,
-      monitors: { total: monitors.rows.reduce((a, r) => a + r.n, 0), up: byStatus['up'] ?? 0, warn: byStatus['warn'] ?? 0, down: byStatus['down'] ?? 0,
-        pending: byStatus['pending'] ?? 0, paused: byStatus['paused'] ?? 0, problems: problems.rows },
+      monitors: monitorSummary(monitors.rows, problems.rows),
       certs: certs.rows,
       inventory: inv.rows[0],
       shares: { active: shares.rows[0]!.n },

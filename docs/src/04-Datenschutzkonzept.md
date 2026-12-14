@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -86,13 +86,15 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Wer | Zugriff |
 |---|---|
 | Admins mit Rolle `werkbank-admin` | alle Bereiche einschließlich Protokoll |
-| User-Help-Desk mit Rolle `werkbank-uhd` | Lager (Bestand, Geräte, Journal) und von Admins freigegebene Werkzeuge |
-| Abteilungsleiter mit Rolle `werkbank-abteilungsleiter` | nur von Admins freigegebene Werkzeuge (z. B. Whiteboard, CSV-Ersteller ohne Änderung der festen Felder), eigene Links und Benachrichtigungen |
+| User-Help-Desk mit Rolle `werkbank-uhd` | Lager (Bestand, Geräte, Journal) sowie von Admins freigegebene Seiten (*Einstellungen → Rollen*) und Werkzeuge |
+| Abteilungsleiter mit Rolle `werkbank-abteilungsleiter` | von Admins freigegebene Seiten (z. B. Aufgaben, Uptime lesend) und Werkzeuge (z. B. Whiteboard, CSV-Ersteller ohne Änderung der festen Felder), eigene Links und Benachrichtigungen |
 | Beschäftigte im Nutzernetz (ohne Konto) | nur die öffentliche Statusseite |
 | Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person und Ticketnummer landen im Journal), freigegebenes TLS-Zertifikat abholen |
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
 | Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
 | Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
+
+Seiten-Freigaben erweitern den Empfängerkreis. Deshalb gilt: Tresor, Protokoll (mit IP-Adressen und Handlungen aller Admins) und Einstellungen (Nutzerliste) sind nie freigebbar. Wird *Aufgaben* freigegeben, werden Personen dieser Rolle in der Auswahl „Zuständig“ geführt; Lager-Hinweise der Glocke erhalten alle Rollen mit Lager-Freigabe. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich rezertifiziert.
 
 ## Aufgabenverwaltung (ab Dezember 2026)
 
@@ -238,3 +240,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.3 | Dezember 2026 | Aufgabenverwaltung (Zweck, Daten, keine Leistungskontrolle, Löschung) |
 | 0.4 | Dezember 2026 | Nutzer anlegen, Protokoll als Hashkette (Export für die Revision) |
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter (Empfänger), Whiteboard (Zweck, Daten, Löschung) |
+| 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle (Empfängerkreis, nicht freigebbare Bereiche) |

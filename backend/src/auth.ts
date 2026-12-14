@@ -1,3 +1,4 @@
+import type { PageAccess } from './pageAccess.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type pg from 'pg';
@@ -26,8 +27,10 @@ export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'integration';
 const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/', '/api/tools/',
   // Whiteboard: Tür für alle Rollen, die eigentliche Freigabe prüft routes/whiteboard.ts (Werkzeug „whiteboard“)
   '/api/whiteboards', '/api/whiteboards/'];
+// Feste Positivliste je Rolle. Weitere Bereiche (Aufgaben, Uptime, Server & IPs, Lager) nur über die
+// Rollenverwaltung (page_grants, siehe pageAccess.ts) – lesen oder bearbeiten.
 export const ROLE_PREFIXES: Record<'uhd' | 'lead', string[]> = {
-  uhd: [...COMMON_PREFIXES, '/api/stock/'],
+  uhd: [...COMMON_PREFIXES],
   lead: [...COMMON_PREFIXES],
 };
 export const UHD_PREFIXES = ROLE_PREFIXES.uhd;
@@ -123,7 +126,7 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
  * Jede /api-Anfrage außer /api/health* und /api/public/* braucht ein gültiges Bearer-Token MIT einer Werkbank-Rolle.
  * Zwei Rollen: Admin (alles) und UHD (nur Lager). Für UHD gilt eine Positivliste, alles andere wird abgewiesen.
  */
-export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOptions): void {
+export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOptions, pages?: PageAccess): void {
   app.decorateRequest('user', null);
   // Wer sich anmeldet, steht in werkbank_people (Auswahl „Zuständig“ bei Aufgaben). Höchstens alle 10 Minuten je Konto.
   const seen = new Map<string, number>();
@@ -181,11 +184,19 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
     }
     const r = result.user.role;
     if ((r === 'uhd' || r === 'lead') && !roleAllowed(r, req.url)) {
-      await writeAudit(pool, req, {
-        action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
-        details: { reason: 'admin_only', role: r, route: req.routeOptions.url ?? req.url },
-      });
-      throw new HttpError(403, 'Dieser Bereich ist nur für Administratorinnen und Administratoren.', 'admin_only');
+      const res = pages ? await pages.check(r, req.method, req.url) : null;
+      if (!res?.ok) {
+        const reason = res?.reason ?? 'admin_only';
+        await writeAudit(pool, req, {
+          action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
+          details: { reason, role: r, page: res?.page ?? null, route: req.routeOptions.url ?? req.url },
+        });
+        throw reason === 'read_only'
+          ? new HttpError(403, 'Dieser Bereich ist für Ihre Rolle nur zum Lesen freigegeben.', 'read_only')
+          : reason === 'page_not_granted'
+            ? new HttpError(403, 'Dieser Bereich ist für Ihre Rolle nicht freigegeben.', 'page_not_granted')
+            : new HttpError(403, 'Dieser Bereich ist nur für Administratorinnen und Administratoren.', 'admin_only');
+      }
     }
     remember(result.user);
   });

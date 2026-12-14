@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { DEMO } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
+import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
 import { OMARCHY_PALETTES, useTheme, type Look, type ThemeMode } from '../theme/ThemeProvider';
 import { initials } from '../util/format';
 import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
 
-interface NavEntry { to: string; label: string; icon: string; end?: boolean; uhd?: boolean; lead?: boolean }
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId }
 
 const NAV: NavEntry[] = [
-  { to: '/', label: 'Start', icon: 'home', end: true, uhd: true, lead: true },
-  { to: '/aufgaben', label: 'Aufgaben', icon: 'list_check' },
-  { to: '/uptime', label: 'Uptime', icon: 'activity' },
-  { to: '/inventar', label: 'Server & IPs', icon: 'dns' },
+  { to: '/', label: 'Start', icon: 'home', end: true, all: true },
+  { to: '/aufgaben', label: 'Aufgaben', icon: 'list_check', page: 'aufgaben' },
+  { to: '/uptime', label: 'Uptime', icon: 'activity', page: 'uptime' },
+  { to: '/inventar', label: 'Server & IPs', icon: 'dns', page: 'server' },
   { to: '/tresor', label: 'Tresor', icon: 'lock' },
-  { to: '/lager', label: 'Lager', icon: 'package', uhd: true },
-  { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', uhd: true, lead: true },
-  { to: '/links', label: 'Links', icon: 'bookmark', uhd: true, lead: true },
+  { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
+  { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
+  { to: '/links', label: 'Links', icon: 'bookmark', all: true },
   { to: '/protokoll', label: 'Protokoll', icon: 'history' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
@@ -27,7 +27,7 @@ function NavItems() {
   const { me } = useAuth();
   return (
     <>
-      {NAV.filter((i) => me.role === 'admin' || (me.role === 'uhd' && i.uhd) || (me.role === 'lead' && i.lead)).map((i) => (
+      {NAV.filter((i) => me.role === 'admin' || i.all || (i.page && pageLevel(me, i.page))).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>

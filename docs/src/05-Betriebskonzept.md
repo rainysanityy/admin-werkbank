@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -91,7 +91,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
-| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` (*Einstellungen → Nutzer*) und der Werkzeug-Freigaben (*Werkzeuge → Berechtigungen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
+| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
 
 Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
@@ -103,6 +103,10 @@ Zusammenarbeit läuft über normale HTTPS-Anfragen (Long-Polling, je offene Tafe
 ## Zentrale Protokollierung (optional)
 
 Mit `LOG_SERVER=host:port` bei `harden.sh` leitet rsyslog alle Protokolle per TCP an den Log-Server weiter (1 GB Puffer auf der Platte bei Ausfall). Prüfen: `systemctl status rsyslog`, *Einstellungen → Härtung* zeigt die Weiterleitung als erfüllt.
+
+## Härtung: neue Prüfungen
+
+Nach dem ersten Lauf von `harden.sh` mit den Bootparametern zeigt die Härtung *Neustart nötig*, bis der Server neu gestartet ist (Wartungsfenster). Neue Abweichungen bei *Container*, *TLS*, *offene Ports* oder *Backup* (älter als 26 h oder fehlgeschlagen) sind wie Störungen zu behandeln. Die Keycloak-Prüfungen brauchen das Recht `view-realm` des Clients `werkbank-admin-api`; ohne es erscheinen sie als *nicht prüfbar*. Änderungen am Realm sprechen Admins mit dem Betrieb des Service-Portals ab (gemeinsamer Realm).
 
 ## Aufgaben
 
@@ -319,3 +323,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.3 | Dezember 2026 | Aufgaben-Hinweise, TLS-Zertifikat per Oberfläche tauschen, Volume `werkbank_tls` im Backup |
 | 0.4 | Dezember 2026 | Nutzer anlegen, tägliche Prüfung der Protokoll-Hashkette, Revision mit `verify-audit.mjs` |
 | 0.5 | Dezember 2026 | Whiteboard, Rolle Abteilungsleiter und Werkzeug-Freigaben in der Rezertifizierung, zentrale Protokollierung, nicht umgesetzte Härtungsmaßnahmen |
+| 0.6 | Dezember 2026 | Seiten-Freigaben in der Rezertifizierung, Neustart nach Bootparametern, Prüfungen für Container, TLS, Ports, Backup und Keycloak |

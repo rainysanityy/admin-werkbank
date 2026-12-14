@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth } from './auth/AuthProvider';
+import { pageLevel, useAuth } from './auth/AuthProvider';
 import { AppShell } from './components/AppShell';
 import { EmptyState, PageLoader } from './components/ui';
 import Home from './pages/Home';
@@ -26,26 +26,48 @@ function NotFound() {
   );
 }
 
+const taskRoutes = (
+  <>
+    <Route path="/aufgaben" element={<Tasks />} />
+    <Route path="/aufgaben/liste" element={<Tasks view="list" />} />
+  </>
+);
+const uptimeRoutes = (
+  <>
+    <Route path="/uptime" element={<Dashboard />} />
+    <Route path="/monitore/:id" element={<MonitorDetail />} />
+  </>
+);
+const serverRoutes = (
+  <>
+    <Route path="/inventar" element={<Inventory />} />
+    <Route path="/inventar/netze" element={<Inventory tab="subnets" />} />
+    <Route path="/inventar/netze/:id" element={<SubnetDetail />} />
+  </>
+);
 const stockRoutes = (
   <>
     <Route path="/lager" element={<Stock />} />
     <Route path="/lager/geraete" element={<Stock tab="devices" />} />
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
-    <Route path="/" element={<Home />} />
-    <Route path="/links" element={<Links />} />
   </>
 );
 
 export default function App() {
   const { me } = useAuth();
   if (me.role === 'uhd' || me.role === 'lead') {
-    // User-Help-Desk: Startseite, Lager, freigegebene Werkzeuge, eigene Links.
-    // Abteilungsleiter: Startseite, freigegebene Werkzeuge, eigene Links. Das Backend weist alles andere ohnehin ab.
+    // UHD und Abteilungsleiter: Startseite, eigene Links, freigegebene Werkzeuge und die Seiten, die ihnen
+    // unter Einstellungen → Rollen freigegeben sind. Das Backend weist alles andere ohnehin ab.
     return (
       <AppShell>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            {me.role === 'uhd' ? stockRoutes : <><Route path="/" element={<Home />} /><Route path="/links" element={<Links />} /></>}
+            <Route path="/" element={<Home />} />
+            <Route path="/links" element={<Links />} />
+            {pageLevel(me, 'lager') ? stockRoutes : null}
+            {pageLevel(me, 'aufgaben') ? taskRoutes : null}
+            {pageLevel(me, 'uptime') ? uptimeRoutes : null}
+            {pageLevel(me, 'server') ? serverRoutes : null}
             <Route path="/werkzeuge" element={<Tools />} />
             <Route path="/werkzeuge/:tool" element={<Tools />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -58,19 +80,18 @@ export default function App() {
     <AppShell>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/aufgaben" element={<Tasks />} />
-          <Route path="/aufgaben/liste" element={<Tasks view="list" />} />
-          <Route path="/uptime" element={<Dashboard />} />
-          <Route path="/monitore/:id" element={<MonitorDetail />} />
-          <Route path="/inventar" element={<Inventory />} />
-          <Route path="/inventar/netze" element={<Inventory tab="subnets" />} />
-          <Route path="/inventar/netze/:id" element={<SubnetDetail />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/links" element={<Links />} />
+          {taskRoutes}
+          {uptimeRoutes}
+          {serverRoutes}
           <Route path="/tresor" element={<Vault />} />
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
           <Route path="/protokoll" element={<AuditLog />} />
           <Route path="/einstellungen" element={<Settings />} />
+          <Route path="/einstellungen/rollen" element={<Settings tab="roles" />} />
           <Route path="/einstellungen/haertung" element={<Settings tab="hardening" />} />
           <Route path="/einstellungen/statusseite" element={<Settings tab="status" />} />
           <Route path="/einstellungen/zertifikat" element={<Settings tab="certificate" />} />

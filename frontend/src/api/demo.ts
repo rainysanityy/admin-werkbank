@@ -160,6 +160,16 @@ let demoGrants: { tool: string; role: 'uhd' | 'lead'; granted_by: string; grante
   { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
+type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager';
+let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
+  { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
+  { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
+  { page: 'aufgaben', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
+  { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
+];
+const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
+  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write' }
+  : Object.fromEntries(demoPageGrants.filter((g) => g.role === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
   { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
@@ -436,6 +446,23 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Betrieb', 'Uhrzeit (NTP)', 'pass', 'Abweichung 0.000213 s (Soll: unter 1 s)'),
   H('SSH', 'Fehlgeschlagene SSH-Anmeldungen (24 h)', 'pass', '3 Fehlversuch(e)'),
   H('Updates & Integrität', 'Letzte AIDE-Integritätsprüfung', 'pass', 'keine Veränderungen gefunden'),
+  H('SSH', 'HostbasedAuthentication no, IgnoreRhosts yes', 'pass'), H('SSH', 'Kein Tunnel/GatewayPorts/Kompression', 'pass'), H('SSH', 'StrictModes yes', 'pass'),
+  H('SSH', 'Private Host-Schlüssel nur für root', 'pass'),
+  H('SELinux', 'Keine Dienste ohne SELinux-Einschränkung', 'pass'),
+  H('Kernel', 'sysctl vm.mmap_min_addr=65536', 'pass'), H('Kernel', 'sysctl kernel.io_uring_disabled=2', 'pass'), H('Kernel', 'sysctl vm.unprivileged_userfaultfd=0', 'pass'),
+  H('Kernel', 'Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)', 'pass'), H('Kernel', 'debug-shell gesperrt', 'pass'),
+  H('Kernel', 'Unprivilegierte User-Namespaces sperren', 'skip', 'Nicht gesperrt: rootless Docker braucht sie (darauf beruht, dass Container ohne Root laufen). Kompensation: SELinux, seccomp-Standardprofil, io_uring und unprivilegiertes BPF/userfaultfd gesperrt.'),
+  H('Dateien', 'Keine für alle schreibbaren Dateien', 'pass'), H('Dateien', 'Für alle schreibbare Verzeichnisse mit Sticky-Bit', 'pass'), H('Dateien', 'Keine Dateien ohne Besitzer', 'pass'),
+  H('Dateien', 'SUID/SGID-Programme erfasst', 'pass', '19 Programme (Veränderungen meldet AIDE)'), H('Dateien', '/etc/passwd, /etc/group 0644', 'pass'),
+  H('Konten', 'su nur für die Gruppe wheel', 'pass'), H('Konten', 'Kennwort-Historie (5)', 'pass'), H('Konten', 'sudo ohne NOPASSWD', 'pass'),
+  H('Konten', 'Systemkonten ohne Anmelde-Shell', 'pass'), H('Konten', 'Home-Verzeichnisse nicht für andere lesbar', 'pass'), H('Konten', 'Keine .rhosts/.netrc/.shosts', 'pass'),
+  H('Updates & Integrität', 'Paketsignaturen geprüft (gpgcheck)', 'pass'), H('Updates & Integrität', 'Auch lokale Pakete signiert (localpkg_gpgcheck)', 'pass'),
+  H('Container', 'Container werkbank-proxy-1', 'pass', 'read-only, cap_drop ALL, no-new-privileges, Nutzer 101'),
+  H('Container', 'Container werkbank-backend-1', 'pass', 'read-only, cap_drop ALL, no-new-privileges, Nutzer node'),
+  H('Container', 'Container werkbank-db-1', 'pass', 'read-only, cap_drop ALL, no-new-privileges, Nutzer 70:70'),
+  H('Netz', 'TLS 1.0/1.1 abgelehnt', 'pass', 'nur TLS 1.2/1.3 (TR-02102-2)'), H('Netz', 'TLS-Zertifikat der Werkbank', 'pass', 'gültig noch 287 Tage (bis 28.09.2027)'),
+  H('Netz', 'Offene TCP-Ports', 'pass', 'nur 22 8080 8443 (SSH, Werkbank)'),
+  H('Betrieb', 'Letzte Datensicherung', 'pass', 'erfolgreich vor 8 Stunden'),
 ];
 const APP_CHECKS: HardeningCheck[] = [
   H('Anwendung', 'Zweiter Faktor für die Anmeldung', 'pass', 'REQUIRE_MFA=1'), H('Anwendung', 'Tresor zusätzlich mit TOTP entsperren', 'pass', 'Entsperrung gilt 10 Minuten'),
@@ -446,6 +473,14 @@ const APP_CHECKS: HardeningCheck[] = [
   H('Anwendung', 'Signaturprüfung der Container-Images', 'skip', 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.'),
   H('Anwendung', 'Nutzerverwaltung (Keycloak-Admin-API)', 'pass', 'Client werkbank-admin-api mit minimalen Rechten'), H('Anwendung', 'Kopplung mit dem Service-Portal', 'info', 'aus'),
   H('Anwendung', 'Öffentliche Statusseite', 'info', 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen'),
+  H('Anmeldung (Keycloak)', 'Schutz gegen Kennwortraten', 'pass', 'Sperre nach 5 Fehlversuchen'), H('Anmeldung (Keycloak)', 'HTTPS erzwungen', 'pass', 'sslRequired=external'),
+  H('Anmeldung (Keycloak)', 'Kennwortrichtlinie (Mindestlänge ≥ 12)', 'pass', 'length(12), notUsername(undefined), passwordHistory(5)'),
+  H('Anmeldung (Keycloak)', 'Gültigkeit der Zugriffstokens', 'pass', '5 Minuten (Soll: höchstens 10)'), H('Anmeldung (Keycloak)', 'Abmeldung bei Inaktivität', 'pass', '30 Minuten (Soll: höchstens 60)'),
+  H('Anmeldung (Keycloak)', 'Anmelde- und Admin-Ereignisse protokolliert', 'warn', 'Anmeldeereignisse an, Admin-Ereignisse aus'),
+  H('Anmeldung (Keycloak)', 'Refresh-Tokens nur einmal verwendbar', 'skip', 'Nicht umgesetzt: Realm gehört zum Service-Portal, die Einstellung würde dort parallele Tabs abmelden. Kompensation: kurze Token-Laufzeit, Abmeldung bei Inaktivität.'),
+  H('Anmeldung (Keycloak)', 'Neue Konten erhalten keine Werkbank-Rechte', 'pass', 'Selbstregistrierung im Portal an; Standardrollen ohne Werkbank-Rollen'),
+  H('Anwendung', 'Letzter signierter Protokoll-Checkpoint', 'pass', 'vor 7 Stunden (täglich erwartet)'),
+  H('Anwendung', 'Seiten-Freigaben für Nicht-Admins', 'info', 'Abteilungsleiter: aufgaben:write, uptime:read · UHD: lager:write, uptime:read'),
 ];
 const summarize = (c: HardeningCheck[]) => {
   const n = (s: HardeningCheck['status']) => c.filter((x) => x.status === s).length;
@@ -464,9 +499,14 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     const s = stockArticles();
     const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
     const unread = myNotices().filter((n) => !n.read).slice(0, 5);
-    if (isUhd) return { role: 'uhd', stock, notifications: unread };
-    if (isLead) return { role: 'lead', tools: demoTools(), notifications: [] };
     const c = (st: string) => MONITORS.filter((m) => m.status === st).length;
+    const monitors = { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
+      problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) };
+    if (demoRole !== 'admin') {
+      const p = demoPages();
+      return { role: demoRole, pages: p, tools: demoTools(), notifications: isUhd ? unread : [],
+        stock: p.lager ? stock : undefined, monitors: p.uptime ? monitors : undefined, tasks: p.aufgaben ? demoHomeTasks() : undefined };
+    }
     return {
       role: 'admin', stock, notifications: unread,
       monitors: { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
@@ -633,10 +673,25 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     demoGrants = g.map((x) => demoGrants.find((y) => y.tool === x.tool && y.role === x.role) ?? { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() });
     return r({ ok: true, added: [], removed: [] });
   }
-  if (path === '/api/me') return r(isUhd
+  if (path === '/api/me') return r({ ...(isUhd
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' }), pages: demoPages(), tools: demoTools() });
+  if (path === '/api/admin/roles' && method === 'GET') return r({
+    roles: ['uhd', 'lead'],
+    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }],
+    locked: [
+      { id: 'tresor', name: 'Tresor', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
+      { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
+      { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
+    ],
+    grants: demoPageGrants,
+  });
+  if (path === '/api/admin/roles' && method === 'PUT') {
+    const g = (body as { grants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'write' }[] }).grants;
+    demoPageGrants = g.map((x) => { const old = demoPageGrants.find((y) => y.page === x.page && y.role === x.role); return old && old.level === x.level ? old : { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() }; });
+    return r({ ok: true, changes: [] });
+  }
   if (path === '/api/dashboard') return r({ monitors: MONITORS, events: EVENTS, expiringCerts: [
     { source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) },
     { source: 'vault', id: 'v3', name: 'intranet.example.local', not_after: inDays(9) },

@@ -3,7 +3,14 @@ import { api, ApiError, DEMO } from '../api/client';
 import { PageLoader } from '../components/ui';
 import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
-export interface Me { sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' | 'lead' }
+export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager';
+export type PageLevel = 'read' | 'write';
+export interface Me {
+  sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' | 'lead';
+  /** Freigegebene Seiten (Rollenverwaltung); Admins: alle mit „write“ */
+  pages?: Partial<Record<PageId, PageLevel>>;
+  tools?: string[];
+}
 
 const AuthCtx = createContext<{ me: Me } | null>(null);
 
@@ -65,4 +72,13 @@ export function useAuth(): { me: Me } {
   const ctx = useContext(AuthCtx);
   if (!ctx) throw new Error('AuthProvider fehlt');
   return ctx;
+}
+
+/** Darf die angemeldete Person die Seite sehen bzw. bearbeiten? (Das Backend prüft unabhängig davon.) */
+export function pageLevel(me: Me, page: PageId): PageLevel | null {
+  if (me.role === 'admin') return 'write';
+  return me.pages?.[page] ?? null;
+}
+export function useCanEdit(page: PageId): boolean {
+  return pageLevel(useAuth().me, page) === 'write';
 }

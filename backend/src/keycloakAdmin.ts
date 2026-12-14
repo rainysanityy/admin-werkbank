@@ -209,6 +209,17 @@ export class KeycloakAdmin {
    * Was bekommt ein neues (auch selbst registriertes) Konto automatisch? Braucht view-realm;
    * ohne das Recht liefert die Funktion null (die Werkbank prüft dann nur beim Anlegen).
    */
+  /** Sicherheitsrelevante Realm-Einstellungen (nur lesend, Recht view-realm). null = keine Berechtigung. */
+  async realmSecurity(): Promise<Record<string, unknown> | null> {
+    const realm = await this.raw('GET', '');
+    if (realm.status === 403) return null;
+    if (!realm.ok) throw new HttpError(502, `Benutzerverwaltung antwortet mit Fehler ${realm.status}`, 'idp_error');
+    const r = (await realm.json()) as Record<string, unknown>;
+    const keys = ['bruteForceProtected', 'failureFactor', 'sslRequired', 'passwordPolicy', 'accessTokenLifespan', 'ssoSessionIdleTimeout',
+      'ssoSessionMaxLifespan', 'eventsEnabled', 'adminEventsEnabled', 'registrationAllowed', 'otpPolicyAlgorithm', 'revokeRefreshToken'];
+    return Object.fromEntries(keys.map((k) => [k, r[k]]));
+  }
+
   async realmDefaults(): Promise<{ registrationAllowed: boolean; defaultRoles: string[]; defaultGroups: string[] } | null> {
     const realm = await this.raw('GET', '');
     if (realm.status === 403) return null;

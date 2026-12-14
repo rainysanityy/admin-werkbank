@@ -1,3 +1,4 @@
+import { useCanEdit } from '../auth/AuthProvider';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -9,6 +10,7 @@ import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { HostForm, SubnetForm } from './Inventory';
 
 export default function SubnetDetail() {
+  const canEdit = useCanEdit('server');
   const { id = '' } = useParams();
   const nav = useNavigate();
   const snack = useSnackbar();
@@ -24,11 +26,11 @@ export default function SubnetDetail() {
       <div className="page-head">
         <div><h1 className="headline-m mb-0 mt-0">{s.cidr}</h1><p className="body-m muted mt-0">{s.name}{s.vlan ? ` · VLAN ${s.vlan}` : ''}{s.location ? ` · ${s.location}` : ''}</p></div>
         <div className="row">
-          <button className="btn outlined" onClick={() => setEditNet(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
+          {canEdit ? <><button className="btn outlined" onClick={() => setEditNet(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
           <button className="btn text" onClick={async () => {
             if (!window.confirm(`Netz ${s.cidr} löschen? Die Server-Einträge bleiben erhalten.`)) return;
             await api.del(`/api/subnets/${id}`); snack('Netz gelöscht'); nav('/inventar/netze');
-          }}><Icon name="delete" size={20} /> Löschen</button>
+          }}><Icon name="delete" size={20} /> Löschen</button></> : null}
         </div>
       </div>
       <div className="split">

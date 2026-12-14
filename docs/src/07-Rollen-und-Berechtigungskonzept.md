@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "0.6"
+version: "0.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -29,7 +29,25 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
-Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; der UHD zusätzlich `/api/stock/`. Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`), auch wenn neue Bereiche dazukommen.
+Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
+
+## Seiten-Freigaben je Rolle (Rollenverwaltung)
+
+Unter *Einstellungen → Rollen* legt eine Admin-Person je Seite und Rolle die Stufe fest: **Aus**, **Lesen** oder **Bearbeiten** (Tabelle `page_grants`). Grundsatz **Default-Deny**: Was nicht freigegeben ist, sieht die Rolle nicht und die Schnittstelle weist es ab. Admins haben immer alles.
+
+| Seite | Schnittstellen | Standard UHD | Standard Abteilungsleiter |
+|---|---|---|---|
+| Aufgaben | `/api/tasks` | Aus | Aus |
+| Uptime | `/api/monitors`, `/api/dashboard` | Aus | Aus |
+| Server & IPs | `/api/hosts`, `/api/subnets` | Aus | Aus |
+| Lager | `/api/stock` | Bearbeiten | Aus |
+| Tresor, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
+
+* **Lesen** erlaubt nur `GET`/`HEAD`; jede ändernde Anfrage wird mit 403 (`read_only`) abgewiesen und protokolliert. Die Oberfläche blendet die Bearbeiten-Knöpfe aus und zeigt einen Hinweis.
+* Auch auf freigegebenen Seiten bleiben Admin-Daten verborgen: Tresor-Einträge an Servern und im Zertifikatsüberblick, die Felder der öffentlichen Statusseite an Monitoren. Aufgaben löschen darf nur eine Admin-Person.
+* „Zuständig“ in den Aufgaben kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat. Lager-Hinweise der Glocke gehen an Rollen mit Lager-Freigabe.
+* Tresor, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
+* Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
 ## Werkzeug-Freigaben je Rolle
 
@@ -135,7 +153,7 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 ## Rezertifizierung
 
-Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter`, die Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter`, die Seiten- und Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
 |---|---|---|---|---|
@@ -155,3 +173,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.4 | Dezember 2026 | Aufgabenverwaltung (Board, Liste, Kommentare, Verlauf), TLS-Zertifikat per Oberfläche hochladen |
 | 0.5 | Dezember 2026 | Nutzer anlegen, selbst registrierte Konten ohne Werkbank-Rechte, Protokoll als Hashkette |
 | 0.6 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben je Rolle (Default-Deny), Whiteboard |
+| 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Tresor/Protokoll/Einstellungen fest Admin |

@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -178,6 +178,8 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 ## Plattform- und Containerhärtung
 
 * Fedora-Härtung nach SYS.1.1/SYS.1.3 (Skripte `fedora-hardening/`): SELinux enforcing, SSH nur mit Schlüssel und TR-02102-4-Algorithmen, firewalld-Zone mit Target DROP, sysctl-Härtung, Core-Dumps aus, Modul-Sperrliste, AIDE, auditd mit unveränderlichen Regeln, automatische Sicherheitsupdates, Abmeldung inaktiver Shells (`TMOUT`), cron/at nur für root, restriktive Dateirechte, optional zentraler Log-Server (rsyslog, `LOG_SERVER`).
+* **Erweiterte Host-Härtung (Dezember 2026):** Kernel-Bootparameter (`slab_nomerge`, `init_on_alloc/free`, `page_alloc.shuffle`, `randomize_kstack_offset`, `vsyscall=none`, `debugfs=off`, `lockdown=integrity` u. a., per `grubby`, wirksam nach Neustart), weitere sysctl (`vm.mmap_min_addr`, `kernel.io_uring_disabled=2`, ARP-Schutz, `vm.unprivileged_userfaultfd=0`), Paketsignaturen erzwungen (`gpgcheck`, `localpkg_gpgcheck`, `repo_gpgcheck` je Repo), `su` nur für `wheel`, Kennwort-Historie (5), System-Konten ohne Shell, Home-Verzeichnisse ohne Rechte für andere, `debug-shell` maskiert. `verify.sh` prüft zusätzlich SSH-Details (Hostbased, Tunnel, Kompression, StrictModes, Rechte der Host-Schlüssel), SELinux-Domäne `unconfined_service_t`, den neuen Bereich *Dateien* (weltweit beschreibbare Dateien, Verzeichnisse ohne Sticky-Bit, herrenlose Dateien, SUID-Anzahl, Rechte von `passwd`/`group`), `sudo NOPASSWD`, `.rhosts`/`.netrc`. Der Sicherheitsbericht prüft die laufenden Container (privileged, read-only, `CapDrop ALL`, `no-new-privileges`, Nutzer), TLS auf Port 8443 (TLS 1.1 abgelehnt, Restlaufzeit), offene Ports gegen die Freigabeliste und Ergebnis/Alter des letzten Backups.
+* **Live-Prüfungen der Anwendung:** Die Werkbank liest die Sicherheitseinstellungen des Keycloak-Realms (nur lesend über `werkbank-admin-api`, Recht `view-realm`) und bewertet Brute-Force-Schutz, HTTPS-Pflicht, Kennwortlänge ≥ 12, Token-Laufzeit ≤ 10 min, Leerlauf ≤ 60 min, Anmelde-Ereignisprotokoll und ob Standardrollen Werkbank-Rechte geben. Dazu das Alter des letzten signierten Protokoll-Checkpoints (≤ 26 h) und die aktuellen Seiten-Freigaben. Ergebnisse werden 5 Minuten zwischengespeichert.
 * **Prüfung und Nachweis:** `verify.sh` prüft stündlich über 80 Einzelpunkte (u. a. jeden Kernelparameter der Härtungsdatei einzeln) und zeigt sie unter *Einstellungen → Härtung*. Bewusst **nicht umgesetzte** Maßnahmen erscheinen dort mit Status *nicht umgesetzt*, Begründung und Kompensation, statt still zu fehlen (Risikoakzeptanz, siehe Tabelle unten). Werden sie nachgerüstet, erkennt die Prüfung das.
 * Rootless Docker unter eigenem Dienstkonto ohne Login-Shell (SYS.1.6).
 * Alle Container: read-only Dateisystem, `cap_drop: ALL`, `no-new-privileges`, Ressourcenlimits, Healthchecks, Nutzer ohne Root-Rechte.
@@ -206,6 +208,8 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 | TLS zur Datenbank | Verbindung nur im internen Docker-Netz ohne Host-Port | Netz `data` mit `internal: true` |
 | WAF | interne, kleine Anwendung | zod-Validierung, CSP, Rate-Limits, Default-Deny |
 | Signaturprüfung der Images | eigene Images lokal gebaut | feste Versionen offizieller Basis-Images |
+| User-Namespaces sperren (`user.max_user_namespaces=0`) | rootless Docker braucht sie | SELinux, `cap_drop ALL`, `no-new-privileges`, `vm.unprivileged_userfaultfd=0` |
+| Refresh-Token nur einmal verwendbar (Keycloak) | Einstellung des gemeinsamen Realms, betrifft das Service-Portal | kurze Token-Laufzeit, Sitzungs-Leerlauf, Abmeldung bei Rechteänderung |
 
 ## Protokollierung und Überwachung
 
@@ -225,9 +229,16 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Aufgaben** sind nur für die Rolle Admin erreichbar (`/api/tasks` steht nicht auf der UHD-Positivliste, Default-Deny). Eingaben werden serverseitig mit Längengrenzen geprüft und von Steuerzeichen bereinigt; die Oberfläche gibt Texte nur als Text aus (kein HTML, Links nur für `http(s)`), die CSP bleibt unverändert. Optimistisches Sperren verhindert unbemerktes Überschreiben. Kommentare und Verlauf sind **append-only** (die App-Rolle hat nur `SELECT`/`INSERT`); jede Änderung steht zusätzlich im Protokoll, ohne Beschreibungs- und Kommentartext. Zuständig können nur angemeldete Personen mit Admin-Zugang werden (Tabelle `werkbank_people`). Restrisiko: Admins schreiben Geheimnisse in Aufgaben – Gegenmaßnahme: Hinweis im Benutzerhandbuch, Geheimnisse gehören in den Tresor.
 * **TLS-Zertifikat hochladen** (*Einstellungen → Zertifikat*, nur Admin, 10 Versuche/Minute): Prüfung von Schlüsselpaar, Hostname, Laufzeit, Schlüsselstärke nach BSI TR-02102 und EKU vor dem Aktivieren; unsichere PKCS#12-Verfahren (RC2-40, ohne MAC) werden abgelehnt. Ablage als PEM im Volume `werkbank_tls` (Verzeichnis 0750, Besitz Backend, Gruppe nginx), der Proxy bindet es nur lesend ein und übernimmt es nur nach erfolgreichem `nginx -t`. Passwort und Schlüssel werden nie protokolliert. Restrisiko: Eine Admin-Person mit kompromittiertem Konto könnte ein eigenes, gültiges Zertifikat der internen CA einspielen – Gegenmaßnahmen: 2FA-Pflicht, Protokolleintrag `admin.tls.install` mit Fingerabdruck, Prüfung im Rahmen der Protokollsichtung.
 
+## Seiten-Freigaben je Rolle (ab Dezember 2026)
+
+* Admins geben unter *Einstellungen → Rollen* den Rollen UHD und Abteilungsleiter Seiten frei (Aufgaben, Uptime, Server & IPs, Lager) mit der Stufe *Lesen* oder *Bearbeiten*. Das Backend prüft jede Anfrage im zentralen Auth-Hook gegen die Tabelle `page_grants` (Default-Deny, Cache 15 s); *Lesen* lässt nur `GET`/`HEAD` zu. Abweisungen stehen als `auth.denied` mit Seite und Grund im Protokoll, Änderungen als `role.pages`.
+* Tresor, Protokoll und Einstellungen sind technisch nicht freigebbar (Datenbank-Constraint und Prüfung im Code). Auch auf freigegebenen Seiten werden Tresor-Bezüge (Einträge am Server, Zertifikate im Uptime-Überblick) nur Admins ausgeliefert; Felder der öffentlichen Statusseite und das Löschen von Aufgaben bleiben Admins vorbehalten.
+* Restrisiko: zu weite Freigaben – Gegenmaßnahme: Anzeige der Freigaben in der Härtungsübersicht, halbjährliche Rezertifizierung.
+
 ## Whiteboard und Werkzeug-Freigaben (ab Dezember 2026)
 
 * **Whiteboard:** Zugriff nur mit Freigabe für das Werkzeug (Admins immer). Jedes Element wird serverseitig streng geprüft (zod, `strict`): nur bekannte Typen, Koordinaten begrenzt, Farben nur `#hex`, Texte ohne Steuerzeichen bis 2000 Zeichen, höchstens 4000 Punkte je Strich und 64 KB je Element, höchstens 5000 Elemente je Tafel und 200 Änderungen je Anfrage, Ratenbegrenzung. Darstellung als SVG mit Text-Knoten (kein HTML), CSP unverändert. Zusammenarbeit über Long-Polling (25 s) ohne WebSocket – keine Änderung an Proxy und Firewall. Anwesenheit (Name, Mauszeiger) nur im Speicher, 30 s. Gelöschte Elemente werden nach einem Tag endgültig entfernt (täglicher Löschlauf). Anlegen, Umbenennen und Löschen von Tafeln stehen im Protokoll, einzelne Striche bewusst nicht (Datensparsamkeit). Restrisiko: Geheimnisse auf einer Tafel – Gegenmaßnahme: Hinweis in der Oberfläche und im Benutzerhandbuch.
+* **Dunkelmodus und Tablet:** reine Darstellung im Browser (Farben werden nur angezeigt umgerechnet, gespeichert bleibt das Original); Zwei-Finger-Gesten ohne neue Schnittstellen.
 * **Werkzeug-Freigaben:** nur Admins ändern sie (Advisory-Lock gegen parallele Änderungen), jede Änderung als `tool.permissions` protokolliert. Feste Felder des CSV-Erstellers sehen andere Rollen nur maskiert.
 
 # Organisatorische Maßnahmen
@@ -323,3 +334,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 0.3 | Dezember 2026 | Aufgabenverwaltung, TLS-Zertifikat per Oberfläche hochladen (Risiken und Maßnahmen) |
 | 0.4 | Dezember 2026 | Nutzer anlegen, selbst registrierte Konten ohne Rechte, Protokoll als Hashkette mit signierten Checkpoints |
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben, Whiteboard; erweiterte Host-Härtung, nicht umgesetzte Maßnahmen mit Begründung (Risikoakzeptanz) |
+| 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle; weitere Host-Härtung (Bootparameter, Paketsignaturen, Dateien, Container, TLS, Ports, Backup); Live-Prüfung der Keycloak-Einstellungen |

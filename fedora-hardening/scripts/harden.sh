@@ -459,6 +459,47 @@ fi
 printf 'LOG_SERVER=%s\nSHELL_TIMEOUT=%s\n' "$LOG_SERVER" "$SHELL_TIMEOUT" >> /etc/werkbank/hardening.env
 
 # -----------------------------------------------------------------------------
+step "14c. Kernel-Startparameter, su, Paketsignaturen, Konten (SYS.1.3, OPS.1.1.3, CIS)"
+# Kernel-Startparameter: Speicher-Härtung, Audit ab Boot, kein vsyscall/debugfs (gilt nach dem nächsten Neustart)
+BOOT_ARGS="slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 pti=on randomize_kstack_offset=on vsyscall=none debugfs=off audit=1 audit_backlog_limit=8192"
+if [[ "$IS_WSL" == yes ]]; then
+  warn "WSL2: Kernel-Startparameter setzt Windows (.wslconfig) – übersprungen"
+elif command -v grubby >/dev/null 2>&1; then
+  grubby --update-kernel=ALL --args="$BOOT_ARGS" && ok "Kernel-Startparameter gesetzt (aktiv nach Neustart)"
+  printf 'GRUB_CMDLINE_LINUX_DEFAULT_WB="%s"\n' "$BOOT_ARGS" > /etc/werkbank/boot-args.env
+else
+  warn "grubby fehlt – Kernel-Startparameter nicht gesetzt"
+fi
+# Paketsignaturen erzwingen
+grep -q '^gpgcheck' /etc/dnf/dnf.conf && sed -i 's/^gpgcheck.*/gpgcheck=True/' /etc/dnf/dnf.conf || echo 'gpgcheck=True' >> /etc/dnf/dnf.conf
+grep -q '^localpkg_gpgcheck' /etc/dnf/dnf.conf && sed -i 's/^localpkg_gpgcheck.*/localpkg_gpgcheck=True/' /etc/dnf/dnf.conf || echo 'localpkg_gpgcheck=True' >> /etc/dnf/dnf.conf
+sed -i 's/^gpgcheck\s*=\s*0/gpgcheck=1/' /etc/yum.repos.d/*.repo 2>/dev/null || true
+ok "Paketsignaturen werden geprüft (auch lokale Pakete)"
+# su nur für Mitglieder von wheel
+# (nach pam_rootok, damit root selbst weiterhin su nutzen kann; Fedora liefert die Zeile auskommentiert mit)
+if [[ -f /etc/pam.d/su ]] && ! grep -qE '^auth\s+required\s+pam_wheel.so' /etc/pam.d/su; then
+  if grep -qE '^#\s*auth\s+required\s+pam_wheel.so use_uid' /etc/pam.d/su; then
+    sed -i -E 's/^#\s*(auth\s+required\s+pam_wheel.so use_uid)/\1/' /etc/pam.d/su
+  else
+    sed -i '/pam_rootok.so/a auth            required        pam_wheel.so use_uid' /etc/pam.d/su
+  fi
+fi
+ok "su nur für die Gruppe wheel"
+# Kennwort-Historie (letzte 5 nicht wiederverwenden) für lokale Konten
+if authselect current &>/dev/null; then authselect enable-feature with-pwhistory >/dev/null 2>&1 || true; fi
+mkdir -p /etc/security && printf 'remember = 5\nenforce_for_root\n' > /etc/security/pwhistory.conf
+# Systemkonten ohne Anmelde-Shell (außer root, sync, shutdown, halt)
+while IFS=: read -r u _ uid _ _ _ sh; do
+  [[ "$uid" -lt 1000 && "$u" != root && "$u" != sync && "$u" != shutdown && "$u" != halt ]] || continue
+  case "$sh" in /sbin/nologin|/usr/sbin/nologin|/bin/false|/usr/bin/false) ;; *) usermod -s /usr/sbin/nologin "$u" && ok "Systemkonto $u: keine Anmelde-Shell" ;; esac
+done < /etc/passwd
+# Home-Verzeichnisse nicht für andere lesbar
+for h in /home/*; do [[ -d "$h" ]] && chmod o-rwx "$h"; done
+# Notfall-Shell auf tty9 sperren
+systemctl mask --now debug-shell.service >/dev/null 2>&1 || true
+ok "Konten, Home-Verzeichnisse und debug-shell gehärtet"
+
+# -----------------------------------------------------------------------------
 # Stündliche Server-Prüfung (Einstellungen → Härtung in der Werkbank)
 "${HERE}/install-security-report.sh" && ok "Server-Prüfung eingerichtet (werkbank-security-report.timer)" || warn "Server-Prüfung konnte nicht eingerichtet werden"
 

@@ -241,6 +241,55 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     await call('anna', 'PUT', '/api/tools/permissions', { grants: [] });
   });
 
+  it('Rollenverwaltung: Seiten je Rolle (Aus/Lesen/Bearbeiten), Tresor & Co. bleiben Admin', async () => {
+    const LEAD = ['werkbank-abteilungsleiter'];
+    const UHD = ['werkbank-uhd'];
+    const roles = await call('anna', 'GET', '/api/admin/roles');
+    expect(roles.status).toBe(200);
+    expect(roles.body.grants).toEqual([expect.objectContaining({ page: 'lager', role: 'uhd', level: 'write' })]); // Migration 013
+    expect(roles.body.locked.map((l: { id: string }) => l.id)).toEqual(['tresor', 'protokoll', 'einstellungen']);
+    expect((await call('lea', 'GET', '/api/admin/roles', undefined, LEAD)).status).toBe(403);
+    expect((await call('udo', 'GET', '/api/stock/articles', undefined, UHD)).status).toBe(200);
+
+    // Abteilungsleiter: Uptime lesen, Aufgaben bearbeiten; UHD: Lager nur lesen
+    const put = await call('anna', 'PUT', '/api/admin/roles', { grants: [
+      { page: 'uptime', role: 'lead', level: 'read' }, { page: 'aufgaben', role: 'lead', level: 'write' }, { page: 'lager', role: 'uhd', level: 'read' }] });
+    expect(put.status).toBe(200);
+    expect(put.body.changes.length).toBe(3);
+    expect((await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'tresor', role: 'lead', level: 'read' }] })).status).toBe(400);
+    expect((await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'uptime', role: 'admin', level: 'read' }] })).status).toBe(400);
+
+    const me = await call('lea', 'GET', '/api/me', undefined, LEAD);
+    expect(me.body.pages).toEqual({ uptime: 'read', aufgaben: 'write' });
+    expect((await call('lea', 'GET', '/api/dashboard', undefined, LEAD)).status).toBe(200);
+    expect((await call('lea', 'GET', '/api/dashboard', undefined, LEAD)).body.expiringCerts.every((c: { source: string }) => c.source !== 'vault')).toBe(true);
+    const ro = await call('lea', 'POST', '/api/monitors', { name: 'x', kind: 'ping', target: '10.0.0.1' }, LEAD);
+    expect(ro.status).toBe(403);
+    expect(ro.body.error).toBe('read_only');
+    expect((await call('lea', 'GET', '/api/hosts', undefined, LEAD)).status).toBe(403);
+    expect((await call('lea', 'GET', '/api/vault', undefined, LEAD)).status).toBe(403);
+    expect((await call('lea', 'GET', '/api/audit', undefined, LEAD)).status).toBe(403);
+    // Aufgaben bearbeiten; Lea wird als Zuständige wählbar, Löschen bleibt Admin
+    const t = await call('lea', 'POST', '/api/tasks', { title: 'Abteilungsaufgabe' }, LEAD);
+    expect(t.status).toBe(201);
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await call('anna', 'GET', '/api/tasks/people')).body.some((p: { username: string }) => p.username === 'lea')).toBe(true);
+    expect((await call('lea', 'DELETE', `/api/tasks/${t.body.id}`, undefined, LEAD)).status).toBe(403);
+    expect((await call('anna', 'DELETE', `/api/tasks/${t.body.id}`)).status).toBe(200);
+    // UHD: Lager lesen ja, buchen nein
+    expect((await call('udo', 'GET', '/api/stock/articles', undefined, UHD)).status).toBe(200);
+    expect((await call('udo', 'POST', '/api/stock/articles', { name: 'Maus', kind: 'quantity' }, UHD)).status).toBe(403);
+    const home = await call('lea', 'GET', '/api/home', undefined, LEAD);
+    expect(home.body.tasks).toBeTruthy();
+    expect(home.body.stock).toBeUndefined();
+    const audit = await pool.query("SELECT details FROM werkbank.audit_log WHERE action = 'role.pages' ORDER BY id DESC LIMIT 1");
+    expect(audit.rows[0].details.changes).toContain('uptime|lead: aus → read');
+    const denied = await pool.query("SELECT details FROM werkbank.audit_log WHERE action = 'auth.denied' AND details->>'reason' = 'read_only' ORDER BY id DESC LIMIT 2");
+    expect(denied.rows.map((r) => r.details.page).sort()).toEqual(['lager', 'uptime']);
+    // zurück auf Ausgangslage
+    await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'lager', role: 'uhd', level: 'write' }] });
+  });
+
   it('Whiteboard: anlegen, gemeinsam zeichnen (Long-Polling), prüfen, löschen', async () => {
     const LEAD = ['werkbank-abteilungsleiter'];
     expect((await call('lea', 'GET', '/api/whiteboards', undefined, LEAD)).status).toBe(403);

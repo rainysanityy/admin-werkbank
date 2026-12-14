@@ -26,6 +26,14 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
+    <td width="50%"><img src="docs/screenshots/75-abteilungsleiter-uptime-lesen.png" alt="Nur lesen"><br><sub><b>Nur lesend freigegeben</b> – Abteilungsleiter sieht Uptime ohne Bearbeiten</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/76-whiteboard-dunkel.png" alt="Whiteboard dunkel"><br><sub><b>Whiteboard dunkel</b> – dunkler Hintergrund, helle Zeichnung</sub></td>
+    <td width="50%"><img src="docs/screenshots/77-tablet-whiteboard.png" alt="Whiteboard Tablet"><br><sub><b>Whiteboard am Tablet</b> – zwei Finger zoomen, Doppeltipp bearbeitet</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Board mit Drag & Drop, Fälligkeit, Checkliste</sub></td>
     <td width="50%"><img src="docs/screenshots/57-aufgabe-detail.png" alt="Aufgabe"><br><sub><b>Aufgabe</b> – Checkliste, Kommentare, Verlauf, Bezug zu Server/Monitor</sub></td>
   </tr>
@@ -150,7 +158,8 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). |
 | **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. |
+| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
+| **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Tresor, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 
 ## Aufbau

@@ -146,8 +146,8 @@ describe('Anmeldung', () => {
 
   it('UHD: nur Lager und /api/me (Default-Deny)', () => {
     expect(uhdAllowed('/api/me')).toBe(true);
-    expect(uhdAllowed('/api/stock/articles?x=1')).toBe(true);
-    expect(uhdAllowed('/api/stock/devices/abc/move')).toBe(true);
+    // Lager kommt über die Rollenverwaltung (page_grants), nicht mehr über die feste Liste
+    expect(uhdAllowed('/api/stock/articles?x=1')).toBe(false);
     for (const u of ['/api/home', '/api/links', '/api/links/abc', '/api/notifications?limit=5', '/api/notifications/read-all'])
       expect(uhdAllowed(u)).toBe(true);
     for (const u of ['/api/vault', '/api/vault/status', '/api/hosts', '/api/monitors', '/api/audit', '/api/mex', '/api/stockx', '/api/stock',

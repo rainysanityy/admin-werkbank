@@ -56,7 +56,10 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
     return rows;
   });
 
-  app.get('/api/dashboard', async () => {
+  app.get('/api/dashboard', async (req) => {
+    // Tresor-Metadaten (Zertifikatsnamen) nur für Admins
+    const vaultSql = req.user?.role === 'admin' ? `UNION ALL
+                    SELECT 'vault', id, name, cert_not_after FROM vault_items WHERE cert_not_after IS NOT NULL` : '';
     const [monitors, events, certs] = await Promise.all([
       pool.query(`${LIST_SQL} ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END, m.group_name, lower(m.name)`),
       pool.query(`SELECT e.id, e.ts, e.from_status, e.to_status, e.message, m.id AS monitor_id, m.name
@@ -64,8 +67,7 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
       // ablaufende Zertifikate: aus Monitoren (live gesehen) und aus dem Tresor
       pool.query(`SELECT * FROM (
                     SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled
-                    UNION ALL
-                    SELECT 'vault', id, name, cert_not_after FROM vault_items WHERE cert_not_after IS NOT NULL) x
+                    ${vaultSql}) x
                    WHERE not_after < now() + interval '60 days' ORDER BY not_after LIMIT 20`),
     ]);
     return { monitors: monitors.rows, events: events.rows, expiringCerts: certs.rows };
@@ -98,8 +100,16 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
   const values = (b: MonitorBody) => [b.name, b.group_name, b.kind, b.target, b.kind === 'ping' || b.kind === 'http' ? null : b.port,
     b.interval_s, b.timeout_ms, b.fail_threshold, b.expect_status, b.keyword, b.verify_tls, b.cert_warn_days, b.enabled, b.notes, b.host_id, b.public_name, b.public_group];
 
+  // Ob ein Dienst auf der öffentlichen Statusseite erscheint, entscheiden nur Admins
+  const publicFields = async (req: { user?: { role: string } | null }, b: MonitorBody, id: string | null): Promise<MonitorBody> => {
+    if (req.user?.role === 'admin') return b;
+    if (!id) return { ...b, public_name: null };
+    const { rows } = await pool.query<{ public_name: string | null; public_group: string }>('SELECT public_name, public_group FROM monitors WHERE id = $1', [id]);
+    return rows[0] ? { ...b, public_name: rows[0].public_name, public_group: rows[0].public_group } as MonitorBody : b;
+  };
+
   app.post('/api/monitors', async (req, reply) => {
-    const b = monitorBody.parse(req.body);
+    const b = await publicFields(req, monitorBody.parse(req.body), null);
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO monitors (name, group_name, kind, target, port, interval_s, timeout_ms, fail_threshold, expect_status, keyword,
                              verify_tls, cert_warn_days, enabled, notes, host_id, public_name, public_group, created_by, status)
@@ -113,7 +123,7 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
 
   app.put('/api/monitors/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
-    const b = monitorBody.parse(req.body);
+    const b = await publicFields(req, monitorBody.parse(req.body), id);
     const r = await pool.query(
       `UPDATE monitors SET name=$1, group_name=$2, kind=$3, target=$4, port=$5, interval_s=$6, timeout_ms=$7, fail_threshold=$8,
               expect_status=$9, keyword=$10, verify_tls=$11, cert_warn_days=$12, enabled=$13, notes=$14, host_id=$15, public_name=$16, public_group=$17, updated_at=now(),

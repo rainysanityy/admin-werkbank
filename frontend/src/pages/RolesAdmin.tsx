@@ -1,0 +1,128 @@
+/**
+ * Einstellungen → Rollen: Seiten und Werkzeuge je Rolle freigeben (UHD, Abteilungsleiter).
+ * Seiten: Aus / Lesen / Bearbeiten. Tresor, Protokoll und Einstellungen bleiben fest bei Admins.
+ * Das Backend prüft jede Anfrage selbst (Default-Deny) – diese Seite verwaltet nur die Freigaben.
+ */
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
+import type { RolePage, RolesAdmin, ToolPermissions } from '../api/types';
+import { Icon } from '../components/Icon';
+import { ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
+import { ROLE_LABEL } from './Tools';
+
+type Level = 'none' | 'read' | 'write';
+const LEVELS: { v: Level; label: string }[] = [{ v: 'none', label: 'Aus' }, { v: 'read', label: 'Lesen' }, { v: 'write', label: 'Bearbeiten' }];
+const PAGE_HINT: Record<RolePage, string> = {
+  aufgaben: 'Lesen: Board und Liste ansehen. Bearbeiten: anlegen, ändern, kommentieren, übernehmen (Löschen bleibt Admin).',
+  uptime: 'Lesen: Dienste, Verfügbarkeit, Ereignisse. Bearbeiten: Monitore anlegen, ändern, prüfen (Statusseite bleibt Admin).',
+  server: 'Lesen: Server, Netze, freie Adressen, Export. Bearbeiten: anlegen und ändern (Tresor-Bezüge bleiben unsichtbar).',
+  lager: 'Lesen: Bestand, Geräte, Journal. Bearbeiten: Artikel und Geräte anlegen, ausgeben, zurücknehmen.',
+};
+
+export function RolesAdminView() {
+  const roles = useApi(() => api.get<RolesAdmin>('/api/admin/roles'), []);
+  const tools = useApi(() => api.get<ToolPermissions>('/api/tools/permissions'), []);
+  const [levels, setLevels] = useState<Record<string, Level>>({});
+  const [toolSel, setToolSel] = useState<Set<string>>(new Set());
+  const [dirty, setDirty] = useState(false);
+  const { busy, error, save } = useSaver();
+
+  useEffect(() => {
+    if (!roles.data) return;
+    setLevels(Object.fromEntries(roles.data.grants.map((g) => [`${g.page}|${g.role}`, g.level])));
+  }, [roles.data]);
+  useEffect(() => { if (tools.data) setToolSel(new Set(tools.data.grants.map((g) => `${g.tool}|${g.role}`))); }, [tools.data]);
+
+  if (!roles.data || !tools.data) return <><ErrorBanner error={roles.error ?? tools.error} />{roles.loading || tools.loading ? <ListSkeleton rows={5} /> : null}</>;
+  const R = roles.data;
+  const T = tools.data;
+
+  const setLevel = (k: string, v: Level) => { setLevels((s) => ({ ...s, [k]: v })); setDirty(true); };
+  const toggleTool = (k: string) => { setToolSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; }); setDirty(true); };
+  const submit = async () => {
+    const grants = Object.entries(levels).filter(([, v]) => v !== 'none').map(([k, level]) => { const [page, role] = k.split('|'); return { page, role, level }; });
+    const toolGrants = [...toolSel].map((k) => { const [tool, role] = k.split('|'); return { tool, role }; });
+    const ok = await save(async () => {
+      await api.put('/api/admin/roles', { grants });
+      await api.put('/api/tools/permissions', { grants: toolGrants });
+    }, 'Rollen gespeichert');
+    if (ok) { setDirty(false); roles.reload(); tools.reload(); }
+  };
+
+  return (
+    <div className="stack">
+      <p className="body-m muted mt-0">
+        Legen Sie fest, welche Seiten und Werkzeuge der User-Help-Desk und die Abteilungsleiter nutzen dürfen. Standard ist <strong>Aus</strong>.
+        Admins dürfen immer alles. Das Backend prüft jede Anfrage selbst; Änderungen wirken nach spätestens 15 Sekunden und stehen im Protokoll.
+        Betroffene sehen neue Menüpunkte nach dem Neuladen der Seite.
+      </p>
+      <ErrorBanner error={error} />
+
+      <div className="card outlined stack">
+        <h2 className="title-m mt-0 mb-0">Seiten</h2>
+        <div className="table-wrap">
+          <table className="data perm-table role-table">
+            <thead><tr><th>Seite</th><th>Admin</th>{R.roles.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>
+            <tbody>
+              <tr>
+                <td><div className="body-m">Start, Meine Links, Glocke</div><div className="body-s muted">Startseite zeigt nur, was freigegeben ist</div></td>
+                <td><span className="chip tone-neutral">immer</span></td>
+                {R.roles.map((r) => <td key={r}><span className="chip tone-neutral">immer</span></td>)}
+              </tr>
+              {R.pages.map((p) => (
+                <tr key={p.id}>
+                  <td><div className="body-m">{p.name}</div><div className="body-s muted">{PAGE_HINT[p.id]}</div></td>
+                  <td><span className="chip tone-neutral">Bearbeiten</span></td>
+                  {R.roles.map((r) => {
+                    const k = `${p.id}|${r}`;
+                    const cur = levels[k] ?? 'none';
+                    return (
+                      <td key={r}>
+                        <div className="segmented small" role="group" aria-label={`${p.name}: ${ROLE_LABEL[r]}`}>
+                          {LEVELS.map((l) => <button key={l.v} type="button" aria-pressed={cur === l.v} onClick={() => setLevel(k, l.v)}>{l.label}</button>)}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              {R.locked.map((p) => (
+                <tr key={p.id} className="locked">
+                  <td><div className="body-m"><Icon name="lock" size={16} /> {p.name}</div><div className="body-s muted">{p.reason}</div></td>
+                  <td><span className="chip tone-neutral">Bearbeiten</span></td>
+                  {R.roles.map((r) => <td key={r}><span className="chip tone-neutral">nur Admin</span></td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card outlined stack">
+        <h2 className="title-m mt-0 mb-0">Werkzeuge</h2>
+        <div className="table-wrap">
+          <table className="data perm-table">
+            <thead><tr><th>Werkzeug</th><th>Admin</th>{T.roles.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>
+            <tbody>
+              {T.tools.map((t) => (
+                <tr key={t.id}>
+                  <td><div className="body-m">{t.name}</div><div className="body-s muted">{t.server ? 'mit Server-Daten – Backend prüft die Freigabe' : 'läuft nur im Browser'}</div></td>
+                  <td><span className="chip tone-neutral">immer</span></td>
+                  {T.roles.map((r) => {
+                    const k = `${t.id}|${r}`;
+                    return <td key={r}><input type="checkbox" className="switch" aria-label={`${t.name}: ${ROLE_LABEL[r]}`} checked={toolSel.has(k)} onChange={() => toggleTool(k)} /></td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className={`row end ${dirty ? "sticky-actions" : ""}`}>
+        {dirty ? <span className="body-s muted">Ungespeicherte Änderungen</span> : null}
+        <button className="btn filled" disabled={busy || !dirty} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button>
+      </div>
+    </div>
+  );
+}

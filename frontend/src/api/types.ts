@@ -111,9 +111,11 @@ export interface LowStock { id: string; name: string; category: StockCategory; m
 export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articles: number; devices: number; issued: number }
 export interface HomeData {
   role: 'admin' | 'uhd' | 'lead';
-  /** nur Abteilungsleiter: freigegebene Werkzeuge */
+  /** UHD/Abteilungsleiter: freigegebene Seiten und Werkzeuge */
+  pages?: Partial<Record<'aufgaben' | 'uptime' | 'server' | 'lager', 'read' | 'write'>>;
   tools?: string[];
-  stock: HomeStock;
+  /** fehlt, wenn das Lager für die Rolle nicht freigegeben ist */
+  stock?: HomeStock;
   notifications: Notice[];
   monitors?: { total: number; up: number; warn: number; down: number; pending: number; paused: number;
     problems: { id: string; name: string; group_name: string; status: MonitorStatus; status_since: string; last_message: string }[] };
@@ -132,6 +134,14 @@ export interface HardeningData {
   summary: { pass: number; fail: number; warn: number; info: number; na: number; skip: number; score: number | null };
 }
 export type Access = 'admin' | 'uhd' | 'lead' | 'none';
+export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager';
+export interface RolePageGrant { page: RolePage; role: 'uhd' | 'lead'; level: 'read' | 'write'; granted_by?: string; granted_at?: string }
+export interface RolesAdmin {
+  roles: ('uhd' | 'lead')[];
+  pages: { id: RolePage; name: string }[];
+  locked: { id: string; name: string; reason: string }[];
+  grants: RolePageGrant[];
+}
 export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }

@@ -37,6 +37,11 @@ echo "Härtungsprüfung $(hostname -f 2>/dev/null || cat /etc/hostname) – $(da
 sec "SELinux"
 chk_k "SELinux enforcing"                     '[[ $(getenforce) == Enforcing ]]'
 chk "SELinux-Konfig persistent enforcing"     'grep -q "^SELINUX=enforcing" /etc/selinux/config'
+if [[ $IS_WSL == yes ]]; then na "Keine Dienste ohne SELinux-Einschränkung" "im WSL-Kernel nicht verfügbar"
+else
+  unc=$(ps -eZ 2>/dev/null | awk '$1 ~ /unconfined_service_t/ {print $NF}' | sort -u | paste -sd, -)
+  if [[ -z "$unc" ]]; then pass "Keine Dienste ohne SELinux-Einschränkung"; else fail "Keine Dienste ohne SELinux-Einschränkung" "unconfined_service_t: $unc"; fi
+fi
 chk_k "Boolean container_manage_cgroup=off"   '[[ $(getsebool container_manage_cgroup | awk "{print \$3}") == off ]]'
 sec "SSH"
 chk "PermitRootLogin no"                      '[[ $(sshv permitrootlogin) == no ]]'
@@ -56,6 +61,10 @@ chk "Nur Gruppe sshusers darf sich anmelden"  '[[ $(sshv allowgroups) == sshuser
 chk "LogLevel VERBOSE (Schlüssel-Fingerprint im Log)" '[[ $(sshv loglevel) == verbose ]]'
 chk "Anmeldehinweis (Banner)"                 '[[ $(sshv banner) == /etc/issue.net && -s /etc/issue.net ]]'
 chk "RSA-Schlüssel >= 3072 Bit"               '(( $(sshv requiredrsasize) >= 3072 ))'
+chk "HostbasedAuthentication no, IgnoreRhosts yes" '[[ $(sshv hostbasedauthentication) == no && $(sshv ignorerhosts) == yes ]]'
+chk "Kein Tunnel/GatewayPorts/Kompression"     '[[ $(sshv permittunnel) == no && $(sshv gatewayports) == no && $(sshv compression) == no ]]'
+chk "StrictModes yes"                         '[[ $(sshv strictmodes) == yes ]]'
+chk "Private Host-Schlüssel nur für root"     '! find /etc/ssh -maxdepth 1 -name "ssh_host_*_key" -perm /037 | grep -q .'
 chk "sshd_config nur für root (0600)"         '[[ $(stat -c %a /etc/ssh/sshd_config) == 600 ]]'
 # Zweiter Faktor: FIDO2-Hardwareschlüssel (sk-…) sind zugelassen; erfüllt, wenn alle Admin-Schlüssel solche sind
 ssh_soft=0
@@ -104,6 +113,19 @@ else
 fi
 chk "Coredumps deaktiviert"                   'grep -rqs "^Storage=none" /etc/systemd/coredump.conf.d/ && grep -qs "hard core 0" /etc/security/limits.d/90-nocore.conf'
 chk "Strg+Alt+Entf deaktiviert"               '[[ $(systemctl is-enabled ctrl-alt-del.target 2>/dev/null) == masked ]]'
+if [[ $IS_WSL == yes ]]; then
+  na "Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)" "WSL2: Startparameter setzt Windows"
+else
+  missing=""
+  for a in slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 pti=on randomize_kstack_offset=on vsyscall=none debugfs=off audit=1; do
+    grep -qw -- "$a" /proc/cmdline || missing+="$a "
+  done
+  if [[ -z "$missing" ]]; then pass "Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)"
+  elif [[ -f /etc/werkbank/boot-args.env ]]; then fail "Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)" "gesetzt, aber noch nicht aktiv: ${missing}– Neustart nötig"
+  else fail "Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)" "fehlen: ${missing}"; fi
+fi
+skip "Unprivilegierte User-Namespaces sperren" "Nicht gesperrt: rootless Docker braucht sie (darauf beruht, dass Container ohne Root laufen). Kompensation: SELinux, seccomp-Standardprofil, io_uring und unprivilegiertes BPF/userfaultfd gesperrt."
+chk "debug-shell gesperrt"                    '[[ $(systemctl is-enabled debug-shell.service 2>/dev/null) == masked ]]'
 skip "Nachladen von Kernelmodulen sperren (kernel.modules_disabled)" "Nicht gesetzt: würde bis zum Neustart jedes Nachladen verhindern (Docker braucht overlay/br_netfilter, Updates neue Treiber). Kompensation: Modul-Sperrliste, SELinux, Secure Boot (falls aktiv) erzwingt signierte Module."
 if [[ $IS_WSL == yes ]]; then
   chk "USB-Storage gesperrt (modprobe-Blacklist)" 'grep -q "install usb-storage /bin/false" /etc/modprobe.d/90-bsi-blacklist.conf'
@@ -123,6 +145,17 @@ else
   opt "Festplattenverschlüsselung (LUKS)" 'lsblk -rno TYPE | grep -qx crypt' \
     "Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Tresor (OpenBao/AES-256-GCM), Backups mit age."
 fi
+sec "Dateien"
+ww=$(timeout 120 find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)
+if [[ -z "$ww" ]]; then pass "Keine für alle schreibbaren Dateien"; else fail "Keine für alle schreibbaren Dateien" "$(paste -sd, - <<<"$ww")"; fi
+wd=$(timeout 120 find / -xdev -type d -perm -0002 ! -perm -1000 2>/dev/null | head -20)
+if [[ -z "$wd" ]]; then pass "Für alle schreibbare Verzeichnisse mit Sticky-Bit"; else fail "Für alle schreibbare Verzeichnisse mit Sticky-Bit" "ohne Sticky-Bit: $(paste -sd, - <<<"$wd")"; fi
+uo=$(timeout 120 find / -xdev \( -nouser -o -nogroup \) 2>/dev/null | head -20)
+if [[ -z "$uo" ]]; then pass "Keine Dateien ohne Besitzer"; else fail "Keine Dateien ohne Besitzer" "$(paste -sd, - <<<"$uo")"; fi
+suid=$(timeout 120 find / -xdev -type f \( -perm -4000 -o -perm -2000 \) 2>/dev/null | wc -l)
+pass "SUID/SGID-Programme erfasst" "${suid} Programme (Veränderungen meldet AIDE)"
+chk "/etc/passwd, /etc/group 0644"             '[[ $(stat -c %a /etc/passwd) == 644 && $(stat -c %a /etc/group) == 644 ]]'
+
 sec "Protokollierung"
 chk_k "auditd aktiv"                          'systemctl is-active auditd'
 chk_k "Audit-Regeln geladen (>20)"            '(( $(auditctl -l | wc -l) > 20 ))'
@@ -140,6 +173,8 @@ else
 fi
 sec "Updates & Integrität"
 chk "dnf-automatic Timer aktiv"               'systemctl is-active dnf5-automatic.timer || systemctl is-active dnf-automatic.timer'
+chk "Paketsignaturen geprüft (gpgcheck)"      'grep -qiE "^gpgcheck\s*=\s*(1|true|yes)" /etc/dnf/dnf.conf && ! grep -rqsE "^gpgcheck\s*=\s*0" /etc/yum.repos.d/'
+chk "Auch lokale Pakete signiert (localpkg_gpgcheck)" 'grep -qiE "^localpkg_gpgcheck\s*=\s*(1|true|yes)" /etc/dnf/dnf.conf'
 chk "AIDE-Datenbank vorhanden"                '[[ -f /var/lib/aide/aide.db.gz ]]'
 chk "AIDE-Timer aktiv"                        'systemctl is-active aide-check.timer'
 chk "chrony synchronisiert"                   'chronyc tracking | grep -q "Leap status     : Normal"'
@@ -152,6 +187,14 @@ chk "Passwort-Hash yescrypt"                  'grep -qE "^ENCRYPT_METHOD\s+YESCR
 chk "Abmeldung inaktiver Shells (TMOUT)"      'grep -qsE "^TMOUT=[0-9]+" /etc/profile.d/98-tmout.sh' "$(awk -F= '/^TMOUT=/{print $2" s"}' /etc/profile.d/98-tmout.sh 2>/dev/null)"
 chk "cron/at nur für root"                    '[[ -f /etc/cron.allow && -f /etc/at.allow && ! -e /etc/cron.deny ]]'
 chk "Rechte crontab/cron-Verzeichnisse"       '[[ $(stat -c %a /etc/crontab) == 600 && $(stat -c %a /etc/cron.d) == 700 ]]'
+chk "su nur für die Gruppe wheel"             'grep -qE "^auth\s+required\s+pam_wheel.so" /etc/pam.d/su'
+chk "Kennwort-Historie (5)"                    'grep -qsE "^remember\s*=\s*([5-9]|[1-9][0-9])" /etc/security/pwhistory.conf'
+chk "sudo ohne NOPASSWD"                       '! grep -rqsE "^[^#]*NOPASSWD" /etc/sudoers /etc/sudoers.d/'
+syslogin=$(awk -F: '$3<1000 && $1!="root" && $1!="sync" && $1!="shutdown" && $1!="halt" && $7!~/(nologin|false)$/ {print $1}' /etc/passwd | paste -sd, -)
+if [[ -z "$syslogin" ]]; then pass "Systemkonten ohne Anmelde-Shell"; else fail "Systemkonten ohne Anmelde-Shell" "mit Shell: $syslogin"; fi
+openhome=$(find /home -mindepth 1 -maxdepth 1 -type d -perm /007 2>/dev/null | paste -sd, -)
+if [[ -z "$openhome" ]]; then pass "Home-Verzeichnisse nicht für andere lesbar"; else fail "Home-Verzeichnisse nicht für andere lesbar" "$openhome"; fi
+chk "Keine .rhosts/.netrc/.shosts"             '! find /root /home -maxdepth 2 \( -name .rhosts -o -name .netrc -o -name .shosts \) 2>/dev/null | grep -q .'
 skip "Regelmäßiger Passwortwechsel (Ablaufdatum)" "Bewusst nicht gesetzt: BSI ORP.4 und NIST SP 800-63B raten von anlasslosen Wechseln ab (führen zu schwächeren Passwörtern). Wechsel nur bei Verdacht; Anmeldung ohnehin per SSH-Schlüssel."
 chk "Root-Passwort gesperrt"                  'passwd -S root | grep -qE "LK|L "'
 chk "faillock aktiv"                          'grep -q "^deny = 5" /etc/security/faillock.conf'

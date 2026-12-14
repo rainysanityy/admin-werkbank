@@ -1,3 +1,4 @@
+import { useCanEdit } from '../auth/AuthProvider';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -17,6 +18,7 @@ export default function MonitorDetail() {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const canEdit = useCanEdit('uptime');
 
   if (error) return <ErrorBanner error={error} />;
   if (!data) return <PageLoader />;
@@ -44,9 +46,11 @@ export default function MonitorDetail() {
           </div>
         </div>
         <div className="row">
+          {canEdit ? <>
           <button className="btn tonal" disabled={busy} onClick={() => void checkNow()}><Icon name="refresh" size={20} /> Jetzt prüfen</button>
           <button className="btn outlined" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
           <button className="btn text" onClick={() => setConfirmDelete(true)}><Icon name="delete" size={20} /> Löschen</button>
+          </> : null}
         </div>
       </div>
 

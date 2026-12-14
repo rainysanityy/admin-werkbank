@@ -2,9 +2,9 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, MonitorListItem, TaskActivity, TaskComment, TaskDetail, TaskInput, TaskItem, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
 
 /* ---------------------------------------------------------------- Stammdaten */
@@ -193,6 +193,7 @@ function activityText(a: TaskActivity): ReactNode {
 
 function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta: Meta | null; onClose: () => void; onChanged: () => void }) {
   const { me } = useAuth();
+  const canEdit = useCanEdit('aufgaben');
   const snack = useSnackbar();
   const detail = useApi(() => (id ? api.get<TaskDetail>(`/api/tasks/${id}`) : Promise.resolve(null)), [id]);
   const t = detail.data;
@@ -254,6 +255,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
           <button className="btn text" onClick={onClose}>Schließen</button>
         </>}
       </>}>
+      {canEdit ? null : <ReadOnlyNote />}
       <ErrorBanner error={error ?? detail.error} />
       {!t ? <ListSkeleton rows={3} /> : (
         <div className="task-detail">
@@ -366,9 +368,10 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
   t: TaskItem; onOpen: () => void; dragging: boolean; dropBefore: boolean;
   onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: React.DragEvent<HTMLElement>) => void;
 }) {
+  const canEdit = useCanEdit('aufgaben');
   return (
     <article className={`task-card prio-${t.priority} ${dragging ? 'dragging' : ''} ${dropBefore ? 'drop-before' : ''} ${t.status === 'done' ? 'is-done' : ''}`}
-      draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); onDragStart(); }} onDragEnd={onDragEnd} onDragOver={onDragOver}>
+      draggable={canEdit} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); onDragStart(); }} onDragEnd={onDragEnd} onDragOver={onDragOver}>
       <button type="button" className="task-card-btn" onClick={onOpen} aria-label={`#${t.number} ${t.title} öffnen`}>
         <div className="task-card-top"><span className="task-no">#{t.number}</span><PrioMark p={t.priority} /></div>
         <div className="task-card-title">{t.title}</div>
@@ -393,10 +396,12 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
 
 /* ---------------------------------------------------------------- Board */
 function QuickAdd({ status, onAdded }: { status: TaskStatus; onAdded: () => void }) {
+  const canEdit = useCanEdit('aufgaben');
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const { busy, error, save } = useSaver();
   const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, status }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
+  if (!canEdit) return null;
   if (!open) return <button className="btn text small task-quick" onClick={() => setOpen(true)}><Icon name="add" size={18} /> Aufgabe</button>;
   return (
     <div className="task-quick-form stack gap-xs">
@@ -522,6 +527,7 @@ type Quick = '' | 'mine' | 'overdue' | 'none';
 
 export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
   const { me } = useAuth();
+  const canEdit = useCanEdit('aufgaben');
   const [params, setParams] = useSearchParams();
   const [showDone, setShowDone] = useState(false);
   const { data, error, loading, reload, setData } = useApi(
@@ -588,7 +594,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
   return (
     <>
       <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Board ziehen oder in der Liste sortieren">
-        <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button>
+        {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
       <nav className="tabs" aria-label="Ansicht">
         <NavLink to={{ pathname: '/aufgaben', search: params.toString() ? `?${params.toString()}` : '' }} end className="tab"><Icon name="category" size={20} /> Board</NavLink>
@@ -622,7 +628,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
       {data && !all.length ? (
         <EmptyState icon="list_check" title="Noch keine Aufgaben">
           <p className="body-m muted">Lege die erste Aufgabe an – z. B. „Zertifikat erneuern“ oder „Patchday vorbereiten“.</p>
-          <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub })}><Icon name="add" size={20} /> Neue Aufgabe</button>
+          {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
         </EmptyState>
       ) : null}
       {data && all.length ? (view === 'board'
@@ -636,7 +642,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
       <NewTaskDialog preset={preset} meta={meta.data} onClose={() => setPreset(null)}
         onSaved={(t) => { setPreset(null); reload(); meta.reload(); setOpen(t.id); }} />
       <TaskDialog id={openId} meta={meta.data} onClose={() => setOpen(null)} onChanged={() => { reload(); meta.reload(); }} />
-      {view === 'board' ? <button className="fab-mobile btn filled" onClick={() => setPreset({ assignee_sub: me.sub })} aria-label="Neue Aufgabe"><Icon name="add" /></button> : null}
+      {view === 'board' && canEdit ? <button className="fab-mobile btn filled" onClick={() => setPreset({ assignee_sub: me.sub })} aria-label="Neue Aufgabe"><Icon name="add" /></button> : null}
     </>
   );
 }

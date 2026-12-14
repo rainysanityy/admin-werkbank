@@ -1,10 +1,11 @@
+import { useCanEdit } from '../auth/AuthProvider';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, Subnet } from '../api/types';
 import { Meter } from '../components/charts';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar, ReadOnlyNote } from '../components/ui';
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { RelatedTasks } from '../components/RelatedTasks';
 
@@ -14,6 +15,7 @@ type SubnetInput = Omit<Subnet, 'id' | 'used' | 'size' | 'updated_by' | 'updated
 const EMPTY_SUBNET: SubnetInput = { cidr: '', name: '', vlan: null, gateway: null, dns_servers: '', location: '', notes: '' };
 
 export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boolean; host?: HostItem | null; presetIp?: string; onClose: () => void; onSaved: () => void }) {
+  const canEdit = useCanEdit('server');
   const [h, setH] = useState<HostInput>(EMPTY_HOST);
   const [tags, setTags] = useState('');
   const { busy, error, save, setError } = useSaver();
@@ -36,11 +38,12 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
   return (
     <Dialog open={open} title={host ? host.hostname : 'Server hinzufügen'} onClose={onClose}
       actions={<>
-        {host ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
+        {host && canEdit ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
         <span className="grow" />
-        <button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !h.hostname || !h.ip} onClick={() => void submit()}>Speichern</button>
+        <button className="btn text" onClick={onClose}>{canEdit ? 'Abbrechen' : 'Schließen'}</button>
+        {canEdit ? <button className="btn filled" disabled={busy || !h.hostname || !h.ip} onClick={() => void submit()}>Speichern</button> : null}
       </>}>
+      {canEdit ? null : <ReadOnlyNote />}
       <ErrorBanner error={error} />
       <div className="form-grid two">
         <div className="field"><label htmlFor="h-name">Hostname <span className="req">*</span></label>
@@ -74,6 +77,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
 }
 
 export function SubnetForm({ open, subnet, onClose, onSaved }: { open: boolean; subnet?: Subnet | null; onClose: () => void; onSaved: () => void }) {
+  const canEdit = useCanEdit('server');
   const [s, setS] = useState<SubnetInput>(EMPTY_SUBNET);
   const { busy, error, save, setError } = useSaver();
   useEffect(() => { if (open) { setS(subnet ? { ...EMPTY_SUBNET, ...subnet } : EMPTY_SUBNET); setError(null); } }, [open, subnet, setError]);
@@ -85,8 +89,8 @@ export function SubnetForm({ open, subnet, onClose, onSaved }: { open: boolean; 
   }, 'Netz gespeichert');
   return (
     <Dialog open={open} title={subnet ? `Netz ${subnet.cidr}` : 'Netz hinzufügen'} onClose={onClose}
-      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !s.cidr || !s.name} onClick={() => void submit()}>Speichern</button></>}>
+      actions={<><button className="btn text" onClick={onClose}>{canEdit ? 'Abbrechen' : 'Schließen'}</button>
+        {canEdit ? <button className="btn filled" disabled={busy || !s.cidr || !s.name} onClick={() => void submit()}>Speichern</button> : null}</>}>
       <ErrorBanner error={error} />
       <div className="form-grid two">
         <div className="field"><label htmlFor="s-cidr">Netz (CIDR) <span className="req">*</span></label>
@@ -138,6 +142,7 @@ const hostMatches = (h: HostItem, needle: string) => !needle
   || [h.hostname, h.ip, h.mac ?? '', h.os, h.purpose, h.responsible, h.location, ...h.tags].some((v) => v.toLowerCase().includes(needle));
 
 function Hosts() {
+  const canEdit = useCanEdit('server');
   const { data, error, loading, reload } = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const [q, setQ] = useState('');
   const [env, setEnv] = useState('');
@@ -155,7 +160,7 @@ function Hosts() {
             <option value="">Alle Umgebungen</option>{Object.entries(ENV_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <span className="spacer" />
           <button className="btn outlined" onClick={() => void api.download('/api/hosts/export.csv', undefined, 'server-ip-liste.csv')}><Icon name="download" size={20} /> CSV</button>
-          <button className="btn filled" onClick={() => setEdit(null)}><Icon name="add" size={20} /> Server hinzufügen</button>
+          {canEdit ? <button className="btn filled" onClick={() => setEdit(null)}><Icon name="add" size={20} /> Server hinzufügen</button> : null}
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
@@ -168,6 +173,7 @@ function Hosts() {
 }
 
 function Subnets() {
+  const canEdit = useCanEdit('server');
   const nets = useApi(() => api.get<Subnet[]>('/api/subnets'), []);
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const reload = () => { nets.reload(); hosts.reload(); };
@@ -189,7 +195,7 @@ function Subnets() {
         <select className="select" value={env} onChange={(e) => setEnv(e.target.value)} aria-label="Umgebung">
           <option value="">Alle Umgebungen</option>{Object.entries(ENV_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <span className="spacer" />
-        <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Netz hinzufügen</button>
+        {canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Netz hinzufügen</button> : null}
       </div>
       <ErrorBanner error={nets.error ?? hosts.error} />
       {(nets.loading && !data) || (hosts.loading && !hosts.data) ? <ListSkeleton /> : null}

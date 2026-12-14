@@ -9,6 +9,8 @@
  *  - Jede Änderung im Protokoll (ohne Beschreibungs- und Kommentartext) und im Verlauf der Aufgabe.
  *  - Kommentare und Verlauf sind append-only (Datenbankrechte).
  */
+import type { PageAccess } from '../pageAccess.js';
+import { requireAdmin } from '../toolAccess.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -116,16 +118,18 @@ const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.cre
 
 const link = (id: string) => `/aufgaben?id=${id}`;
 
-export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
+export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }): Promise<void> {
   const { pool } = opts;
   const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
-  /** Zuständige: nur Personen mit Admin-Zugang, die sich schon angemeldet haben */
+  /** Rollen, die Aufgaben bearbeiten dürfen (Admin immer, sonst laut Rollenverwaltung) */
+  const editorRoles = async () => ['admin', ...(await opts.pages.rolesWith('aufgaben', 'write'))];
+  /** Zuständige: nur Personen, deren Rolle Aufgaben bearbeiten darf und die sich schon angemeldet haben */
   const person = async (db: DbClient, sub: string | null) => {
     if (!sub) return { sub: null, username: '', name: '' };
     const { rows } = await db.query<{ sub: string; username: string; name: string }>(
-      "SELECT sub, username, name FROM werkbank_people WHERE sub = $1 AND role = 'admin'", [sub]);
-    if (!rows[0]) throw new HttpError(400, 'Diese Person kann keine Aufgaben übernehmen (kein Admin-Zugang).', 'task_assignee');
+      'SELECT sub, username, name FROM werkbank_people WHERE sub = $1 AND role = ANY($2)', [sub, await editorRoles()]);
+    if (!rows[0]) throw new HttpError(400, 'Diese Person kann keine Aufgaben übernehmen (Rolle darf Aufgaben nicht bearbeiten).', 'task_assignee');
     return rows[0];
   };
   const names = async (db: DbClient, hostId: string | null, monitorId: string | null) => {
@@ -175,7 +179,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
   });
 
   app.get('/api/tasks/people', async () =>
-    (await pool.query("SELECT sub, username, name FROM werkbank_people WHERE role = 'admin' ORDER BY lower(name)")).rows);
+    (await pool.query('SELECT sub, username, name FROM werkbank_people WHERE role = ANY($1) ORDER BY lower(name)', [await editorRoles()])).rows);
 
   app.get('/api/tasks/labels', async () =>
     (await pool.query<{ label: string }>(
@@ -310,7 +314,8 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
     return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
   });
 
-  app.delete('/api/tasks/:id', async (req) => {
+  // Löschen (mit Kommentaren und Verlauf) bleibt Admins vorbehalten – auch bei Freigabe „Bearbeiten“
+  app.delete('/api/tasks/:id', { preHandler: requireAdmin }, async (req) => {
     const id = idParam(req);
     const { rows } = await pool.query<{ number: number; title: string }>('DELETE FROM tasks WHERE id = $1 RETURNING number, title', [id]);
     if (!rows[0]) throw notFound();
@@ -334,7 +339,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
       const targets = new Map<string, string>();
       if (task.assignee_sub && task.assignee_sub !== u.sub) targets.set(task.assignee_sub, task.assignee_username);
       if (task.created_by_sub !== u.sub && !targets.has(task.created_by_sub)) {
-        const { rows: cr } = await c.query<{ username: string }>("SELECT username FROM werkbank_people WHERE sub = $1 AND role = 'admin'", [task.created_by_sub]);
+        const { rows: cr } = await c.query<{ username: string }>('SELECT username FROM werkbank_people WHERE sub = $1 AND role = ANY($2)', [task.created_by_sub, await editorRoles()]);
         if (cr[0]) targets.set(task.created_by_sub, cr[0].username);
       }
       for (const username of targets.values()) {
