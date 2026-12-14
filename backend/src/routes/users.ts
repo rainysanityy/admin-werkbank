@@ -9,6 +9,10 @@
  *  - Nach jeder Rechte-/Sicherheitsänderung werden die Sitzungen des Kontos beendet.
  *  - Neue Konten (angelegt oder im Portal selbst registriert) haben KEINEN Werkbank-Zugang, bis ein Admin ihn vergibt.
  *    Die Werkbank prüft das beim Anlegen (effektive Rollen) und zeigt, was der Realm neuen Konten automatisch gibt.
+ *  - Löschen: endgültig im Realm (auch für das Service-Portal). Nur Konten MIT Werkbank-Zugang oder in der Werkbank
+ *    angelegte Konten, nie das eigene, nie der letzte Admin; Bestätigung durch Eingabe des Anmeldenamens.
+ *    Werkbank-eigene Daten der Person (Links, Gelesen-Vermerke, Tresor-TOTP, Personenliste) werden entfernt,
+ *    offene Aufgaben werden frei. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis).
  * Alles steht im Protokoll; das temporäre Kennwort wird nur einmal angezeigt und nie protokolliert.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -50,6 +54,16 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     return { k, m, access, me };
   };
 
+  /** In der Werkbank angelegt? (Protokolleintrag user.create zum Anmeldenamen, nicht vor dem Anlegedatum in Keycloak) */
+  const createdHere = async (users: { username: string; createdTimestamp?: number }[]): Promise<Set<string>> => {
+    if (!users.length) return new Set();
+    const { rows } = await pool.query<{ entity_id: string; last: Date }>(
+      `SELECT entity_id, max(ts) AS last FROM audit_log WHERE action = 'user.create' AND entity_id = ANY($1) GROUP BY entity_id`,
+      [users.map((u) => u.username)]);
+    const last = new Map(rows.map((r) => [r.entity_id, new Date(r.last).getTime()]));
+    return new Set(users.filter((u) => { const t = last.get(u.username); return t !== undefined && (!u.createdTimestamp || t >= u.createdTimestamp - 5 * 60_000); }).map((u) => u.username));
+  };
+
   app.get('/api/admin/users/status', async () => ({ enabled: kc !== null }));
 
   // Ohne Suche: alle Konten mit Werkbank-Zugang. Mit Suche: Keycloak-Suche (für das Vergeben neuer Zugänge).
@@ -60,6 +74,8 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     let users;
     if (q.q.length >= 2) users = (await k.searchUsers(q.q, 0, 30)).users;
     else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead])].slice(0, 200).map((id) => k.getUser(id)));
+    const me = mustUser(req);
+    const here = await createdHere(users.filter((u) => accessFromGroups(u.id, m.admins, m.uhd, m.lead) === 'none'));
     const rows = await Promise.all(users.map(async (u) => {
       const access = accessFromGroups(u.id, m.admins, m.uhd, m.lead);
       const creds = access !== 'none' ? await k.credentials(u.id).catch(() => []) : [];
@@ -67,6 +83,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
         id: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, email: u.email ?? null,
         enabled: u.enabled, access, otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
         created: u.createdTimestamp ? new Date(u.createdTimestamp).toISOString() : null,
+        deletable: u.id !== me.sub && (access !== 'none' || here.has(u.username)) && !(access === 'admin' && m.admins.size <= 1),
       };
     }));
     const rank = { admin: 0, uhd: 1, lead: 2, none: 3 } as const;
@@ -167,6 +184,43 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     await k.logout(id);
     await writeAudit(pool, req, { action: 'user.logout', entityType: 'user', entityId: user.username });
     return { ok: true };
+  });
+
+  app.delete('/api/admin/users/:id', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+    const id = idParam(req);
+    const { confirm } = z.object({ confirm: line(1, 120) }).parse(req.body ?? {});
+    const { k, m, access, me } = await guard(req, id, false);
+    const user = await k.getUser(id);
+    if (confirm.toLowerCase() !== user.username.toLowerCase()) throw new HttpError(400, 'Zur Bestätigung den Anmeldenamen genau eingeben.', 'confirm');
+    if (access === 'admin' && m.admins.size <= 1) throw new HttpError(409, 'Der letzte Admin kann nicht gelöscht werden.', 'last_admin');
+    if (access === 'none' && !(await createdHere([user])).has(user.username)) {
+      await writeAudit(pool, req, { action: 'user.delete', entityType: 'user', entityId: user.username, outcome: 'denied', details: { reason: 'not_member' } });
+      throw new HttpError(403, 'Dieses Konto hat keinen Werkbank-Zugang und wurde nicht in der Werkbank angelegt. Es gehört zum Service-Portal und wird dort verwaltet.', 'not_member');
+    }
+    const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username;
+    await k.logout(id).catch(() => undefined);
+    await k.deleteUser(id);
+    // Werkbank-eigene Daten der Person; Protokoll, Aufgabenverlauf, Kommentare und Lagerjournal bleiben als Nachweis
+    let cleanup: Record<string, number> | { error: string };
+    try {
+      const { rows } = await pool.query<{ links: string; tasks: string; totp: string }>(
+        `WITH l AS (DELETE FROM user_links WHERE owner_sub = $1 RETURNING 1),
+              r AS (DELETE FROM notification_reads WHERE user_sub = $1 RETURNING 1),
+              o AS (DELETE FROM vault_totp WHERE sub = $1 RETURNING 1),
+              u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
+              p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),
+              t AS (UPDATE tasks SET assignee_sub = NULL, assignee_username = '', assignee_name = '', version = version + 1, updated_by = $2, updated_at = now()
+                    WHERE assignee_sub = $1 AND status <> 'done' RETURNING id),
+              a AS (INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) SELECT id, $2, 'assignee', left($3, 300), '' FROM t RETURNING 1)
+         SELECT (SELECT count(*) FROM l) AS links, (SELECT count(*) FROM t) AS tasks, (SELECT count(*) FROM o) AS totp`,
+        [id, me.name, name]);
+      cleanup = { links: Number(rows[0]?.links ?? 0), tasks: Number(rows[0]?.tasks ?? 0), totp: Number(rows[0]?.totp ?? 0) };
+    } catch (err) {
+      req.log.warn({ err: (err as Error).name }, 'user delete cleanup failed');
+      cleanup = { error: 'cleanup_failed' };
+    }
+    await writeAudit(pool, req, { action: 'user.delete', entityType: 'user', entityId: user.username, details: { access, name, ...cleanup } });
+    return { ok: true, ...cleanup };
   });
 }
 export type { WerkbankAccess };

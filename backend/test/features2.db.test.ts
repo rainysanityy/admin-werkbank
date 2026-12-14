@@ -275,4 +275,40 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('admin', 'POST', '/api/team-links', { title: 'x', url: 'javascript:alert(1)' })).status).toBe(400);
     expect((await call('admin', 'DELETE', `/api/team-links/${l.body.id}`)).status).toBe(200);
   });
+  it('Onboarding: Ablauf aus Vorlage, Abhaken, eigene Sicht der Person, Vorlagen', async () => {
+    const uname = `uhd-${tag}`;
+    const c = await call('admin', 'POST', '/api/onboarding', { person_name: 'Uta Neu', username: uname, role: 'uhd', start_date: '2026-12-15', mentor: 'Max' });
+    expect(c.status).toBe(201);
+    expect((await call('admin', 'POST', '/api/onboarding', { person_name: 'Doppelt', username: uname, role: 'uhd', start_date: '2026-12-15' })).status).toBe(409);
+    expect((await call('uhd', 'GET', '/api/onboarding')).status).toBe(403);
+    const d = await call('admin', 'GET', `/api/onboarding/${c.body.id}`);
+    expect(d.body.total).toBeGreaterThan(5);
+    expect(d.body.steps[0].phase).toBe('before');
+    const it0 = d.body.steps.find((x: { owner: string }) => x.owner === 'it');
+    const own = d.body.steps.find((x: { owner: string }) => x.owner === 'person');
+    expect((await call('admin', 'PUT', `/api/onboarding/${c.body.id}/steps/${it0.id}`, { done: true })).status).toBe(200);
+    // die Person sieht ihr Onboarding und hakt nur eigene Schritte ab
+    const mine = await call('uhd', 'GET', '/api/onboarding/mine');
+    expect(mine.body.onboarding.id).toBe(c.body.id);
+    expect(mine.body.onboarding.done).toBe(1);
+    expect((await call('uhd', 'PUT', `/api/onboarding/mine/steps/${it0.id}`, { done: false })).status).toBe(403);
+    expect((await call('uhd', 'PUT', `/api/onboarding/mine/steps/${own.id}`, { done: true })).status).toBe(200);
+    expect((await call('lead', 'GET', '/api/onboarding/mine')).body.onboarding).toBe(null);
+    const list = await call('admin', 'GET', '/api/onboarding');
+    const row = list.body.find((x: { id: string }) => x.id === c.body.id);
+    expect(row.done).toBe(2);
+    expect(row.phases.length).toBe(4);
+    // eigener Schritt, nur interne Links
+    expect((await call('admin', 'POST', `/api/onboarding/${c.body.id}/steps`, { phase: 'week1', title: 'X', owner: 'it', link: 'https://evil.example' })).status).toBe(400);
+    expect((await call('admin', 'POST', `/api/onboarding/${c.body.id}/steps`, { phase: 'week1', title: 'Zusatz', owner: 'it', link: '/lager' })).status).toBe(201);
+    // Vorlage anpassen und zurücksetzen
+    const t = await call('admin', 'GET', '/api/onboarding-templates');
+    expect(t.body.lead.custom).toBe(false);
+    expect((await call('admin', 'PUT', '/api/onboarding-templates/lead', { steps: [{ phase: 'day1', title: 'Nur einer', owner: 'person' }] })).status).toBe(200);
+    expect((await call('admin', 'GET', '/api/onboarding-templates')).body.lead.steps.length).toBe(1);
+    expect((await call('admin', 'DELETE', '/api/onboarding-templates/lead')).status).toBe(200);
+    expect((await call('admin', 'PUT', `/api/onboarding/${c.body.id}`, { person_name: 'Uta Neu', username: uname, start_date: '2026-12-15', status: 'done' })).status).toBe(200);
+    expect((await call('uhd', 'GET', '/api/onboarding/mine')).body.onboarding).toBe(null);
+    expect((await call('admin', 'DELETE', `/api/onboarding/${c.body.id}`)).status).toBe(200);
+  });
 });

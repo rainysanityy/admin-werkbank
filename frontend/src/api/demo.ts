@@ -553,8 +553,19 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   }
   if (path === '/api/admin/users' && method === 'GET') {
     const q = (new URLSearchParams(demoLastQuery).get('q') ?? '').toLowerCase();
-    if (q.length >= 2) return { users: [...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q)), adminCount: 3, uhdCount: 3 };
-    return { users: USERS.filter((u) => u.access !== 'none'), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length };
+    const admins = USERS.filter((u) => u.access === 'admin').length;
+    const mark = (list: AdminUser[]) => list.map((u) => ({ ...u, deletable: u.id !== 'demo' && (u.access !== 'none' || u.id.startsWith('new-')) && !(u.access === 'admin' && admins <= 1) }));
+    if (q.length >= 2) return { users: mark([...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q))), adminCount: 3, uhdCount: 3 };
+    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length };
+  }
+  m = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
+  if (m && method === 'DELETE') {
+    const u = [...USERS, ...OTHER_USERS].find((x) => x.id === m![1]);
+    if (!u) throw new Error('Benutzer nicht gefunden');
+    if (u.id === 'demo') throw new Error('Das eigene Konto lässt sich hier nicht ändern (bitte über ein anderes Admin-Konto).');
+    if (((body ?? {}) as { confirm?: string }).confirm?.toLowerCase() !== u.username) throw new Error('Zur Bestätigung den Anmeldenamen genau eingeben.');
+    for (const list of [USERS, OTHER_USERS]) { const i = list.indexOf(u); if (i >= 0) list.splice(i, 1); }
+    return { ok: true, links: 2, tasks: u.access === 'admin' ? 1 : 0, totp: u.access === 'admin' ? 1 : 0 };
   }
   m = /^\/api\/admin\/users\/([^/]+)\/([a-z-]+)$/.exec(path);
   if (m) {

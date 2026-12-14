@@ -745,3 +745,4 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .tp-history li:last-child { border-bottom: 0; }
 .tp-history .chip { min-width: 96px; justify-content: center; }
 .tp-quick{text-align:right;vertical-align:middle}
+.del-list { margin: 14px 0 6px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }

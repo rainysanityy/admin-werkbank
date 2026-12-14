@@ -22,7 +22,6 @@ const NAV: NavEntry[] = [
   { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
-  { to: '/protokoll', label: 'Protokoll', icon: 'history' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 

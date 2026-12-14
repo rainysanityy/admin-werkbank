@@ -5,6 +5,7 @@ import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, 
 import { StatusView } from './PublicStatus';
 import { CertificateAdmin } from './AdminCertificate';
 import { RolesAdminView } from './RolesAdmin';
+import AuditLog from './AuditLog';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -26,7 +27,7 @@ const CONFIRM: Record<Pending['action'], (p: Pending) => { title: string; text: 
     button: p.access === 'none' ? 'Entziehen' : 'Vergeben' }),
 };
 
-function UserRow({ u, self, onAction }: { u: AdminUser; self: boolean; onAction: (p: Pending) => void }) {
+function UserRow({ u, self, onAction, onDelete }: { u: AdminUser; self: boolean; onAction: (p: Pending) => void; onDelete: (u: AdminUser) => void }) {
   const member = u.access !== 'none';
   return (
     <tr className={u.enabled ? '' : 'row-muted'}>
@@ -54,6 +55,7 @@ function UserRow({ u, self, onAction }: { u: AdminUser; self: boolean; onAction:
               : <button className="icon-btn" title="Konto entsperren" aria-label={`Entsperren: ${u.name}`} onClick={() => onAction({ user: u, action: 'enable' })}><Icon name="user_check" /></button>}
           </>
         ) : null}
+        {u.deletable && !self ? <button className="icon-btn danger-text" title="Konto löschen" aria-label={`Konto löschen: ${u.name}`} onClick={() => onDelete(u)}><Icon name="delete" /></button> : null}
       </td>
     </tr>
   );
@@ -104,6 +106,40 @@ function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
   );
 }
 
+/** Konto endgültig löschen – Bestätigung durch Eingabe des Anmeldenamens. */
+function DeleteUserDialog({ user, onClose, onDeleted }: { user: AdminUser | null; onClose: () => void; onDeleted: (r: { tasks?: number }) => void }) {
+  const [confirm, setConfirm] = useState('');
+  const { busy, error, save, setError } = useSaver();
+  useEffect(() => { setConfirm(''); setError(null); }, [user, setError]);
+  if (!user) return null;
+  const ok = confirm.trim().toLowerCase() === user.username.toLowerCase();
+  const submit = async () => {
+    let res: { tasks?: number } = {};
+    const done = await save(async () => { res = await api.del<{ tasks?: number }>(`/api/admin/users/${user.id}`, { confirm: confirm.trim() }); }, 'Konto gelöscht');
+    if (done) onDeleted(res);
+  };
+  return (
+    <Dialog open title="Konto endgültig löschen?" onClose={onClose}
+      actions={<>
+        <button className="btn text" onClick={onClose}>Abbrechen</button>
+        <button className="btn danger" disabled={busy || !ok} onClick={() => void submit()}><Icon name="delete" size={20} /> Endgültig löschen</button>
+      </>}>
+      <ErrorBanner error={error} />
+      <div className="banner tone-error"><Icon name="warning" /><span>Das Konto <strong>{user.name}</strong> wird in Keycloak gelöscht und kann sich danach <strong>nirgends</strong> mehr anmelden – auch nicht im Service-Portal. Das lässt sich nicht rückgängig machen.</span></div>
+      <ul className="body-m del-list">
+        <li>Entfernt werden: Werkbank-Zugang, Sitzungen, persönliche Links, Tresor-TOTP{user.access === 'admin' ? ' (Admin)' : ''}.</li>
+        <li>Offene Aufgaben der Person werden frei (ohne Zuständige).</li>
+        <li>Bleiben als Nachweis: Protokoll, Aufgabenverlauf und Kommentare, Lagerjournal, Transponder-Verlauf.</li>
+      </ul>
+      <p className="body-s muted">Nur vorübergehend abwesend? Dann besser <strong>sperren</strong> statt löschen.</p>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) void submit(); }}>
+        <div className="field"><label htmlFor="del-confirm">Zur Bestätigung den Anmeldenamen <code>{user.username}</code> eingeben</label>
+          <input id="del-confirm" className="input mono" autoComplete="off" spellCheck={false} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoFocus /></div>
+      </form>
+    </Dialog>
+  );
+}
+
 /** Zeigt, ob neue/selbst registrierte Konten automatisch etwas in der Werkbank bekommen (sollen sie nicht). */
 function RegistrationInfo() {
   const r = useApi(() => api.get<RegistrationCheck>('/api/admin/users/registration'), []);
@@ -128,6 +164,7 @@ function Users() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [tempPw, setTempPw] = useState<{ name: string; pw: string; created?: boolean; warn?: string[] } | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const { busy, error, save, setError } = useSaver();
 
   if (status.data && !status.data.enabled) {
@@ -177,11 +214,13 @@ function Users() {
         <div className="table-wrap">
           <table className="data users-table">
             <thead><tr><th>Konto</th><th>Werkbank-Zugang</th><th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
-            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} onAction={(p) => { setError(null); setPending(p); }} />)}</tbody>
+            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} onAction={(p) => { setError(null); setPending(p); }} onDelete={setDeleting} />)}</tbody>
           </table>
         </div>
       ) : null}
-      <p className="body-s muted">Kennwort, 2FA und Sperre nur für Konten mit Werkbank-Zugang; alle anderen verwaltet das Service-Portal. Das eigene Konto und der letzte Admin sind geschützt. Jede Änderung steht im Protokoll.</p>
+      <p className="body-s muted">Kennwort, 2FA und Sperre nur für Konten mit Werkbank-Zugang; alle anderen verwaltet das Service-Portal. Löschen geht für Konten mit Werkbank-Zugang und für hier angelegte Konten. Das eigene Konto und der letzte Admin sind geschützt. Jede Änderung steht im Protokoll.</p>
+      <DeleteUserDialog user={deleting} onClose={() => setDeleting(null)}
+        onDeleted={(r) => { setDeleting(null); if (r.tasks) snack(`${r.tasks} offene Aufgabe${r.tasks === 1 ? '' : 'n'} ohne Zuständige`); list.reload(); }} />
 
       <Dialog open={!!pending} title={c?.title ?? ''} onClose={() => setPending(null)}
         actions={<>
@@ -461,18 +500,19 @@ function byPublicOrder(a: StatusPageMonitor, b: StatusPageMonitor) {
 }
 function pubKey(m: StatusPageMonitor) { return [m.id, m.public_name, m.public_group]; }
 
-export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 'hardening' | 'status' | 'certificate' }) {
+export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 'hardening' | 'status' | 'certificate' | 'audit' }) {
   return (
     <>
-      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
+      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/einstellungen" end className="tab"><Icon name="users_group" size={20} /> Nutzer</NavLink>
         <NavLink to="/einstellungen/rollen" className="tab"><Icon name="shield_lock" size={20} /> Rollen</NavLink>
+        <NavLink to="/einstellungen/protokoll" className="tab"><Icon name="history" size={20} /> Protokoll</NavLink>
         <NavLink to="/einstellungen/haertung" className="tab"><Icon name="shield_check" size={20} /> Härtung</NavLink>
         <NavLink to="/einstellungen/statusseite" className="tab"><Icon name="world" size={20} /> Statusseite</NavLink>
         <NavLink to="/einstellungen/zertifikat" className="tab"><Icon name="certificate" size={20} /> Zertifikat</NavLink>
       </nav>
-      {tab === 'users' ? <Users /> : tab === 'roles' ? <RolesAdminView /> : tab === 'hardening' ? <Hardening /> : tab === 'certificate' ? <CertificateAdmin /> : <StatusPageEditor />}
+      {tab === 'users' ? <Users /> : tab === 'roles' ? <RolesAdminView /> : tab === 'audit' ? <AuditLog embedded /> : tab === 'hardening' ? <Hardening /> : tab === 'certificate' ? <CertificateAdmin /> : <StatusPageEditor />}
     </>
   );
 }

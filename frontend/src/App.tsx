@@ -12,7 +12,6 @@ const Inventory = lazy(() => import('./pages/Inventory'));
 const SubnetDetail = lazy(() => import('./pages/SubnetDetail'));
 const Vault = lazy(() => import('./pages/Vault'));
 const Tools = lazy(() => import('./pages/Tools'));
-const AuditLog = lazy(() => import('./pages/AuditLog'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Links = lazy(() => import('./pages/Links'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -109,7 +108,8 @@ export default function App() {
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
-          <Route path="/protokoll" element={<AuditLog />} />
+          <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
+          <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />
           <Route path="/einstellungen/rollen" element={<Settings tab="roles" />} />
           <Route path="/einstellungen/haertung" element={<Settings tab="hardening" />} />

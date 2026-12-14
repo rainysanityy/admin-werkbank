@@ -141,6 +141,11 @@ export class KeycloakAdmin {
     await this.call('DELETE', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(await this.groupId(path))}`);
   }
 
+  /** Löscht das Konto im Realm endgültig (auch für alle anderen Clients des Realms, z. B. das Service-Portal). */
+  async deleteUser(userId: string): Promise<void> {
+    await this.call('DELETE', `/users/${encodeURIComponent(userId)}`);
+  }
+
   async setEnabled(userId: string, enabled: boolean): Promise<void> {
     await this.call('PUT', `/users/${encodeURIComponent(userId)}`, { enabled });
   }

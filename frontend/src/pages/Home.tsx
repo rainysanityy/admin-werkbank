@@ -244,7 +244,7 @@ export default function Home() {
             </div>
           </div>
           <div className="card stack">
-            <div className="row between"><h2 className="title-m mt-0 mb-0">Letzte Aktivität</h2><Link to="/protokoll" className="btn text small">Protokoll</Link></div>
+            <div className="row between"><h2 className="title-m mt-0 mb-0">Letzte Aktivität</h2><Link to="/einstellungen/protokoll" className="btn text small">Protokoll</Link></div>
             <div className="list">
               {(data.audit ?? []).map((a) => (
                 <div key={a.id} className="list-item static">

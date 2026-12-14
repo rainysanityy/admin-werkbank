@@ -24,7 +24,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
   'vault.lock': 'Tresor gesperrt', 'vault.totp.reset': 'Tresor-TOTP zurückgesetzt',
-  'user.create': 'Konto angelegt', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
+  'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
@@ -86,13 +86,14 @@ function ChainPanel({ onChecked }: { onChecked: () => void }) {
   );
 }
 
-export default function AuditLog() {
+export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
   const [page, setPage] = useState(1);
   const [area, setArea] = useState('');
   const { data, error, loading, reload } = useApi(() => api.get<{ items: AuditEntry[]; total: number }>('/api/audit', { page, pageSize: 50, entity: area }), [page, area]);
   return (
     <>
-      <PageHead title="Protokoll" sub="Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet." />
+      {embedded ? <p className="body-m muted mt-0">Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet.</p>
+        : <PageHead title="Protokoll" sub="Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet." />}
       <ChainPanel onChecked={() => { if (page === 1) reload(); }} />
       <div className="row">
         <select className="select" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} aria-label="Bereich">

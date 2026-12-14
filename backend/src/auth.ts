@@ -30,7 +30,9 @@ const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/',
   // Whiteboard: Tür für alle Rollen, die eigentliche Freigabe prüft routes/whiteboard.ts (Werkzeug „whiteboard“)
   '/api/whiteboards', '/api/whiteboards/',
   // Globale Suche: Tür für alle, Treffer nur aus freigegebenen Seiten (routes/search.ts)
-  '/api/search'];
+  '/api/search',
+  // Eigenes Onboarding (nur das zum eigenen Anmeldenamen, nur eigene Schritte abhaken – routes/onboarding.ts)
+  '/api/onboarding/mine', '/api/onboarding/mine/'];
 // Feste Positivliste je Rolle. Weitere Bereiche (Aufgaben, Uptime, Server & IPs, Lager) nur über die
 // Rollenverwaltung (page_grants, siehe pageAccess.ts) – lesen oder bearbeiten.
 export const ROLE_PREFIXES: Record<'uhd' | 'lead', string[]> = {

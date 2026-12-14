@@ -142,7 +142,7 @@ export interface RolesAdmin {
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
 }
-export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null }
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
 export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number }
