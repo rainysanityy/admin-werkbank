@@ -210,10 +210,11 @@ Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der 
 
 1. `.env`: `AGENT_ALLOW_CIDR` auf die Servernetze setzen, `docker compose up -d proxy backend`.
 2. Firewall: Server → Werkbank **TCP 443** freigeben.
-3. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
-   * **Linux** (Fedora/RHEL/Rocky: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
+3. **Vorher das PKI-Zertifikat der Werkbank hochladen** (*Einstellungen → Zertifikat*). Mit dem vorläufigen selbstsignierten Zertifikat brechen curl und PowerShell auf den Servern mit „self-signed certificate“ ab; die Werkbank warnt dann im Dialog. Die Server müssen die ausstellende CA kennen (Bw-PKI: `install/ca/bw-pki-pca3.pem` nach `/etc/pki/ca-trust/source/anchors/`, `update-ca-trust`).
+4. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
+   * **Linux** (Fedora/RHEL/Rocky: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Der Block beginnt mit `sudo bash -s <<'WERKBANK_AGENT'` und läuft als Ganzes als root – komplett einfügen, mit einem sudo-berechtigten Konto. Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
    * **Windows Server** (PowerShell 5.1 als Administrator): Skript und Token nach `C:\ProgramData\WerkbankAgent`, `-Install -Url https://WERKBANK_HOSTNAME` setzt die Rechte (nur SYSTEM und Administratoren) und legt eine stündliche Aufgabe als SYSTEM an.
-4. Nach einigen Minuten steht der Server unter *Server & IPs → Patch-Stand* als *Aktuell*, *Updates offen* usw.
+5. Nach einigen Minuten steht der Server unter *Server & IPs → Patch-Stand* als *Aktuell*, *Updates offen* usw.
 
 Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.
 

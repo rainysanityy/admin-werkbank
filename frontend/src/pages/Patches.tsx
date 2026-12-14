@@ -3,7 +3,7 @@
  * Agent-Token anlegen/erneuern (einmal angezeigt) und widerrufen (nur Admins).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { PatchDetail, PatchHost, PatchList } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
@@ -35,9 +35,20 @@ const isWindows = (h: PatchHost) => h.pkg_manager === 'windows' || /windows/i.te
 
 function InstallHelp({ token, host }: { token: string; host: PatchHost }) {
   const origin = window.location.origin;
+  // Vorläufiges Zertifikat erkennen: curl/Invoke-WebRequest auf dem Zielserver würden es ablehnen
+  const tls = useApi(() => api.get<{ active: { selfSigned: boolean } | null }>('/api/admin/tls'), []);
+  const selfSigned = Boolean(tls.data?.active?.selfSigned);
+  const certWarning = selfSigned ? (
+    <div className="banner tone-warning"><Icon name="alert_triangle" /><div>
+      Die Werkbank nutzt noch das <strong>vorläufige selbstsignierte Zertifikat</strong>. curl bzw. PowerShell auf dem Zielserver lehnen es ab
+      („self-signed certificate“). Zuerst unter <Link to="/einstellungen/zertifikat">Einstellungen → Zertifikat</Link> das
+      PKI-Zertifikat (.p12) hochladen, dann diese Befehle ausführen.
+    </div></div>
+  ) : null;
   if (isWindows(host)) {
     return (
       <div className="stack">
+        {certWarning}
         <p className="body-m mt-0">Auf <strong>{host.hostname}</strong> in einer PowerShell als Administrator:</p>
         <pre className="code-block">{`New-Item -ItemType Directory -Force C:\\ProgramData\\WerkbankAgent | Out-Null
 Invoke-WebRequest ${origin}/agent/werkbank-patch-agent.ps1 -OutFile C:\\ProgramData\\WerkbankAgent\\werkbank-patch-agent.ps1
@@ -49,14 +60,23 @@ C:\\ProgramData\\WerkbankAgent\\werkbank-patch-agent.ps1 -Install -Url ${origin}
   }
   return (
     <div className="stack">
-      <p className="body-m mt-0">Auf <strong>{host.hostname}</strong> als root:</p>
-      <pre className="code-block">{`curl -fsSLo /usr/local/sbin/werkbank-patch-agent ${origin}/agent/werkbank-patch-agent.sh
+      {certWarning}
+      <p className="body-m mt-0">Auf <strong>{host.hostname}</strong> mit einem sudo-berechtigten Konto – alles auf einmal einfügen (läuft komplett als root):</p>
+      <pre className="code-block">{`sudo bash -s <<'WERKBANK_AGENT'
+set -e
+curl -fsSLo /usr/local/sbin/werkbank-patch-agent ${origin}/agent/werkbank-patch-agent.sh
 chmod 0755 /usr/local/sbin/werkbank-patch-agent
 install -d -m 0700 /etc/werkbank-agent
 umask 077; printf '%s\\n' '${token}' > /etc/werkbank-agent/token
 printf 'WERKBANK_URL=%s\\n' '${origin}' > /etc/werkbank-agent/agent.conf
-werkbank-patch-agent --install-timer`}</pre>
-      <p className="body-s muted mb-0">Der Timer meldet stündlich. Benötigt curl; jq wird genutzt, wenn vorhanden.</p>
+/usr/local/sbin/werkbank-patch-agent --install-timer
+WERKBANK_AGENT`}</pre>
+      <p className="body-s muted mb-0">
+        Der Timer meldet stündlich. Benötigt curl; jq wird genutzt, wenn vorhanden. Kennt der Zielserver die CA des
+        Werkbank-Zertifikats nicht (z. B. Bw-PKI), die CA-Kette dort nach <code>/etc/pki/ca-trust/source/anchors/</code> (Debian:
+        <code>/usr/local/share/ca-certificates/*.crt</code>) legen und <code>update-ca-trust</code> bzw. <code>update-ca-certificates</code> ausführen –
+        oder <code>WERKBANK_CA=/pfad/ca.pem</code> in <code>/etc/werkbank-agent/agent.conf</code> eintragen.
+      </p>
     </div>
   );
 }
