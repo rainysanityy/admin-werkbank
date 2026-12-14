@@ -52,7 +52,8 @@ trap 'shred -u "$ENVTMP" 2>/dev/null || rm -f "$ENVTMP"' EXIT
 } > "$ENVTMP"
 unset KC_PW
 
-CA=/etc/pki/tls/certs/ca-bundle.crt
+CA="$(envval CA_BUNDLE)"
+[[ -r "$CA" ]] || CA=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 werkbank-ctl docker run --rm --network bridge --env-file "$ENVTMP" \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -v "${APP_DIR}/scripts/keycloak-client.mjs:/work/keycloak-client.mjs:ro" \

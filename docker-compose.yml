@@ -355,7 +355,7 @@ secrets:
   werkbank_kc_admin_secret:
     file: ./secrets/werkbank_kc_admin_secret
   werkbank_ca_bundle:
-    file: ${CA_BUNDLE:-/etc/pki/tls/certs/ca-bundle.crt}
+    file: ${CA_BUNDLE:-/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem}
   openbao_ca:
     file: ./secrets/openbao/ca.crt
   openbao_tls_crt:

@@ -299,6 +299,13 @@ set_env WERKBANK_HOSTNAME "$WERKBANK_HOSTNAME"
 set_env KEYCLOAK_ORIGIN "$KEYCLOAK_ORIGIN"
 set_env KEYCLOAK_REALM "$KEYCLOAK_REALM"
 set_env ALLOW_CIDR "$ALLOW_CIDR"
+# Bind-Mount des Härtungsberichts muss existieren, sonst startet das Backend nicht
+srd="$(sed -n 's/^SECURITY_REPORT_DIR=//p' "$ENVF" | tail -n1)"
+[[ "$srd" == /* && ! -d "$srd" ]] && install -d -m 0755 "$srd"
+# Vertrauensspeicher des Hosts (Fedora 41+: der alte Pfad /etc/pki/tls/certs/ca-bundle.crt fehlt teils)
+for ca in /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /etc/pki/tls/certs/ca-bundle.crt; do
+  [[ -s "$ca" ]] && { set_env CA_BUNDLE "$(realpath "$ca")"; break; }
+done
 set_env WERKBANK_VERSION "$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${APP_DIR}/backend/package.json" | head -n1)"
 set_env HTTP_PROXY "$PROXY_URL"; set_env HTTPS_PROXY "$PROXY_URL"
 set_env NO_PROXY "$( [[ -n "$PROXY_URL" ]] && echo "$NO_PROXY_LIST" )"
