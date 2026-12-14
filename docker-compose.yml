@@ -179,9 +179,10 @@ services:
       - ${SECURITY_REPORT_DIR:-./security-report}:/host-report:ro
       # hochgeladenes TLS-Zertifikat der Werkbank (Backend schreibt, Proxy liest)
       - werkbank_tls:/tls
-    # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets)
+    # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets), nur für die Gruppe des Backends (65532).
+    # Rootless Docker: beide Grenzen müssen im User-Namespace gemappt sein – "0 2147483647" lehnt der Kernel ab.
     sysctls:
-      net.ipv4.ping_group_range: "0 2147483647"
+      net.ipv4.ping_group_range: "65532 65532"
     tmpfs:
       - /tmp:size=32m,mode=1777
     networks: [app, data, probe, vault]
