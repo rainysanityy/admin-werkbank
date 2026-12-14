@@ -202,13 +202,17 @@ async function confidentialClient(clientId, name, secretFile) {
 
 // Nutzerverwaltung in der Werkbank (WERKBANK_USER_ADMIN=1): Service-Account mit Rechten aus realm-management
 if (env('WERKBANK_USER_ADMIN', '0') === '1') {
-  const { sa } = await confidentialClient('werkbank-admin-api', 'Admin-Werkbank Nutzerverwaltung', 'werkbank_kc_admin_secret');
+  const { client, sa } = await confidentialClient('werkbank-admin-api', 'Admin-Werkbank Nutzerverwaltung', 'werkbank_kc_admin_secret');
   const [rm] = await api('GET', '/clients?clientId=realm-management');
   // view-realm nur lesend: Prüfung, was neue Konten automatisch bekommen (kein manage-realm)
   const wanted = ['query-users', 'view-users', 'query-groups', 'manage-users', 'view-realm'];
-  const avail = await api('GET', `/clients/${rm.id}/roles`);
-  await api('POST', `/users/${sa.id}/role-mappings/clients/${rm.id}`, avail.filter((r) => wanted.includes(r.name)));
-  log(`✓ werkbank-admin-api darf: ${wanted.join(', ')}`);
+  const roles = (await api('GET', `/clients/${rm.id}/roles`)).filter((r) => wanted.includes(r.name)).map(({ id, name }) => ({ id, name }));
+  await api('POST', `/users/${sa.id}/role-mappings/clients/${rm.id}`, roles);
+  // fullScopeAllowed=false: ohne Scope-Mapping fehlen die Rollen im Token → Keycloak antwortet 403
+  const scoped = new Set((await api('GET', `/clients/${client.id}/scope-mappings/clients/${rm.id}`)).map((r) => r.name));
+  const missing = roles.filter((r) => !scoped.has(r.name));
+  if (missing.length) await api('POST', `/clients/${client.id}/scope-mappings/clients/${rm.id}`, missing);
+  log(`✓ werkbank-admin-api darf: ${wanted.join(', ')} (Rollen und Token-Scope)`);
 }
 
 // Kopplung mit dem Service-Portal (INTEGRATION=1): Dienstkonto, das nur /api/integration/* der Werkbank nutzen darf
