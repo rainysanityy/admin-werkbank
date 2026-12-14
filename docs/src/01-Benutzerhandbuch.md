@@ -623,6 +623,7 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 | **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
 | **Datei-Konverter** | Bilder, CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER – alles im Browser (siehe unten). |
+| **nH-Secure-Antrag (Excel)** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
 
 ![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
 
@@ -643,6 +644,24 @@ Wandelt Dateien **nur im Browser** um – nichts wird an die Werkbank oder ins I
 ![Datei-Konverter: Bilder](../screenshots/95-konverter-bild.png)
 
 ![Datei-Konverter: CSV zu JSON](../screenshots/96-konverter-csv.png)
+
+## nH-Secure-Antrag (Excel)
+
+Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Heruntergeladen wird **die Original-Vorlage**: alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser; der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
+
+| Abschnitt | Was eintragen |
+|---|---|
+| **Deckblatt** | Datum, Genehmiger der Stufe I (Name, Vorname, Telefon, E-Mail, SAP-Personalnummer 8-stellig, OrgBereich), HNR und Liegenschaft, Strukturreform ja/nein, Ansprechpartner vor Ort (Haken *wie Genehmiger* übernimmt dessen Angaben), Funktionspostfach, Bemerkung. Die Beispielwerte der Vorlage (*Bernd Beispiel* …) werden überschrieben. |
+| **Standard-Dienste** | Nur bei Änderungen: je Dienst *wird benötigt / wird nicht mehr benötigt* bzw. *ist vorhanden / ist nicht (mehr) vorhanden*, dazu nH-Secure-Kontext/VLAN und – wo nicht BWI zuständig ist – der Standort der Server. Dann ist die *Beschreibung der Änderung* Pflicht. |
+| **Weitere Freischaltungen** | Antragsteller (leer = angemeldete Person), Funktionspostfach (leer = wie Deckblatt), Regeln mit Aktion, Source, Source-Port (Vorgabe `> 1024`), Destination, Port, Protokoll (TCP/UDP/ICMP/IPSec oder anderes), Anwendung, Laufzeit (*1 Jahr* oder Datum, höchstens 1 Jahr) und Bemerkung. **Aus Excel einfügen** übernimmt kopierte Zeilen (Tabulator oder Semikolon). Mehr als 26 Regeln: die Zeilen werden so eingefügt, wie es die Vorlage verlangt. |
+| **Deny-Regeln** | Hosts/Netze, die ihren Sicherheitskontext nicht verlassen dürfen; Ziel Kontext, Host/Netz, `WANBw` oder `any`. |
+| **Freigabe IT-Sicherheit** | Ja / nein / keine Angaben, bei *Ja* Datum, Telefon, Name und Dienststelle des ISB. |
+
+Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt. Mit **Bestehenden Antrag laden** lässt sich eine mit dieser Vorlage ausgefüllte Datei wieder öffnen, etwa um Regeln im nächsten Jahr zu *verlängern*.
+
+![nH-Secure-Antrag: Deckblatt](../screenshots/111-nhsecure-antrag.png)
+
+![nH-Secure-Antrag: Freischaltungen](../screenshots/112-nhsecure-regeln.png)
 
 ## Whiteboard
 

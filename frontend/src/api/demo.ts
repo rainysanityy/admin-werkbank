@@ -185,7 +185,7 @@ const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
   { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
   { id: 'cron', name: 'Cron-Erklärer', server: false }, { id: 'kennwort', name: 'Kennwort-Generator', server: false },
-  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'konverter', name: 'Datei-Konverter', server: false },
+  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'konverter', name: 'Datei-Konverter', server: false }, { id: 'nhsecure-antrag', name: 'nH-Secure-Antrag (Excel)', server: false },
 ];
 const demoTools = () => (demoRole === 'admin' ? DEMO_TOOL_CATALOG.map((t) => t.id) : DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === demoRole)));
 

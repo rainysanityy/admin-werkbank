@@ -907,3 +907,32 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .unseal-steps span { flex: 1; height: 10px; border-radius: 999px; background: var(--md-sys-color-surface-container-highest, #e3e3e3); }
 .unseal-steps span.done { background: var(--md-sys-color-primary, #3558a8); }
 .lock-card form.stack { width: 100%; }
+
+/* ---------------- Werkzeug: nH-Secure-Antrag ---------------- */
+.nhs-intro { max-width: 900px; }
+.nhs-section .nhs-icon { width: 40px; height: 40px; }
+.nhs .input.small { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.nhs-svc-group { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.nhs-svc { display: grid; grid-template-columns: minmax(200px, 1fr) auto; gap: 8px 16px; align-items: center; }
+.nhs-svc-label { display: flex; flex-direction: column; }
+.nhs-svc-extra { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-left: 16px; border-left: 3px solid var(--md-sys-color-primary); }
+.nhs-svc-extra .input { flex: 1; min-width: 200px; }
+.nhs-svc .segmented button { font-size: 13px; }
+table.nhs-rules th, table.nhs-rules td { padding: 6px 6px; vertical-align: middle; }
+table.nhs-rules td:first-child, table.nhs-rules th:first-child { padding-left: 14px; }
+table.nhs-rules .input { min-width: 104px; width: 100%; }
+table.nhs-rules .input.nhs-port { min-width: 64px; width: 72px; }
+table.nhs-rules .select.small { min-width: 92px; }
+.nhs-runtime { display: flex; gap: 4px; align-items: center; }
+.nhs-runtime .input { min-width: 128px !important; }
+.nhs-row-actions { white-space: nowrap; }
+.nhs .input.nhs-bad { border-color: var(--md-sys-color-error); box-shadow: inset 0 0 0 1px var(--md-sys-color-error); }
+/* Farben wie die bedingte Formatierung der Vorlage */
+tr.nhs-act-hinzufügen td:first-child { box-shadow: inset 4px 0 0 #9bbb59; }
+tr.nhs-act-löschen td:first-child { box-shadow: inset 4px 0 0 #c0504d; }
+tr.nhs-act-verlängern td:first-child { box-shadow: inset 4px 0 0 #4bacc6; }
+tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-color-outline); }
+.nhs-footer { position: sticky; bottom: 12px; z-index: 2; box-shadow: var(--md-sys-elevation-2, 0 2px 8px rgb(0 0 0 / 18%)); }
+.nhs-problems { margin: 12px 0 0; padding-left: 20px; columns: 2 320px; }
+.nhs-problems li { break-inside: avoid; margin-bottom: 2px; }
+@media (max-width: 700px) { .nhs-svc { grid-template-columns: 1fr; } }

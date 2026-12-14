@@ -43,6 +43,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/97-ssh-start.png" alt="SSH"><br><sub><b>SSH</b> – eigener Menüpunkt: Server wählen und verbinden</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/111-nhsecure-antrag.png" alt="nH-Secure-Antrag"><br><sub><b>nH-Secure-Antrag</b> – Formular statt Excel, Download als Original-Vorlage</sub></td>
+    <td width="50%"><img src="docs/screenshots/112-nhsecure-regeln.png" alt="nH-Secure-Regeln"><br><sub><b>Freischaltungen</b> – Regeln mit Prüfung, aus Excel einfügen</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/105-onboarding.png" alt="Onboarding"><br><sub><b>Onboarding</b> – Abläufe je Rolle mit Fortschritt</sub></td>
     <td width="50%"><img src="docs/screenshots/106-onboarding-detail.png" alt="Onboarding-Detail"><br><sub><b>Onboarding einer Person</b> – Phasen zum Abhaken, Zuständigkeit je Schritt</sub></td>
   </tr>
@@ -199,7 +203,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
+| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser), **nH-Secure-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
 | **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Vault, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 
