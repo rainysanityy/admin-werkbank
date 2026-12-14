@@ -2,6 +2,7 @@
  * API-Tests gegen PostgreSQL: Wartungsfenster, Patch-Stand, globale Suche, Web-SSH (Backend-Seite), Dokumentation.
  * Läuft nur mit TEST_DB_HOST.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import pg from 'pg';
@@ -137,7 +138,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
   });
 
   it('SSH: Ticket nur mit entsperrtem Vault, einmal einlösbar, Aufzeichnung verschlüsselt', async () => {
-    const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nTESTKEY\n-----END OPENSSH PRIVATE KEY-----\n';
+    // echter (Wegwerf-)Schlüssel: der Vault prüft beim Speichern, ob er lesbar ist
+    const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
     expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: hostId, login_user: 'root' })).body.error).toBe('vault_locked');
     await pool.query(`INSERT INTO vault_unlocks (sub, sid, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
                       ON CONFLICT (sub, sid) DO UPDATE SET expires_at = EXCLUDED.expires_at`, [`sub-admin-${tag}`, `s-admin-${tag}`]);
