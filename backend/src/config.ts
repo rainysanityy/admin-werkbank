@@ -30,6 +30,9 @@ const EnvSchema = z.object({
   CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
   // Bericht der Server-Prüfung (Host-Timer, fedora-hardening/scripts/install-security-report.sh), read-only eingebunden
   SECURITY_REPORT_FILE: z.string().min(1).default('/host-report/report.json'),
+  /** Ablage für das per Oberfläche hochgeladene TLS-Zertifikat (Volume „tls“, der Proxy liest mit) */
+  TLS_DIR: z.string().min(1).default('/tls'),
+  PROXY_TLS_ADDR: z.string().regex(/^[a-z0-9.-]+:\d{2,5}$/).default('proxy:8443'),
   // Öffentliche Statusseite (/status): 1 = an. Es erscheinen nur Monitore mit öffentlichem Namen.
   PUBLIC_STATUS_ENABLED: z.coerce.number().int().min(0).max(1).default(1),
   PUBLIC_STATUS_TITLE: z.string().min(1).max(80).default('Systemstatus'),

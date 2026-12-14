@@ -5,15 +5,20 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import pg from 'pg';
+import { mkdtempSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 import { taskDueNotices } from '../src/routes/tasks.js';
 
 const HOST = process.env.TEST_DB_HOST;
-const ORIGIN = 'https://wb.example.local';
+// Hostname passend zu den PKCS#12-Testdateien (test/fixtures)
+const ORIGIN = 'https://portal.firma.de';
+const TLS_DIR = mkdtempSync(join(tmpdir(), 'wb-tls-'));
 
-describe.skipIf(!HOST)('Aufgaben-API (PostgreSQL)', () => {
+describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben und TLS-Zertifikat', () => {
   let app: FastifyInstance;
   let pool: pg.Pool;
   let key: KeyLike;
@@ -34,7 +39,7 @@ describe.skipIf(!HOST)('Aufgaben-API (PostgreSQL)', () => {
     pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
     app = await buildApp({
-      pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
+      pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, tls: { dir: TLS_DIR, proxyAddr: '127.0.0.1:1' },
       vaultCrypto: createVaultCrypto(null, null, null),
       auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
         requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', requireMfa: true },
@@ -135,5 +140,25 @@ describe.skipIf(!HOST)('Aufgaben-API (PostgreSQL)', () => {
     expect((await call('anna', 'GET', `/api/tasks/${t.id}`)).status).toBe(404);
     const audit = await pool.query("SELECT action FROM werkbank.audit_log WHERE entity_type = 'task' AND entity_id = $1 ORDER BY id", [t.id]);
     expect(audit.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['task.create', 'task.update', 'task.comment', 'task.delete']));
+  });
+
+  it('TLS-Zertifikat hochladen: prüfen, aktivieren, entfernen (nur Admin)', async () => {
+    const p12 = readFileSync(new URL('./fixtures/ec-aes.p12', import.meta.url)).toString('base64');
+    expect((await call('uhd', 'GET', '/api/admin/tls', undefined, ['werkbank-uhd'])).status).toBe(403);
+    const st = await call('anna', 'GET', '/api/admin/tls');
+    expect(st.body).toMatchObject({ hostname: 'portal.firma.de', enabled: true, uploaded: null });
+    expect((await call('anna', 'POST', '/api/admin/tls', { p12, password: 'falsch' })).status).toBe(422);
+    const check = await call('anna', 'POST', '/api/admin/tls', { p12, password: 'Geheim123!' });
+    expect(check.body.ok).toBe(true);
+    expect(existsSync(join(TLS_DIR, 'tls.key'))).toBe(false);
+    const inst = await call('anna', 'POST', '/api/admin/tls', { p12, password: 'Geheim123!', install: true, reason: 'CHG-1' });
+    expect(inst.body.installed).toBe(true);
+    expect(readFileSync(join(TLS_DIR, 'tls.key'), 'utf8')).toContain('PRIVATE KEY');
+    expect(statSync(join(TLS_DIR, 'meta.json')).size).toBeGreaterThan(10);
+    expect((await call('anna', 'POST', '/api/admin/tls/revert', { reason: 'Test' })).status).toBe(200);
+    expect(existsSync(join(TLS_DIR, 'tls.key'))).toBe(false);
+    const audit = await pool.query("SELECT action, details::text AS d FROM werkbank.audit_log WHERE entity_type = 'tls' ORDER BY id");
+    expect(audit.rows.map((r) => r.action).slice(-2)).toEqual(['admin.tls.install', 'admin.tls.remove']);
+    expect(audit.rows.map((r) => r.d).join()).not.toContain('Geheim123');
   });
 });

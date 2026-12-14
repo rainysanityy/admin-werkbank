@@ -44,6 +44,7 @@ const app = await buildApp({
   vaultCrypto,
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
   publicOrigin: env.PUBLIC_ORIGIN!,
+  tls: { dir: env.TLS_DIR, proxyAddr: env.PROXY_TLS_ADDR },
   logLevel: env.LOG_LEVEL,
   rateLimitMax: env.RATE_LIMIT_MAX,
   auth: {

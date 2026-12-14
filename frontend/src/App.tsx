@@ -70,6 +70,7 @@ export default function App() {
           <Route path="/einstellungen" element={<Settings />} />
           <Route path="/einstellungen/haertung" element={<Settings tab="hardening" />} />
           <Route path="/einstellungen/statusseite" element={<Settings tab="status" />} />
+          <Route path="/einstellungen/zertifikat" element={<Settings tab="certificate" />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

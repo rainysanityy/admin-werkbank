@@ -14,6 +14,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.access': 'Werkbank-Zugang geändert', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
   'share.create': 'Zertifikat bereitgestellt', 'share.revoke': 'Freigabe zurückgezogen', 'share.open': 'Freigabe abgerufen',
+  'admin.tls.install': 'TLS-Zertifikat hochgeladen', 'admin.tls.remove': 'Hochgeladenes TLS-Zertifikat entfernt',
   'task.create': 'Aufgabe angelegt', 'task.update': 'Aufgabe geändert', 'task.move': 'Aufgabe verschoben', 'task.delete': 'Aufgabe gelöscht',
   'task.comment': 'Aufgabe kommentiert', 'task.checklist.add': 'Checkliste ergänzt', 'task.checklist.update': 'Checkliste abgehakt', 'task.checklist.delete': 'Checklistenpunkt entfernt',
   'stock.article.create': 'Lagerartikel angelegt', 'stock.article.update': 'Lagerartikel geändert', 'stock.article.delete': 'Lagerartikel gelöscht',

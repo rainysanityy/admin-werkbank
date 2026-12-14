@@ -391,6 +391,13 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/notifications/read-all') { myNotices().forEach((n) => { n.read = true; }); return { ok: true }; }
   m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
   if (m) { const n = NOTICES.find((x) => x.id === m![1]); if (n) n.read = true; return { ok: true }; }
+  if (path === '/api/admin/tls' && method === 'GET') {
+    const active = { subject: 'CN=werkbank.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:werkbank.example.local',
+      serialNumber: '5F3A19C2D7E04B11', validFrom: ago(1440 * 120), validTo: inDays(245), daysRemaining: 245,
+      fingerprint256: 'A1:7C:3E:90:4B:D2:18:6F:0E:55:C9:21:8A:47:B3:F0:62:1D:9E:84:CB:05:73:AF:12:6E:D8:39:40:B7:E5:2C', key: 'ECDSA P-384', selfSigned: false,
+      chain: [{ subject: 'CN=Beispiel Issuing CA 02, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', validTo: inDays(1800) }] };
+    return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded' };
+  }
   if (path === '/api/admin/users/status') return { enabled: true };
   if (path === '/api/admin/users' && method === 'GET') {
     const q = (new URLSearchParams(demoLastQuery).get('q') ?? '').toLowerCase();

@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
 import type { Access, AdminUser, AdminUserList, HardeningCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
 import { StatusView } from './PublicStatus';
+import { CertificateAdmin } from './AdminCertificate';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -382,16 +383,17 @@ function byPublicOrder(a: StatusPageMonitor, b: StatusPageMonitor) {
 }
 function pubKey(m: StatusPageMonitor) { return [m.id, m.public_name, m.public_group]; }
 
-export default function Settings({ tab = 'users' }: { tab?: 'users' | 'hardening' | 'status' }) {
+export default function Settings({ tab = 'users' }: { tab?: 'users' | 'hardening' | 'status' | 'certificate' }) {
   return (
     <>
-      <PageHead title="Einstellungen" sub="Nutzer, Server-Härtung und öffentliche Statusseite" />
+      <PageHead title="Einstellungen" sub="Nutzer, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/einstellungen" end className="tab"><Icon name="users_group" size={20} /> Nutzer</NavLink>
         <NavLink to="/einstellungen/haertung" className="tab"><Icon name="shield_check" size={20} /> Härtung</NavLink>
         <NavLink to="/einstellungen/statusseite" className="tab"><Icon name="world" size={20} /> Statusseite</NavLink>
+        <NavLink to="/einstellungen/zertifikat" className="tab"><Icon name="certificate" size={20} /> Zertifikat</NavLink>
       </nav>
-      {tab === 'users' ? <Users /> : tab === 'hardening' ? <Hardening /> : <StatusPageEditor />}
+      {tab === 'users' ? <Users /> : tab === 'hardening' ? <Hardening /> : tab === 'certificate' ? <CertificateAdmin /> : <StatusPageEditor />}
     </>
   );
 }

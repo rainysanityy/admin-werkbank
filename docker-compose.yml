@@ -54,6 +54,8 @@ services:
     volumes:
       - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
       - ./proxy/certs/tls.key:/etc/nginx/certs/tls.key:ro,Z
+      # per Einstellungen → Zertifikat hochgeladen (hat Vorrang, siehe proxy/entrypoint/35-tls.sh)
+      - werkbank_tls:/etc/nginx/uploaded:ro
     tmpfs:
       - /tmp:size=64m,mode=1777
       - /var/cache/nginx:size=64m,uid=101
@@ -140,6 +142,8 @@ services:
       # Nutzerverwaltung (leere Secret-Datei = aus), Härtungsbericht, öffentliche Statusseite
       KC_ADMIN_SECRET_FILE: /run/secrets/werkbank_kc_admin_secret
       SECURITY_REPORT_FILE: /host-report/report.json
+      TLS_DIR: /tls
+      PROXY_TLS_ADDR: proxy:8443
       PUBLIC_STATUS_ENABLED: ${PUBLIC_STATUS_ENABLED:-1}
       PUBLIC_STATUS_TITLE: ${PUBLIC_STATUS_TITLE:-IT-Systemstatus}
     secrets:
@@ -153,6 +157,8 @@ services:
     volumes:
       # Bericht der Server-Prüfung (root-Timer auf dem Host, fedora-hardening/scripts/security-report.sh)
       - ${SECURITY_REPORT_DIR:-./security-report}:/host-report:ro
+      # hochgeladenes TLS-Zertifikat der Werkbank (Backend schreibt, Proxy liest)
+      - werkbank_tls:/tls
     # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets)
     sysctls:
       net.ipv4.ping_group_range: "0 2147483647"
@@ -275,6 +281,7 @@ networks:
 
 volumes:
   werkbank_db_data:
+  werkbank_tls:
   werkbank_bao_data:
   werkbank_bao_audit:
 

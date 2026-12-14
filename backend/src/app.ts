@@ -23,6 +23,7 @@ import { homeRoutes } from './routes/home.js';
 import { hardeningRoutes, type HardeningCheck } from './routes/hardening.js';
 import { publicStatusRoutes } from './routes/publicStatus.js';
 import { taskRoutes } from './routes/tasks.js';
+import { tlsRoutes } from './routes/tls.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 
 export interface BuildOptions {
@@ -38,6 +39,8 @@ export interface BuildOptions {
   hardening?: { reportFile: string; appChecks: HardeningCheck[] };
   /** Öffentliche Statusseite (null = aus) */
   publicStatus?: { title: string } | null;
+  /** Hochgeladenes TLS-Zertifikat (Volume „tls“) und Proxy-Adresse für die Abfrage des aktiven Zertifikats */
+  tls?: { dir: string; proxyAddr: string };
   /** Tresor-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
   logLevel?: string;
@@ -140,6 +143,9 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus?.title ?? 'IT-Systemstatus', enabled: !!opts.publicStatus });
   await app.register(notificationRoutes, { pool: opts.pool });
   await app.register(taskRoutes, { pool: opts.pool });
+  let tlsHost: string | null = null;
+  try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
+  await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
   if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });
 
