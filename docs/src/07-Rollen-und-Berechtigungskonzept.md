@@ -27,6 +27,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Öffentlichkeit im Nutzernetz | keine Anmeldung, Proxy-Freigabe `STATUS_ALLOW_CIDR` | nur die Statusseite: öffentliche Namen, Status und Verfügbarkeit freigegebener Dienste |
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
+| **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Werkzeuge**. Keine Seiten-Freigaben (Aufgaben, Uptime, Server, Lager, Doku), keine Abteilungs-Links, kein Tresor, keine Einstellungen |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
@@ -34,6 +35,8 @@ Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsle
 ## Seiten-Freigaben je Rolle (Rollenverwaltung)
 
 Unter *Einstellungen → Rollen* legt eine Admin-Person je Seite und Rolle die Stufe fest: **Aus**, **Lesen** oder **Bearbeiten** (Tabelle `page_grants`). Grundsatz **Default-Deny**: Was nicht freigegeben ist, sieht die Rolle nicht und die Schnittstelle weist es ab. Admins haben immer alles.
+
+Die Rolle **Extern** erscheint hier bewusst nicht: Seiten lassen sich Externen nicht freigeben (die Schnittstelle lehnt das ab), nur einzelne Werkzeuge.
 
 | Seite | Schnittstellen | Standard UHD | Standard Abteilungsleiter |
 |---|---|---|---|
@@ -126,6 +129,9 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Abteilungs-Links anlegen, ändern, löschen | ✓ (protokolliert) | – | – | – |
 | Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
+| Nutzer: Konto endgültig löschen | ✓ (Bestätigung per Anmeldename; nur Konten mit Werkbank-Zugang oder in der Werkbank angelegte; nie das eigene, nie der letzte Admin; protokolliert `user.delete`) | – | – | – |
+| Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
+| Werkzeuge für Externe | ✓ freigeben | Extern: nur freigegebene Werkzeuge | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
 | Monitor auf öffentlicher Statusseite zeigen | ✓ | – | – | – |
@@ -166,11 +172,13 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 * Identität vorher sicher prüfen (Rückruf über die bekannte Nummer oder persönlich). Nie auf Zuruf per E-Mail.
 * Das temporäre Kennwort persönlich oder telefonisch weitergeben, nicht per E-Mail oder Chat.
 * Das eigene Konto kann niemand selbst zurücksetzen; dafür ist immer eine zweite Admin-Person nötig (Vier-Augen-Prinzip).
-* Jede Aktion steht im Protokoll (`user.create`, `user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`).
+* Jede Aktion steht im Protokoll (`user.create`, `user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`, `user.delete`).
+* **Austritt bzw. Auftragsende:** Zugang entziehen oder Konto löschen. Löschen wirkt auch im Service-Portal (gemeinsames Keycloak); bei nur vorübergehender Abwesenheit sperren.
+* **Eintritt:** Nach dem Anlegen das **Onboarding** der Rolle starten; es enthält Verpflichtung, 2FA, Einweisung und Feedback als Schritte.
 
 ## Rezertifizierung
 
-Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter`, die Seiten- und Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (Externe: läuft der Auftrag noch?), die Seiten- und Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
 |---|---|---|---|---|
@@ -193,3 +201,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Tresor/Protokoll/Einstellungen fest Admin |
 | 0.8 | Dezember 2026 | Seite Dokumentation, Wartungsfenster und Patch-Stand in bestehenden Freigaben, Web-SSH nur Admin, globale Suche, Datei-Konverter |
 | 0.9 | Dezember 2026 | Türtransponder unter der Freigabe *Lager*, Abteilungs-Links (lesen alle, ändern Admins) |
+| 1.0 | Dezember 2026 | Rolle Extern (nur einzelne Werkzeuge), Konten löschen, Onboarding je Rolle, Protokoll unter Einstellungen |

@@ -82,7 +82,7 @@ function UserMenu() {
           <div className="menu-head">
             <div className="title-m">{me.name}</div>
             <div className="body-s muted">{me.email ?? me.username}</div>
-            <div className="row menu-roles"><span className="chip tone-secondary">{me.role === 'admin' ? 'Administration' : me.role === 'uhd' ? 'User-Help-Desk' : 'Abteilungsleiter'}</span></div>
+            <div className="row menu-roles"><span className="chip tone-secondary">{me.role === 'admin' ? 'Administration' : me.role === 'uhd' ? 'User-Help-Desk' : me.role === 'extern' ? 'Extern' : 'Abteilungsleiter'}</span></div>
           </div>
           <hr />
           <div className="menu-section">

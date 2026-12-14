@@ -6,7 +6,11 @@
  * Tresor, Protokoll und Einstellungen sind bewusst nicht freigebbar.
  */
 import type pg from 'pg';
-import { GRANTABLE_ROLES, type GrantRole } from './toolAccess.js';
+/** Seiten-Freigaben gibt es nur für UHD und Abteilungsleiter; Externe bekommen ausschließlich einzelne Werkzeuge. */
+export const PAGE_ROLES = ['uhd', 'lead'] as const;
+export type PageRole = (typeof PAGE_ROLES)[number];
+const GRANTABLE_ROLES = PAGE_ROLES;
+type GrantRole = PageRole;
 
 export const PAGE_CATALOG = [
   { id: 'aufgaben', name: 'Aufgaben', prefixes: ['/api/tasks'] },
@@ -66,10 +70,10 @@ export class PageAccess {
   }
 
   /** null = keine Seite dieser Freigabe; sonst erlaubt ja/nein mit Grund. */
-  async check(role: 'uhd' | 'lead', method: string, url: string): Promise<{ page: PageId; ok: boolean; reason: 'page_not_granted' | 'read_only' } | null> {
+  async check(role: string, method: string, url: string): Promise<{ page: PageId; ok: boolean; reason: 'page_not_granted' | 'read_only' } | null> {
     const page = pageOf(url);
     if (!page) return null;
-    const level = (await this.grants()).get(role)?.[page];
+    const level = (await this.grants()).get(role as PageRole)?.[page];
     if (!level) return { page, ok: false, reason: 'page_not_granted' };
     if (level === 'read' && !READ_METHODS.has(method.toUpperCase())) return { page, ok: false, reason: 'read_only' };
     return { page, ok: true, reason: 'page_not_granted' };

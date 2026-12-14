@@ -110,7 +110,7 @@ export interface LinkItem { id: string; title: string; url: string; group_name: 
 export interface LowStock { id: string; name: string; category: StockCategory; min_stock: number; available: number }
 export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articles: number; devices: number; issued: number }
 export interface HomeData {
-  role: 'admin' | 'uhd' | 'lead';
+  role: 'admin' | 'uhd' | 'lead' | 'extern';
   /** UHD/Abteilungsleiter: freigegebene Seiten und Werkzeuge */
   pages?: Partial<Record<'aufgaben' | 'uptime' | 'server' | 'lager', 'read' | 'write'>>;
   tools?: string[];
@@ -133,7 +133,7 @@ export interface HardeningData {
   checks: HardeningCheck[]; app: HardeningCheck[];
   summary: { pass: number; fail: number; warn: number; info: number; na: number; skip: number; score: number | null };
 }
-export type Access = 'admin' | 'uhd' | 'lead' | 'none';
+export type Access = 'admin' | 'uhd' | 'lead' | 'extern' | 'none';
 export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager';
 export interface RolePageGrant { page: RolePage; role: 'uhd' | 'lead'; level: 'read' | 'write'; granted_by?: string; granted_at?: string }
 export interface RolesAdmin {
@@ -145,9 +145,9 @@ export interface RolesAdmin {
 export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
-export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number }
-export interface ToolGrant { tool: string; role: 'uhd' | 'lead'; granted_by: string; granted_at: string }
-export interface ToolPermissions { tools: { id: string; name: string; server: boolean }[]; roles: ('uhd' | 'lead')[]; grants: ToolGrant[] }
+export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number }
+export interface ToolGrant { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }
+export interface ToolPermissions { tools: { id: string; name: string; server: boolean }[]; roles: ('uhd' | 'lead' | 'extern')[]; grants: ToolGrant[] }
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
 export type NoticeLevel = 'info' | 'maintenance' | 'warning' | 'error';
 export interface PublicStatus { title: string; intro?: string; notice?: string; noticeLevel?: NoticeLevel; contact?: string; showBars?: boolean; showPercent?: boolean;

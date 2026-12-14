@@ -8,7 +8,7 @@ const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
 const at = (min: number) => new Date(now + min * 60_000).toISOString();
 
-export interface DemoCtx { hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' }
+export interface DemoCtx { hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' | 'extern' }
 
 /* ---------------------------------------------------------------- Wartung */
 let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string; updated_by: string | null; updated_at: string; cancelled_at: string | null })[] = [

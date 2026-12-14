@@ -95,9 +95,12 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
-| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
+| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
 | täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
 | wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
+| bei Eintritt | Konto anlegen und direkt das **Onboarding** der Rolle starten; Pate/Patin eintragen |
+| bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen |
+| jährlich | abgeschlossene Onboardings älter als ein Jahr löschen |
 | jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
 | wöchentlich | *Inventar → Patch-Stand*: Server mit *meldet nicht* (älter als `PATCH_STALE_HOURS`) oder offenen Sicherheitsupdates älter als `PATCH_SECURITY_DAYS` klären |
 | monatlich | *Doku*: Seiten mit überschrittenem Prüfdatum überarbeiten oder neu freigeben; Wartungsfenster für Patch-Tage vorab eintragen |
@@ -360,3 +363,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.6 | Dezember 2026 | Seiten-Freigaben in der Rezertifizierung, Neustart nach Bootparametern, Prüfungen für Container, TLS, Ports, Backup und Keycloak |
 | 0.7 | Dezember 2026 | Web-SSH-Gateway, Patch-Agent, Wartungsfenster, Dokumentation, neue Runbooks und Secrets |
 | 0.8 | Dezember 2026 | Türtransponder (Routinen, Runbook Verlust, Löschfrist), Abteilungs-Links |
+| 0.9 | Dezember 2026 | Ein- und Austritt (Onboarding, Konten löschen), Rolle Extern in der Rezertifizierung; Update: `keycloak-client.mjs` erneut ausführen (Gruppe `/Werkbank-Extern`) |

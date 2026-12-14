@@ -70,7 +70,7 @@ const docRoutes = (
 
 export default function App() {
   const { me } = useAuth();
-  if (me.role === 'uhd' || me.role === 'lead') {
+  if (me.role === 'uhd' || me.role === 'lead' || me.role === 'extern') {
     // UHD und Abteilungsleiter: Startseite, eigene Links, freigegebene Werkzeuge und die Seiten, die ihnen
     // unter Einstellungen → Rollen freigegeben sind. Das Backend weist alles andere ohnehin ab.
     return (
@@ -79,7 +79,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
-          <Route path="/links/abteilung" element={<Links scope="team" />} />
+            <Route path="/links/abteilung" element={me.role === 'extern' ? <Navigate to="/links" replace /> : <Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}

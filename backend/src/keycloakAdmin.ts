@@ -19,6 +19,7 @@ export const WERKBANK_GROUPS = {
   admin: '/Werkbank-Admins',
   uhd: '/Werkbank-UHD',
   lead: '/Werkbank-Abteilungsleiter',
+  extern: '/Werkbank-Extern',
 } as const;
 export type WerkbankAccess = keyof typeof WERKBANK_GROUPS | 'none';
 
@@ -245,10 +246,11 @@ export class KeycloakAdmin {
 }
 
 /** Effektiver Werkbank-Zugang aus den Gruppen (Admin vor UHD vor Abteilungsleiter). */
-export function accessFromGroups(id: string, admins: Set<string>, uhd: Set<string>, lead: Set<string> = new Set()): WerkbankAccess {
+export function accessFromGroups(id: string, admins: Set<string>, uhd: Set<string>, lead: Set<string> = new Set(), extern: Set<string> = new Set()): WerkbankAccess {
   if (admins.has(id)) return 'admin';
   if (uhd.has(id)) return 'uhd';
   if (lead.has(id)) return 'lead';
+  if (extern.has(id)) return 'extern';
   return 'none';
 }
 

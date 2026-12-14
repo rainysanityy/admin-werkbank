@@ -52,7 +52,7 @@ export function RolesAdminView() {
   return (
     <div className="stack">
       <p className="body-m muted mt-0">
-        Legen Sie fest, welche Seiten und Werkzeuge der User-Help-Desk und die Abteilungsleiter nutzen dürfen. Standard ist <strong>Aus</strong>.
+        Legen Sie fest, welche Seiten und Werkzeuge der User-Help-Desk und die Abteilungsleiter nutzen dürfen; <strong>Externe</strong> (Dienstleister, Partner) bekommen nur einzelne Werkzeuge, keine Seiten und keine Abteilungs-Links. Standard ist <strong>Aus</strong>.
         Admins dürfen immer alles. Das Backend prüft jede Anfrage selbst; Änderungen wirken nach spätestens 15 Sekunden und stehen im Protokoll.
         Betroffene sehen neue Menüpunkte nach dem Neuladen der Seite.
       </p>

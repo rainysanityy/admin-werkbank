@@ -8,9 +8,9 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { APP_VERSION } from '../config.js';
-import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess } from '../pageAccess.js';
+import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES } from '../pageAccess.js';
 import { HttpError } from '../util.js';
-import { GRANTABLE_ROLES, requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js';
+import { requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js';
 
 export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess }) {
   const { pool, pages, tools } = opts;
@@ -24,7 +24,7 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const { rows } = await pool.query<{ page: string; role: GrantRole; level: string; granted_by: string; granted_at: string }>(
       'SELECT page, role, level, granted_by, granted_at FROM page_grants ORDER BY page, role');
     return {
-      roles: GRANTABLE_ROLES,
+      roles: PAGE_ROLES,
       pages: PAGE_CATALOG.map(({ id, name }) => ({ id, name })),
       locked: LOCKED_PAGES,
       grants: rows.filter((r) => (PAGE_IDS as string[]).includes(r.page)),
@@ -35,9 +35,9 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const b = z.object({
       grants: z.array(z.object({
         page: z.enum(PAGE_IDS as [string, ...string[]]),
-        role: z.enum(GRANTABLE_ROLES),
+        role: z.enum(PAGE_ROLES),
         level: z.enum(['read', 'write']),
-      }).strict()).max(PAGE_IDS.length * GRANTABLE_ROLES.length),
+      }).strict()).max(PAGE_IDS.length * PAGE_ROLES.length),
     }).strict().parse(req.body);
     const want = new Map(b.grants.map((g) => [`${g.page}|${g.role}`, g.level]));
     if (want.size !== b.grants.length) throw new HttpError(400, 'Jede Seite darf je Rolle nur einmal vorkommen.', 'duplicate_grant');

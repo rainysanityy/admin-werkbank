@@ -171,7 +171,7 @@ export default function Home() {
           ) : null}
           <Notices items={data.notifications} />
         </div>
-        <TeamLinks />
+        {data.role === 'extern' ? null : <TeamLinks />}
         <MyLinks />
       </>
     );

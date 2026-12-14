@@ -22,7 +22,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
   let pool: pg.Pool;
   let key: KeyLike;
   const iss = 'https://kc.example.local/auth/realms/itportal';
-  const roleOf = { admin: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'] };
+  const roleOf = { admin: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'], extern: ['werkbank-extern'] };
   const token = (who: string, roles: string[]) =>
     new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
@@ -51,7 +51,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
       patches: { strictIp: true, staleHours: 48, securityDays: 7 },
       ssh: { gatewayToken: GW, idleMinutes: 15, maxHours: 8, allowCidr: '127.0.0.0/8,10.0.0.0/8' },
       auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
-        requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', leadRole: 'werkbank-abteilungsleiter', requireMfa: true },
+        requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', leadRole: 'werkbank-abteilungsleiter', externRole: 'werkbank-extern', requireMfa: true },
     });
     // Testserver: einer mit der Adresse, von der inject() kommt (127.0.0.1), einer woanders
     await pool.query("DELETE FROM hosts WHERE hostname LIKE 'wbtest-%' OR ip IN ('127.0.0.1','10.99.0.7')");
@@ -310,5 +310,21 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('admin', 'PUT', `/api/onboarding/${c.body.id}`, { person_name: 'Uta Neu', username: uname, start_date: '2026-12-15', status: 'done' })).status).toBe(200);
     expect((await call('uhd', 'GET', '/api/onboarding/mine')).body.onboarding).toBe(null);
     expect((await call('admin', 'DELETE', `/api/onboarding/${c.body.id}`)).status).toBe(200);
+  });
+  it('Extern: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links', async () => {
+    const me = await call('extern', 'GET', '/api/me');
+    expect(me.body.role).toBe('extern');
+    expect(me.body.pages).toEqual({});
+    expect((await call('extern', 'GET', '/api/team-links')).status).toBe(403);
+    expect((await call('extern', 'GET', '/api/stock/transponders')).status).toBe(403);
+    // Seiten-Freigabe für Externe gibt es nicht
+    expect((await call('admin', 'PUT', '/api/admin/roles', { grants: [{ page: 'lager', role: 'extern', level: 'read' }] })).status).toBe(400);
+    const before = (await call('admin', 'GET', '/api/tools/permissions')).body;
+    expect(before.roles).toContain('extern');
+    const keep = before.grants.map((g: { tool: string; role: string }) => ({ tool: g.tool, role: g.role }));
+    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'konverter', role: 'extern' }] })).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 10));
+    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('konverter');
+    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: keep })).status).toBe(200);
   });
 });

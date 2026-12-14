@@ -621,7 +621,7 @@ Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhal
 
 ## Berechtigungen je Rolle
 
-Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk** und die **Abteilungsleiter** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
+Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
 
 ![Werkzeug-Berechtigungen](../screenshots/69-werkzeug-berechtigungen.png)
 
@@ -639,9 +639,29 @@ Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen,
 
 ![Werkzeuge für Abteilungsleiter](../screenshots/71-abteilungsleiter-werkzeuge.png)
 
+# Onboarding
+
+Unter **Onboarding** (nur Admins) laufen die Einarbeitungen neuer Kolleginnen und Kollegen als **Ablauf zum Abhaken**: für **Admins**, den **User-Help-Desk** und die **Abteilungsleitung** je eine eigene Vorlage. Die Schritte sind in vier Phasen gegliedert: *Vor dem ersten Tag*, *Erster Tag*, *Erste Woche*, *Erster Monat*. Jeder Schritt sagt, **wer** zuständig ist (*IT*, *Neue Person*, *Pate/Patin*, *Führungskraft*) und führt bei Bedarf mit **Öffnen** direkt auf die passende Seite der Werkbank (z. B. Transponder ausgeben).
+
+![Onboarding-Übersicht](../screenshots/105-onboarding.png)
+
+**Onboarding starten**: Rolle wählen, Name, erster Arbeitstag, optional Anmeldename und Pate/Patin. Die Schritte kommen aus der Vorlage der Rolle. Direkt nach **Nutzer anlegen** (*Einstellungen → Nutzer*) bietet der Dialog **Onboarding starten** mit vorausgefüllten Angaben an.
+
+Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und den nächsten offenen Schritt. In der Detailansicht werden Schritte abgehakt (mit Name und Zeit), eigene Schritte ergänzt oder entfernt. Sind alle Schritte erledigt, **Abschließen**; abgeschlossene Onboardings stehen unter *Abgeschlossen*.
+
+![Onboarding einer Person](../screenshots/106-onboarding-detail.png)
+
+**Für die neue Person:** Ist der Anmeldename eingetragen, sieht die Person ihr Onboarding oben auf ihrer **Startseite** und hakt die Schritte ab, für die sie selbst zuständig ist (*Neue Person*, z. B. Authenticator einrichten, Handbuch lesen). Alle anderen Schritte hakt die IT ab.
+
+![Onboarding auf der Startseite der neuen Person](../screenshots/107-onboarding-startseite.png)
+
+**Vorlagen:** Unter *Onboarding → Vorlagen* passen Admins die Schritte je Rolle an (hinzufügen, ändern, verschieben, löschen); **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf **neue** Onboardings. Links in Schritten dürfen nur auf Seiten der Werkbank zeigen.
+
+![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
+
 # Einstellungen
 
-Nur für Admins. Reiter: **Nutzer**, **Rollen**, **Härtung**, **Statusseite** und **Zertifikat**.
+Nur für Admins. Reiter: **Nutzer**, **Rollen**, **Protokoll**, **Härtung**, **Statusseite** und **Zertifikat**.
 
 ## Nutzer
 
@@ -651,11 +671,12 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 
 | Aktion | Wirkung |
 |---|---|
-| **Zugang** (Admin / User-Help-Desk / Kein Zugang) | setzt die Gruppe `/Werkbank-Admins` bzw. `/Werkbank-UHD`. Laufende Sitzungen werden beendet, damit die Änderung sofort gilt. Ohne Authenticator-App muss die Person sie bei der nächsten Anmeldung einrichten. |
+| **Zugang** (Admin / User-Help-Desk / Abteilungsleiter / Extern / Kein Zugang) | setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` bzw. `/Werkbank-Extern`. Laufende Sitzungen werden beendet, damit die Änderung sofort gilt. Ohne Authenticator-App muss die Person sie bei der nächsten Anmeldung einrichten. |
 | **Kennwort zurücksetzen** (Schlüssel) | erzeugt ein temporäres Kennwort, das **nur einmal** angezeigt wird. Bei der nächsten Anmeldung muss ein eigenes vergeben werden. |
 | **Zweiten Faktor zurücksetzen** (Handy) | entfernt die Authenticator-App, z. B. bei Handyverlust. Die Einrichtung wird bei der nächsten Anmeldung verlangt. |
 | **Sitzungen beenden** | meldet die Person überall ab. |
 | **Sperren / Entsperren** | Das Konto kann sich danach nirgends mehr anmelden, auch nicht im Portal. |
+| **Konto löschen** (Papierkorb) | löscht das Konto endgültig, siehe unten. |
 
 Über das Suchfeld lassen sich auch Konten **ohne** Werkbank-Zugang finden, um ihnen einen Zugang zu geben.
 
@@ -669,6 +690,19 @@ Danach erscheint **einmalig** das temporäre Kennwort; bei der ersten Anmeldung 
 
 ![Konto angelegt](../screenshots/64-nutzer-angelegt.png)
 
+### Konto löschen
+
+Der Papierkorb in der Zeile löscht ein Konto **endgültig** in Keycloak. Weil sich Werkbank und Service-Portal ein Keycloak teilen, kann sich die Person danach **auch im Portal nicht mehr anmelden**. Zur Bestätigung den Anmeldenamen eintippen.
+
+![Konto löschen](../screenshots/102-konto-loeschen.png)
+
+* Löschen geht nur für Konten **mit Werkbank-Zugang** und für Konten, die **in der Werkbank angelegt** wurden. Reine Portal-Konten verwaltet das Service-Portal.
+* Das **eigene Konto** und der **letzte Admin** lassen sich nicht löschen.
+* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Tresor-TOTP und der Eintrag in der Auswahl „Zuständig“. Ihre **offenen Aufgaben** werden frei (ohne Zuständige), der Verlauf der Aufgabe vermerkt das.
+* **Bleiben** als Nachweis: Protokoll, Aufgabenverlauf und Kommentare, Lagerjournal, Transponder-Verlauf.
+
+Nur vorübergehend abwesend (Elternzeit, Krankheit)? Dann **sperren** statt löschen.
+
 ### Selbst registrierte Konten
 
 Die Selbstregistrierung gehört dem Service-Portal und bleibt dort an. Solche Konten haben in der Werkbank **keine Rechte**, bis eine Admin-Person ihnen hier *User-Help-Desk* oder *Admin* gibt. Der grüne Hinweis oben in der Nutzerliste bestätigt das laufend: Er prüft, dass weder Standardrollen noch Standardgruppen des Realms Werkbank-Zugang geben. Ist er rot, `WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs` erneut ausführen; das Skript nimmt Werkbank-Rollen und -Gruppen aus den Standards heraus.
@@ -681,11 +715,19 @@ Schutzregeln: Das **eigene Konto** lässt sich hier nicht ändern, der **letzte 
 
 ## Rollen
 
-Hier legen Admins fest, welche Seiten der **User-Help-Desk** und die **Abteilungsleiter** sehen: je Seite *Aus*, *Lesen* oder *Bearbeiten*. Darunter stehen die Werkzeug-Freigaben (wie unter *Werkzeuge → Berechtigungen*). **Speichern** übernimmt beides; die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
+Hier legen Admins fest, welche Seiten der **User-Help-Desk** und die **Abteilungsleiter** sehen: je Seite *Aus*, *Lesen* oder *Bearbeiten*. Darunter stehen die Werkzeug-Freigaben (wie unter *Werkzeuge → Berechtigungen*), dort auch für die Rolle **Extern**. **Speichern** übernimmt beides; die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
 Tresor, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin** – der Grund steht daneben. Auch auf freigegebenen Seiten sehen andere Rollen keine Tresor-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+
+### Rolle Extern
+
+Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* eingeschaltet sind. Seiten (Aufgaben, Uptime, Server, Lager, Doku) lassen sich für Externe nicht freigeben, und die **Abteilungs-Links** sehen sie nicht, weil dort interne Admin-Adressen stehen.
+
+![Startseite für Externe](../screenshots/104-extern-start.png)
+
+Externe Zugänge möglichst befristen: nach Ende des Auftrags den Zugang entziehen oder das Konto löschen; bei der halbjährlichen Rezertifizierung die Gruppe `/Werkbank-Extern` besonders prüfen.
 
 ## Härtung
 
@@ -734,7 +776,7 @@ Hier wird das **TLS-Zertifikat der Werkbank** ausgetauscht – ohne Anmeldung am
 
 # Protokoll
 
-Das Protokoll zeigt jede Änderung und jeden Zugriff auf Geheimnisse: Zeit, Person, Aktion, Objekt und Ergebnis. Auch abgewiesene Zugriffe (fehlende Rolle, fehlender zweiter Faktor) stehen darin. Über den Filter lässt sich nach Bereich eingrenzen.
+Das Protokoll liegt unter **Einstellungen → Protokoll** (die alte Adresse `/protokoll` leitet dorthin um). Es zeigt jede Änderung und jeden Zugriff auf Geheimnisse: Zeit, Person, Aktion, Objekt und Ergebnis. Auch abgewiesene Zugriffe (fehlende Rolle, fehlender zweiter Faktor) stehen darin. Über den Filter lässt sich nach Bereich eingrenzen.
 
 ![Protokoll](../screenshots/21-protokoll.png)
 

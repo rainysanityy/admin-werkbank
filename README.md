@@ -8,7 +8,7 @@ Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönlic
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
 Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
 Service-Portal (Lager im Ticket, Zertifikate automatisch ausrollen) ist vorbereitet und standardmäßig aus.
-Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles), `werkbank-uhd` (Lager) oder
+Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles), `werkbank-uhd` (Lager), `werkbank-extern` (einzelne Werkzeuge) oder
 `werkbank-abteilungsleiter`; welche Werkzeuge UHD und Abteilungsleiter nutzen, legen Admins je Rolle fest.
 
 **Status:** 0.1.0 (MVP, in Aufbau)
@@ -41,6 +41,14 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   <tr>
     <td width="50%"><img src="docs/screenshots/94-whiteboard-icons.png" alt="Whiteboard-Icons"><br><sub><b>Whiteboard mit Icons</b> – Server, Netz, Firewall für Skizzen</sub></td>
     <td width="50%"><img src="docs/screenshots/97-ssh-start.png" alt="SSH"><br><sub><b>SSH</b> – eigener Menüpunkt: Server wählen und verbinden</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/105-onboarding.png" alt="Onboarding"><br><sub><b>Onboarding</b> – Abläufe je Rolle mit Fortschritt</sub></td>
+    <td width="50%"><img src="docs/screenshots/106-onboarding-detail.png" alt="Onboarding-Detail"><br><sub><b>Onboarding einer Person</b> – Phasen zum Abhaken, Zuständigkeit je Schritt</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/107-onboarding-startseite.png" alt="Mein Onboarding"><br><sub><b>Mein Onboarding</b> – die neue Person hakt eigene Schritte ab</sub></td>
+    <td width="50%"><img src="docs/screenshots/102-konto-loeschen.png" alt="Konto löschen"><br><sub><b>Konto löschen</b> – mit Bestätigung, eigene Daten werden aufgeräumt</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/99-transponder.png" alt="Türtransponder"><br><sub><b>Türtransponder</b> – wer hat welchen, Rückgabe, Verlust sperren</sub></td>
@@ -183,6 +191,8 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Bilder, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
 | **Links** | **Abteilungs-Links** für alle (nur Admins pflegen, protokolliert) und persönliche **Meine Links**, beide auch auf der Startseite. |
+| **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
+| **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
 | **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |

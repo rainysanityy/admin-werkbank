@@ -27,6 +27,7 @@ function fakeKeycloak(admins: string[], uhd: string[]) {
     if (path === '/group-by-path/Werkbank-Admins') return json({ id: GID.admin, path: '/Werkbank-Admins' });
     if (path === '/group-by-path/Werkbank-UHD') return json({ id: GID.uhd, path: '/Werkbank-UHD' });
     if (path === '/group-by-path/Werkbank-Abteilungsleiter') return json({ id: GID.lead, path: '/Werkbank-Abteilungsleiter' });
+    if (path === '/group-by-path/Werkbank-Extern') return json({ id: 'g-extern', path: '/Werkbank-Extern' });
     const gm = /^\/groups\/([^/]+)\/members$/.exec(path);
     if (gm) return json((gm[1] === GID.admin ? admins : gm[1] === GID.uhd ? uhd : []).map((id) => ({ id, username: NAMES[id] })));
     const um = /^\/users\/([^/]+)(\/logout)?$/.exec(path);

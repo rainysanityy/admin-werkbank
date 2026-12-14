@@ -17,7 +17,7 @@ export interface AuthUser {
   role: WerkbankRole;
 }
 
-export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'integration';
+export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'extern' | 'integration';
 
 /**
  * Bereiche je eingeschränkter Rolle (Positivliste, alles andere nur für Admins = Default-Deny).
@@ -35,12 +35,15 @@ const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/',
   '/api/onboarding/mine', '/api/onboarding/mine/'];
 // Feste Positivliste je Rolle. Weitere Bereiche (Aufgaben, Uptime, Server & IPs, Lager) nur über die
 // Rollenverwaltung (page_grants, siehe pageAccess.ts) – lesen oder bearbeiten.
-export const ROLE_PREFIXES: Record<'uhd' | 'lead', string[]> = {
+export const ROLE_PREFIXES: Record<'uhd' | 'lead' | 'extern', string[]> = {
   uhd: [...COMMON_PREFIXES],
   lead: [...COMMON_PREFIXES],
+  // Externe (Dienstleister, Partner): nur freigegebene Werkzeuge, eigene Links, Glocke, Suche – keine Abteilungs-Links
+  // (interne Admin-Adressen) und keine Seiten-Freigaben (pageAccess.ts: PAGE_ROLES ohne extern).
+  extern: COMMON_PREFIXES.filter((p) => p !== '/api/team-links'),
 };
 export const UHD_PREFIXES = ROLE_PREFIXES.uhd;
-export function roleAllowed(role: 'uhd' | 'lead', url: string): boolean {
+export function roleAllowed(role: 'uhd' | 'lead' | 'extern', url: string): boolean {
   const path = url.split('?')[0]!;
   return ROLE_PREFIXES[role].some((p) => path === p || (p.endsWith('/') && path.startsWith(p)));
 }
@@ -63,6 +66,8 @@ export interface AuthOptions {
   uhdRole?: string;
   /** Realm-Rolle für Abteilungsleiter (nur freigegebene Werkzeuge); leer = deaktiviert */
   leadRole?: string;
+  /** Realm-Rolle für Externe (nur einzeln freigegebene Werkzeuge); leer = deaktiviert */
+  externRole?: string;
   /**
    * Kopplung mit dem Service-Portal: Dienstkonto (Client-Credentials) mit eigener azp und Realm-Rolle.
    * Nicht gesetzt = Kopplung aus (Standard). Das Dienstkonto darf nur /api/integration/*.
@@ -124,7 +129,8 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
   // Bei mehreren Rollen gilt die weitreichendste: Admin vor UHD vor Abteilungsleiter
   const role: WerkbankRole | null = roles.includes(opts.requiredRole) ? 'admin'
     : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd'
-      : opts.leadRole && roles.includes(opts.leadRole) ? 'lead' : null;
+      : opts.leadRole && roles.includes(opts.leadRole) ? 'lead'
+        : opts.externRole && roles.includes(opts.externRole) ? 'extern' : null;
   return { user: { sub, username, name, email, sid, role: role ?? 'uhd' }, allowed: role !== null, mfa: hasMfa(payload) };
 }
 
@@ -171,7 +177,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
         action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
         details: { reason: 'missing_role', route: req.routeOptions.url ?? req.url },
       });
-      throw new HttpError(403, `Für die Werkbank fehlt eine Rolle (${[opts.requiredRole, opts.uhdRole, opts.leadRole].filter(Boolean).map((r) => `„${r}“`).join(', ')}).`, 'missing_role');
+      throw new HttpError(403, `Für die Werkbank fehlt eine Rolle (${[opts.requiredRole, opts.uhdRole, opts.leadRole, opts.externRole].filter(Boolean).map((r) => `„${r}“`).join(', ')}).`, 'missing_role');
     }
     // Dienstkonto: ausschließlich /api/integration/*; Personen dürfen diese Pfade nicht nutzen
     const isIntegrationPath = req.url.startsWith('/api/integration/');
@@ -190,7 +196,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
       throw new HttpError(403, 'Für die Werkbank ist eine Anmeldung mit zweitem Faktor (OTP) Pflicht.', 'mfa_required');
     }
     const r = result.user.role;
-    if ((r === 'uhd' || r === 'lead') && !roleAllowed(r, req.url)) {
+    if ((r === 'uhd' || r === 'lead' || r === 'extern') && !roleAllowed(r, req.url)) {
       const res = pages ? await pages.check(r, req.method, req.url) : null;
       if (!res?.ok) {
         const reason = res?.reason ?? 'admin_only';

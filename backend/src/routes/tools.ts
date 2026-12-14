@@ -50,7 +50,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
   });
 
   app.put('/api/tools/permissions', { preHandler: requireAdmin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
-    const b = z.object({ grants: z.array(z.object({ tool: z.enum(TOOL_IDS as [string, ...string[]]), role: z.enum(GRANTABLE_ROLES) })).max(TOOL_IDS.length * 2) }).parse(req.body);
+    const b = z.object({ grants: z.array(z.object({ tool: z.enum(TOOL_IDS as [string, ...string[]]), role: z.enum(GRANTABLE_ROLES) })).max(TOOL_IDS.length * GRANTABLE_ROLES.length) }).parse(req.body);
     const want = new Set(b.grants.map((g) => `${g.tool}|${g.role}`));
     const client = await pool.connect();
     let added: string[] = [], removed: string[] = [];
