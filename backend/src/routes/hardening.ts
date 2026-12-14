@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-export interface HardeningCheck { section: string; title: string; status: 'pass' | 'fail' | 'warn' | 'info' | 'na'; detail: string }
+export interface HardeningCheck { section: string; title: string; status: 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip'; detail: string }
 export interface HardeningReport { generatedAt: string; hostname: string; checks: HardeningCheck[] }
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -18,7 +18,7 @@ const reportSchema = z.object({
   checks: z.array(z.object({
     section: z.string().max(80),
     title: z.string().max(200),
-    status: z.enum(['pass', 'fail', 'warn', 'info', 'na']),
+    status: z.enum(['pass', 'fail', 'warn', 'info', 'na', 'skip']),
     detail: z.string().max(2000).default(''),
   })).max(2000),
 });
@@ -39,7 +39,7 @@ export function summarize(checks: HardeningCheck[]) {
   const count = (s: HardeningCheck['status']) => checks.filter((c) => c.status === s).length;
   const pass = count('pass'); const fail = count('fail'); const warn = count('warn');
   const scored = pass + fail + warn;
-  return { pass, fail, warn, info: count('info'), na: count('na'), score: scored ? Math.round((100 * pass) / scored) : null };
+  return { pass, fail, warn, info: count('info'), na: count('na'), skip: count('skip'), score: scored ? Math.round((100 * pass) / scored) : null };
 }
 
 export async function hardeningRoutes(app: FastifyInstance, opts: { reportFile: string; appChecks: HardeningCheck[] }) {

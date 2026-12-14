@@ -10,6 +10,7 @@ import { KeycloakAdmin } from './keycloakAdmin.js';
 import { readHardeningReport, type HardeningCheck } from './routes/hardening.js';
 import { runNoticeJob } from './notify.js';
 import { taskDueNotices } from './routes/tasks.js';
+import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
 import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
 import { notify } from './notify.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
@@ -34,10 +35,13 @@ const appChecks: HardeningCheck[] = [
   { section: A, title: 'Zweiter Faktor für die Anmeldung', status: env.REQUIRE_MFA === 1 ? 'pass' : 'fail', detail: env.REQUIRE_MFA === 1 ? 'REQUIRE_MFA=1' : 'REQUIRE_MFA=0 – Zugriff ohne zweiten Faktor möglich' },
   { section: A, title: 'Tresor zusätzlich mit TOTP entsperren', status: env.VAULT_REQUIRE_TOTP === 1 ? 'pass' : 'warn', detail: env.VAULT_REQUIRE_TOTP === 1 ? `Entsperrung gilt ${env.VAULT_UNLOCK_MINUTES} Minuten` : 'VAULT_REQUIRE_TOTP=0' },
   { section: A, title: 'Tresor-Schlüssel in OpenBao (Transit)', status: env.BAO_ADDR ? 'pass' : 'warn', detail: env.BAO_ADDR ? 'Schlüssel verlassen OpenBao nicht' : 'nur lokale Schlüsseldatei (Fallback)' },
-  { section: A, title: 'Datenbankverbindung verschlüsselt', status: env.DB_SSLMODE === 'verify-full' ? 'pass' : env.DB_SSLMODE === 'require' ? 'warn' : 'info', detail: env.DB_SSLMODE === 'disable' ? 'internes Container-Netz ohne TLS (DB_SSLMODE=disable)' : `DB_SSLMODE=${env.DB_SSLMODE}` },
+  { section: A, title: 'Datenbankverbindung verschlüsselt', status: env.DB_SSLMODE === 'verify-full' ? 'pass' : env.DB_SSLMODE === 'require' ? 'warn' : 'skip', detail: env.DB_SSLMODE === 'disable' ? 'Nicht umgesetzt: Backend und Datenbank sprechen nur über das interne Docker-Netz ohne Host-Port (internal: true); die Daten verlassen den Server nicht. Bei externer Datenbank DB_SSLMODE=verify-full setzen.' : `DB_SSLMODE=${env.DB_SSLMODE}` },
   { section: A, title: 'Protokoll: Hashkette mit signierten Checkpoints', status: auditKey ? 'pass' : 'warn', detail: auditKey ? `HMAC-SHA256, Schlüssel ${auditKey.id} außerhalb der Datenbank; tägliche Prüfung` : 'Hashkette aktiv, aber ohne Schlüssel (secrets/werkbank_audit_key) keine signierten Checkpoints' },
   { section: A, title: 'Nutzerverwaltung (Keycloak-Admin-API)', status: kc ? 'pass' : 'info', detail: kc ? `Client ${env.KC_ADMIN_CLIENT_ID} mit minimalen Rechten` : 'nicht eingerichtet' },
   { section: A, title: 'Kopplung mit dem Service-Portal', status: 'info', detail: env.INTEGRATION_ENABLED === 1 ? `an (Dienstkonto ${env.INTEGRATION_CLIENT_ID}, nur /api/integration/)` : 'aus' },
+  { section: A, title: 'Container-Basis: Prozesse ohne Root, Dateisystem nur lesend', status: 'pass', detail: 'read_only, cap_drop ALL, no-new-privileges, eigene Nutzer-IDs (docker-compose.yml)' },
+  { section: A, title: 'Web Application Firewall (WAF)', status: 'skip', detail: 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.' },
+  { section: A, title: 'Signaturprüfung der Container-Images', status: 'skip', detail: 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.' },
   { section: A, title: 'Öffentliche Statusseite', status: 'info', detail: env.PUBLIC_STATUS_ENABLED === 1 ? 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen' : 'aus' },
 ];
 const hardening = { reportFile: env.SECURITY_REPORT_FILE, appChecks };
@@ -59,6 +63,7 @@ const app = await buildApp({
     jwks: remoteJwks(env.OIDC_JWKS_URL!),
     requiredRole: env.WERKBANK_ROLE,
     uhdRole: env.WERKBANK_UHD_ROLE || undefined,
+    leadRole: env.WERKBANK_LEAD_ROLE || undefined,
     requireMfa: env.REQUIRE_MFA === 1,
     integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
@@ -85,6 +90,7 @@ async function runRetention(): Promise<void> {
     app.log.error({ err }, 'retention job failed');
   }
   await runAuditCheck();
+  await purgeWhiteboardTombstones(pool).catch((err) => app.log.error({ err }, 'whiteboard purge failed'));
 }
 
 // Täglich (nach der Aufbewahrung): Hashkette prüfen; intakt → signierter Checkpoint, Kopf ins Log (externe Kopie

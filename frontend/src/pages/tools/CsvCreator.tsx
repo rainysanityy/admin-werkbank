@@ -5,7 +5,7 @@ import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from
 
 interface Address { id: string; name: string; email: string }
 interface Settings { fields: string[]; delimiter: string; lineEnding: 'crlf' | 'lf' }
-interface Data { addresses: Address[]; settings: Settings; configured: boolean; locked?: boolean; lockedMessage?: string }
+interface Data { addresses: Address[]; settings: Settings; configured: boolean; locked?: boolean; lockedMessage?: string; canEdit?: boolean }
 
 /**
  * Nachbau des PowerShell-Skripts „CSV-Ersteller“: Adressen auswählen, je Adresse eine Zeile
@@ -45,7 +45,7 @@ export default function CsvCreator() {
         <p className="body-m muted mt-0">Postfächer auswählen. Je Auswahl entsteht eine Zeile im Format für das Card-Management-Tool, Dateiname ist die aktuelle Uhrzeit.</p>
         <div className="row">
           <button className="btn outlined" onClick={() => setImportOpen(true)}><Icon name="upload" size={20} /> Adressliste importieren</button>
-          <button className="btn outlined" disabled={data?.locked} onClick={() => setSettingsOpen(true)}><Icon name="settings" size={20} /> Felder</button>
+          {data?.canEdit !== false ? <button className="btn outlined" disabled={data?.locked} onClick={() => setSettingsOpen(true)}><Icon name="settings" size={20} /> Felder</button> : null}
         </div>
       </div>
       <ErrorBanner error={error} />

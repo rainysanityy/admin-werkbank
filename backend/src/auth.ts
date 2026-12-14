@@ -11,18 +11,31 @@ export interface AuthUser {
   email: string | null;
   /** Keycloak-Sitzung (Claim sid); bindet die Tresor-Entsperrung an die Anmeldung */
   sid: string;
-  /** admin: alles; uhd: User-Help-Desk (Lager); integration: Dienstkonto des Service-Portals */
+  /** admin: alles; uhd: User-Help-Desk (Lager + freigegebene Werkzeuge); lead: Abteilungsleiter (nur freigegebene Werkzeuge);
+   *  integration: Dienstkonto des Service-Portals */
   role: WerkbankRole;
 }
 
-export type WerkbankRole = 'admin' | 'uhd' | 'integration';
+export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'integration';
 
-/** Bereiche, die die UHD-Rolle nutzen darf. Alles andere ist nur für Admins (Default-Deny). */
-export const UHD_PREFIXES = ['/api/me', '/api/stock/', '/api/home', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/'];
-export function uhdAllowed(url: string): boolean {
+/**
+ * Bereiche je eingeschränkter Rolle (Positivliste, alles andere nur für Admins = Default-Deny).
+ * /api/tools/ ist nur die Tür: welches Werkzeug eine Rolle wirklich nutzen darf, entscheidet routes/tools.ts
+ * anhand der Freigaben, die Admins unter Werkzeuge → Berechtigungen setzen (tool_grants, ebenfalls Default-Deny).
+ */
+const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/', '/api/tools/',
+  // Whiteboard: Tür für alle Rollen, die eigentliche Freigabe prüft routes/whiteboard.ts (Werkzeug „whiteboard“)
+  '/api/whiteboards', '/api/whiteboards/'];
+export const ROLE_PREFIXES: Record<'uhd' | 'lead', string[]> = {
+  uhd: [...COMMON_PREFIXES, '/api/stock/'],
+  lead: [...COMMON_PREFIXES],
+};
+export const UHD_PREFIXES = ROLE_PREFIXES.uhd;
+export function roleAllowed(role: 'uhd' | 'lead', url: string): boolean {
   const path = url.split('?')[0]!;
-  return UHD_PREFIXES.some((p) => path === p || (p.endsWith('/') && path.startsWith(p)));
+  return ROLE_PREFIXES[role].some((p) => path === p || (p.endsWith('/') && path.startsWith(p)));
 }
+export const uhdAllowed = (url: string): boolean => roleAllowed('uhd', url);
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -37,8 +50,10 @@ export interface AuthOptions {
   jwks: JWTVerifyGetKey;
   /** Realm-Rolle für Admins (voller Zugriff) */
   requiredRole: string;
-  /** Realm-Rolle für den User-Help-Desk (nur Lager); leer = deaktiviert */
+  /** Realm-Rolle für den User-Help-Desk (Lager + freigegebene Werkzeuge); leer = deaktiviert */
   uhdRole?: string;
+  /** Realm-Rolle für Abteilungsleiter (nur freigegebene Werkzeuge); leer = deaktiviert */
+  leadRole?: string;
   /**
    * Kopplung mit dem Service-Portal: Dienstkonto (Client-Credentials) mit eigener azp und Realm-Rolle.
    * Nicht gesetzt = Kopplung aus (Standard). Das Dienstkonto darf nur /api/integration/*.
@@ -97,7 +112,10 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
     return { user: { sub, username: `dienst:${username}`.slice(0, 120), name: 'Service-Portal (Kopplung)', email: null, sid: '', role: 'integration' },
       allowed: roles.includes(opts.integration!.role), mfa: true };
   }
-  const role: WerkbankRole | null = roles.includes(opts.requiredRole) ? 'admin' : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd' : null;
+  // Bei mehreren Rollen gilt die weitreichendste: Admin vor UHD vor Abteilungsleiter
+  const role: WerkbankRole | null = roles.includes(opts.requiredRole) ? 'admin'
+    : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd'
+      : opts.leadRole && roles.includes(opts.leadRole) ? 'lead' : null;
   return { user: { sub, username, name, email, sid, role: role ?? 'uhd' }, allowed: role !== null, mfa: hasMfa(payload) };
 }
 
@@ -143,7 +161,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
         action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
         details: { reason: 'missing_role', route: req.routeOptions.url ?? req.url },
       });
-      throw new HttpError(403, `Für die Werkbank fehlt die Rolle „${opts.requiredRole}“${opts.uhdRole ? ` oder „${opts.uhdRole}“` : ''}.`, 'missing_role');
+      throw new HttpError(403, `Für die Werkbank fehlt eine Rolle (${[opts.requiredRole, opts.uhdRole, opts.leadRole].filter(Boolean).map((r) => `„${r}“`).join(', ')}).`, 'missing_role');
     }
     // Dienstkonto: ausschließlich /api/integration/*; Personen dürfen diese Pfade nicht nutzen
     const isIntegrationPath = req.url.startsWith('/api/integration/');
@@ -161,10 +179,11 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
       });
       throw new HttpError(403, 'Für die Werkbank ist eine Anmeldung mit zweitem Faktor (OTP) Pflicht.', 'mfa_required');
     }
-    if (result.user.role === 'uhd' && !uhdAllowed(req.url)) {
+    const r = result.user.role;
+    if ((r === 'uhd' || r === 'lead') && !roleAllowed(r, req.url)) {
       await writeAudit(pool, req, {
         action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
-        details: { reason: 'admin_only', role: 'uhd', route: req.routeOptions.url ?? req.url },
+        details: { reason: 'admin_only', role: r, route: req.routeOptions.url ?? req.url },
       });
       throw new HttpError(403, 'Dieser Bereich ist nur für Administratorinnen und Administratoren.', 'admin_only');
     }

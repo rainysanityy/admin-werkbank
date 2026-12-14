@@ -137,7 +137,7 @@
       ansible.builtin.file: { path: /etc/werkbank, state: directory, mode: "0755" }
       tags: [firewall]
     - name: Härtungsparameter für verify.sh
-      ansible.builtin.copy: { dest: /etc/werkbank/hardening.env, content: "ADMIN_CIDR={{ wb_admin_cidr | default('all') }}\n", mode: "0644" }
+      ansible.builtin.copy: { dest: /etc/werkbank/hardening.env, content: "ADMIN_CIDR={{ wb_admin_cidr | default('all') }}\nLOG_SERVER={{ wb_log_server | default('') }}\nSHELL_TIMEOUT={{ wb_shell_timeout | default(900) }}\n", mode: "0644" }
       tags: [firewall]
     - name: Firewall neu laden, bevor Interfaces zugewiesen werden
       ansible.builtin.meta: flush_handlers
@@ -302,6 +302,55 @@
       args: { creates: "/home/{{ wb_user }}/.config/systemd/user/docker.service" }
       when: wb_install_docker
       tags: [docker]
+
+    # ------------------------------------------------------------ Weitere Maßnahmen (harden.sh Schritt 14b)
+    - name: Inaktive Shells abmelden (TMOUT)
+      ansible.builtin.copy:
+        dest: /etc/profile.d/98-tmout.sh
+        content: "# Abmeldung inaktiver interaktiver Shells (BSI SYS.1.1, NIST AC-12)\nTMOUT={{ wb_shell_timeout | default(900) }}\nreadonly TMOUT\nexport TMOUT\n"
+        mode: "0644"
+      tags: [accounts]
+    - name: cron/at nur für root
+      ansible.builtin.copy: { dest: "/etc/{{ item }}.allow", content: "root\n", mode: "0600", owner: root, group: root }
+      loop: [cron, at]
+      tags: [accounts]
+    - name: cron.deny/at.deny entfernen
+      ansible.builtin.file: { path: "/etc/{{ item }}.deny", state: absent }
+      loop: [cron, at]
+      tags: [accounts]
+    - name: Rechte sicherheitsrelevanter Dateien
+      ansible.builtin.shell: |
+        for f in /etc/crontab /etc/ssh/sshd_config /boot/grub2/grub.cfg /boot/grub2/user.cfg; do [ -f "$f" ] && chmod 0600 "$f"; done
+        for d in /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly; do [ -d "$d" ] && chmod 0700 "$d"; done
+        chmod 0000 /etc/shadow /etc/gshadow
+      changed_when: false
+      tags: [accounts]
+    - name: Lokaler Anmeldehinweis
+      ansible.builtin.copy: { src: "{{ files_dir }}/misc/issue.net", dest: /etc/issue, mode: "0644" }
+      tags: [ssh]
+    - name: rsyslog für zentrale Protokollierung
+      ansible.builtin.dnf: { name: rsyslog, state: present }
+      when: wb_log_server | default('') | length > 0
+      tags: [logging]
+    - name: Weiterleitung an den zentralen Log-Server
+      ansible.builtin.copy:
+        dest: /etc/rsyslog.d/90-werkbank-remote.conf
+        mode: "0644"
+        content: |
+          # Weiterleitung an den zentralen Log-Server (BSI OPS.1.1.5 / NIST AU-4, AU-9(2))
+          *.* action(type="omfwd" target="{{ wb_log_server.split(':')[0] }}" port="{{ wb_log_server.split(':')[1] }}" protocol="tcp"
+                    action.resumeRetryCount="-1" queue.type="LinkedList" queue.filename="werkbank_fwd"
+                    queue.maxDiskSpace="1g" queue.saveOnShutdown="on")
+      when: wb_log_server | default('') | length > 0
+      tags: [logging]
+    - name: rsyslog aktiv
+      ansible.builtin.systemd: { name: rsyslog, enabled: true, state: restarted }
+      when: wb_log_server | default('') | length > 0
+      tags: [logging]
+    - name: Weiterleitung entfernen (kein Log-Server)
+      ansible.builtin.file: { path: /etc/rsyslog.d/90-werkbank-remote.conf, state: absent }
+      when: wb_log_server | default('') | length == 0
+      tags: [logging]
 
     # ------------------------------------------------------------ Backup
     - name: UID des Dienstkontos

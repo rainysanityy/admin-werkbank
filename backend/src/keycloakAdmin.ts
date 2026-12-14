@@ -18,6 +18,7 @@ import { HttpError } from './util.js';
 export const WERKBANK_GROUPS = {
   admin: '/Werkbank-Admins',
   uhd: '/Werkbank-UHD',
+  lead: '/Werkbank-Abteilungsleiter',
 } as const;
 export type WerkbankAccess = keyof typeof WERKBANK_GROUPS | 'none';
 
@@ -119,8 +120,10 @@ export class KeycloakAdmin {
     return this.call<KcUser>('GET', `/users/${encodeURIComponent(id)}`);
   }
 
+  /** Mitglieder einer Gruppe; fehlt die Gruppe (älteres Setup ohne Abteilungsleiter), ist die Menge leer. */
   async groupMemberIds(path: string): Promise<Set<string>> {
-    const gid = await this.groupId(path);
+    let gid: string;
+    try { gid = await this.groupId(path); } catch (e) { if (e instanceof HttpError && e.statusCode === 404) return new Set(); throw e; }
     const ids = new Set<string>();
     for (let first = 0; first < 10_000; first += 500) {
       const page = await this.call<KcUser[]>('GET', `/groups/${encodeURIComponent(gid)}/members?first=${first}&max=500&briefRepresentation=true`);
@@ -225,10 +228,11 @@ export class KeycloakAdmin {
   }
 }
 
-/** Effektiver Werkbank-Zugang aus den Gruppen (Admin gewinnt). */
-export function accessFromGroups(id: string, admins: Set<string>, uhd: Set<string>): WerkbankAccess {
+/** Effektiver Werkbank-Zugang aus den Gruppen (Admin vor UHD vor Abteilungsleiter). */
+export function accessFromGroups(id: string, admins: Set<string>, uhd: Set<string>, lead: Set<string> = new Set()): WerkbankAccess {
   if (admins.has(id)) return 'admin';
   if (uhd.has(id)) return 'uhd';
+  if (lead.has(id)) return 'lead';
   return 'none';
 }
 

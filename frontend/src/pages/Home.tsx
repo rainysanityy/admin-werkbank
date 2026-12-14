@@ -1,3 +1,4 @@
+import { TOOLS } from './Tools';
 import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -117,6 +118,33 @@ export default function Home() {
   const first = me.name.split(' ')[0];
 
   if (!data) return <><PageHead title={`${greeting()}, ${first}`} /><ErrorBanner error={error} />{loading ? <ListSkeleton rows={4} /> : null}</>;
+
+  if (data.role === 'lead') {
+    const tools = TOOLS.filter((t) => (data.tools ?? []).includes(t.id));
+    return (
+      <>
+        <PageHead title={`${greeting()}, ${first}`} sub="Ihre Werkzeuge und Benachrichtigungen" />
+        <ErrorBanner error={error} />
+        <div className="grid cols-2">
+          <div className="card stack">
+            <div className="row between"><h2 className="title-m mt-0 mb-0">Werkzeuge</h2><Link to="/werkzeuge" className="btn text small">Alle</Link></div>
+            {tools.length === 0 ? <p className="muted body-m">Für Ihre Rolle ist noch kein Werkzeug freigegeben.</p> : null}
+            <div className="list">
+              {tools.map((t) => (
+                <Link key={t.id} to={`/werkzeuge/${t.id}`} className="list-item">
+                  <span className={`tile-icon small ${t.tone}`}><Icon name={t.icon} size={20} /></span>
+                  <div><div className="body-m"><strong>{t.name}</strong></div><div className="meta"><span>{t.desc}</span></div></div>
+                  <span />
+                </Link>
+              ))}
+            </div>
+          </div>
+          <Notices items={data.notifications} />
+        </div>
+        <MyLinks />
+      </>
+    );
+  }
 
   if (data.role !== 'admin' || !data.monitors) {
     return (

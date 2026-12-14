@@ -20,6 +20,9 @@
 #     NO_PROXY_EXTRA   zusätzliche Ausnahmen, kommagetrennt (z. B. .firma.local,10.0.0.0/8)
 #     CRYPTO_MIN_RSA   2048 = Ausnahme für Proxys mit SSL-Inspection und RSA-2048-Zertifikaten
 #                      (Standard: BSI-Richtlinie, RSA >= 3072)
+#     LOG_SERVER       zentraler Log-Server für rsyslog (host:port, TCP), z. B. 10.10.0.5:514
+#                      leer = keine Weiterleitung (Härtung → "nicht umgesetzt" mit Begründung)
+#     SHELL_TIMEOUT    Abmeldung inaktiver Shells in Sekunden (Default: 900)
 #
 #  WSL2 (Fedora unter Windows) wird erkannt: alles, was der WSL-Kernel kann, wird
 #  wie auf einem echten Server umgesetzt. Nicht möglich sind SELinux und auditd
@@ -44,6 +47,12 @@ WB_USER="${WB_USER:-werkbank}"
 APP_DIR="${APP_DIR:-/srv/werkbank/app}"
 INSTALL_DOCKER="${INSTALL_DOCKER:-yes}"
 SKIP_SSH="${SKIP_SSH:-no}"
+LOG_SERVER="${LOG_SERVER:-}"
+SHELL_TIMEOUT="${SHELL_TIMEOUT:-900}"
+if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
+  echo "LOG_SERVER muss host:port sein (z. B. 10.10.0.5:514)"; exit 1
+fi
+[[ "$SHELL_TIMEOUT" =~ ^[0-9]{2,5}$ ]] || { echo "SHELL_TIMEOUT muss eine Zahl (Sekunden) sein"; exit 1; }
 LOG="/var/log/werkbank-hardening.log"
 
 [[ $EUID -eq 0 ]] || { echo "Bitte als root ausführen"; exit 1; }
@@ -400,6 +409,54 @@ fi
 sed "s/@WB_UID@/${WB_UID}/g" "${FILES}/systemd/werkbank-backup.service" > /etc/systemd/system/werkbank-backup.service
 install_file "${FILES}/systemd/werkbank-backup.timer" /etc/systemd/system/werkbank-backup.timer
 systemctl daemon-reload && systemctl enable werkbank-backup.timer >/dev/null && ok "Backup-Timer aktiviert (02:15)"
+
+# -----------------------------------------------------------------------------
+step "14b. Weitere Maßnahmen: Sitzungen, cron/at, Dateirechte, zentrale Protokolle (SYS.1.1, SYS.1.3, OPS.1.1.5)"
+# Inaktive Shells automatisch abmelden (SYS.1.1 – Bildschirmsperre/Sitzungsende; NIST AC-12)
+cat > /etc/profile.d/98-tmout.sh <<TEOF
+# Abmeldung inaktiver interaktiver Shells (BSI SYS.1.1, NIST AC-12)
+TMOUT=${SHELL_TIMEOUT}
+readonly TMOUT
+export TMOUT
+TEOF
+chmod 0644 /etc/profile.d/98-tmout.sh
+ok "Inaktive Shells werden nach ${SHELL_TIMEOUT} s abgemeldet"
+# cron/at nur für root (Allow-Liste statt Deny-Liste)
+for f in cron at; do
+  printf 'root\n' > "/etc/${f}.allow"; chmod 0600 "/etc/${f}.allow"; chown root:root "/etc/${f}.allow"
+  rm -f "/etc/${f}.deny"
+done
+ok "cron/at nur für root (cron.allow, at.allow)"
+# Restriktive Rechte für sicherheitsrelevante Dateien
+for f in /etc/crontab /etc/ssh/sshd_config /boot/grub2/grub.cfg /boot/grub2/user.cfg; do
+  [[ -f "$f" ]] && chmod 0600 "$f" && chown root:root "$f"
+done
+for d in /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly; do
+  [[ -d "$d" ]] && chmod 0700 "$d" && chown root:root "$d"
+done
+chmod 0000 /etc/shadow /etc/gshadow 2>/dev/null || true
+chmod 0644 /etc/passwd /etc/group
+ok "Dateirechte gesetzt (crontab, cron-Verzeichnisse, sshd_config, GRUB, shadow)"
+# Lokaler Anmeldehinweis wie bei SSH
+install_file "${FILES}/misc/issue.net" /etc/issue
+# Zentrale Protokollierung (optional): rsyslog liest das Journal und leitet per TCP weiter
+if [[ -n "$LOG_SERVER" ]]; then
+  dnf -y -q install rsyslog >/dev/null
+  LOG_HOST="${LOG_SERVER%:*}"; LOG_PORT="${LOG_SERVER##*:}"
+  cat > /etc/rsyslog.d/90-werkbank-remote.conf <<REOF
+# Weiterleitung an den zentralen Log-Server (BSI OPS.1.1.5 / NIST AU-4, AU-9(2))
+*.* action(type="omfwd" target="${LOG_HOST}" port="${LOG_PORT}" protocol="tcp"
+          action.resumeRetryCount="-1" queue.type="LinkedList" queue.filename="werkbank_fwd"
+          queue.maxDiskSpace="1g" queue.saveOnShutdown="on")
+REOF
+  chmod 0644 /etc/rsyslog.d/90-werkbank-remote.conf
+  systemctl enable --now rsyslog >/dev/null 2>&1 && systemctl restart rsyslog
+  ok "Protokolle werden an ${LOG_SERVER} weitergeleitet (rsyslog, Puffer 1 GB)"
+else
+  rm -f /etc/rsyslog.d/90-werkbank-remote.conf
+  warn "Kein LOG_SERVER angegeben – Protokolle bleiben lokal (versiegelt). Härtung zeigt das als 'nicht umgesetzt'."
+fi
+printf 'LOG_SERVER=%s\nSHELL_TIMEOUT=%s\n' "$LOG_SERVER" "$SHELL_TIMEOUT" >> /etc/werkbank/hardening.env
 
 # -----------------------------------------------------------------------------
 # Stündliche Server-Prüfung (Einstellungen → Härtung in der Werkbank)

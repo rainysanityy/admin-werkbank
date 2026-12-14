@@ -18,6 +18,7 @@ const EnvSchema = z.object({
   WERKBANK_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin'),
   // User-Help-Desk: nur Lager. Leer lassen, um die Rolle abzuschalten.
   WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
+  WERKBANK_LEAD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-abteilungsleiter'),
   // Nutzerverwaltung über die Keycloak-Admin-API (vertraulicher Client werkbank-admin-api). Ohne Secret-Datei: aus.
   KC_ADMIN_URL: z.string().url().optional(),        // z. B. https://portal.example.local/auth (Standard: aus OIDC_ISSUER)
   KC_ADMIN_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin-api'),

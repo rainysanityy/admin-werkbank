@@ -117,6 +117,7 @@ services:
       OIDC_ALLOWED_AZP: ${OIDC_ALLOWED_AZP:-werkbank-frontend}
       WERKBANK_ROLE: ${WERKBANK_ROLE:-werkbank-admin}
       WERKBANK_UHD_ROLE: ${WERKBANK_UHD_ROLE-werkbank-uhd}
+      WERKBANK_LEAD_ROLE: ${WERKBANK_LEAD_ROLE-werkbank-abteilungsleiter}
       INTEGRATION_ENABLED: ${INTEGRATION_ENABLED:-0}
       INTEGRATION_CLIENT_ID: ${INTEGRATION_CLIENT_ID:-servicerequest-werkbank}
       CERT_DEPLOY_TARGETS: ${CERT_DEPLOY_TARGETS:-portal}

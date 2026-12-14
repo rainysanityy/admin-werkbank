@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.4"
+version: "0.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -51,12 +51,15 @@ git clone https://github.com/<organisation>/admin-werkbank.git /tmp/admin-werkba
 cd /tmp/admin-werkbank/fedora-hardening
 sudo ADMIN_USERS="vorname.nachname" ADMIN_CIDR="10.10.0.0/24" \
      NTP_SERVERS="ntp1.example.local ntp2.example.local" \
+     LOG_SERVER="10.10.0.5:514" \
      ./scripts/harden.sh
-sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen
+sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen; SKIP = bewusst nicht umgesetzt
 sudo systemctl reboot
 ```
 
 `harden.sh` richtet außerdem die **stündliche Server-Prüfung** für *Einstellungen → Härtung* ein (`werkbank-security-report.timer`, Bericht unter `/var/lib/werkbank-security/report.json`, SELinux-Typ `container_ro_file_t`, für die Werkbank nur lesbar). Nachträglich oder nach Updates: `sudo fedora-hardening/scripts/install-security-report.sh`.
+
+`LOG_SERVER` (host:port, TCP) ist optional und leitet alle Protokolle per rsyslog an einen zentralen Log-Server weiter; ohne ihn erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
 
 Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Docker an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
 
@@ -88,7 +91,8 @@ vi .env
 | `STATUS_ALLOW_CIDR` | Netz, aus dem die **öffentliche Statusseite** `/status` erreichbar ist (nur `/status`, `/api/public/status` und die statischen Dateien). Leer = wie `ALLOW_CIDR`. Für alle Beschäftigten z. B. `10.0.0.0/8` |
 | `PUBLIC_STATUS_ENABLED`, `PUBLIC_STATUS_TITLE` | Statusseite an/aus (Standard `1`) und Überschrift (Standard *IT-Systemstatus*) |
 | `SECURITY_REPORT_DIR` | Verzeichnis des Härtungsberichts, `/var/lib/werkbank-security` |
-| `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (nur Lager), Standard `werkbank-uhd`; leer = abgeschaltet |
+| `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (Lager, freigegebene Werkzeuge), Standard `werkbank-uhd`; leer = abgeschaltet |
+| `WERKBANK_LEAD_ROLE` | Realm-Rolle der Abteilungsleiter (nur freigegebene Werkzeuge), Standard `werkbank-abteilungsleiter`; leer = abgeschaltet |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
@@ -125,7 +129,8 @@ ADD_USER=vorname.nachname node scripts/keycloak-client.mjs
 Das Skript ist idempotent und legt an:
 
 * Realm-Rolle `werkbank-admin` und Gruppe `/Werkbank-Admins` mit dieser Rolle,
-* Realm-Rolle `werkbank-uhd` und Gruppe `/Werkbank-UHD` (User-Help-Desk, nur Lager),
+* Realm-Rolle `werkbank-uhd` und Gruppe `/Werkbank-UHD` (User-Help-Desk, Lager und freigegebene Werkzeuge),
+* Realm-Rolle `werkbank-abteilungsleiter` und Gruppe `/Werkbank-Abteilungsleiter` (nur freigegebene Werkzeuge; Rollenname per `WERKBANK_LEAD_ROLE` in `.env` und beim Skript änderbar),
 * Client `werkbank-api` (nur Audience),
 * Client `werkbank-frontend` (öffentlich, Authorization Code mit PKCE S256, Redirect nur auf `https://WERKBANK_HOSTNAME/*`),
 * Mapper für Audience und AMR (Nachweis des zweiten Faktors im Token).
@@ -136,7 +141,9 @@ Das Skript ist idempotent und legt an:
 WERKBANK_USER_ADMIN=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
 ```
 
-Alle Mitglieder von `/Werkbank-Admins` und `/Werkbank-UHD` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
+**Update auf 0.6:** Das Skript einmal erneut ausführen (mit `WERKBANK_USER_ADMIN=1`, falls die Nutzerverwaltung genutzt wird), damit Rolle und Gruppe für Abteilungsleiter entstehen. Die Datenbank-Migrationen `011` (Werkzeug-Freigaben) und `012` (Whiteboard) laufen beim Start automatisch. Nach dem Update sehen UHD und Abteilungsleiter **kein** Werkzeug, bis eine Admin-Person es unter *Werkzeuge → Berechtigungen* freigibt.
+
+Alle Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
 
 # Schritt 7 – Bauen und starten
 

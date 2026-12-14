@@ -6,6 +6,8 @@ import { writeAudit } from '../audit.js';
 import { buildCsv, csvFileName, DEFAULT_CSV_SETTINGS, parseAddressCsv, type CsvSettings } from '../csvTool.js';
 import { HttpError, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
+import { GRANTABLE_ROLES, requireAdmin, TOOL_CATALOG, TOOL_IDS, ToolAccess, type GrantRole } from '../toolAccess.js';
+import { mustUser } from '../auth.js';
 
 const settingsBody = z.object({
   fields: z.array(z.string().max(100).regex(/^[^;\r\n"]*$/, 'Felder dürfen kein Semikolon, Anführungszeichen oder Zeilenumbruch enthalten')).min(1).max(20),
@@ -29,18 +31,58 @@ async function getSettings(pool: pg.Pool, crypto: VaultCrypto): Promise<CsvSetti
   return { fields, delimiter: ';', lineEnding: v.lineEnding };
 }
 
-export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto }): Promise<void> {
+export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; access?: ToolAccess }): Promise<void> {
   const { pool, crypto } = opts;
+  const access = opts.access ?? new ToolAccess(pool);
+  const csv = { preHandler: access.require('csv-ersteller') };
 
-  app.get('/api/tools/csv', async () => {
+  // Für alle Rollen: welche Werkzeuge darf ich?
+  app.get('/api/tools/access', async (req) => {
+    const u = mustUser(req);
+    return { role: u.role, tools: await access.allowedFor(u.role) };
+  });
+
+  // Nur Admins: Freigaben je Rolle ansehen und setzen
+  app.get('/api/tools/permissions', { preHandler: requireAdmin }, async () => {
+    const { rows } = await pool.query<{ tool: string; role: GrantRole; granted_by: string; granted_at: string }>(
+      'SELECT tool, role, granted_by, granted_at FROM tool_grants ORDER BY tool, role');
+    return { tools: TOOL_CATALOG, roles: GRANTABLE_ROLES, grants: rows.filter((r) => (TOOL_IDS as string[]).includes(r.tool)) };
+  });
+
+  app.put('/api/tools/permissions', { preHandler: requireAdmin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const b = z.object({ grants: z.array(z.object({ tool: z.enum(TOOL_IDS as [string, ...string[]]), role: z.enum(GRANTABLE_ROLES) })).max(TOOL_IDS.length * 2) }).parse(req.body);
+    const want = new Set(b.grants.map((g) => `${g.tool}|${g.role}`));
+    const client = await pool.connect();
+    let added: string[] = [], removed: string[] = [];
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(424250)'); // gleichzeitiges Speichern serialisieren
+      const have = new Set((await client.query<{ k: string }>("SELECT tool || '|' || role AS k FROM tool_grants")).rows.map((r) => r.k));
+      added = [...want].filter((k) => !have.has(k));
+      removed = [...have].filter((k) => !want.has(k));
+      for (const k of removed) { const [tool, role] = k.split('|'); await client.query('DELETE FROM tool_grants WHERE tool = $1 AND role = $2', [tool, role]); }
+      for (const k of added) { const [tool, role] = k.split('|'); await client.query('INSERT INTO tool_grants (tool, role, granted_by) VALUES ($1,$2,$3)', [tool, role, mustUser(req).username]); }
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+    access.invalidate();
+    if (added.length || removed.length) {
+      await writeAudit(pool, req, { action: 'tool.permissions', entityType: 'tool', entityId: 'permissions', details: { added: added.join(', '), removed: removed.join(', ') } });
+    }
+    return { ok: true, added, removed };
+  });
+
+  app.get('/api/tools/csv', csv, async (req) => {
+    // Die festen Felder (enthalten u. a. ein Sperrkennwort) sehen nur Admins; andere Rollen können nur erzeugen
+    const admin = mustUser(req).role === 'admin';
     const addresses = await pool.query('SELECT id, name, email FROM csv_addresses ORDER BY lower(name)');
     try {
       const settings = await getSettings(pool, crypto);
-      return { addresses: addresses.rows, settings, configured: settings.fields.length > 0, locked: false };
+      const shown = admin ? settings : { ...settings, fields: settings.fields.map(() => '••••') };
+      return { addresses: addresses.rows, settings: shown, configured: settings.fields.length > 0, locked: false, canEdit: admin };
     } catch (err) {
       // Tresor versiegelt/nicht erreichbar: Adressliste trotzdem zeigen, Export sperren
       if (!(err instanceof HttpError) || err.statusCode !== 503) throw err;
-      return { addresses: addresses.rows, settings: { ...DEFAULT_CSV_SETTINGS }, configured: false, locked: true, lockedMessage: err.message };
+      return { addresses: addresses.rows, settings: { ...DEFAULT_CSV_SETTINGS }, configured: false, locked: true, lockedMessage: err.message, canEdit: admin };
     }
   });
 
@@ -49,7 +91,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
     return { delimiter: ';', lineEnding: b.lineEnding, sealed: { keyId: sealed.keyId, iv: sealed.iv.toString('base64'), tag: sealed.tag.toString('base64'), data: sealed.data.toString('base64') } };
   };
 
-  app.put('/api/tools/csv/settings', async (req) => {
+  app.put('/api/tools/csv/settings', { preHandler: requireAdmin }, async (req) => {
     const b = settingsBody.parse(req.body);
     await pool.query(
       `INSERT INTO tool_settings (key, value, updated_by) VALUES ('csv.settings', $1, $2)
@@ -60,7 +102,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
     return { ok: true };
   });
 
-  app.post('/api/tools/csv/import', { bodyLimit: 512 * 1024 }, async (req) => {
+  app.post('/api/tools/csv/import', { bodyLimit: 512 * 1024, ...csv }, async (req) => {
     const b = z.object({ csv: z.string().min(1).max(500 * 1024), mode: z.enum(['merge', 'replace']).default('merge') }).parse(req.body);
     let parsed: ReturnType<typeof parseAddressCsv>;
     try { parsed = parseAddressCsv(b.csv); } catch (e) { throw new HttpError(400, (e as Error).message, 'csv_invalid'); }
@@ -80,7 +122,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
     return { imported: parsed.rows.length, skipped: parsed.skipped };
   });
 
-  app.post('/api/tools/csv/export', async (req, reply) => {
+  app.post('/api/tools/csv/export', csv, async (req, reply) => {
     const b = z.object({ ids: z.array(uuid).min(1).max(1000) }).parse(req.body);
     const settings = await getSettings(pool, crypto);
     if (settings.fields.length === 0) throw new HttpError(409, 'Die festen Felder sind noch nicht eingestellt', 'csv_unconfigured');
@@ -93,7 +135,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
   });
 
   // Zertifikat(e) auslesen – nur öffentliche Daten; private Schlüssel werden abgewiesen
-  app.post('/api/tools/x509', async (req) => {
+  app.post('/api/tools/x509', { preHandler: access.require('zertifikat') }, async (req) => {
     const b = z.object({ pem: z.string().min(1).max(64 * 1024) }).parse(req.body);
     if (/PRIVATE KEY/.test(b.pem)) throw new HttpError(400, 'Bitte keine privaten Schlüssel einfügen', 'private_key');
     const blocks = b.pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];

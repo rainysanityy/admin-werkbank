@@ -2,7 +2,9 @@
 // Richtet die Werkbank im Keycloak des Service-Portals ein (idempotent, Node ≥ 20, ohne Abhängigkeiten)
 //
 //  - Realm-Rolle "werkbank-admin" und Gruppe /Werkbank-Admins (Mitglieder = voller Zugang)
-//  - Realm-Rolle "werkbank-uhd" und Gruppe /Werkbank-UHD (User-Help-Desk: nur Lager; WERKBANK_UHD_ROLE= leer → aus)
+//  - Realm-Rolle "werkbank-uhd" und Gruppe /Werkbank-UHD (User-Help-Desk: Lager + freigegebene Werkzeuge; WERKBANK_UHD_ROLE= leer → aus)
+//  - Realm-Rolle "werkbank-abteilungsleiter" und Gruppe /Werkbank-Abteilungsleiter (nur freigegebene Werkzeuge;
+//    WERKBANK_LEAD_ROLE= leer → aus)
 //  - Client "werkbank-api" (nur Audience, bearer-only)
 //  - Client "werkbank-frontend" (public, Authorization Code + PKCE S256, nur https://WERKBANK_HOSTNAME)
 //      mit Audience-Mapper (aud = werkbank-api) und AMR-Mapper (Claim "amr" = pwd/otp)
@@ -23,6 +25,7 @@ const REALM = env('KC_REALM', 'itportal');
 const HOST = env('WERKBANK_HOSTNAME', '').trim();
 const ROLE = env('WERKBANK_ROLE', 'werkbank-admin');
 const UHD_ROLE = env('WERKBANK_UHD_ROLE', 'werkbank-uhd').trim();
+const LEAD_ROLE = env('WERKBANK_LEAD_ROLE', 'werkbank-abteilungsleiter').trim();
 const A = `${KC}/admin/realms/${encodeURIComponent(REALM)}`;
 const log = (m) => console.log(m);
 const die = (m) => { console.error(`✗ ${m}`); process.exit(1); };
@@ -70,7 +73,8 @@ async function roleWithGroup(roleName, description, groupName) {
   return group;
 }
 const group = await roleWithGroup(ROLE, 'Zugang zur Admin-Werkbank (voll)', 'Werkbank-Admins');
-if (UHD_ROLE) await roleWithGroup(UHD_ROLE, 'Admin-Werkbank: User-Help-Desk (Lager)', 'Werkbank-UHD');
+if (UHD_ROLE) await roleWithGroup(UHD_ROLE, 'Admin-Werkbank: User-Help-Desk (Lager, freigegebene Werkzeuge)', 'Werkbank-UHD');
+if (LEAD_ROLE) await roleWithGroup(LEAD_ROLE, 'Admin-Werkbank: Abteilungsleiter (freigegebene Werkzeuge)', 'Werkbank-Abteilungsleiter');
 
 // Neue Konten (auch im Portal selbst registrierte) dürfen NICHTS in der Werkbank haben:
 // Werkbank-Rollen raus aus den Standardrollen, Werkbank-Gruppen raus aus den Standardgruppen.
@@ -78,7 +82,7 @@ if (UHD_ROLE) await roleWithGroup(UHD_ROLE, 'Admin-Werkbank: User-Help-Desk (Lag
 {
   const realmRep = await api('GET', '');
   const defRole = realmRep.defaultRole?.name ?? `default-roles-${String(realmRep.realm).toLowerCase()}`;
-  const wbRoles = [ROLE, UHD_ROLE].filter(Boolean);
+  const wbRoles = [ROLE, UHD_ROLE, LEAD_ROLE].filter(Boolean);
   const defs = await api('GET', `/roles/${encodeURIComponent(defRole)}/composites/realm`, undefined, true) ?? [];
   const bad = defs.filter((r) => wbRoles.includes(r.name));
   if (bad.length) {
@@ -87,7 +91,7 @@ if (UHD_ROLE) await roleWithGroup(UHD_ROLE, 'Admin-Werkbank: User-Help-Desk (Lag
     log(`✓ aus den Standardrollen entfernt: ${bad.map((r) => r.name).join(', ')}`);
   }
   for (const g of await api('GET', '/default-groups')) {
-    if (['/Werkbank-Admins', '/Werkbank-UHD'].includes(g.path)) {
+    if (['/Werkbank-Admins', '/Werkbank-UHD', '/Werkbank-Abteilungsleiter'].includes(g.path)) {
       await api('DELETE', `/default-groups/${g.id}`);
       log(`✓ ${g.path} ist keine Standardgruppe mehr`);
     }

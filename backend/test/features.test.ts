@@ -15,10 +15,11 @@ describe('Härtungsübersicht', () => {
       { section: 'SSH', title: 'Passwort', status: 'fail', detail: 'an' },
       { section: 'Betrieb', title: 'Platte', status: 'warn', detail: '85 %' },
       { section: 'Betrieb', title: 'Info', status: 'info', detail: '' },
+      { section: 'Boot', title: 'GRUB-Passwort', status: 'skip', detail: 'nicht umgesetzt, weil …' },
     ] }));
     const r = await readHardeningReport(f);
     expect(r?.hostname).toBe('srv');
-    expect(summarize(r!.checks)).toMatchObject({ pass: 1, fail: 1, warn: 1, info: 1, score: 33 });
+    expect(summarize(r!.checks)).toMatchObject({ pass: 1, fail: 1, warn: 1, info: 1, skip: 1, score: 33 }); // skip zählt nicht in den Erfüllungsgrad
   });
   it('fehlende, kaputte oder falsche Berichte → null', async () => {
     expect(await readHardeningReport(join(dir, 'fehlt.json'))).toBeNull();
@@ -54,7 +55,7 @@ describe('Nutzerverwaltung', () => {
 });
 
 import { diffTask, dueStep, normalizeLabels, sortBetween, type TaskRow } from '../src/routes/tasks.js';
-import { uhdAllowed } from '../src/auth.js';
+import { roleAllowed, uhdAllowed } from '../src/auth.js';
 
 describe('Aufgaben', () => {
   const base: TaskRow = { title: 'A', description: 'x', status: 'open', priority: 'normal', assignee_sub: null, assignee_name: '', due_date: null,
@@ -81,5 +82,9 @@ describe('Aufgaben', () => {
   it('UHD hat keinen Zugriff auf Aufgaben', () => {
     expect(uhdAllowed('/api/tasks')).toBe(false);
     expect(uhdAllowed('/api/tasks/people')).toBe(false);
+    // Abteilungsleiter: nur Start, Links, Glocke, Werkzeuge (deren Freigabe prüft routes/tools.ts)
+    expect(roleAllowed('lead', '/api/tools/access')).toBe(true);
+    expect(roleAllowed('lead', '/api/home')).toBe(true);
+    for (const u of ['/api/stock/articles', '/api/tasks', '/api/vault', '/api/audit', '/api/admin/users', '/api/monitors']) expect(roleAllowed('lead', u)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.4"
+version: "0.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -90,11 +90,19 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
-| täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten |
-| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins` und `/Werkbank-UHD` (*Einstellungen → Nutzer*), Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
+| täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
+| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` (*Einstellungen → Nutzer*) und der Werkzeug-Freigaben (*Werkzeuge → Berechtigungen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
 
 Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
+
+## Whiteboard
+
+Zusammenarbeit läuft über normale HTTPS-Anfragen (Long-Polling, je offene Tafel eine wartende Anfrage bis 25 s); Proxy und Firewall brauchen keine Änderung. Anwesenheit liegt nur im Speicher des Backends und ist nach einem Neustart weg – Inhalte nicht. Entfernte Elemente löscht der tägliche Aufbewahrungslauf nach einem Tag. Grenzen: 5000 Elemente je Tafel. Einmal im Jahr nicht mehr benötigte Tafeln löschen.
+
+## Zentrale Protokollierung (optional)
+
+Mit `LOG_SERVER=host:port` bei `harden.sh` leitet rsyslog alle Protokolle per TCP an den Log-Server weiter (1 GB Puffer auf der Platte bei Ausfall). Prüfen: `systemctl status rsyslog`, *Einstellungen → Härtung* zeigt die Weiterleitung als erfüllt.
 
 ## Aufgaben
 
@@ -309,3 +317,5 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Härtungsbericht, Nutzerverwaltung, Kopplung, Benachrichtigungen |
 | 0.3 | Dezember 2026 | Aufgaben-Hinweise, TLS-Zertifikat per Oberfläche tauschen, Volume `werkbank_tls` im Backup |
+| 0.4 | Dezember 2026 | Nutzer anlegen, tägliche Prüfung der Protokoll-Hashkette, Revision mit `verify-audit.mjs` |
+| 0.5 | Dezember 2026 | Whiteboard, Rolle Abteilungsleiter und Werkzeug-Freigaben in der Rezertifizierung, zentrale Protokollierung, nicht umgesetzte Härtungsmaßnahmen |

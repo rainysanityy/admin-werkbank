@@ -25,7 +25,8 @@ ansible-playbook -i inventory.ini site.yml
 sudo ADMIN_USERS="max.admin" \
      NTP_SERVERS="ntp1.example.local ntp2.example.local" \
      ./scripts/harden.sh
-sudo ./scripts/verify.sh            # Compliance-Nachweis (Exit-Code = Abweichungen)
+# optional: LOG_SERVER=10.10.0.5:514 (zentrale Protokolle), SHELL_TIMEOUT=900
+sudo ./scripts/verify.sh            # Compliance-Nachweis (Exit-Code = Abweichungen, "SKIP" = bewusst nicht umgesetzt)
 sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kernelparameter
 ```
 
@@ -46,6 +47,30 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Kryptografie | systemweite Crypto-Policy `BSI` (falls verfügbar) sonst `DEFAULT:NO-SHA1` | CON.1 | SC-13 |
 | Container | Docker CE **rootless** unter Dienstkonto `werkbank` (nologin), rootful Daemon deaktiviert, Host-SELinux enforcing (Container-Labeling rootless aus: Datenverzeichnis liegt in /home), slirp4netns (echte Client-IP) | SYS.1.6 | CM-7, AC-6 |
 | Backup | systemd-Timer 02:15, age-verschlüsselt, Rotation | CON.3 | CP-9, SC-28 |
+| Sitzungen | inaktive Shells nach 15 min abmelden (`TMOUT`, `SHELL_TIMEOUT`), Strg+Alt+Entf gesperrt, Anmeldehinweis auch lokal (`/etc/issue`) | SYS.1.1 | AC-8, AC-12 |
+| cron/at & Dateirechte | `cron.allow`/`at.allow` nur root, `crontab`/cron-Verzeichnisse, `sshd_config`, `grub.cfg` nur root, `/etc/shadow` 0000 | SYS.1.3 | AC-6, CM-6 |
+| Zentrale Protokolle (optional) | `LOG_SERVER=host:port` → rsyslog leitet per TCP weiter (1 GB Puffer bei Ausfall) | OPS.1.1.5 | AU-4, AU-9(2) |
+
+## Bewusst nicht umgesetzt (mit Begründung)
+
+`verify.sh` und **Einstellungen → Härtung** führen diese Punkte als **„nicht umgesetzt“** (Status `skip`) mit Begründung und Kompensation – sie zählen nicht als Abweichung. Wird eine Maßnahme nachgerüstet (z. B. GRUB-Passwort, Secure Boot, USBGuard), erkennt die Prüfung das und zeigt sie als erfüllt.
+
+| Maßnahme | Begründung / Kompensation |
+|---|---|
+| GRUB-Passwort | wird interaktiv vergeben (`sudo grub2-setpassword`), gehört nicht ins Skript; Schutz nur bei Konsolenzugriff |
+| Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei der Installation; Kompensation: journald-Limits, auditd hält bei voller Platte an, Plattenplatz-Prüfung |
+| Festplattenverschlüsselung (LUKS) | nur bei der Installation, verhindert unbeaufsichtigte Neustarts; Hypervisor/Storage verschlüsselt, Tresor und Backups zusätzlich verschlüsselt |
+| Secure Boot | nur in Firmware/Hypervisor aktivierbar; AIDE und signierte Pakete |
+| `kernel.modules_disabled` | blockiert Docker-Module und Treiber nach Updates bis zum Neustart; Modul-Sperrliste, SELinux |
+| FIPS-Modus | vom BSI nicht gefordert, Crypto-Policy BSI genügt; würde Container-Kryptografie einschränken |
+| Virenschutz (ClamAV) | keine Nutzer-Dateiablage/E-Mail (OPS.1.1.4 nach Bedarf); SELinux, noexec, AIDE, signierte Pakete |
+| fail2ban | SSH nur per Schlüssel, MaxAuthTries 3, Rate-Limit/Admin-Netz; Keycloak-Brute-Force-Schutz |
+| USBGuard | USB-Massenspeicher per Kernelmodul gesperrt; würde im Notfall die Konsolen-Tastatur blockieren |
+| IPv6 abschalten | localhost-Dienste brauchen `::1`; firewalld filtert IPv6 gleich, RA/Redirects aus |
+| SSH-Zweitfaktor erzwingen | FIDO2-Schlüssel (`ed25519-sk`) zugelassen und erkannt; nicht erzwungen, damit der Notfallzugang bleibt |
+| Passwort-Ablaufdatum | ORP.4 / NIST 800-63B: kein anlassloser Wechsel |
+| Docker-SELinux-Labels | rootless nur eingeschränkt; User-Namespace, read_only, cap_drop ALL, no-new-privileges |
+| Zentraler Log-Server | nur wenn `LOG_SERVER` gesetzt; sonst lokal versiegelt (FSS, auditd immutable, Hashkette) und im Backup |
 
 ## Wichtige Hinweise
 

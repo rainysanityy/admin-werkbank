@@ -195,7 +195,7 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 .secret-row .secret { flex: 1; font-size: 18px; }
 .hard-section { margin-bottom: 12px; }
 .hard-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.hard-item { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.hard-item { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .hard-item:first-child { border-top: 0; }
 .hard-item .chip { justify-self: start; }
 
@@ -381,3 +381,55 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
 .chain-problems { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
 .chain-problems li { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
 .chain-cell { white-space: nowrap; cursor: help; }
+
+/* Startseite Abteilungsleiter / Werkzeug-Berechtigungen */
+.tile-icon.small { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex: none; }
+.perm-table td:not(:first-child), .perm-table th:not(:first-child) { text-align: center; width: 150px; }
+
+/* Whiteboard */
+.wb-card { display: flex; align-items: flex-start; gap: 8px; padding: 16px; }
+.wb-card-open { all: unset; cursor: pointer; display: flex; gap: 14px; flex: 1; min-width: 0; border-radius: 12px; }
+.wb-card-open:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 4px; }
+.wb-shell { display: flex; flex-direction: column; gap: 8px; }
+.wb-topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wb-title { flex: 1 1 220px; max-width: 420px; font-weight: 600; }
+.wb-people { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+.wb-avatar { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12px; font-weight: 600;
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); }
+.wb-avatar.me { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.wb-zoom { min-width: 44px; text-align: center; }
+.wb-stage { position: relative; display: flex; gap: 8px; height: calc(100vh - 300px); min-height: 420px; }
+.wb-tools { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; border-radius: 16px; overflow-y: auto;
+  background: var(--md-sys-color-surface-container); border: 1px solid var(--md-sys-color-outline-variant); }
+.wb-tools .icon-btn.selected { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.wb-sep { width: 24px; height: 1px; background: var(--md-sys-color-outline-variant); margin: 4px 0; flex: none; }
+.wb-swatch { all: unset; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; cursor: pointer; flex: none; color: var(--md-sys-color-on-surface); }
+.wb-swatch.selected { background: var(--md-sys-color-secondary-container); box-shadow: inset 0 0 0 2px var(--md-sys-color-primary); }
+.wb-swatch:focus-visible { outline: 2px solid var(--md-sys-color-primary); }
+.wb-canvas { flex: 1; min-width: 0; height: 100%; border-radius: 16px; background: #fbfbfd; border: 1px solid var(--md-sys-color-outline-variant);
+  touch-action: none; user-select: none; cursor: crosshair; }
+.wb-canvas.tool-select { cursor: default; }
+.wb-canvas.tool-hand { cursor: grab; }
+.wb-canvas.tool-text { cursor: text; }
+.wb-canvas.tool-eraser { cursor: cell; }
+.wb-canvas.tool-select [data-id] { cursor: move; }
+.wb-text { font-family: Inter, system-ui, sans-serif; white-space: pre; }
+.wb-selection { fill: none; stroke: #4f46e5; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.wb-draft { opacity: 0.85; pointer-events: none; }
+.wb-cursor { pointer-events: none; transition: transform 0.9s linear; }
+.wb-cursor-name { font-family: Inter, system-ui, sans-serif; font-weight: 600; }
+.wb-editor { width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 2px solid #4f46e5; border-radius: 6px; padding: 8px 10px;
+  font: 16px/1.3 Inter, system-ui, sans-serif; color: #1f1f1f; background: #ffffffee; outline: none; }
+.wb-editor.note { background: transparent; border-style: dashed; padding: 12px; }
+.wb-loading { position: absolute; inset: 40px 40px auto 80px; }
+.wb-hint { margin: 0; }
+@media (max-width: 720px) {
+  .wb-stage { flex-direction: column; height: calc(100vh - 380px); min-height: 360px; }
+  .wb-actions { flex-wrap: wrap; gap: 0; }
+  .wb-hint { display: none; }
+  .wb-tools { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .wb-sep { width: 1px; height: 24px; margin: 0 4px; }
+}
+
+.hard-filter { margin: 8px 0 4px; }
+@media (max-width: 600px) { .hard-item { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

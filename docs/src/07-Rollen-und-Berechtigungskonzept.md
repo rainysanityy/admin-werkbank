@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -23,12 +23,22 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 |---|---|---|
 | **Werkbank-Admin** | Realm-Rolle `werkbank-admin` (über Gruppe `/Werkbank-Admins`) | alle Funktionen der Werkbank: Startseite, Uptime, Server & IPs, Tresor (anlegen, anzeigen, ändern, löschen), Lager, Werkzeuge, Protokoll lesen, Einstellungen (Nutzerverwaltung, Härtung, Statusseite) |
 | **User-Help-Desk (UHD)** | Realm-Rolle `werkbank-uhd` (über Gruppe `/Werkbank-UHD`) | Startseite (nur Lager), Lager: Artikel und Geräte anlegen, ausgeben, zurücknehmen, Journal lesen; eigene Links, eigene Benachrichtigungen |
+| **Abteilungsleiter** | Realm-Rolle `werkbank-abteilungsleiter` (über Gruppe `/Werkbank-Abteilungsleiter`, Name per `WERKBANK_LEAD_ROLE` änderbar) | Startseite (freigegebene Werkzeuge, Benachrichtigungen), Werkzeugkasten mit den für die Rolle freigegebenen Werkzeugen, eigene Links, eigene Benachrichtigungen. Kein Tresor, keine Server, kein Lager, keine Einstellungen |
 | Öffentlichkeit im Nutzernetz | keine Anmeldung, Proxy-Freigabe `STATUS_ALLOW_CIDR` | nur die Statusseite: öffentliche Namen, Status und Verfügbarkeit freigegebener Dienste |
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
-Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **Positivliste** (`/api/me`, `/api/home`, `/api/stock/`, `/api/links`, `/api/notifications`). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`), auch wenn neue Bereiche dazukommen.
+Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; der UHD zusätzlich `/api/stock/`. Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`), auch wenn neue Bereiche dazukommen.
+
+## Werkzeug-Freigaben je Rolle
+
+Unter *Werkzeuge → Berechtigungen* legt eine Admin-Person fest, welche Werkzeuge UHD und Abteilungsleiter nutzen dürfen (Tabelle `tool_grants`). Grundsatz **Default-Deny**: ohne Freigabe sieht die Rolle das Werkzeug nicht. Admins haben immer alle Werkzeuge.
+
+* **Werkzeuge mit Server-Anteil** (CSV-Ersteller, Whiteboard, Zertifikat lesen) prüft das Backend bei jedem Aufruf; fehlt die Freigabe, antwortet es mit 403 und protokolliert `auth.denied` (Grund `tool_not_granted`).
+* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
+* Die Felder des CSV-Erstellers (fester Inhalt der Zeilen) ändert nur eine Admin-Person; anderen Rollen zeigt die Werkbank sie maskiert.
+* Jede Änderung wird protokolliert (`tool.permissions`, mit hinzugefügten und entzogenen Freigaben). Änderungen wirken nach spätestens 15 Sekunden.
 
 ## Technische Rollen
 
@@ -55,6 +65,8 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 
 # Berechtigungsmatrix
 
+Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen ebenso für **Abteilungsleiter**; Lager ist nur dem UHD erlaubt, Abteilungsleiter sehen es nicht.
+
 | Funktion | Werkbank-Admin | UHD | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
 |---|---|---|---|---|
 | Lager (Bestand, Geräte, Journal) | ✓ | ✓ | – | – |
@@ -69,8 +81,13 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 | Tresor: Metadaten sehen | ✓ (nach Entsperren) | – | Datenbank (technisch) | – |
 | Tresor: Geheimnis anzeigen | ✓ (protokolliert) | – | – (nur Chiffrat) | – |
 | Zertifikat bereitstellen (Link + PIN), zurückziehen | ✓ (protokolliert) | – | – | – |
-| CSV-Ersteller | ✓ | – | – | – |
-| Startseite | ✓ (alles) | ✓ (Lager, Benachrichtigungen) | – | – |
+| CSV-Ersteller (Zeilen erzeugen) | ✓ | wenn freigegeben | – | – |
+| CSV-Ersteller: feste Felder ändern | ✓ | – | – | – |
+| Whiteboard: Tafeln ansehen, anlegen, gemeinsam zeichnen | ✓ | wenn freigegeben | Datenbank (technisch) | – |
+| Whiteboard: Tafel löschen | ✓ (alle) | nur selbst angelegte (wenn freigegeben) | – | – |
+| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen) | ✓ | wenn freigegeben | – | – |
+| Werkzeug-Freigaben je Rolle festlegen | ✓ (protokolliert) | – | – | – |
+| Startseite | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
 | Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
@@ -90,13 +107,13 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 1. Antrag der vorgesetzten Stelle (Ticket im Service-Portal) mit Begründung.
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
-4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins` bzw. `/Werkbank-UHD`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
+4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
 5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
 6. Die Person richtet am selben Tag ihr Tresor-TOTP ein (Benutzerhandbuch, „Tresor entsperren“).
 
 ## Neue und selbst registrierte Konten
 
-Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angelegt oder im Service-Portal selbst registriert (die Selbstregistrierung ist eine Funktion des Portals und bleibt dort). Zugang entsteht ausschließlich durch die Mitgliedschaft in `/Werkbank-Admins` bzw. `/Werkbank-UHD`, die nur eine Werkbank-Admin-Person vergibt (Default-Deny im Backend). Absicherung:
+Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angelegt oder im Service-Portal selbst registriert (die Selbstregistrierung ist eine Funktion des Portals und bleibt dort). Zugang entsteht ausschließlich durch die Mitgliedschaft in `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`, die nur eine Werkbank-Admin-Person vergibt (Default-Deny im Backend). Absicherung:
 
 * `scripts/keycloak-client.mjs` entfernt Werkbank-Rollen aus der Standardrolle `default-roles-<realm>` und Werkbank-Gruppen aus den Standardgruppen.
 * *Einstellungen → Nutzer* prüft das laufend (Recht `view-realm`, nur lesend) und warnt rot bei Abweichung.
@@ -118,7 +135,7 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 ## Rezertifizierung
 
-Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter`, die Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
 |---|---|---|---|---|
@@ -136,3 +153,5 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.2 | Dezember 2026 | Rolle User-Help-Desk (Lager), Bereitstellung an Empfangende ohne Konto |
 | 0.3 | Dezember 2026 | Nutzerverwaltung (Client `werkbank-admin-api`), Startseite, Links, Benachrichtigungen, Härtungsübersicht, öffentliche Statusseite, Kopplung mit dem Service-Portal |
 | 0.4 | Dezember 2026 | Aufgabenverwaltung (Board, Liste, Kommentare, Verlauf), TLS-Zertifikat per Oberfläche hochladen |
+| 0.5 | Dezember 2026 | Nutzer anlegen, selbst registrierte Konten ohne Werkbank-Rechte, Protokoll als Hashkette |
+| 0.6 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben je Rolle (Default-Deny), Whiteboard |

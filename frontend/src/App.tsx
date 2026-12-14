@@ -38,13 +38,16 @@ const stockRoutes = (
 
 export default function App() {
   const { me } = useAuth();
-  if (me.role === 'uhd') {
-    // User-Help-Desk: Startseite, Lager und eigene Links (das Backend weist alles andere ohnehin ab)
+  if (me.role === 'uhd' || me.role === 'lead') {
+    // User-Help-Desk: Startseite, Lager, freigegebene Werkzeuge, eigene Links.
+    // Abteilungsleiter: Startseite, freigegebene Werkzeuge, eigene Links. Das Backend weist alles andere ohnehin ab.
     return (
       <AppShell>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            {stockRoutes}
+            {me.role === 'uhd' ? stockRoutes : <><Route path="/" element={<Home />} /><Route path="/links" element={<Links />} /></>}
+            <Route path="/werkzeuge" element={<Tools />} />
+            <Route path="/werkzeuge/:tool" element={<Tools />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

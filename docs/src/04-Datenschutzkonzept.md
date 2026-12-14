@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "0.4"
+version: "0.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -86,7 +86,8 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Wer | Zugriff |
 |---|---|
 | Admins mit Rolle `werkbank-admin` | alle Bereiche einschließlich Protokoll |
-| User-Help-Desk mit Rolle `werkbank-uhd` | nur Lager (Bestand, Geräte, Journal) |
+| User-Help-Desk mit Rolle `werkbank-uhd` | Lager (Bestand, Geräte, Journal) und von Admins freigegebene Werkzeuge |
+| Abteilungsleiter mit Rolle `werkbank-abteilungsleiter` | nur von Admins freigegebene Werkzeuge (z. B. Whiteboard, CSV-Ersteller ohne Änderung der festen Felder), eigene Links und Benachrichtigungen |
 | Beschäftigte im Nutzernetz (ohne Konto) | nur die öffentliche Statusseite |
 | Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person und Ticketnummer landen im Journal), freigegebenes TLS-Zertifikat abholen |
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
@@ -136,6 +137,13 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
 
+## Whiteboard (ab Dezember 2026)
+
+* **Zweck:** gemeinsames Skizzieren (Netzpläne, Abläufe, Besprechungen). Keine Leistungs- oder Verhaltenskontrolle.
+* **Daten:** Inhalt der Tafeln; je Tafel Name der anlegenden und zuletzt ändernden Person mit Zeit; je Element die zuletzt ändernde Person (Anmeldename) und Zeit – nötig, damit Änderungen zusammengeführt werden können. **Anwesenheit** (Name, Mausposition) nur im Arbeitsspeicher, nach 30 Sekunden verworfen, nie gespeichert. Einzelne Striche werden nicht protokolliert, nur Anlegen, Umbenennen und Löschen von Tafeln.
+* **Hinweis:** Tafeln sollen keine personenbezogenen Daten Dritter und keine Geheimnisse enthalten (Hinweis in Oberfläche und Benutzerhandbuch).
+* **Löschung:** Tafeln löscht die anlegende Person oder eine Admin-Person; entfernte Elemente werden nach einem Tag endgültig gelöscht.
+
 # Speicher- und Löschfristen
 
 | Daten | Frist | Umsetzung |
@@ -151,6 +159,9 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | täglicher Löschlauf |
 | Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist; im Journal bis zur Löschung des Systems | Journal ist revisionssicher; bei Austritt Geräte zurücknehmen; jährliche Durchsicht |
 | Server, Netze, Tresor, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
+| Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
+| Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
+| Whiteboard: Anwesenheit (Name, Mauszeiger) | 30 Sekunden, nur im Arbeitsspeicher | automatisch |
 | Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | OpenBao-Audit-Log | 365 Tage | Rotation durch Betrieb (Betriebskonzept) |
 | Container-Logs | ca. 100 MB je Container | Rotation durch Docker |
@@ -225,3 +236,5 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Meine Links, Benachrichtigungen, Nutzerverwaltung, Härtungsbericht, Kopplung |
 | 0.3 | Dezember 2026 | Aufgabenverwaltung (Zweck, Daten, keine Leistungskontrolle, Löschung) |
+| 0.4 | Dezember 2026 | Nutzer anlegen, Protokoll als Hashkette (Export für die Revision) |
+| 0.5 | Dezember 2026 | Rolle Abteilungsleiter (Empfänger), Whiteboard (Zweck, Daten, Löschung) |

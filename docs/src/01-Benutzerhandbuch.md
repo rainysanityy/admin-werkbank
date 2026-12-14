@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.4"
+version: "0.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -18,7 +18,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
 * **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
-* **Werkzeuge:** CSV-Ersteller, Subnetz-Rechner, chmod-Rechner, Cron-Erklärer, Kennwort-Generator und Zertifikats-Decoder.
+* **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Subnetz-Rechner, chmod-Rechner, Cron-Erklärer, Kennwort-Generator und Zertifikats-Decoder. Welche Rolle welches Werkzeug nutzt, legen Admins fest.
 * **Protokoll:** nachvollziehen, wer wann was getan hat.
 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
@@ -376,7 +376,7 @@ Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Pers
 
 ## Ansicht für den User-Help-Desk
 
-Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links. Server, Tresor, Werkzeuge, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle.
+Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links. Server, Tresor, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle. Werkzeuge sehen sie nur, wenn eine Admin-Person sie für den UHD freigegeben hat (Abschnitt „Berechtigungen je Rolle“).
 
 ![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
 
@@ -427,6 +427,46 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 
 ![Cron-Erklärer](../screenshots/18-cron-erklaerer.png)
 
+## Whiteboard
+
+Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für Netzpläne, Abläufe, Störungsanalysen oder Besprechungen.
+
+![Whiteboard – Übersicht der Tafeln](../screenshots/66-whiteboard-uebersicht.png)
+
+1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste.
+2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
+3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
+4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
+5. **Export** als SVG oder PNG, z. B. für die Doku oder ein Ticket.
+
+![Whiteboard mit Netzplan](../screenshots/67-whiteboard.png)
+
+Änderungen der anderen erscheinen nach etwa einer Sekunde, ihre Mauszeiger mit Namen ebenfalls. Oben rechts steht, wer gerade auf der Tafel ist. Der Name der Tafel lässt sich oben direkt ändern.
+
+![Notizzettel schreiben](../screenshots/68-whiteboard-zeichnen.png)
+
+::: warning
+Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Tresor und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
+:::
+
+![Whiteboard am Handy](../screenshots/72-mobil-whiteboard.png){width=40%}
+
+## Berechtigungen je Rolle
+
+Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk** und die **Abteilungsleiter** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
+
+![Werkzeug-Berechtigungen](../screenshots/69-werkzeug-berechtigungen.png)
+
+Die festen Felder des CSV-Erstellers ändern nur Admins; andere Rollen sehen sie maskiert und erzeugen nur Dateien.
+
+## Ansicht für Abteilungsleiter
+
+Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite mit ihren freigegebenen Werkzeugen, Benachrichtigungen und eigenen Links, außerdem den Werkzeugkasten. Server, Tresor, Lager, Protokoll und Einstellungen sind für sie gesperrt – auch direkt über die Schnittstelle.
+
+![Startseite für Abteilungsleiter](../screenshots/70-abteilungsleiter-start.png)
+
+![Werkzeuge für Abteilungsleiter](../screenshots/71-abteilungsleiter-werkzeuge.png)
+
 # Einstellungen
 
 Nur für Admins. Vier Reiter: **Nutzer**, **Härtung**, **Statusseite** und **Zertifikat**.
@@ -469,11 +509,17 @@ Schutzregeln: Das **eigene Konto** lässt sich hier nicht ändern, der **letzte 
 
 ## Härtung
 
-Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen und Hinweise, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Tresor-TOTP, OpenBao, Kopplung, Statusseite).
+Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Tresor-TOTP, OpenBao, Kopplung, Statusseite).
 
 ![Härtung](../screenshots/47-haertung.png)
 
-Der Bericht entsteht **stündlich auf dem Server** (root-Timer, `verify.sh` aus der BSI-Härtung). Die Werkbank liest ihn nur. *Nur Abweichungen und Hinweise* blendet alles Erfüllte aus. Bei neuen Abweichungen meldet sich die Glocke. Ist der Bericht älter als drei Stunden, steht *veraltet* daneben.
+Der Bericht entsteht **stündlich auf dem Server** (root-Timer, `verify.sh` aus der BSI-Härtung). Die Werkbank liest ihn nur. Der Filter *Abweichungen & Hinweise* blendet alles Erfüllte aus.
+
+**Nicht umgesetzt** (lila) sind BSI-Maßnahmen, die bewusst nicht automatisch umgesetzt werden – z. B. GRUB-Passwort, eigene Partitionen, Festplattenverschlüsselung, Virenschutz, zentraler Log-Server oder Signaturprüfung der Container-Images. Jede Zeile nennt den Grund und die Kompensation. Sie zählen nicht als Abweichung. Ein Klick auf die lila Kachel oder den Filter *Nicht umgesetzt* zeigt nur diese Liste. Wird eine Maßnahme nachgerüstet, erkennt die Prüfung das und zeigt sie als erfüllt.
+
+![Härtung – nicht umgesetzte Maßnahmen mit Begründung](../screenshots/73-haertung-nicht-umgesetzt.png)
+
+ Bei neuen Abweichungen meldet sich die Glocke. Ist der Bericht älter als drei Stunden, steht *veraltet* daneben.
 
 ## Statusseite
 
@@ -567,3 +613,6 @@ Beschreibung sofort ändern und das Kennwort am Zielsystem wechseln, denn die Be
 
 **Kann ich Einträge mit Kolleginnen und Kollegen teilen?**
 Alle Konten mit der Werkbank-Rolle sehen alle Einträge. Feinere Freigaben sind in der Roadmap.
+
+**Eine Kollegin sieht das Whiteboard (oder ein anderes Werkzeug) nicht.**
+Für ihre Rolle ist das Werkzeug nicht freigegeben. Admin: *Werkzeuge → Berechtigungen* den Haken setzen.

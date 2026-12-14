@@ -37,7 +37,7 @@ export async function notify(db: DbClient, n: Notice): Promise<void> {
 /** Zielgruppen, die eine Person sieht */
 export function audiencesFor(user: { role: string; username: string }): string[] {
   const own = `user:${user.username}`;
-  return user.role === 'admin' ? ['admin', 'stock', own] : ['stock', own];
+  return user.role === 'admin' ? ['admin', 'stock', own] : user.role === 'uhd' ? ['stock', own] : [own];
 }
 
 /**

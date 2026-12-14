@@ -23,7 +23,10 @@ const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string 
 
 export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[] }) {
   const { pool, kc } = opts;
-  const wbRoles = opts.werkbankRoles ?? ['werkbank-admin', 'werkbank-uhd'];
+  // Reihenfolge: [Admin, UHD, Abteilungsleiter]; leere Einträge = Rolle abgeschaltet
+  const [roleAdmin = 'werkbank-admin', roleUhd = 'werkbank-uhd', roleLead = 'werkbank-abteilungsleiter'] = opts.werkbankRoles ?? [];
+  const wbRoles = [roleAdmin, roleUhd, roleLead].filter(Boolean);
+  const roleOf = { admin: roleAdmin, uhd: roleUhd, lead: roleLead } as const;
   const leaks = (roles: string[], groups: string[]) => [
     ...roles.filter((r) => wbRoles.includes(r)),
     ...groups.filter((g) => (Object.values(WERKBANK_GROUPS) as string[]).includes(g)),
@@ -33,8 +36,8 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     return kc;
   };
   const members = async (k: KeycloakAdmin) => {
-    const [admins, uhd] = await Promise.all([k.groupMemberIds(WERKBANK_GROUPS.admin), k.groupMemberIds(WERKBANK_GROUPS.uhd)]);
-    return { admins, uhd };
+    const [admins, uhd, lead] = await Promise.all([k.groupMemberIds(WERKBANK_GROUPS.admin), k.groupMemberIds(WERKBANK_GROUPS.uhd), k.groupMemberIds(WERKBANK_GROUPS.lead)]);
+    return { admins, uhd, lead };
   };
   /** Prüft: nicht das eigene Konto, Konto hat Werkbank-Zugang; liefert Zugang + Mitglieder */
   const guard = async (req: FastifyRequest, id: string, needsAccess = true) => {
@@ -42,7 +45,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     if (me.sub === id) throw new HttpError(403, 'Das eigene Konto lässt sich hier nicht ändern (bitte über ein anderes Admin-Konto).', 'self');
     const k = need();
     const m = await members(k);
-    const access = accessFromGroups(id, m.admins, m.uhd);
+    const access = accessFromGroups(id, m.admins, m.uhd, m.lead);
     if (needsAccess && access === 'none') throw new HttpError(403, 'Dieses Konto hat keinen Werkbank-Zugang. Kennwort und 2FA verwaltet dafür das Service-Portal.', 'not_member');
     return { k, m, access, me };
   };
@@ -56,9 +59,9 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     const m = await members(k);
     let users;
     if (q.q.length >= 2) users = (await k.searchUsers(q.q, 0, 30)).users;
-    else users = await Promise.all([...new Set([...m.admins, ...m.uhd])].slice(0, 200).map((id) => k.getUser(id)));
+    else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead])].slice(0, 200).map((id) => k.getUser(id)));
     const rows = await Promise.all(users.map(async (u) => {
-      const access = accessFromGroups(u.id, m.admins, m.uhd);
+      const access = accessFromGroups(u.id, m.admins, m.uhd, m.lead);
       const creds = access !== 'none' ? await k.credentials(u.id).catch(() => []) : [];
       return {
         id: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, email: u.email ?? null,
@@ -66,8 +69,9 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
         created: u.createdTimestamp ? new Date(u.createdTimestamp).toISOString() : null,
       };
     }));
-    rows.sort((a, b) => (a.access === b.access ? a.name.localeCompare(b.name, 'de') : a.access === 'admin' ? -1 : b.access === 'admin' ? 1 : a.access === 'uhd' ? -1 : 1));
-    return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size };
+    const rank = { admin: 0, uhd: 1, lead: 2, none: 3 } as const;
+    rows.sort((a, b) => rank[a.access] - rank[b.access] || a.name.localeCompare(b.name, 'de'));
+    return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size, leadCount: m.lead.size };
   });
 
   // Was bekommen neue Konten automatisch? (Selbstregistrierung bleibt Sache des Portals)
@@ -82,7 +86,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     firstName: line(1, 80),
     lastName: line(1, 80),
     email: z.union([z.literal(''), z.string().trim().toLowerCase().max(254).pipe(z.email('Ungültige E-Mail-Adresse'))]).default(''),
-    access: z.enum(['admin', 'uhd', 'none']).default('none'),
+    access: z.enum(['admin', 'uhd', 'lead', 'none']).default('none'),
   });
 
   app.post('/api/admin/users', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -95,7 +99,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     if (b.access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[b.access]);
     // Gegenprobe: hat das Konto mehr bekommen als vergeben (Standardrollen/-gruppen des Realms)?
     const [roles, groups] = await Promise.all([k.effectiveRealmRoles(id), k.userGroups(id)]);
-    const expected = b.access === 'none' ? [] : [WERKBANK_GROUPS[b.access], ...(b.access === 'admin' ? [wbRoles[0]] : wbRoles.slice(1, 2))];
+    const expected: string[] = b.access === 'none' ? [] : [WERKBANK_GROUPS[b.access], roleOf[b.access]];
     const unexpected = leaks(roles, groups).filter((x) => !expected.includes(x));
     await writeAudit(pool, req, { action: 'user.create', entityType: 'user', entityId: b.username,
       outcome: unexpected.length ? 'failure' : 'success', details: { access: b.access, email: b.email ? 'gesetzt' : 'leer', unexpected } });
@@ -105,13 +109,14 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
 
   app.put('/api/admin/users/:id/access', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const id = idParam(req);
-    const { access } = z.object({ access: z.enum(['admin', 'uhd', 'none']) }).parse(req.body);
+    const { access } = z.object({ access: z.enum(['admin', 'uhd', 'lead', 'none']) }).parse(req.body);
     const { k, m, access: before } = await guard(req, id, false);
     if (before === access) return { ok: true, access };
     if (before === 'admin' && m.admins.size <= 1) throw new HttpError(409, 'Der letzte Admin kann nicht entfernt werden.', 'last_admin');
     const user = await k.getUser(id);
     if (access !== 'admin' && m.admins.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.admin);
     if (access !== 'uhd' && m.uhd.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.uhd);
+    if (access !== 'lead' && m.lead.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.lead);
     if (access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[access]);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
     await k.logout(id).catch(() => undefined);

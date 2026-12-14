@@ -2,6 +2,7 @@
  * Demo-Modus (VITE_DEMO=1): beantwortet API-Aufrufe im Browser mit erfundenen Beispieldaten,
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
+import { demoWhiteboard } from './demoWhiteboard';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
@@ -149,8 +150,23 @@ const demoLockRequired = demoSearch.includes('gesperrt') || demoSearch.includes(
 let demoEnrolled = !demoSearch.includes('einrichten');
 let demoUnlockedUntil: string | null = null;
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
-// Ansicht der Rolle User-Help-Desk: ?uhd
+// Ansicht der Rolle User-Help-Desk: ?uhd, Abteilungsleiter: ?lead
 const isUhd = demoSearch.includes('uhd');
+const isLead = demoSearch.includes('lead');
+const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : 'admin';
+let demoGrants: { tool: string; role: 'uhd' | 'lead'; granted_by: string; granted_at: string }[] = [
+  { tool: 'csv-ersteller', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
+  { tool: 'whiteboard', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
+  { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
+  { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
+];
+const DEMO_TOOL_CATALOG = [
+  { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
+  { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
+  { id: 'cron', name: 'Cron-Erklärer', server: false }, { id: 'kennwort', name: 'Kennwort-Generator', server: false },
+  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true },
+];
+const demoTools = () => (demoRole === 'admin' ? DEMO_TOOL_CATALOG.map((t) => t.id) : DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === demoRole)));
 
 // ---------------------------------------------------------------- Bereitstellung (Demo)
 // Feste Demo-Freigabe: jeder in der Demo erzeugte Link zeigt auf dieselbe ID, PIN 12345678.
@@ -319,6 +335,7 @@ const USERS: AdminUser[] = [
   { id: 'u3', username: 'tbeispiel', name: 'Tim Beispiel', email: 'tim.beispiel@example.org', enabled: true, access: 'admin', otp: false, otpPending: true, created: ago(1440 * 3) },
   { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
   { id: 'u5', username: 'uhd.krause', name: 'Paul Krause', email: 'paul.krause@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 60) },
+  { id: 'u7', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', enabled: true, access: 'lead', otp: true, otpPending: false, created: ago(1440 * 14) },
   { id: 'u6', username: 'azubi.schmidt', name: 'Jana Schmidt', email: 'jana.schmidt@example.org', enabled: false, access: 'uhd', otp: false, otpPending: true, created: ago(1440 * 20) },
 ];
 const OTHER_USERS: AdminUser[] = [
@@ -327,31 +344,113 @@ const OTHER_USERS: AdminUser[] = [
 ];
 const H = (section: string, title: string, status: HardeningCheck['status'], detail = ''): HardeningCheck => ({ section, title, status, detail });
 const HOST_CHECKS: HardeningCheck[] = [
-  H('System', 'SELinux im Modus enforcing', 'pass', 'Enforcing, Richtlinie targeted'), H('System', 'Kernel-Parameter (sysctl) gehärtet', 'pass', '23 von 23 Werten gesetzt'),
-  H('System', 'Ungenutzte Dateisysteme/Protokolle deaktiviert', 'pass', 'cramfs, udf, dccp, sctp, rds, tipc'), H('System', 'Kernel-Module nachladen gesperrt', 'info', 'nach dem Start nicht gesperrt (optional)'),
-  H('SSH', 'Root-Login verboten', 'pass', 'PermitRootLogin no'), H('SSH', 'Nur Schlüssel-Anmeldung', 'pass', 'PasswordAuthentication no'),
-  H('SSH', 'Starke Kryptoverfahren', 'pass', 'chacha20-poly1305, aes256-gcm; sntrup761x25519, curve25519'), H('SSH', 'Fehlgeschlagene SSH-Anmeldungen (24 h)', 'pass', '3 Fehlversuch(e)'),
-  H('Netz', 'Firewall aktiv (firewalld, Zone drop)', 'pass', 'offen: 22/tcp (Admin-Netz), 443/tcp'), H('Netz', 'IPv6 Router-Advertisements ignoriert', 'pass'),
-  H('Konten & Anmeldung', 'Kennwortrichtlinie (pwquality)', 'pass', 'minlen 14, 4 Zeichenklassen'), H('Konten & Anmeldung', 'Kontosperre nach Fehlversuchen (faillock)', 'pass', '5 Versuche, 15 min'),
-  H('Konten & Anmeldung', 'sudo protokolliert', 'pass', 'Defaults logfile, use_pty'),
-  H('Protokollierung', 'auditd aktiv mit BSI-Regeln', 'pass', '78 Regeln geladen'), H('Protokollierung', 'journald persistent', 'pass'),
-  H('Updates & Integrität', 'Sicherheitsupdates', 'fail', '2 Paket(e) mit Sicherheitsupdate offen (openssl-libs, kernel) – installieren mit: sudo dnf upgrade --security'),
-  H('Updates & Integrität', 'Automatische Sicherheitsupdates (dnf-automatic)', 'pass', 'täglich, nur security'), H('Updates & Integrität', 'Neustart nach Updates', 'warn', 'erforderlich – Server zu einem passenden Zeitpunkt neu starten'),
-  H('Updates & Integrität', 'Letzte AIDE-Integritätsprüfung', 'pass', 'keine Veränderungen gefunden'),
-  H('Container', 'Docker rootless', 'pass', 'Dienstkonto werkbank, kein Root-Daemon'), H('Container', 'Container ohne zusätzliche Rechte', 'pass', 'cap_drop ALL, no-new-privileges, read_only'),
-  H('Betrieb', 'Plattenplatz /', 'pass', '41 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'), H('Betrieb', 'Plattenplatz /var', 'warn', '83 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'),
+  H('SELinux', 'SELinux enforcing', 'pass', 'Enforcing, Richtlinie targeted'),
+  H('SELinux', 'SELinux-Konfig persistent enforcing', 'pass', ''),
+  H('SELinux', 'Boolean container_manage_cgroup=off', 'pass', ''),
+  H('SSH', 'PermitRootLogin no', 'pass', ''),
+  H('SSH', 'PasswordAuthentication no', 'pass', ''),
+  H('SSH', 'KbdInteractiveAuthentication no', 'pass', ''),
+  H('SSH', 'X11Forwarding no', 'pass', ''),
+  H('SSH', 'AllowTcpForwarding no', 'pass', ''),
+  H('SSH', 'MaxAuthTries <= 3', 'pass', ''),
+  H('SSH', 'Keine CBC-/SHA1-Algorithmen', 'pass', ''),
+  H('SSH', 'PermitEmptyPasswords no', 'pass', ''),
+  H('SSH', 'AllowAgentForwarding no', 'pass', ''),
+  H('SSH', 'PermitUserEnvironment no', 'pass', ''),
+  H('SSH', 'MaxSessions <= 4', 'pass', ''),
+  H('SSH', 'LoginGraceTime <= 60 s', 'pass', ''),
+  H('SSH', 'Leerlauf-Trennung (ClientAlive)', 'pass', ''),
+  H('SSH', 'Nur Gruppe sshusers darf sich anmelden', 'pass', ''),
+  H('SSH', 'LogLevel VERBOSE (Schlüssel-Fingerprint im Log)', 'pass', ''),
+  H('SSH', 'Anmeldehinweis (Banner)', 'pass', ''),
+  H('SSH', 'RSA-Schlüssel >= 3072 Bit', 'pass', ''),
+  H('SSH', 'sshd_config nur für root (0600)', 'pass', ''),
+  H('SSH', 'SSH mit zweitem Faktor (FIDO2-Schlüssel)', 'skip', '2 Admin-Schlüssel ohne Hardware-Token. Nicht erzwungen, damit der Notfallzugang ohne Token möglich bleibt; Kompensation: nur Schlüssel-Login, nur Gruppe sshusers, Admin-Netz/Rate-Limit, MaxAuthTries 3. Empfehlung: ssh-keygen -t ed25519-sk'),
+  H('Firewall', 'firewalld aktiv', 'pass', ''),
+  H('Firewall', 'Default-Zone werkbank', 'pass', ''),
+  H('Firewall', 'Zone-Target DROP', 'pass', ''),
+  H('Firewall', 'SSH nicht als offener Dienst', 'pass', ''),
+  H('Firewall', 'SSH nur aus dem Admin-Netz', 'pass', '10.10.0.0/24'),
+  H('Firewall', 'Weiterleitung 443->8443', 'pass', ''),
+  H('Kernel', 'Kernel-Härtung installiert', 'pass', ''),
+  H('Kernel', 'Unnötige Kernelmodule gesperrt', 'pass', '30 Module (Dateisysteme, Protokolle, Bluetooth, FireWire, Thunderbolt, USB-Speicher)'),
+  H('Kernel', 'Coredumps deaktiviert', 'pass', ''),
+  H('Kernel', 'Strg+Alt+Entf deaktiviert', 'pass', ''),
+  H('Kernel', 'Nachladen von Kernelmodulen sperren (kernel.modules_disabled)', 'skip', 'Nicht gesetzt: würde bis zum Neustart jedes Nachladen verhindern (Docker braucht overlay/br_netfilter, Updates neue Treiber). Kompensation: Modul-Sperrliste, SELinux, Secure Boot (falls aktiv) erzwingt signierte Module.'),
+  H('Kernel', 'USB-Storage deaktiviert', 'pass', ''),
+  H('Dateisysteme', '/tmp noexec', 'pass', ''),
+  H('Dateisysteme', '/dev/shm noexec,nosuid,nodev', 'pass', ''),
+  H('Dateisysteme', 'Eigene Partition /var', 'pass', ''),
+  H('Dateisysteme', 'Eigene Partition /var/log', 'pass', ''),
+  H('Dateisysteme', 'Eigene Partition /var/log/audit', 'skip', 'Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd hält bei voller Platte an, Plattenplatz-Überwachung in diesem Bericht.'),
+  H('Dateisysteme', 'Eigene Partition /home', 'skip', 'Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd hält bei voller Platte an, Plattenplatz-Überwachung in diesem Bericht.'),
+  H('Dateisysteme', 'Festplattenverschlüsselung (LUKS)', 'skip', 'Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Tresor (OpenBao/AES-256-GCM), Backups mit age.'),
+  H('Protokollierung', 'auditd aktiv', 'pass', ''),
+  H('Protokollierung', 'Audit-Regeln geladen (>20)', 'pass', '78 Regeln'),
+  H('Protokollierung', 'Audit-Regeln immutable', 'pass', ''),
+  H('Protokollierung', 'Audit-Regeln hinterlegt', 'pass', ''),
+  H('Protokollierung', 'journald persistent', 'pass', ''),
+  H('Protokollierung', 'journald Seal=yes', 'pass', ''),
+  H('Protokollierung', 'journald Größen- und Aufbewahrungslimit', 'pass', ''),
+  H('Protokollierung', 'auditd: Anhalten bei voller Platte', 'pass', ''),
+  H('Protokollierung', 'Weiterleitung an zentralen Log-Server', 'skip', 'Kein Log-Server angegeben (harden.sh mit LOG_SERVER=host:port erneut ausführen). Bis dahin: Protokolle lokal, gegen Manipulation versiegelt (journald FSS, auditd immutable, Werkbank-Hashkette) und im täglichen Backup.'),
+  H('Updates & Integrität', 'dnf-automatic Timer aktiv', 'pass', ''),
+  H('Updates & Integrität', 'AIDE-Datenbank vorhanden', 'pass', ''),
+  H('Updates & Integrität', 'AIDE-Timer aktiv', 'pass', ''),
+  H('Updates & Integrität', 'chrony synchronisiert', 'pass', ''),
+  H('Konten', 'Nur root hat UID 0', 'pass', ''),
+  H('Konten', 'Keine Konten ohne Passwort', 'pass', ''),
+  H('Konten', '/etc/shadow nicht lesbar (0000)', 'pass', ''),
+  H('Konten', 'Passwort-Mindestlänge >= 14', 'pass', ''),
+  H('Konten', 'Passwort-Hash yescrypt', 'pass', ''),
+  H('Konten', 'Abmeldung inaktiver Shells (TMOUT)', 'pass', '900 s'),
+  H('Konten', 'cron/at nur für root', 'pass', ''),
+  H('Konten', 'Rechte crontab/cron-Verzeichnisse', 'pass', ''),
+  H('Konten', 'Regelmäßiger Passwortwechsel (Ablaufdatum)', 'skip', 'Bewusst nicht gesetzt: BSI ORP.4 und NIST SP 800-63B raten von anlasslosen Wechseln ab (führen zu schwächeren Passwörtern). Wechsel nur bei Verdacht; Anmeldung ohnehin per SSH-Schlüssel.'),
+  H('Konten', 'Root-Passwort gesperrt', 'pass', ''),
+  H('Konten', 'faillock aktiv', 'pass', ''),
+  H('Konten', 'UMASK 027', 'pass', ''),
+  H('Konten', 'sudo use_pty & Logfile', 'pass', ''),
+  H('Boot & Kryptografie', 'Crypto-Policy BSI (TR-02102)', 'pass', 'BSI'),
+  H('Boot & Kryptografie', 'Secure Boot aktiv', 'pass', ''),
+  H('Boot & Kryptografie', 'GRUB-Passwort', 'skip', 'Nicht automatisch gesetzt: das Passwort wird interaktiv vergeben (sudo grub2-setpassword) und darf nicht im Skript stehen. Schützt nur bei physischem Zugriff bzw. Zugriff auf die VM-Konsole – dieser ist über Rechenzentrum/Hypervisor-Rechte abgesichert.'),
+  H('Boot & Kryptografie', 'grub.cfg nur für root', 'pass', ''),
+  H('Boot & Kryptografie', 'FIPS-Modus', 'skip', 'Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen).'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'Virenschutz (ClamAV)', 'skip', 'Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; Uploads (Zertifikate, CSV) werden im Backend nur geparst, nie ausgeführt.'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'fail2ban / IP-Sperren', 'skip', 'Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx.'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'USBGuard (USB-Geräte freigeben)', 'skip', 'Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren.'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'IPv6 deaktiviert', 'skip', 'IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet.'),
+  H('Container', 'Rootful Docker deaktiviert', 'pass', ''),
+  H('Container', 'br_netfilter geladen (icc=false)', 'pass', ''),
+  H('Container', 'cgroup-Delegation für Rootless', 'pass', ''),
+  H('Container', 'Rootless Docker (werkbank) aktiv', 'pass', ''),
+  H('Container', 'Unnötige Dienste aus (cups/avahi)', 'pass', ''),
+  H('Container', 'Docker: no-new-privileges', 'pass', ''),
+  H('Container', 'Docker: keine Kommunikation zwischen Containern (icc=false)', 'pass', ''),
+  H('Container', 'Docker: Logrotation', 'pass', ''),
+  H('Container', 'Docker: SELinux-Labels für Container', 'skip', 'Rootless Docker unterstützt SELinux-Labels nur eingeschränkt (selinux-enabled=false). Kompensation: Container laufen unter einem unprivilegierten Dienstkonto (User-Namespace), read_only, cap_drop ALL, no-new-privileges; der Host selbst bleibt SELinux-enforcing.'),
+  H('Updates & Integrität', 'Neustart nach Updates', 'warn', 'erforderlich – Server zu einem passenden Zeitpunkt neu starten'),
+  H('Updates & Integrität', 'Sicherheitsupdates', 'warn', '2 Paket(e) mit Sicherheitsupdate offen (openssl-libs, kernel) – installieren mit: sudo dnf upgrade --security'),
+  H('Betrieb', 'Plattenplatz /', 'pass', '41 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'),
+  H('Betrieb', 'Plattenplatz /var', 'warn', '83 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'),
   H('Betrieb', 'Uhrzeit (NTP)', 'pass', 'Abweichung 0.000213 s (Soll: unter 1 s)'),
+  H('SSH', 'Fehlgeschlagene SSH-Anmeldungen (24 h)', 'pass', '3 Fehlversuch(e)'),
+  H('Updates & Integrität', 'Letzte AIDE-Integritätsprüfung', 'pass', 'keine Veränderungen gefunden'),
 ];
 const APP_CHECKS: HardeningCheck[] = [
   H('Anwendung', 'Zweiter Faktor für die Anmeldung', 'pass', 'REQUIRE_MFA=1'), H('Anwendung', 'Tresor zusätzlich mit TOTP entsperren', 'pass', 'Entsperrung gilt 10 Minuten'),
-  H('Anwendung', 'Tresor-Schlüssel in OpenBao (Transit)', 'pass', 'Schlüssel verlassen OpenBao nicht'), H('Anwendung', 'Datenbankverbindung verschlüsselt', 'info', 'internes Container-Netz ohne TLS (DB_SSLMODE=disable)'),
+  H('Anwendung', 'Tresor-Schlüssel in OpenBao (Transit)', 'pass', 'Schlüssel verlassen OpenBao nicht'), H('Anwendung', 'Datenbankverbindung verschlüsselt', 'skip', 'Nicht umgesetzt: Backend und Datenbank sprechen nur über das interne Docker-Netz ohne Host-Port (internal: true); die Daten verlassen den Server nicht. Bei externer Datenbank DB_SSLMODE=verify-full setzen.'),
+  H('Anwendung', 'Protokoll: Hashkette mit signierten Checkpoints', 'pass', 'HMAC-SHA256, Schlüssel a1b2c3d4 außerhalb der Datenbank; tägliche Prüfung'),
+  H('Anwendung', 'Container-Basis: Prozesse ohne Root, Dateisystem nur lesend', 'pass', 'read_only, cap_drop ALL, no-new-privileges, eigene Nutzer-IDs (docker-compose.yml)'),
+  H('Anwendung', 'Web Application Firewall (WAF)', 'skip', 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.'),
+  H('Anwendung', 'Signaturprüfung der Container-Images', 'skip', 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.'),
   H('Anwendung', 'Nutzerverwaltung (Keycloak-Admin-API)', 'pass', 'Client werkbank-admin-api mit minimalen Rechten'), H('Anwendung', 'Kopplung mit dem Service-Portal', 'info', 'aus'),
   H('Anwendung', 'Öffentliche Statusseite', 'info', 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen'),
 ];
 const summarize = (c: HardeningCheck[]) => {
   const n = (s: HardeningCheck['status']) => c.filter((x) => x.status === s).length;
   const scored = n('pass') + n('fail') + n('warn');
-  return { pass: n('pass'), fail: n('fail'), warn: n('warn'), info: n('info'), na: n('na'), score: scored ? Math.round((100 * n('pass')) / scored) : null };
+  return { pass: n('pass'), fail: n('fail'), warn: n('warn'), info: n('info'), na: n('na'), skip: n('skip'), score: scored ? Math.round((100 * n('pass')) / scored) : null };
 };
 const PUBLIC_DAILY = (id: string) => Array.from({ length: 30 }, (_, i) => {
   const d = new Date(now - (29 - i) * 86_400_000);
@@ -366,6 +465,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
     const unread = myNotices().filter((n) => !n.read).slice(0, 5);
     if (isUhd) return { role: 'uhd', stock, notifications: unread };
+    if (isLead) return { role: 'lead', tools: demoTools(), notifications: [] };
     const c = (st: string) => MONITORS.filter((m) => m.status === st).length;
     return {
       role: 'admin', stock, notifications: unread,
@@ -478,6 +578,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   demoLastQuery = url.split('?')[1] ?? '';
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
+  if (path.startsWith('/api/whiteboards')) { const w = await demoWhiteboard(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (w !== undefined) return r(w); }
   if (path.startsWith('/api/tasks')) { const t = demoTasks(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (t !== undefined) return r(t); }
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
   if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {
@@ -525,8 +626,16 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     { sub: 'u2', username: 'lmuster', confirmed_at: ago(1440 * 30), locked_until: null, created_at: ago(1440 * 30), self: false },
     { sub: 'u3', username: 'tbeispiel', confirmed_at: ago(1440 * 3), locked_until: null, created_at: ago(1440 * 3), self: false },
   ]);
+  if (path === '/api/tools/access') return r({ role: demoRole, tools: demoTools() });
+  if (path === '/api/tools/permissions' && method === 'GET') return r({ tools: DEMO_TOOL_CATALOG, roles: ['uhd', 'lead'], grants: demoGrants });
+  if (path === '/api/tools/permissions' && method === 'PUT') {
+    const g = (body as { grants: { tool: string; role: 'uhd' | 'lead' }[] }).grants;
+    demoGrants = g.map((x) => demoGrants.find((y) => y.tool === x.tool && y.role === x.role) ?? { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() });
+    return r({ ok: true, added: [], removed: [] });
+  }
   if (path === '/api/me') return r(isUhd
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
+    : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' });
   if (path === '/api/dashboard') return r({ monitors: MONITORS, events: EVENTS, expiringCerts: [
     { source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) },
@@ -563,7 +672,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     delete secret['p12'];
     return r({ secret });
   }
-  if (path === '/api/tools/csv') return r({ addresses: ADDRESSES, settings: csvSettings, configured: true });
+  if (path === '/api/tools/csv') return r({ addresses: ADDRESSES, settings: demoRole === 'admin' ? csvSettings : { ...csvSettings, fields: csvSettings.fields.map(() => '••••') }, configured: true, canEdit: demoRole === 'admin' });
   if (path === '/api/tools/csv/settings') { csvSettings = body as typeof csvSettings; return r({ ok: true }); }
   if (path === '/api/tools/x509') return r({ certs: [{ subject: 'CN=intranet.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:intranet.example.local',
     serialNumber: '4F2A99C01B', validFrom: inDays(-356), validTo: inDays(9), daysRemaining: 9, fingerprint256: 'A1:B2:C3:D4:…', key: 'RSA 3072 bit', selfSigned: false, keyUsage: ['1.3.6.1.5.5.7.3.1'], ca: false }] });

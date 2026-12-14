@@ -1,17 +1,24 @@
-/** Startseite: das Wichtigste auf einen Blick (Admins: alles; UHD: Lager + eigene Benachrichtigungen). */
+/** Startseite: das Wichtigste auf einen Blick (Admins: alles; UHD: Lager + Meldungen; Abteilungsleiter: Werkzeuge + Meldungen). */
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mustUser } from '../auth.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { homeTasks } from './tasks.js';
+import type { ToolAccess } from '../toolAccess.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
 
-export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[] }) {
+export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[]; access: ToolAccess }) {
   const { pool } = opts;
 
   app.get('/api/home', async (req) => {
     const u = mustUser(req);
     const aud = audiencesFor(u);
+    if (u.role === 'lead') {
+      const unread = await pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at FROM notifications n
+        WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
+        ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]);
+      return { role: u.role, tools: await opts.access.allowedFor(u.role), notifications: unread.rows };
+    }
     const stockQ = Promise.all([
       pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock ORDER BY available, name LIMIT 10`),
       pool.query(`SELECT id::text, article_name, serial_no, kind, quantity, person, ticket, created_by, created_at

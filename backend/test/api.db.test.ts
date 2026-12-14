@@ -45,7 +45,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, auditKey: AUDIT_KEY, tls: { dir: TLS_DIR, proxyAddr: '127.0.0.1:1' },
       vaultCrypto: createVaultCrypto(null, null, null),
       auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
-        requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', requireMfa: true },
+        requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', leadRole: 'werkbank-abteilungsleiter', requireMfa: true },
     });
     // Beide Admins einmal anmelden (werkbank_people wird asynchron befüllt)
     await call('anna', 'GET', '/api/me');
@@ -204,5 +204,95 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     let code = 0;
     try { execFileSync(process.execPath, [script, join(dir, 'bad.jsonl')], { encoding: 'utf8' }); } catch (err) { code = (err as { status: number }).status; }
     expect(code).toBe(1);
+  });
+
+  it('Rollen: Werkzeug-Freigaben je Rolle (Default-Deny), Abteilungsleiter nur Werkzeuge', async () => {
+    const LEAD = ['werkbank-abteilungsleiter'];
+    const UHD = ['werkbank-uhd'];
+    // Ausgangslage: nichts freigegeben
+    await call('anna', 'PUT', '/api/tools/permissions', { grants: [] });
+    expect((await call('lea', 'GET', '/api/tools/access', undefined, LEAD)).body).toEqual({ role: 'lead', tools: [] });
+    expect((await call('lea', 'GET', '/api/tools/csv', undefined, LEAD)).status).toBe(403);
+    expect((await call('lea', 'GET', '/api/stock/articles', undefined, LEAD)).status).toBe(403);
+    expect((await call('lea', 'GET', '/api/tasks', undefined, LEAD)).status).toBe(403);
+    expect((await call('lea', 'GET', '/api/tools/permissions', undefined, LEAD)).status).toBe(403);
+    expect((await call('lea', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'csv-ersteller', role: 'lead' }] }, LEAD)).status).toBe(403);
+    expect((await call('anna', 'GET', '/api/tools/access')).body.tools).toContain('whiteboard');
+
+    // Admin gibt frei
+    const put = await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'csv-ersteller', role: 'lead' }, { tool: 'kennwort', role: 'uhd' }] });
+    expect(put.body.added.sort()).toEqual(['csv-ersteller|lead', 'kennwort|uhd']);
+    expect((await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'gibtsnicht', role: 'lead' }] })).status).toBe(400);
+    expect((await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'kennwort', role: 'admin' }] })).status).toBe(400);
+    expect((await call('lea', 'GET', '/api/tools/access', undefined, LEAD)).body.tools).toEqual(['csv-ersteller']);
+    expect((await call('udo', 'GET', '/api/tools/access', undefined, UHD)).body.tools).toEqual(['kennwort']);
+    const csv = await call('lea', 'GET', '/api/tools/csv', undefined, LEAD);
+    expect(csv.status).toBe(200);
+    expect(csv.body.canEdit).toBe(false);
+    expect((await call('lea', 'PUT', '/api/tools/csv/settings', { fields: ['11'] }, LEAD)).status).toBe(403);
+    expect((await call('udo', 'GET', '/api/tools/csv', undefined, UHD)).status).toBe(403);
+    const home = await call('lea', 'GET', '/api/home', undefined, LEAD);
+    expect(home.body).toMatchObject({ role: 'lead', tools: ['csv-ersteller'] });
+    expect(home.body.stock).toBeUndefined();
+    const perms = await call('anna', 'GET', '/api/tools/permissions');
+    expect(perms.body.grants.map((g: { tool: string; role: string }) => `${g.tool}|${g.role}`).sort()).toEqual(['csv-ersteller|lead', 'kennwort|uhd']);
+    const audit = await pool.query("SELECT details FROM werkbank.audit_log WHERE action = 'tool.permissions' ORDER BY id DESC LIMIT 1");
+    expect(audit.rows[0].details.added).toContain('csv-ersteller|lead');
+    await call('anna', 'PUT', '/api/tools/permissions', { grants: [] });
+  });
+
+  it('Whiteboard: anlegen, gemeinsam zeichnen (Long-Polling), prüfen, löschen', async () => {
+    const LEAD = ['werkbank-abteilungsleiter'];
+    expect((await call('lea', 'GET', '/api/whiteboards', undefined, LEAD)).status).toBe(403);
+    await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'whiteboard', role: 'lead' }] });
+    const created = await call('lea', 'POST', '/api/whiteboards', { name: 'Netzplan Standort Nord' }, LEAD);
+    expect(created.status).toBe(201);
+    const id = created.body.id;
+    const b0 = await call('anna', 'GET', `/api/whiteboards/${id}`);
+    expect(b0.body.elements).toEqual([]);
+
+    // Anna wartet auf Änderungen, Lea zeichnet → Anna bekommt sie sofort (nicht erst nach 25 s)
+    const started = Date.now();
+    const waiting = call('anna', 'GET', `/api/whiteboards/${id}/changes?after=${b0.body.seq}&client=anna-tab1`);
+    await new Promise((r) => setTimeout(r, 100));
+    const ops = await call('lea', 'POST', `/api/whiteboards/${id}/ops`, { client: 'lea-tab1', ops: [
+      { op: 'put', el: { id: 'el-rect-1', type: 'rect', x: 10, y: 20, w: 200, h: 100, stroke: '#1565c0', fill: 'none', width: 3, z: 1 } },
+      { op: 'put', el: { id: 'el-text-1', type: 'text', x: 30, y: 60, text: '<script>alert(1)</script> Core-Switch', fontSize: 18, z: 2 } },
+    ] }, LEAD);
+    expect(ops.status).toBe(200);
+    const got = await waiting;
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(got.body.changes.map((c: { id: string }) => c.id).sort()).toEqual(['el-rect-1', 'el-text-1']);
+    expect(got.body.changes.find((c: { id: string }) => c.id === 'el-text-1').data.text).toContain('<script>'); // nur Text, Oberfläche rendert ihn nicht als HTML
+
+    // Löschen wird als Grabstein verteilt
+    const seq = got.body.seq;
+    await call('anna', 'POST', `/api/whiteboards/${id}/ops`, { client: 'anna-tab1', ops: [{ op: 'del', id: 'el-rect-1' }] });
+    const ch = await call('lea', 'GET', `/api/whiteboards/${id}/changes?after=${seq}&wait=0`, undefined, LEAD);
+    expect(ch.body.changes).toEqual([expect.objectContaining({ id: 'el-rect-1', deleted: true })]);
+    expect((await call('anna', 'GET', `/api/whiteboards/${id}`)).body.elements.map((e: { id: string }) => e.id)).toEqual(['el-text-1']);
+
+    // Validierung
+    const bad = async (el: object) => (await call('lea', 'POST', `/api/whiteboards/${id}/ops`, { client: 'lea-tab1', ops: [{ op: 'put', el }] }, LEAD)).status;
+    expect(await bad({ id: 'x1y2z3', type: 'rect', x: 0, y: 0, stroke: 'red' })).toBe(400);
+    expect(await bad({ id: 'x1y2z3', type: 'script', x: 0, y: 0 })).toBe(400);
+    expect(await bad({ id: 'x1y2z3', type: 'text', x: 0, y: 0, text: 'a\u0007b' })).toBe(400);
+    expect(await bad({ id: 'x1y2z3', type: 'pen', x: 0, y: 0, points: [1, 2, 3] })).toBe(400);
+    expect(await bad({ id: 'x1y2z3', type: 'rect', x: 1e9, y: 0 })).toBe(400);
+    expect(await bad({ id: 'x1y2z3', type: 'rect', x: 0, y: 0, onclick: 'x' })).toBe(400);
+
+    // Anwesenheit
+    await call('lea', 'POST', `/api/whiteboards/${id}/presence`, { client: 'lea-tab1', x: 5, y: 6, color: '#c62828' }, LEAD);
+    const pr = await call('anna', 'GET', `/api/whiteboards/${id}/changes?after=0&wait=0&client=anna-tab1`);
+    expect(pr.body.presence).toEqual([expect.objectContaining({ name: 'Lea Admin', x: 5, y: 6 })]);
+
+    // Löschen: nur Ersteller oder Admin
+    const other = await call('anna', 'POST', '/api/whiteboards', { name: 'Annas Tafel' });
+    expect((await call('lea', 'DELETE', `/api/whiteboards/${other.body.id}`, undefined, LEAD)).status).toBe(403);
+    expect((await call('anna', 'DELETE', `/api/whiteboards/${other.body.id}`)).status).toBe(200);
+    expect((await call('lea', 'DELETE', `/api/whiteboards/${id}`, undefined, LEAD)).status).toBe(200);
+    const audit = await pool.query("SELECT action FROM werkbank.audit_log WHERE action LIKE 'whiteboard.%' AND entity_id = $1 ORDER BY id", [id]);
+    expect(audit.rows.map((r) => r.action)).toEqual(['whiteboard.create', 'whiteboard.delete']);
+    await call('anna', 'PUT', '/api/tools/permissions', { grants: [] });
   });
 });

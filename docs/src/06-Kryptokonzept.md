@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -27,13 +27,16 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Browser ↔ Werkbank | TLS 1.3 / TLS 1.2 mit ECDHE und AEAD | Serverzertifikat der internen PKI | empfohlen |
 | Backend ↔ OpenBao | TLS 1.3, ECDSA P-256 | eigene CA (`secrets/openbao/`) | empfohlen |
 | Anmeldung | OIDC, JWT-Signatur RS256/PS256/ES256 | Realm-Schlüssel von Keycloak | geeignet (RS256 ≥ 3072 Bit im Realm einstellen) |
-| SSH auf den Host | Ed25519, ECDH, AES-GCM/ChaCha20 (Härtung nach TR-02102-4) | Admin-Schlüssel | empfohlen |
+| SSH auf den Host | ECDSA/Ed25519/RSA ≥ 3072, ECDH/sntrup761, AES-GCM/AES-CTR + HMAC-SHA2-ETM (Härtung nach TR-02102-4); FIDO2-Schlüssel (`ed25519-sk`, `ecdsa-sk`) zugelassen und als Zweitfaktor erkannt | Admin-Schlüssel | empfohlen |
+| Systemweite Kryptorichtlinie des Hosts | Crypto-Policy `BSI` (sonst `DEFAULT:NO-SHA1`), RSA/DH ≥ 3072 Bit; Prüfung stündlich in *Einstellungen → Härtung* | – | empfohlen |
+| Lokale Kennwörter des Hosts | yescrypt (`ENCRYPT_METHOD YESCRYPT`), Mindestlänge 14 | – | geeignet |
 | Backups | age: X25519 + ChaCha20-Poly1305 | age-Schlüsselpaar, privat offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
-| Datenträger | LUKS2, AES-XTS-512, Argon2id | Passphrase / Netzwerkentsperrung | empfohlen |
+| Datenträger | LUKS2, AES-XTS-512, Argon2id – nur bei Einrichtung während der Installation; sonst als *nicht umgesetzt* mit Kompensation ausgewiesen (Hypervisor-Verschlüsselung) | Passphrase / Netzwerkentsperrung | empfohlen |
 | Protokoll-Hash-Kette | SHA-256 über kanonische Form (Länge:Wert je Feld) | – | empfohlen |
 | Protokoll-Checkpoints | HMAC-SHA256 | `secrets/werkbank_audit_key` (256 Bit, außerhalb der DB) | empfohlen |
 | Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
 | Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
+| Whiteboard-Inhalte | keine eigene Verschlüsselung (Transport per TLS, Datenbank im internen Netz); Tafeln sind nicht für Geheimnisse gedacht | – | – |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
 
 ## TLS-Zertifikat der Werkbank (Upload)
@@ -162,3 +165,5 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | TLS-Zertifikat per Upload (PKCS#12-Verfahren, Prüfungen, Ablage) |
+| 0.3 | Dezember 2026 | Protokoll-Hashkette v2 und HMAC-Checkpoints |
+| 0.4 | Dezember 2026 | Host-Kryptografie (Crypto-Policy, SSH mit FIDO2, yescrypt) in der Härtungsprüfung; Whiteboard-Inhalte bewusst unverschlüsselt (keine Geheimnisse) |

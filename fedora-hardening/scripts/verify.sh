@@ -4,7 +4,7 @@
 #  Ausgabe eignet sich als Nachweis für Audits (BSI-Check / NIST CA-7).
 # =============================================================================
 set -uo pipefail
-fails=0; nas=0
+fails=0; nas=0; skips=0
 IS_WSL=no
 grep -qiE 'microsoft|wsl' /proc/sys/kernel/osrelease 2>/dev/null && IS_WSL=yes
 # Optional maschinenlesbar: VERIFY_JSON=/pfad/datei.jsonl -> eine JSON-Zeile je Prüfung
@@ -14,10 +14,14 @@ sec()  { SECTION="$1"; echo "--- $1"; }
 jesc() { local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; v="${v//[$'\t\r\n']/ }"; printf '%s' "$v" | tr -d '\000-\037'; }
 rec()  { [[ -n "${VERIFY_JSON:-}" ]] && printf '{"section":"%s","title":"%s","status":"%s","detail":"%s"}\n' \
            "$(jesc "$SECTION")" "$(jesc "$1")" "$2" "$(jesc "${3:-}")" >> "$VERIFY_JSON"; return 0; }
-pass() { printf '  \033[32mPASS\033[0m  %s\n' "$1"; rec "$1" pass; }
-fail() { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; fails=$((fails+1)); rec "$1" fail; }
+pass() { printf '  \033[32mPASS\033[0m  %s%s\n' "$1" "${2:+ – $2}"; rec "$1" pass "${2:-}"; }
+fail() { printf '  \033[31mFAIL\033[0m  %s%s\n' "$1" "${2:+ – $2}"; fails=$((fails+1)); rec "$1" fail "${2:-}"; }
 na()   { printf '  \033[33mN/A \033[0m  %s – %s\n' "$1" "$2"; nas=$((nas+1)); rec "$1" na "$2"; }
-chk()  { if eval "$2" &>/dev/null; then pass "$1"; else fail "$1"; fi; }
+# skip: bewusst NICHT umgesetzte Anforderung – mit Begründung bzw. Kompensation (zählt nicht als Abweichung)
+skip() { printf '  \033[36mSKIP\033[0m  %s – %s\n' "$1" "$2"; skips=$((skips+1)); rec "$1" skip "$2"; }
+chk()  { if eval "$2" &>/dev/null; then pass "$1" "${3:-}"; else fail "$1" "${3:-}"; fi; }
+# opt: optionale Maßnahme – erfüllt oder mit Begründung als "nicht umgesetzt" ausgewiesen
+opt()  { if eval "$2" &>/dev/null; then pass "$1"; else skip "$1" "$3"; fi; }
 # chk_k: Kontrolle, die der WSL-Kernel technisch nicht bereitstellt
 chk_k() { if [[ $IS_WSL == yes ]]; then na "$1" "im WSL-Kernel nicht verfügbar"; else chk "$1" "$2"; fi; }
 # Wirksame SSH-Konfiguration: sshd -T; gelingt das nicht (z. B. im systemd-Timer ohne /run/sshd),
@@ -42,6 +46,25 @@ chk "X11Forwarding no"                        '[[ $(sshv x11forwarding) == no ]]
 chk "AllowTcpForwarding no"                   '[[ $(sshv allowtcpforwarding) == no ]]'
 chk "MaxAuthTries <= 3"                       '(( $(sshv maxauthtries) <= 3 ))'
 chk "Keine CBC-/SHA1-Algorithmen"             '[[ -n "$SSHD_T" ]] && ! grep -E "^(ciphers|macs) " <<<"$SSHD_T" | grep -qiE "cbc|hmac-sha1|md5"'
+chk "PermitEmptyPasswords no"                 '[[ $(sshv permitemptypasswords) == no ]]'
+chk "AllowAgentForwarding no"                 '[[ $(sshv allowagentforwarding) == no ]]'
+chk "PermitUserEnvironment no"                '[[ $(sshv permituserenvironment) == no ]]'
+chk "MaxSessions <= 4"                        '(( $(sshv maxsessions) <= 4 ))'
+chk "LoginGraceTime <= 60 s"                  '(( $(sshv logingracetime) <= 60 ))'
+chk "Leerlauf-Trennung (ClientAlive)"         '(( $(sshv clientaliveinterval) > 0 && $(sshv clientaliveinterval) <= 300 && $(sshv clientalivecountmax) <= 3 ))'
+chk "Nur Gruppe sshusers darf sich anmelden"  '[[ $(sshv allowgroups) == sshusers ]]'
+chk "LogLevel VERBOSE (Schlüssel-Fingerprint im Log)" '[[ $(sshv loglevel) == verbose ]]'
+chk "Anmeldehinweis (Banner)"                 '[[ $(sshv banner) == /etc/issue.net && -s /etc/issue.net ]]'
+chk "RSA-Schlüssel >= 3072 Bit"               '(( $(sshv requiredrsasize) >= 3072 ))'
+chk "sshd_config nur für root (0600)"         '[[ $(stat -c %a /etc/ssh/sshd_config) == 600 ]]'
+# Zweiter Faktor: FIDO2-Hardwareschlüssel (sk-…) sind zugelassen; erfüllt, wenn alle Admin-Schlüssel solche sind
+ssh_soft=0
+for u in $(getent group sshusers | cut -d: -f4 | tr , ' '); do
+  h="$(getent passwd "$u" | cut -d: -f6)"; [[ -r "$h/.ssh/authorized_keys" ]] || continue
+  ssh_soft=$(( ssh_soft + $(grep -vE '^\s*(#|$)' "$h/.ssh/authorized_keys" | grep -vc 'sk-' || true) ))
+done
+if (( ssh_soft == 0 )); then pass "SSH mit zweitem Faktor (FIDO2-Schlüssel)"
+else skip "SSH mit zweitem Faktor (FIDO2-Schlüssel)" "${ssh_soft} Admin-Schlüssel ohne Hardware-Token. Nicht erzwungen, damit der Notfallzugang ohne Token möglich bleibt; Kompensation: nur Schlüssel-Login, nur Gruppe sshusers, Admin-Netz/Rate-Limit, MaxAuthTries 3. Empfehlung: ssh-keygen -t ed25519-sk"; fi
 sec "Firewall"
 chk "firewalld aktiv"                         'systemctl is-active firewalld'
 chk "Default-Zone werkbank"                        '[[ $(firewall-cmd --get-default-zone) == werkbank ]]'
@@ -54,12 +77,34 @@ else
 fi
 chk "Weiterleitung 443->8443"                 'firewall-cmd --zone=werkbank --list-forward-ports | grep -q "port=443:proto=tcp:toport=8443"'
 sec "Kernel"
-for kv in kernel.kptr_restrict=2 kernel.dmesg_restrict=1 kernel.randomize_va_space=2 fs.suid_dumpable=0 \
-          net.ipv4.ip_forward=0 net.ipv4.conf.all.accept_redirects=0 net.ipv4.conf.all.send_redirects=0 \
-          net.ipv4.tcp_syncookies=1 net.ipv4.conf.all.rp_filter=1 kernel.unprivileged_bpf_disabled=1; do
-  k="${kv%%=*}"; v="${kv#*=}"
-  chk "sysctl $k=$v" "[[ \$(sysctl -n $k) == $v ]]"
-done
+# Alle Kernelparameter aus der installierten Härtungsdatei prüfen (Soll = Datei, Ist = laufender Kernel)
+SYSCTL_FILE=/etc/sysctl.d/90-bsi-hardening.conf
+if [[ -r $SYSCTL_FILE ]]; then
+  while IFS='=' read -r k v; do
+    k="$(xargs <<<"$k")"; v="$(xargs <<<"$v")"
+    [[ -z "$k" || "$k" == \#* ]] && continue
+    if ! cur="$(sysctl -n "$k" 2>/dev/null)"; then
+      na "sysctl $k=$v" "Parameter im laufenden Kernel nicht vorhanden"; continue
+    fi
+    if [[ "$(xargs <<<"$cur")" == "$v" ]]; then pass "sysctl $k=$v"; else fail "sysctl $k=$v" "aktuell: $cur"; fi
+  done < "$SYSCTL_FILE"
+else
+  fail "Kernel-Härtung installiert" "$SYSCTL_FILE fehlt"
+fi
+# Gesperrte Kernelmodule: Eintrag vorhanden und Modul nicht geladen
+MOD_FILE=/etc/modprobe.d/90-bsi-blacklist.conf
+if [[ -r $MOD_FILE ]]; then
+  mods=$(awk '$1=="install" && $3=="/bin/false"{print $2}' "$MOD_FILE")
+  n=$(wc -w <<<"$mods"); loaded=""
+  for m in $mods; do lsmod 2>/dev/null | awk '{print $1}' | grep -qx "${m//-/_}" && loaded+="$m "; done
+  if [[ -z "$loaded" ]]; then pass "Unnötige Kernelmodule gesperrt" "${n} Module (Dateisysteme, Protokolle, Bluetooth, FireWire, Thunderbolt, USB-Speicher)"
+  else fail "Unnötige Kernelmodule gesperrt" "trotz Sperre geladen: ${loaded}– Neustart nötig"; fi
+else
+  fail "Unnötige Kernelmodule gesperrt" "$MOD_FILE fehlt"
+fi
+chk "Coredumps deaktiviert"                   'grep -rqs "^Storage=none" /etc/systemd/coredump.conf.d/ && grep -qs "hard core 0" /etc/security/limits.d/90-nocore.conf'
+chk "Strg+Alt+Entf deaktiviert"               '[[ $(systemctl is-enabled ctrl-alt-del.target 2>/dev/null) == masked ]]'
+skip "Nachladen von Kernelmodulen sperren (kernel.modules_disabled)" "Nicht gesetzt: würde bis zum Neustart jedes Nachladen verhindern (Docker braucht overlay/br_netfilter, Updates neue Treiber). Kompensation: Modul-Sperrliste, SELinux, Secure Boot (falls aktiv) erzwingt signierte Module."
 if [[ $IS_WSL == yes ]]; then
   chk "USB-Storage gesperrt (modprobe-Blacklist)" 'grep -q "install usb-storage /bin/false" /etc/modprobe.d/90-bsi-blacklist.conf'
 else
@@ -68,6 +113,16 @@ fi
 sec "Dateisysteme"
 chk "/tmp noexec"                             'findmnt -no OPTIONS /tmp | grep -q noexec'
 chk "/dev/shm noexec,nosuid,nodev"            'findmnt -no OPTIONS /dev/shm | grep -q noexec'
+for mp in /var /var/log /var/log/audit /home; do
+  opt "Eigene Partition $mp" "findmnt -n $mp" \
+    "Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd hält bei voller Platte an, Plattenplatz-Überwachung in diesem Bericht."
+done
+if [[ $IS_WSL == yes ]]; then
+  na "Festplattenverschlüsselung (LUKS)" "WSL2: Verschlüsselung über BitLocker des Windows-Hosts"
+else
+  opt "Festplattenverschlüsselung (LUKS)" 'lsblk -rno TYPE | grep -qx crypt' \
+    "Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Tresor (OpenBao/AES-256-GCM), Backups mit age."
+fi
 sec "Protokollierung"
 chk_k "auditd aktiv"                          'systemctl is-active auditd'
 chk_k "Audit-Regeln geladen (>20)"            '(( $(auditctl -l | wc -l) > 20 ))'
@@ -75,23 +130,76 @@ chk_k "Audit-Regeln immutable"                'auditctl -s | grep -q "enabled 2"
 chk "Audit-Regeln hinterlegt"                 '[[ -s /etc/audit/rules.d/90-bsi.rules ]]'
 chk "journald persistent"                     '[[ -d /var/log/journal ]]'
 chk "journald Seal=yes"                       'grep -rq "^Seal=yes" /etc/systemd/journald.conf.d/'
+chk "journald Größen- und Aufbewahrungslimit"  'grep -rqs "^SystemMaxUse=" /etc/systemd/journald.conf.d/ && grep -rqs "^MaxRetentionSec=" /etc/systemd/journald.conf.d/'
+chk_k "auditd: Anhalten bei voller Platte"    'grep -qE "^disk_full_action\s*=\s*halt" /etc/audit/auditd.conf'
+LOG_SERVER=$(awk -F= '$1=="LOG_SERVER"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null)
+if [[ -n "$LOG_SERVER" ]]; then
+  chk "Weiterleitung an zentralen Log-Server" 'systemctl is-active rsyslog && [[ -s /etc/rsyslog.d/90-werkbank-remote.conf ]]' "$LOG_SERVER"
+else
+  skip "Weiterleitung an zentralen Log-Server" "Kein Log-Server angegeben (harden.sh mit LOG_SERVER=host:port erneut ausführen). Bis dahin: Protokolle lokal, gegen Manipulation versiegelt (journald FSS, auditd immutable, Werkbank-Hashkette) und im täglichen Backup."
+fi
 sec "Updates & Integrität"
 chk "dnf-automatic Timer aktiv"               'systemctl is-active dnf5-automatic.timer || systemctl is-active dnf-automatic.timer'
 chk "AIDE-Datenbank vorhanden"                '[[ -f /var/lib/aide/aide.db.gz ]]'
 chk "AIDE-Timer aktiv"                        'systemctl is-active aide-check.timer'
 chk "chrony synchronisiert"                   'chronyc tracking | grep -q "Leap status     : Normal"'
 sec "Konten"
+chk "Nur root hat UID 0"                      '[[ $(awk -F: "\$3==0" /etc/passwd | wc -l) -eq 1 ]]'
+chk "Keine Konten ohne Passwort"              '! awk -F: "\$2==\"\"" /etc/shadow | grep -q .'
+chk "/etc/shadow nicht lesbar (0000)"         '[[ $(stat -c %a /etc/shadow) == 0 ]]'
+chk "Passwort-Mindestlänge >= 14"             '(( $(awk -F= "/^minlen/{gsub(/ /,\"\",\$2); print \$2}" /etc/security/pwquality.conf.d/90-bsi.conf) >= 14 ))'
+chk "Passwort-Hash yescrypt"                  'grep -qE "^ENCRYPT_METHOD\s+YESCRYPT" /etc/login.defs'
+chk "Abmeldung inaktiver Shells (TMOUT)"      'grep -qsE "^TMOUT=[0-9]+" /etc/profile.d/98-tmout.sh' "$(awk -F= '/^TMOUT=/{print $2" s"}' /etc/profile.d/98-tmout.sh 2>/dev/null)"
+chk "cron/at nur für root"                    '[[ -f /etc/cron.allow && -f /etc/at.allow && ! -e /etc/cron.deny ]]'
+chk "Rechte crontab/cron-Verzeichnisse"       '[[ $(stat -c %a /etc/crontab) == 600 && $(stat -c %a /etc/cron.d) == 700 ]]'
+skip "Regelmäßiger Passwortwechsel (Ablaufdatum)" "Bewusst nicht gesetzt: BSI ORP.4 und NIST SP 800-63B raten von anlasslosen Wechseln ab (führen zu schwächeren Passwörtern). Wechsel nur bei Verdacht; Anmeldung ohnehin per SSH-Schlüssel."
 chk "Root-Passwort gesperrt"                  'passwd -S root | grep -qE "LK|L "'
 chk "faillock aktiv"                          'grep -q "^deny = 5" /etc/security/faillock.conf'
 chk "UMASK 027"                               'grep -qE "^UMASK\s+027" /etc/login.defs'
 chk "sudo use_pty & Logfile"                  'grep -q use_pty /etc/sudoers.d/90-bsi'
+sec "Boot & Kryptografie"
+cp="$(update-crypto-policies --show 2>/dev/null)"
+if [[ -f /usr/share/crypto-policies/policies/BSI.pol ]]; then
+  chk "Crypto-Policy BSI (TR-02102)"          '[[ $cp == BSI* ]]' "$cp"
+else
+  skip "Crypto-Policy BSI (TR-02102)" "In der installierten crypto-policies-Version nicht enthalten. Ersatz aktiv: ${cp:-unbekannt} (kein SHA-1, SSH/TLS-Algorithmen separat nach TR-02102 eingeschränkt)."
+fi
+if [[ -d /sys/firmware/efi ]] && command -v mokutil >/dev/null; then
+  opt "Secure Boot aktiv" 'mokutil --sb-state 2>/dev/null | grep -q "SecureBoot enabled"' \
+    "In Firmware/Hypervisor ausgeschaltet – nur dort aktivierbar (UEFI-Einstellungen bzw. VM-Option 'Secure Boot'). Kompensation: AIDE-Integritätsprüfung, signierte Pakete."
+else
+  skip "Secure Boot aktiv" "Server startet ohne UEFI oder Prüfwerkzeug fehlt (BIOS-Boot/WSL2). Kompensation: AIDE-Integritätsprüfung, signierte Pakete."
+fi
+if [[ $IS_WSL == yes ]]; then
+  na "GRUB-Passwort" "WSL2 hat keinen Bootloader"
+else
+  opt "GRUB-Passwort" 'grep -qs "GRUB2_PASSWORD=grub.pbkdf2" /boot/grub2/user.cfg' \
+    "Nicht automatisch gesetzt: das Passwort wird interaktiv vergeben (sudo grub2-setpassword) und darf nicht im Skript stehen. Schützt nur bei physischem Zugriff bzw. Zugriff auf die VM-Konsole – dieser ist über Rechenzentrum/Hypervisor-Rechte abgesichert."
+  chk "grub.cfg nur für root"                 '[[ ! -f /boot/grub2/grub.cfg || $(stat -c %a /boot/grub2/grub.cfg) == 600 ]]'
+fi
+skip "FIPS-Modus" "Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen)."
+
+sec "Schutz vor Schadprogrammen & Angriffen"
+skip "Virenschutz (ClamAV)" "Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; Uploads (Zertifikate, CSV) werden im Backend nur geparst, nie ausgeführt."
+skip "fail2ban / IP-Sperren" "Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx."
+opt "USBGuard (USB-Geräte freigeben)" 'systemctl is-active usbguard' \
+  "Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren."
+if [[ $(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null) == 1 ]]; then pass "IPv6 deaktiviert"
+else skip "IPv6 deaktiviert" "IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet."; fi
+
 sec "Container"
 chk "Rootful Docker deaktiviert"              '! systemctl is-active docker.service'
 chk "br_netfilter geladen (icc=false)"        '[[ -d /proc/sys/net/bridge ]]'
 chk "cgroup-Delegation für Rootless"          'grep -q "Delegate=.*cpu" /etc/systemd/system/user@.service.d/delegate.conf'
 chk "Rootless Docker (werkbank) aktiv"             'runuser -u werkbank -- env XDG_RUNTIME_DIR=/run/user/$(id -u werkbank) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u werkbank)/bus systemctl --user is-active docker'
 chk "Unnötige Dienste aus (cups/avahi)"       '! systemctl is-active cups avahi-daemon'
+WB_HOME="$(getent passwd werkbank | cut -d: -f6)"; DJ="${WB_HOME:-/nonexistent}/.config/docker/daemon.json"
+chk "Docker: no-new-privileges"               'grep -q "\"no-new-privileges\": *true" "$DJ"'
+chk "Docker: keine Kommunikation zwischen Containern (icc=false)" 'grep -q "\"icc\": *false" "$DJ"'
+chk "Docker: Logrotation"                     'grep -q "max-size" "$DJ"'
+skip "Docker: SELinux-Labels für Container" "Rootless Docker unterstützt SELinux-Labels nur eingeschränkt (selinux-enabled=false). Kompensation: Container laufen unter einem unprivilegierten Dienstkonto (User-Namespace), read_only, cap_drop ALL, no-new-privileges; der Host selbst bleibt SELinux-enforcing."
 echo
-na_txt=""; (( nas > 0 )) && na_txt=" – ${nas} Kontrolle(n) plattformbedingt nicht anwendbar (WSL2)"
+na_txt=""; (( nas > 0 )) && na_txt=" – ${nas} Kontrolle(n) nicht anwendbar"
+(( skips > 0 )) && na_txt+=" – ${skips} Maßnahme(n) bewusst nicht umgesetzt (mit Begründung)"
 if (( fails == 0 )); then echo "Ergebnis: alle anwendbaren Prüfungen bestanden${na_txt}"; else echo "Ergebnis: ${fails} Abweichung(en)${na_txt}"; fi
 exit "$fails"

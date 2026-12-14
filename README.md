@@ -2,12 +2,13 @@
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
 Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
-kleine Admin-Werkzeuge (u. a. CSV-Ersteller), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
+kleine Admin-Werkzeuge (u. a. CSV-Ersteller und ein gemeinsames Whiteboard), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
 Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
 Service-Portal (Lager im Ticket, Zertifikate automatisch ausrollen) ist vorbereitet und standardmäßig aus.
-Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles) oder `werkbank-uhd` (nur Lager).
+Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles), `werkbank-uhd` (Lager) oder
+`werkbank-abteilungsleiter`; welche Werkzeuge UHD und Abteilungsleiter nutzen, legen Admins je Rolle fest.
 
 **Status:** 0.1.0 (MVP, in Aufbau)
 
@@ -15,7 +16,7 @@ Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die der Abteilungsleiter `admin-werkbank-demo.html?lead`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Tresors ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
@@ -33,6 +34,14 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/62-zertifikat-hochladen.png" alt="Zertifikat hochladen"><br><sub><b>TLS-Zertifikat hochladen</b> – .p12 prüfen und ohne Unterbrechung aktivieren</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/67-whiteboard.png" alt="Whiteboard"><br><sub><b>Whiteboard</b> – gemeinsam zeichnen, Notizen, Pfeile, Export als SVG/PNG</sub></td>
+    <td width="50%"><img src="docs/screenshots/69-werkzeug-berechtigungen.png" alt="Berechtigungen"><br><sub><b>Werkzeug-Berechtigungen</b> – je Rolle festlegen (Default-Deny)</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/73-haertung-nicht-umgesetzt.png" alt="Nicht umgesetzt"><br><sub><b>Härtung: nicht umgesetzt</b> – jede bewusst ausgelassene BSI-Maßnahme mit Grund und Kompensation</sub></td>
+    <td width="50%"><img src="docs/screenshots/70-abteilungsleiter-start.png" alt="Abteilungsleiter"><br><sub><b>Abteilungsleiter</b> – eigene Startseite mit freigegebenen Werkzeugen</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/65-protokoll-hashkette.png" alt="Hashkette"><br><sub><b>Protokoll mit Hashkette</b> – nachrechnen, signierte Checkpoints, Export für die Revision</sub></td>
     <td width="50%"><img src="docs/screenshots/63-nutzer-anlegen.png" alt="Nutzer anlegen"><br><sub><b>Nutzer anlegen</b> – ohne Zugang als Standard, temporäres Kennwort</sub></td>
   </tr>
@@ -42,7 +51,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/44-nutzerverwaltung.png" alt="Nutzerverwaltung"><br><sub><b>Nutzerverwaltung</b> – Zugang, Kennwort, 2FA, Sperre</sub></td>
-    <td width="50%"><img src="docs/screenshots/47-haertung.png" alt="Härtung"><br><sub><b>Härtung</b> – stündlicher Bericht vom Server (BSI)</sub></td>
+    <td width="50%"><img src="docs/screenshots/47-haertung.png" alt="Härtung"><br><sub><b>Härtung</b> – stündlicher Bericht vom Server (BSI), über 80 Prüfungen</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/42-meine-links.png" alt="Meine Links"><br><sub><b>Meine Links</b> – statt Browser-Favoriten</sub></td>
@@ -141,7 +150,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). |
 | **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. |
+| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 
 ## Aufbau
@@ -245,4 +254,6 @@ Lockfiles mit npm 11 erzeugen (`npx npm@11 install`).
 ## Härtung des Hosts
 
 Siehe [`fedora-hardening/README.md`](fedora-hardening/README.md): SELinux enforcing, SSH nur mit Schlüssel,
-firewalld mit Zone `werkbank`, auditd, AIDE, sysctl, automatische Sicherheitsupdates, Backup-Timer.
+firewalld mit Zone `werkbank`, auditd, AIDE, sysctl, automatische Sicherheitsupdates, Backup-Timer,
+Shell-Timeout, cron/at nur root, optional zentraler Log-Server. Bewusst nicht umgesetzte Maßnahmen (GRUB-Passwort,
+LUKS, eigene Partitionen, USBGuard …) erscheinen in *Einstellungen → Härtung* als „nicht umgesetzt“ mit Begründung.

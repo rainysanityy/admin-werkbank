@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 
-const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', none: 'Kein Zugang' };
+const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', none: 'Kein Zugang' };
 
 type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access'; access?: Access };
 
@@ -36,7 +36,7 @@ function UserRow({ u, self, onAction }: { u: AdminUser; self: boolean; onAction:
       <td>
         <select className="select select-compact" aria-label={`Zugang für ${u.name}`} value={u.access} disabled={self}
           onChange={(e) => onAction({ user: u, action: 'access', access: e.target.value as Access })}>
-          {(['admin', 'uhd', 'none'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
+          {(['admin', 'uhd', 'lead', 'none'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
         </select>
       </td>
       <td>{!member ? <span className="muted">–</span> : u.otp ? <span className="chip status tone-success">eingerichtet</span>
@@ -94,9 +94,9 @@ function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
         <div className="field"><label htmlFor="nu-mail">E-Mail (optional)</label><input id="nu-mail" className="input" type="email" maxLength={254} value={f.email} onChange={set('email')} /></div>
         <div className="field"><label htmlFor="nu-access">Werkbank-Zugang</label>
           <select id="nu-access" className="select" value={f.access} onChange={set('access')}>
-            {(['none', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
+            {(['none', 'lead', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
           </select>
-          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
+          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : f.access === 'lead' ? 'Sieht nur die Werkzeuge, die unter Werkzeuge → Berechtigungen für Abteilungsleiter freigegeben sind. TOTP-Einrichtung beim ersten Login.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
       </form>
       <p className="body-s muted mb-0">Keycloak verlangt bei der ersten Anmeldung ein eigenes Kennwort. Das temporäre Kennwort wird nur einmal angezeigt und nicht protokolliert.</p>
     </Dialog>
@@ -159,7 +159,7 @@ function Users() {
     <>
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">Konten kommen aus dem Keycloak des Service-Portals. Hier vergeben Sie den Werkbank-Zugang und helfen bei Kennwort und zweitem Faktor.
-          {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD.` : ''}</p>
+          {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter.` : ''}</p>
         <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}>
           <input className="input search-input" type="search" placeholder="Konto suchen (Name, Anmeldename, E-Mail)" aria-label="Konto suchen" value={q}
             onChange={(e) => { setQ(e.target.value); if (!e.target.value) setTerm(''); }} />
@@ -205,17 +205,20 @@ function Users() {
   );
 }
 
-const CHECK_TONE: Record<HardeningCheck['status'], string> = { pass: 'tone-success', fail: 'tone-error', warn: 'tone-warning', info: 'tone-neutral', na: 'tone-neutral' };
-const CHECK_LABEL: Record<HardeningCheck['status'], string> = { pass: 'erfüllt', fail: 'Abweichung', warn: 'Hinweis', info: 'Info', na: 'n. a.' };
+const CHECK_TONE: Record<HardeningCheck['status'], string> = { pass: 'tone-success', fail: 'tone-error', warn: 'tone-warning', info: 'tone-neutral', na: 'tone-neutral', skip: 'tone-tertiary' };
+const CHECK_LABEL: Record<HardeningCheck['status'], string> = { pass: 'erfüllt', fail: 'Abweichung', warn: 'Hinweis', info: 'Info', na: 'n. a.', skip: 'nicht umgesetzt' };
+type CheckFilter = 'all' | 'issues' | 'skip';
+const CHECK_FILTERS: { v: CheckFilter; label: string }[] = [
+  { v: 'all', label: 'Alle' }, { v: 'issues', label: 'Abweichungen & Hinweise' }, { v: 'skip', label: 'Nicht umgesetzt' },
+];
 
-function CheckTable({ checks }: { checks: HardeningCheck[] }) {
-  const [onlyIssues, setOnlyIssues] = useState(false);
-  const shown = onlyIssues ? checks.filter((c) => c.status === 'fail' || c.status === 'warn') : checks;
+function CheckTable({ checks, filter }: { checks: HardeningCheck[]; filter: CheckFilter }) {
+  const shown = filter === 'issues' ? checks.filter((c) => c.status === 'fail' || c.status === 'warn')
+    : filter === 'skip' ? checks.filter((c) => c.status === 'skip') : checks;
   const sections = [...new Set(shown.map((c) => c.section))];
   return (
     <>
-      <label className="checkbox"><input type="checkbox" className="switch" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Nur Abweichungen und Hinweise</label>
-      {sections.length === 0 ? <p className="muted body-m">Keine Abweichungen.</p> : null}
+      {sections.length === 0 ? <p className="muted body-m">{filter === 'skip' ? 'Alles umgesetzt.' : 'Keine Abweichungen.'}</p> : null}
       {sections.map((s) => (
         <div key={s} className="card outlined hard-section">
           <h3 className="title-s mt-0">{s}</h3>
@@ -235,6 +238,7 @@ function CheckTable({ checks }: { checks: HardeningCheck[] }) {
 
 function Hardening() {
   const { data, error, loading, reload } = useApi(() => api.get<HardeningData>('/api/admin/hardening'), []);
+  const [filter, setFilter] = useState<CheckFilter>('all');
   if (!data) return <><ErrorBanner error={error} />{loading ? <ListSkeleton rows={5} /> : null}</>;
   const s = data.summary;
   return (
@@ -245,6 +249,8 @@ function Hardening() {
         <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value">{s.pass}</div><div className="label">erfüllt</div></div></div>
         <div className="kpi tone-error"><Icon name="close" size={28} /><div><div className="value">{s.fail}</div><div className="label">Abweichungen</div></div></div>
         <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value">{s.warn}</div><div className="label">Hinweise</div></div></div>
+        <button type="button" className="kpi tone-tertiary kpi-btn" onClick={() => setFilter('skip')} aria-label={`${s.skip} Maßnahmen nicht umgesetzt – anzeigen`}>
+          <Icon name="info" size={28} /><div><div className="value">{s.skip}</div><div className="label">nicht umgesetzt</div></div></button>
       </div>
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">
@@ -260,10 +266,16 @@ function Hardening() {
           <p className="body-s muted mb-0">harden.sh richtet ihn automatisch ein. In der .env muss SECURITY_REPORT_DIR auf /var/lib/werkbank-security zeigen.</p>
         </div>
       ) : null}
+      <div className="row between wrap hard-filter">
+        <div className="segmented small" role="group" aria-label="Prüfungen filtern">
+          {CHECK_FILTERS.map((f) => <button key={f.v} type="button" aria-pressed={filter === f.v} onClick={() => setFilter(f.v)}>{f.label}</button>)}
+        </div>
+        {filter === 'skip' ? <p className="body-s muted mt-0 mb-0">Bewusst nicht umgesetzte Maßnahmen mit Begründung und Kompensation – zählen nicht als Abweichung.</p> : null}
+      </div>
       <h2 className="title-l">Server (BSI IT-Grundschutz SYS.1.1/SYS.1.3, CIS)</h2>
-      {data.checks.length ? <CheckTable checks={data.checks} /> : <p className="muted body-m">–</p>}
+      {data.checks.length ? <CheckTable checks={data.checks} filter={filter} /> : <p className="muted body-m">–</p>}
       <h2 className="title-l">Anwendung</h2>
-      <CheckTable checks={data.app} />
+      <CheckTable checks={data.app} filter={filter} />
     </>
   );
 }

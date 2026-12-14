@@ -7,6 +7,10 @@ wb_admin_users: []
 wb_user: werkbank
 wb_app_dir: /srv/werkbank/app
 wb_install_docker: true
+# Zentraler Log-Server für rsyslog (host:port, TCP); leer = keine Weiterleitung ("nicht umgesetzt" in der Härtung)
+wb_log_server: ""
+# Abmeldung inaktiver Shells in Sekunden
+wb_shell_timeout: 900
 wb_ntp_servers:
   - ntp1.example.local
   - ntp2.example.local
