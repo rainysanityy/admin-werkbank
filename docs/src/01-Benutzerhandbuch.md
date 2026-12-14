@@ -83,9 +83,13 @@ Nach der Anmeldung öffnet sich die **Startseite**. Sie fasst zusammen, was gera
 
 Die Seite aktualisiert sich jede Minute von selbst.
 
+**Startseite anpassen:** Jede Person stellt ihre Startseite selbst zusammen. **Startseite anpassen** schaltet in den Bearbeitungsmodus: Karten mit der Maus an eine andere Stelle ziehen oder mit den Pfeilen verschieben, zwischen *halber* und *voller Breite* wechseln oder mit **×** ausblenden. Ausgeblendete Karten stehen oben und lassen sich mit einem Klick zurückholen. **Fertig** speichert für das eigene Konto (auf jedem Gerät gleich), **Standard** stellt die Grundeinstellung wieder her. Es gibt nur Karten zu Bereichen, die für die eigene Rolle freigegeben sind.
+
+![Startseite anpassen](../screenshots/100-startseite-anpassen.png)
+
 ## Glocke (Benachrichtigungen)
 
-Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Service-Portal. Ein Klick öffnet die Liste; ein Klick auf eine Meldung springt an die passende Stelle und markiert sie als gelesen. **Alle gelesen** leert den Zähler. Auf Wunsch zeigt der Browser zusätzlich Desktop-Hinweise, wenn die Werkbank im Hintergrund ist.
+Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Service-Portal. Ein Klick öffnet die Liste; ein Klick auf eine Meldung springt an die passende Stelle und markiert sie als gelesen. **Alle gelesen** leert den Zähler. Mit dem **×** an einer Meldung (erscheint beim Darüberfahren) wird sie entfernt, **Gelesene** entfernt alle gelesenen und **Alle** (mit Rückfrage) die ganze Liste. Entfernen gilt nur für das eigene Konto – andere Empfänger sehen die Meldung weiterhin. Auf Wunsch zeigt der Browser zusätzlich Desktop-Hinweise, wenn die Werkbank im Hintergrund ist.
 
 ![Glocke](../screenshots/41-glocke.png)
 
@@ -94,6 +98,7 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
 | Zertifikat läuft in 30 bzw. 7 Tagen ab oder ist abgelaufen | Admins |
 | Lager knapp oder leer | Admins und UHD |
+| Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD |
 | Abweichungen bei der Server-Härtung | Admins |
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
@@ -426,6 +431,16 @@ Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein 
 
 ![Menge buchen](../screenshots/34-lager-buchen.png)
 
+## Übernahme digital bestätigen (Unterschrift)
+
+Bei jeder **Ausgabe** (und bei der **Rücknahme** eines Geräts) kann die Person direkt am Bildschirm, Tablet oder mit dem Stift **unterschreiben**. Der Schalter *Digital unterschreiben lassen* ist bei Ausgaben schon an. Die Werkbank zeigt die Erklärung („Ich, …, bestätige, … erhalten zu haben …“) mit Gerät, Seriennummer, Inventarnummer und Vorgang; darunter wird unterschrieben, **Neu** löscht die Unterschrift.
+
+Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer ausgehändigt hat – **unveränderlich** und mit einer **Prüfsumme (SHA-256)** über Erklärung und Unterschrift. Im **Journal** steht dann *Unterschrieben*; ein Klick zeigt das **Übernahmeprotokoll** mit Prüfergebnis, **Drucken / PDF** erzeugt den Nachweis zum Ablegen. *Nur mit Unterschrift* filtert das Journal.
+
+![Ausgabe mit Unterschrift](../screenshots/101-lager-unterschrift.png)
+
+![Übernahmeprotokoll](../screenshots/102-lager-uebernahmeprotokoll.png)
+
 ## Geräte
 
 Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer, Inventarnummer und bei wem sie sind. Ein Klick öffnet das Gerät mit Verlauf.
@@ -440,6 +455,16 @@ Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer, Inventarnummer 
 | Ausgegeben | Zurücknehmen, Reparatur |
 | Reparatur | Zurücknehmen (wieder auf Lager), Ausmustern |
 | Ausgemustert | keine (Datenträger vorher löschen bzw. vernichten) |
+
+**Gerät löschen:** Für Fehlerfassungen (doppelt erfasst, falsche Seriennummer) gibt es im Gerät **Löschen** – mit Pflichtangabe eines Grundes. Ausgegebene Geräte müssen vorher zurückgenommen werden. Das Gerät verschwindet aus Bestand und Liste; Journal (Eintrag *Gelöscht* mit Grund), Protokoll und Übernahmeprotokolle bleiben erhalten. Für reguläre Abgänge ist *Ausmustern* der richtige Weg.
+
+## Prognose
+
+Der Reiter **Prognose** rechnet hoch, **wann ein Artikel voraussichtlich leer ist** und wann er unter den Mindestbestand fällt. Grundlage sind Ausgaben minus Rücknahmen der letzten 120 Tage, die letzten 30 Tage zählen doppelt (so wirken sich aktuelle Entwicklungen stärker aus). Ohne mindestens zwei Ausgaben gibt es keine Prognose; die Spalte *Sicherheit* (grob, mittel, gut) zeigt, auf wie vielen Ausgaben sie beruht.
+
+Die Balken *Reicht noch* sind rot bei ≤ 14 Tagen, gelb bei ≤ 30 Tagen. Dieselbe Angabe steht im Reiter *Bestand* in der Spalte *Reicht noch*. Reicht ein Artikel voraussichtlich nur noch 14 Tage, meldet sich die Glocke (einmal pro Woche) – rechtzeitig zum Nachbestellen.
+
+![Prognose](../screenshots/103-lager-prognose.png)
 
 ## Journal
 
@@ -497,7 +522,11 @@ Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssiche
 * **Link** (Strg+K), **Bild** (PNG, JPEG, WebP, GIF; auch per Einfügen aus der Zwischenablage oder Ziehen; wird automatisch verkleinert, Größe *Klein* bis *Volle Breite*), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
 * Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
 
-Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. Unter *Eigenschaften* stehen Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Eine kurze Änderungsnotiz erscheint in den Versionen.
+Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
+
+**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite. Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
+
+![Zeichnen in der Doku](../screenshots/104-doku-zeichnen.png)
 
 ![Editor wie Word](../screenshots/92-doku-editor.png)
 

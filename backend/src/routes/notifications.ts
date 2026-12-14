@@ -18,7 +18,7 @@ export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.
       pool.query(
         `SELECT n.id::text, n.kind, n.severity, n.title, n.body, n.link, n.created_at, (r.read_at IS NOT NULL) AS read
            FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_sub = $2
-          WHERE n.audience = ANY($1) ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [audList, u.sub, q.limit]),
+          WHERE n.audience = ANY($1) AND r.dismissed_at IS NULL ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [audList, u.sub, q.limit]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM notifications n
           WHERE n.audience = ANY($1) AND n.created_at > now() - interval '90 days'
@@ -41,6 +41,34 @@ export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.
     await pool.query(
       `INSERT INTO notification_reads (notification_id, user_sub)
        SELECT id, $1 FROM notifications WHERE audience = ANY($2) ON CONFLICT DO NOTHING`, [u.sub, await aud(u)]);
+    return { ok: true };
+  });
+
+  /** Eine Meldung für das eigene Konto entfernen (für andere Empfänger bleibt sie bestehen). */
+  app.delete('/api/notifications/:id', async (req) => {
+    const u = mustUser(req);
+    const id = z.coerce.number().int().positive().parse((req.params as { id: string }).id);
+    await pool.query(
+      `INSERT INTO notification_reads (notification_id, user_sub, dismissed_at)
+       SELECT id, $2, now() FROM notifications WHERE id = $1 AND audience = ANY($3)
+       ON CONFLICT (notification_id, user_sub) DO UPDATE SET dismissed_at = now()`, [id, u.sub, await aud(u)]);
+    return { ok: true };
+  });
+
+  /** Alle (oder nur die gelesenen) Meldungen für das eigene Konto entfernen. */
+  app.post('/api/notifications/clear', async (req) => {
+    const u = mustUser(req);
+    const b = z.object({ onlyRead: z.boolean().default(false) }).parse(req.body ?? {});
+    const audList = await aud(u);
+    if (b.onlyRead) {
+      await pool.query(`UPDATE notification_reads r SET dismissed_at = now() FROM notifications n
+                         WHERE r.notification_id = n.id AND r.user_sub = $1 AND n.audience = ANY($2) AND r.dismissed_at IS NULL`, [u.sub, audList]);
+    } else {
+      await pool.query(
+        `INSERT INTO notification_reads (notification_id, user_sub, dismissed_at)
+         SELECT id, $1, now() FROM notifications WHERE audience = ANY($2)
+         ON CONFLICT (notification_id, user_sub) DO UPDATE SET dismissed_at = coalesce(notification_reads.dismissed_at, now())`, [u.sub, audList]);
+    }
     return { ok: true };
   });
 }

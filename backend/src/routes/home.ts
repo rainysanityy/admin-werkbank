@@ -1,6 +1,7 @@
 /** Startseite: das Wichtigste auf einen Blick (Admins: alles; UHD/Abteilungsleiter: freigegebene Seiten und Werkzeuge + Meldungen). */
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
+import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { homeTasks } from './tasks.js';
@@ -15,6 +16,14 @@ const monitorSummary = (counts: { status: string; n: number }[], problems: unkno
   return { total: counts.reduce((a, r) => a + r.n, 0), up: by['up'] ?? 0, warn: by['warn'] ?? 0, down: by['down'] ?? 0,
     pending: by['pending'] ?? 0, paused: by['paused'] ?? 0, problems };
 };
+
+/** Persönliche Anordnung der Startseite: Karten-ID, ausgeblendet, volle Breite. Unbekannte IDs ignoriert das Frontend. */
+const layoutSchema = z.object({
+  layout: z.array(z.object({ id: z.string().regex(/^[a-z_]{1,30}$/), hidden: z.boolean().default(false), wide: z.boolean().default(false) }))
+    .max(40).refine((a) => new Set(a.map((x) => x.id)).size === a.length, 'Karte doppelt'),
+});
+const loadLayout = async (pool: pg.Pool, sub: string) =>
+  (await pool.query<{ layout: unknown }>('SELECT layout FROM user_home_layout WHERE user_sub = $1', [sub])).rows[0]?.layout ?? null;
 
 export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[]; access: ToolAccess; pages: PageAccess }) {
   const { pool } = opts;
@@ -46,13 +55,13 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
         ]) : null,
       ]);
       return {
-        role: u.role, pages, tools, notifications: unread.rows,
+        role: u.role, pages, tools, notifications: unread.rows, layout: await loadLayout(pool, u.sub),
         stock: pages.lager ? { low: low.rows, movements: moves.rows, ...counts.rows[0] } : undefined,
         tasks: tasks ?? undefined,
         monitors: monitors ? monitorSummary(monitors[0].rows, monitors[1].rows) : undefined,
       };
     }
-    const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks] = await Promise.all([
+    const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout] = await Promise.all([
       stockQ,
       pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
       pool.query(PROBLEMS_SQL),
@@ -68,6 +77,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log ORDER BY ts DESC LIMIT 8`),
       readHardeningReport(opts.reportFile),
       homeTasks(pool, u.sub),
+      loadLayout(pool, u.sub),
     ]);
     const all = [...(report?.checks ?? []), ...opts.appChecks];
     return {
@@ -81,6 +91,17 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       audit: audit.rows,
       notifications: unread.rows,
       tasks,
+      layout,
     };
+  });
+
+  /** Eigene Startseite speichern (jede Rolle, nur für das eigene Konto); leeres Layout = Standard. */
+  app.put('/api/home', async (req) => {
+    const u = mustUser(req);
+    const { layout } = layoutSchema.parse(req.body);
+    if (layout.length === 0) await pool.query('DELETE FROM user_home_layout WHERE user_sub = $1', [u.sub]);
+    else await pool.query(`INSERT INTO user_home_layout (user_sub, layout) VALUES ($1, $2::jsonb)
+                             ON CONFLICT (user_sub) DO UPDATE SET layout = EXCLUDED.layout, updated_at = now()`, [u.sub, JSON.stringify(layout)]);
+    return { ok: true };
   });
 }

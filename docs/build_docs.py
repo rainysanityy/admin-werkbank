@@ -15,6 +15,7 @@ from __future__ import annotations
 import html
 import logging
 import math
+import configparser
 import re
 import shutil
 import subprocess
@@ -53,6 +54,50 @@ def meta(md: str) -> dict[str, str]:
     return out
 
 
+PROPS_FILE = ROOT / "eigenschaften.conf"
+KEYMAP = {"titel": "title", "untertitel": "subtitle", "einstufung": "classification", "version": "version", "stand": "date",
+          "zielgruppe": "audience"}
+
+
+def properties(name: str, m: dict[str, str]) -> dict[str, str]:
+    """Eigenschaften: Front Matter < [allgemein] < [Dokumentname] aus eigenschaften.conf."""
+    out = dict(m)
+    if PROPS_FILE.exists():
+        cp = configparser.ConfigParser(interpolation=None)
+        cp.read(PROPS_FILE, encoding="utf-8")
+        for sec in ("allgemein", name):
+            if cp.has_section(sec):
+                for k, v in cp.items(sec):
+                    out[KEYMAP.get(k, k)] = v.strip()
+    return out
+
+
+SOFT_BREAKS = ("sicherheits", "konzept", "handbuch", "anleitung", "berechtigungs", "schutz", "verwaltung")
+
+
+def cover_title(title: str) -> tuple[str, int]:
+    """Lange Komposita trennbar machen (weiches Trennzeichen) und Schriftgröße so wählen, dass nichts abgeschnitten wird."""
+    words = []
+    for w in title.split():
+        if len(w) > 15:
+            for part in SOFT_BREAKS:
+                i = w.lower().find(part, 4)
+                if i > 0:
+                    w = w[:i] + "\u00ad" + w[i:]
+        words.append(w)
+    longest = max((len(seg) for w in words for seg in w.split("\u00ad")), default=10)
+    size = max(34, min(58, int(560 / (longest * 0.6))))
+    return " ".join(words), size
+
+
+def cover_rows(p: dict[str, str]) -> str:
+    rows = [("Version", p.get("version", "")), ("Stand", p.get("date", "")), ("Status", p.get("status", "")),
+            ("Verantwortlich", p.get("verantwortlich", "")), ("Freigegeben", " am ".join(x for x in (p.get("freigegeben_von", ""), p.get("freigegeben_am", "")) if x)),
+            ("Nächste Prüfung", p.get("naechste_pruefung", "")), ("Zielgruppe", p.get("audience", "")),
+            ("Verteiler", p.get("verteiler", "")), ("Gültig für", p.get("gueltig_fuer", ""))]
+    return "".join(f'<tr><td class="k">{html.escape(k)}</td><td>{html.escape(v)}</td></tr>' for k, v in rows if v)
+
+
 def pandoc(args: list[str]) -> None:
     subprocess.run(["pandoc", *args], check=True)
 
@@ -68,7 +113,7 @@ def chrome_path() -> str | None:
 HEADER = (
     '<div style="width:100%;font-family:Inter,sans-serif;font-size:7.5pt;color:#625B71;'
     'padding:0 18mm 0 20mm;display:flex;justify-content:space-between;">'
-    '<span>Admin-Werkbank · {title}</span><span>{cls}</span></div>'
+    '<span>{org} · {title}</span><span>{cls}</span></div>'
 )
 FOOTER = (
     '<div style="width:100%;font-family:Inter,sans-serif;font-size:7.5pt;color:#625B71;'
@@ -97,16 +142,20 @@ def find_heading_pages(pdf_path: Path, ids: list[str]) -> dict[str, int]:
 
 def build(md_path: Path, browser) -> Path:
     md = md_path.read_text(encoding="utf-8")
-    m = meta(md)
     name = re.sub(r"^\d+-", "", md_path.stem)
+    m = properties(name, meta(md))
     title = m.get("title", name)
     print(f"→ {name}.pdf")
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         # ---- Deckblatt ------------------------------------------------------
+        ctitle, csize = cover_title(title)
         pandoc([str(md_path), f"--template={ASSETS / 'cover.html'}", "-V", f"blob1={blob(9, 0.06)}",
-                "-V", f"blob2={blob(6, 0.09)}", "-o", str(tmp / "cover.html")])
+                "-V", f"blob2={blob(6, 0.09)}", "-V", f"cover_title={html.escape(ctitle)}", "-V", f"title_size={csize}",
+                "-V", f"cover_sub={html.escape(m.get('subtitle', ''))}", "-V", f"kicker={html.escape(m.get('organisation', 'Admin-Werkbank'))}",
+                "-V", f"cover_cls={html.escape(m.get('classification', 'Intern'))}", "-V", f"cover_rows={cover_rows(m)}",
+                "-o", str(tmp / "cover.html")])
         # ---- Inhalt ---------------------------------------------------------
         pandoc([str(md_path), "--from=markdown+fenced_divs+pipe_tables+implicit_figures",
                 f"--template={ASSETS / 'body.html'}", f"--css={ASSETS / 'pdf.css'}", "--number-sections",
@@ -121,7 +170,7 @@ def build(md_path: Path, browser) -> Path:
 
         page = browser.new_page()
         pdf_opts = dict(format="A4", print_background=True, display_header_footer=True,
-                        header_template=HEADER.format(title=html.escape(title), cls=html.escape(m.get("classification", "Intern"))),
+                        header_template=HEADER.format(org=html.escape(m.get("organisation", "Admin-Werkbank")), title=html.escape(title), cls=html.escape(m.get("classification", "Intern"))),
                         footer_template=FOOTER.format(version=m.get("version", "1.0"), date=html.escape(m.get("date", ""))),
                         margin={"top": "22mm", "bottom": "20mm", "left": "20mm", "right": "18mm"})
 
@@ -178,7 +227,7 @@ def build(md_path: Path, browser) -> Path:
         writer.add_metadata({
             "/Title": title,
             "/Subject": m.get("subtitle", ""),
-            "/Author": "Admin-Werkbank · IT-Betrieb",
+            "/Author": m.get("verantwortlich", "") or "Admin-Werkbank · IT-Betrieb",
             "/Keywords": "Admin-Werkbank, OpenBao, Keycloak, BSI, NIST, DSGVO",
             "/Creator": "pandoc + Chromium",
         })

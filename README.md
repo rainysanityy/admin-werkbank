@@ -170,7 +170,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 | [Kryptokonzept](docs/pdf/Kryptokonzept.pdf) | Verfahren, OpenBao, Verwahrung der Schlüsselteile (BSI CON.1) |
 | [Rollen- und Berechtigungskonzept](docs/pdf/Rollen-und-Berechtigungskonzept.pdf) | Rollen, Vergabe, Rezertifizierung (BSI ORP.4) |
 
-Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber).
+Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber). Deckblatt, Einstufung, Version, Status, Verantwortliche, Freigabe und Verteiler stehen zentral in [`docs/eigenschaften.conf`](docs/eigenschaften.conf) – dort anpassen, nicht in den Markdown-Dateien.
 
 ## Funktionen
 

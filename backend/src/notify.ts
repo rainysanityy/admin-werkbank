@@ -1,4 +1,5 @@
 import { TRANSPONDER_NOTICE_SQL } from './routes/transponders.js';
+import { FORECAST_SQL, forecast } from './routes/stock.js';
 import { PATCH_NOTICE_SQL } from './routes/patches.js';
 import { DOC_REVIEW_SQL } from './routes/docs.js';
 import type { DbClient } from './db.js';
@@ -116,6 +117,18 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
       title: a.available === 0 ? `Lager leer: ${a.name}` : `Lager knapp: ${a.name} (${a.available} von mind. ${a.min_stock})`,
       link: '/lager', dedupeKey: `stock:${a.id}:${a.available === 0 ? 'leer' : 'knapp'}:${day}`,
     });
+    count++;
+  }
+  // Prognose: Artikel, die in den nächsten 14 Tagen voraussichtlich leer werden (einmal pro Woche)
+  const fc = await db.query<{ id: string; name: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(FORECAST_SQL);
+  for (const a of fc.rows) {
+    if (a.available === 0 || (a.min_quantity > 0 && a.available < a.min_quantity)) continue; // meldet schon „leer/knapp“
+    const f = forecast({ available: a.available, min: a.min_quantity, used30: a.used30, used120: a.used120, outs: a.outs });
+    if (f.daysLeft === null || f.daysLeft > 14) continue;
+    await notify(db, { audience: 'stock', kind: 'stock.forecast', severity: 'warning',
+      title: `Lager: ${a.name} reicht voraussichtlich nur noch ${f.daysLeft} Tag${f.daysLeft === 1 ? '' : 'e'}`,
+      body: `Bestand ${a.available}, Verbrauch etwa ${f.perWeek.toLocaleString('de-DE')} pro Woche – rechtzeitig nachbestellen.`,
+      link: '/lager/prognose', dedupeKey: `stock:forecast:${a.id}:${isoWeek(new Date())}` });
     count++;
   }
   const tp = await db.query<{ id: string; number: string; holder: string; lost_unblocked: boolean; overdue: boolean; due_back: string | null }>(TRANSPONDER_NOTICE_SQL);

@@ -5,6 +5,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- **Startseite selbst anpassen**: Karten ziehen oder verschieben, halbe/volle Breite, ausblenden und wieder einblenden; gespeichert je Konto (Migration 022).
+- **Glocke**: Meldungen einzeln, alle gelesenen oder alle entfernen – nur für das eigene Konto (Migration 021).
+- **Lager → Prognose**: wann ein Artikel voraussichtlich leer ist bzw. unter Mindestbestand fällt (Ausgaben minus Rücknahmen, letzte 30 Tage doppelt gewichtet), Spalte *Reicht noch* im Bestand, Glocke bei ≤ 14 Tagen.
+- **Lager: Übernahme digital unterschreiben** bei Ausgabe und Rücknahme; unveränderliches Übernahmeprotokoll mit SHA-256-Prüfsumme, im Journal ansehen und drucken (Migration 023).
+- **Lager: Gerät löschen** mit Pflichtgrund (nicht bei ausgegebenen Geräten); Journal-Eintrag *Gelöscht*, Protokolle bleiben.
+- **Doku: Zeichnen** direkt im Editor und **Whiteboard-Tafeln übernehmen**; Zeichnungen bleiben bearbeitbar. Eigener Knopf **Eigenschaften** (Einstufung usw.) ohne den Text zu öffnen.
+- **PDF-Dokumentation**: Eigenschaften (Einstufung, Status, Verantwortlich, Freigabe, nächste Prüfung, Verteiler …) zentral in `docs/eigenschaften.conf`; lange Titel auf dem Deckblatt werden getrennt statt abgeschnitten.
 - **Türtransponder** im Lager (Reiter *Transponder*): Transponder, Zutrittskarten und Schlüssel mit Schließprofil erfassen (mehrere Nummern auf einmal), an Person/Abteilung mit Ticket und optional *Rückgabe bis* ausgeben, zurücknehmen, Verlust melden (Glocke erinnert täglich bis *Gesperrt bestätigen*), überfällige Rückgaben wöchentlich, Verlauf append-only (Löschfrist `TRANSPONDER_HISTORY_DAYS`, Standard 3 Jahre), CSV-Export, Suche. Gleiche Freigabe wie *Lager*. Migration 017.
 - **Abteilungs-Links**: gemeinsame Linkliste für alle Rollen unter *Links → Abteilung* und auf der Startseite; anlegen, ändern, sortieren und löschen nur Admins (`teamlink.*` im Protokoll).
 - **Dokumentation mit Texteditor wie Word** statt Markdown: Formatvorlagen (Überschrift 1–4, Hinweis, Code), fett/kursiv/unterstrichen/durchgestrichen, Schriftfarbe und Hervorhebung, Ausrichtung, Listen und Checklisten mit Einzug, Tabellen (Zeilen/Spalten, Kopfzeile, Zellen verbinden), Links, Bilder (einfügen, ziehen, verkleinert eingebettet), Einfügen aus Word mit Formatierung, Wort-/Zeichenzähler. Gespeichert als geprüftes JSON (Positivliste im Backend, kein HTML), CSP unverändert. Ältere Markdown-Seiten werden automatisch übernommen. Download als Word (.doc). Migration 016, Proxy-Pfad für Seiten bis 10 MB.

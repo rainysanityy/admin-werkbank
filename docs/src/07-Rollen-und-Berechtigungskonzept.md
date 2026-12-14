@@ -90,7 +90,8 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 
 | Funktion | Werkbank-Admin | UHD | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
 |---|---|---|---|---|
-| Lager (Bestand, Geräte, Journal) | ✓ | ✓ | – | – |
+| Lager (Bestand, Geräte, Prognose, Journal) | ✓ | ✓ | – | – |
+| Lager: Gerät löschen (mit Grund), Übernahmeprotokoll mit Unterschrift erfassen und ansehen | ✓ | ✓ (mit Freigabe *Lager: Bearbeiten*; *Lesen* = Protokolle nur ansehen) | – | – |
 | Türtransponder ansehen, erfassen, ausgeben, zurücknehmen, Verlust melden | ✓ | ✓ (mit Freigabe *Lager*; *Lesen* = nur ansehen) | Datenbank (technisch) | – |
 | Transponder löschen (nicht ausgegeben/verloren) | ✓ (protokolliert) | – | – | – |
 | Transponder-Verlauf ändern oder löschen | – (append-only, Löschfrist automatisch) | – | – | – |
@@ -120,11 +121,11 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Whiteboard: Tafel löschen | ✓ (alle) | nur selbst angelegte (wenn freigegeben) | – | – |
 | Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen, Datei-Konverter) | ✓ | wenn freigegeben | – | – |
 | Werkzeug-Freigaben je Rolle festlegen | ✓ (protokolliert) | – | – | – |
-| Startseite | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
+| Startseite (je Konto anpassbar: Reihenfolge, Breite, ausblenden) | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
 | Abteilungs-Links lesen | ✓ | ✓ (alle Rollen) | – | – |
 | Abteilungs-Links anlegen, ändern, löschen | ✓ (protokolliert) | – | – | – |
-| Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
+| Benachrichtigungen (je Konto entfernen) | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |

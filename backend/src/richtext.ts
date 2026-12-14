@@ -37,12 +37,42 @@ const NODES: Record<string, ((a: Record<string, unknown>) => Record<string, unkn
   image: (a) => {
     const src = str(a.src, 8 * 1024 * 1024);
     if (!IMG_RE.test(src)) throw new HttpError(400, 'Bilder sind nur als eingebettete PNG, JPEG, WebP oder GIF erlaubt', 'doc_image');
-    return { src, alt: str(a.alt, 300) || null, title: str(a.title, 300) || null, size: oneOf(IMG_SIZE, a.size) ?? 'full' };
+    return { src, alt: str(a.alt, 300) || null, title: str(a.title, 300) || null, size: oneOf(IMG_SIZE, a.size) ?? 'full', sketch: sanitizeSketch(a.sketch) };
   },
   table: null,
   tableHeader: (a) => cellAttrs(a),
   tableCell: (a) => cellAttrs(a),
 };
+/**
+ * Zeichnung (Skizze) zu einem Bild: Elemente wie im Whiteboard, damit sie sich später weiter bearbeiten lässt.
+ * Nur bekannte Felder, Zahlen, Farben als #rrggbb; alles andere fällt weg. Ungültig → null (Bild bleibt).
+ */
+const SKETCH_TYPES = new Set(['pen', 'line', 'arrow', 'rect', 'ellipse', 'text', 'note', 'icon']);
+const COLOR_RE = /^(#[0-9a-fA-F]{6}|none)$/;
+export function sanitizeSketch(v: unknown): string | null {
+  if (typeof v !== 'string' || !v || v.length > 600_000) return null;
+  let arr: unknown;
+  try { arr = JSON.parse(v); } catch { return null; }
+  if (!Array.isArray(arr) || arr.length > 3000) return null;
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e6 ? Math.round(x * 10) / 10 : 0);
+  const out = [];
+  for (const e of arr) {
+    if (!e || typeof e !== 'object') return null;
+    const o = e as Record<string, unknown>;
+    if (!SKETCH_TYPES.has(String(o.type))) continue;
+    const pts = Array.isArray(o.points) ? o.points.slice(0, 20_000).map(num) : undefined;
+    out.push({
+      id: str(o.id, 40).replace(/[^a-z0-9]/gi, '') || 'x', type: String(o.type), x: num(o.x), y: num(o.y), w: num(o.w), h: num(o.h),
+      ...(pts ? { points: pts } : {}),
+      stroke: COLOR_RE.test(str(o.stroke, 10)) ? str(o.stroke, 10) : '#1f1f1f', fill: COLOR_RE.test(str(o.fill, 10)) ? str(o.fill, 10) : 'none',
+      width: Math.min(40, Math.max(1, num(o.width) || 2)), z: num(o.z),
+      ...(typeof o.text === 'string' ? { text: o.text.slice(0, 2000) } : {}),
+      ...(typeof o.fontSize === 'number' ? { fontSize: Math.min(200, Math.max(8, num(o.fontSize))) } : {}),
+    });
+  }
+  return out.length ? JSON.stringify(out) : null;
+}
+
 function cellAttrs(a: Record<string, unknown>) {
   const colwidth = Array.isArray(a.colwidth) && a.colwidth.length <= 50 && a.colwidth.every((w) => Number.isInteger(w) && w > 0 && w < 5000) ? a.colwidth : null;
   return { colspan: int(a.colspan, 1, 50, 1), rowspan: int(a.rowspan, 1, 500, 1), colwidth, align: oneOf(['left', 'center', 'right'] as const, a.align) };

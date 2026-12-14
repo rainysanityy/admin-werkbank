@@ -2,6 +2,7 @@
  * Lager (User-Help-Desk): Artikel, Geräte mit Seriennummer, Buchungen.
  * Zugriff: Rolle UHD und Admin. Jede Buchung steht im Lagerjournal und im Protokoll.
  */
+import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -31,7 +32,71 @@ const deviceBody = z.object({
   notes: text(0, 2000).default(''),
 });
 
-const bookingMeta = { person: line(0, 160).default(''), ticket: line(0, 60).default(''), note: line(0, 500).default('') };
+/** Unterschrift als PNG-Data-URL (Unterschriftenfeld im Browser), max. 200 KB */
+const handoverSchema = z.object({
+  signer_name: line(2, 160),
+  signature: z.string().max(280_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, 'Unterschrift fehlt oder ist ungültig'),
+}).optional();
+const bookingMeta = { person: line(0, 160).default(''), ticket: line(0, 60).default(''), note: line(0, 500).default(''), handover: handoverSchema };
+
+export function decodeSignature(dataUrl: string): Buffer {
+  const png = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+  const magic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (png.length < 100 || png.length > 204_800 || !png.subarray(0, 8).equals(magic)) throw new HttpError(400, 'Unterschrift ist kein gültiges Bild', 'stock_signature');
+  return png;
+}
+
+/** Erklärungstext des Übernahmeprotokolls (wird mit der Unterschrift gespeichert und gehasht). */
+export function handoverStatement(o: { direction: 'out' | 'return'; signer: string; item: string; serial?: string; asset?: string; quantity: number; ticket: string; at: Date }): string {
+  const when = o.at.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' });
+  const what = `${o.quantity > 1 ? `${o.quantity} × ` : ''}${o.item}${o.serial ? `, Seriennummer ${o.serial}` : ''}${o.asset ? `, Inventarnummer ${o.asset}` : ''}`;
+  return o.direction === 'out'
+    ? `Ich, ${o.signer}, bestätige, am ${when} Uhr folgendes Betriebsmittel erhalten zu haben: ${what}.${o.ticket ? ` Vorgang ${o.ticket}.` : ''} Ich verpflichte mich, es sorgfältig zu behandeln, nur dienstlich zu nutzen und bei Verlust oder Defekt sofort die IT zu informieren.`
+    : `Ich, ${o.signer}, bestätige, am ${when} Uhr folgendes Betriebsmittel zurückgegeben zu haben: ${what}.${o.ticket ? ` Vorgang ${o.ticket}.` : ''}`;
+}
+
+async function saveHandover(c: pg.PoolClient, o: { movementId: string; direction: 'out' | 'return'; signer: string; signature: string; statement: string; by: string }): Promise<string> {
+  const png = decodeSignature(o.signature);
+  const sha = createHash('sha256').update(o.statement, 'utf8').update(png).digest('hex');
+  const r = await c.query<{ id: string }>(
+    `INSERT INTO stock_handovers (movement_id, direction, signer_name, statement, signature_png, sha256, witnessed_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+    [o.movementId, o.direction, o.signer, o.statement, png, sha, o.by]);
+  return r.rows[0]!.id;
+}
+
+/**
+ * Prognose: Verbrauch je Tag aus Ausgaben minus Rücknahmen, gewichtet (letzte 30 Tage doppelt so stark wie Tag 31–120).
+ * Bei weniger als 2 Ausgaben im Zeitraum keine Prognose.
+ */
+export function forecast(o: { available: number; min: number; used30: number; used120: number; outs: number; now?: Date }) {
+  const now = o.now ?? new Date();
+  if (o.outs < 2 || o.used120 <= 0) return { perWeek: 0, daysLeft: null, emptyOn: null, belowMinOn: null, confidence: 'none' as const };
+  const rateOld = Math.max(0, o.used120 - o.used30) / 90;
+  const rate30 = Math.max(0, o.used30) / 30;
+  const rate = (2 * rate30 + rateOld) / 3;
+  if (rate <= 0) return { perWeek: 0, daysLeft: null, emptyOn: null, belowMinOn: null, confidence: 'low' as const };
+  const day = (d: number) => new Date(now.getTime() + Math.ceil(d) * 86_400_000).toISOString().slice(0, 10);
+  const daysLeft = Math.max(0, o.available / rate);
+  const toMin = Math.max(0, (o.available - o.min) / rate);
+  return {
+    perWeek: Math.round(rate * 7 * 10) / 10,
+    daysLeft: Math.floor(daysLeft),
+    emptyOn: day(daysLeft),
+    belowMinOn: o.min > 0 ? day(toMin) : null,
+    confidence: (o.outs >= 8 ? 'high' : o.outs >= 4 ? 'medium' : 'low') as 'high' | 'medium' | 'low',
+  };
+}
+
+export const FORECAST_SQL = `
+  SELECT a.id, a.name, a.manufacturer, a.category, a.min_quantity,
+         CASE WHEN a.serialized THEN (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status = 'stock') ELSE a.quantity END AS available,
+         coalesce(sum(CASE WHEN m.created_at > now() - interval '30 days' THEN
+           CASE m.kind WHEN 'out' THEN -m.quantity WHEN 'return' THEN -m.quantity ELSE 0 END END), 0)::int AS used30,
+         coalesce(sum(CASE m.kind WHEN 'out' THEN -m.quantity WHEN 'return' THEN -m.quantity ELSE 0 END), 0)::int AS used120,
+         count(*) FILTER (WHERE m.kind = 'out')::int AS outs
+    FROM stock_articles a
+    LEFT JOIN stock_movements m ON m.article_id = a.id AND m.created_at > now() - interval '120 days' AND m.kind IN ('out','return')
+   GROUP BY a.id`;
 
 const bookBody = z.object({
   kind: z.enum(['in', 'out', 'correct']),
@@ -144,12 +209,17 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
       if (a.serialized) throw new HttpError(400, 'Geräte mit Seriennummer werden einzeln gebucht', 'stock_serialized');
       if (a.quantity + delta < 0) throw new HttpError(409, `Nicht genug auf Lager (Bestand ${a.quantity})`, 'stock_insufficient');
       await client.query('UPDATE stock_articles SET quantity = quantity + $2, updated_by = $3, updated_at = now() WHERE id = $1', [id, delta, u.username]);
-      await client.query(
-        `INSERT INTO stock_movements (article_id, article_name, kind, quantity, person, ticket, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      const mv = await client.query<{ id: string }>(
+        `INSERT INTO stock_movements (article_id, article_name, kind, quantity, person, ticket, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [id, a.name, b.kind, delta, b.person, b.ticket, b.note, u.username]);
+      let handover: string | null = null;
+      if (b.handover && b.kind === 'out') {
+        handover = await saveHandover(client, { movementId: mv.rows[0]!.id, direction: 'out', signer: b.handover.signer_name, signature: b.handover.signature, by: u.username,
+          statement: handoverStatement({ direction: 'out', signer: b.handover.signer_name, item: a.name, quantity: -delta, ticket: b.ticket, at: new Date() }) });
+      }
       await client.query('COMMIT');
       await writeAudit(pool, req, { action: `stock.book.${b.kind}`, entityType: 'stock', entityId: id,
-        details: { name: a.name, quantity: delta, person: b.person, ticket: b.ticket } });
+        details: { name: a.name, quantity: delta, person: b.person, ticket: b.ticket, handover } });
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw e;
@@ -219,8 +289,8 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const { rows } = await client.query<{ status: string; serial_no: string; assigned_to: string; article_id: string; name: string }>(
-        `SELECT d.status, d.serial_no, d.assigned_to, d.article_id, a.name FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
+      const { rows } = await client.query<{ status: string; serial_no: string; asset_tag: string; assigned_to: string; article_id: string; name: string }>(
+        `SELECT d.status, d.serial_no, d.asset_tag, d.assigned_to, d.article_id, a.name FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
           WHERE d.id = $1 FOR UPDATE OF d`, [id]);
       const d = rows[0];
       if (!d) throw notFound();
@@ -230,14 +300,19 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
       await client.query(
         `UPDATE stock_devices SET status=$2, assigned_to=$3, assigned_at=$4, updated_by=$5, updated_at=now() WHERE id=$1`,
         [id, next, person, b.kind === 'out' ? new Date() : null, u.username]);
-      await client.query(
+      const mv = await client.query<{ id: string }>(
         `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, ticket, note, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
         [d.article_id, id, d.name, d.serial_no, b.kind, b.kind === 'out' || b.kind === 'retire' ? -1 : b.kind === 'return' ? 1 : 0,
           b.kind === 'out' ? b.person : b.person || d.assigned_to, b.ticket, b.note, u.username]);
+      let handover: string | null = null;
+      if (b.handover && (b.kind === 'out' || b.kind === 'return')) {
+        handover = await saveHandover(client, { movementId: mv.rows[0]!.id, direction: b.kind, signer: b.handover.signer_name, signature: b.handover.signature, by: u.username,
+          statement: handoverStatement({ direction: b.kind, signer: b.handover.signer_name, item: d.name, serial: d.serial_no, asset: d.asset_tag, quantity: 1, ticket: b.ticket, at: new Date() }) });
+      }
       await client.query('COMMIT');
       await writeAudit(pool, req, { action: `stock.device.${b.kind}`, entityType: 'stock', entityId: id,
-        details: { name: d.name, serial: d.serial_no, from: d.status, to: next, person: b.person || d.assigned_to, ticket: b.ticket } });
+        details: { name: d.name, serial: d.serial_no, from: d.status, to: next, person: b.person || d.assigned_to, ticket: b.ticket, handover } });
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw e;
@@ -252,6 +327,56 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     if (q.article) { args.push(q.article); where.push(`article_id = $${args.length}`); }
     if (q.device) { args.push(q.device); where.push(`device_id = $${args.length}`); }
     args.push(q.limit);
-    return (await pool.query(`SELECT * FROM stock_movements ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT $${args.length}`, args)).rows;
+    return (await pool.query(`SELECT m.*, h.id AS handover_id FROM stock_movements m LEFT JOIN stock_handovers h ON h.movement_id = m.id
+      ${where.length ? `WHERE ${where.map((w) => `m.${w}`).join(' AND ')}` : ''} ORDER BY m.created_at DESC, m.id DESC LIMIT $${args.length}`, args)).rows;
+  });
+
+  // Gerät löschen (z. B. Fehlerfassung, verschrottet und abgerechnet). Ausgegebene Geräte erst zurücknehmen.
+  // Das Journal bleibt erhalten und bekommt einen Eintrag „gelöscht“; Übernahmeprotokolle bleiben ebenfalls.
+  app.delete('/api/stock/devices/:id', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = z.object({ reason: line(3, 500) }).parse(req.body ?? {});
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query<{ status: string; serial_no: string; asset_tag: string; article_id: string; name: string }>(
+        `SELECT d.status, d.serial_no, d.asset_tag, d.article_id, a.name FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE d.id = $1 FOR UPDATE OF d`, [id]);
+      const d = rows[0];
+      if (!d) throw notFound();
+      if (d.status === 'issued') throw new HttpError(409, 'Das Gerät ist ausgegeben. Bitte erst zurücknehmen.', 'stock_issued');
+      await client.query(
+        `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, note, created_by) VALUES ($1,$2,$3,$4,'delete',$5,$6,$7)`,
+        [d.article_id, id, d.name, d.serial_no, d.status === 'stock' ? -1 : 0, b.reason, u.username]);
+      await client.query('DELETE FROM stock_devices WHERE id = $1', [id]);
+      await client.query('COMMIT');
+      await writeAudit(pool, req, { action: 'stock.device.delete', entityType: 'stock', entityId: id,
+        details: { name: d.name, serial: d.serial_no, asset: d.asset_tag, status: d.status, reason: b.reason } });
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally { client.release(); }
+    return { ok: true };
+  });
+
+  // Prognose je Artikel: wann wird er voraussichtlich leer / unter Mindestbestand fallen
+  app.get('/api/stock/forecast', async () => {
+    const { rows } = await pool.query<{ id: string; name: string; manufacturer: string; category: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(FORECAST_SQL);
+    return rows.map((r) => ({ article_id: r.id, name: r.name, manufacturer: r.manufacturer, category: r.category, available: r.available, min_quantity: r.min_quantity,
+      used30: r.used30, used120: r.used120, ...forecast({ available: r.available, min: r.min_quantity, used30: r.used30, used120: r.used120, outs: r.outs }) }));
+  });
+
+  // Übernahmeprotokoll (mit Unterschrift) anzeigen
+  app.get('/api/stock/handovers/:id', async (req) => {
+    const id = idParam(req);
+    const { rows } = await pool.query<{ signature_png: Buffer; [k: string]: unknown }>(
+      `SELECT h.id, h.direction, h.signer_name, h.statement, h.signature_png, h.sha256, h.signed_at, h.witnessed_by,
+              m.article_name, m.serial_no, m.quantity, m.person, m.ticket, m.created_at
+         FROM stock_handovers h JOIN stock_movements m ON m.id = h.movement_id WHERE h.id = $1`, [id]);
+    const h = rows[0];
+    if (!h) throw notFound();
+    const { signature_png, ...rest } = h;
+    const ok = createHash('sha256').update(String(rest['statement']), 'utf8').update(signature_png).digest('hex') === rest['sha256'];
+    return { ...rest, signature: `data:image/png;base64,${signature_png.toString('base64')}`, intact: ok };
   });
 }

@@ -71,6 +71,8 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Tresor-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
 | Lager | Artikel, Seriennummern, Inventarnummern; **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
+| Übernahmeprotokolle (Lager) | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
+| Eigene Startseite, entfernte Meldungen | Anordnung der Karten je Konto; welche Meldungen ein Konto ausgeblendet hat | Admins, UHD, Abteilungsleitung |
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
 | Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, von Admins gepflegte Texte (Einleitung, Hinweis, Kontakt – nur Funktionsadressen, keine Namen); keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
 | Türtransponder | Nummer, Schließprofil, **an wen ausgegeben** (Name und Abteilung als Freitext), Ausgabe- und Rückgabedatum, Ticket, Notiz; Verlauf mit handelnder Person | Beschäftigte, Fremdfirmen, Praktikanten mit Transponder; UHD, Admins |
@@ -179,6 +181,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage); stündlicher Löschlauf | automatisch |
 | Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | täglicher Löschlauf |
 | Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist; im Journal bis zur Löschung des Systems | Journal ist revisionssicher; bei Austritt Geräte zurücknehmen; jährliche Durchsicht |
+| Übernahmeprotokolle mit Unterschrift | Nachweis über die Übergabe von Betriebsmitteln (Art. 6 Abs. 1 lit. b/c DSGVO i. V. m. § 26 BDSG bzw. Dienstvereinbarung); unveränderlich gespeichert, solange das Gerät im Bestand ist, danach Löschung im Rahmen der jährlichen Durchsicht | Unterschrift wird nur als Bild gespeichert (keine biometrischen Schreibdaten wie Druck/Geschwindigkeit), Zugriff nur mit Lager-Freigabe, Abruf protokolliert |
 | Türtransponder: aktuelle Ausgabe | solange der Transponder ausgegeben ist; bei Rückgabe wird die Person am Transponder entfernt | automatisch bei *Zurücknehmen* |
 | Türtransponder: Verlauf | 1095 Tage (`TRANSPONDER_HISTORY_DAYS`, mind. 365) – Nachweis, wer wann Zutritt hatte (Aufklärung von Vorfällen, Rückforderung) | täglicher Löschlauf |
 | Server, Netze, Tresor, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |

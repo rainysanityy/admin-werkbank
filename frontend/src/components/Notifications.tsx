@@ -13,8 +13,8 @@ import { Icon } from './Icon';
 const POLL_MS = 60_000;
 const DESKTOP_KEY = 'wb.desktopNotifications';
 
-interface Ctx { items: Notice[]; unread: number; refresh: () => void; markRead: (id: string) => void; markAllRead: () => void }
-const NoticeCtx = createContext<Ctx>({ items: [], unread: 0, refresh: () => undefined, markRead: () => undefined, markAllRead: () => undefined });
+interface Ctx { items: Notice[]; unread: number; refresh: () => void; markRead: (id: string) => void; markAllRead: () => void; remove: (id: string) => void; clear: (onlyRead: boolean) => void }
+const NoticeCtx = createContext<Ctx>({ items: [], unread: 0, refresh: () => undefined, markRead: () => undefined, markAllRead: () => undefined, remove: () => undefined, clear: () => undefined });
 export const useNotices = () => useContext(NoticeCtx);
 
 function desktopEnabled(): boolean {
@@ -73,7 +73,21 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     api.post('/api/notifications/read-all').catch(() => undefined);
   }, []);
 
-  const value = useMemo<Ctx>(() => ({ ...data, refresh, markRead, markAllRead }), [data, refresh, markRead, markAllRead]);
+  /** Entfernen gilt nur für das eigene Konto; andere Empfänger sehen die Meldung weiter. */
+  const remove = useCallback((id: string) => {
+    setData((d) => {
+      const target = d.items.find((n) => n.id === id);
+      return { items: d.items.filter((n) => n.id !== id), unread: target && !target.read ? Math.max(0, d.unread - 1) : d.unread };
+    });
+    api.del(`/api/notifications/${encodeURIComponent(id)}`).catch(() => undefined);
+  }, []);
+
+  const clear = useCallback((onlyRead: boolean) => {
+    setData((d) => (onlyRead ? { items: d.items.filter((n) => !n.read), unread: d.unread } : { items: [], unread: 0 }));
+    api.post('/api/notifications/clear', { onlyRead }).then(refresh).catch(() => undefined);
+  }, [refresh]);
+
+  const value = useMemo<Ctx>(() => ({ ...data, refresh, markRead, markAllRead, remove, clear }), [data, refresh, markRead, markAllRead, remove, clear]);
   return <NoticeCtx.Provider value={value}>{children}</NoticeCtx.Provider>;
 }
 
@@ -113,7 +127,8 @@ export function noticeIcon(n: Pick<Notice, 'kind' | 'severity'>): { icon: string
 
 /** Glocke in der Kopfzeile. */
 export function NotificationBell() {
-  const { items, unread, markRead, markAllRead, refresh } = useNotices();
+  const { items, unread, markRead, markAllRead, refresh, remove, clear } = useNotices();
+  const [confirmAll, setConfirmAll] = useState(false);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -145,7 +160,13 @@ export function NotificationBell() {
         <div className="menu-pop notif-pop" role="dialog" aria-label="Benachrichtigungen">
           <div className="row between notif-head">
             <span className="title-m">Benachrichtigungen</span>
-            {unread > 0 ? <button className="btn text small" onClick={markAllRead}><Icon name="done_all" size={18} /> Alle gelesen</button> : null}
+            <span className="row nowrap notif-actions">
+              {unread > 0 ? <button className="btn text small" onClick={markAllRead}><Icon name="done_all" size={18} /> Alle gelesen</button> : null}
+              {items.some((n) => n.read) ? <button className="btn text small" onClick={() => clear(true)} title="Alle gelesenen Meldungen entfernen"><Icon name="delete" size={18} /> Gelesene</button> : null}
+              {items.length > 0 ? (confirmAll
+                ? <button className="btn text small danger-text" onClick={() => { clear(false); setConfirmAll(false); }} onBlur={() => setConfirmAll(false)} autoFocus>Wirklich alle?</button>
+                : <button className="btn text small" onClick={() => setConfirmAll(true)} title="Alle Meldungen entfernen">Alle</button>) : null}
+            </span>
           </div>
           {items.length === 0 ? (
             <p className="muted body-m notif-empty">Keine Benachrichtigungen. Hier erscheinen Ausfälle und Wiederanläufe, ablaufende Zertifikate, knapper Lagerbestand, abgeholte oder gesperrte Freigaben und Abweichungen bei der Server-Härtung.</p>
@@ -162,6 +183,9 @@ export function NotificationBell() {
                         {n.body ? <span className="body-s muted notif-body">{n.body}</span> : null}
                         <time className="body-s muted" dateTime={n.created_at} title={fmtDateTime(n.created_at)}>{fmtRelative(n.created_at)}</time>
                       </span>
+                    </button>
+                    <button className="icon-btn small notif-del" onClick={() => remove(n.id)} aria-label={`Meldung entfernen: ${n.title}`} title="Entfernen">
+                      <Icon name="close" size={18} />
                     </button>
                   </li>
                 );

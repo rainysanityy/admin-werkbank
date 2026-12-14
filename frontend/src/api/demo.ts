@@ -3,7 +3,7 @@
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
 import { demoWhiteboard } from './demoWhiteboard';
-import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockMovement, Subnet, VaultItem } from './types';
+import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoFeatures, demoPublicMaintenances } from './demoFeatures';
@@ -247,6 +247,47 @@ const MOVES: StockMovement[] = [
   { id: 4, article_id: 'a8', device_id: null, article_name: 'USB-C auf DisplayPort, 2 m', serial_no: '', kind: 'in', quantity: 20, person: 'Lieferung Bechtle', ticket: '', note: 'Bestellung 4711', created_by: 'uhd.krause', created_at: ago(20 * 1440) },
   { id: 3, article_id: 'a1', device_id: 'd12', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF1OLD00', kind: 'retire', quantity: -1, person: '', ticket: '', note: 'SSD vernichtet (Protokoll 2026-11)', created_by: 'uhd.weber', created_at: ago(30 * 1440) },
 ];
+// Demo: Verbrauch je Woche (aus der Historie geschätzt) und Übernahmeprotokolle
+const DEMO_USAGE: Record<string, [number, StockForecast['confidence']]> = { a1: [0.8, 'medium'], a2: [0.3, 'low'], a3: [0.9, 'medium'], a4: [0.5, 'low'],
+  a5: [2.6, 'high'], a6: [3.2, 'high'], a7: [0.6, 'medium'], a8: [1.1, 'medium'] };
+function demoForecast(): StockForecast[] {
+  return stockArticles().map((a) => {
+    const u = DEMO_USAGE[a.id]; const day = (d: number) => inDays(Math.ceil(d)).slice(0, 10);
+    if (!u) return { article_id: a.id, name: a.name, manufacturer: a.manufacturer, category: a.category, available: a.in_stock, min_quantity: a.min_quantity,
+      used30: 0, used120: 0, perWeek: 0, daysLeft: null, emptyOn: null, belowMinOn: null, confidence: 'none' };
+    const rate = u[0] / 7; const left = a.in_stock / rate;
+    return { article_id: a.id, name: a.name, manufacturer: a.manufacturer, category: a.category, available: a.in_stock, min_quantity: a.min_quantity,
+      used30: Math.round(rate * 30), used120: Math.round(rate * 120), perWeek: u[0], daysLeft: Math.floor(left), emptyOn: day(left),
+      belowMinOn: a.min_quantity ? day(Math.max(0, (a.in_stock - a.min_quantity) / rate)) : null, confidence: u[1] };
+  });
+}
+const HANDOVERS = new Map<string, StockHandover>();
+function demoSignature(): string {
+  try {
+    const c = document.createElement('canvas'); c.width = 420; c.height = 140; const g = c.getContext('2d')!;
+    g.strokeStyle = '#111'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(20, 95);
+    for (let x = 20; x < 380; x += 6) g.lineTo(x, 80 + Math.sin(x / 13) * 22 + Math.cos(x / 31) * 10 - (x > 200 && x < 240 ? 30 : 0));
+    g.stroke(); g.beginPath(); g.moveTo(60, 110); g.quadraticCurveTo(200, 128, 360, 104); g.stroke();
+    return c.toDataURL('image/png');
+  } catch { return ''; }
+}
+function demoHandover(mv: StockMovement, direction: 'out' | 'return', signer: string, signature: string, by: string): string {
+  const id = `ho${mv.id}`; mv.handover_id = id;
+  const when = new Date(mv.created_at).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  const what = `${Math.abs(mv.quantity) > 1 ? `${Math.abs(mv.quantity)} × ` : ''}${mv.article_name}${mv.serial_no ? `, Seriennummer ${mv.serial_no}` : ''}`;
+  HANDOVERS.set(id, { id, direction, signer_name: signer, signature, sha256: 'b1946ac92492d2347c6235b4d2611184d9a7e1f0c3b5a8e2f4d6c8a0b2e4f6a8', signed_at: mv.created_at, witnessed_by: by,
+    article_name: mv.article_name, serial_no: mv.serial_no, quantity: mv.quantity, person: mv.person, ticket: mv.ticket, intact: true,
+    statement: direction === 'out'
+      ? `Ich, ${signer}, bestätige, am ${when} Uhr folgendes Betriebsmittel erhalten zu haben: ${what}.${mv.ticket ? ` Vorgang ${mv.ticket}.` : ''} Ich verpflichte mich, es sorgfältig zu behandeln, nur dienstlich zu nutzen und bei Verlust oder Defekt sofort die IT zu informieren.`
+      : `Ich, ${signer}, bestätige, am ${when} Uhr folgendes Betriebsmittel zurückgegeben zu haben: ${what}.${mv.ticket ? ` Vorgang ${mv.ticket}.` : ''}` });
+  return id;
+}
+let demoHandoversSeeded = false;
+function seedHandovers() {
+  if (demoHandoversSeeded) return; demoHandoversSeeded = true;
+  const sig = demoSignature(); if (!sig) return;
+  for (const id of [9, 8, 7]) { const mv = MOVES.find((x) => x.id === id); if (mv) demoHandover(mv, 'out', 'Erika Muster', sig, mv.created_by); }
+}
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
     const ds = DEVICES.filter((d) => d.article_id === a.id);
@@ -257,6 +298,11 @@ function stockArticles(): StockArticle[] {
 function demoStock(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
   const b = (body ?? {}) as Record<string, unknown>;
   const user = isUhd ? 'uhd.weber' : 'mbeispiel';
+  seedHandovers();
+  const ho = b['handover'] as { signer_name: string; signature: string } | undefined;
+  if (path === '/api/stock/forecast') return demoForecast();
+  const hm = /^\/api\/stock\/handovers\/([^/]+)$/.exec(path);
+  if (hm) { const h = HANDOVERS.get(hm[1]!); if (!h) throw new Error('Nicht gefunden'); return h; }
   if (path === '/api/stock/articles' && method === 'GET') return stockArticles();
   if (path === '/api/stock/articles' && method === 'POST') {
     const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0), String(b['location'] ?? ''));
@@ -276,6 +322,7 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
     a.quantity += delta;
     MOVES.unshift({ id: ++mvId, article_id: a.id, device_id: null, article_name: a.name, serial_no: '', kind: b['kind'] as StockMovement['kind'], quantity: delta,
       person: String(b['person'] ?? ''), ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+    if (ho && b['kind'] === 'out') demoHandover(MOVES[0]!, 'out', ho.signer_name, ho.signature, user);
     return a;
   }
   m = /^\/api\/stock\/articles\/([^/]+)\/devices$/.exec(path);
@@ -289,6 +336,12 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   m = /^\/api\/stock\/devices\/([^/]+)(\/move)?$/.exec(path);
   if (m) {
     const d = DEVICES.find((x) => x.id === m![1])!;
+    if (!m[2] && method === 'DELETE') {
+      if (d.status === 'issued') throw new Error('Das Gerät ist ausgegeben. Bitte erst zurücknehmen.');
+      MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'delete', quantity: d.status === 'stock' ? -1 : 0,
+        person: '', ticket: '', note: String(b['reason'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+      DEVICES.splice(DEVICES.indexOf(d), 1); return { ok: true };
+    }
     if (!m[2]) { Object.assign(d, b, { updated_by: user, updated_at: new Date().toISOString() }); return d; }
     const kind = b['kind'] as 'out' | 'return' | 'repair' | 'retire';
     const prev = d.assigned_to;
@@ -298,6 +351,7 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
     MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind,
       quantity: kind === 'out' || kind === 'retire' ? -1 : kind === 'return' ? 1 : 0, person: kind === 'out' ? String(b['person']) : String(b['person'] || prev),
       ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+    if (ho && (kind === 'out' || kind === 'return')) demoHandover(MOVES[0]!, kind, ho.signer_name, ho.signature, user);
     return d;
   }
   if (path === '/api/stock/movements') {
@@ -498,7 +552,9 @@ const PUBLIC_DAILY = (id: string) => Array.from({ length: 30 }, (_, i) => {
 });
 
 function demoExtras(method: string, path: string, body: unknown): unknown {
+  if (path === '/api/home' && method === 'PUT') { const l = (body as { layout: unknown[] }).layout; demoHomeLayout = l.length ? l : null; return { ok: true }; }
   if (path === '/api/home') {
+    const layout = demoHomeLayout;
     const s = stockArticles();
     const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
     const unread = myNotices().filter((n) => !n.read).slice(0, 5);
@@ -507,10 +563,10 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
       problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) };
     if (demoRole !== 'admin') {
       const p = demoPages();
-      return { role: demoRole, pages: p, tools: demoTools(), notifications: isUhd ? unread : [],
+      return { role: demoRole, pages: p, tools: demoTools(), notifications: isUhd ? unread : [], layout,
         stock: p.lager ? stock : undefined, monitors: p.uptime ? monitors : undefined, tasks: p.aufgaben ? demoHomeTasks() : undefined };
     }
-    return {
+    return { layout,
       role: 'admin', stock, notifications: unread,
       monitors: { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
         problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) },
@@ -531,6 +587,8 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     return { ok: true };
   }
   if (path === '/api/notifications') { const items = myNotices(); return { items, unread: items.filter((n) => !n.read).length }; }
+  if (path === '/api/notifications/clear') { const ob = (body as { onlyRead?: boolean })?.onlyRead; for (const n of [...myNotices()]) if (!ob || n.read) { const i = NOTICES.indexOf(n); if (i >= 0) NOTICES.splice(i, 1); } return { ok: true }; }
+  if (/^\/api\/notifications\/[^/]+$/.test(path) && method === 'DELETE') { const i = NOTICES.findIndex((x) => x.id === path.split('/').pop()); if (i >= 0) NOTICES.splice(i, 1); return { ok: true }; }
   if (path === '/api/notifications/read-all') { myNotices().forEach((n) => { n.read = true; }); return { ok: true }; }
   m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
   if (m) { const n = NOTICES.find((x) => x.id === m![1]); if (n) n.read = true; return { ok: true }; }
@@ -625,6 +683,7 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
     showBars: st.show_bars, showPercent: st.show_percent, updatedAt: new Date().toISOString(), overall, services,
     maintenances: demoPublicMaintenances(new Map(mons.filter((x) => x.public_name?.trim()).map((x) => [x.id, x.public_name!.trim()]))) };
 }
+let demoHomeLayout: unknown[] | null = null;
 let demoLastQuery = '';
 
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {

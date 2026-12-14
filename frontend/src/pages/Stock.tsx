@@ -3,8 +3,9 @@ import Transponders from './Transponders';
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { DeviceStatus, StockArticle, StockCategory, StockDevice, StockMovement } from '../api/types';
+import type { DeviceStatus, HandoverInput, StockArticle, StockCategory, StockDevice, StockForecast, StockHandover, StockMovement } from '../api/types';
 import { Icon } from '../components/Icon';
+import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime } from '../util/format';
 
@@ -35,7 +36,69 @@ const MOVE_LABEL: Record<StockMovement['kind'], { label: string; tone: string }>
   repair: { label: 'Reparatur', tone: 'tone-warning' },
   retire: { label: 'Ausgemustert', tone: 'tone-neutral' },
   correct: { label: 'Korrektur', tone: 'tone-neutral' },
+  delete: { label: 'Gelöscht', tone: 'tone-error' },
 };
+
+/* ---------------------------------------------------------------- Übernahme mit Unterschrift */
+/** Unterschrift der übernehmenden (bzw. zurückgebenden) Person direkt am Gerät oder Tablet. */
+function HandoverFields({ direction, person, item, value, onChange }: {
+  direction: 'out' | 'return'; person: string; item: string;
+  value: { on: boolean; name: string; sig: string | null }; onChange: (v: { on: boolean; name: string; sig: string | null }) => void;
+}) {
+  return (
+    <fieldset className="handover-box">
+      <legend className="label-l"><Icon name="edit" size={18} /> {direction === 'out' ? 'Übernahme bestätigen' : 'Rückgabe bestätigen'}</legend>
+      <label className="checkbox"><input type="checkbox" className="switch" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} />
+        Digital unterschreiben lassen (Übernahmeprotokoll)</label>
+      {value.on ? (
+        <>
+          <div className="field"><label htmlFor="ho-name">Name der unterschreibenden Person <span className="req">*</span></label>
+            <input id="ho-name" className="input" value={value.name} placeholder={person || 'Vor- und Nachname'} onChange={(e) => onChange({ ...value, name: e.target.value })} /></div>
+          <p className="body-s handover-text">
+            {direction === 'out'
+              ? <>Ich, <strong>{value.name || person || '…'}</strong>, bestätige, <strong>{item}</strong> erhalten zu haben. Ich behandle es sorgfältig, nutze es nur dienstlich und melde Verlust oder Defekt sofort der IT.</>
+              : <>Ich, <strong>{value.name || person || '…'}</strong>, bestätige die Rückgabe von <strong>{item}</strong>.</>}
+          </p>
+          <SignaturePad onChange={(sig) => onChange({ ...value, sig })} />
+          <p className="body-s muted mt-0">Gespeichert werden Name, Erklärung, Unterschrift und Zeitpunkt – unveränderlich, mit Prüfsumme. Das Protokoll lässt sich im Journal ansehen und drucken.</p>
+        </>
+      ) : null}
+    </fieldset>
+  );
+}
+const handoverPayload = (h: { on: boolean; name: string; sig: string | null }, person: string): HandoverInput | undefined =>
+  h.on && h.sig ? { signer_name: (h.name || person).trim(), signature: h.sig } : undefined;
+const handoverMissing = (h: { on: boolean; name: string; sig: string | null }, person: string) => h.on && (!h.sig || (h.name || person).trim().length < 2);
+
+/** Übernahmeprotokoll ansehen und drucken */
+function HandoverDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const { data, error } = useApi(() => (id ? api.get<StockHandover>(`/api/stock/handovers/${id}`) : Promise.resolve(null)), [id]);
+  if (!id) return null;
+  return (
+    <Dialog open title={data?.direction === 'return' ? 'Rückgabeprotokoll' : 'Übernahmeprotokoll'} onClose={onClose} closeOnBackdrop
+      actions={<><span className="grow" /><button className="btn text" onClick={onClose}>Schließen</button>
+        <button className="btn filled" disabled={!data} onClick={() => window.print()}><Icon name="print" size={20} /> Drucken / PDF</button></>}>
+      <ErrorBanner error={error} />
+      {!data ? <ListSkeleton rows={3} /> : (
+        <div className="handover-doc print-area">
+          <h2 className="title-m mt-0">{data.direction === 'return' ? 'Rückgabe von Betriebsmitteln' : 'Übernahme von Betriebsmitteln'}</h2>
+          <dl className="kv">
+            <dt>Betriebsmittel</dt><dd><strong>{data.quantity && Math.abs(data.quantity) > 1 ? `${Math.abs(data.quantity)} × ` : ''}{data.article_name}</strong></dd>
+            {data.serial_no ? <><dt>Seriennummer</dt><dd className="mono">{data.serial_no}</dd></> : null}
+            {data.ticket ? <><dt>Vorgang</dt><dd className="mono">{data.ticket}</dd></> : null}
+            <dt>Unterschrieben</dt><dd>{fmtDateTime(data.signed_at)} von <strong>{data.signer_name}</strong></dd>
+            <dt>Ausgehändigt von</dt><dd>{data.witnessed_by}</dd>
+          </dl>
+          <p className="body-m handover-text">{data.statement}</p>
+          <div className="handover-sig"><img src={data.signature} alt={`Unterschrift von ${data.signer_name}`} /><span>{data.signer_name}</span></div>
+          <p className={`body-s ${data.intact ? 'muted' : 'error-text'}`}>
+            <Icon name={data.intact ? 'shield_check' : 'shield_x'} size={16} /> {data.intact ? 'Prüfsumme stimmt – Erklärung und Unterschrift sind unverändert.' : 'Prüfsumme stimmt NICHT – bitte Admin informieren.'}
+            <span className="mono"> SHA-256 {data.sha256.slice(0, 16)}…</span></p>
+        </div>
+      )}
+    </Dialog>
+  );
+}
 
 const low = (a: StockArticle) => a.min_quantity > 0 && a.in_stock < a.min_quantity;
 const articleTitle = (a: { manufacturer: string; name: string }) => (a.manufacturer ? `${a.manufacturer} ${a.name}` : a.name);
@@ -103,17 +166,18 @@ function BookDialog({ article, onClose, onSaved }: { article: StockArticle | nul
   const [person, setPerson] = useState('');
   const [ticket, setTicket] = useState('');
   const [note, setNote] = useState('');
+  const [ho, setHo] = useState({ on: true, name: '', sig: null as string | null });
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { setKind('out'); setQty(1); setPerson(''); setTicket(''); setNote(''); setError(null); }, [article, setError]);
+  useEffect(() => { setKind('out'); setQty(1); setPerson(''); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); }, [article, setError]);
   if (!article) return null;
   const submit = () => save(async () => {
-    await api.post(`/api/stock/articles/${article.id}/book`, { kind, quantity: qty, person, ticket, note });
+    await api.post(`/api/stock/articles/${article.id}/book`, { kind, quantity: qty, person, ticket, note, handover: kind === 'out' ? handoverPayload(ho, person) : undefined });
     onSaved();
   }, kind === 'in' ? 'Eingang gebucht' : kind === 'out' ? 'Ausgabe gebucht' : 'Bestand korrigiert');
   return (
     <Dialog open title={`Buchen: ${articleTitle(article)}`} onClose={onClose}
       actions={<><span className="grow" /><button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || qty === 0 || (kind === 'out' && !person)} onClick={() => void submit()}>Buchen</button></>}>
+        <button className="btn filled" disabled={busy || qty === 0 || (kind === 'out' && (!person || handoverMissing(ho, person)))} onClick={() => void submit()}>Buchen</button></>}>
       <p className="body-m mt-0">Aktueller Bestand: <strong>{article.in_stock}</strong>{article.min_quantity ? <span className="muted"> · Mindestbestand {article.min_quantity}</span> : null}</p>
       <Segmented label="Buchungsart" value={kind} onChange={setKind}
         options={[{ value: 'out', label: 'Ausgabe', icon: 'package_out' }, { value: 'in', label: 'Eingang', icon: 'package_in' }, { value: 'correct', label: 'Korrektur', icon: 'edit' }]} />
@@ -130,6 +194,7 @@ function BookDialog({ article, onClose, onSaved }: { article: StockArticle | nul
       ) : null}
       <div className="field"><label htmlFor="b-note">Notiz</label>
         <input id="b-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'correct' ? 'Grund der Korrektur, z. B. Inventur' : ''} /></div>
+      {kind === 'out' ? <HandoverFields direction="out" person={person} item={`${qty > 1 ? `${qty} × ` : ''}${articleTitle(article)}`} value={ho} onChange={setHo} /> : null}
     </Dialog>
   );
 }
@@ -182,20 +247,26 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
 
 function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null; onClose: () => void; onSaved: () => void }) {
   const canEdit = useCanEdit('lager');
-  const [mode, setMode] = useState<'view' | 'edit' | 'out' | 'return' | 'repair' | 'retire'>('view');
+  const [mode, setMode] = useState<'view' | 'edit' | 'out' | 'return' | 'repair' | 'retire' | 'delete'>('view');
+  const [ho, setHo] = useState({ on: true, name: '', sig: null as string | null });
+  const [showHo, setShowHo] = useState<string | null>(null);
   const [d, setD] = useState<DeviceInput>(EMPTY_DEVICE);
   const [person, setPerson] = useState('');
   const [ticket, setTicket] = useState('');
   const [note, setNote] = useState('');
   const { busy, error, save, setError } = useSaver();
   const history = useApi(() => (device ? api.get<StockMovement[]>('/api/stock/movements', { device: device.id }) : Promise.resolve([])), [device?.id]);
-  useEffect(() => { setMode('view'); setPerson(''); setTicket(''); setNote(''); setError(null); if (device) setD({ ...device }); }, [device, setError]);
+  useEffect(() => { setMode('view'); setPerson(''); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD({ ...device }); }, [device, setError]);
+  useEffect(() => { setHo({ on: mode === 'out', name: '', sig: null }); }, [mode]);
   if (!device) return null;
   const st = DEVICE_STATUS[device.status];
   const move = (kind: 'out' | 'return' | 'repair' | 'retire') => save(async () => {
-    await api.post(`/api/stock/devices/${device.id}/move`, { kind, person, ticket, note });
+    const who = kind === 'out' ? person : device.assigned_to;
+    await api.post(`/api/stock/devices/${device.id}/move`, { kind, person, ticket, note,
+      handover: kind === 'out' || kind === 'return' ? handoverPayload(ho, who) : undefined });
     onSaved();
   }, { out: 'Ausgabe gebucht', return: 'Rücknahme gebucht', repair: 'In Reparatur gebucht', retire: 'Ausgemustert' }[kind]);
+  const remove = () => save(async () => { await api.del(`/api/stock/devices/${device.id}`, { reason: note }); onSaved(); }, 'Gerät gelöscht');
   const saveEdit = () => save(async () => { await api.put(`/api/stock/devices/${device.id}`, d); onSaved(); }, 'Gerät gespeichert');
   const w = daysUntil(device.warranty_until);
   const moveForm = mode === 'out' || mode === 'return' || mode === 'repair' || mode === 'retire';
@@ -203,6 +274,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
     <Dialog open title={`${deviceTitle(device)} · ${device.serial_no}`} onClose={onClose} closeOnBackdrop={mode === 'view'}
       actions={mode === 'view' && !canEdit ? <><span className="grow" /><button className="btn text" onClick={onClose}>Schließen</button></> : mode === 'view' ? <>
         <button className="btn text" onClick={() => setMode('edit')}><Icon name="edit" size={20} /> Bearbeiten</button>
+        {device.status !== 'issued' ? <button className="btn text danger-text" onClick={() => setMode('delete')}><Icon name="delete" size={20} /> Löschen</button> : null}
         <span className="grow" />
         {device.status === 'stock' || device.status === 'repair' ? <button className="btn text" onClick={() => setMode('retire')}><Icon name="archive" size={20} /> Ausmustern</button> : null}
         {device.status === 'stock' || device.status === 'issued' ? <button className="btn outlined" onClick={() => setMode('repair')}><Icon name="repair" size={20} /> Reparatur</button> : null}
@@ -212,7 +284,8 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
         <span className="grow" />
         <button className="btn text" onClick={() => setMode('view')}>Zurück</button>
         {mode === 'edit' ? <button className="btn filled" disabled={busy || !d.serial_no} onClick={() => void saveEdit()}>Speichern</button> : null}
-        {moveForm ? <button className="btn filled" disabled={busy || (mode === 'out' && !person)} onClick={() => void move(mode)}>
+        {mode === 'delete' ? <button className="btn filled danger" disabled={busy || note.trim().length < 3} onClick={() => void remove()}><Icon name="delete" size={20} /> Endgültig löschen</button> : null}
+        {moveForm ? <button className="btn filled" disabled={busy || (mode === 'out' && !person) || ((mode === 'out' || mode === 'return') && handoverMissing(ho, mode === 'out' ? person : device.assigned_to))} onClick={() => void move(mode)}>
           {{ out: 'Ausgeben', return: 'Zurücknehmen', repair: 'In Reparatur geben', retire: 'Ausmustern' }[mode]}</button> : null}
       </>}>
       <div className="row wrap"><span className={`chip status ${st.tone}`}>{st.label}</span>
@@ -220,6 +293,13 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
         {device.asset_tag ? <span className="tag mono">{device.asset_tag}</span> : null}</div>
       <ErrorBanner error={error} />
       {mode === 'edit' ? <DeviceForm d={d} set={(k, v) => setD((x) => ({ ...x, [k]: v }))} /> : null}
+      {mode === 'delete' ? (
+        <div className="stack">
+          <div className="banner tone-error"><Icon name="warning" size={20} /><span>Das Gerät verschwindet aus Bestand und Geräteliste. Journal, Protokoll und Übernahmeprotokolle bleiben erhalten. Für reguläre Abgänge lieber „Ausmustern“ nutzen.</span></div>
+          <div className="field"><label htmlFor="m-reason">Grund <span className="req">*</span></label>
+            <input id="m-reason" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. doppelt erfasst, falsche Seriennummer" autoFocus /></div>
+        </div>
+      ) : null}
       {mode === 'view' ? (
         <dl className="kv">
           <dt>Seriennummer</dt><dd className="mono">{device.serial_no}</dd>
@@ -243,6 +323,10 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
             <div className="field"><label htmlFor="m-note">Notiz</label>
               <input id="m-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'repair' ? 'Fehlerbild, Dienstleister' : ''} /></div>
           </div>
+          {mode === 'out' || (mode === 'return' && device.status === 'issued') ? (
+            <HandoverFields direction={mode} person={mode === 'out' ? person : device.assigned_to}
+              item={`${deviceTitle(device)}, SN ${device.serial_no}${device.asset_tag ? `, Inv.-Nr. ${device.asset_tag}` : ''}`} value={ho} onChange={setHo} />
+          ) : null}
         </div>
       ) : null}
       {mode === 'view' ? (
@@ -251,11 +335,79 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
           {history.data?.length ? history.data.map((m) => (
             <div key={m.id} className="row wrap body-s"><span className={`chip ${MOVE_LABEL[m.kind].tone}`}>{MOVE_LABEL[m.kind].label}</span>
               <span>{fmtDateTime(m.created_at)}</span>{m.person ? <span>· {m.person}</span> : null}{m.ticket ? <span className="mono">· {m.ticket}</span> : null}
-              {m.note ? <span className="muted">· {m.note}</span> : null}<span className="muted">· {m.created_by}</span></div>
+              {m.note ? <span className="muted">· {m.note}</span> : null}<span className="muted">· {m.created_by}</span>
+              {m.handover_id ? <button type="button" className="btn text small" onClick={() => setShowHo(m.handover_id!)}><Icon name="edit" size={16} /> Protokoll</button> : null}</div>
           )) : <span className="body-s muted">Keine Buchungen.</span>}
         </div>
       ) : null}
+      <HandoverDialog id={showHo} onClose={() => setShowHo(null)} />
     </Dialog>
+  );
+}
+
+/* ---------------------------------------------------------------- Prognose */
+const CONF: Record<StockForecast['confidence'], string> = { none: 'zu wenig Daten', low: 'grob', medium: 'mittel', high: 'gut' };
+function reachTone(f: StockForecast): string {
+  if (f.daysLeft === null) return 'tone-neutral';
+  return f.daysLeft <= 14 ? 'tone-error' : f.daysLeft <= 30 ? 'tone-warning' : 'tone-success';
+}
+function ReachChip({ f }: { f?: StockForecast }) {
+  if (!f || f.daysLeft === null) return <span className="muted body-s">–</span>;
+  return <span className={`chip status ${reachTone(f)}`} title={`Leer voraussichtlich am ${fmtDate(f.emptyOn)} · Verbrauch ≈ ${f.perWeek.toLocaleString('de-DE')}/Woche`}>
+    {f.daysLeft === 0 ? 'leer' : f.daysLeft > 365 ? '> 1 Jahr' : `≈ ${f.daysLeft} Tage`}</span>;
+}
+
+function Forecast() {
+  const { data, error, loading } = useApi(() => api.get<StockForecast[]>('/api/stock/forecast'), []);
+  const [all, setAll] = useState(false);
+  const list = useMemo(() => (data ?? [])
+    .filter((f) => all || f.daysLeft !== null)
+    .sort((a, b) => (a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9) || a.name.localeCompare(b.name)), [data, all]);
+  const soon = (data ?? []).filter((f) => f.daysLeft !== null && f.daysLeft <= 14).length;
+  const month = (data ?? []).filter((f) => f.daysLeft !== null && f.daysLeft > 14 && f.daysLeft <= 30).length;
+  const max = Math.max(60, ...list.map((f) => Math.min(f.daysLeft ?? 0, 120)));
+  return (
+    <>
+      <div className="kpi-row">
+        <div className={`kpi ${soon ? 'tone-error' : 'tone-success'}`}><Icon name="hourglass" size={28} /><div><div className="value">{soon}</div><div className="label">leer in ≤ 14 Tagen</div></div></div>
+        <div className={`kpi ${month ? 'tone-warning' : 'tone-success'}`}><Icon name="calendar" size={28} /><div><div className="value">{month}</div><div className="label">leer in 15–30 Tagen</div></div></div>
+        <div className="kpi tone-neutral"><Icon name="trending" size={28} /><div><div className="value">{(data ?? []).filter((f) => f.daysLeft !== null).length}</div><div className="label">Artikel mit Prognose</div></div></div>
+      </div>
+      <div className="wb-toolbar">
+        <p className="body-s muted mt-0 mb-0 grow">Grundlage: Ausgaben minus Rücknahmen der letzten 120 Tage, die letzten 30 Tage zählen doppelt. Ohne mindestens zwei Ausgaben gibt es keine Prognose. Wird ein Artikel voraussichtlich in 14 Tagen leer, meldet sich die Glocke.</p>
+        <label className="checkbox body-s"><input type="checkbox" className="switch" checked={all} onChange={(e) => setAll(e.target.checked)} /> Auch ohne Prognose</label>
+      </div>
+      <ErrorBanner error={error} />
+      {loading && !data ? <ListSkeleton /> : null}
+      {data && !list.length ? <EmptyState icon="trending" title="Noch keine Prognose"><p className="muted">Sobald Artikel ausgegeben werden, rechnet die Werkbank hoch, wann sie leer sind.</p></EmptyState> : null}
+      {list.length ? (
+        <div className="table-wrap">
+          <table className="data fc-table">
+            <thead><tr><th>Artikel</th><th className="num">Bestand</th><th className="num">Verbrauch/Woche</th><th>Reicht noch</th><th>Leer am</th><th>Unter Mindestbestand am</th><th>Sicherheit</th></tr></thead>
+            <tbody>
+              {list.map((f) => (
+                <tr key={f.article_id}>
+                  <td><span className="row nowrap"><Icon name={CATEGORY[f.category].icon} size={20} /> <strong>{articleTitle(f)}</strong></span></td>
+                  <td className="num">{f.available}{f.min_quantity ? <span className="muted body-s"> / min. {f.min_quantity}</span> : null}</td>
+                  <td className="num">{f.daysLeft === null ? <span className="muted">–</span> : f.perWeek.toLocaleString('de-DE')}</td>
+                  <td className="fc-reach">
+                    {f.daysLeft === null ? <span className="muted body-s">–</span> : (
+                      <div className="fc-bar" title={`≈ ${f.daysLeft} Tage`}>
+                        <span className={`fc-fill ${reachTone(f)}`} style={{ width: `${Math.max(3, Math.min(100, (Math.min(f.daysLeft, 120) / max) * 100))}%` }} />
+                        <span className="fc-label">{f.daysLeft === 0 ? 'leer' : f.daysLeft > 365 ? '> 1 Jahr' : `${f.daysLeft} Tage`}</span>
+                      </div>
+                    )}
+                  </td>
+                  <td>{f.emptyOn && (f.daysLeft ?? 999) <= 365 ? fmtDate(f.emptyOn) : <span className="muted">–</span>}</td>
+                  <td>{f.belowMinOn && (f.daysLeft ?? 999) <= 365 ? fmtDate(f.belowMinOn) : <span className="muted">–</span>}</td>
+                  <td><span className="body-s muted">{CONF[f.confidence]}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -263,6 +415,8 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
 function Articles({ onChanged }: { onChanged: () => void }) {
   const canEdit = useCanEdit('lager');
   const { data, error, loading, reload } = useApi(() => api.get<StockArticle[]>('/api/stock/articles'), []);
+  const fc = useApi(() => api.get<StockForecast[]>('/api/stock/forecast'), [data]);
+  const fcBy = useMemo(() => new Map((fc.data ?? []).map((f) => [f.article_id, f])), [fc.data]);
   const [params] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [cat, setCat] = useState('');
@@ -302,7 +456,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
       {list.length ? (
         <div className="table-wrap">
           <table className="data stock-table">
-            <thead><tr><th>Kategorie</th><th>Artikel</th><th className="num">Auf Lager</th><th className="num">Ausgegeben</th><th className="num">Mindestbestand</th><th>Lagerort</th><th aria-label="Aktionen" /></tr></thead>
+            <thead><tr><th>Kategorie</th><th>Artikel</th><th className="num">Auf Lager</th><th className="num">Ausgegeben</th><th className="num">Mindestbestand</th><th>Reicht noch</th><th>Lagerort</th><th aria-label="Aktionen" /></tr></thead>
             <tbody>
               {list.map((a) => (
                 <tr key={a.id} className="clickable" onClick={() => setEdit(a)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setEdit(a); }}>
@@ -312,6 +466,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
                     {low(a) ? <span className="chip status tone-error">nachbestellen</span> : null}</td>
                   <td className="num">{a.serialized ? a.issued : <span className="muted">–</span>}</td>
                   <td className="num">{a.min_quantity || <span className="muted">–</span>}</td>
+                  <td><ReachChip f={fcBy.get(a.id)} /></td>
                   <td>{a.location}</td>
                   <td className="actions" onClick={(e) => e.stopPropagation()}>
                     {!canEdit ? null : a.serialized
@@ -385,15 +540,18 @@ function Devices() {
 function Journal() {
   const { data, error, loading } = useApi(() => api.get<StockMovement[]>('/api/stock/movements', { limit: 300 }), []);
   const [q, setQ] = useState('');
+  const [onlySigned, setOnlySigned] = useState(false);
+  const [showHo, setShowHo] = useState<string | null>(null);
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return (data ?? []).filter((m) => !n || [m.article_name, m.serial_no, m.person, m.ticket, m.note, m.created_by].some((v) => v.toLowerCase().includes(n)));
-  }, [data, q]);
+    return (data ?? []).filter((m) => (!onlySigned || m.handover_id) && (!n || [m.article_name, m.serial_no, m.person, m.ticket, m.note, m.created_by].some((v) => v.toLowerCase().includes(n))));
+  }, [data, q, onlySigned]);
   return (
     <>
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
           placeholder="Artikel, Seriennummer, Person, Ticket …" aria-label="Journal durchsuchen" /></div>
+        <button className="chip filter" aria-pressed={onlySigned} onClick={() => setOnlySigned((x) => !x)}><Icon name="edit" size={16} /> Nur mit Unterschrift</button>
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
@@ -401,7 +559,7 @@ function Journal() {
       {list.length ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Zeit</th><th>Buchung</th><th>Artikel</th><th className="num">Menge</th><th>Person</th><th>Ticket</th><th>Notiz</th><th>Gebucht von</th></tr></thead>
+            <thead><tr><th>Zeit</th><th>Buchung</th><th>Artikel</th><th className="num">Menge</th><th>Person</th><th>Ticket</th><th>Notiz</th><th>Gebucht von</th><th>Nachweis</th></tr></thead>
             <tbody>
               {list.map((m) => (
                 <tr key={m.id}>
@@ -410,6 +568,7 @@ function Journal() {
                   <td>{m.article_name}{m.serial_no ? <div className="mono body-s muted">{m.serial_no}</div> : null}</td>
                   <td className="num mono">{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</td>
                   <td>{m.person}</td><td className="mono">{m.ticket}</td><td>{m.note}</td><td>{m.created_by}</td>
+                  <td>{m.handover_id ? <button className="btn text small" onClick={() => setShowHo(m.handover_id!)}><Icon name="edit" size={16} /> Unterschrieben</button> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -417,11 +576,12 @@ function Journal() {
         </div>
       ) : null}
       <p className="body-s muted">Das Journal lässt sich nicht ändern. Korrekturen werden als eigene Buchung erfasst.</p>
+      <HandoverDialog id={showHo} onClose={() => setShowHo(null)} />
     </>
   );
 }
 
-export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'devices' | 'journal' | 'transponder' }) {
+export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'devices' | 'journal' | 'transponder' | 'forecast' }) {
   const [, setTick] = useState(0);
   return (
     <>
@@ -429,10 +589,11 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/lager" end className="tab"><Icon name="package" size={20} /> Bestand</NavLink>
         <NavLink to="/lager/geraete" className="tab"><Icon name="laptop" size={20} /> Geräte</NavLink>
+        <NavLink to="/lager/prognose" className="tab"><Icon name="trending" size={20} /> Prognose</NavLink>
         <NavLink to="/lager/transponder" className="tab"><Icon name="key" size={20} /> Transponder</NavLink>
         <NavLink to="/lager/journal" className="tab"><Icon name="history" size={20} /> Journal</NavLink>
       </nav>
-      {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'transponder' ? <Transponders /> : <Journal />}
+      {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'transponder' ? <Transponders /> : tab === 'forecast' ? <Forecast /> : <Journal />}
     </>
   );
 }

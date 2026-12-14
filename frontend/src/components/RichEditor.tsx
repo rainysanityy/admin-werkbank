@@ -16,6 +16,8 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Icon } from './Icon';
+import { SketchDialog } from './SketchDialog';
+import type { El } from '../pages/tools/Whiteboard';
 import { Markdown } from '../util/markdown';
 
 export const TEXT_COLORS = [
@@ -121,6 +123,12 @@ const SizedImage = Image.extend({
         default: 'full',
         parseHTML: (el: HTMLElement) => IMG_SIZES.find((s) => el.classList.contains(`img-${s.id}`))?.id ?? 'full',
         renderHTML: (a: { size?: string }) => ({ class: `img-${a.size ?? 'full'}` }),
+      },
+      // Zeichnung: Elemente (JSON), damit sie sich erneut bearbeiten lässt
+      sketch: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-sketch'),
+        renderHTML: (a: { sketch?: string | null }) => (a.sketch ? { 'data-sketch': '1' } : {}),
       },
     };
   },
@@ -247,13 +255,27 @@ function Toolbar({ editor, onImageError }: { editor: Editor; onImageError: (m: s
       align: ((e.getAttributes('paragraph').textAlign ?? e.getAttributes('heading').textAlign) as Align | null) ?? 'left',
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'),
       table: e.isActive('table'), image: e.isActive('image'), imgSize: (e.getAttributes('image').size as string | undefined) ?? 'full',
+      sketch: e.isActive('image') && !!e.getAttributes('image').sketch,
       canUndo: e.can().undo(), canRedo: e.can().redo(),
       canSink: e.can().sinkListItem('listItem') || e.can().sinkListItem('taskItem'),
       canLift: e.can().liftListItem('listItem') || e.can().liftListItem('taskItem'),
     }),
   });
   const fileRef = useRef<HTMLInputElement>(null);
+  const [sketch, setSketch] = useState<{ initial: El[] | null } | null>(null);
   const c = () => editor.chain().focus();
+  const openSketch = () => {
+    const raw = s.image ? (editor.getAttributes('image').sketch as string | null) : null;
+    let initial: El[] | null = null;
+    if (raw) { try { initial = JSON.parse(raw) as El[]; } catch { initial = null; } }
+    setSketch({ initial });
+  };
+  const doneSketch = (png: string, els: El[]) => {
+    const json = JSON.stringify(els);
+    if (sketch?.initial && s.image) c().updateAttributes('image', { src: png, sketch: json }).run();
+    else c().setImage({ src: png, alt: 'Zeichnung' }).updateAttributes('image', { sketch: json, size: 'l' }).run();
+    setSketch(null);
+  };
   const setStyle = (v: string) => {
     if (v === 'p') c().setParagraph().run();
     else if (v === 'quote') c().toggleBlockquote().run();
@@ -322,6 +344,8 @@ function Toolbar({ editor, onImageError }: { editor: Editor; onImageError: (m: s
       <div className="rte-group">
         <Btn icon="link" label="Link (Strg+K)" active={s.link} onClick={link} />
         <Btn icon="photo" label="Bild einfügen" onClick={() => fileRef.current?.click()} />
+        <Btn icon="pencil_draw" label={s.image && s.sketch ? 'Zeichnung bearbeiten' : 'Zeichnen oder Whiteboard einfügen'} active={!!sketch} onClick={openSketch} />
+        {sketch ? <SketchDialog initial={sketch.initial} onClose={() => setSketch(null)} onInsert={doneSketch} /> : null}
         <input ref={fileRef} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { void addImages(e.target.files); e.target.value = ''; }} />
         <Menu icon="table" label="Tabelle">{(close) => s.table ? (
           <div className="rte-list">

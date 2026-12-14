@@ -276,7 +276,7 @@ function DocList() {
 }
 
 /* ---------------------------------------------------------------- Editor */
-function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: DocFolder[]; onSaved: () => void; onCancel: () => void }) {
+function Editor({ doc, folders, onSaved, onCancel, propsOnly = false }: { doc: DocDetail; folders: DocFolder[]; onSaved: () => void; onCancel: () => void; propsOnly?: boolean }) {
   const initial = useMemo(() => toEditorContent(doc.content, doc.format), [doc.content, doc.format]);
   const json = useRef<JSONContent | null>(null);
   const [changed, setChanged] = useState(false);
@@ -310,7 +310,7 @@ function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: 
     <div className="stack">
       <ErrorBanner error={error} />
       {imgErr ? <div className="banner tone-warning" role="alert"><Icon name="warning" size={20} /> <span className="grow">{imgErr}</span><button className="btn text" onClick={() => setImgErr(null)}>OK</button></div> : null}
-      <details className="card outlined doc-meta-edit" open={doc.kind === 'file'}>
+      <details className="card outlined doc-meta-edit" open={doc.kind === 'file' || propsOnly}>
         <summary className="title-s">Eigenschaften</summary>
         <div className="form-grid two">
           <div className="field span-2"><label htmlFor="de-title">Titel</label><input id="de-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
@@ -325,7 +325,7 @@ function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: 
           <div className="field span-2"><label htmlFor="de-tags">Schlagwörter (mit Komma getrennt)</label><input id="de-tags" className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="BSI, ISMS, Werkbank" /></div>
         </div>
       </details>
-      {doc.kind === 'page' ? (
+      {doc.kind === 'page' && !propsOnly ? (
         <>
           {doc.format !== 'richtext' && doc.content?.trim() ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> Diese Seite war in Markdown geschrieben und wird beim Speichern als formatierter Text übernommen (ältere Versionen bleiben erhalten).</p> : null}
           <RichEditor initial={initial} autoFocus onError={setImgErr}
@@ -383,6 +383,7 @@ function DocView({ id }: { id: string }) {
   const tree = useApi(() => api.get<DocTree>('/api/docs'), []);
   const startEdit = (window.history.state as { usr?: { edit?: boolean } } | null)?.usr?.edit === true;
   const [edit, setEdit] = useState(startEdit);
+  const [propsOnly, setPropsOnly] = useState(false);
   const [versions, setVersions] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -427,13 +428,14 @@ function DocView({ id }: { id: string }) {
               <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Neue Version</button>
               <input ref={fileRef} type="file" hidden accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; if (f) void replace(f); e.target.value = ''; }} />
             </> : null}
-            {canEdit ? <button className="btn filled" onClick={() => setEdit(true)}><Icon name="edit" size={20} /> {d.kind === 'page' ? 'Bearbeiten' : 'Eigenschaften'}</button> : null}
+            {canEdit && d.kind === 'page' ? <button className="btn outlined" onClick={() => { setPropsOnly(true); setEdit(true); }}><Icon name="settings" size={20} /> Eigenschaften</button> : null}
+            {canEdit ? <button className="btn filled" onClick={() => { setPropsOnly(false); setEdit(true); }}><Icon name="edit" size={20} /> {d.kind === 'page' ? 'Bearbeiten' : 'Eigenschaften'}</button> : null}
           </div>
         ) : null}
       </div>
       <ErrorBanner error={err} />
       {edit && tree.data ? (
-        <Editor doc={d} folders={tree.data.folders} onCancel={() => setEdit(false)} onSaved={() => { setEdit(false); doc.reload(); tree.reload(); }} />
+        <Editor doc={d} folders={tree.data.folders} propsOnly={propsOnly} onCancel={() => setEdit(false)} onSaved={() => { setEdit(false); doc.reload(); tree.reload(); }} />
       ) : (
         <div className="doc-body">
           <article className="card outlined doc-article" ref={artRef}>
@@ -462,6 +464,7 @@ function DocView({ id }: { id: string }) {
             ) : null}
             <div className="card outlined stack-s">
               <dl className="kv body-s">
+                <dt>Einstufung</dt><dd><span className={`chip ${CLASS[d.classification].tone}`}>{CLASS[d.classification].label}</span></dd>
                 <dt>Verantwortlich</dt><dd>{d.owner || '–'}</dd>
                 <dt>Überprüfung</dt><dd className={d.review_overdue ? 'err-text' : undefined}>{d.review_due ? fmtDate(d.review_due) : '–'}</dd>
                 <dt>Angelegt</dt><dd>{fmtDate(d.created_at)} von {d.created_by}</dd>

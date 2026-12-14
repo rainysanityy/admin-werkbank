@@ -98,8 +98,10 @@ export interface StockDevice {
 }
 export interface StockMovement {
   id: number; article_id: string | null; device_id: string | null; article_name: string; serial_no: string;
-  kind: 'in' | 'out' | 'return' | 'repair' | 'retire' | 'correct'; quantity: number; person: string; ticket: string; note: string;
+  kind: 'in' | 'out' | 'return' | 'repair' | 'retire' | 'correct' | 'delete'; quantity: number; person: string; ticket: string; note: string;
   created_by: string; created_at: string;
+  /** Übernahmeprotokoll mit Unterschrift, falls vorhanden */
+  handover_id?: string | null;
 }
 
 /* Startseite, Links, Glocke, Einstellungen, öffentliche Statusseite */
@@ -125,6 +127,8 @@ export interface HomeData {
   hardening?: { generatedAt: string | null; pass: number; fail: number; warn: number; info: number; score: number | null };
   audit?: { id: string; ts: string; actor_name: string | null; action: string; entity_type: string; outcome: string }[];
   tasks?: HomeTasks;
+  /** eigene Anordnung der Startseite (null = Standard) */
+  layout?: { id: string; hidden: boolean; wide: boolean }[] | null;
 }
 export type CheckStatus = 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip';
 export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string }
@@ -246,3 +250,14 @@ export interface TransponderEvent {
   id: string; transponder_id: string | null; number: string; kind: 'create' | 'update' | 'issue' | 'return' | 'lost' | 'block' | 'retire' | 'delete';
   holder: string; ticket: string; note: string; created_by: string; created_at: string;
 }
+
+export interface StockForecast {
+  article_id: string; name: string; manufacturer: string; category: StockCategory; available: number; min_quantity: number;
+  used30: number; used120: number; perWeek: number; daysLeft: number | null; emptyOn: string | null; belowMinOn: string | null;
+  confidence: 'none' | 'low' | 'medium' | 'high';
+}
+export interface StockHandover {
+  id: string; direction: 'out' | 'return'; signer_name: string; statement: string; signature: string; sha256: string; signed_at: string; witnessed_by: string;
+  article_name: string; serial_no: string; quantity: number; person: string; ticket: string; intact: boolean;
+}
+export interface HandoverInput { signer_name: string; signature: string }
