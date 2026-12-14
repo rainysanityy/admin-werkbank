@@ -56,6 +56,7 @@ const EnvSchema = z.object({
   MONITOR_SCHEDULER: z.coerce.number().int().min(0).max(1).default(1),
   // Tresor: Schlüsseldatei (Docker-Secret). Fehlt sie, ist der Tresor abgeschaltet.
   VAULT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_vault_keys'),
+  AUDIT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_audit_key'),
   // Tresor zusätzlich mit eigenem TOTP entsperren (1 = Pflicht) und wie lange die Entsperrung gilt
   VAULT_REQUIRE_TOTP: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNLOCK_MINUTES: z.coerce.number().int().min(1).max(60).default(10),

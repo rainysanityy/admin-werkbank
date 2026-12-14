@@ -10,11 +10,14 @@ import { KeycloakAdmin } from './keycloakAdmin.js';
 import { readHardeningReport, type HardeningCheck } from './routes/hardening.js';
 import { runNoticeJob } from './notify.js';
 import { taskDueNotices } from './routes/tasks.js';
+import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
+import { notify } from './notify.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
 
 const cfg = loadConfig();
 const { env } = cfg;
 const pool = createPool(cfg);
+const auditKey = loadAuditKey(env.AUDIT_KEY_FILE);
 const vaultCrypto = createVaultCrypto(baoOptionsFromEnv(env), loadVaultKeys(env.VAULT_KEY_FILE));
 
 // Nutzerverwaltung: nur mit Secret-Datei (Keycloak-Skript mit WERKBANK_USER_ADMIN=1)
@@ -32,6 +35,7 @@ const appChecks: HardeningCheck[] = [
   { section: A, title: 'Tresor zusätzlich mit TOTP entsperren', status: env.VAULT_REQUIRE_TOTP === 1 ? 'pass' : 'warn', detail: env.VAULT_REQUIRE_TOTP === 1 ? `Entsperrung gilt ${env.VAULT_UNLOCK_MINUTES} Minuten` : 'VAULT_REQUIRE_TOTP=0' },
   { section: A, title: 'Tresor-Schlüssel in OpenBao (Transit)', status: env.BAO_ADDR ? 'pass' : 'warn', detail: env.BAO_ADDR ? 'Schlüssel verlassen OpenBao nicht' : 'nur lokale Schlüsseldatei (Fallback)' },
   { section: A, title: 'Datenbankverbindung verschlüsselt', status: env.DB_SSLMODE === 'verify-full' ? 'pass' : env.DB_SSLMODE === 'require' ? 'warn' : 'info', detail: env.DB_SSLMODE === 'disable' ? 'internes Container-Netz ohne TLS (DB_SSLMODE=disable)' : `DB_SSLMODE=${env.DB_SSLMODE}` },
+  { section: A, title: 'Protokoll: Hashkette mit signierten Checkpoints', status: auditKey ? 'pass' : 'warn', detail: auditKey ? `HMAC-SHA256, Schlüssel ${auditKey.id} außerhalb der Datenbank; tägliche Prüfung` : 'Hashkette aktiv, aber ohne Schlüssel (secrets/werkbank_audit_key) keine signierten Checkpoints' },
   { section: A, title: 'Nutzerverwaltung (Keycloak-Admin-API)', status: kc ? 'pass' : 'info', detail: kc ? `Client ${env.KC_ADMIN_CLIENT_ID} mit minimalen Rechten` : 'nicht eingerichtet' },
   { section: A, title: 'Kopplung mit dem Service-Portal', status: 'info', detail: env.INTEGRATION_ENABLED === 1 ? `an (Dienstkonto ${env.INTEGRATION_CLIENT_ID}, nur /api/integration/)` : 'aus' },
   { section: A, title: 'Öffentliche Statusseite', status: 'info', detail: env.PUBLIC_STATUS_ENABLED === 1 ? 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen' : 'aus' },
@@ -41,6 +45,7 @@ const hardening = { reportFile: env.SECURITY_REPORT_FILE, appChecks };
 const app = await buildApp({
   pool,
   kc,
+  auditKey,
   vaultCrypto,
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
   publicOrigin: env.PUBLIC_ORIGIN!,
@@ -78,6 +83,25 @@ async function runRetention(): Promise<void> {
     app.log.info({ retention: rows[0] }, 'retention job finished');
   } catch (err) {
     app.log.error({ err }, 'retention job failed');
+  }
+  await runAuditCheck();
+}
+
+// Täglich (nach der Aufbewahrung): Hashkette prüfen; intakt → signierter Checkpoint, Kopf ins Log (externe Kopie
+// über journald/Log-Server); gebrochen → Glocke für alle Admins
+async function runAuditCheck(): Promise<void> {
+  try {
+    const r = await verifyChain(pool, auditKey);
+    if (r.ok) {
+      const cp = await writeCheckpoint(pool, auditKey);
+      app.log.info({ auditChain: { entries: r.entries, head: r.head, checkpoint: cp } }, 'audit chain verified');
+    } else {
+      app.log.error({ auditChain: { entries: r.entries, problems: r.problems.slice(0, 5) } }, 'AUDIT CHAIN BROKEN');
+      await notify(pool, { audience: 'admin', kind: 'audit.chain', severity: 'error', title: 'Protokoll: Hashkette nicht intakt',
+        body: r.problems[0]?.text ?? '', link: '/protokoll', dedupeKey: `audit-chain:${new Date().toISOString().slice(0, 10)}` });
+    }
+  } catch (err) {
+    app.log.error({ err }, 'audit chain check failed');
   }
 }
 const retentionTimer = setInterval(runRetention, 24 * 60 * 60 * 1000);

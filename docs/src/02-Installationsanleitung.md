@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -96,7 +96,7 @@ vi .env
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
 
-`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
+`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`; bei einem Update von 0.4 einfach `init-secrets.sh` erneut ausführen) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
 
 ::: warning
 Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: CA nach `/etc/pki/ca-trust/source/anchors/` legen und `sudo update-ca-trust` ausführen.
@@ -130,7 +130,7 @@ Das Skript ist idempotent und legt an:
 * Client `werkbank-frontend` (öffentlich, Authorization Code mit PKCE S256, Redirect nur auf `https://WERKBANK_HOSTNAME/*`),
 * Mapper für Audience und AMR (Nachweis des zweiten Faktors im Token).
 
-**Nutzerverwaltung (empfohlen):** mit `WERKBANK_USER_ADMIN=1` legt das Skript zusätzlich den vertraulichen Client `werkbank-admin-api` an. Sein Dienstkonto bekommt nur die Rechte `query-users`, `view-users`, `query-groups` und `manage-users` aus `realm-management` (keine Realm-, Client- oder Rollenverwaltung). Das Secret landet in `secrets/werkbank_kc_admin_secret` und wird nicht ausgegeben. Läuft das Skript auf dem Portal-Server, die Datei per `scp` in `secrets/` der Werkbank kopieren (`chmod 0444`, Verzeichnis `0700`). Ohne diese Datei ist *Einstellungen → Nutzer* abgeschaltet.
+**Nutzerverwaltung (empfohlen):** mit `WERKBANK_USER_ADMIN=1` legt das Skript zusätzlich den vertraulichen Client `werkbank-admin-api` an. Sein Dienstkonto bekommt nur die Rechte `query-users`, `view-users`, `query-groups`, `manage-users` und – nur lesend – `view-realm` aus `realm-management` (keine Realm-, Client- oder Rollenverwaltung). Außerdem nimmt das Skript Werkbank-Rollen und -Gruppen aus den Standardrollen/-gruppen des Realms, damit neue oder selbst registrierte Konten nichts in der Werkbank dürfen; die Selbstregistrierung des Portals bleibt unverändert. Das Secret landet in `secrets/werkbank_kc_admin_secret` und wird nicht ausgegeben. Läuft das Skript auf dem Portal-Server, die Datei per `scp` in `secrets/` der Werkbank kopieren (`chmod 0444`, Verzeichnis `0700`). Ohne diese Datei ist *Einstellungen → Nutzer* abgeschaltet.
 
 ```bash
 WERKBANK_USER_ADMIN=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs

@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.2"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -30,7 +30,8 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | SSH auf den Host | Ed25519, ECDH, AES-GCM/ChaCha20 (Härtung nach TR-02102-4) | Admin-Schlüssel | empfohlen |
 | Backups | age: X25519 + ChaCha20-Poly1305 | age-Schlüsselpaar, privat offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
 | Datenträger | LUKS2, AES-XTS-512, Argon2id | Passphrase / Netzwerkentsperrung | empfohlen |
-| Protokoll-Hash-Kette | SHA-256 | – | empfohlen |
+| Protokoll-Hash-Kette | SHA-256 über kanonische Form (Länge:Wert je Feld) | – | empfohlen |
+| Protokoll-Checkpoints | HMAC-SHA256 | `secrets/werkbank_audit_key` (256 Bit, außerhalb der DB) | empfohlen |
 | Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
 | Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
@@ -60,6 +61,10 @@ Werkbank-Backend                         OpenBao
 ## Lokale Schlüsseldatei
 
 `secrets/werkbank_vault_keys` enthält Zeilen `<id>:<Base64 32 Byte>`. Die erste Zeile ist aktiv, ältere Zeilen bleiben zum Lesen. Diese Datei wird nur genutzt, solange OpenBao nicht eingerichtet ist, und für Einträge aus dieser Zeit.
+
+## Schlüssel für Protokoll-Checkpoints
+
+`secrets/werkbank_audit_key` (Zeile `<id>:<Base64 32 Byte>`, erzeugt von `init-secrets.sh`) signiert die Checkpoints der Protokoll-Hashkette mit HMAC-SHA256. Er liegt bewusst nicht in der Datenbank: Wer nur die Datenbank ändern kann, kann keine passenden Checkpoints erzeugen. Er gehört ins Backup (`werkbank_audit_key.age`) und sollte zusätzlich bei der Revision hinterlegt sein, damit sie Exporte unabhängig prüfen kann. Rotation: neue Datei, Backend neu starten; alte Checkpoints bleiben mit dem alten Schlüssel prüfbar, solange er aufbewahrt wird.
 
 # OpenBao: Schlüsselhierarchie und Zugriff
 

@@ -130,6 +130,7 @@ services:
       DB_USER: werkbank_app
       DB_PASSWORD_FILE: /run/secrets/werkbank_app_db_password
       VAULT_KEY_FILE: /run/secrets/werkbank_vault_keys
+      AUDIT_KEY_FILE: /run/secrets/werkbank_audit_key
       # OpenBao (Transit). Solange role_id/secret_id leer sind, nutzt der Tresor die lokale Schlüsseldatei.
       BAO_ADDR: https://openbao:8200
       BAO_CA_FILE: /run/secrets/openbao_ca
@@ -150,6 +151,7 @@ services:
       - werkbank_kc_admin_secret
       - werkbank_app_db_password
       - werkbank_vault_keys
+      - werkbank_audit_key
       - werkbank_ca_bundle
       - openbao_ca
       - openbao_role_id
@@ -296,6 +298,8 @@ secrets:
     file: ./secrets/werkbank_app_db_password
   werkbank_vault_keys:
     file: ./secrets/werkbank_vault_keys
+  werkbank_audit_key:
+    file: ./secrets/werkbank_audit_key
   werkbank_kc_admin_secret:
     file: ./secrets/werkbank_kc_admin_secret
   werkbank_ca_bundle:

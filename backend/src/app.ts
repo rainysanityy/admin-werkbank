@@ -25,6 +25,7 @@ import { publicStatusRoutes } from './routes/publicStatus.js';
 import { taskRoutes } from './routes/tasks.js';
 import { tlsRoutes } from './routes/tls.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
+import type { AuditKey } from './auditChain.js';
 
 export interface BuildOptions {
   pool: pg.Pool;
@@ -43,6 +44,8 @@ export interface BuildOptions {
   tls?: { dir: string; proxyAddr: string };
   /** Tresor-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
+  /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
+  auditKey?: AuditKey | null;
   logLevel?: string;
   rateLimitMax?: number;
 }
@@ -128,14 +131,14 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   // Öffentliche Abholung (ohne Anmeldung, eigener Rate-Limit, PIN + Schlüssel im Link-Fragment)
   await app.register(publicShareRoutes, { pool: opts.pool });
 
-  await app.register(auditRoutes, { pool: opts.pool });
+  await app.register(auditRoutes, { pool: opts.pool, auditKey: opts.auditKey ?? null });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [] });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto });
   await app.register(stockRoutes, { pool: opts.pool });
-  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole].filter((r): r is string => !!r) });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   await app.register(hardeningRoutes, hardening);
   await app.register(homeRoutes, { pool: opts.pool, ...hardening });

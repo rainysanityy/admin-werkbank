@@ -40,6 +40,11 @@ umask 077
 chmod 0600 secrets/werkbank_vault_keys 2>/dev/null || true
 age -d -i "$KEY" "${SRC}/werkbank_vault_keys.age" > secrets/werkbank_vault_keys
 chmod 0444 secrets/werkbank_vault_keys
+if [[ -f "${SRC}/werkbank_audit_key.age" ]]; then
+  chmod 0600 secrets/werkbank_audit_key 2>/dev/null || true
+  age -d -i "$KEY" "${SRC}/werkbank_audit_key.age" > secrets/werkbank_audit_key
+  chmod 0444 secrets/werkbank_audit_key
+fi
 
 if [[ -f "${SRC}/openbao.snap.age" ]]; then
   bao() { docker compose exec -T openbao bao "$@"; }

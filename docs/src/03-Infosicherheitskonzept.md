@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -121,7 +121,8 @@ Bewertung nach BSI 200-3: Eintrittshäufigkeit (selten, mittel, häufig, sehr h�
 | R5 | G 0.21 Manipulation von Hard- oder Software | Insider liest Kennwörter unbemerkt | hoch | Jedes Anzeigen protokolliert (Werkbank + OpenBao), Protokoll unveränderlich, Vier-Augen-Prinzip beim Entsperren | mittel |
 | R6 | G 0.45 Datenverlust | Schlüsselteile gehen verloren | hoch | 3 von 5, getrennte Verwahrung, jährliche Kontrolle, Notfallumschlag | gering |
 | R7 | G 0.25 Ausfall von Geräten | Server-Neustart, Tresor versiegelt | mittel | Entsperr-Skript, Bereitschaft von 3 Verwahrenden, Rest der Werkbank läuft weiter | gering |
-| R8 | G 0.22 Manipulation von Informationen | Protokolleinträge werden gelöscht | hoch | Trigger gegen UPDATE/DELETE, Hash-Kette, App-Rolle ohne DELETE, Löschung nur über Aufbewahrungsfunktion | gering |
+| R8 | G 0.22 Manipulation von Informationen | Protokolleinträge werden gelöscht oder geändert | hoch | Trigger gegen UPDATE/DELETE, Hash-Kette über alle Felder, signierte Checkpoints (Schlüssel außerhalb der DB), tägliche Prüfung mit Alarm, App-Rolle ohne DELETE, Löschung nur über Aufbewahrungsfunktion mit Anker | gering |
+| R12 | G 0.42 Social Engineering | Selbst registriertes Portal-Konto erhält Werkbank-Rechte | hoch | Zugang nur über Werkbank-Gruppen (Default-Deny), Werkbank-Rollen nicht in Standardrollen/-gruppen (Skript + laufende Prüfung), Gegenprobe beim Anlegen | gering |
 | R9 | G 0.29 Verstoß gegen Gesetze | Personenbezogene Daten im Tresor/Protokoll | mittel | Datenschutzkonzept, Löschfristen | gering |
 | R10 | G 0.39 Schadprogramme, G 0.46 Integritätsverlust | Manipuliertes npm-Paket oder Container-Image | hoch | Lockfiles, `npm ci`, Images mit fester Version, Build in CI, Runtime ohne npm | mittel |
 | R11 | G 0.20 Informationen aus unzuverlässiger Quelle | SSRF über Uptime-Monitore | mittel | Monitore nur durch Admins, eigenes Netz `probe` ohne Zugriff auf `data`/`vault`, keine Weitergabe von Antwortinhalten | gering |
@@ -193,6 +194,8 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 | auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
 
 Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschung, jeder Eintrag enthält den Hash des vorherigen. Die Anwendungsrolle hat kein DELETE-Recht. Die Löschung nach Frist erfolgt nur über eine `SECURITY DEFINER`-Funktion und wird selbst protokolliert.
+
+**Nachvollziehbarkeit (Hashkette v2, Migration 010):** Der Hash deckt alle Felder ab (ID, Zeit, Request-ID, Person, Aktion, Objekt, Ergebnis, IP, Details); die ID wird unter derselben Sperre vergeben wie der Vorgänger-Hash, Reihenfolge der IDs = Reihenfolge der Kette. Die Aufbewahrung löscht nur einen zusammenhängenden Anfang und verankert vorher den neuen Kettenanfang (`audit_anchor`, append-only). Täglich und auf Knopfdruck rechnet die Werkbank die ganze Kette nach; ist sie intakt, setzt sie einen **Checkpoint** (Kopf-ID + Hash), signiert mit HMAC-SHA256 und einem Schlüssel außerhalb der Datenbank (`secrets/werkbank_audit_key`), und schreibt den Kopf ins Anwendungslog (journald → zentrale Protokollierung = externe Kopie). Damit fällt auch auf, wenn jemand mit Datenbankrechten die Kette komplett neu berechnet oder das Ende abschneidet. Export als JSON Lines + Offline-Prüfer `scripts/verify-audit.mjs` für die Revision. Restrisiko: Wer Datenbank **und** Audit-Schlüssel kontrolliert (Root auf dem Host), kann beides fälschen – Gegenmaßnahme: Kopf-Hashes im zentralen Log, regelmäßige Exporte außerhalb des Servers.
 
 ## Aufgaben und Zertifikats-Upload (ab Dezember 2026)
 

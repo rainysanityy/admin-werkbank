@@ -59,6 +59,7 @@ fi
 
 echo "→ Sichere lokale Tresor-Schlüsseldatei"
 enc "${DEST}/werkbank_vault_keys.age" < secrets/werkbank_vault_keys
+[[ -s secrets/werkbank_audit_key ]] && enc "${DEST}/werkbank_audit_key.age" < secrets/werkbank_audit_key
 
 echo "→ Sichere Konfiguration (ohne Passwörter)"
 tar -C . -czf - docker-compose.yml .env openbao/config.hcl proxy/templates proxy/nginx.conf config secrets/openbao/ca.crt \

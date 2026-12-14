@@ -120,7 +120,7 @@ jobs:
         run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
       - name: docker compose config
         run: |
-          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys; do echo x > secrets/$f; done
+          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key; do echo x > secrets/$f; done
           for f in ca.crt tls.crt tls.key role_id secret_id; do : > secrets/openbao/$f; done
           WERKBANK_HOSTNAME=wb.example.local KEYCLOAK_ORIGIN=https://kc.example.local CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
             docker compose config -q

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { api } from '../api/client';
-import type { AuditEntry } from '../api/types';
-import { ErrorBanner, ListSkeleton, PageHead, Pagination, useApi } from '../components/ui';
-import { fmtDateTime } from '../util/format';
+import type { AuditEntry, ChainCheck } from '../api/types';
+import { Icon } from '../components/Icon';
+import { ErrorBanner, ListSkeleton, PageHead, Pagination, useApi, useSaver, useSnackbar } from '../components/ui';
+import { fmtDateTime, fmtRelative } from '../util/format';
 
 export const ACTION_LABEL: Record<string, string> = {
   'monitor.create': 'Monitor angelegt', 'monitor.update': 'Monitor geändert', 'monitor.delete': 'Monitor gelöscht',
@@ -23,21 +24,76 @@ export const ACTION_LABEL: Record<string, string> = {
   'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
   'vault.lock': 'Tresor gesperrt', 'vault.totp.reset': 'Tresor-TOTP zurückgesetzt',
+  'user.create': 'Konto angelegt', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
   { value: 'vault', label: 'Tresor' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
+  { value: 'task', label: 'Aufgaben' }, { value: 'system', label: 'System & Protokoll' },
 ];
+
+const short = (h?: string | null) => (h ? `${h.slice(0, 8)}…${h.slice(-4)}` : '–');
+
+/** Prüfung der Hashkette: rechnet jeden Eintrag nach, folgt den Verweisen und prüft die signierten Checkpoints. */
+function ChainPanel({ onChecked }: { onChecked: () => void }) {
+  const [res, setRes] = useState<ChainCheck | null>(null);
+  const { busy, error, save } = useSaver();
+  const snack = useSnackbar();
+  const verify = async () => {
+    await save(async () => { setRes(await api.post<ChainCheck>('/api/audit/verify')); }, 'Prüfung abgeschlossen');
+    onChecked();
+  };
+  const exportFile = async () => {
+    await api.download('/api/audit/export', undefined, 'werkbank-protokoll.jsonl');
+    snack('Export heruntergeladen – prüfbar mit scripts/verify-audit.mjs');
+    onChecked();
+  };
+  const tone = !res ? '' : res.ok ? 'chain-ok' : 'chain-bad';
+  return (
+    <section className={`card outlined chain-panel ${tone}`} aria-live="polite">
+      <div className="chain-head">
+        <Icon name={!res ? 'chain' : res.ok ? 'shield_check' : 'shield_x'} size={28} />
+        <div className="stack gap-xs grow">
+          <h2 className="title-m mt-0 mb-0">{!res ? 'Hashkette' : res.ok ? 'Hashkette intakt' : 'Hashkette NICHT intakt'}</h2>
+          <p className="body-s muted mt-0 mb-0">
+            {!res ? 'Jeder Eintrag enthält den SHA-256-Hash seines Vorgängers. Eine Änderung, Lücke oder ein abgeschnittenes Ende fällt bei der Prüfung auf.'
+              : <>{res.entries.toLocaleString('de-DE')} Einträge nachgerechnet{res.start === 'aufbewahrung' ? ' (Anfang nach Aufbewahrungsfrist verankert)' : ''} · {fmtDateTime(res.checkedAt)} · {res.durationMs} ms</>}
+          </p>
+        </div>
+        <div className="row nowrap">
+          <button className="btn tonal" onClick={() => void verify()} disabled={busy}><Icon name="fingerprint" size={20} /> {busy ? 'Prüfe …' : 'Kette prüfen'}</button>
+          <button className="btn text" onClick={() => void exportFile()}><Icon name="download" size={20} /> Exportieren</button>
+        </div>
+      </div>
+      <ErrorBanner error={error} />
+      {res ? (
+        <dl className="chain-facts">
+          <div><dt>Kopf der Kette</dt><dd className="mono">{res.head ? <>#{res.head.id} · <span title={res.head.hash}>{short(res.head.hash)}</span></> : '–'}</dd></div>
+          <div><dt>Signierte Checkpoints</dt><dd>{res.checkpoints.keyLoaded ? `${res.checkpoints.verified} von ${res.checkpoints.total} gültig` : 'Schlüssel fehlt – nur Hashkette geprüft'}
+            {res.checkpoints.last ? <span className="muted"> · letzter {fmtRelative(res.checkpoints.last.at)}</span> : null}</dd></div>
+          <div><dt>Format</dt><dd>{res.v2.toLocaleString('de-DE')} × v2 (alle Felder){res.v1 ? `, ${res.v1.toLocaleString('de-DE')} × v1` : ''}</dd></div>
+          <div><dt>Neuer Checkpoint</dt><dd className="mono">{res.checkpoint ? <span title={res.checkpoint.hash}>#{res.checkpoint.id} · {short(res.checkpoint.hash)}</span> : res.ok ? 'unverändert' : 'nicht gesetzt (Kette gebrochen)'}</dd></div>
+        </dl>
+      ) : null}
+      {res && !res.ok ? (
+        <ul className="chain-problems">
+          {res.problems.map((p, i) => <li key={i}><span className="chip status tone-error">{({ inhalt: 'geändert', luecke: 'Lücke', gabel: 'eingeschoben', kopf: 'Ende', checkpoint: 'Checkpoint' } as const)[p.kind]}</span> {p.text}</li>)}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
 
 export default function AuditLog() {
   const [page, setPage] = useState(1);
   const [area, setArea] = useState('');
-  const { data, error, loading } = useApi(() => api.get<{ items: AuditEntry[]; total: number }>('/api/audit', { page, pageSize: 50, entity: area }), [page, area]);
+  const { data, error, loading, reload } = useApi(() => api.get<{ items: AuditEntry[]; total: number }>('/api/audit', { page, pageSize: 50, entity: area }), [page, area]);
   return (
     <>
       <PageHead title="Protokoll" sub="Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet." />
+      <ChainPanel onChecked={() => { if (page === 1) reload(); }} />
       <div className="row">
         <select className="select" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} aria-label="Bereich">
           {AREAS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
@@ -47,7 +103,7 @@ export default function AuditLog() {
       {data ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Zeit</th><th>Person</th><th>Aktion</th><th>Objekt</th><th>Details</th></tr></thead>
+            <thead><tr><th>Zeit</th><th>Person</th><th>Aktion</th><th>Objekt</th><th>Details</th><th>Hash</th></tr></thead>
             <tbody>
               {data.items.map((e) => (
                 <tr key={e.id}>
@@ -56,6 +112,7 @@ export default function AuditLog() {
                   <td><span className={`chip ${e.outcome === 'success' ? (e.action === 'vault.reveal' ? 'tone-warning' : 'tone-neutral') : 'tone-error'}`}>{ACTION_LABEL[e.action] ?? e.action}</span></td>
                   <td className="mono body-s">{String(e.details['name'] ?? e.details['hostname'] ?? (e.details['number'] !== undefined ? `#${String(e.details['number'])}` : undefined) ?? e.details['cidr'] ?? e.entity_id ?? '–')}</td>
                   <td className="body-s muted">{Object.entries(e.details).filter(([k]) => !['name', 'hostname'].includes(k)).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</td>
+                  <td className="mono body-s muted chain-cell" title={e.row_hash ? `#${e.id}\nHash: ${e.row_hash}\nVorgänger: ${e.prev_hash ?? '–'}` : undefined}>{e.row_hash ? e.row_hash.slice(0, 8) : '–'}</td>
                 </tr>
               ))}
             </tbody>

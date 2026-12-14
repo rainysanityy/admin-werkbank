@@ -365,3 +365,19 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
   .task-toolbar .select { flex: 1 1 140px; min-width: 0; }
 }
 .btn.fab-mobile { position: fixed; width: 56px; height: 56px; padding: 0; border-radius: 18px; box-shadow: var(--md-sys-elevation-3); }
+
+/* Protokoll: Hashkette */
+.chain-panel { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.chain-panel.chain-ok { border-color: var(--md-ext-color-success, #2e7d32); }
+.chain-panel.chain-bad { border-color: var(--md-sys-color-error); }
+.chain-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.chain-head > .icon, .chain-head > svg { flex: none; color: var(--md-sys-color-primary); }
+.chain-panel.chain-ok .chain-head > svg { color: var(--md-ext-color-success, #2e7d32); }
+.chain-panel.chain-bad .chain-head > svg { color: var(--md-sys-color-error); }
+.chain-head .grow { flex: 1 1 260px; min-width: 0; }
+.chain-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 0; }
+.chain-facts dt { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.chain-facts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.chain-problems { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.chain-problems li { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+.chain-cell { white-space: nowrap; cursor: help; }

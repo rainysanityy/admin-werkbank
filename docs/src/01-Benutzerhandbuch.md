@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -447,6 +447,20 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 
 Über das Suchfeld lassen sich auch Konten **ohne** Werkbank-Zugang finden, um ihnen einen Zugang zu geben.
 
+### Nutzer anlegen
+
+**Nutzer anlegen** öffnet einen Dialog für Vorname, Nachname, Anmeldename (wird aus dem Namen vorgeschlagen, z. B. `jana.koehler`), optional E-Mail und den **Werkbank-Zugang**. Standard ist *Kein Zugang*: Das Konto kann sich dann im Service-Portal anmelden, sieht in der Werkbank aber nichts. Mit *Admin* oder *User-Help-Desk* muss die Person bei der ersten Anmeldung zusätzlich die Authenticator-App einrichten.
+
+![Nutzer anlegen](../screenshots/63-nutzer-anlegen.png)
+
+Danach erscheint **einmalig** das temporäre Kennwort; bei der ersten Anmeldung verlangt Keycloak ein eigenes. Die Werkbank prüft direkt nach dem Anlegen, ob das Konto **mehr** Rechte hat als vergeben (z. B. weil im Realm eine Werkbank-Rolle als Standardrolle hinterlegt ist), und warnt dann rot.
+
+![Konto angelegt](../screenshots/64-nutzer-angelegt.png)
+
+### Selbst registrierte Konten
+
+Die Selbstregistrierung gehört dem Service-Portal und bleibt dort an. Solche Konten haben in der Werkbank **keine Rechte**, bis eine Admin-Person ihnen hier *User-Help-Desk* oder *Admin* gibt. Der grüne Hinweis oben in der Nutzerliste bestätigt das laufend: Er prüft, dass weder Standardrollen noch Standardgruppen des Realms Werkbank-Zugang geben. Ist er rot, `WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs` erneut ausführen; das Skript nimmt Werkbank-Rollen und -Gruppen aus den Standards heraus.
+
 ![Temporäres Kennwort](../screenshots/45-nutzer-kennwort.png)
 
 ::: note
@@ -499,6 +513,29 @@ Das Protokoll zeigt jede Änderung und jeden Zugriff auf Geheimnisse: Zeit, Pers
 ![Protokoll](../screenshots/21-protokoll.png)
 
 Einträge können weder geändert noch gelöscht werden. Nach der Aufbewahrungsfrist (Standard 365 Tage) werden sie automatisch entfernt.
+
+## Hashkette prüfen
+
+Jeder Eintrag trägt den SHA-256-Hash seines Vorgängers; die Spalte **Hash** zeigt den Anfang, der Tooltip den ganzen Hash und den Vorgänger. **Kette prüfen** rechnet alle Einträge nach und meldet:
+
+| Meldung | Bedeutung |
+|---|---|
+| geändert | Inhalt eines Eintrags passt nicht mehr zu seinem Hash |
+| Lücke | ein Eintrag fehlt (gelöscht), ohne dass die Aufbewahrung ihn entfernt hat |
+| eingeschoben | zwei Einträge verweisen auf denselben Vorgänger |
+| Checkpoint | ein signierter Zwischenstand passt nicht mehr (z. B. Ende abgeschnitten oder Kette komplett neu berechnet) |
+
+![Hashkette geprüft](../screenshots/65-protokoll-hashkette.png)
+
+Ist die Kette intakt, setzt die Werkbank einen **signierten Checkpoint** (HMAC mit einem Schlüssel außerhalb der Datenbank). Dieselbe Prüfung läuft täglich automatisch; bei Abweichungen kommt eine rote Meldung in die Glocke aller Admins.
+
+**Exportieren** lädt das Protokoll als JSON-Lines-Datei. Damit kann z. B. die Revision die Kette **ohne Zugang zur Werkbank** prüfen:
+
+```bash
+node scripts/verify-audit.mjs werkbank-protokoll-2026-12-14-10-32-00.jsonl --key secrets/werkbank_audit_key
+```
+
+Ohne `--key` prüft das Skript die Hashkette, mit Schlüssel zusätzlich die Signaturen der Checkpoints. Exit-Code 0 = intakt.
 
 # Mobil
 

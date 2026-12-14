@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -75,7 +75,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, von Admins gepflegte Texte (Einleitung, Hinweis, Kontakt – nur Funktionsadressen, keine Namen); keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
 | Meine Links | Titel, Adresse, Gruppe, Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
 | Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
-| Nutzerverwaltung | keine eigene Speicherung: Konten, Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
+| Nutzerverwaltung | keine eigene Speicherung: Konten (beim Anlegen Vorname, Nachname, Anmeldename, optional E-Mail – direkt in Keycloak), Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
 | Härtungsbericht | Prüfergebnisse des Servers, Hostname, Anzahl fehlgeschlagener SSH-Anmeldungen (ohne Namen oder IPs) | keiner (technische Daten) |
 | OpenBao-Audit-Log | Anfragen des Backends, Werte als HMAC | keiner direkt (technisches Konto) |
 

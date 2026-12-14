@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
-import type { Access, AdminUser, AdminUserList, HardeningCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
+import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, HardeningCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
 import { StatusView } from './PublicStatus';
 import { CertificateAdmin } from './AdminCertificate';
 import { useAuth } from '../auth/AuthProvider';
@@ -58,6 +58,65 @@ function UserRow({ u, self, onAction }: { u: AdminUser; self: boolean; onAction:
   );
 }
 
+const EMPTY_NEW = { username: '', firstName: '', lastName: '', email: '', access: 'none' as Access };
+
+/** Konto anlegen: ohne Werkbank-Zugang (Standard) oder direkt mit Admin/UHD; temporäres Kennwort wird einmal angezeigt. */
+function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (u: CreatedUser, name: string) => void }) {
+  const [f, setF] = useState(EMPTY_NEW);
+  const { busy, error, save, setError } = useSaver();
+  useEffect(() => { if (open) { setF(EMPTY_NEW); setError(null); } }, [open, setError]);
+  const set = (k: keyof typeof EMPTY_NEW) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const suggest = () => {
+    if (f.username || !f.firstName || !f.lastName) return;
+    const norm = (v: string) => v.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+    setF((x) => ({ ...x, username: `${norm(x.firstName)}.${norm(x.lastName)}`.slice(0, 60) }));
+  };
+  const submit = async () => {
+    let created: CreatedUser | null = null;
+    const ok = await save(async () => { created = await api.post<CreatedUser>('/api/admin/users', f); }, 'Konto angelegt');
+    if (ok && created) onCreated(created, `${f.firstName} ${f.lastName}`.trim());
+  };
+  const valid = f.firstName.trim() && f.lastName.trim() && /^[a-z0-9][a-z0-9._-]{1,59}$/.test(f.username.trim().toLowerCase());
+  return (
+    <Dialog open={open} title="Nutzer anlegen" onClose={onClose}
+      actions={<>
+        <button className="btn text" onClick={onClose}>Abbrechen</button>
+        <button className="btn filled" disabled={busy || !valid} onClick={() => void submit()}><Icon name="user_plus" size={20} /> Anlegen</button>
+      </>}>
+      <ErrorBanner error={error} />
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
+        <div className="form-grid two">
+          <div className="field"><label htmlFor="nu-first">Vorname</label><input id="nu-first" className="input" maxLength={80} value={f.firstName} onChange={set('firstName')} onBlur={suggest} autoFocus /></div>
+          <div className="field"><label htmlFor="nu-last">Nachname</label><input id="nu-last" className="input" maxLength={80} value={f.lastName} onChange={set('lastName')} onBlur={suggest} /></div>
+        </div>
+        <div className="field"><label htmlFor="nu-user">Anmeldename</label><input id="nu-user" className="input mono" maxLength={60} autoComplete="off" spellCheck={false} value={f.username} onChange={set('username')} placeholder="vorname.nachname" />
+          <span className="supporting">a–z, 0–9, Punkt, Binde- und Unterstrich</span></div>
+        <div className="field"><label htmlFor="nu-mail">E-Mail (optional)</label><input id="nu-mail" className="input" type="email" maxLength={254} value={f.email} onChange={set('email')} /></div>
+        <div className="field"><label htmlFor="nu-access">Werkbank-Zugang</label>
+          <select id="nu-access" className="select" value={f.access} onChange={set('access')}>
+            {(['none', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
+          </select>
+          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
+      </form>
+      <p className="body-s muted mb-0">Keycloak verlangt bei der ersten Anmeldung ein eigenes Kennwort. Das temporäre Kennwort wird nur einmal angezeigt und nicht protokolliert.</p>
+    </Dialog>
+  );
+}
+
+/** Zeigt, ob neue/selbst registrierte Konten automatisch etwas in der Werkbank bekommen (sollen sie nicht). */
+function RegistrationInfo() {
+  const r = useApi(() => api.get<RegistrationCheck>('/api/admin/users/registration'), []);
+  if (!r.data) return null;
+  const d = r.data;
+  if (!d.checked) return <div className="banner tone-neutral"><Icon name="info" />Standardrollen des Realms nicht prüfbar (Recht view-realm fehlt). Neue Konten werden beim Anlegen geprüft; <code>keycloak-client.mjs</code> entfernt Werkbank-Rollen aus den Standardrollen.</div>;
+  if (d.leaks.length) return <div className="banner tone-error" role="alert"><Icon name="warning" />Achtung: Neue Konten bekommen automatisch Werkbank-Zugang ({d.leaks.join(', ')}). Bitte <code>WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs</code> erneut ausführen.</div>;
+  return (
+    <div className="banner tone-success"><Icon name="shield_check" />
+      <span>Neue Konten haben keinen Werkbank-Zugang, bis Sie ihn hier vergeben.{d.registrationAllowed ? ' Die Selbstregistrierung im Service-Portal ist an – solche Konten erscheinen bei der Suche mit „Kein Zugang“.' : ' Selbstregistrierung ist aus.'}</span>
+    </div>
+  );
+}
+
 function Users() {
   const { me } = useAuth();
   const snack = useSnackbar();
@@ -66,7 +125,8 @@ function Users() {
   const [term, setTerm] = useState('');
   const list = useApi(() => (status.data?.enabled ? api.get<AdminUserList>('/api/admin/users', { q: term }) : Promise.resolve(null)), [status.data?.enabled, term]);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [tempPw, setTempPw] = useState<{ name: string; pw: string } | null>(null);
+  const [tempPw, setTempPw] = useState<{ name: string; pw: string; created?: boolean; warn?: string[] } | null>(null);
+  const [creating, setCreating] = useState(false);
   const { busy, error, save, setError } = useSaver();
 
   if (status.data && !status.data.enabled) {
@@ -104,8 +164,10 @@ function Users() {
           <input className="input search-input" type="search" placeholder="Konto suchen (Name, Anmeldename, E-Mail)" aria-label="Konto suchen" value={q}
             onChange={(e) => { setQ(e.target.value); if (!e.target.value) setTerm(''); }} />
           <button className="btn tonal" type="submit"><Icon name="search" size={20} /> Suchen</button>
+          <button className="btn filled" type="button" onClick={() => setCreating(true)}><Icon name="user_plus" size={20} /> Nutzer anlegen</button>
         </form>
       </div>
+      <RegistrationInfo />
       <ErrorBanner error={list.error ?? status.error} />
       {term ? <p className="body-s muted">Suchergebnis für „{term}“ – auch Konten ohne Werkbank-Zugang. <button className="btn text small" onClick={() => { setQ(''); setTerm(''); }}>Zurück zu den Mitgliedern</button></p> : null}
       {list.loading && !list.data ? <ListSkeleton rows={4} /> : null}
@@ -128,9 +190,12 @@ function Users() {
         <ErrorBanner error={error} />
         <p className="body-m mt-0">{c?.text}</p>
       </Dialog>
-      <Dialog open={!!tempPw} title="Temporäres Kennwort" onClose={() => setTempPw(null)}
+      <NewUserDialog open={creating} onClose={() => setCreating(false)}
+        onCreated={(u, name) => { setCreating(false); setTempPw({ name, pw: u.temporaryPassword, created: true, warn: u.unexpected }); setQ(u.username); setTerm(u.username); }} />
+      <Dialog open={!!tempPw} title={tempPw?.created ? 'Konto angelegt' : 'Temporäres Kennwort'} onClose={() => setTempPw(null)}
         actions={<button className="btn filled" onClick={() => setTempPw(null)}>Fertig</button>}>
-        <p className="body-m mt-0">Für <strong>{tempPw?.name}</strong>. Es wird nur jetzt angezeigt – bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.</p>
+        {tempPw?.warn?.length ? <div className="banner tone-error" role="alert"><Icon name="warning" />Das Konto hat mehr Rechte als vergeben ({tempPw.warn.join(', ')}) – Standardrollen des Realms prüfen.</div> : null}
+        <p className="body-m mt-0">{tempPw?.created ? 'Temporäres Kennwort für ' : 'Für '}<strong>{tempPw?.name}</strong>. Es wird nur jetzt angezeigt – bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.</p>
         <div className="row secret-row">
           <code className="secret mono">{tempPw?.pw}</code>
           <button className="icon-btn" aria-label="Kennwort kopieren" title="Kopieren" onClick={async () => { await navigator.clipboard.writeText(tempPw!.pw); snack('Kennwort kopiert'); }}><Icon name="copy" /></button>

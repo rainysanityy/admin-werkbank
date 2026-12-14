@@ -72,6 +72,29 @@ async function roleWithGroup(roleName, description, groupName) {
 const group = await roleWithGroup(ROLE, 'Zugang zur Admin-Werkbank (voll)', 'Werkbank-Admins');
 if (UHD_ROLE) await roleWithGroup(UHD_ROLE, 'Admin-Werkbank: User-Help-Desk (Lager)', 'Werkbank-UHD');
 
+// Neue Konten (auch im Portal selbst registrierte) dürfen NICHTS in der Werkbank haben:
+// Werkbank-Rollen raus aus den Standardrollen, Werkbank-Gruppen raus aus den Standardgruppen.
+// Die Selbstregistrierung des Portals selbst bleibt unverändert.
+{
+  const realmRep = await api('GET', '');
+  const defRole = realmRep.defaultRole?.name ?? `default-roles-${String(realmRep.realm).toLowerCase()}`;
+  const wbRoles = [ROLE, UHD_ROLE].filter(Boolean);
+  const defs = await api('GET', `/roles/${encodeURIComponent(defRole)}/composites/realm`, undefined, true) ?? [];
+  const bad = defs.filter((r) => wbRoles.includes(r.name));
+  if (bad.length) {
+    const dr = await api('GET', `/roles/${encodeURIComponent(defRole)}`);
+    await api('DELETE', `/roles-by-id/${dr.id}/composites`, bad);
+    log(`✓ aus den Standardrollen entfernt: ${bad.map((r) => r.name).join(', ')}`);
+  }
+  for (const g of await api('GET', '/default-groups')) {
+    if (['/Werkbank-Admins', '/Werkbank-UHD'].includes(g.path)) {
+      await api('DELETE', `/default-groups/${g.id}`);
+      log(`✓ ${g.path} ist keine Standardgruppe mehr`);
+    }
+  }
+  log(`✓ Neue Konten bekommen keinen Werkbank-Zugang (Selbstregistrierung im Realm: ${realmRep.registrationAllowed ? 'an – Sache des Portals' : 'aus'})`);
+}
+
 // API-Client (nur als Audience)
 if (!(await api('GET', '/clients?clientId=werkbank-api')).length) {
   await api('POST', '/clients', { clientId: 'werkbank-api', name: 'Admin-Werkbank API', bearerOnly: true, publicClient: false,
@@ -135,7 +158,8 @@ async function confidentialClient(clientId, name, secretFile) {
 if (env('WERKBANK_USER_ADMIN', '0') === '1') {
   const { sa } = await confidentialClient('werkbank-admin-api', 'Admin-Werkbank Nutzerverwaltung', 'werkbank_kc_admin_secret');
   const [rm] = await api('GET', '/clients?clientId=realm-management');
-  const wanted = ['query-users', 'view-users', 'query-groups', 'manage-users'];
+  // view-realm nur lesend: Prüfung, was neue Konten automatisch bekommen (kein manage-realm)
+  const wanted = ['query-users', 'view-users', 'query-groups', 'manage-users', 'view-realm'];
   const avail = await api('GET', `/clients/${rm.id}/roles`);
   await api('POST', `/users/${sa.id}/role-mappings/clients/${rm.id}`, avail.filter((r) => wanted.includes(r.name)));
   log(`✓ werkbank-admin-api darf: ${wanted.join(', ')}`);

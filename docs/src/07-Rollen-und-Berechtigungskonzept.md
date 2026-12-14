@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "0.4"
+version: "0.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -90,9 +90,17 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 1. Antrag der vorgesetzten Stelle (Ticket im Service-Portal) mit Begründung.
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
-4. Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins` bzw. `/Werkbank-UHD`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
+4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins` bzw. `/Werkbank-UHD`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
 5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
 6. Die Person richtet am selben Tag ihr Tresor-TOTP ein (Benutzerhandbuch, „Tresor entsperren“).
+
+## Neue und selbst registrierte Konten
+
+Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angelegt oder im Service-Portal selbst registriert (die Selbstregistrierung ist eine Funktion des Portals und bleibt dort). Zugang entsteht ausschließlich durch die Mitgliedschaft in `/Werkbank-Admins` bzw. `/Werkbank-UHD`, die nur eine Werkbank-Admin-Person vergibt (Default-Deny im Backend). Absicherung:
+
+* `scripts/keycloak-client.mjs` entfernt Werkbank-Rollen aus der Standardrolle `default-roles-<realm>` und Werkbank-Gruppen aus den Standardgruppen.
+* *Einstellungen → Nutzer* prüft das laufend (Recht `view-realm`, nur lesend) und warnt rot bei Abweichung.
+* Beim Anlegen prüft die Werkbank die **effektiven** Rollen des neuen Kontos; mehr als vergeben → Warnung und Protokolleintrag `user.create` mit Ergebnis *failure*.
 
 ## Entzug
 
@@ -106,7 +114,7 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 * Identität vorher sicher prüfen (Rückruf über die bekannte Nummer oder persönlich). Nie auf Zuruf per E-Mail.
 * Das temporäre Kennwort persönlich oder telefonisch weitergeben, nicht per E-Mail oder Chat.
 * Das eigene Konto kann niemand selbst zurücksetzen; dafür ist immer eine zweite Admin-Person nötig (Vier-Augen-Prinzip).
-* Jede Aktion steht im Protokoll (`user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`).
+* Jede Aktion steht im Protokoll (`user.create`, `user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`).
 
 ## Rezertifizierung
 

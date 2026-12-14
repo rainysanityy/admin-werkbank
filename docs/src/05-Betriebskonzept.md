@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -85,10 +85,10 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 | Intervall | Tätigkeit |
 |---|---|
-| täglich (automatisch) | Backup 02:15, Aufbewahrungslauf, Sicherheitsupdates, AIDE-Prüfung |
+| täglich (automatisch) | Backup 02:15, Aufbewahrungslauf, Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Alarm in der Glocke bei Abweichung), Sicherheitsupdates, AIDE-Prüfung |
 | wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
 | monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
-| vierteljährlich | Probe-Wiederherstellung auf Testsystem |
+| vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten |
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins` und `/Werkbank-UHD` (*Einstellungen → Nutzer*), Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
@@ -163,6 +163,7 @@ Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Key
 | `openbao.snap.age` | Raft-Snapshot von OpenBao (zusätzlich mit dem OpenBao-Barrier verschlüsselt) |
 | `openbao-approle.tar.age` | AppRole-Zugangsdaten der Werkbank |
 | `werkbank_vault_keys.age` | lokale Tresor-Schlüsseldatei |
+| `werkbank_audit_key.age` | Schlüssel der Protokoll-Checkpoints |
 | `config.tar.gz.age` | `docker-compose.yml`, `.env`, OpenBao- und Proxy-Konfiguration, OpenBao-CA |
 | `SHA256SUMS` | Prüfsummen |
 

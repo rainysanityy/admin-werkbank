@@ -56,6 +56,17 @@ for name in role_id secret_id; do
   [[ -e "$f" ]] || { : > "$f"; chmod 0444 "$f"; }   # leer = OpenBao noch nicht eingerichtet
 done
 
+f=secrets/werkbank_audit_key
+if [[ -s "$f" ]]; then
+  echo "• $f existiert bereits – unverändert"
+else
+  # Signiert die Checkpoints der Protokoll-Hashkette (HMAC-SHA256); liegt bewusst NICHT in der Datenbank
+  printf '# Protokoll-Checkpoints (HMAC-SHA256). Nicht rotieren ohne neuen Checkpoint; offline sichern.\na%s:%s\n' \
+    "$(date +%Y%m%d)" "$(openssl rand -base64 32)" > "$f"
+  chmod 0444 "$f"
+  echo "✓ $f erzeugt"
+fi
+
 # Optionale Clients (scripts/keycloak-client.mjs): leer = Funktion aus
 f=secrets/werkbank_kc_admin_secret
 [[ -e "$f" ]] || { : > "$f"; chmod 0444 "$f"; }

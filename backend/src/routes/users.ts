@@ -1,5 +1,5 @@
 /**
- * Nutzerverwaltung (nur Admins): Werkbank-Zugang (Admin/UHD) über Keycloak-Gruppen vergeben und entziehen,
+ * Nutzerverwaltung (nur Admins): Konten anlegen, Werkbank-Zugang (Admin/UHD) über Keycloak-Gruppen vergeben und entziehen,
  * Kennwort zurücksetzen (temporär), zweiten Faktor zurücksetzen, Konto sperren, Sitzungen beenden.
  *
  * Schutzregeln:
@@ -7,6 +7,8 @@
  *  - Der letzte Admin kann nicht entfernt oder gesperrt werden.
  *  - Kennwort, 2FA und Sperre nur für Konten MIT Werkbank-Zugang – die Werkbank verwaltet keine fremden Portal-Konten.
  *  - Nach jeder Rechte-/Sicherheitsänderung werden die Sitzungen des Kontos beendet.
+ *  - Neue Konten (angelegt oder im Portal selbst registriert) haben KEINEN Werkbank-Zugang, bis ein Admin ihn vergibt.
+ *    Die Werkbank prüft das beim Anlegen (effektive Rollen) und zeigt, was der Realm neuen Konten automatisch gibt.
  * Alles steht im Protokoll; das temporäre Kennwort wird nur einmal angezeigt und nie protokolliert.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -19,8 +21,13 @@ import { HttpError, line, uuid } from '../util.js';
 
 const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
-export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null }) {
+export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[] }) {
   const { pool, kc } = opts;
+  const wbRoles = opts.werkbankRoles ?? ['werkbank-admin', 'werkbank-uhd'];
+  const leaks = (roles: string[], groups: string[]) => [
+    ...roles.filter((r) => wbRoles.includes(r)),
+    ...groups.filter((g) => (Object.values(WERKBANK_GROUPS) as string[]).includes(g)),
+  ];
   const need = (): KeycloakAdmin => {
     if (!kc) throw new HttpError(503, 'Nutzerverwaltung ist nicht eingerichtet (Client werkbank-admin-api, siehe Installationsanleitung)', 'not_configured');
     return kc;
@@ -61,6 +68,39 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     }));
     rows.sort((a, b) => (a.access === b.access ? a.name.localeCompare(b.name, 'de') : a.access === 'admin' ? -1 : b.access === 'admin' ? 1 : a.access === 'uhd' ? -1 : 1));
     return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size };
+  });
+
+  // Was bekommen neue Konten automatisch? (Selbstregistrierung bleibt Sache des Portals)
+  app.get('/api/admin/users/registration', async () => {
+    const d = await need().realmDefaults();
+    if (!d) return { checked: false, registrationAllowed: null, leaks: [] as string[] };
+    return { checked: true, registrationAllowed: d.registrationAllowed, leaks: leaks(d.defaultRoles, d.defaultGroups) };
+  });
+
+  const createBody = z.object({
+    username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{1,59}$/, 'Anmeldename: 2–60 Zeichen, nur a–z, 0–9, Punkt, Binde- und Unterstrich'),
+    firstName: line(1, 80),
+    lastName: line(1, 80),
+    email: z.union([z.literal(''), z.string().trim().toLowerCase().max(254).pipe(z.email('Ungültige E-Mail-Adresse'))]).default(''),
+    access: z.enum(['admin', 'uhd', 'none']).default('none'),
+  });
+
+  app.post('/api/admin/users', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const k = need();
+    const b = createBody.parse(req.body);
+    const pw = temporaryPassword();
+    // Erstes Login: eigenes Kennwort; mit Werkbank-Zugang zusätzlich TOTP einrichten
+    const id = await k.createUser({ username: b.username, firstName: b.firstName, lastName: b.lastName, email: b.email || null, password: pw,
+      requiredActions: b.access === 'none' ? ['UPDATE_PASSWORD'] : ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'] });
+    if (b.access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[b.access]);
+    // Gegenprobe: hat das Konto mehr bekommen als vergeben (Standardrollen/-gruppen des Realms)?
+    const [roles, groups] = await Promise.all([k.effectiveRealmRoles(id), k.userGroups(id)]);
+    const expected = b.access === 'none' ? [] : [WERKBANK_GROUPS[b.access], ...(b.access === 'admin' ? [wbRoles[0]] : wbRoles.slice(1, 2))];
+    const unexpected = leaks(roles, groups).filter((x) => !expected.includes(x));
+    await writeAudit(pool, req, { action: 'user.create', entityType: 'user', entityId: b.username,
+      outcome: unexpected.length ? 'failure' : 'success', details: { access: b.access, email: b.email ? 'gesetzt' : 'leer', unexpected } });
+    reply.code(201);
+    return { ok: true, id, username: b.username, access: b.access, temporaryPassword: pw, unexpected };
   });
 
   app.put('/api/admin/users/:id/access', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {

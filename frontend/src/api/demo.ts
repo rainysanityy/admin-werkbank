@@ -399,6 +399,15 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded' };
   }
   if (path === '/api/admin/users/status') return { enabled: true };
+  if (path === '/api/admin/users/registration') return { checked: true, registrationAllowed: true, leaks: [] };
+  if (path === '/api/admin/users' && method === 'POST') {
+    const b = body as { username: string; firstName: string; lastName: string; email: string; access: AdminUser['access'] };
+    if ([...USERS, ...OTHER_USERS].some((u) => u.username === b.username.toLowerCase())) throw new Error('Anmeldename oder E-Mail-Adresse ist bereits vergeben.');
+    const u: AdminUser = { id: `new-${Date.now()}`, username: b.username.toLowerCase(), name: `${b.firstName} ${b.lastName}`, email: b.email || null, enabled: true,
+      access: b.access, otp: false, otpPending: b.access !== 'none', created: new Date().toISOString() };
+    (b.access === 'none' ? OTHER_USERS : USERS).push(u);
+    return { ok: true, id: u.id, username: u.username, access: u.access, temporaryPassword: 'Hb4#tLx9-Qe7mZp2', unexpected: [] };
+  }
   if (path === '/api/admin/users' && method === 'GET') {
     const q = (new URLSearchParams(demoLastQuery).get('q') ?? '').toLowerCase();
     if (q.length >= 2) return { users: [...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q)), adminCount: 3, uhdCount: 3 };
@@ -558,9 +567,23 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/tools/csv/settings') { csvSettings = body as typeof csvSettings; return r({ ok: true }); }
   if (path === '/api/tools/x509') return r({ certs: [{ subject: 'CN=intranet.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:intranet.example.local',
     serialNumber: '4F2A99C01B', validFrom: inDays(-356), validTo: inDays(9), daysRemaining: 9, fingerprint256: 'A1:B2:C3:D4:…', key: 'RSA 3072 bit', selfSigned: false, keyUsage: ['1.3.6.1.5.5.7.3.1'], ca: false }] });
-  if (path === '/api/audit') return r({ items: AUDIT, total: AUDIT.length });
+  if (path === '/api/audit') return r({ items: AUDIT.map((a) => ({ ...a, chain_v: 2, row_hash: demoHash(a.id), prev_hash: a.id > 1 ? demoHash(a.id - 1) : 'GENESIS' })), total: AUDIT.length });
+  if (path === '/api/audit/verify') {
+    const head = 1842;
+    return r({ ok: true, entries: 1842, v1: 0, v2: 1842, start: 'GENESIS', head: { id: String(head), hash: demoHash(head) }, problems: [],
+      checkedAt: new Date().toISOString(), durationMs: 38, checkpoint: { id: String(head), hash: demoHash(head) },
+      checkpoints: { total: 41, signed: 41, verified: 41, failed: 0, last: { at: ago(60 * 9), id: String(head - 3) }, keyLoaded: true } });
+  }
   if (method !== 'GET') return r({ ok: true, id: 'neu' });
   throw new Error(`Demo: ${path} nicht verfügbar`);
+}
+
+/** Pseudo-Hash für die Demo (64 Hex-Zeichen, stabil je ID) */
+function demoHash(n: number): string {
+  let x = (n * 2654435761) >>> 0;
+  let out = '';
+  while (out.length < 64) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out += x.toString(16).padStart(8, '0'); }
+  return out.slice(0, 64);
 }
 
 export async function demoDownload(url: string, body: unknown): Promise<Blob> {

@@ -60,6 +60,13 @@ export interface VaultItem {
 export interface AuditEntry {
   id: number; ts: string; actor_name: string | null; action: string; entity_type: string; entity_id: string | null;
   outcome: 'success' | 'denied' | 'failure'; details: Record<string, unknown>;
+  chain_v?: number; prev_hash?: string | null; row_hash?: string | null;
+}
+export interface ChainProblem { id: string | null; kind: 'inhalt' | 'luecke' | 'gabel' | 'kopf' | 'checkpoint'; text: string }
+export interface ChainCheck {
+  ok: boolean; entries: number; v1: number; v2: number; start: 'GENESIS' | 'aufbewahrung' | null; head: { id: string; hash: string } | null;
+  problems: ChainProblem[]; checkedAt: string; durationMs: number; checkpoint: { id: string; hash: string } | null;
+  checkpoints: { total: number; signed: number; verified: number; failed: number; last: { at: string; id: string } | null; keyLoaded: boolean };
 }
 
 export interface VaultLockState { required: boolean; enrolled: boolean; unlockedUntil: string | null; lockedUntil: string | null; minutes: number }
@@ -124,6 +131,8 @@ export interface HardeningData {
 }
 export type Access = 'admin' | 'uhd' | 'none';
 export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null }
+export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
+export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
 export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number }
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
 export type NoticeLevel = 'info' | 'maintenance' | 'warning' | 'error';

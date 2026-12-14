@@ -12,13 +12,16 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 import { taskDueNotices } from '../src/routes/tasks.js';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 
 const HOST = process.env.TEST_DB_HOST;
 // Hostname passend zu den PKCS#12-Testdateien (test/fixtures)
 const ORIGIN = 'https://portal.firma.de';
 const TLS_DIR = mkdtempSync(join(tmpdir(), 'wb-tls-'));
+const AUDIT_KEY = { id: 'a20261214', key: Buffer.alloc(32, 7) };
 
-describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben und TLS-Zertifikat', () => {
+describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokoll-Hashkette', () => {
   let app: FastifyInstance;
   let pool: pg.Pool;
   let key: KeyLike;
@@ -39,7 +42,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben und TLS-Zertifikat', () =
     pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
     app = await buildApp({
-      pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, tls: { dir: TLS_DIR, proxyAddr: '127.0.0.1:1' },
+      pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, auditKey: AUDIT_KEY, tls: { dir: TLS_DIR, proxyAddr: '127.0.0.1:1' },
       vaultCrypto: createVaultCrypto(null, null, null),
       auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
         requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', requireMfa: true },
@@ -160,5 +163,46 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben und TLS-Zertifikat', () =
     const audit = await pool.query("SELECT action, details::text AS d FROM werkbank.audit_log WHERE entity_type = 'tls' ORDER BY id");
     expect(audit.rows.map((r) => r.action).slice(-2)).toEqual(['admin.tls.install', 'admin.tls.remove']);
     expect(audit.rows.map((r) => r.d).join()).not.toContain('Geheim123');
+  });
+
+  it('Protokoll: Hashkette v2 intakt, signierter Checkpoint, Export offline prüfbar', async () => {
+    const rows = await pool.query("SELECT id, chain_v, prev_hash, row_hash FROM werkbank.audit_log ORDER BY id");
+    expect(rows.rows.length).toBeGreaterThan(3);
+    expect(rows.rows.at(-1).chain_v).toBe(2);
+    // Jeder Eintrag verweist auf den direkten Vorgänger (ID-Reihenfolge = Kettenreihenfolge)
+    const v2 = rows.rows.filter((r) => r.chain_v === 2);
+    for (let i = 1; i < v2.length; i++) expect(v2[i].prev_hash).toBe(v2[i - 1].row_hash);
+
+    expect((await call('uhd', 'POST', '/api/audit/verify', {}, ['werkbank-uhd'])).status).toBe(403);
+    const r = await call('anna', 'POST', '/api/audit/verify', {});
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, problems: [] });
+    expect(r.body.checkpoint).toBeTruthy();
+    // Zweite Prüfung: Checkpoint aus der ersten ist gültig signiert
+    const r2 = await call('anna', 'POST', '/api/audit/verify', {});
+    expect(r2.body.ok).toBe(true);
+    expect(r2.body.checkpoints.verified).toBeGreaterThanOrEqual(1);
+
+    // App-Rolle kann weder Einträge noch Anker ändern
+    await expect(pool.query("UPDATE werkbank.audit_log SET actor_name = 'x' WHERE id = $1", [v2[0].id])).rejects.toThrow();
+    await expect(pool.query('DELETE FROM werkbank.audit_anchor')).rejects.toThrow();
+
+    // Export + Offline-Prüfer (mit Schlüssel)
+    const res = await app.inject({ method: 'GET', url: '/api/audit/export', headers: { authorization: `Bearer ${await token('anna', 'Anna Admin')}`, origin: ORIGIN } });
+    expect(res.statusCode).toBe(200);
+    const dir = mkdtempSync(join(tmpdir(), 'wb-audit-'));
+    writeFileSync(join(dir, 'export.jsonl'), res.body);
+    writeFileSync(join(dir, 'key'), `${AUDIT_KEY.id}:${AUDIT_KEY.key.toString('base64')}\n`);
+    const script = new URL('../../scripts/verify-audit.mjs', import.meta.url).pathname;
+    const out = execFileSync(process.execPath, [script, join(dir, 'export.jsonl'), '--key', join(dir, 'key')], { encoding: 'utf8' });
+    expect(out).toContain('Hashkette intakt');
+    // Manipulierte Kopie fällt auf (Exit-Code 1)
+    const lines = res.body.trim().split('\n');
+    const idx = lines.findLastIndex((l) => l.includes('"type":"entry"') && l.includes('task.create'));
+    const e = JSON.parse(lines[idx]!); e.actor_name = 'Jemand anderes'; lines[idx] = JSON.stringify(e);
+    writeFileSync(join(dir, 'bad.jsonl'), `${lines.join('\n')}\n`);
+    let code = 0;
+    try { execFileSync(process.execPath, [script, join(dir, 'bad.jsonl')], { encoding: 'utf8' }); } catch (err) { code = (err as { status: number }).status; }
+    expect(code).toBe(1);
   });
 });

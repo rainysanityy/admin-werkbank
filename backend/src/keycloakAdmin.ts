@@ -3,10 +3,11 @@
  *
  * Sicherheit:
  *  - Authentisierung per Client-Credentials des vertraulichen Clients "werkbank-admin-api"
- *    (Service-Account mit query-users, view-users, query-groups, manage-users).
+ *    (Service-Account mit query-users, view-users, query-groups, manage-users, view-realm nur lesend
+ *    für die Prüfung der Standardrollen/-gruppen; KEIN manage-realm).
  *  - Feste, konfigurierte Basis-URL im internen Docker-Netz (kein Nutzer-Input → kein SSRF).
  *  - Alle Pfadbestandteile werden URL-kodiert, IDs vorher als UUID validiert.
- *  - Die Werkbank nutzt ausschließlich: Benutzer suchen, Mitgliedschaft in den beiden Werkbank-Gruppen
+ *  - Die Werkbank nutzt ausschließlich: Benutzer suchen und anlegen, Mitgliedschaft in den beiden Werkbank-Gruppen
  *    ändern, Konto sperren/entsperren, Sitzungen beenden, temporäres Passwort setzen, OTP entfernen.
  *    Kennwort, 2FA und Sperre nur für Konten mit Werkbank-Zugang (siehe routes/users.ts).
  */
@@ -69,8 +70,8 @@ export class KeycloakAdmin {
     return data.access_token;
   }
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await this.f(`${this.o.baseUrl}/admin/realms/${encodeURIComponent(this.o.realm)}${path}`, {
+  private async raw(method: string, path: string, body?: unknown): Promise<Response> {
+    return this.f(`${this.o.baseUrl}/admin/realms/${encodeURIComponent(this.o.realm)}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${await this.accessToken()}`,
@@ -79,9 +80,15 @@ export class KeycloakAdmin {
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(8000),
     });
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await this.raw(method, path, body);
     if (res.status === 404) throw new HttpError(404, 'Benutzer nicht gefunden', 'not_found');
+    if (res.status === 409) throw new HttpError(409, 'Anmeldename oder E-Mail-Adresse ist bereits vergeben.', 'conflict');
+    if (res.status === 403) throw new HttpError(502, 'Der Werkbank-Client hat für diese Abfrage keine Berechtigung in Keycloak.', 'idp_forbidden');
     if (!res.ok) throw new HttpError(502, `Benutzerverwaltung antwortet mit Fehler ${res.status}`, 'idp_error');
-    if (res.status === 204 || res.headers.get('content-length') === '0') return undefined as T;
+    if (res.status === 201 || res.status === 204 || res.headers.get('content-length') === '0') return undefined as T;
     const text = await res.text();
     return (text ? JSON.parse(text) : undefined) as T;
   }
@@ -162,6 +169,54 @@ export class KeycloakAdmin {
     if (actions.includes('CONFIGURE_TOTP')) return false;
     await this.call('PUT', `/users/${encodeURIComponent(userId)}`, { requiredActions: [...actions, 'CONFIGURE_TOTP'] });
     return true;
+  }
+
+  /**
+   * Legt ein Konto an (aktiv, temporäres Kennwort, Pflichtaktionen beim ersten Login). Liefert die neue ID
+   * aus dem Location-Header. Gruppen vergibt routes/users.ts danach ausdrücklich.
+   */
+  async createUser(u: { username: string; firstName: string; lastName: string; email: string | null; password: string; requiredActions: string[] }): Promise<string> {
+    const res = await this.raw('POST', '/users', {
+      username: u.username, firstName: u.firstName, lastName: u.lastName,
+      ...(u.email ? { email: u.email, emailVerified: true } : {}),
+      enabled: true,
+      requiredActions: u.requiredActions,
+      credentials: [{ type: 'password', value: u.password, temporary: true }],
+    });
+    if (res.status === 409) throw new HttpError(409, 'Anmeldename oder E-Mail-Adresse ist bereits vergeben.', 'conflict');
+    if (res.status === 400) throw new HttpError(400, 'Keycloak lehnt die Angaben ab (z. B. Kennwortrichtlinie oder ungültige E-Mail).', 'idp_rejected');
+    if (!res.ok) throw new HttpError(502, `Benutzerverwaltung antwortet mit Fehler ${res.status}`, 'idp_error');
+    const id = /\/users\/([0-9a-f-]{36})$/i.exec(res.headers.get('location') ?? '')?.[1];
+    if (!id) throw new HttpError(502, 'Keycloak hat keine Konto-ID geliefert', 'idp_error');
+    return id.toLowerCase();
+  }
+
+  /** Effektive Realm-Rollen (inkl. Standardrollen und Gruppen) – reicht view-users */
+  async effectiveRealmRoles(userId: string): Promise<string[]> {
+    const roles = await this.call<{ name: string }[]>('GET', `/users/${encodeURIComponent(userId)}/role-mappings/realm/composite`);
+    return roles.map((r) => r.name);
+  }
+
+  async userGroups(userId: string): Promise<string[]> {
+    const groups = await this.call<KcGroup[]>('GET', `/users/${encodeURIComponent(userId)}/groups`);
+    return groups.map((g) => g.path);
+  }
+
+  /**
+   * Was bekommt ein neues (auch selbst registriertes) Konto automatisch? Braucht view-realm;
+   * ohne das Recht liefert die Funktion null (die Werkbank prüft dann nur beim Anlegen).
+   */
+  async realmDefaults(): Promise<{ registrationAllowed: boolean; defaultRoles: string[]; defaultGroups: string[] } | null> {
+    const realm = await this.raw('GET', '');
+    if (realm.status === 403) return null;
+    if (!realm.ok) throw new HttpError(502, `Benutzerverwaltung antwortet mit Fehler ${realm.status}`, 'idp_error');
+    const r = (await realm.json()) as { registrationAllowed?: boolean; defaultRole?: { name: string } };
+    const defName = r.defaultRole?.name ?? `default-roles-${this.o.realm.toLowerCase()}`;
+    const [roles, groups] = await Promise.all([
+      this.call<{ name: string }[]>('GET', `/roles/${encodeURIComponent(defName)}/composites/realm`).catch(() => []),
+      this.call<KcGroup[]>('GET', '/default-groups'),
+    ]);
+    return { registrationAllowed: r.registrationAllowed === true, defaultRoles: roles.map((x) => x.name), defaultGroups: groups.map((g) => g.path) };
   }
 
   /** Beendet alle Sitzungen (Rechteentzug wirkt sofort, nicht erst nach Token-Ablauf). */

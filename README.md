@@ -33,6 +33,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/62-zertifikat-hochladen.png" alt="Zertifikat hochladen"><br><sub><b>TLS-Zertifikat hochladen</b> – .p12 prüfen und ohne Unterbrechung aktivieren</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/65-protokoll-hashkette.png" alt="Hashkette"><br><sub><b>Protokoll mit Hashkette</b> – nachrechnen, signierte Checkpoints, Export für die Revision</sub></td>
+    <td width="50%"><img src="docs/screenshots/63-nutzer-anlegen.png" alt="Nutzer anlegen"><br><sub><b>Nutzer anlegen</b> – ohne Zugang als Standard, temporäres Kennwort</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/38-startseite.png" alt="Startseite"><br><sub><b>Startseite</b> – Störungen, Zertifikate, Lager, Härtung auf einen Blick</sub></td>
     <td width="50%"><img src="docs/screenshots/41-glocke.png" alt="Glocke"><br><sub><b>Glocke</b> – Benachrichtigungen wie im Service-Portal</sub></td>
   </tr>
