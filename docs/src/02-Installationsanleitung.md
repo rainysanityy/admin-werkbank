@@ -57,7 +57,7 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der Fedora-Installation):
 4. **Firewall im Netz:**
    * eingehend zum Server: TCP 443 (und 80, leitet auf 443 um) aus dem Admin-Netz, TCP 22 aus dem Admin-Netz,
    * ausgehend vom Server: der Proxy (Docker-Images und npm-Pakete werden darüber geladen: `download.docker.com`, `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `quay.io` mit `*.quay.io`, `registry.npmjs.org`, `dl-cdn.alpinelinux.org`, für `dnf` die Fedora-Spiegel), der Keycloak des Portals (TCP 443) und alle Ziele, die überwacht werden sollen.
-5. **Zertifikate:** Kette der internen CA als PEM (für das Keycloak-Zertifikat und ggf. die TLS-Inspektion des Proxys) und – falls schon vorhanden – Serverzertifikat und Schlüssel für den Werkbank-Namen als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
+5. **Zertifikate:** Die CA-Kette der Bw-PKI (PCA3), mit der das Keycloak des Portals signiert ist, ist mitgeliefert (`install/ca/bw-pki-pca3.pem`, Fingerabdrücke in `install/ca/README.md`). Zusätzlich nur bei Bedarf: weitere CAs als PEM (z. B. die der TLS-Inspektion des Proxys) und – falls schon vorhanden – Serverzertifikat und Schlüssel für den Werkbank-Namen als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
 6. **Keycloak des Portals:** Ein Master-Admin-Konto muss bereitstehen. Der Portal-Proxy muss `/auth/admin` und `/auth/realms/master` von der IP der Werkbank zulassen (`ADMIN_ALLOW_CIDR` im Portal, Standard `all`).
 
 # Schritt 2 – Repository klonen
@@ -89,7 +89,7 @@ sudo ./install.sh
 | Admin-Konten mit SSH-Schlüssel | das Konto, mit dem `sudo` aufgerufen wurde; ohne Schlüssel bricht es mit Hinweis ab |
 | Netz für SSH / für den Browser | das Netz der Server-IP, z. B. `10.10.0.0/24`; `all` = alle |
 | Interne Ziele ohne Proxy | Domäne des Servers und die privaten Netze |
-| Interne CA | erste Datei unter `/etc/pki/ca-trust/source/anchors/`, sonst leer |
+| Weitere CA-Datei | erste eigene Datei unter `/etc/pki/ca-trust/source/anchors/`, sonst leer. Die Bw-PKI-Kette (PCA3) ist mitgeliefert und muss hier nicht angegeben werden. |
 | Serverzertifikat und Schlüssel | leer = vorläufig selbstsigniert (später als `.p12` in der Werkbank tauschen) |
 | Interne Zeitserver | z. B. die Domänencontroller; ohne erreichbare Zeitquelle warnt die Installation |
 | age-Schlüssel fürs Backup | leer = später (Schritt 7) |
@@ -105,7 +105,7 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 
 1. **Vorprüfung:** Fedora, Konfiguration, SSH-Schlüssel der Admins.
 2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Docker (Image-Pulls und Builds des Dienstkontos).
-3. **Interne CA** in den Vertrauensspeicher. Danach prüft das Skript die Zertifikate von Docker, Docker Hub und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion, aber auch `download.docker.com` selbst), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
+3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (`/etc/pki/ca-trust/source/anchors/werkbank-bw-pki-pca3.pem`, abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Läuft auch bei `--update`. Über `CA_BUNDLE` vertrauen damit Backend (`NODE_EXTRA_CA_CERTS`) und `keycloak-setup.sh` dem Keycloak des Portals; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker, Docker Hub und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion, aber auch `download.docker.com` selbst), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
 4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Docker, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
 5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
 6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Tresor-Schlüssel, Protokoll-Schlüssel, SSH-Gateway-Token und die OpenBao-CA.
@@ -129,6 +129,8 @@ sudo /srv/werkbank/app/install/keycloak-setup.sh
 ```
 
 Das Skript fragt verdeckt nach Master-Admin und Kennwort von Keycloak, nach dem eigenen Anmeldenamen (wird in `/Werkbank-Admins` aufgenommen), ob die Nutzerverwaltung eingerichtet werden soll (empfohlen: *J*) und – falls das Master-Admin-Konto TOTP hat – nach dem aktuellen Einmalcode. Es läuft in einem Node-Container, Node muss nicht installiert sein. Angelegt werden Rollen, Gruppen und Clients wie in Anhang A.6 beschrieben; das Secret der Nutzerverwaltung landet direkt in `secrets/`.
+
+Meldet das Skript `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` oder `self-signed certificate in certificate chain`, kennt der Container die CA des Keycloak-Zertifikats nicht. Das Skript vertraut dem Vertrauensspeicher des Hosts plus der mitgelieferten Bw-PKI-Kette; außerdem `CA_FILE` aus `/root/werkbank-install.conf`. Eine andere CA gibt man als Argument mit (`sudo /srv/werkbank/app/install/keycloak-setup.sh /pfad/kette.pem`) oder trägt sie dauerhaft als `CA_FILE` in `/root/werkbank-install.conf` ein (danach `sudo ./install.sh --update`, damit auch das Backend sie kennt). Welche CA fehlt, zeigt `openssl s_client -connect PORTAL:443 -showcerts </dev/null`.
 
 Meldet das Skript HTTP 403, lässt der Portal-Proxy die IP der Werkbank nicht an die Admin-Schnittstelle: dort `ADMIN_ALLOW_CIDR` erweitern oder `keycloak-client.mjs` auf dem Portal-Server ausführen (Anhang A.6).
 
@@ -311,7 +313,7 @@ Bedeutung der Einstellungen: Anhang B.
 `init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
 
 ::: warning
-Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: CA nach `/etc/pki/ca-trust/source/anchors/` legen und `sudo update-ca-trust` ausführen.
+Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: `install/ca/bw-pki-pca3.pem` (Bw-PKI, PCA3) und ggf. weitere CAs nach `/etc/pki/ca-trust/source/anchors/` legen, `sudo update-ca-trust` ausführen und das Backend neu starten.
 :::
 
 ## A.5 – TLS-Zertifikat

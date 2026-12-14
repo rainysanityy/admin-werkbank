@@ -83,8 +83,10 @@ else
   echo "  Proxy aus dnf: ${dnf_proxy:-keiner}"
   ask NOPROXY "Interne Ziele ohne Proxy (Domänen/Netze, kommagetrennt)" "${domain:+.${domain},}10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
   CA=""
-  for f in /etc/pki/ca-trust/source/anchors/*.pem /etc/pki/ca-trust/source/anchors/*.crt; do [[ -f "$f" ]] && { CA="$f"; break; }; done
-  ask CA "Datei mit der internen CA (PEM, leer = keine)" "$CA"
+  for f in /etc/pki/ca-trust/source/anchors/*.pem /etc/pki/ca-trust/source/anchors/*.crt; do
+    [[ -f "$f" && "$f" != */werkbank-* ]] && { CA="$f"; break; }; done
+  echo "  Die CA-Kette der Bw-PKI (PCA3) für das Portal-Keycloak ist mitgeliefert (install/ca/)."
+  ask CA "Weitere CA-Datei, z. B. TLS-Inspektion des Proxys (PEM, leer = keine)" "$CA"
   ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
   KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
   ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/*.conf 2>/dev/null | grep -v 'pool.ntp\|fedora' | tr '\n' ' ' | sed 's/ $//')"
@@ -96,7 +98,7 @@ else
   echo
   echo "$(b 'Zusammenfassung')"
   printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
-    "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "${CA:-keine}" \
+    "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "Bw-PKI PCA3${CA:+ + ${CA}}" \
     "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-öffentliche}" "Backup-Schlüssel" "${AGE:-später}"
   echo
   yes_no "So installieren?" || { echo "Abgebrochen, nichts geändert."; exit 0; }

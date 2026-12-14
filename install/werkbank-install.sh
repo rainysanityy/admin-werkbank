@@ -69,7 +69,7 @@ source "$CONF"
 KEYCLOAK_REALM="${KEYCLOAK_REALM:-itportal}"
 ADMIN_USERS="${ADMIN_USERS:-}" ADMIN_CIDR="${ADMIN_CIDR:-all}" ALLOW_CIDR="${ALLOW_CIDR:-all}"
 PROXY_URL="${PROXY_URL:-}" NO_PROXY_EXTRA="${NO_PROXY_EXTRA:-}" CRYPTO_MIN_RSA="${CRYPTO_MIN_RSA:-}"
-CA_FILE="${CA_FILE:-}" TLS_CERT="${TLS_CERT:-}" TLS_KEY="${TLS_KEY:-}"
+CA_FILE="${CA_FILE:-}" BW_PKI_CA="${BW_PKI_CA:-1}" TLS_CERT="${TLS_CERT:-}" TLS_KEY="${TLS_KEY:-}"
 NTP_SERVERS="${NTP_SERVERS:-}" LOG_SERVER="${LOG_SERVER:-}" BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
 STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
@@ -125,15 +125,26 @@ fi
 
 # -----------------------------------------------------------------------------
 step 3 "Interne CA"
+# Mitgelieferte CA-Kette der Bw-PKI (PCA3), mit der das Keycloak des Portals signiert ist –
+# immer (auch bei --update), damit Backend und install/keycloak-setup.sh ihr vertrauen.
+# Abschalten mit BW_PKI_CA=0. Eigene CAs (z. B. TLS-Inspektion des Proxys) zusätzlich über CA_FILE.
+ANCHORS=/etc/pki/ca-trust/source/anchors
+if [[ "${BW_PKI_CA:-1}" != 0 ]]; then
+  [[ -s "${SRC}/install/ca/bw-pki-pca3.pem" ]] || die "${SRC}/install/ca/bw-pki-pca3.pem fehlt – Paket unvollständig."
+  install -m 0644 -o root -g root "${SRC}/install/ca/bw-pki-pca3.pem" "${ANCHORS}/werkbank-bw-pki-pca3.pem"
+  restorecon -F "${ANCHORS}/werkbank-bw-pki-pca3.pem" 2>/dev/null || true
+  ok "CA-Kette der Bw-PKI (PCA3) in den Vertrauensspeicher übernommen"
+else
+  rm -f "${ANCHORS}/werkbank-bw-pki-pca3.pem"
+  warn "BW_PKI_CA=0 – mitgelieferte Bw-PKI-Kette nicht installiert."
+fi
 if [[ -n "$CA_FILE" ]]; then
   grep -q 'BEGIN CERTIFICATE' "$CA_FILE" || die "${CA_FILE} enthält kein PEM-Zertifikat."
-  install -m 0644 -o root -g root "$CA_FILE" /etc/pki/ca-trust/source/anchors/werkbank-internal-ca.pem
-  restorecon -F /etc/pki/ca-trust/source/anchors/werkbank-internal-ca.pem 2>/dev/null || true
-  update-ca-trust extract
-  ok "Interne CA in den Vertrauensspeicher übernommen"
-else
-  warn "CA_FILE leer – nur öffentliche CAs. Hat Keycloak ein Zertifikat der internen PKI, CA_FILE setzen."
+  install -m 0644 -o root -g root "$CA_FILE" "${ANCHORS}/werkbank-internal-ca.pem"
+  restorecon -F "${ANCHORS}/werkbank-internal-ca.pem" 2>/dev/null || true
+  ok "Zusätzliche CA aus ${CA_FILE} in den Vertrauensspeicher übernommen"
 fi
+update-ca-trust extract
 
 # TLS-Inspektion und schwache Server-Schlüssel erkennen: Die BSI-Crypto-Policy der Härtung lehnt
 # RSA < 3072 ab. Proxys mit TLS-Inspektion (und manche öffentlichen Dienste) nutzen RSA 2048 –

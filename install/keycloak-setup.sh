@@ -5,6 +5,8 @@
 #  installiert sein) und fragt Admin-Kennwort und Einmalcode verdeckt ab.
 #
 #    sudo /srv/werkbank/app/install/keycloak-setup.sh
+#    sudo /srv/werkbank/app/install/keycloak-setup.sh /root/zusatz-ca.pem   # weitere CA (PEM)
+#  Ohne Argument gilt CA_FILE aus /root/werkbank-install.conf.
 #
 #  Voraussetzungen:
 #    - install/werkbank-install.sh ist gelaufen (.env, rootless Docker)
@@ -23,6 +25,15 @@ command -v werkbank-ctl >/dev/null || { echo "werkbank-ctl fehlt – zuerst inst
 envval() { sed -n "s/^$1=//p" "${APP_DIR}/.env" | tail -n1; }
 HOST="$(envval WERKBANK_HOSTNAME)"; ORIGIN="$(envval KEYCLOAK_ORIGIN)"; REALM="$(envval KEYCLOAK_REALM)"
 NODE_IMAGE="docker.io/library/node:22-alpine"
+# Zusätzliche CA: 1. Argument, sonst CA_FILE aus der Umgebung, sonst aus /root/werkbank-install.conf
+CA_FILE="${1:-${CA_FILE:-}}"
+if [[ -z "$CA_FILE" && -f /root/werkbank-install.conf ]]; then
+  # shellcheck disable=SC1091
+  CA_FILE="$(source /root/werkbank-install.conf >/dev/null 2>&1; echo "${CA_FILE:-}")"
+fi
+if [[ -n "${CA_FILE:-}" ]]; then
+  [[ -r "$CA_FILE" ]] && grep -q 'BEGIN CERTIFICATE' "$CA_FILE" || { echo "CA_FILE=${CA_FILE}: nicht lesbar oder kein PEM-Zertifikat"; exit 1; }
+fi
 
 echo "Werkbank:  https://${HOST}"
 echo "Keycloak:  ${ORIGIN}/auth  (Realm ${REALM:-itportal})"
@@ -52,8 +63,19 @@ trap 'shred -u "$ENVTMP" 2>/dev/null || rm -f "$ENVTMP"' EXIT
 } > "$ENVTMP"
 unset KC_PW
 
-CA="$(envval CA_BUNDLE)"
-[[ -r "$CA" ]] || CA=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+# Vertrauensspeicher für den Node-Container: Host-Bündel (enthält nach werkbank-install.sh die
+# Bw-PKI-Kette und CA_FILE) plus mitgelieferte Bw-PKI-Kette und die zusätzliche CA (s. o.) – so
+# klappt es auch, wenn der Installer seit dem Update noch nicht wieder lief. TLS-Prüfung bleibt an.
+HOST_CA="$(envval CA_BUNDLE)"
+[[ -r "$HOST_CA" ]] || HOST_CA=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+CA="$(runuser -u "$WB_USER" -- mktemp "${WB_HOME}/.kc-ca.XXXXXX")"
+trap 'shred -u "$ENVTMP" 2>/dev/null || rm -f "$ENVTMP"; rm -f "$CA"' EXIT
+{
+  cat "$HOST_CA"
+  [[ -s "${APP_DIR}/install/ca/bw-pki-pca3.pem" ]] && cat "${APP_DIR}/install/ca/bw-pki-pca3.pem"
+  [[ -n "${CA_FILE:-}" ]] && cat "$CA_FILE"
+} > "$CA"
+chmod 0644 "$CA"
 werkbank-ctl docker run --rm --network bridge --env-file "$ENVTMP" \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -v "${APP_DIR}/scripts/keycloak-client.mjs:/work/keycloak-client.mjs:ro" \

@@ -33,8 +33,12 @@ NO_PROXY_EXTRA=.example.local,10.0.0.0/8
 CRYPTO_MIN_RSA=
 
 # --- Interne CA ----------------------------------------------------------------
-# PEM-Datei mit der internen CA (Keycloak-Zertifikat; ggf. auch die CA der TLS-Inspektion
-# des Proxys). Mehrere Zertifikate in einer Datei sind erlaubt. Leer = keine.
+# Die CA-Kette der Bw-PKI (PCA3: RCA-2023-1-R1, IMCA-2023-1-R1-VN5, Global-ISCA-2023-1-R1-VN3),
+# mit der das Portal-Keycloak signiert ist, liegt bei (install/ca/bw-pki-pca3.pem) und wird
+# immer in den Vertrauensspeicher übernommen. 0 = nicht übernehmen.
+BW_PKI_CA=1
+# ZUSÄTZLICHE PEM-Datei mit weiteren CAs (z. B. CA der TLS-Inspektion des Proxys oder eine
+# andere interne PKI). Mehrere Zertifikate in einer Datei sind erlaubt. Leer = keine.
 CA_FILE=
 
 # --- TLS-Zertifikat der Werkbank -----------------------------------------------------
