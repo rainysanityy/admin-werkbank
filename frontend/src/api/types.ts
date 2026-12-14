@@ -271,3 +271,9 @@ export interface Onboarding { id: string; person_name: string; username: string;
   phases?: { phase: OnbPhase; total: number; done: number }[]; next?: { title: string; owner: OnbOwner } | null; steps?: OnbStep[] }
 export interface OnbTemplateStep { phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string }
 export interface OnbTemplate { steps: OnbTemplateStep[]; custom: boolean; updated_by?: string; updated_at?: string }
+
+/** OpenBao-Entsperrung (Unseal) nach Neustart */
+export interface SealState {
+  initialized: boolean; sealed: boolean; threshold: number; shares: number; progress: number; nonce: string;
+  contributors: string[]; youContributed: boolean; distinct: boolean; webUnseal: boolean;
+}

@@ -17,7 +17,7 @@ Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die der Abteilungsleiter `admin-werkbank-demo.html?lead`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die der Abteilungsleiter `admin-werkbank-demo.html?lead`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code; versiegelter Vault nach Neustart: `?versiegelt`). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
@@ -117,6 +117,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   <tr>
     <td width="50%"><img src="docs/screenshots/24-tresor-gesperrt.png" alt="Vault gesperrt"><br><sub><b>Vault gesperrt</b> – Entsperren mit eigenem TOTP-Code</sub></td>
     <td width="50%"><img src="docs/screenshots/25-tresor-code-einrichten.png" alt="Vault-Code einrichten"><br><sub><b>Vault-Code einrichten</b> – einmalig per QR-Code</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/109-vault-versiegelt.png" alt="Vault versiegelt"><br><sub><b>Vault versiegelt</b> – nach Neustart mit Schlüsselteilen mehrerer Admins entsperren</sub></td>
+    <td width="50%"><img src="docs/screenshots/110-vault-entsperren-teil.png" alt="Entsperren"><br><sub><b>Fortschritt 2 von 3</b> – jede Person gibt ihren eigenen Teil ein</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Vault"><br><sub><b>Vault</b> – OpenBao-Verschlüsselung, Ablaufwarnungen</sub></td>

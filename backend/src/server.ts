@@ -38,6 +38,8 @@ const A = 'Anwendung';
 const appChecks: HardeningCheck[] = [
   { section: A, title: 'Zweiter Faktor für die Anmeldung', status: env.REQUIRE_MFA === 1 ? 'pass' : 'fail', detail: env.REQUIRE_MFA === 1 ? 'REQUIRE_MFA=1' : 'REQUIRE_MFA=0 – Zugriff ohne zweiten Faktor möglich' },
   { section: A, title: 'Vault zusätzlich mit TOTP entsperren', status: env.VAULT_REQUIRE_TOTP === 1 ? 'pass' : 'warn', detail: env.VAULT_REQUIRE_TOTP === 1 ? `Entsperrung gilt ${env.VAULT_UNLOCK_MINUTES} Minuten` : 'VAULT_REQUIRE_TOTP=0' },
+  { section: A, title: 'OpenBao über die Oberfläche entsperren', status: env.VAULT_WEB_UNSEAL === 0 ? 'info' : env.REQUIRE_MFA === 1 && env.VAULT_UNSEAL_DISTINCT === 1 ? 'pass' : 'warn',
+    detail: env.VAULT_WEB_UNSEAL === 0 ? 'aus – nur scripts/openbao-unseal.sh' : env.REQUIRE_MFA !== 1 ? 'gesperrt, solange REQUIRE_MFA=0' : env.VAULT_UNSEAL_DISTINCT === 1 ? 'nur Admins mit 2FA, ein Teil je Konto und Vorgang, Teile werden weder gespeichert noch protokolliert' : 'VAULT_UNSEAL_DISTINCT=0 – ein Konto darf alle Teile eingeben (kein Vier-Augen-Prinzip)' },
   { section: A, title: 'Vault-Schlüssel in OpenBao (Transit)', status: env.BAO_ADDR ? 'pass' : 'warn', detail: env.BAO_ADDR ? 'Schlüssel verlassen OpenBao nicht' : 'nur lokale Schlüsseldatei (Fallback)' },
   { section: A, title: 'Datenbankverbindung verschlüsselt', status: env.DB_SSLMODE === 'verify-full' ? 'pass' : env.DB_SSLMODE === 'require' ? 'warn' : 'skip', detail: env.DB_SSLMODE === 'disable' ? 'Nicht umgesetzt: Backend und Datenbank sprechen nur über das interne Docker-Netz ohne Host-Port (internal: true); die Daten verlassen den Server nicht. Bei externer Datenbank DB_SSLMODE=verify-full setzen.' : `DB_SSLMODE=${env.DB_SSLMODE}` },
   { section: A, title: 'Protokoll: Hashkette mit signierten Checkpoints', status: auditKey ? 'pass' : 'warn', detail: auditKey ? `HMAC-SHA256, Schlüssel ${auditKey.id} außerhalb der Datenbank; tägliche Prüfung` : 'Hashkette aktiv, aber ohne Schlüssel (secrets/werkbank_audit_key) keine signierten Checkpoints' },
@@ -61,6 +63,7 @@ const app = await buildApp({
   patches: { strictIp: env.PATCH_STRICT_IP === 1, staleHours: env.PATCH_STALE_HOURS, securityDays: env.PATCH_SECURITY_DAYS },
   ssh: { gatewayToken: sshGatewayToken, idleMinutes: env.SSH_IDLE_MINUTES, maxHours: env.SSH_MAX_HOURS, allowCidr: env.SSH_ALLOW_CIDR },
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
+  vaultUnseal: { enabled: env.VAULT_WEB_UNSEAL === 1, distinct: env.VAULT_UNSEAL_DISTINCT === 1 },
   publicOrigin: env.PUBLIC_ORIGIN!,
   tls: { dir: env.TLS_DIR, proxyAddr: env.PROXY_TLS_ADDR },
   logLevel: env.LOG_LEVEL,

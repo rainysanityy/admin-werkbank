@@ -108,7 +108,11 @@ Kein Mensch darf mehr als einen Teil besitzen. Die Linux-Administration, die den
 
 ## Entsperren
 
-Nach jedem Neustart geben drei Verwahrende ihren Teil über `scripts/openbao-unseal.sh` ein. Nach der Nutzung wird der Umschlag neu versiegelt und die neue Siegelnummer notiert. Jede Entsperrung steht im Betriebsbuch.
+Nach jedem Neustart geben drei Verwahrende ihren Teil ein, entweder auf der Vault-Seite der Werkbank oder über `scripts/openbao-unseal.sh`.
+
+Weg des Teils bei Eingabe über die Oberfläche: Browser → nginx (TLS 1.2/1.3 nach TR-02102-2) → Backend (internes Docker-Netz `api`) → OpenBao `sys/unseal` (TLS mit eigener CA im Netz `vault`). Das Backend hält den Teil nur für die Dauer der Anfrage im Speicher, schreibt ihn weder in Datenbank, Log noch Protokoll und gibt Fehlermeldungen von OpenBao nicht wörtlich zurück. Requests werden ohne Body geloggt. Restrisiko: JavaScript-Zeichenketten lassen sich nicht gezielt überschreiben, der Teil bleibt bis zur Speicherbereinigung im Prozessspeicher des Backends (Container ohne Swap-Auslagerung, kein Core-Dump). Wer das nicht tragen will, setzt `VAULT_WEB_UNSEAL=0` und nutzt nur das Skript.
+
+Zugelassen sind nur Konten mit Rolle Admin bei Anmeldung mit zweitem Faktor; je Konto und Vorgang ein Teil (`VAULT_UNSEAL_DISTINCT=1`), höchstens 6 Versuche je Minute. Nach der Nutzung wird der Umschlag neu versiegelt und die neue Siegelnummer notiert. Jede Entsperrung steht im Betriebsbuch.
 
 ## Rekey (neue Teile)
 

@@ -64,6 +64,9 @@ const EnvSchema = z.object({
   // Vault zusätzlich mit eigenem TOTP entsperren (1 = Pflicht) und wie lange die Entsperrung gilt
   VAULT_REQUIRE_TOTP: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNLOCK_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+  // OpenBao nach Neustart über die Oberfläche entsperren (nur Admins mit 2FA) und je Konto nur ein Teil pro Vorgang
+  VAULT_WEB_UNSEAL: z.coerce.number().int().min(0).max(1).default(1),
+  VAULT_UNSEAL_DISTINCT: z.coerce.number().int().min(0).max(1).default(1),
   // OpenBao (Transit-Engine). Ist BAO_ADDR gesetzt, werden neue Einträge über OpenBao verschlüsselt.
   BAO_ADDR: z.string().url().optional(),
   BAO_CA_FILE: z.string().min(1).optional(),

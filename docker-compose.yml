@@ -129,6 +129,8 @@ services:
       REQUIRE_MFA: ${REQUIRE_MFA:-1}
       VAULT_REQUIRE_TOTP: ${VAULT_REQUIRE_TOTP:-1}
       VAULT_UNLOCK_MINUTES: ${VAULT_UNLOCK_MINUTES:-10}
+      VAULT_WEB_UNSEAL: ${VAULT_WEB_UNSEAL:-1}
+      VAULT_UNSEAL_DISTINCT: ${VAULT_UNSEAL_DISTINCT:-1}
       # Vertrauensspeicher für das TLS-Zertifikat des Portal-Keycloaks (interne CA)
       NODE_EXTRA_CA_CERTS: /run/secrets/werkbank_ca_bundle
       DB_HOST: db

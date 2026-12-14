@@ -13,8 +13,19 @@ import { seal as localSeal, unseal as localUnseal, type Sealed, type VaultKeys }
 
 export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string }
 
+export interface SealStatus { initialized: boolean; sealed: boolean; t: number; n: number; progress: number; nonce: string }
+
+/** Entsperren (Unseal) von OpenBao mit Schlüsselteilen – nur vorhanden, wenn OpenBao eingerichtet ist. */
+export interface Unsealer {
+  sealStatus(): Promise<SealStatus>;
+  /** Gibt einen Schlüsselteil an OpenBao weiter. Der Teil wird nirgends gespeichert oder protokolliert. */
+  submitShare(share: string): Promise<SealStatus>;
+  reset(): Promise<SealStatus>;
+}
+
 export interface VaultCrypto {
   status(): Promise<VaultStatus>;
+  unsealer?: Unsealer;
   seal(itemId: string, secret: Record<string, string>): Promise<Sealed>;
   unseal(itemId: string, s: Sealed): Promise<Record<string, string>>;
 }
@@ -73,10 +84,44 @@ export class BaoClient {
     } catch { return null; }
   }
 
+  private toSeal(d: Partial<SealStatus>): SealStatus {
+    return { initialized: !!d.initialized, sealed: d.sealed !== false, t: Number(d.t ?? 0), n: Number(d.n ?? 0),
+      progress: Number(d.progress ?? 0), nonce: typeof d.nonce === 'string' ? d.nonce : '' };
+  }
+
+  async sealStatus(): Promise<SealStatus> {
+    let r: { status: number; data: Partial<SealStatus> };
+    try { r = await this.request<Partial<SealStatus>>('GET', 'sys/seal-status'); } catch {
+      throw new HttpError(503, 'OpenBao ist nicht erreichbar', 'vault_unreachable');
+    }
+    if (r.status !== 200) throw new HttpError(502, 'OpenBao: Status nicht lesbar', 'vault_unreachable');
+    return this.toSeal(r.data);
+  }
+
+  /** sys/unseal ist in OpenBao ohne Token erreichbar; der Teil geht nur im Request-Body über TLS. */
+  async unsealRequest(body: { key: string } | { reset: true }): Promise<SealStatus> {
+    let r: { status: number; data: Partial<SealStatus> & { errors?: string[] } };
+    try { r = await this.request('PUT', 'sys/unseal', body); } catch {
+      throw new HttpError(503, 'OpenBao ist nicht erreichbar', 'vault_unreachable');
+    }
+    if (r.status === 200) {
+      const st = this.toSeal(r.data);
+      if (!st.sealed) { this.token = null; this.tokenExpires = 0; }
+      return st;
+    }
+    // Fehlertext von OpenBao nicht durchreichen (könnte Eingaben spiegeln) – nur einordnen
+    const msg = (r.data.errors ?? []).join(' ').toLowerCase();
+    if (msg.includes('already') || msg.includes('duplicate')) throw new HttpError(409, 'Dieser Schlüsselteil wurde für diesen Vorgang schon eingegeben.', 'unseal_duplicate');
+    if (msg.includes('failed to decrypt') || msg.includes('authentication failed') || msg.includes('keyring') || msg.includes('failed to unseal')) {
+      throw new HttpError(400, 'Die Teile passen nicht zusammen (mindestens einer ist falsch). Der Vorgang wurde verworfen, bitte neu beginnen.', 'unseal_failed');
+    }
+    throw new HttpError(400, 'OpenBao hat den Schlüsselteil abgelehnt (Format falsch oder nicht zu diesem Vault).', 'unseal_rejected');
+  }
+
   private async login(): Promise<string> {
     if (this.token && Date.now() < this.tokenExpires - 60_000) return this.token;
     const r = await this.request<{ auth?: { client_token: string; lease_duration: number } }>('POST', 'auth/approle/login', { role_id: this.o.roleId, secret_id: this.o.secretId });
-    if (r.status === 503) throw new HttpError(503, 'Der Vault ist versiegelt. Bitte OpenBao entsperren (scripts/openbao-unseal.sh).', 'vault_sealed');
+    if (r.status === 503) throw new HttpError(503, 'Der Vault ist versiegelt. Bitte OpenBao entsperren (Vault-Seite oder scripts/openbao-unseal.sh).', 'vault_sealed');
     if (r.status !== 200 || !r.data.auth) throw new HttpError(503, 'Anmeldung der Werkbank an OpenBao fehlgeschlagen', 'vault_auth');
     this.token = r.data.auth.client_token;
     this.tokenExpires = Date.now() + r.data.auth.lease_duration * 1000;
@@ -92,7 +137,7 @@ export class BaoClient {
       }
       if (r.status === 200 && r.data.data) return r.data.data;
       if (r.status === 403 && attempt === 0) { this.token = null; continue; } // Token abgelaufen/widerrufen
-      if (r.status === 503) throw new HttpError(503, 'Der Vault ist versiegelt. Bitte OpenBao entsperren (scripts/openbao-unseal.sh).', 'vault_sealed');
+      if (r.status === 503) throw new HttpError(503, 'Der Vault ist versiegelt. Bitte OpenBao entsperren (Vault-Seite oder scripts/openbao-unseal.sh).', 'vault_sealed');
       throw new HttpError(502, `OpenBao: ${op === 'encrypt' ? 'Verschlüsseln' : 'Entschlüsseln'} fehlgeschlagen`, 'vault_transit');
     }
     throw new HttpError(503, 'Anmeldung der Werkbank an OpenBao fehlgeschlagen', 'vault_auth');
@@ -101,13 +146,19 @@ export class BaoClient {
 
 export function createVaultCrypto(bao: BaoOptions | null, local: VaultKeys | null, client: BaoClient | null = bao ? new BaoClient(bao) : null): VaultCrypto {
   const ctx = (id: string) => Buffer.from(`werkbank-vault:${id}`).toString('base64');
+  const unsealer: Unsealer | undefined = client ? {
+    sealStatus: () => client.sealStatus(),
+    submitShare: (key) => client.unsealRequest({ key }),
+    reset: () => client.unsealRequest({ reset: true }),
+  } : undefined;
   return {
+    unsealer,
     async status() {
       if (client) {
         const h = await client.health();
         if (!h) return { backend: 'openbao', ready: false, message: 'OpenBao ist nicht erreichbar.' };
         if (!h.initialized) return { backend: 'openbao', ready: false, message: 'OpenBao ist noch nicht initialisiert (scripts/openbao-init.sh).' };
-        if (h.sealed) return { backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren werden Schlüsselteile mehrerer Admins benötigt (scripts/openbao-unseal.sh).' };
+        if (h.sealed) return { backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' };
         return { backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' };
       }
       if (local) return { backend: 'local', ready: true, message: 'Verschlüsselung mit lokaler Schlüsseldatei (AES-256-GCM). Empfohlen: OpenBao einrichten.' };

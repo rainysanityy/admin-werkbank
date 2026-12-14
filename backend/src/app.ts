@@ -11,6 +11,7 @@ import { monitorRoutes } from './routes/monitors.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { vaultRoutes } from './routes/vault.js';
 import { vaultLockRoutes } from './routes/vaultLock.js';
+import { vaultUnsealRoutes } from './routes/vaultUnseal.js';
 import { toolRoutes } from './routes/tools.js';
 import { ToolAccess } from './toolAccess.js';
 import { PageAccess } from './pageAccess.js';
@@ -56,6 +57,8 @@ export interface BuildOptions {
   tls?: { dir: string; proxyAddr: string };
   /** Vault-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
+  /** OpenBao über die Oberfläche entsperren (Standard: an, ein Teil je Konto und Vorgang) */
+  vaultUnseal?: { enabled: boolean; distinct: boolean };
   /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
   auditKey?: AuditKey | null;
   /** Patch-Stand: IP-Bindung der Agenten, Fristen */
@@ -154,6 +157,8 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(inventoryRoutes, { pool: opts.pool });
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [] });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
+  await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, enabled: opts.vaultUnseal?.enabled ?? true,
+    requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
   await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });

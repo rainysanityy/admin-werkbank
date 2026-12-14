@@ -168,6 +168,10 @@ In den folgenden Abschnitten steht `docker compose …` und `./scripts/…` kurz
 
 Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Vault und CSV-Export sind gesperrt.
 
+**Über die Oberfläche (Normalfall):** Drei Schlüsselverwahrende mit Rolle Admin melden sich an (mit zweitem Faktor), öffnen **Vault** und geben dort je ihren Teil ein. Fortschritt und Namen sind für alle sichtbar; ein Konto kann je Vorgang nur einen Teil geben (`VAULT_UNSEAL_DISTINCT=1`). Danach Umschläge neu versiegeln und im Betriebsbuch vermerken. Das Protokoll enthält `vault.unseal.share` je Teil und `vault.unseal` beim Abschluss.
+
+**Auf dem Server (immer möglich, z. B. wenn Keycloak nicht läuft oder `VAULT_WEB_UNSEAL=0`):**
+
 1. Linux-Admin meldet sich per SSH an und informiert drei Schlüsselverwahrende.
 2. Jede Person öffnet ihren Umschlag und gibt ihren Teil verdeckt ein:
    ```bash
@@ -177,7 +181,9 @@ Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao ve
 3. Nach dem dritten Teil meldet das Skript „OpenBao ist entsperrt“.
 4. Umschläge neu versiegeln und Entsperrung im Betriebsbuch vermerken (Datum, Personen, Anlass).
 
-`./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe).
+`./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe). Oberfläche und Skript arbeiten auf demselben Vorgang: Teile aus beiden Wegen zählen zusammen.
+
+Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL_DISTINCT=0` gesetzt werden. Das hebt das Vier-Augen-Prinzip auf und erscheint in der Härtungsübersicht als Warnung.
 
 ## Nutzerverwaltung: Secret erneuern
 

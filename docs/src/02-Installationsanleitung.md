@@ -245,7 +245,7 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | Vault öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
 | Vault-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |
 | „Sperren“, dann falschen Code 5-mal | „Zu viele Fehlversuche“, Einträge `vault.unlock` (denied) im Protokoll |
-| `sudo werkbank-ctl docker compose restart openbao` | Vault zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
+| `sudo werkbank-ctl docker compose restart openbao` | Vault zeigt „versiegelt“ mit Fortschritt 0 von 3; nach drei Teilen auf der Vault-Seite (oder `openbao-unseal.sh`) wieder bereit |
 | `sudo werkbank-ctl ./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
 | `sudo fedora-hardening/scripts/verify.sh` | Exit-Code 0 |
 | Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
@@ -390,6 +390,8 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Vault zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
 | `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
+| `VAULT_WEB_UNSEAL` | `1` = OpenBao nach Neustart auf der Vault-Seite entsperren (nur Admins mit 2FA), `0` = nur per Skript |
+| `VAULT_UNSEAL_DISTINCT` | `1` = je Konto nur ein Schlüsselteil pro Vorgang (Vier-Augen-Prinzip); `0` nur, wenn eine Person mehrere Teile verwahrt |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
 | `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise; für mehrere Servernetze einen Sammelbereich, z. B. `10.20.0.0/16`. Standard `127.0.0.1/32` = aus |

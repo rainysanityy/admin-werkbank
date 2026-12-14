@@ -324,7 +324,7 @@ Der Hinweis oben zeigt, wie verschlüsselt wird:
 
 * **Über OpenBao** (Normalfall): Der Schlüssel liegt nur in OpenBao, je Eintrag wird ein eigener Schlüssel abgeleitet.
 * **Lokal** (Übergang): AES-256-GCM mit einer Schlüsseldatei außerhalb der Datenbank.
-* **Vault versiegelt** (rot): Nach einem Neustart des Servers. Die Liste bleibt sichtbar, Anzeigen und Anlegen sind gesperrt, bis entsperrt wurde (siehe Betriebskonzept).
+* **Vault versiegelt** (rot): Nach einem Neustart des Servers. Admins mit Schlüsselteil entsperren ihn direkt auf der Vault-Seite (Abschnitt „Vault nach Neustart entsperren“).
 
 ## Vault entsperren (TOTP)
 
@@ -334,9 +334,21 @@ Auch nach der Anmeldung ist der Vault zunächst **gesperrt**. Er wird mit einem 
 
 ![Vault-Code einrichten](../screenshots/25-tresor-code-einrichten.png)
 
-**Danach:** den aktuellen Code eingeben und **Entsperren** wählen.
+Der Schlüssel lässt sich mit **Schlüssel kopieren** oder **otpauth-Link** in die Zwischenablage übernehmen, etwa für KeePassXC (Eintrag → TOTP → Einrichten) oder KeePass 2 (Feld `TimeOtp-Secret-Base32`). Einstellungen: SHA-1, 6 Ziffern, 30 Sekunden.
+
+**Danach:** den aktuellen Code eingeben. Bei 6 Ziffern wird automatisch entsperrt, **Enter** oder **Entsperren** gehen auch.
 
 ![Vault gesperrt](../screenshots/24-tresor-gesperrt.png)
+
+**Mit KeePass Auto-Type:** Das Codefeld ist ein einfaches Textfeld und hat beim Öffnen den Fokus. Solange der Code abgefragt wird, heißt das Browserfenster „Vault entsperren – Admin-Werkbank“. Im KeePass-Eintrag mit dem TOTP-Schlüssel:
+
+| Einstellung | Wert |
+|---|---|
+| Fenster-Zuordnung (Auto-Type) | `*Vault entsperren*` |
+| Sequenz KeePassXC | `{TOTP}{ENTER}` |
+| Sequenz KeePass 2 | `{TIMEOTP}{ENTER}` |
+
+Die Standardsequenz `{USERNAME}{TAB}{PASSWORD}{ENTER}` passt hier nicht, weil es kein Benutzerfeld gibt. Für die Anmeldung bei Keycloak bleibt ein eigener Eintrag mit der Standardsequenz.
 
 * Der Vault bleibt **10 Minuten** entsperrt. Die Restzeit steht oben neben den Knöpfen. Danach sperrt er sich von selbst.
 * **Sperren** schließt ihn sofort (für alle eigenen Sitzungen).
@@ -347,6 +359,24 @@ Auch nach der Anmeldung ist der Vault zunächst **gesperrt**. Er wird mit einem 
 ![TOTP-Zugänge](../screenshots/26-tresor-totp-zugaenge.png)
 
 Einrichten, Entsperren, Fehlversuche, Sperren und Zurücksetzen stehen im Protokoll.
+
+## Vault nach Neustart entsperren (OpenBao)
+
+Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**. Dann zeigt die Vault-Seite statt der Code-Abfrage die Karte **Vault versiegelt**. Gebraucht werden 3 der 5 Schlüsselteile aus der Ersteinrichtung.
+
+![Vault versiegelt](../screenshots/109-vault-versiegelt.png)
+
+1. Jede Person mit Schlüsselteil meldet sich normal an (mit zweitem Faktor) und öffnet **Vault**.
+2. Den eigenen Teil in **Dein Schlüsselteil** einfügen oder abtippen (Leerzeichen und Zeilenumbrüche stören nicht) und **Teil eingeben** wählen.
+3. Der Fortschritt (z. B. **2 von 3**) und wer schon eingegeben hat, sind für alle sichtbar und aktualisieren sich von selbst. Die Personen können nacheinander an verschiedenen Rechnern eingeben.
+4. Nach dem dritten Teil ist der Vault entsperrt, danach kommt wie gewohnt die eigene Code-Abfrage.
+
+![Teil eingegeben](../screenshots/110-vault-entsperren-teil.png)
+
+* Jedes Konto kann je Vorgang **nur einen** Teil eingeben (Vier-Augen-Prinzip).
+* Passen die Teile nicht zusammen (ein falscher dabei), verwirft OpenBao den Vorgang. Dann von vorn beginnen. **Vorgang verwerfen** bricht einen angefangenen Vorgang bewusst ab.
+* Der Teil wird nicht gespeichert und nicht protokolliert. Im Protokoll steht nur, wer wann einen Teil eingegeben hat, und ob entsperrt wurde.
+* Nur Admins sehen die Karte. Ohne Pflicht zum zweiten Faktor oder mit `VAULT_WEB_UNSEAL=0` geht es nur auf dem Server mit `scripts/openbao-unseal.sh`.
 
 ## Eintrag anlegen
 
@@ -857,7 +887,10 @@ Meist fehlt eine Firewall-Freigabe vom Werkbank-Server zum Ziel, oder das Zertif
 Das ist gewollt: Der Vault hat einen eigenen Einmalcode (Abschnitt „Vault entsperren“). Er gilt 10 Minuten.
 
 **Der Vault sagt „versiegelt“.**
-Der Server wurde neu gestartet. Drei Personen mit Schlüsselteil müssen entsperren (Betriebskonzept, Abschnitt „OpenBao entsperren“).
+Der Server wurde neu gestartet. Drei Personen mit Schlüsselteil geben ihren Teil auf der Vault-Seite ein (Abschnitt „Vault nach Neustart entsperren“) oder auf dem Server mit dem Skript (Betriebskonzept).
+
+**KeePass Auto-Type tippt nichts oder das Falsche in die Code-Abfrage.**
+Im KeePass-Eintrag die Sequenz `{TOTP}{ENTER}` (KeePass 2: `{TIMEOTP}{ENTER}`) und die Fenster-Zuordnung `*Vault entsperren*` setzen. Vor Auto-Type einmal ins Browserfenster klicken, das Codefeld bekommt den Fokus dann von selbst.
 
 **Ich habe ein Kennwort versehentlich in die Beschreibung geschrieben.**
 Beschreibung sofort ändern und das Kennwort am Zielsystem wechseln, denn die Beschreibung ist unverschlüsselt in Datenbank und Backups.

@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- **Vault nach Neustart über die Oberfläche entsperren**: Ist OpenBao versiegelt, zeigt die Vault-Seite die Karte *Vault versiegelt*. Admins (mit 2FA) geben dort nacheinander ihren Schlüsselteil ein, Fortschritt *x von 3* und Namen sind für alle sichtbar. Je Konto ein Teil pro Vorgang (`VAULT_UNSEAL_DISTINCT=1`), Vorgang verwerfen, enges Rate-Limit, Protokoll `vault.unseal.share`/`vault.unseal`/`vault.unseal.reset` ohne den Teil selbst. Abschaltbar mit `VAULT_WEB_UNSEAL=0`; `scripts/openbao-unseal.sh` geht weiterhin.
+- **Vault-Code mit KeePass Auto-Type**: Codefeld akzeptiert getippte Tasten und Einfügen ohne Längensperre, sendet bei 6 Ziffern automatisch (Enter danach löst keinen zweiten Versuch aus), holt sich den Fokus beim Öffnen, nach Fehlern und beim Zurückwechseln ins Fenster. Fenstertitel „Vault entsperren – Admin-Werkbank“ für die Auto-Type-Zuordnung (`*Vault entsperren*`, Sequenz `{TOTP}{ENTER}`). Beim Einrichten Schlüssel und otpauth-Link kopierbar.
 - **Tresor heißt jetzt Vault** (Menü, Seiten, Meldungen, Doku). Adresse `/vault`; alte Links auf `/tresor` leiten weiter.
 - **Keycloak-Einrichtung nur einmal**: `install/keycloak-setup.sh` merkt sich die Anmeldenamen (nie Kennwörter) unter `/var/lib/werkbank-install/keycloak.env`; `install.sh` fragt nur noch, wenn eine neue Version neue Keycloak-Einstellungen mitbringt.
 - **Rolle Extern: Seiten freigeben** – unter *Einstellungen → Rollen* jetzt auch für Externe je Seite Aus/Lesen/Bearbeiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation). Abteilungs-Links, Tresor, Protokoll und Einstellungen bleiben gesperrt. Migration 024.

@@ -7,7 +7,7 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, use
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
 import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
-import { isVaultLocked, VaultLockScreen, VaultUnlockBar } from './VaultLock';
+import { isVaultLocked, VaultLockScreen, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
 import { DeployBox, ShareDialog } from './VaultShare';
 
 type Kind = VaultItem['kind'];
@@ -222,8 +222,18 @@ export default function Vault() {
   const lock = useApi(() => api.get<VaultLockState>('/api/vault/lock'), []);
   const status = useApi(() => api.get<VaultStatus>('/api/vault/status'), []);
   const relock = useCallback(() => lock.reload(), [lock.reload]);
+  const unsealed = useCallback(() => { status.reload(); lock.reload(); }, [status.reload, lock.reload]);
   const st = lock.data;
   const unlocked = !!st && (!st.required || !!st.unlockedUntil);
+  // Versiegelt: erst OpenBao entsperren (der persönliche TOTP-Code ist selbst über OpenBao verschlüsselt)
+  if (status.data?.sealed) {
+    return (
+      <>
+        <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
+        <VaultUnsealCard onUnsealed={unsealed} />
+      </>
+    );
+  }
   return (
     <>
       {!unlocked ? (

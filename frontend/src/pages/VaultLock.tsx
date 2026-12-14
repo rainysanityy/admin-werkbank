@@ -1,31 +1,65 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError, DEMO } from '../api/client';
-import type { TotpAccount, VaultLockState } from '../api/types';
+import type { SealState, TotpAccount, VaultLockState } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime } from '../util/format';
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
-function CodeInput({ value, onChange, onSubmit, busy, label }: { value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean; label: string }) {
+/**
+ * Ein einziges, normales Textfeld für den 6-stelligen Code – damit funktionieren auch
+ * KeePass/KeePassXC Auto-Type ({TOTP}{ENTER} bzw. {TIMEOTP}{ENTER}), Einfügen und Passwortmanager.
+ * Leerzeichen und andere Zeichen werden beim Tippen ignoriert; bei 6 Ziffern wird automatisch gesendet,
+ * ein nachfolgendes Enter löst keinen zweiten Versuch aus.
+ */
+function CodeInput({ value, onChange, onSubmit, busy, label, focusKey }: { value: string; onChange: (v: string) => void; onSubmit: (code: string) => void; busy: boolean; label: string; focusKey?: unknown }) {
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { ref.current?.focus(); }, []);
+  const sent = useRef<string | null>(null);
+  // Fokus beim Öffnen, nach einem Fehler und wenn das Browserfenster wieder aktiv wird (z. B. nach dem Wechsel aus KeePass)
+  useEffect(() => { ref.current?.focus(); }, [focusKey]);
+  useEffect(() => {
+    const f = () => { if (document.activeElement === document.body || document.activeElement === null) ref.current?.focus(); };
+    window.addEventListener('focus', f);
+    return () => window.removeEventListener('focus', f);
+  }, []);
+  useEffect(() => { if (!busy && value.length < 6) sent.current = null; }, [busy, value]);
+  const send = (v: string) => {
+    if (v.length !== 6 || busy || sent.current === v) return;
+    sent.current = v;
+    onSubmit(v);
+  };
   return (
-    <form className="row totp-form" onSubmit={(e) => { e.preventDefault(); if (value.length === 6) onSubmit(); }}>
-      <input ref={ref} className="input mono totp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000"
-        aria-label="6-stelliger Code" value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+    <form className="row totp-form" autoComplete="off" onSubmit={(e) => { e.preventDefault(); send(value); }}>
+      <input ref={ref} id="totp" name="totp" type="text" className="input mono totp-code" inputMode="numeric" autoComplete="one-time-code" enterKeyHint="go"
+        spellCheck={false} placeholder="000000" aria-label="6-stelliger Code" value={value}
+        onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); onChange(v); if (v.length === 6) send(v); }} />
       <button className="btn filled" type="submit" disabled={busy || value.length !== 6}><Icon name="lock_open" size={20} /> {label}</button>
     </form>
   );
 }
 
+/** Eigener Fenstertitel, solange der Code abgefragt wird – KeePass ordnet Auto-Type über den Fenstertitel zu. */
+function useWindowTitle(title: string) {
+  useEffect(() => {
+    const prefix = () => /^\(\d+\)\s*/.exec(document.title)?.[0] ?? ''; // Zähler der Glocke behalten
+    const prev = document.title.replace(/^\(\d+\)\s*/, '');
+    document.title = `${prefix()}${title}`;
+    return () => { document.title = `${prefix()}${prev}`; };
+  }, [title]);
+}
+
 /** Sperrbildschirm: Einrichtung (QR-Code) oder Entsperren mit TOTP-Code. */
 export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; onUnlocked: () => void }) {
+  const snack = useSnackbar();
+  const copyText = async (t: string, msg: string) => { try { await navigator.clipboard.writeText(t); snack(msg); } catch { snack('Kopieren nicht möglich'); } };
   const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string } | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
+  useWindowTitle(state.enrolled ? 'Vault entsperren – Admin-Werkbank' : 'Vault-Code einrichten – Admin-Werkbank');
 
   const startSetup = async () => {
     setBusy(true); setError(null);
@@ -35,12 +69,12 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
       setSetup({ ...s, qr: `data:image/svg+xml;base64,${btoa(svg)}` });
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  const submit = async () => {
+  const submit = async (c: string) => {
     setBusy(true); setError(null);
     try {
-      await api.post(state.enrolled ? '/api/vault/unlock' : '/api/vault/totp/confirm', { code });
+      await api.post(state.enrolled ? '/api/vault/unlock' : '/api/vault/totp/confirm', { code: c });
       onUnlocked();
-    } catch (e) { setError(e); setCode(''); } finally { setBusy(false); }
+    } catch (e) { setError(e); setCode(''); setTries((t) => t + 1); } finally { setBusy(false); }
   };
 
   return (
@@ -53,7 +87,8 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
       {state.enrolled ? (
         <>
           <p className="body-m muted mt-0">Zum Öffnen den Code „Werkbank-Vault“ aus der Authenticator-App eingeben. Der Vault bleibt {state.minutes} Minuten entsperrt.</p>
-          <CodeInput value={code} onChange={setCode} onSubmit={() => void submit()} busy={busy || !!state.lockedUntil} label="Entsperren" />
+          <CodeInput value={code} onChange={setCode} onSubmit={(c) => void submit(c)} busy={busy || !!state.lockedUntil} label="Entsperren" focusKey={tries} />
+          <p className="body-s muted mt-0 mb-0">KeePass/KeePassXC: Auto-Type mit Fenstertitel „*Vault entsperren*“ und der Sequenz {'{TOTP}{ENTER}'} (KeePass 2: {'{TIMEOTP}{ENTER}'}).</p>
           {DEMO ? <p className="body-s muted mb-0">Demo: Jeder 6-stellige Code entsperrt, z. B. 123456.</p> : null}
         </>
       ) : !setup ? (
@@ -72,9 +107,14 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
             <div className="stack">
               <span className="body-s muted">Kein Scan möglich? Schlüssel manuell eingeben:</span>
               <code className="mono body-s totp-secret">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+              <span className="row">
+                <button type="button" className="btn text" onClick={() => void copyText(setup.secret, 'Schlüssel kopiert')}><Icon name="copy" size={18} /> Schlüssel kopieren</button>
+                <button type="button" className="btn text" onClick={() => void copyText(setup.uri, 'otpauth-Link kopiert')}><Icon name="copy" size={18} /> otpauth-Link</button>
+              </span>
+              <span className="body-s muted">KeePassXC: Eintrag → TOTP → Einrichten, Schlüssel einfügen (Standard: SHA-1, 6 Ziffern, 30 s). KeePass 2: Feld TimeOtp-Secret-Base32.</span>
             </div>
           </div>
-          <CodeInput value={code} onChange={setCode} onSubmit={() => void submit()} busy={busy} label="Bestätigen und entsperren" />
+          <CodeInput value={code} onChange={setCode} onSubmit={(c) => void submit(c)} busy={busy} label="Bestätigen und entsperren" focusKey={`${tries}-${setup.secret}`} />
         </>
       )}
       <ErrorBanner error={error} />
@@ -137,3 +177,88 @@ function TotpAccountsDialog({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 export const isVaultLocked = (e: unknown) => e instanceof ApiError && e.code === 'vault_locked';
+
+/**
+ * OpenBao nach einem Neustart entsperren: jede Person gibt ihren Schlüsselteil verdeckt ein,
+ * der Fortschritt (x von 3) ist für alle sichtbar und wird alle paar Sekunden aktualisiert.
+ * Der Teil bleibt nur im Eingabefeld und wird nach dem Senden sofort geleert.
+ */
+export function VaultUnsealCard({ onUnsealed }: { onUnsealed: () => void }) {
+  const snack = useSnackbar();
+  const [st, setSt] = useState<SealState | null>(null);
+  const [share, setShare] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useWindowTitle('Vault versiegelt – Admin-Werkbank');
+
+  const load = useCallback(async () => {
+    try { const s = await api.get<SealState>('/api/vault/seal'); setSt(s); if (!s.sealed) onUnsealed(); } catch (e) { setError(e); }
+  }, [onUnsealed]);
+  useEffect(() => {
+    void load();
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 5000);
+    return () => window.clearInterval(t);
+  }, [load]);
+
+  const submit = async () => {
+    const key = share;
+    setShare(''); setShow(false); // nicht länger als nötig im Feld halten
+    setBusy(true); setError(null);
+    try {
+      const s = await api.post<SealState>('/api/vault/seal/share', { key, nonce: st?.nonce || undefined });
+      setSt(s);
+      if (!s.sealed) { snack('Vault entsperrt'); onUnsealed(); } else snack(`Teil angenommen (${s.progress} von ${s.threshold})`);
+    } catch (e) { setError(e); void load(); ref.current?.focus(); } finally { setBusy(false); }
+  };
+  const reset = async () => {
+    setBusy(true); setError(null);
+    try { setSt(await api.post<SealState>('/api/vault/seal/reset')); setConfirmReset(false); snack('Entsperrvorgang verworfen'); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+
+  if (!st) return <div className="card lock-card stack"><ErrorBanner error={error} />{error ? null : <ListSkeleton rows={2} />}</div>;
+  const blocked = st.distinct && st.youContributed;
+  return (
+    <div className="card lock-card stack">
+      <span className="avatar tone-error lock-icon"><Icon name="lock" size={28} /></span>
+      <h2 className="headline-s mt-0 mb-0">Vault versiegelt</h2>
+      <p className="body-m muted mt-0">OpenBao wurde neu gestartet und ist versiegelt. Zum Entsperren werden {st.threshold} von {st.shares} Schlüsselteilen gebraucht.
+        {st.distinct ? ' Jede Person gibt ihren eigenen Teil ein, das geht auch nacheinander von verschiedenen Rechnern.' : ''}</p>
+      <div className="stack unseal-progress" aria-label={`Fortschritt ${st.progress} von ${st.threshold}`}>
+        <div className="row between"><strong>Fortschritt</strong><span className="body-m">{st.progress} von {st.threshold}</span></div>
+        <div className="unseal-steps">{Array.from({ length: st.threshold }, (_, i) => <span key={i} className={i < st.progress ? 'done' : ''} />)}</div>
+        {st.contributors.length ? <span className="body-s muted">Eingegeben von: {st.contributors.join(', ')}</span> : null}
+      </div>
+      {!st.webUnseal ? (
+        <div className="banner tone-info"><Icon name="info" /><div className="body-m">Entsperren über die Oberfläche ist abgeschaltet. Auf dem Server: <code className="mono">./scripts/openbao-unseal.sh</code></div></div>
+      ) : blocked ? (
+        <div className="banner tone-info"><Icon name="check" /><div className="body-m">Dein Teil ist eingegeben. Die fehlenden {st.threshold - st.progress} {st.threshold - st.progress === 1 ? 'Teil gibt' : 'Teile geben'} andere Admins ein. Diese Seite aktualisiert sich von selbst.</div></div>
+      ) : (
+        <form className="stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (share.trim()) void submit(); }}>
+          <div className="field">
+            <label htmlFor="unseal-share">Dein Schlüsselteil</label>
+            <div className="row">
+              <input ref={ref} id="unseal-share" name="unseal-share" className="input mono grow" type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false}
+                autoCapitalize="off" autoCorrect="off" data-lpignore="true" data-1p-ignore="true" value={share} onChange={(e) => setShare(e.target.value)} placeholder="Base64 oder Hex, wie bei der Einrichtung ausgegeben" />
+              <button type="button" className="icon-btn" onClick={() => setShow((v) => !v)} aria-label={show ? 'Verbergen' : 'Anzeigen'} title={show ? 'Verbergen' : 'Anzeigen'}><Icon name={show ? 'visibility_off' : 'visibility'} /></button>
+            </div>
+          </div>
+          <div className="row">
+            <button className="btn filled" type="submit" disabled={busy || !share.trim()}><Icon name="key" size={20} /> Teil eingeben</button>
+            {st.progress > 0 ? (confirmReset ? (
+              <>
+                <button type="button" className="btn text" onClick={() => setConfirmReset(false)}>Abbrechen</button>
+                <button type="button" className="btn filled danger" disabled={busy} onClick={() => void reset()}>Wirklich verwerfen</button>
+              </>
+            ) : <button type="button" className="btn text" onClick={() => setConfirmReset(true)}>Vorgang verwerfen</button>) : null}
+          </div>
+          <p className="body-s muted mt-0 mb-0">Der Teil geht verschlüsselt direkt an OpenBao. Er wird weder gespeichert noch protokolliert; im Protokoll steht nur, wer wann einen Teil eingegeben hat.
+            {DEMO ? ' Demo: Jede Eingabe zählt als ein Teil.' : ''}</p>
+        </form>
+      )}
+      <ErrorBanner error={error} />
+    </div>
+  );
+}
