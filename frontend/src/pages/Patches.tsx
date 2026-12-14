@@ -72,7 +72,8 @@ printf 'WERKBANK_URL=%s\\n' '${origin}' > /etc/werkbank-agent/agent.conf
 /usr/local/sbin/werkbank-patch-agent --install-timer
 WERKBANK_AGENT`}</pre>
       <p className="body-s muted mb-0">
-        Der Timer meldet stündlich. Benötigt curl; jq wird genutzt, wenn vorhanden. Kennt der Zielserver die CA des
+        Der Timer meldet stündlich. Benötigt curl; jq wird genutzt, wenn vorhanden. Die Werkbank nimmt Download und Meldung nur
+        aus dem Netz <code>AGENT_ALLOW_CIDR</code> an (Installationskonfiguration, sonst HTTP 403). Kennt der Zielserver die CA des
         Werkbank-Zertifikats nicht (z. B. Bw-PKI), die CA-Kette dort nach <code>/etc/pki/ca-trust/source/anchors/</code> (Debian:
         <code>/usr/local/share/ca-certificates/*.crt</code>) legen und <code>update-ca-trust</code> bzw. <code>update-ca-certificates</code> ausführen –
         oder <code>WERKBANK_CA=/pfad/ca.pem</code> in <code>/etc/werkbank-agent/agent.conf</code> eintragen.
