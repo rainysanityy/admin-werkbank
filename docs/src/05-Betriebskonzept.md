@@ -65,7 +65,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 **Statusseite für alle Beschäftigten:** aus `STATUS_ALLOW_CIDR` nur `/status`, `/api/public/status` und die statischen Dateien (Rate-Limit 20/min je IP mit Puffer, Antwort 30 s zwischengespeichert). Erreichen viele Clients die Werkbank über eine gemeinsame NAT-Adresse, die Freigabe auf das Nutzernetz begrenzen und bei Bedarf die Zone `share` in `proxy/nginx.conf` anheben.
 
-**Patch-Agenten:** aus `AGENT_ALLOW_CIDR` nur `/agent/` (Skripte zum Herunterladen, nur GET) und `/api/agent/patch-report` (POST mit Agent-Token, Rate-Limit). Die Server-Netze dort eintragen, sonst lehnt der Proxy die Berichte mit 403 ab. Mit `PATCH_STRICT_IP=1` (Standard) nimmt das Backend Berichte nur von der in der Inventarliste hinterlegten IP an.
+**Patch-Agenten:** aus `AGENT_ALLOW_CIDR` (Standard `all`) nur `/agent/` (Skripte zum Herunterladen, nur GET) und `/api/agent/patch-report` (POST mit Agent-Token, Rate-Limit). Schutz über das Token je Server; wer will, schränkt auf ein Servernetz ein. Mit `PATCH_STRICT_IP=1` (Standard `0`) nimmt das Backend Berichte zusätzlich nur von der in der Inventarliste hinterlegten IP an.
 
 **Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf, nie umgekehrt.
 
@@ -326,7 +326,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
 | Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `docker compose up -d proxy` |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
-| Patch-Agent: HTTP 403 | Server-IP nicht in `AGENT_ALLOW_CIDR` oder weicht von der Inventar-IP ab (`PATCH_STRICT_IP=1`) | `.env` anpassen und `docker compose up -d proxy`, IP im Inventar korrigieren |
+| Patch-Agent: HTTP 403 | `AGENT_ALLOW_CIDR` eingeschränkt und Server-IP nicht darin, oder `PATCH_STRICT_IP=1` und IP weicht vom Inventar ab | `.env` anpassen und `docker compose up -d proxy`, IP im Inventar korrigieren |
 | Patch-Agent: HTTP 401 | Token widerrufen, falsch kopiert oder anderer Server | neues Token ausstellen, Agent mit `--install-timer` bzw. `-Install` neu einrichten |
 | Server zeigt *meldet nicht* | Timer/Aufgabe gestoppt, Server aus, Proxy nicht erreichbar | Abschnitt „Patch-Stand und Agent“ |
 | Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `docker compose up -d --force-recreate backend sshgw` |

@@ -208,7 +208,7 @@ Abschalten: `INTEGRATION_ENABLED=0` – die Schnittstelle existiert dann nicht m
 
 Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der stündlich per HTTPS an die Werkbank meldet (Push, die Werkbank braucht keinen Zugang zu den Servern).
 
-1. `.env`: `AGENT_ALLOW_CIDR` auf die Servernetze setzen, `docker compose up -d proxy backend`.
+1. Nichts zu tun: Standard `AGENT_ALLOW_CIDR=all`, Schutz über das Token je Server. Optional auf ein Servernetz einschränken (`/root/werkbank-install.conf`, dann `sudo ./install.sh --update`).
 2. Firewall: Server → Werkbank **TCP 443** freigeben.
 3. **Vorher das PKI-Zertifikat der Werkbank hochladen** (*Einstellungen → Zertifikat*). Mit dem vorläufigen selbstsignierten Zertifikat brechen curl und PowerShell auf den Servern mit „self-signed certificate“ ab; die Werkbank warnt dann im Dialog. Die Server müssen die ausstellende CA kennen (Bw-PKI: `install/ca/bw-pki-pca3.pem` nach `/etc/pki/ca-trust/source/anchors/`, `update-ca-trust`).
 4. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
@@ -394,8 +394,8 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `VAULT_UNSEAL_DISTINCT` | `1` = je Konto nur ein Schlüsselteil pro Vorgang (Vier-Augen-Prinzip); `0` nur, wenn eine Person mehrere Teile verwahrt |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
-| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise; für mehrere Servernetze einen Sammelbereich, z. B. `10.20.0.0/16`. Standard `127.0.0.1/32` = aus |
-| `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers (empfohlen) |
+| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise oder `all`. Standard `all` (Schutz über das Token je Server) |
+| `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers; Standard `0` (Token genügt) |
 | `PATCH_STALE_HOURS`, `PATCH_SECURITY_DAYS` | Glocke, wenn ein Server so lange nicht meldet (Standard 48 h) bzw. Sicherheitsupdates so lange offen sind (Standard 7 Tage) |
 | `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
 | `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |

@@ -57,6 +57,6 @@ BACKUP_AGE_RECIPIENT=
 # Wer ohne Konto die Statusseite / Zertifikats-Abholung erreichen darf (leer = wie ALLOW_CIDR)
 STATUS_ALLOW_CIDR=
 SHARE_ALLOW_CIDR=
-# Servernetze der Patch-Agenten (leer = aus) und Zielnetze für Web-SSH (leer = alle im Inventar)
+# Netz der Patch-Agenten (leer = alle, Schutz über das Token je Server) und Zielnetze für Web-SSH (leer = alle im Inventar)
 AGENT_ALLOW_CIDR=
 SSH_ALLOW_CIDR=

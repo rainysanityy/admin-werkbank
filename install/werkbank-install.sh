@@ -323,7 +323,10 @@ set_env NO_PROXY "$( [[ -n "$PROXY_URL" ]] && echo "$NO_PROXY_LIST" )"
 [[ -n "$BACKUP_AGE_RECIPIENT" ]] && set_env BACKUP_AGE_RECIPIENT "$BACKUP_AGE_RECIPIENT"
 [[ -n "$STATUS_ALLOW_CIDR" ]] && set_env STATUS_ALLOW_CIDR "$STATUS_ALLOW_CIDR"
 [[ -n "$SHARE_ALLOW_CIDR" ]] && set_env SHARE_ALLOW_CIDR "$SHARE_ALLOW_CIDR"
-[[ -n "$AGENT_ALLOW_CIDR" ]] && set_env AGENT_ALLOW_CIDR "$AGENT_ALLOW_CIDR"
+# Patch-Agenten: ohne Angabe aus allen Netzen (Token je Server). Alte Standardwerte (127.0.0.1/32, IP-Pflicht) ablösen.
+if [[ -n "$AGENT_ALLOW_CIDR" ]]; then set_env AGENT_ALLOW_CIDR "$AGENT_ALLOW_CIDR"
+elif grep -qE '^AGENT_ALLOW_CIDR=(127\.0\.0\.1/32)?$' "$ENVF"; then set_env AGENT_ALLOW_CIDR all; fi
+grep -qE '^PATCH_STRICT_IP=1$' "$ENVF" && [[ "${PATCH_STRICT_IP:-}" != 1 ]] && set_env PATCH_STRICT_IP 0
 [[ -n "$SSH_ALLOW_CIDR" ]] && set_env SSH_ALLOW_CIDR "$SSH_ALLOW_CIDR"
 chown "$WB_USER:$WB_USER" "$ENVF"; chmod 0600 "$ENVF"
 ok ".env geschrieben"

@@ -53,7 +53,7 @@ services:
       # Schnittstelle für das Service-Portal (/api/integration/); Standard: niemand
       INTEGRATION_ALLOW_CIDR: ${INTEGRATION_ALLOW_CIDR:-127.0.0.1/32}
       # Patch-Agenten der Server (/api/agent/patch-report), z. B. die Servernetze; Standard: niemand
-      AGENT_ALLOW_CIDR: ${AGENT_ALLOW_CIDR:-127.0.0.1/32}
+      AGENT_ALLOW_CIDR: ${AGENT_ALLOW_CIDR:-all}
     volumes:
       - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
       - ./proxy/certs/tls.key:/etc/nginx/certs/tls.key:ro,Z
@@ -156,7 +156,7 @@ services:
       PUBLIC_STATUS_ENABLED: ${PUBLIC_STATUS_ENABLED:-1}
       PUBLIC_STATUS_TITLE: ${PUBLIC_STATUS_TITLE:-IT-Systemstatus}
       # Patch-Stand: Meldung nur von der Server-IP, Fristen für Hinweise
-      PATCH_STRICT_IP: ${PATCH_STRICT_IP:-1}
+      PATCH_STRICT_IP: ${PATCH_STRICT_IP:-0}
       PATCH_STALE_HOURS: ${PATCH_STALE_HOURS:-48}
       PATCH_SECURITY_DAYS: ${PATCH_SECURITY_DAYS:-7}
       # Web-SSH (leere Token-Datei = aus)

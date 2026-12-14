@@ -82,8 +82,6 @@ else
   done
   ask ADMIN_NET "Netz, aus dem SSH erlaubt ist (all = alle)" "${net:-all}"
   ask ALLOW_NET "Netz, aus dem die Werkbank im Browser erreichbar ist (all = alle)" "${ADMIN_NET}"
-  ask AGENT_NET "Servernetz, aus dem Patch-Agenten melden dürfen (ein Netz, leer = aus)" "${net:-}"
-  [[ -z "$AGENT_NET" || "$AGENT_NET" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || { echo "  ! Netz in CIDR-Form, z. B. 10.20.0.0/16"; exit 1; }
   echo "  Proxy aus dnf: ${dnf_proxy:-keiner}"
   ask NOPROXY "Interne Ziele ohne Proxy (Domänen/Netze, kommagetrennt)" "${domain:+.${domain},}10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
   CA=""
@@ -102,7 +100,7 @@ else
   echo
   echo "$(b 'Zusammenfassung')"
   printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
-    "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Patch-Agenten aus" "${AGENT_NET:-aus}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "Bw-PKI PCA3${CA:+ + ${CA}}" \
+    "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "Bw-PKI PCA3${CA:+ + ${CA}}" \
     "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-öffentliche}" "Backup-Schlüssel" "${AGE:-später}"
   echo
   yes_no "So installieren?" || { echo "Abgebrochen, nichts geändert."; exit 0; }
@@ -111,7 +109,7 @@ else
   {
     echo "# Erzeugt von install.sh am $(date -Is). Neu abfragen: sudo ./install.sh --neu"
     for kv in "WERKBANK_HOSTNAME=$HOST" "KEYCLOAK_ORIGIN=$KC" "KEYCLOAK_REALM=$REALM" "ADMIN_USERS=$USERS" \
-              "ADMIN_CIDR=$ADMIN_NET" "ALLOW_CIDR=$ALLOW_NET" "AGENT_ALLOW_CIDR=$AGENT_NET" "PROXY_URL=" "NO_PROXY_EXTRA=$NOPROXY" \
+              "ADMIN_CIDR=$ADMIN_NET" "ALLOW_CIDR=$ALLOW_NET" "PROXY_URL=" "NO_PROXY_EXTRA=$NOPROXY" \
               "CRYPTO_MIN_RSA=$RSA" "NTP_SERVERS=$NTP" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE"; do
       printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"
     done
