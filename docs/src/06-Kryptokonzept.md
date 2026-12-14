@@ -106,6 +106,10 @@ Kein Mensch darf mehr als einen Teil besitzen. Die Linux-Administration, die den
 * Aufbewahrung im persönlichen Vault oder abschließbaren Schrank der verwahrenden Person, nicht am Arbeitsplatzrechner, nicht in E-Mail, nicht im Kennwortmanager der Werkbank.
 * Mindestens zwei Teile an einem anderen Standort (Brandabschnitt) als der Server.
 
+## Private SSH-Schlüssel
+
+Private SSH-Schlüssel werden beim Speichern geprüft (öffentlicher Teil wird abgeleitet) und danach nur noch vom SSH-Gateway entschlüsselt. Anzeigen und Schnittstellen liefern ausschließlich den öffentlichen Schlüssel und den SHA-256-Fingerabdruck (Format wie `ssh-keygen -lf`). Es gibt keinen Export. Schlüsselwechsel: neuen Schlüssel erzeugen, öffentlichen Teil auf den Servern eintragen, neuen Eintrag anlegen, alten löschen.
+
 ## Entsperren
 
 Nach jedem Neustart geben drei Verwahrende ihren Teil ein, entweder auf der Vault-Seite der Werkbank oder über `scripts/openbao-unseal.sh`.

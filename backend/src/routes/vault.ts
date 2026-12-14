@@ -9,6 +9,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
 import { registerDeployAdminRoutes } from './integration.js';
+import { sshPublicFromPrivate } from '../sshPublic.js';
 
 const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
 
@@ -91,6 +92,14 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const { meta, pem } = extractCert(b);
     const secret: Record<string, string> = {};
     for (const key of SECRET_KEYS) { const v = b.secret[key]; if (v) secret[key] = v; }
+    // Private Schlüssel nur bei SSH und Zertifikaten; SSH-Schlüssel muss lesbar sein (öffentlicher Teil wird daraus abgeleitet)
+    if (b.kind !== 'ssh' && b.kind !== 'tls' && b.kind !== 'smime') delete secret['privateKey'];
+    let sshPub: ReturnType<typeof sshPublicFromPrivate> = null;
+    if (b.kind === 'ssh') {
+      if (!secret['privateKey']) throw new HttpError(400, 'Bitte den privaten SSH-Schlüssel einfügen', 'ssh_key_missing');
+      sshPub = sshPublicFromPrivate(secret['privateKey'], secret['password']);
+      if (!sshPub) throw new HttpError(400, 'Der SSH-Schlüssel ist nicht lesbar (Format oder Passphrase falsch). Unterstützt: OpenSSH, PEM (RSA, ECDSA, Ed25519).', 'ssh_key_invalid');
+    }
     if (pem) secret['certPem'] = pem; // Kette mit im Chiffrat, damit der Download vollständig ist
     const id = randomUUID();
     const s = await crypto.seal(id, secret);
@@ -102,14 +111,14 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
         meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
         Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username],
     );
-    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind } });
+    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
     reply.code(201);
-    return { id };
+    return sshPub ? { id, publicKey: sshPub.publicKey, fingerprint: sshPub.fingerprint } : { id };
   });
 
   const loadSealed = async (id: string) => {
-    const { rows } = await pool.query<{ name: string; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
-      'SELECT name, enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [id]);
+    const { rows } = await pool.query<{ name: string; kind: string; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
+      'SELECT name, kind, enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [id]);
     if (!rows[0]) throw notFound();
     return rows[0];
   };
@@ -128,6 +137,11 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
       throw new HttpError(500, 'Eintrag konnte nicht entschlüsselt werden (Schlüssel oder Daten beschädigt)', 'vault_decrypt');
     }
     delete secret['certPem'];
+    // SSH: privater Schlüssel und Passphrase verlassen die Werkbank nie – nur der öffentliche Teil (nutzbar nur intern im SSH-Gateway)
+    if (row.kind === 'ssh') {
+      const pub = secret['privateKey'] ? sshPublicFromPrivate(secret['privateKey'], secret['password']) : null;
+      secret = pub ? { publicKey: pub.publicKey, fingerprint: pub.fingerprint } : {};
+    }
     await writeAudit(pool, req, { action: 'vault.reveal', entityType: 'vault', entityId: id, details: { name: row.name, fields: Object.keys(secret).join(',') } });
     return { secret };
   });

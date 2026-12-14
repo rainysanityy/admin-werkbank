@@ -112,7 +112,8 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
       ) : null}
       {n.kind === 'ssh' ? (
         <div className="field"><label htmlFor="v-ssh">Privater Schlüssel</label>
-          <textarea id="v-ssh" className="textarea mono" value={n.keyPem} onChange={(e) => set('keyPem', e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" /></div>
+          <textarea id="v-ssh" className="textarea mono" value={n.keyPem} onChange={(e) => set('keyPem', e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
+          <span className="body-s muted">Nach dem Speichern ist der private Schlüssel nicht mehr abrufbar, auch nicht für Admins. Angezeigt werden nur öffentlicher Schlüssel und Fingerabdruck; nutzen kann ihn nur das SSH-Terminal.</span></div>
       ) : null}
       {n.kind === 'note' ? (
         <div className="field"><label htmlFor="v-text">Geheimer Inhalt</label>
@@ -126,7 +127,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
   );
 }
 
-const FIELD_LABEL: Record<string, string> = { password: 'Kennwort', privateKey: 'Privater Schlüssel', p12: 'PKCS#12-Datei', p12Password: 'Kennwort der .p12-Datei', text: 'Inhalt' };
+const FIELD_LABEL: Record<string, string> = { publicKey: 'Öffentlicher Schlüssel', fingerprint: 'Fingerabdruck (SHA-256)', password: 'Kennwort', privateKey: 'Privater Schlüssel', p12: 'PKCS#12-Datei', p12Password: 'Kennwort der .p12-Datei', text: 'Inhalt' };
 
 function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void }) {
   const snack = useSnackbar();
@@ -174,6 +175,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
       <DeployBox item={item} />
       <div className="card filled stack">
         <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
+        {item.kind === 'ssh' ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Privater Schlüssel und Passphrase sind nicht abrufbar, nur das SSH-Terminal nutzt sie intern. Anzeigen liefert den öffentlichen Schlüssel (z. B. für authorized_keys).</div></div> : null}
         {secret ? (
           <div className="stack">
             {Object.entries(secret).filter(([k]) => k !== 'p12').map(([k, v]) => (
@@ -189,7 +191,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
             <p className="body-s muted mt-0">Wird nach 30 Sekunden wieder ausgeblendet. Der Zugriff ist im Protokoll vermerkt.</p>
           </div>
         ) : (
-          <button className="btn tonal" disabled={item.secret_fields.length === 0} onClick={() => void reveal()}><Icon name="visibility" size={20} /> Anzeigen (wird protokolliert)</button>
+          <button className="btn tonal" disabled={item.secret_fields.length === 0} onClick={() => void reveal()}><Icon name="visibility" size={20} /> {item.kind === 'ssh' ? 'Öffentlichen Schlüssel anzeigen' : 'Anzeigen (wird protokolliert)'}</button>
         )}
       </div>
     </Dialog>

@@ -387,8 +387,12 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 | **Kennwort** | Kennwort | Name, Benutzer, URL/Host, Server, Schlagwörter |
 | **TLS** | PKCS#12 (`.p12`/`.pfx`) mit Kennwort, oder Zertifikat und privater Schlüssel als PEM | Betreff, Aussteller, Seriennummer, Fingerabdruck, Ablaufdatum, SAN |
 | **S/MIME** | wie TLS | wie TLS, zusätzlich E-Mail-Adresse |
-| **SSH** | privater Schlüssel | Name, Benutzer, Server |
+| **SSH** | privater Schlüssel (OpenSSH oder PEM; RSA, ECDSA, Ed25519), optional Passphrase | Name, Benutzer, Server; über *Öffentlichen Schlüssel anzeigen* öffentlicher Schlüssel und SHA-256-Fingerabdruck |
 | **Notiz** | Freitext (z. B. Wiederanlaufreihenfolge) | Name, Schlagwörter |
+
+**Private SSH-Schlüssel sind nach dem Speichern nicht mehr abrufbar**, auch nicht für Admins und auch nicht über die Schnittstelle. Nur das SSH-Terminal nutzt sie intern. *Anzeigen* liefert bei SSH-Einträgen den öffentlichen Schlüssel (zum Eintragen in `authorized_keys`) und den Fingerabdruck. Wer den privaten Schlüssel woanders braucht, muss ihn dort aus der Originalquelle einspielen oder einen neuen Schlüssel erzeugen. Beim Speichern prüft die Werkbank, ob der Schlüssel lesbar ist (bei PEM mit Passphrase muss sie stimmen).
+
+![SSH-Eintrag: nur öffentlicher Schlüssel](../screenshots/111-vault-ssh-oeffentlich.png)
 
 ![Neuer Vault-Eintrag](../screenshots/11-tresor-neuer-eintrag.png)
 

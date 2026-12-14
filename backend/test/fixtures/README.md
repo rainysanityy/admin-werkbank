@@ -13,3 +13,4 @@ Wegwerf-Zertifikate **nur für Unit-Tests** (`test/pkcs12.test.ts`), erzeugt mit
 | `selfsigned.p12` | `x` | selbstsigniert, 30 Tage |
 | `wronghost.p12` | `x` | falscher Hostname `other.firma.de` |
 | `nomac.p12` | `x` | ohne MAC |
+- SSH-Testschlüssel (`ssh-test-keys.json`): mit ssh2 erzeugt, nur für Tests der Ableitung des öffentlichen Schlüssels, nirgends im Einsatz.

@@ -827,6 +827,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   m = /^\/api\/vault\/([^/]+)\/reveal$/.exec(path);
   if (m) {
     const it = VAULT.find((x) => x.id === m![1]);
+    if (it?.kind === 'ssh') return r({ secret: { publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3Zb0Jx5mWq1Ue1cPq9n0sXn3bq3Qb0r3V8m2kL7eQ', fingerprint: 'SHA256:q7T2l0dYcN4m3Zk9pX8sVb1RfH6wJ5uE2aLgQyCiOo0' } });
     const secret: Record<string, string> = {};
     for (const f of it?.secret_fields ?? []) secret[f] = f === 'privateKey' ? '-----BEGIN OPENSSH PRIVATE KEY-----\n(Beispiel)\n-----END OPENSSH PRIVATE KEY-----' : f === 'p12' ? '' : f === 'text' ? '1. Datenbank starten\n2. Keycloak starten\n3. Portal starten' : 'Beispiel-Kennwort-7#qT!x2';
     delete secret['p12'];
