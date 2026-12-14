@@ -149,6 +149,38 @@ if (!mappers.some((m) => m.name === 'amr')) {
   log('✓ AMR-Mapper (Nachweis des zweiten Faktors im Token)');
 }
 
+// Der AMR-Mapper schreibt nur Werte, die an den Ausführungen des Login-Flows hinterlegt sind
+// ("default.reference.value", gültig für "default.reference.maxAge" Sekunden). Ohne diese
+// Konfiguration bleibt "amr" leer und die Werkbank meldet trotz eingerichtetem TOTP
+// „Zweiter Faktor erforderlich“. Deshalb am Browser-Flow des Realms setzen (idempotent).
+{
+  const realmRep = await api('GET', '');
+  const flowAlias = realmRep.browserFlow || 'browser';
+  const maxAge = String(Math.max(3600, Number(realmRep.ssoSessionMaxLifespan) || 36000));
+  const REF = {
+    'auth-otp-form': 'otp', 'auth-conditional-otp-form': 'otp',
+    'webauthn-authenticator': 'hwk', 'webauthn-authenticator-passwordless': 'hwk',
+    'auth-username-password-form': 'pwd', 'auth-password-form': 'pwd',
+  };
+  const execs = await api('GET', `/authentication/flows/${encodeURIComponent(flowAlias)}/executions`);
+  let n = 0;
+  for (const e of execs) {
+    const ref = REF[e.providerId];
+    if (!ref) continue;
+    const want = { 'default.reference.value': ref, 'default.reference.maxAge': maxAge };
+    if (e.authenticationConfig) {
+      const cfg = await api('GET', `/authentication/config/${e.authenticationConfig}`);
+      if (cfg.config?.['default.reference.value'] === ref && cfg.config?.['default.reference.maxAge'] === maxAge) continue;
+      await api('PUT', `/authentication/config/${e.authenticationConfig}`, { ...cfg, config: { ...(cfg.config ?? {}), ...want } });
+    } else {
+      await api('POST', `/authentication/executions/${e.id}/config`, { alias: `amr-${ref}-${e.id.slice(0, 8)}`, config: want });
+    }
+    n++;
+  }
+  log(n ? `✓ AMR-Werte an ${n} Schritt(en) des Login-Flows „${flowAlias}“ gesetzt (pwd/otp, gültig ${maxAge} s)`
+        : `• AMR-Werte im Login-Flow „${flowAlias}“ vorhanden`);
+}
+
 // Vertraulicher Client mit Service-Account; Secret wird nach secrets/<datei> geschrieben (0600), nie ausgegeben
 async function confidentialClient(clientId, name, secretFile) {
   let [c] = await api('GET', `/clients?clientId=${clientId}`);
