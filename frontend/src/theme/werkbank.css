@@ -753,23 +753,25 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .notif-del.icon-btn.small { position: absolute; top: 6px; right: 8px; width: 30px; height: 30px; opacity: 0; }
 .notif-row:hover .notif-del, .notif-del:focus-visible { opacity: 1; }
 @media (hover: none) { .notif-del.icon-btn.small { opacity: .7; } }
-.notif-actions { gap: 0; }
+.notif-actions { gap: 0; flex-wrap: wrap; white-space: nowrap; max-width: 100%; }
+.handover-missing { display: flex; align-items: center; gap: 6px; color: var(--md-sys-color-error); }
 
 /* Startseite: frei anordnenbare Karten */
-.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 20px; align-items: start; }
+.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; gap: 20px; align-items: start; }
 .home-cell { min-width: 0; }
 .home-cell.wide { grid-column: 1 / -1; }
-.home-cell > section > .section-title { margin-top: 0; }
+.home-cell > section > .section-title, .home-edit-body > section > .section-title { margin-top: 0; }
 @media (max-width: 960px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
-.home-grid.editing .home-cell { border: 2px dashed var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large); padding: 8px; cursor: grab;
-  background: var(--md-sys-color-surface-container-low); }
-.home-grid.editing .home-cell:hover { border-color: var(--md-sys-color-primary); }
+.home-grid.editing .home-cell { position: relative; outline: 2px dashed var(--md-sys-color-outline-variant); outline-offset: 4px;
+  border-radius: var(--md-sys-shape-corner-large); cursor: grab; }
+.home-grid.editing .home-cell:hover { outline-color: var(--md-sys-color-primary); }
 .home-cell.dragging { opacity: .45; }
-.home-edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 2px 4px 8px; }
+/* Bearbeiten-Leiste schwebt über der Karte: Größe und Anordnung bleiben exakt wie nach dem Speichern */
+.home-edit-bar { position: absolute; z-index: 2; top: 8px; right: 8px; left: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 4px 6px 4px 10px; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-high); box-shadow: var(--md-sys-elevation-2, 0 2px 6px rgba(0,0,0,.18)); }
 .home-edit-title { gap: 6px; color: var(--md-sys-color-on-surface-variant); }
 .home-edit-title strong { color: var(--md-sys-color-on-surface); }
-.home-edit-body { pointer-events: none; max-height: 260px; overflow: hidden; opacity: .85;
-  mask-image: linear-gradient(to bottom, #000 75%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); }
+.home-edit-body { pointer-events: none; opacity: .9; }
 .home-hidden { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--md-sys-shape-corner-large);
   background: var(--md-sys-color-surface-container); }
 

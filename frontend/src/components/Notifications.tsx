@@ -160,12 +160,12 @@ export function NotificationBell() {
         <div className="menu-pop notif-pop" role="dialog" aria-label="Benachrichtigungen">
           <div className="row between notif-head">
             <span className="title-m">Benachrichtigungen</span>
-            <span className="row nowrap notif-actions">
-              {unread > 0 ? <button className="btn text small" onClick={markAllRead}><Icon name="done_all" size={18} /> Alle gelesen</button> : null}
-              {items.some((n) => n.read) ? <button className="btn text small" onClick={() => clear(true)} title="Alle gelesenen Meldungen entfernen"><Icon name="delete" size={18} /> Gelesene</button> : null}
+            <span className="row notif-actions">
+              {unread > 0 ? <button className="btn text small" onClick={markAllRead}><Icon name="done_all" size={18} /> Alle als gelesen</button> : null}
+              {items.some((n) => n.read) ? <button className="btn text small" onClick={() => clear(true)} title="Alle gelesenen Meldungen löschen"><Icon name="delete" size={18} /> Gelesene löschen</button> : null}
               {items.length > 0 ? (confirmAll
-                ? <button className="btn text small danger-text" onClick={() => { clear(false); setConfirmAll(false); }} onBlur={() => setConfirmAll(false)} autoFocus>Wirklich alle?</button>
-                : <button className="btn text small" onClick={() => setConfirmAll(true)} title="Alle Meldungen entfernen">Alle</button>) : null}
+                ? <button className="btn text small danger-text" onClick={() => { clear(false); setConfirmAll(false); }} onBlur={() => setConfirmAll(false)} autoFocus><Icon name="delete" size={18} /> Wirklich alle löschen?</button>
+                : <button className="btn text small" onClick={() => setConfirmAll(true)} title="Alle Meldungen löschen"><Icon name="delete" size={18} /> Alle löschen</button>) : null}
             </span>
           </div>
           {items.length === 0 ? (

@@ -89,7 +89,7 @@ Die Seite aktualisiert sich jede Minute von selbst.
 
 ## Glocke (Benachrichtigungen)
 
-Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Service-Portal. Ein Klick öffnet die Liste; ein Klick auf eine Meldung springt an die passende Stelle und markiert sie als gelesen. **Alle gelesen** leert den Zähler. Mit dem **×** an einer Meldung (erscheint beim Darüberfahren) wird sie entfernt, **Gelesene** entfernt alle gelesenen und **Alle** (mit Rückfrage) die ganze Liste. Entfernen gilt nur für das eigene Konto – andere Empfänger sehen die Meldung weiterhin. Auf Wunsch zeigt der Browser zusätzlich Desktop-Hinweise, wenn die Werkbank im Hintergrund ist.
+Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Service-Portal. Ein Klick öffnet die Liste; ein Klick auf eine Meldung springt an die passende Stelle und markiert sie als gelesen. **Alle als gelesen** leert den Zähler. Mit dem **×** an einer Meldung (erscheint beim Darüberfahren) wird sie entfernt, **Gelesene löschen** entfernt alle gelesenen und **Alle löschen** (mit Rückfrage) die ganze Liste. Entfernen gilt nur für das eigene Konto – andere Empfänger sehen die Meldung weiterhin. Auf Wunsch zeigt der Browser zusätzlich Desktop-Hinweise, wenn die Werkbank im Hintergrund ist.
 
 ![Glocke](../screenshots/41-glocke.png)
 
@@ -668,9 +668,9 @@ Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen,
 
 ![Werkzeuge für Abteilungsleiter](../screenshots/71-abteilungsleiter-werkzeuge.png)
 
-# Onboarding
+# Onboarding intern
 
-Unter **Onboarding** (nur Admins) laufen die Einarbeitungen neuer Kolleginnen und Kollegen als **Ablauf zum Abhaken**: für **Admins**, den **User-Help-Desk** und die **Abteilungsleitung** je eine eigene Vorlage. Die Schritte sind in vier Phasen gegliedert: *Vor dem ersten Tag*, *Erster Tag*, *Erste Woche*, *Erster Monat*. Jeder Schritt sagt, **wer** zuständig ist (*IT*, *Neue Person*, *Pate/Patin*, *Führungskraft*) und führt bei Bedarf mit **Öffnen** direkt auf die passende Seite der Werkbank (z. B. Transponder ausgeben).
+Unter **Onboarding intern** (nur Admins) laufen die Einarbeitungen neuer Kolleginnen und Kollegen als **Ablauf zum Abhaken**: für **Admins**, den **User-Help-Desk** und die **Abteilungsleitung** je eine eigene Vorlage. Die Schritte sind in vier Phasen gegliedert: *Vor dem ersten Tag*, *Erster Tag*, *Erste Woche*, *Erster Monat*. Jeder Schritt sagt, **wer** zuständig ist (*IT*, *Neue Person*, *Pate/Patin*, *Führungskraft*) und führt bei Bedarf mit **Öffnen** direkt auf die passende Seite der Werkbank (z. B. Transponder ausgeben).
 
 ![Onboarding-Übersicht](../screenshots/105-onboarding.png)
 
@@ -684,7 +684,7 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 ![Onboarding auf der Startseite der neuen Person](../screenshots/107-onboarding-startseite.png)
 
-**Vorlagen:** Unter *Onboarding → Vorlagen* passen Admins die Schritte je Rolle an (hinzufügen, ändern, verschieben, löschen); **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf **neue** Onboardings. Links in Schritten dürfen nur auf Seiten der Werkbank zeigen.
+**Vorlagen:** Unter *Onboarding intern → Vorlagen* passen Admins die Schritte je Rolle an (hinzufügen, ändern, verschieben, löschen); **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf **neue** Onboardings. Links in Schritten dürfen nur auf Seiten der Werkbank zeigen.
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
 

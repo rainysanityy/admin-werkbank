@@ -27,7 +27,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?:
   { title: 'Dokumentation', link: '/doku', icon: 'book', page: 'doku', words: 'konzepte handbuch' },
   { title: 'Werkzeuge', link: '/werkzeuge', icon: 'apps' },
   { title: 'Meine Links', link: '/links', icon: 'bookmark' },
-  { title: 'Onboarding', link: '/onboarding', icon: 'rocket', admin: true, words: 'einarbeitung neue mitarbeiter checkliste' },
+  { title: 'Onboarding intern', link: '/onboarding', icon: 'rocket', admin: true, words: 'einarbeitung neue mitarbeiter checkliste' },
   { title: 'Protokoll', link: '/einstellungen/protokoll', icon: 'history', admin: true, words: 'audit' },
   { title: 'Einstellungen', link: '/einstellungen', icon: 'settings', admin: true, words: 'nutzer' },
   { title: 'Rollen', link: '/einstellungen/rollen', icon: 'settings', admin: true },

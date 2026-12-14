@@ -217,19 +217,16 @@ Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ip
 Für einen frisch installierten Fedora Server, bei dem nur der Proxy für `dnf` eingerichtet ist (Details und Abnahme: [Installationsanleitung](docs/pdf/Installationsanleitung.pdf)):
 
 ```bash
-./scripts/make-release.sh                                  # im Repository: Paket + Prüfsumme unter release/
-# auf dem Server (persönliches Admin-Konto mit SSH-Schlüssel):
-sha256sum -c admin-werkbank-*.tar.gz.sha256 && tar xzf admin-werkbank-*.tar.gz && cd admin-werkbank-*/
-sudo install -m 0600 install/install.conf.example /root/werkbank-install.conf
-sudo vi /root/werkbank-install.conf                        # Hostname, Keycloak, Admin-Konten, Netze, CA
-sudo ./install/werkbank-install.sh /root/werkbank-install.conf
-sudo /srv/werkbank/app/install/keycloak-setup.sh           # Rollen und Clients im Portal-Keycloak
+sudo dnf -y install git
+git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/<owner>/admin-werkbank.git
+cd admin-werkbank && sudo ./install.sh                    # fragt Hostname, Portal, Admins, Netze ab und installiert
 sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden
 sudo werkbank-ctl docker compose up -d --force-recreate backend
 sudo systemctl reboot
+# Update:  git pull && sudo ./install.sh --update
 ```
 
-`werkbank-install.sh` übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit von Docker Hub, Quay, npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Docker, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Updates mit `--update`. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
+`install.sh` fragt die Angaben ab (mit Vorschlägen) und startet `install/werkbank-install.sh`. Das übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit von Docker Hub, Quay, npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Docker, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Keycloak richtet es am Ende auf Wunsch gleich mit ein. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
 
 ## Anmeldung und zweiter Faktor
 

@@ -148,7 +148,7 @@ export function OnboardingList() {
   }, [items, status]);
   return (
     <>
-      <PageHead title="Onboarding" sub="Neue Admins, UHD-Mitarbeitende und Abteilungsleitungen Schritt für Schritt startklar machen">
+      <PageHead title="Onboarding intern" sub="Neue Admins, UHD-Mitarbeitende und Abteilungsleitungen Schritt für Schritt startklar machen">
         <button className="btn filled" onClick={() => setOpen(true)}><Icon name="user_plus" size={20} /> Onboarding starten</button>
       </PageHead>
       <Tabs />
@@ -329,7 +329,7 @@ export function OnboardingTemplates() {
   const move = (i: number, dir: -1 | 1) => setSteps((l) => { if (!l) return l; const n = [...l]; const j = i + dir; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j]!, n[i]!]; return n; });
   return (
     <>
-      <PageHead title="Onboarding" sub="Vorlagen je Rolle – neue Onboardings übernehmen die Schritte beim Anlegen" />
+      <PageHead title="Onboarding intern" sub="Vorlagen je Rolle – neue Onboardings übernehmen die Schritte beim Anlegen" />
       <Tabs />
       <div className="row between wrap">
         <Segmented label="Rolle" value={role} onChange={setRole} options={(Object.keys(ROLE) as OnbRole[]).map((r) => ({ value: r, label: ROLE[r].label, icon: ROLE[r].icon }))} />

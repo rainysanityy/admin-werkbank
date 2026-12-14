@@ -14,9 +14,9 @@ Diese Anleitung führt von einem frisch installierten Fedora Server, bei dem nur
 | Schritt | Inhalt | Dauer |
 |---|---|---|
 | 1 | Vorbereiten: Admin-Konto mit SSH-Schlüssel, DNS, Firewall, Zertifikate | 15 min |
-| 2 | Installationspaket auf den Server kopieren | 5 min |
-| 3 | Konfiguration ausfüllen | 10 min |
-| 4 | Installationsskript (Härtung, Docker, Werkbank) | 20–40 min Laufzeit |
+| 2 | Repository klonen | 5 min |
+| 3 | `sudo ./install.sh` starten, Fragen beantworten | 10 min |
+| 4 | Installation läuft (Härtung, Docker, Werkbank) | 20–40 min Laufzeit |
 | 5 | Keycloak einrichten | 5 min |
 | 6 | OpenBao mit den Schlüsselverwahrenden | 20 min |
 | 7 | Backup | 10 min |
@@ -60,52 +60,47 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der Fedora-Installation):
 5. **Zertifikate:** Kette der internen CA als PEM (für das Keycloak-Zertifikat und ggf. die TLS-Inspektion des Proxys) und – falls schon vorhanden – Serverzertifikat und Schlüssel für den Werkbank-Namen als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
 6. **Keycloak des Portals:** Ein Master-Admin-Konto muss bereitstehen. Der Portal-Proxy muss `/auth/admin` und `/auth/realms/master` von der IP der Werkbank zulassen (`ADMIN_ALLOW_CIDR` im Portal, Standard `all`).
 
-# Schritt 2 – Installationspaket kopieren
+# Schritt 2 – Repository klonen
 
-Das Paket `admin-werkbank-<version>-<commit>.tar.gz` mit der Prüfsummendatei `.sha256` auf den Server kopieren (das Repository ist privat, der Server braucht keinen Zugriff darauf):
-
-```bash
-scp admin-werkbank-*.tar.gz* vorname.nachname@<server>:~
-ssh vorname.nachname@<server>
-sha256sum -c admin-werkbank-*.tar.gz.sha256          # muss "OK" melden
-tar xzf admin-werkbank-*.tar.gz
-cd admin-werkbank-*/
-```
-
-Erzeugt wird das Paket im Repository mit `./scripts/make-release.sh`.
-
-# Schritt 3 – Konfiguration ausfüllen
+Das Repository ist privat. Für den Server einmalig in GitHub ein **Fine-grained Personal Access Token** anlegen (*Settings → Developer settings → Fine-grained tokens*): nur das Repository `admin-werkbank`, Berechtigung *Contents: Read-only*, Ablauf z. B. 30 Tage. Fragt `git` nach dem Kennwort, das Token einfügen.
 
 ```bash
-sudo install -m 0600 install/install.conf.example /root/werkbank-install.conf
-sudo vi /root/werkbank-install.conf
+sudo dnf -y install git
+git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" \
+    clone https://github.com/<owner>/admin-werkbank.git
+cd admin-werkbank
 ```
 
-| Einstellung | Was eintragen |
+Der Proxy wird hier nur für diesen einen Befehl aus `/etc/dnf/dnf.conf` übernommen; danach richtet ihn die Installation für git, curl und Docker dauerhaft ein. Ohne GitHub-Zugang vom Server geht es auch mit dem Paket aus `./scripts/make-release.sh` (`scp`, `sha256sum -c`, `tar xzf`, dann wie unten).
+
+# Schritt 3 – Installation starten
+
+```bash
+sudo ./install.sh
+```
+
+`install.sh` fragt die Angaben ab und schlägt passende Werte vor (Enter übernimmt den Vorschlag):
+
+| Frage | Vorschlag / Beispiel |
 |---|---|
-| `WERKBANK_HOSTNAME` | DNS-Name aus Schritt 1 |
-| `KEYCLOAK_ORIGIN` | Adresse des Portals ohne `/auth`, z. B. `https://portal.firma.local` |
-| `KEYCLOAK_REALM` | Standard `itportal` |
-| `ADMIN_USERS` | persönliche Admin-Konten aus Schritt 1, Leerzeichen-getrennt |
-| `ADMIN_CIDR` | Netz, aus dem SSH erlaubt ist |
-| `ALLOW_CIDR` | Netz, aus dem die Werkbank im Browser erreichbar ist |
-| `PROXY_URL` | leer lassen: wird aus `/etc/dnf/dnf.conf` übernommen. Nur bei Proxy mit Anmeldung setzen |
-| `NO_PROXY_EXTRA` | interne Domänen und Netze, die **nicht** über den Proxy gehen (mindestens die Domäne des Portals) |
-| `CRYPTO_MIN_RSA` | `2048` nur, wenn der Proxy TLS aufbricht und dabei RSA-2048-Zertifikate ausstellt |
-| `CA_FILE` | Pfad zur PEM-Datei der internen CA, z. B. `/root/firma-ca.pem` |
-| `TLS_CERT`, `TLS_KEY` | Serverzertifikat (mit Kette) und Schlüssel, oder leer |
-| `NTP_SERVERS`, `LOG_SERVER` | interne Zeitserver und zentraler Log-Server (optional) |
-| `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel (Schritt 7); kann auch später in `.env` |
+| Name der Werkbank im DNS | `hostname -f` des Servers |
+| Adresse des Service-Portals | z. B. `https://portal.firma.local` (ohne `/auth`) |
+| Keycloak-Realm | `itportal` |
+| Admin-Konten mit SSH-Schlüssel | das Konto, mit dem `sudo` aufgerufen wurde; ohne Schlüssel bricht es mit Hinweis ab |
+| Netz für SSH / für den Browser | das Netz der Server-IP, z. B. `10.10.0.0/24`; `all` = alle |
+| Interne Ziele ohne Proxy | Domäne des Servers und die privaten Netze |
+| Interne CA | erste Datei unter `/etc/pki/ca-trust/source/anchors/`, sonst leer |
+| Serverzertifikat und Schlüssel | leer = vorläufig selbstsigniert (später als `.p12` in der Werkbank tauschen) |
+| age-Schlüssel fürs Backup | leer = später (Schritt 7) |
+| TLS-Inspektion im Proxy, RSA-2048 | nur mit *j* beantworten, wenn das zutrifft |
 
-In diese Datei gehören keine Kennwörter. Alle Secrets erzeugt das Skript selbst.
+Nach der Zusammenfassung und *J* speichert es die Angaben in `/root/werkbank-install.conf` und startet die Installation (Schritt 4). Wird `install.sh` erneut aufgerufen, nimmt es die gespeicherten Angaben (`--neu` fragt neu). Kennwörter werden dabei nicht abgefragt; alle Secrets erzeugt die Installation selbst.
 
-# Schritt 4 – Installationsskript
+Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.example` nach `/root/werkbank-install.conf` kopieren, anpassen, `sudo ./install/werkbank-install.sh /root/werkbank-install.conf`.
 
-```bash
-sudo ./install/werkbank-install.sh /root/werkbank-install.conf
-```
+# Schritt 4 – Was die Installation macht
 
-Das Skript arbeitet acht Schritte ab und zeigt jeden mit Nummer an:
+`install.sh` startet `install/werkbank-install.sh`. Das Skript arbeitet acht Schritte ab und zeigt jeden mit Nummer an:
 
 1. **Vorprüfung:** Fedora, Konfiguration, SSH-Schlüssel der Admins.
 2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Docker (Image-Pulls und Builds des Dienstkontos).
@@ -116,7 +111,7 @@ Das Skript arbeitet acht Schritte ab und zeigt jeden mit Nummer an:
 7. **TLS-Zertifikat:** eingespielt (Schlüssel und Name werden geprüft) oder vorläufig selbstsigniert.
 8. **Bauen und starten:** `docker compose build` und `up -d`, wartet, bis alle Dienste `healthy` sind (`openbao` bleibt bis Schritt 6 absichtlich `unhealthy`).
 
-Am Ende zeigt das Skript die offenen Schritte. Bricht es ab, steht die Ursache in der letzten Zeile; Protokolle unter `/var/log/werkbank-install.log`, `/var/log/werkbank-hardening.log` und `/var/log/werkbank-build.log`. Nach der Korrektur das Skript einfach erneut starten: Die Härtung läuft nur einmal (erneut mit `--redo-hardening`), alles andere ist wiederholbar und überschreibt keine Secrets.
+Am Ende zeigt das Skript die offenen Schritte. Bricht es ab, steht die Ursache in der letzten Zeile; Protokolle unter `/var/log/werkbank-install.log`, `/var/log/werkbank-hardening.log` und `/var/log/werkbank-build.log`. Nach der Korrektur einfach `sudo ./install.sh` erneut starten: Die Härtung läuft nur einmal (erneut mit `--redo-hardening`), alles andere ist wiederholbar und überschreibt keine Secrets.
 
 ::: warning
 Die SSH-Sitzung während der Installation offen lassen und vor dem Schließen in einem **zweiten** Fenster prüfen, dass die Anmeldung per Schlüssel noch klappt.
@@ -125,6 +120,8 @@ Die SSH-Sitzung während der Installation offen lassen und vor dem Schließen in
 **werkbank-ctl.** Das Dienstkonto `werkbank` hat keine Anmelde-Shell. Alle Befehle für die Container laufen deshalb über `sudo werkbank-ctl …` (wechselt nach `/srv/werkbank/app`, setzt die Umgebung von rootless Docker), z. B. `sudo werkbank-ctl docker compose ps`. Ohne Befehl öffnet es eine Shell als `werkbank`.
 
 # Schritt 5 – Keycloak einrichten
+
+Am Ende fragt `install.sh`, ob Keycloak gleich eingerichtet werden soll. Später oder erneut:
 
 ```bash
 sudo /srv/werkbank/app/install/keycloak-setup.sh

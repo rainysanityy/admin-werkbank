@@ -98,7 +98,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
 | täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
 | wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
-| bei Eintritt | Konto anlegen und direkt das **Onboarding** der Rolle starten; Pate/Patin eintragen |
+| bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
 | bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen |
 | jährlich | abgeschlossene Onboardings älter als ein Jahr löschen |
 | jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
@@ -258,17 +258,17 @@ Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lok
 
 ## Standard-Deployment
 
-Neue Versionen kommen als Installationspaket (`scripts/make-release.sh` erzeugt `admin-werkbank-<version>-<commit>.tar.gz` mit Prüfsumme):
+Im geklonten Repository (z. B. `~/admin-werkbank` des Admin-Kontos):
 
 ```bash
 sudo werkbank-ctl ./scripts/backup.sh
-sha256sum -c admin-werkbank-*.tar.gz.sha256
-tar xzf admin-werkbank-<version>-<commit>.tar.gz
-cd admin-werkbank-<version>-<commit>
-sudo ./install/werkbank-install.sh --update /root/werkbank-install.conf
+cd ~/admin-werkbank && git pull --ff-only
+sudo ./install.sh --update
 ```
 
-`--update` überspringt die Härtung, kopiert die neuen Dateien nach `/srv/werkbank/app`, ergänzt neue Einstellungen aus `.env.example` in `.env` (vorhandene Werte bleiben), erzeugt fehlende Secrets, baut die Images und wartet, bis alle Dienste `healthy` sind. `.env`, `secrets/` und das Zertifikat bleiben unverändert; Datenbank-Migrationen laufen beim Start automatisch. Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status. Versionshinweise (CHANGELOG) beachten, z. B. ob `install/keycloak-setup.sh` erneut laufen muss.
+Ohne GitHub-Zugang: Paket aus `scripts/make-release.sh` kopieren, `sha256sum -c`, entpacken und darin `sudo ./install.sh --update` ausführen.
+
+`install.sh --update` nutzt die gespeicherten Angaben, überspringt die Härtung, kopiert die neuen Dateien nach `/srv/werkbank/app`, ergänzt neue Einstellungen aus `.env.example` in `.env` (vorhandene Werte bleiben), erzeugt fehlende Secrets, baut die Images und wartet, bis alle Dienste `healthy` sind. `.env`, `secrets/` und das Zertifikat bleiben unverändert; Datenbank-Migrationen laufen beim Start automatisch. Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status. Versionshinweise (CHANGELOG) beachten, z. B. ob `install/keycloak-setup.sh` erneut laufen muss.
 
 ## Change-Management
 

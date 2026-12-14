@@ -175,7 +175,7 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 * Das eigene Konto kann niemand selbst zurücksetzen; dafür ist immer eine zweite Admin-Person nötig (Vier-Augen-Prinzip).
 * Jede Aktion steht im Protokoll (`user.create`, `user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`, `user.delete`).
 * **Austritt bzw. Auftragsende:** Zugang entziehen oder Konto löschen. Löschen wirkt auch im Service-Portal (gemeinsames Keycloak); bei nur vorübergehender Abwesenheit sperren.
-* **Eintritt:** Nach dem Anlegen das **Onboarding** der Rolle starten; es enthält Verpflichtung, 2FA, Einweisung und Feedback als Schritte.
+* **Eintritt:** Nach dem Anlegen das **Onboarding intern** der Rolle starten; es enthält Verpflichtung, 2FA, Einweisung und Feedback als Schritte.
 
 ## Rezertifizierung
 

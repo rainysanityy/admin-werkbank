@@ -60,6 +60,9 @@ function HandoverFields({ direction, person, item, value, onChange }: {
               : <>Ich, <strong>{value.name || person || '…'}</strong>, bestätige die Rückgabe von <strong>{item}</strong>.</>}
           </p>
           <SignaturePad onChange={(sig) => onChange({ ...value, sig })} />
+          {!value.sig || (value.name || person).trim().length < 2
+            ? <p className="body-s mt-0 handover-missing"><Icon name="info" size={16} /> Noch offen: {[(value.name || person).trim().length < 2 ? 'Name' : null, !value.sig ? 'Unterschrift' : null].filter(Boolean).join(' und ')}</p>
+            : null}
           <p className="body-s muted mt-0">Gespeichert werden Name, Erklärung, Unterschrift und Zeitpunkt – unveränderlich, mit Prüfsumme. Das Protokoll lässt sich im Journal ansehen und drucken.</p>
         </>
       ) : null}

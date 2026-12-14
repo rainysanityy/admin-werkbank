@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  Admin-Werkbank – Installation in einem Schritt (interaktiv)
+#
+#    sudo dnf -y install git
+#    git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/<owner>/admin-werkbank.git
+#    cd admin-werkbank && sudo ./install.sh
+#
+#  Fragt die nötigen Angaben ab (mit Vorschlägen), speichert sie in /root/werkbank-install.conf
+#  und startet install/werkbank-install.sh. Danach optional gleich die Keycloak-Einrichtung.
+#
+#    sudo ./install.sh              # Erstinstallation oder Wiederholung nach einem Fehler
+#    sudo ./install.sh --update     # nach "git pull": neue Version einspielen
+#    sudo ./install.sh --neu        # Angaben neu abfragen
+# =============================================================================
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+CONF=/root/werkbank-install.conf
+[[ $EUID -eq 0 ]] || { echo "Bitte mit sudo starten: sudo ./install.sh"; exit 1; }
+
+MODE=install
+case "${1:-}" in
+  --update) MODE=update ;;
+  --neu) rm -f "$CONF" ;;
+  "") ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
+esac
+
+b() { printf '\033[1m%s\033[0m' "$*"; }
+ask() { # Variable Frage Vorschlag
+  local v; read -rp "$(b "$2")${3:+ [$3]}: " v; v="${v:-$3}"; printf -v "$1" '%s' "$v"
+}
+yes_no() { local v; read -rp "$(b "$1") [J/n]: " v; [[ ! "${v,,}" =~ ^n ]]; }
+
+if [[ "$MODE" == update ]]; then
+  [[ -f "$CONF" ]] || { echo "$CONF fehlt – zuerst sudo ./install.sh"; exit 1; }
+  exec "${HERE}/install/werkbank-install.sh" --update "$CONF"
+fi
+
+if [[ -f "$CONF" ]]; then
+  echo "Gespeicherte Angaben aus ${CONF} werden verwendet (neu abfragen: sudo ./install.sh --neu)."
+else
+  echo
+  echo "$(b 'Admin-Werkbank – Installation')"
+  echo "Enter übernimmt den Vorschlag in [Klammern]. Die Angaben landen in ${CONF} (nur root)."
+  echo
+
+  # Vorschläge aus dem System
+  fqdn="$(hostname -f 2>/dev/null || hostname)"
+  domain="${fqdn#*.}"; [[ "$domain" == "$fqdn" ]] && domain=""
+  admin="${SUDO_USER:-}"; [[ "$admin" == root ]] && admin=""
+  addr="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4; exit}')"
+  net=""
+  if [[ "$addr" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/([0-9]+)$ ]]; then
+    ipn=$(( (BASH_REMATCH[1] << 24) | (BASH_REMATCH[2] << 16) | (BASH_REMATCH[3] << 8) | BASH_REMATCH[4] ))
+    pre=${BASH_REMATCH[5]}; mask=$(( pre == 0 ? 0 : (0xFFFFFFFF << (32 - pre)) & 0xFFFFFFFF ))
+    n=$(( ipn & mask )); net="$(( n >> 24 & 255 )).$(( n >> 16 & 255 )).$(( n >> 8 & 255 )).$(( n & 255 ))/${pre}"
+  fi
+  dnf_proxy="$(sed -n 's/^[[:space:]]*proxy[[:space:]]*=[[:space:]]*//p' /etc/dnf/dnf.conf 2>/dev/null | tail -n1 || true)"
+
+  ask HOST "Name der Werkbank im DNS" "$fqdn"
+  while :; do
+    ask KC "Adresse des Service-Portals (Keycloak), z. B. https://portal.${domain:-firma.local}" ""
+    KC="${KC%/}"; KC="${KC%/auth}"
+    [[ "$KC" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] && break
+    echo "  → bitte in der Form https://portal.firma.local"
+  done
+  ask REALM "Keycloak-Realm" "itportal"
+  ask USERS "Admin-Konten auf diesem Server (Leerzeichen-getrennt, mit SSH-Schlüssel)" "$admin"
+  for u in $USERS; do
+    h="$(getent passwd "$u" | cut -d: -f6 || true)"
+    if [[ -z "$h" ]]; then echo "  ! Konto $u gibt es nicht. Anlegen: useradd -m -G wheel $u && passwd $u"; exit 1; fi
+    if [[ ! -s "$h/.ssh/authorized_keys" ]]; then
+      echo "  ! $u hat noch keinen SSH-Schlüssel. Nach der Härtung geht SSH nur noch mit Schlüssel."
+      echo "    Vom eigenen PC aus:  ssh-copy-id $u@${fqdn}   – dann ./install.sh erneut starten."
+      exit 1
+    fi
+  done
+  ask ADMIN_NET "Netz, aus dem SSH erlaubt ist (all = alle)" "${net:-all}"
+  ask ALLOW_NET "Netz, aus dem die Werkbank im Browser erreichbar ist (all = alle)" "${ADMIN_NET}"
+  echo "  Proxy aus dnf: ${dnf_proxy:-keiner}"
+  ask NOPROXY "Interne Ziele ohne Proxy (Domänen/Netze, kommagetrennt)" "${domain:+.${domain},}10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+  CA=""
+  for f in /etc/pki/ca-trust/source/anchors/*.pem /etc/pki/ca-trust/source/anchors/*.crt; do [[ -f "$f" ]] && { CA="$f"; break; }; done
+  ask CA "Datei mit der internen CA (PEM, leer = keine)" "$CA"
+  ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
+  KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
+  ask AGE "Öffentlicher age-Schlüssel fürs Backup (age1…, leer = später)" ""
+  RSA=""
+  yes_no "Bricht der Proxy TLS auf (TLS-Inspektion mit eigenem Zertifikat)?" && { echo "  → CA des Proxys gehört in die CA-Datei oben."; yes_no "Nutzt der Proxy RSA-2048-Zertifikate?" && RSA=2048; } || true
+
+  echo
+  echo "$(b 'Zusammenfassung')"
+  printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
+    "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "${CA:-keine}" \
+    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Backup-Schlüssel" "${AGE:-später}"
+  echo
+  yes_no "So installieren?" || { echo "Abgebrochen, nichts geändert."; exit 0; }
+
+  umask 077
+  {
+    echo "# Erzeugt von install.sh am $(date -Is). Neu abfragen: sudo ./install.sh --neu"
+    for kv in "WERKBANK_HOSTNAME=$HOST" "KEYCLOAK_ORIGIN=$KC" "KEYCLOAK_REALM=$REALM" "ADMIN_USERS=$USERS" \
+              "ADMIN_CIDR=$ADMIN_NET" "ALLOW_CIDR=$ALLOW_NET" "PROXY_URL=" "NO_PROXY_EXTRA=$NOPROXY" \
+              "CRYPTO_MIN_RSA=$RSA" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE"; do
+      printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"
+    done
+  } > "$CONF"
+  chmod 600 "$CONF"
+fi
+
+"${HERE}/install/werkbank-install.sh" "$CONF"
+
+echo
+if yes_no "Keycloak jetzt einrichten (braucht ein Master-Admin-Konto des Portals)?"; then
+  /srv/werkbank/app/install/keycloak-setup.sh
+else
+  echo "Später:  sudo /srv/werkbank/app/install/keycloak-setup.sh"
+fi
