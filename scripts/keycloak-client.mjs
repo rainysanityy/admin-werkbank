@@ -17,7 +17,8 @@
 // Aufruf (z. B. auf dem Portal-Server, Keycloak lokal):
 //   KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
 //   WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
-// Optional: KC_REALM (Standard itportal), ADD_USER=<Anmeldename> (Konto in die Gruppe aufnehmen),
+// Optional: KC_REALM (Standard itportal), KC_ADMIN_OTP (Einmalcode, falls der Master-Admin TOTP hat),
+//           ADD_USER=<Anmeldename> (Konto in die Gruppe aufnehmen),
 //           WERKBANK_USER_ADMIN=1 (Client für die Nutzerverwaltung), INTEGRATION=1 (Dienstkonto für die Portal-Kopplung)
 // =============================================================================
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -40,9 +41,14 @@ const origin = `https://${HOST}`;
 const tr = await fetch(`${KC}/realms/master/protocol/openid-connect/token`, {
   method: 'POST',
   headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: env('KC_ADMIN_USER'), password: env('KC_ADMIN_PASSWORD') }),
+  body: new URLSearchParams({
+    grant_type: 'password', client_id: 'admin-cli', username: env('KC_ADMIN_USER'), password: env('KC_ADMIN_PASSWORD'),
+    // Master-Admins mit TOTP: aktueller Einmalcode (Keycloak liest je nach Version "otp" oder "totp")
+    ...(env('KC_ADMIN_OTP') ? { otp: env('KC_ADMIN_OTP'), totp: env('KC_ADMIN_OTP') } : {}),
+  }),
 });
-if (!tr.ok) die(`Anmeldung am Master-Realm fehlgeschlagen (HTTP ${tr.status})`);
+if (tr.status === 403) die('Anmeldung am Master-Realm abgelehnt (HTTP 403) – /auth/realms/master ist im Portal-Proxy auf ADMIN_ALLOW_CIDR beschränkt. IP dieses Servers dort freigeben oder das Skript auf dem Portal-Server ausführen.');
+if (!tr.ok) die(`Anmeldung am Master-Realm fehlgeschlagen (HTTP ${tr.status})${env('KC_ADMIN_OTP') ? '' : ' – hat das Admin-Konto TOTP? Dann KC_ADMIN_OTP setzen.'}`);
 const TOKEN = (await tr.json()).access_token;
 
 async function api(method, path, body, allow404 = false) {

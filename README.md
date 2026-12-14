@@ -214,27 +214,22 @@ Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ip
 
 ## Installation (Fedora Server, rootless Docker)
 
-1. Host härten: [`fedora-hardening/`](fedora-hardening/README.md). Eigener Server empfohlen, nicht der Portal-Server.
-2. Secrets und Konfiguration erzeugen, `.env` anpassen:
-   ```bash
-   ./scripts/init-secrets.sh
-   vi .env        # WERKBANK_HOSTNAME, KEYCLOAK_ORIGIN, ALLOW_CIDR, BACKUP_AGE_RECIPIENT
-   ./scripts/init-secrets.sh   # erneut, schreibt config/frontend-config.json mit den neuen Werten
-   ```
-3. TLS-Zertifikat der eigenen PKI als `proxy/certs/tls.crt` (mit Kette) und `tls.key` ablegen,
-   vorläufig: `./scripts/gen-selfsigned-cert.sh`.
-4. Keycloak des Portals vorbereiten (legt Rolle, Gruppe, Clients und Mapper an):
-   ```bash
-   KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
-   WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs   # auf dem Portal-Server
-   ```
-   Die Rolle `werkbank-admin` bekommen nur Admins, am einfachsten über die Gruppe `/Werkbank-Admins`.
-5. Starten und OpenBao einrichten:
-   ```bash
-   docker compose up -d --build
-   ./scripts/openbao-init.sh
-   docker compose up -d --force-recreate backend
-   ```
+Für einen frisch installierten Fedora Server, bei dem nur der Proxy für `dnf` eingerichtet ist (Details und Abnahme: [Installationsanleitung](docs/pdf/Installationsanleitung.pdf)):
+
+```bash
+./scripts/make-release.sh                                  # im Repository: Paket + Prüfsumme unter release/
+# auf dem Server (persönliches Admin-Konto mit SSH-Schlüssel):
+sha256sum -c admin-werkbank-*.tar.gz.sha256 && tar xzf admin-werkbank-*.tar.gz && cd admin-werkbank-*/
+sudo install -m 0600 install/install.conf.example /root/werkbank-install.conf
+sudo vi /root/werkbank-install.conf                        # Hostname, Keycloak, Admin-Konten, Netze, CA
+sudo ./install/werkbank-install.sh /root/werkbank-install.conf
+sudo /srv/werkbank/app/install/keycloak-setup.sh           # Rollen und Clients im Portal-Keycloak
+sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden
+sudo werkbank-ctl docker compose up -d --force-recreate backend
+sudo systemctl reboot
+```
+
+`werkbank-install.sh` übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit von Docker Hub, Quay, npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Docker, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Updates mit `--update`. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
 
 ## Anmeldung und zweiter Faktor
 

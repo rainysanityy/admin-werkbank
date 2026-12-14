@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.7"
+version: "0.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -142,18 +142,20 @@ Der stündliche Hinweis-Job meldet fällige (morgen, heute) und überfällige Au
 
 ## Wichtige Befehle
 
-Alle Befehle als Dienstkonto `werkbank` in `/srv/werkbank/app`.
+Das Dienstkonto `werkbank` hat keine Anmelde-Shell (Härtung). Befehle für die Container laufen deshalb über `sudo werkbank-ctl …`; das Werkzeug wechselt in `/srv/werkbank/app` und setzt die Umgebung von rootless Docker. Ohne Befehl öffnet es eine Shell als `werkbank`.
 
 ```bash
-docker compose ps                         # Zustand
-docker compose logs -f --tail=100 backend # Logs
-docker compose restart backend            # Neustart einzelner Dienst
-./scripts/openbao-unseal.sh               # Tresor entsperren
-./scripts/backup.sh                       # Backup sofort
-docker compose exec openbao bao status    # OpenBao-Zustand
+sudo werkbank-ctl docker compose ps                         # Zustand
+sudo werkbank-ctl docker compose logs -f --tail=100 backend # Logs
+sudo werkbank-ctl docker compose restart backend            # Neustart einzelner Dienst
+sudo werkbank-ctl ./scripts/openbao-unseal.sh               # Tresor entsperren
+sudo werkbank-ctl ./scripts/backup.sh                       # Backup sofort
+sudo werkbank-ctl docker compose exec openbao bao status    # OpenBao-Zustand
 systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
-sudo systemctl start werkbank-security-report.service   # Härtungsbericht sofort neu
+sudo systemctl start werkbank-security-report.service       # Härtungsbericht sofort neu
 ```
+
+In den folgenden Abschnitten steht `docker compose …` und `./scripts/…` kurz für `sudo werkbank-ctl docker compose …` bzw. `sudo werkbank-ctl ./scripts/…`.
 
 ## Monitoring und Logging
 
@@ -169,8 +171,7 @@ Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao ve
 1. Linux-Admin meldet sich per SSH an und informiert drei Schlüsselverwahrende.
 2. Jede Person öffnet ihren Umschlag und gibt ihren Teil verdeckt ein:
    ```bash
-   sudo -u werkbank -i
-   cd /srv/werkbank/app && ./scripts/openbao-unseal.sh
+   sudo werkbank-ctl ./scripts/openbao-unseal.sh
    ```
    Die Eingabe kann nacheinander am selben Terminal oder in getrennten Sitzungen erfolgen.
 3. Nach dem dritten Teil meldet das Skript „OpenBao ist entsperrt“.
@@ -180,7 +181,7 @@ Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao ve
 
 ## Nutzerverwaltung: Secret erneuern
 
-Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Keycloak unter *Clients → werkbank-admin-api → Credentials* neu erzeugen, danach `WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs` (schreibt die Datei neu) und `docker compose up -d backend`. Bis zum Neustart zeigt *Einstellungen → Nutzer* einen Fehler; die übrige Werkbank ist nicht betroffen.
+Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Keycloak unter *Clients → werkbank-admin-api → Credentials* neu erzeugen, danach `sudo /srv/werkbank/app/install/keycloak-setup.sh` (Nutzerverwaltung mit *J* bestätigen; schreibt die Datei neu) und `docker compose up -d backend`. Bis zum Neustart zeigt *Einstellungen → Nutzer* einen Fehler; die übrige Werkbank ist nicht betroffen.
 
 ## Kapazität und Performance
 
@@ -257,16 +258,17 @@ Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lok
 
 ## Standard-Deployment
 
+Neue Versionen kommen als Installationspaket (`scripts/make-release.sh` erzeugt `admin-werkbank-<version>-<commit>.tar.gz` mit Prüfsumme):
+
 ```bash
-cd /srv/werkbank/app
-./scripts/backup.sh
-git pull --ff-only
-docker compose build
-docker compose up -d
-docker compose ps
+sudo werkbank-ctl ./scripts/backup.sh
+sha256sum -c admin-werkbank-*.tar.gz.sha256
+tar xzf admin-werkbank-<version>-<commit>.tar.gz
+cd admin-werkbank-<version>-<commit>
+sudo ./install/werkbank-install.sh --update /root/werkbank-install.conf
 ```
 
-Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
+`--update` überspringt die Härtung, kopiert die neuen Dateien nach `/srv/werkbank/app`, ergänzt neue Einstellungen aus `.env.example` in `.env` (vorhandene Werte bleiben), erzeugt fehlende Secrets, baut die Images und wartet, bis alle Dienste `healthy` sind. `.env`, `secrets/` und das Zertifikat bleiben unverändert; Datenbank-Migrationen laufen beim Start automatisch. Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status. Versionshinweise (CHANGELOG) beachten, z. B. ob `install/keycloak-setup.sh` erneut laufen muss.
 
 ## Change-Management
 

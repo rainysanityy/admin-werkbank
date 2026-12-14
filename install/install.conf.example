@@ -1,0 +1,58 @@
+# =============================================================================
+#  Admin-Werkbank – Installationsparameter für install/werkbank-install.sh
+#
+#  cp install/install.conf.example /root/werkbank-install.conf
+#  vi /root/werkbank-install.conf          # Pflichtwerte ausfüllen
+#  sudo ./install/werkbank-install.sh /root/werkbank-install.conf
+#
+#  Keine Kennwörter in diese Datei. Secrets erzeugt das Skript selbst (secrets/).
+# =============================================================================
+
+# --- Pflicht -----------------------------------------------------------------
+# DNS-Name der Werkbank (muss auf diesen Server zeigen)
+WERKBANK_HOSTNAME=werkbank.example.local
+# Keycloak des Service-Portals: Schema + Host, OHNE /auth
+KEYCLOAK_ORIGIN=https://portal.example.local
+KEYCLOAK_REALM=itportal
+# Persönliche Admin-Konten auf diesem Server (Leerzeichen-getrennt).
+# Jedes Konto braucht ~/.ssh/authorized_keys, sonst bricht das Skript ab
+# (Passwort-Login per SSH wird abgeschaltet).
+ADMIN_USERS="vorname.nachname"
+# Netz, aus dem SSH auf diesen Server erlaubt ist ("all" = alle Netze)
+ADMIN_CIDR=10.10.0.0/24
+# Netz, aus dem die Werkbank im Browser erreichbar ist ("all" = alle Netze)
+ALLOW_CIDR=10.10.0.0/24
+
+# --- Proxy -------------------------------------------------------------------
+# Leer = wird aus /etc/dnf/dnf.conf (proxy=…) übernommen.
+# Proxy mit Anmeldung: http://benutzer:kennwort@proxy:3128 (Sonderzeichen URL-kodieren)
+PROXY_URL=
+# Ziele OHNE Proxy (kommagetrennt): interne Domänen und Netze, mindestens der Keycloak-Host
+NO_PROXY_EXTRA=.example.local,10.0.0.0/8
+# Proxy mit TLS-Inspektion und RSA-2048-Zertifikat: 2048 (sonst leer = BSI, RSA >= 3072)
+CRYPTO_MIN_RSA=
+
+# --- Interne CA ----------------------------------------------------------------
+# PEM-Datei mit der internen CA (Keycloak-Zertifikat; ggf. auch die CA der TLS-Inspektion
+# des Proxys). Mehrere Zertifikate in einer Datei sind erlaubt. Leer = keine.
+CA_FILE=
+
+# --- TLS-Zertifikat der Werkbank -----------------------------------------------------
+# Zertifikat (mit Kette) und Schlüssel als PEM. Leer = vorläufiges selbstsigniertes Zertifikat;
+# austauschbar später unter Einstellungen → Zertifikat (.p12).
+TLS_CERT=
+TLS_KEY=
+
+# --- Betrieb (optional) ---------------------------------------------------------
+# Zeitserver (Leerzeichen-getrennt); leer = Fedora-Standard
+NTP_SERVERS=
+# Zentraler Log-Server host:port (TCP); leer = keine Weiterleitung
+LOG_SERVER=
+# Öffentlicher age-Schlüssel für Backups (age1…); privater Schlüssel bleibt offline
+BACKUP_AGE_RECIPIENT=
+# Wer ohne Konto die Statusseite / Zertifikats-Abholung erreichen darf (leer = wie ALLOW_CIDR)
+STATUS_ALLOW_CIDR=
+SHARE_ALLOW_CIDR=
+# Servernetze der Patch-Agenten (leer = aus) und Zielnetze für Web-SSH (leer = alle im Inventar)
+AGENT_ALLOW_CIDR=
+SSH_ALLOW_CIDR=

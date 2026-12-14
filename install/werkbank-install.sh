@@ -1,0 +1,304 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  Admin-Werkbank – Installation auf Fedora Server (frisch installiert, nur dnf-Proxy)
+#
+#  sudo ./install/werkbank-install.sh /root/werkbank-install.conf
+#
+#  Ablauf (jeder Schritt ist wiederholbar; das Skript kann nach einem Fehler einfach
+#  erneut gestartet werden, fertige Schritte werden übersprungen):
+#    1  Vorprüfung (root, Fedora, Konfiguration, SSH-Schlüssel der Admins)
+#    2  Proxy übernehmen (aus der Konfiguration oder /etc/dnf/dnf.conf) und testen
+#    3  Interne CA in den Vertrauensspeicher des Hosts
+#    4  Host härten (fedora-hardening/scripts/harden.sh, inkl. rootless Docker)
+#    5  Anwendung nach /srv/werkbank/app kopieren (Dienstkonto werkbank)
+#    6  .env schreiben, Secrets erzeugen
+#    7  TLS-Zertifikat einspielen oder vorläufig selbst signieren
+#    8  Images bauen und starten, auf "healthy" warten
+#
+#  Optionen:
+#    --redo-hardening   Schritt 4 erneut ausführen (z. B. nach Änderung von ADMIN_CIDR)
+#    --update           nur Schritte 5–8 (neue Version einspielen; .env/Secrets/Zertifikat bleiben)
+#
+#  Danach (nicht automatisiert, weil Personen beteiligt sind):
+#    install/keycloak-setup.sh               – Rollen/Clients im Portal-Keycloak
+#    werkbank-ctl ./scripts/openbao-init.sh  – mit den fünf Schlüsselverwahrenden
+#    Neustart des Servers (Kernel-Bootparameter der Härtung)
+# =============================================================================
+set -euo pipefail
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+STATE=/var/lib/werkbank-install
+LOG=/var/log/werkbank-install.log
+WB_USER=werkbank
+APP_DIR=/srv/werkbank/app
+
+CONF="" REDO_HARDEN=no UPDATE=no
+for a in "$@"; do
+  case "$a" in
+    --redo-hardening) REDO_HARDEN=yes ;;
+    --update) UPDATE=yes ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    -*) echo "Unbekannte Option: $a"; exit 2 ;;
+    *) CONF="$a" ;;
+  esac
+done
+
+step() { printf '\n\033[1;35m[%s] %s\033[0m\n' "$1" "$2"; }
+ok()   { printf '   \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '   \033[33m!\033[0m %s\n' "$*"; }
+die()  { printf '   \033[31m✗ %s\033[0m\n' "$*"; exit 1; }
+done_mark() { install -d -m 0700 "$STATE"; date -Is > "${STATE}/$1"; }
+is_done() { [[ -f "${STATE}/$1" ]]; }
+
+# -----------------------------------------------------------------------------
+step 1 "Vorprüfung"
+[[ $EUID -eq 0 ]] || die "Bitte als root ausführen (sudo)."
+grep -qi '^ID=fedora' /etc/os-release || die "Nur für Fedora Server vorgesehen."
+[[ -f "${SRC}/docker-compose.yml" && -x "${SRC}/fedora-hardening/scripts/harden.sh" ]] \
+  || die "Skript aus dem entpackten Werkbank-Ordner starten (docker-compose.yml fehlt)."
+[[ -n "$CONF" ]] || die "Konfigurationsdatei angeben: $0 /root/werkbank-install.conf"
+[[ -f "$CONF" ]] || die "Konfiguration ${CONF} nicht gefunden (Vorlage: install/install.conf.example)."
+[[ "$(stat -c %u "$CONF")" == 0 ]] || die "${CONF} muss root gehören (chown root: ${CONF})."
+(( 8#$(stat -c %a "$CONF") & 8#022 )) && die "${CONF} darf nur für root schreibbar sein (chmod 600 ${CONF})."
+exec > >(tee -a "$LOG") 2>&1
+echo "=== $(date -Is) werkbank-install aus ${SRC} ==="
+
+# shellcheck disable=SC1090
+source "$CONF"
+: "${WERKBANK_HOSTNAME:?fehlt in der Konfiguration}" "${KEYCLOAK_ORIGIN:?fehlt in der Konfiguration}"
+KEYCLOAK_REALM="${KEYCLOAK_REALM:-itportal}"
+ADMIN_USERS="${ADMIN_USERS:-}" ADMIN_CIDR="${ADMIN_CIDR:-all}" ALLOW_CIDR="${ALLOW_CIDR:-all}"
+PROXY_URL="${PROXY_URL:-}" NO_PROXY_EXTRA="${NO_PROXY_EXTRA:-}" CRYPTO_MIN_RSA="${CRYPTO_MIN_RSA:-}"
+CA_FILE="${CA_FILE:-}" TLS_CERT="${TLS_CERT:-}" TLS_KEY="${TLS_KEY:-}"
+NTP_SERVERS="${NTP_SERVERS:-}" LOG_SERVER="${LOG_SERVER:-}" BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
+AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
+
+[[ "$WERKBANK_HOSTNAME" =~ ^[A-Za-z0-9.-]+$ && "$WERKBANK_HOSTNAME" != *example* ]] \
+  || die "WERKBANK_HOSTNAME ist leer, ungültig oder noch der Beispielwert."
+[[ "$KEYCLOAK_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ && "$KEYCLOAK_ORIGIN" != *example* ]] \
+  || die "KEYCLOAK_ORIGIN muss https://host sein (ohne /auth, kein Beispielwert)."
+cidr_ok() { [[ "$1" == all || "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; }
+cidr_ok "$ADMIN_CIDR" || die "ADMIN_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
+cidr_ok "$ALLOW_CIDR" || die "ALLOW_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
+[[ -z "$BACKUP_AGE_RECIPIENT" || "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] \
+  || die "BACKUP_AGE_RECIPIENT ist kein gültiger age-Schlüssel (age1…)."
+for f in "$CA_FILE" "$TLS_CERT" "$TLS_KEY"; do [[ -z "$f" || -r "$f" ]] || die "Datei ${f} nicht lesbar."; done
+[[ -n "$TLS_CERT" && -z "$TLS_KEY" || -z "$TLS_CERT" && -n "$TLS_KEY" ]] && die "TLS_CERT und TLS_KEY nur gemeinsam angeben."
+
+if [[ "$UPDATE" == no ]]; then
+  [[ -n "$ADMIN_USERS" && "$ADMIN_USERS" != *vorname.nachname* ]] || die "ADMIN_USERS mit den echten Admin-Konten füllen."
+  for u in $ADMIN_USERS; do
+    id "$u" &>/dev/null || die "Konto ${u} existiert nicht (useradd -m -G wheel ${u})."
+    h="$(getent passwd "$u" | cut -d: -f6)"
+    [[ -s "${h}/.ssh/authorized_keys" ]] \
+      || die "${u} hat keinen SSH-Schlüssel (${h}/.ssh/authorized_keys). Nach der Härtung ist nur Schlüssel-Login möglich."
+  done
+  ok "Admin-Konten mit SSH-Schlüssel: ${ADMIN_USERS}"
+fi
+ok "Konfiguration geprüft (${WERKBANK_HOSTNAME}, Keycloak ${KEYCLOAK_ORIGIN}/auth, Realm ${KEYCLOAK_REALM})"
+
+# -----------------------------------------------------------------------------
+step 2 "Proxy"
+if [[ -z "$PROXY_URL" ]]; then
+  PROXY_URL="$(sed -n 's/^[[:space:]]*proxy[[:space:]]*=[[:space:]]*//p' /etc/dnf/dnf.conf | tail -n1 | tr -d '[:space:]')"
+  if [[ -n "$PROXY_URL" ]]; then
+    [[ "$PROXY_URL" =~ ^https?:// ]] || PROXY_URL="http://${PROXY_URL}"
+    PROXY_URL="${PROXY_URL%/}"
+    if grep -qE '^[[:space:]]*proxy_username' /etc/dnf/dnf.conf; then
+      die "dnf nutzt einen Proxy mit Anmeldung. PROXY_URL=http://benutzer:kennwort@host:port in ${CONF} setzen."
+    fi
+    ok "Proxy aus /etc/dnf/dnf.conf übernommen: ${PROXY_URL}"
+  else
+    warn "Kein Proxy gefunden – direkter Internetzugang wird angenommen."
+  fi
+else
+  ok "Proxy aus der Konfiguration: ${PROXY_URL%%://*}://…@${PROXY_URL##*@}"
+fi
+NO_PROXY_LIST="localhost,127.0.0.1,::1,.local,proxy,frontend,backend,db,openbao,sshgw${NO_PROXY_EXTRA:+,${NO_PROXY_EXTRA}}"
+kc_host="${KEYCLOAK_ORIGIN#https://}"; kc_host="${kc_host%%:*}"
+[[ ",${NO_PROXY_LIST}," == *",${kc_host},"* ]] || NO_PROXY_LIST="${NO_PROXY_LIST},${kc_host}"
+if [[ -n "$PROXY_URL" ]]; then
+  export http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL"
+  export no_proxy="$NO_PROXY_LIST" NO_PROXY="$NO_PROXY_LIST"
+fi
+
+# -----------------------------------------------------------------------------
+step 3 "Interne CA"
+if [[ -n "$CA_FILE" ]]; then
+  grep -q 'BEGIN CERTIFICATE' "$CA_FILE" || die "${CA_FILE} enthält kein PEM-Zertifikat."
+  install -m 0644 -o root -g root "$CA_FILE" /etc/pki/ca-trust/source/anchors/werkbank-internal-ca.pem
+  restorecon -F /etc/pki/ca-trust/source/anchors/werkbank-internal-ca.pem 2>/dev/null || true
+  update-ca-trust extract
+  ok "Interne CA in den Vertrauensspeicher übernommen"
+else
+  warn "CA_FILE leer – nur öffentliche CAs. Hat Keycloak ein Zertifikat der internen PKI, CA_FILE setzen."
+fi
+
+# Erreichbarkeit (vor der Härtung, damit Fehler früh auffallen)
+reach() { curl -fs -o /dev/null --max-time 20 --retry 1 "$1"; }
+for u in https://download.docker.com/linux/fedora/docker-ce.repo https://registry-1.docker.io/v2/ \
+         https://registry.npmjs.org/ https://quay.io/v2/; do
+  if reach "$u" || [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$u")" == 401 ]]; then ok "erreichbar: ${u%%/v2/*}"
+  else die "nicht erreichbar: ${u} – Proxy/Firewall freigeben (bei TLS-Inspektion: CA_FILE, ggf. CRYPTO_MIN_RSA=2048)."; fi
+done
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "${KEYCLOAK_ORIGIN}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration" || true)"
+if [[ "$code" == 200 ]]; then ok "Keycloak erreichbar (Realm ${KEYCLOAK_REALM})"
+else warn "Keycloak antwortet nicht mit 200 (HTTP ${code:-keine Verbindung}). Firewall, DNS, NO_PROXY_EXTRA und CA_FILE prüfen – Installation läuft weiter."; fi
+
+# -----------------------------------------------------------------------------
+step 4 "Host härten (dauert 5–15 Minuten)"
+if [[ "$UPDATE" == yes ]]; then
+  ok "übersprungen (--update)"
+elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
+  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"
+else
+  env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
+      INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
+      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS" LOG_SERVER="$LOG_SERVER" \
+      "${SRC}/fedora-hardening/scripts/harden.sh"
+  done_mark harden
+  ok "Härtung abgeschlossen (Protokoll: /var/log/werkbank-hardening.log)"
+fi
+
+id "$WB_USER" &>/dev/null || die "Dienstkonto ${WB_USER} fehlt – Härtung (Schritt 4) nicht gelaufen?"
+WB_UID="$(id -u "$WB_USER")"
+WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
+as_wb() {
+  runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" \
+    PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" \
+    DOCKER_HOST="unix:///run/user/${WB_UID}/docker.sock" "$@"
+}
+systemctl start "user@${WB_UID}.service" 2>/dev/null || true
+for _ in $(seq 1 20); do [[ -S "/run/user/${WB_UID}/docker.sock" ]] && break
+  as_wb systemctl --user start docker >/dev/null 2>&1 || true; sleep 1; done
+as_wb docker info >/dev/null 2>&1 || die "Rootless Docker des Dienstkontos läuft nicht (Protokoll: /var/log/werkbank-hardening.log)."
+ok "Rootless Docker läuft (${WB_USER}, UID ${WB_UID})"
+
+# -----------------------------------------------------------------------------
+step 5 "Anwendung nach ${APP_DIR}"
+install -d -m 0750 -o "$WB_USER" -g "$WB_USER" /srv/werkbank "$APP_DIR"
+if [[ "$(realpath "$SRC")" != "$(realpath "$APP_DIR")" ]]; then
+  # .env, Secrets, Zertifikate und Laufzeitdateien im Ziel bleiben unangetastet
+  tar -C "$SRC" --exclude=./.git --exclude=./.env --exclude=./secrets --exclude=./config \
+      --exclude=./proxy/certs --exclude=./.build-ca.pem --exclude='*/node_modules' \
+      --exclude=./frontend/dist-demo --exclude=./frontend/dist-standalone -cf - . \
+    | tar -C "$APP_DIR" --no-same-owner -xf -
+fi
+install -d -m 0700 -o "$WB_USER" -g "$WB_USER" "${APP_DIR}/proxy/certs"
+chown -R "$WB_USER:$WB_USER" "$APP_DIR"
+chmod -R go-w "$APP_DIR"
+restorecon -RF "$APP_DIR" 2>/dev/null || true
+install -m 0755 -o root -g root "${APP_DIR}/install/werkbank-ctl" /usr/local/sbin/werkbank-ctl
+restorecon -F /usr/local/sbin/werkbank-ctl 2>/dev/null || true
+ok "Dateien kopiert (Version $(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${APP_DIR}/backend/package.json" | head -n1))"
+
+# -----------------------------------------------------------------------------
+step 6 ".env und Secrets"
+ENVF="${APP_DIR}/.env"
+if [[ ! -f "$ENVF" ]]; then
+  install -m 0600 -o "$WB_USER" -g "$WB_USER" "${APP_DIR}/.env.example" "$ENVF"
+  ok ".env aus Vorlage angelegt"
+else
+  # neue Schlüssel aus der Vorlage ergänzen (Update), vorhandene Werte bleiben
+  added=0
+  while IFS= read -r l; do
+    k="${l%%=*}"; [[ "$l" =~ ^[A-Z0-9_]+= ]] || continue
+    grep -qE "^${k}=" "$ENVF" || { printf '%s\n' "$l" >> "$ENVF"; added=$((added + 1)); }
+  done < "${APP_DIR}/.env.example"
+  ok ".env vorhanden (${added} neue Einstellungen aus der Vorlage ergänzt)"
+fi
+set_env() { # KEY VALUE – ersetzt oder ergänzt, Wert wörtlich
+  local tmp; tmp="$(mktemp)"
+  awk -v k="$1" -v v="$2" 'BEGIN{d=0} $0 ~ "^"k"=" {print k"="v; d=1; next} {print} END{if(!d) print k"="v}' "$ENVF" > "$tmp"
+  cat "$tmp" > "$ENVF"; rm -f "$tmp"
+}
+set_env WERKBANK_HOSTNAME "$WERKBANK_HOSTNAME"
+set_env KEYCLOAK_ORIGIN "$KEYCLOAK_ORIGIN"
+set_env KEYCLOAK_REALM "$KEYCLOAK_REALM"
+set_env ALLOW_CIDR "$ALLOW_CIDR"
+set_env WERKBANK_VERSION "$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${APP_DIR}/backend/package.json" | head -n1)"
+set_env HTTP_PROXY "$PROXY_URL"; set_env HTTPS_PROXY "$PROXY_URL"
+set_env NO_PROXY "$( [[ -n "$PROXY_URL" ]] && echo "$NO_PROXY_LIST" )"
+[[ -n "$BACKUP_AGE_RECIPIENT" ]] && set_env BACKUP_AGE_RECIPIENT "$BACKUP_AGE_RECIPIENT"
+[[ -n "$STATUS_ALLOW_CIDR" ]] && set_env STATUS_ALLOW_CIDR "$STATUS_ALLOW_CIDR"
+[[ -n "$SHARE_ALLOW_CIDR" ]] && set_env SHARE_ALLOW_CIDR "$SHARE_ALLOW_CIDR"
+[[ -n "$AGENT_ALLOW_CIDR" ]] && set_env AGENT_ALLOW_CIDR "$AGENT_ALLOW_CIDR"
+[[ -n "$SSH_ALLOW_CIDR" ]] && set_env SSH_ALLOW_CIDR "$SSH_ALLOW_CIDR"
+chown "$WB_USER:$WB_USER" "$ENVF"; chmod 0600 "$ENVF"
+ok ".env geschrieben"
+
+as_wb bash -c "cd '${APP_DIR}' && ./scripts/build-ca.sh && ./scripts/init-secrets.sh" | sed 's/^/   /'
+ok "Secrets unter ${APP_DIR}/secrets (Verzeichnis 0700, nur ${WB_USER})"
+
+# -----------------------------------------------------------------------------
+step 7 "TLS-Zertifikat"
+CERTS="${APP_DIR}/proxy/certs"
+if [[ -n "$TLS_CERT" ]]; then
+  pub_c="$(openssl x509 -in "$TLS_CERT" -noout -pubkey 2>/dev/null | sha256sum)"
+  pub_k="$(openssl pkey -in "$TLS_KEY" -pubout 2>/dev/null | sha256sum)"
+  [[ "$pub_c" == "$pub_k" ]] || die "TLS_CERT und TLS_KEY passen nicht zusammen."
+  openssl x509 -in "$TLS_CERT" -noout -checkhost "$WERKBANK_HOSTNAME" | grep -q 'does match' \
+    || warn "Zertifikat enthält ${WERKBANK_HOSTNAME} nicht im SAN."
+  rm -f "${CERTS}/tls.crt" "${CERTS}/tls.key"
+  install -m 0444 -o "$WB_USER" -g "$WB_USER" "$TLS_CERT" "${CERTS}/tls.crt"
+  install -m 0444 -o "$WB_USER" -g "$WB_USER" "$TLS_KEY" "${CERTS}/tls.key"
+  ok "Zertifikat eingespielt (gültig bis $(openssl x509 -in "$TLS_CERT" -noout -enddate | cut -d= -f2))"
+elif [[ -s "${CERTS}/tls.crt" ]]; then
+  ok "vorhandenes Zertifikat bleibt (Austausch: Einstellungen → Zertifikat)"
+else
+  as_wb bash -c "cd '${APP_DIR}' && ./scripts/gen-selfsigned-cert.sh '${WERKBANK_HOSTNAME}'" | sed 's/^/   /'
+  warn "Vorläufig selbstsigniert – später unter Einstellungen → Zertifikat das PKI-Zertifikat (.p12) hochladen."
+fi
+restorecon -RF "$CERTS" 2>/dev/null || true
+
+# -----------------------------------------------------------------------------
+step 8 "Images bauen und starten (erster Build 5–15 Minuten)"
+BUILD_LOG=/var/log/werkbank-build.log
+if ! as_wb bash -c "cd '${APP_DIR}' && docker compose build --pull" > "$BUILD_LOG" 2>&1; then
+  tail -n 30 "$BUILD_LOG" | sed 's/^/   /'
+  die "Build fehlgeschlagen – vollständige Ausgabe: ${BUILD_LOG} (Proxy? npm/Docker Hub erreichbar?)"
+fi
+ok "Images gebaut (Ausgabe: ${BUILD_LOG})"
+as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
+
+printf '   warte auf die Dienste'
+healthy=no
+for _ in $(seq 1 60); do
+  ps_json="$(as_wb bash -c "cd '${APP_DIR}' && docker compose ps --format json" 2>/dev/null || true)"
+  # alle laufenden Dienste außer openbao (vor openbao-init.sh absichtlich unhealthy) müssen healthy sein
+  pending="$(jq -rs 'flatten | map(select(.Service != "openbao" and .Service != "migrate"))
+                     | if length == 0 then 1 else
+                       map(select(.State != "running" or ((.Health // "") != "" and .Health != "healthy"))) | length end' \
+               <<<"$ps_json" 2>/dev/null || echo 1)"
+  if [[ "$pending" == 0 ]]; then healthy=yes; break; fi
+  printf '.'; sleep 5
+done
+echo
+as_wb bash -c "cd '${APP_DIR}' && docker compose ps --format 'table {{.Service}}\t{{.Status}}'" | sed 's/^/   /'
+[[ "$healthy" == yes ]] || die "Nicht alle Dienste sind healthy. Logs: sudo werkbank-ctl docker compose logs --tail 50 <dienst>"
+done_mark app
+ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
+
+# -----------------------------------------------------------------------------
+bao_ready=no
+[[ -s "${APP_DIR}/secrets/openbao/role_id" ]] && bao_ready=yes
+cat <<EOF
+
+$(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
+
+  1. Keycloak (Rollen, Clients, Nutzerverwaltung):
+       sudo ${APP_DIR}/install/keycloak-setup.sh
+  2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
+       sudo werkbank-ctl ./scripts/openbao-init.sh
+       sudo werkbank-ctl docker compose up -d --force-recreate backend
+  3. Backup: BACKUP_AGE_RECIPIENT in ${APP_DIR}/.env $( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && printf '(gesetzt)' || printf '(FEHLT)'), dann
+       sudo werkbank-ctl ./scripts/backup.sh
+  4. Server neu starten (Bootparameter der Härtung):  systemctl reboot
+     Nach jedem Neustart OpenBao entsperren (3 Verwahrende):
+       sudo werkbank-ctl ./scripts/openbao-unseal.sh
+  5. Prüfen:  ${APP_DIR}/fedora-hardening/scripts/verify.sh   und Abnahme laut Installationsanleitung
+
+Protokoll dieser Installation: ${LOG}
+EOF

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  Richtet die Werkbank im Keycloak des Service-Portals ein – vom Werkbank-Server aus.
+#  Führt scripts/keycloak-client.mjs in einem Node-Container aus (Node muss nicht
+#  installiert sein) und fragt Admin-Kennwort und Einmalcode verdeckt ab.
+#
+#    sudo /srv/werkbank/app/install/keycloak-setup.sh
+#
+#  Voraussetzungen:
+#    - install/werkbank-install.sh ist gelaufen (.env, rootless Docker)
+#    - der Portal-Proxy lässt /auth/realms/master und /auth/admin von dieser IP zu
+#      (ADMIN_ALLOW_CIDR im Portal; Standard "all")
+#    - ein Master-Admin-Konto des Portal-Keycloaks
+#  Wiederholbar (idempotent). Das Kennwort landet weder in der Shell-Historie noch in Dateien.
+# =============================================================================
+set -euo pipefail
+WB_USER=werkbank
+APP_DIR="${APP_DIR:-/srv/werkbank/app}"
+[[ $EUID -eq 0 ]] || { echo "Bitte mit sudo ausführen"; exit 1; }
+[[ -f "${APP_DIR}/.env" ]] || { echo "${APP_DIR}/.env fehlt – zuerst install/werkbank-install.sh"; exit 1; }
+command -v werkbank-ctl >/dev/null || { echo "werkbank-ctl fehlt – zuerst install/werkbank-install.sh"; exit 1; }
+
+envval() { sed -n "s/^$1=//p" "${APP_DIR}/.env" | tail -n1; }
+HOST="$(envval WERKBANK_HOSTNAME)"; ORIGIN="$(envval KEYCLOAK_ORIGIN)"; REALM="$(envval KEYCLOAK_REALM)"
+NODE_IMAGE="docker.io/library/node:22-alpine"
+
+echo "Werkbank:  https://${HOST}"
+echo "Keycloak:  ${ORIGIN}/auth  (Realm ${REALM:-itportal})"
+echo
+read -rp "Master-Admin von Keycloak (Anmeldename): " KC_USER
+read -rsp "Kennwort: " KC_PW; echo
+read -rp "Eigenes Konto in /Werkbank-Admins aufnehmen (Anmeldename im Realm ${REALM:-itportal}, leer = nein): " ADD
+read -rp "Nutzerverwaltung in der Werkbank einrichten (Client werkbank-admin-api)? [J/n] " UA
+[[ "${UA,,}" == n* ]] && UA=0 || UA=1
+read -rp "Einmalcode des Master-Admins (nur falls TOTP eingerichtet, sonst leer): " KC_OTP
+[[ -z "$KC_OTP" || "$KC_OTP" =~ ^[0-9]{6,8}$ ]] || { echo "Einmalcode: 6–8 Ziffern"; exit 1; }
+
+# Zugangsdaten nur über eine kurzlebige Datei (0600, Dienstkonto) an den Container – nicht über die Prozessliste
+WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
+ENVTMP="$(runuser -u "$WB_USER" -- mktemp "${WB_HOME}/.kc-env.XXXXXX")"
+trap 'shred -u "$ENVTMP" 2>/dev/null || rm -f "$ENVTMP"' EXIT
+{
+  printf 'KC_URL=%s/auth\nKC_REALM=%s\nWERKBANK_HOSTNAME=%s\n' "$ORIGIN" "${REALM:-itportal}" "$HOST"
+  printf 'KC_ADMIN_USER=%s\nKC_ADMIN_PASSWORD=%s\n' "$KC_USER" "$KC_PW"
+  [[ -n "$KC_OTP" ]] && printf 'KC_ADMIN_OTP=%s\n' "$KC_OTP"
+  [[ -n "$ADD" ]] && printf 'ADD_USER=%s\n' "$ADD"
+  printf 'WERKBANK_USER_ADMIN=%s\n' "$UA"
+  for k in WERKBANK_ROLE WERKBANK_UHD_ROLE WERKBANK_LEAD_ROLE WERKBANK_EXTERN_ROLE; do
+    grep -qE "^${k}=" "${APP_DIR}/.env" && printf '%s=%s\n' "$k" "$(envval "$k")"
+  done
+  printf 'NODE_EXTRA_CA_CERTS=/ca.pem\n'
+} > "$ENVTMP"
+unset KC_PW
+
+CA=/etc/pki/tls/certs/ca-bundle.crt
+werkbank-ctl docker run --rm --network bridge --env-file "$ENVTMP" \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  -v "${APP_DIR}/scripts/keycloak-client.mjs:/work/keycloak-client.mjs:ro" \
+  -v "${APP_DIR}/secrets:/work/secrets" -v "${CA}:/ca.pem:ro" -w /work \
+  "$NODE_IMAGE" node keycloak-client.mjs
+
+if [[ "$UA" == 1 ]]; then
+  werkbank-ctl docker compose up -d backend >/dev/null
+  echo "✓ Backend neu gestartet (Nutzerverwaltung aktiv)"
+fi
+cat <<EOF
+
+Fertig. Nächste Schritte in Keycloak (${ORIGIN}/auth/admin, Realm ${REALM:-itportal}):
+  - Weitere Admins in die Gruppe /Werkbank-Admins, UHD in /Werkbank-UHD aufnehmen
+    (oder später in der Werkbank unter Einstellungen → Nutzer).
+  - Alle Mitglieder brauchen TOTP – ohne Einmalcode lehnt die Werkbank die Anmeldung ab.
+Test: https://${HOST} im Browser öffnen und anmelden.
+EOF

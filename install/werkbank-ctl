@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  Befehle als Dienstkonto "werkbank" im Anwendungsordner ausführen.
+#  Das Dienstkonto hat keine Anmelde-Shell (Härtung), daher statt "sudo -iu werkbank":
+#
+#    sudo werkbank-ctl docker compose ps
+#    sudo werkbank-ctl docker compose logs --tail 50 backend
+#    sudo werkbank-ctl ./scripts/openbao-init.sh
+#    sudo werkbank-ctl ./scripts/openbao-unseal.sh
+#    sudo werkbank-ctl ./scripts/backup.sh
+#    sudo werkbank-ctl            # interaktive Shell als werkbank (exit zum Beenden)
+#
+#  Installiert nach /usr/local/sbin/werkbank-ctl (install/werkbank-install.sh).
+# =============================================================================
+set -euo pipefail
+WB_USER="${WB_USER:-werkbank}"
+APP_DIR="${APP_DIR:-/srv/werkbank/app}"
+[[ $EUID -eq 0 ]] || { echo "Bitte mit sudo ausführen: sudo $(basename "$0") $*"; exit 1; }
+id "$WB_USER" &>/dev/null || { echo "Dienstkonto ${WB_USER} fehlt"; exit 1; }
+WB_UID="$(id -u "$WB_USER")"
+WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
+[[ $# -gt 0 ]] || set -- bash --noprofile --norc -i
+cd "$APP_DIR"
+exec runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" TERM="${TERM:-xterm}" \
+  PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" \
+  DOCKER_HOST="unix:///run/user/${WB_UID}/docker.sock" PS1='werkbank:\w\$ ' "$@"

@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.7"
+version: "0.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -9,20 +9,21 @@ audience: "IT-Betrieb, Linux-Administration"
 
 # Überblick
 
-Diese Anleitung führt Schritt für Schritt von einem frisch installierten Fedora Server zur betriebsbereiten Werkbank. Die Erstinstallation dauert etwa zwei Stunden. Für die OpenBao-Einrichtung (Schritt 8) müssen **die fünf künftigen Schlüsselverwahrenden** erreichbar sein, mindestens drei davon vor Ort oder per gesicherter Verbindung.
+Diese Anleitung führt von einem frisch installierten Fedora Server, bei dem nur der Proxy für `dnf` eingerichtet ist, zur betriebsbereiten Werkbank. Die meiste Arbeit erledigt das Installationsskript `install/werkbank-install.sh`; von Hand bleiben die Konfigurationsdatei, Keycloak, OpenBao (mit den Schlüsselverwahrenden) und das Backup. Reine Arbeitszeit etwa eine Stunde, dazu 20–40 Minuten Laufzeit des Skripts.
 
-| Schritt | Inhalt | Wer |
+| Schritt | Inhalt | Dauer |
 |---|---|---|
-| 1 | Server bereitstellen (VM, LUKS, Partitionen) | Virtualisierung |
-| 2 | Host härten | Linux-Administration |
-| 3 | Projekt bereitstellen | Linux-Administration |
-| 4 | Secrets und Konfiguration | Linux-Administration |
-| 5 | TLS-Zertifikat | PKI / Linux-Administration |
-| 6 | Keycloak vorbereiten | Keycloak-Administration (Portal) |
-| 7 | Bauen und starten | Linux-Administration |
-| 8 | OpenBao einrichten, Schlüsselteile verteilen | Linux-Administration + 5 Verwahrende |
-| 9 | Backup einrichten | Linux-Administration |
-| 10 | Abnahme | ISB + Linux-Administration |
+| 1 | Vorbereiten: Admin-Konto mit SSH-Schlüssel, DNS, Firewall, Zertifikate | 15 min |
+| 2 | Installationspaket auf den Server kopieren | 5 min |
+| 3 | Konfiguration ausfüllen | 10 min |
+| 4 | Installationsskript (Härtung, Docker, Werkbank) | 20–40 min Laufzeit |
+| 5 | Keycloak einrichten | 5 min |
+| 6 | OpenBao mit den Schlüsselverwahrenden | 20 min |
+| 7 | Backup | 10 min |
+| 8 | Neustart, OpenBao entsperren, Prüfung | 10 min |
+| 9 | Abnahme | 30 min |
+
+Anhang A beschreibt dieselben Schritte ohne Installationsskript (zum Nachvollziehen oder bei Fehlern), Anhang B alle Einstellungen der `.env`.
 
 ![Architektur](img/architektur.svg)
 
@@ -36,147 +37,114 @@ Diese Anleitung führt Schritt für Schritt von einem frisch installierten Fedor
 | Firewall | Eingehend 443 aus dem Admin-Netz, SSH aus dem Admin-Netz. Ausgehend: Keycloak des Portals (443), Paketquellen, und alle Ziele, die überwacht werden sollen. |
 | Keycloak | Admin-Zugang zum Realm `itportal` des Service-Portals. |
 | PKI | Serverzertifikat für den DNS-Namen, Kette der internen CA. |
-| Werkzeuge | `git`, `jq`, `age` (installiert die Härtung mit). |
+| Werkzeuge | keine; `jq`, `age`, Docker usw. installiert das Skript. Nur der Proxy für `dnf` muss eingerichtet sein. |
 | Personen | Fünf Verwahrende für die OpenBao-Schlüsselteile (siehe Kryptokonzept). |
 
-# Schritt 1 – Server bereitstellen
+# Schritt 1 – Vorbereiten
 
-Fedora Server als Minimalinstallation aufsetzen, Partitionierung mit LUKS2 wie oben. Ein personalisiertes Admin-Konto mit SSH-Public-Key anlegen. Konsolenzugang (VM-Konsole) für den Notfall sicherstellen.
+Auf dem Server (Konsole oder SSH, mit dem Konto aus der Fedora-Installation):
 
-# Schritt 2 – Host härten
+1. **Persönliches Admin-Konto mit SSH-Schlüssel.** Nach der Härtung ist SSH nur noch mit Schlüssel möglich; das Skript bricht ab, wenn ein Konto aus `ADMIN_USERS` keinen Schlüssel hat.
+   ```bash
+   sudo useradd -m -G wheel vorname.nachname      # falls noch nicht vorhanden
+   sudo passwd vorname.nachname                   # Kennwort für sudo
+   # vom eigenen Rechner aus:
+   ssh-copy-id -i ~/.ssh/id_ed25519.pub vorname.nachname@<server>
+   ```
+   Danach testen, dass `ssh vorname.nachname@<server>` ohne Kennwortabfrage klappt und `sudo -v` geht.
+2. **Konsolenzugang** (VM-Konsole) für den Notfall bereithalten.
+3. **DNS:** Der Name der Werkbank (z. B. `werkbank.firma.local`) zeigt auf die IP des Servers.
+4. **Firewall im Netz:**
+   * eingehend zum Server: TCP 443 (und 80, leitet auf 443 um) aus dem Admin-Netz, TCP 22 aus dem Admin-Netz,
+   * ausgehend vom Server: der Proxy (Docker-Images und npm-Pakete werden darüber geladen: `download.docker.com`, `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `quay.io` mit `*.quay.io`, `registry.npmjs.org`, `dl-cdn.alpinelinux.org`, für `dnf` die Fedora-Spiegel), der Keycloak des Portals (TCP 443) und alle Ziele, die überwacht werden sollen.
+5. **Zertifikate:** Kette der internen CA als PEM (für das Keycloak-Zertifikat und ggf. die TLS-Inspektion des Proxys) und – falls schon vorhanden – Serverzertifikat und Schlüssel für den Werkbank-Namen als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
+6. **Keycloak des Portals:** Ein Master-Admin-Konto muss bereitstehen. Der Portal-Proxy muss `/auth/admin` und `/auth/realms/master` von der IP der Werkbank zulassen (`ADMIN_ALLOW_CIDR` im Portal, Standard `all`).
 
-```bash
-sudo dnf -y install git
-git clone https://github.com/<organisation>/admin-werkbank.git /tmp/admin-werkbank
-cd /tmp/admin-werkbank/fedora-hardening
-sudo ADMIN_USERS="vorname.nachname" ADMIN_CIDR="10.10.0.0/24" \
-     NTP_SERVERS="ntp1.example.local ntp2.example.local" \
-     LOG_SERVER="10.10.0.5:514" \
-     ./scripts/harden.sh
-sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen; SKIP = bewusst nicht umgesetzt
-sudo systemctl reboot
-```
+# Schritt 2 – Installationspaket kopieren
 
-`harden.sh` richtet außerdem die **stündliche Server-Prüfung** für *Einstellungen → Härtung* ein (`werkbank-security-report.timer`, Bericht unter `/var/lib/werkbank-security/report.json`, SELinux-Typ `container_ro_file_t`, für die Werkbank nur lesbar). Nachträglich oder nach Updates: `sudo fedora-hardening/scripts/install-security-report.sh`.
-
-Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh` setzt sie per `grubby`, Liste in `/etc/werkbank/boot-args.env`; eigene Werte über `BOOT_ARGS=…`). Der stündliche Bericht braucht `jq` (installiert `harden.sh`). Für Ansible: `ansible-galaxy collection install -r ansible/requirements.yml` (jetzt mit `community.general`).
-
-`LOG_SERVER` (host:port, TCP) ist optional und leitet alle Protokolle per rsyslog an einen zentralen Log-Server weiter; ohne ihn erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
-
-Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Docker an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
-
-# Schritt 3 – Projekt bereitstellen
+Das Paket `admin-werkbank-<version>-<commit>.tar.gz` mit der Prüfsummendatei `.sha256` auf den Server kopieren (das Repository ist privat, der Server braucht keinen Zugriff darauf):
 
 ```bash
-sudo -u werkbank -i
-git clone https://github.com/<organisation>/admin-werkbank.git /srv/werkbank/app
-cd /srv/werkbank/app
+scp admin-werkbank-*.tar.gz* vorname.nachname@<server>:~
+ssh vorname.nachname@<server>
+sha256sum -c admin-werkbank-*.tar.gz.sha256          # muss "OK" melden
+tar xzf admin-werkbank-*.tar.gz
+cd admin-werkbank-*/
 ```
 
-Alle weiteren Befehle laufen als Dienstkonto `werkbank` im Verzeichnis `/srv/werkbank/app`.
+Erzeugt wird das Paket im Repository mit `./scripts/make-release.sh`.
 
-# Schritt 4 – Secrets und Konfiguration
+# Schritt 3 – Konfiguration ausfüllen
 
 ```bash
-./scripts/init-secrets.sh
-vi .env
-./scripts/init-secrets.sh      # zweiter Lauf schreibt config/frontend-config.json
+sudo install -m 0600 install/install.conf.example /root/werkbank-install.conf
+sudo vi /root/werkbank-install.conf
 ```
 
-| Variable | Bedeutung |
+| Einstellung | Was eintragen |
 |---|---|
-| `WERKBANK_HOSTNAME` | DNS-Name der Werkbank |
-| `KEYCLOAK_ORIGIN` | Adresse des Portal-Keycloaks ohne `/auth`, z. B. `https://portal.example.local` |
+| `WERKBANK_HOSTNAME` | DNS-Name aus Schritt 1 |
+| `KEYCLOAK_ORIGIN` | Adresse des Portals ohne `/auth`, z. B. `https://portal.firma.local` |
 | `KEYCLOAK_REALM` | Standard `itportal` |
-| `ALLOW_CIDR` | Netz, aus dem die Werkbank erreichbar ist (zusätzlich zur Firewall), z. B. `10.10.0.0/24` |
-| `SHARE_ALLOW_CIDR` | Netz, aus dem Personen **ohne Konto** bereitgestellte Zertifikate abholen dürfen. Gilt nur für `/abholen/…`, `/api/public/` und die statischen Dateien. Leer = wie `ALLOW_CIDR`. Beispiel: `10.0.0.0/8` |
-| `STATUS_ALLOW_CIDR` | Netz, aus dem die **öffentliche Statusseite** `/status` erreichbar ist (nur `/status`, `/api/public/status` und die statischen Dateien). Leer = wie `ALLOW_CIDR`. Für alle Beschäftigten z. B. `10.0.0.0/8` |
-| `PUBLIC_STATUS_ENABLED`, `PUBLIC_STATUS_TITLE` | Statusseite an/aus (Standard `1`) und Überschrift (Standard *IT-Systemstatus*) |
-| `SECURITY_REPORT_DIR` | Verzeichnis des Härtungsberichts, `/var/lib/werkbank-security` |
-| `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (Lager, freigegebene Werkzeuge), Standard `werkbank-uhd`; leer = abgeschaltet |
-| `WERKBANK_LEAD_ROLE` | Realm-Rolle der Abteilungsleiter (nur freigegebene Werkzeuge), Standard `werkbank-abteilungsleiter`; leer = abgeschaltet |
-| `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
-| `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
-| `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
-| `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
-| `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
-| `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
-| `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
-| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise; für mehrere Servernetze einen Sammelbereich, z. B. `10.20.0.0/16`. Standard `127.0.0.1/32` = aus |
-| `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers (empfohlen) |
-| `PATCH_STALE_HOURS`, `PATCH_SECURITY_DAYS` | Glocke, wenn ein Server so lange nicht meldet (Standard 48 h) bzw. Sicherheitsupdates so lange offen sind (Standard 7 Tage) |
-| `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
-| `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
-| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
-| `TRANSPONDER_HISTORY_DAYS` | Aufbewahrung des Transponder-Verlaufs (an wen wann ausgegeben), Standard 1095 Tage (3 Jahre), mindestens 365 |
-| `SSH_MAX_SESSIONS` | gleichzeitige Sitzungen im Gateway, Standard 20 (je Person höchstens 5) |
+| `ADMIN_USERS` | persönliche Admin-Konten aus Schritt 1, Leerzeichen-getrennt |
+| `ADMIN_CIDR` | Netz, aus dem SSH erlaubt ist |
+| `ALLOW_CIDR` | Netz, aus dem die Werkbank im Browser erreichbar ist |
+| `PROXY_URL` | leer lassen: wird aus `/etc/dnf/dnf.conf` übernommen. Nur bei Proxy mit Anmeldung setzen |
+| `NO_PROXY_EXTRA` | interne Domänen und Netze, die **nicht** über den Proxy gehen (mindestens die Domäne des Portals) |
+| `CRYPTO_MIN_RSA` | `2048` nur, wenn der Proxy TLS aufbricht und dabei RSA-2048-Zertifikate ausstellt |
+| `CA_FILE` | Pfad zur PEM-Datei der internen CA, z. B. `/root/firma-ca.pem` |
+| `TLS_CERT`, `TLS_KEY` | Serverzertifikat (mit Kette) und Schlüssel, oder leer |
+| `NTP_SERVERS`, `LOG_SERVER` | interne Zeitserver und zentraler Log-Server (optional) |
+| `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel (Schritt 7); kann auch später in `.env` |
 
-`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
+In diese Datei gehören keine Kennwörter. Alle Secrets erzeugt das Skript selbst.
+
+# Schritt 4 – Installationsskript
+
+```bash
+sudo ./install/werkbank-install.sh /root/werkbank-install.conf
+```
+
+Das Skript arbeitet acht Schritte ab und zeigt jeden mit Nummer an:
+
+1. **Vorprüfung:** Fedora, Konfiguration, SSH-Schlüssel der Admins.
+2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Docker (Image-Pulls und Builds des Dienstkontos).
+3. **Interne CA** in den Vertrauensspeicher, dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
+4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Docker, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
+5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
+6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Tresor-Schlüssel, Protokoll-Schlüssel, SSH-Gateway-Token und die OpenBao-CA.
+7. **TLS-Zertifikat:** eingespielt (Schlüssel und Name werden geprüft) oder vorläufig selbstsigniert.
+8. **Bauen und starten:** `docker compose build` und `up -d`, wartet, bis alle Dienste `healthy` sind (`openbao` bleibt bis Schritt 6 absichtlich `unhealthy`).
+
+Am Ende zeigt das Skript die offenen Schritte. Bricht es ab, steht die Ursache in der letzten Zeile; Protokolle unter `/var/log/werkbank-install.log`, `/var/log/werkbank-hardening.log` und `/var/log/werkbank-build.log`. Nach der Korrektur das Skript einfach erneut starten: Die Härtung läuft nur einmal (erneut mit `--redo-hardening`), alles andere ist wiederholbar und überschreibt keine Secrets.
 
 ::: warning
-Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: CA nach `/etc/pki/ca-trust/source/anchors/` legen und `sudo update-ca-trust` ausführen.
+Die SSH-Sitzung während der Installation offen lassen und vor dem Schließen in einem **zweiten** Fenster prüfen, dass die Anmeldung per Schlüssel noch klappt.
 :::
 
-# Schritt 5 – TLS-Zertifikat
+**werkbank-ctl.** Das Dienstkonto `werkbank` hat keine Anmelde-Shell. Alle Befehle für die Container laufen deshalb über `sudo werkbank-ctl …` (wechselt nach `/srv/werkbank/app`, setzt die Umgebung von rootless Docker), z. B. `sudo werkbank-ctl docker compose ps`. Ohne Befehl öffnet es eine Shell als `werkbank`.
 
-Zertifikat der internen PKI mit vollständiger Kette als `proxy/certs/tls.crt` und den Schlüssel als `proxy/certs/tls.key` ablegen (`chmod 0444`, Verzeichnis `0700`). Übergangsweise:
-
-```bash
-./scripts/gen-selfsigned-cert.sh
-```
-
-Später lässt sich das Zertifikat ohne Anmeldung am Server unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` austauschen. Das hochgeladene Zertifikat liegt im Volume `werkbank_tls` (Backend schreibt, Proxy liest nur) und hat Vorrang; `proxy/certs` bleibt die Rückfallebene. Der Proxy prüft alle 15 Sekunden (`TLS_WATCH_INTERVAL`) auf ein neues Zertifikat, übernimmt es nur nach erfolgreichem `nginx -t` und lädt ohne Unterbrechung neu.
-
-# Schritt 6 – Keycloak vorbereiten
-
-Auf dem Portal-Server (dort ist Keycloak lokal erreichbar):
+# Schritt 5 – Keycloak einrichten
 
 ```bash
-KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
-WERKBANK_HOSTNAME=werkbank.example.local \
-ADD_USER=vorname.nachname node scripts/keycloak-client.mjs
+sudo /srv/werkbank/app/install/keycloak-setup.sh
 ```
 
-Das Skript ist idempotent und legt an:
+Das Skript fragt verdeckt nach Master-Admin und Kennwort von Keycloak, nach dem eigenen Anmeldenamen (wird in `/Werkbank-Admins` aufgenommen), ob die Nutzerverwaltung eingerichtet werden soll (empfohlen: *J*) und – falls das Master-Admin-Konto TOTP hat – nach dem aktuellen Einmalcode. Es läuft in einem Node-Container, Node muss nicht installiert sein. Angelegt werden Rollen, Gruppen und Clients wie in Anhang A.6 beschrieben; das Secret der Nutzerverwaltung landet direkt in `secrets/`.
 
-* Realm-Rolle `werkbank-admin` und Gruppe `/Werkbank-Admins` mit dieser Rolle,
-* Realm-Rolle `werkbank-uhd` und Gruppe `/Werkbank-UHD` (User-Help-Desk, Lager und freigegebene Werkzeuge),
-* Realm-Rolle `werkbank-abteilungsleiter` und Gruppe `/Werkbank-Abteilungsleiter` (nur freigegebene Werkzeuge; Rollenname per `WERKBANK_LEAD_ROLE` in `.env` und beim Skript änderbar),
-* Client `werkbank-api` (nur Audience),
-* Client `werkbank-frontend` (öffentlich, Authorization Code mit PKCE S256, Redirect nur auf `https://WERKBANK_HOSTNAME/*`),
-* Mapper für Audience und AMR (Nachweis des zweiten Faktors im Token).
+Meldet das Skript HTTP 403, lässt der Portal-Proxy die IP der Werkbank nicht an die Admin-Schnittstelle: dort `ADMIN_ALLOW_CIDR` erweitern oder `keycloak-client.mjs` auf dem Portal-Server ausführen (Anhang A.6).
 
-**Nutzerverwaltung (empfohlen):** mit `WERKBANK_USER_ADMIN=1` legt das Skript zusätzlich den vertraulichen Client `werkbank-admin-api` an. Sein Dienstkonto bekommt nur die Rechte `query-users`, `view-users`, `query-groups`, `manage-users` und – nur lesend – `view-realm` aus `realm-management` (keine Realm-, Client- oder Rollenverwaltung). Außerdem nimmt das Skript Werkbank-Rollen und -Gruppen aus den Standardrollen/-gruppen des Realms, damit neue oder selbst registrierte Konten nichts in der Werkbank dürfen; die Selbstregistrierung des Portals bleibt unverändert. Das Secret landet in `secrets/werkbank_kc_admin_secret` und wird nicht ausgegeben. Läuft das Skript auf dem Portal-Server, die Datei per `scp` in `secrets/` der Werkbank kopieren (`chmod 0444`, Verzeichnis `0700`). Ohne diese Datei ist *Einstellungen → Nutzer* abgeschaltet.
+Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Das eigene Konto braucht TOTP in Keycloak, sonst lehnt die Werkbank ab.
 
-```bash
-WERKBANK_USER_ADMIN=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
-```
-
-**Update auf 0.6:** Das Skript einmal erneut ausführen (mit `WERKBANK_USER_ADMIN=1`, falls die Nutzerverwaltung genutzt wird), damit Rolle und Gruppe für Abteilungsleiter entstehen. Die Datenbank-Migrationen `011` (Werkzeug-Freigaben) und `012` (Whiteboard) laufen beim Start automatisch. Nach dem Update sehen UHD und Abteilungsleiter **kein** Werkzeug, bis eine Admin-Person es unter *Werkzeuge → Berechtigungen* freigibt.
-
-**Update auf 0.7:** Migration `013` (Seiten-Freigaben) läuft beim Start automatisch und übernimmt den bisherigen Stand (UHD: Lager bearbeiten). Weitere Seiten gibt eine Admin-Person unter *Einstellungen → Rollen* frei. Danach `harden.sh` erneut ausführen und den Server neu starten (Bootparameter).
-
-Alle Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
-
-# Schritt 7 – Bauen und starten
-
-```bash
-docker compose build
-docker compose up -d
-docker compose ps
-```
-
-Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `openbao` ist bis Schritt 8 `unhealthy`, weil es noch nicht initialisiert ist. Das ist richtig so.
-
-# Schritt 8 – OpenBao einrichten
+# Schritt 6 – OpenBao einrichten
 
 ::: warning
 Diesen Schritt nur mit den fünf Verwahrenden durchführen. Die Schlüsselteile erscheinen **einmalig** auf dem Bildschirm und werden nirgends gespeichert.
 :::
 
 ```bash
-./scripts/openbao-init.sh
-docker compose up -d --force-recreate backend
+sudo werkbank-ctl ./scripts/openbao-init.sh
+sudo werkbank-ctl docker compose up -d --force-recreate backend
 ```
 
 Das Skript
@@ -192,7 +160,7 @@ Jede verwahrende Person notiert **ihren** Teil handschriftlich oder druckt ihn a
 
 Prüfung: In der Werkbank unter **Tresor** steht „Geheime Daten werden über OpenBao verschlüsselt“.
 
-# Schritt 9 – Backup einrichten
+# Schritt 7 – Backup einrichten
 
 Auf einem **Offline-Rechner** ein age-Schlüsselpaar erzeugen:
 
@@ -200,12 +168,24 @@ Auf einem **Offline-Rechner** ein age-Schlüsselpaar erzeugen:
 age-keygen -o werkbank-backup.key      # privater Schlüssel: offline, Tresor
 ```
 
-Den öffentlichen Schlüssel (`age1…`) in `.env` als `BACKUP_AGE_RECIPIENT` eintragen. Dann:
+Den öffentlichen Schlüssel (`age1…`) in `/srv/werkbank/app/.env` als `BACKUP_AGE_RECIPIENT` eintragen (`sudo vi /srv/werkbank/app/.env`), falls nicht schon in der Konfiguration. Dann:
 
 ```bash
-./scripts/backup.sh                    # Probelauf
+sudo werkbank-ctl ./scripts/backup.sh                    # Probelauf
 sudo systemctl enable --now werkbank-backup.timer
 ```
+
+# Schritt 8 – Neustart und Prüfung
+
+```bash
+sudo systemctl reboot                                     # Kernel-Bootparameter der Härtung
+# nach dem Neustart, mit drei Schlüsselverwahrenden:
+sudo werkbank-ctl ./scripts/openbao-unseal.sh
+sudo werkbank-ctl docker compose ps                       # alle Dienste healthy
+sudo /srv/werkbank/app/fedora-hardening/scripts/verify.sh # Exit-Code 0, SKIP = bewusst nicht umgesetzt
+```
+
+Unter *Einstellungen → Härtung* erscheint spätestens nach einer Stunde der Bericht des Servers.
 
 # Optional – Kopplung mit dem Service-Portal
 
@@ -248,7 +228,7 @@ Das Gateway (`sshgw`, eigener Container ohne Datenbankzugang) baut die SSH-Verbi
 
 Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel, curve25519/ECDH-Schlüsseltausch, AES-GCM/ChaCha20-Poly1305. Ältere Server (z. B. nur `ssh-rsa` mit SHA-1) werden abgewiesen.
 
-# Schritt 10 – Abnahme
+# Schritt 9 – Abnahme
 
 | Prüfung | Erwartung |
 |---|---|
@@ -264,8 +244,8 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | Tresor öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
 | Tresor-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |
 | „Sperren“, dann falschen Code 5-mal | „Zu viele Fehlversuche“, Einträge `vault.unlock` (denied) im Protokoll |
-| `docker compose restart openbao` | Tresor zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
-| `./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
+| `sudo werkbank-ctl docker compose restart openbao` | Tresor zeigt „versiegelt“, nach `openbao-unseal.sh` wieder bereit |
+| `sudo werkbank-ctl ./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
 | `sudo fedora-hardening/scripts/verify.sh` | Exit-Code 0 |
 | Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
 | Agent von fremder IP (Token kopiert) | HTTP 403, Eintrag `patch.report` (denied, `ip_mismatch`) im Protokoll |
@@ -278,3 +258,145 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | Header-Prüfung (z. B. `curl -I`) | HSTS, CSP, `X-Content-Type-Options`, kein `Server`-Versionsstring |
 
 Die Abnahme wird mit Datum und Namen im Betriebskonzept (Anhang „Prüfliste vor Produktivsetzung“) dokumentiert.
+
+# Anhang A – Manuelle Installation
+
+Dieselben Schritte, die `install/werkbank-install.sh` und `install/keycloak-setup.sh` ausführen, einzeln zum Nachvollziehen oder zur Fehlersuche. Hinter einem Proxy vorher `PROXY_URL` (siehe A.2) setzen.
+
+## A.1 – Server bereitstellen
+
+Fedora Server als Minimalinstallation aufsetzen, Partitionierung mit LUKS2 wie oben. Ein personalisiertes Admin-Konto mit SSH-Public-Key anlegen. Konsolenzugang (VM-Konsole) für den Notfall sicherstellen.
+
+## A.2 – Host härten
+
+```bash
+tar xzf admin-werkbank-<version>-<commit>.tar.gz && mv admin-werkbank-<version>-<commit> /tmp/admin-werkbank
+cd /tmp/admin-werkbank/fedora-hardening
+sudo PROXY_URL="http://proxy.firma.local:3128" NO_PROXY_EXTRA=".firma.local,10.0.0.0/8" \
+     ADMIN_USERS="vorname.nachname" ADMIN_CIDR="10.10.0.0/24" \
+     NTP_SERVERS="ntp1.example.local ntp2.example.local" \
+     LOG_SERVER="10.10.0.5:514" \
+     ./scripts/harden.sh
+sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen; SKIP = bewusst nicht umgesetzt
+sudo systemctl reboot
+```
+
+`harden.sh` richtet außerdem die **stündliche Server-Prüfung** für *Einstellungen → Härtung* ein (`werkbank-security-report.timer`, Bericht unter `/var/lib/werkbank-security/report.json`, SELinux-Typ `container_ro_file_t`, für die Werkbank nur lesbar). Nachträglich oder nach Updates: `sudo fedora-hardening/scripts/install-security-report.sh`.
+
+Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh` setzt sie per `grubby`, Liste in `/etc/werkbank/boot-args.env`; eigene Werte über `BOOT_ARGS=…`). Der stündliche Bericht braucht `jq` (installiert `harden.sh`). Für Ansible: `ansible-galaxy collection install -r ansible/requirements.yml` (jetzt mit `community.general`).
+
+`LOG_SERVER` (host:port, TCP) ist optional und leitet alle Protokolle per rsyslog an einen zentralen Log-Server weiter; ohne ihn erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
+
+Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Docker an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
+
+## A.3 – Projekt bereitstellen
+
+```bash
+sudo cp -r /tmp/admin-werkbank/. /srv/werkbank/app/
+sudo chown -R werkbank: /srv/werkbank/app
+sudo install -m 0755 /srv/werkbank/app/install/werkbank-ctl /usr/local/sbin/werkbank-ctl
+sudo werkbank-ctl            # Shell als Dienstkonto werkbank in /srv/werkbank/app
+```
+
+Alle weiteren Befehle laufen als Dienstkonto `werkbank` im Verzeichnis `/srv/werkbank/app` (Shell über `sudo werkbank-ctl`, das Konto hat keine Anmelde-Shell).
+
+## A.4 – Secrets und Konfiguration
+
+```bash
+./scripts/init-secrets.sh
+vi .env
+./scripts/init-secrets.sh      # zweiter Lauf schreibt config/frontend-config.json
+```
+
+Bedeutung der Einstellungen: Anhang B.
+
+`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
+
+::: warning
+Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: CA nach `/etc/pki/ca-trust/source/anchors/` legen und `sudo update-ca-trust` ausführen.
+:::
+
+## A.5 – TLS-Zertifikat
+
+Zertifikat der internen PKI mit vollständiger Kette als `proxy/certs/tls.crt` und den Schlüssel als `proxy/certs/tls.key` ablegen (`chmod 0444`, Verzeichnis `0700`). Übergangsweise:
+
+```bash
+./scripts/gen-selfsigned-cert.sh
+```
+
+Später lässt sich das Zertifikat ohne Anmeldung am Server unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` austauschen. Das hochgeladene Zertifikat liegt im Volume `werkbank_tls` (Backend schreibt, Proxy liest nur) und hat Vorrang; `proxy/certs` bleibt die Rückfallebene. Der Proxy prüft alle 15 Sekunden (`TLS_WATCH_INTERVAL`) auf ein neues Zertifikat, übernimmt es nur nach erfolgreichem `nginx -t` und lädt ohne Unterbrechung neu.
+
+## A.6 – Keycloak vorbereiten
+
+Auf dem Portal-Server (dort ist Keycloak lokal erreichbar):
+
+```bash
+KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
+WERKBANK_HOSTNAME=werkbank.example.local \
+ADD_USER=vorname.nachname node scripts/keycloak-client.mjs
+```
+
+Das Skript ist idempotent und legt an:
+
+* Realm-Rolle `werkbank-admin` und Gruppe `/Werkbank-Admins` mit dieser Rolle,
+* Realm-Rolle `werkbank-uhd` und Gruppe `/Werkbank-UHD` (User-Help-Desk, Lager und freigegebene Werkzeuge),
+* Realm-Rolle `werkbank-abteilungsleiter` und Gruppe `/Werkbank-Abteilungsleiter` (nur freigegebene Werkzeuge; Rollenname per `WERKBANK_LEAD_ROLE` in `.env` und beim Skript änderbar),
+* Client `werkbank-api` (nur Audience),
+* Client `werkbank-frontend` (öffentlich, Authorization Code mit PKCE S256, Redirect nur auf `https://WERKBANK_HOSTNAME/*`),
+* Mapper für Audience und AMR (Nachweis des zweiten Faktors im Token).
+
+**Nutzerverwaltung (empfohlen):** mit `WERKBANK_USER_ADMIN=1` legt das Skript zusätzlich den vertraulichen Client `werkbank-admin-api` an. Sein Dienstkonto bekommt nur die Rechte `query-users`, `view-users`, `query-groups`, `manage-users` und – nur lesend – `view-realm` aus `realm-management` (keine Realm-, Client- oder Rollenverwaltung). Außerdem nimmt das Skript Werkbank-Rollen und -Gruppen aus den Standardrollen/-gruppen des Realms, damit neue oder selbst registrierte Konten nichts in der Werkbank dürfen; die Selbstregistrierung des Portals bleibt unverändert. Das Secret landet in `secrets/werkbank_kc_admin_secret` und wird nicht ausgegeben. Läuft das Skript auf dem Portal-Server, die Datei per `scp` in `secrets/` der Werkbank kopieren (`chmod 0444`, Verzeichnis `0700`). Ohne diese Datei ist *Einstellungen → Nutzer* abgeschaltet.
+
+```bash
+WERKBANK_USER_ADMIN=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
+```
+
+**Update auf 0.6:** Das Skript einmal erneut ausführen (mit `WERKBANK_USER_ADMIN=1`, falls die Nutzerverwaltung genutzt wird), damit Rolle und Gruppe für Abteilungsleiter entstehen. Die Datenbank-Migrationen `011` (Werkzeug-Freigaben) und `012` (Whiteboard) laufen beim Start automatisch. Nach dem Update sehen UHD und Abteilungsleiter **kein** Werkzeug, bis eine Admin-Person es unter *Werkzeuge → Berechtigungen* freigibt.
+
+**Update auf 0.7:** Migration `013` (Seiten-Freigaben) läuft beim Start automatisch und übernimmt den bisherigen Stand (UHD: Lager bearbeiten). Weitere Seiten gibt eine Admin-Person unter *Einstellungen → Rollen* frei. Danach `harden.sh` erneut ausführen und den Server neu starten (Bootparameter).
+
+Alle Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` brauchen eingerichtetes TOTP. Ohne Einmalcode weist die Werkbank die Anmeldung ab.
+
+## A.7 – Bauen und starten
+
+```bash
+docker compose build
+docker compose up -d
+docker compose ps
+```
+
+OpenBao, Backup, Neustart und Abnahme danach wie in den Schritten 6–9.
+
+Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `openbao` ist bis Schritt 8 `unhealthy`, weil es noch nicht initialisiert ist. Das ist richtig so.
+
+
+# Anhang B – Einstellungen in .env
+
+| Variable | Bedeutung |
+|---|---|
+| `WERKBANK_HOSTNAME` | DNS-Name der Werkbank |
+| `KEYCLOAK_ORIGIN` | Adresse des Portal-Keycloaks ohne `/auth`, z. B. `https://portal.example.local` |
+| `KEYCLOAK_REALM` | Standard `itportal` |
+| `ALLOW_CIDR` | Netz, aus dem die Werkbank erreichbar ist (zusätzlich zur Firewall), z. B. `10.10.0.0/24` |
+| `SHARE_ALLOW_CIDR` | Netz, aus dem Personen **ohne Konto** bereitgestellte Zertifikate abholen dürfen. Gilt nur für `/abholen/…`, `/api/public/` und die statischen Dateien. Leer = wie `ALLOW_CIDR`. Beispiel: `10.0.0.0/8` |
+| `STATUS_ALLOW_CIDR` | Netz, aus dem die **öffentliche Statusseite** `/status` erreichbar ist (nur `/status`, `/api/public/status` und die statischen Dateien). Leer = wie `ALLOW_CIDR`. Für alle Beschäftigten z. B. `10.0.0.0/8` |
+| `PUBLIC_STATUS_ENABLED`, `PUBLIC_STATUS_TITLE` | Statusseite an/aus (Standard `1`) und Überschrift (Standard *IT-Systemstatus*) |
+| `SECURITY_REPORT_DIR` | Verzeichnis des Härtungsberichts, `/var/lib/werkbank-security` |
+| `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (Lager, freigegebene Werkzeuge), Standard `werkbank-uhd`; leer = abgeschaltet |
+| `WERKBANK_LEAD_ROLE` | Realm-Rolle der Abteilungsleiter (nur freigegebene Werkzeuge), Standard `werkbank-abteilungsleiter`; leer = abgeschaltet |
+| `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
+| `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
+| `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
+| `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
+| `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
+| `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
+| `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
+| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise; für mehrere Servernetze einen Sammelbereich, z. B. `10.20.0.0/16`. Standard `127.0.0.1/32` = aus |
+| `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers (empfohlen) |
+| `PATCH_STALE_HOURS`, `PATCH_SECURITY_DAYS` | Glocke, wenn ein Server so lange nicht meldet (Standard 48 h) bzw. Sicherheitsupdates so lange offen sind (Standard 7 Tage) |
+| `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
+| `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
+| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
+| `TRANSPONDER_HISTORY_DAYS` | Aufbewahrung des Transponder-Verlaufs (an wen wann ausgegeben), Standard 1095 Tage (3 Jahre), mindestens 365 |
+| `SSH_MAX_SESSIONS` | gleichzeitige Sitzungen im Gateway, Standard 20 (je Person höchstens 5) |
+

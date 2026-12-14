@@ -12,3 +12,4 @@ config/frontend-config.json
 frontend/dist-demo/
 frontend/dist-standalone/
 security-report/
+release/

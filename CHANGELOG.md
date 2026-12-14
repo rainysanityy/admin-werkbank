@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
+- **Installationspaket**: `install/werkbank-install.sh` installiert auf einem frischen Fedora Server mit nur dem `dnf`-Proxy alles in einem Lauf (Proxy aus `dnf.conf`, Erreichbarkeitstest, interne CA, Härtung, rootless Docker, Anwendung, `.env`, Secrets, TLS, Build, Start, Warten auf *healthy*); wiederholbar, `--update` für neue Versionen. Konfiguration in `install/install.conf.example` (keine Kennwörter). `install/keycloak-setup.sh` richtet Keycloak vom Werkbank-Server aus ein (Node im Container, Kennwort verdeckt, optional TOTP-Code des Master-Admins: `KC_ADMIN_OTP`). `werkbank-ctl` für Befehle als Dienstkonto. `scripts/make-release.sh` baut Paket und Prüfsumme. Installationsanleitung neu gegliedert.
 - **Startseite selbst anpassen**: Karten ziehen oder verschieben, halbe/volle Breite, ausblenden und wieder einblenden; gespeichert je Konto (Migration 022).
 - **Glocke**: Meldungen einzeln, alle gelesenen oder alle entfernen – nur für das eigene Konto (Migration 021).
 - **Lager → Prognose**: wann ein Artikel voraussichtlich leer ist bzw. unter Mindestbestand fällt (Ausgaben minus Rücknahmen, letzte 30 Tage doppelt gewichtet), Spalte *Reicht noch* im Bestand, Glocke bei ≤ 14 Tagen.

@@ -144,9 +144,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell-Syntax
-        run: for f in scripts/*.sh fedora-hardening/scripts/*.sh db/init/*.sh; do bash -n "$f"; done
+        run: for f in scripts/*.sh fedora-hardening/scripts/*.sh db/init/*.sh install/*.sh install/werkbank-ctl; do bash -n "$f"; done
       - name: ShellCheck
-        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -S warning frontend/public/agent/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
+        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -S warning install/*.sh install/werkbank-ctl && shellcheck -S warning frontend/public/agent/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
       - name: docker compose config
         run: |
           mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token; do echo x > secrets/$f; done
