@@ -219,4 +219,24 @@ export const TABLER: Record<string, Node[]> = {
   "circle_check": [["path",{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"}],["path",{"d":"M9 12l2 2l4 -4"}]], // circle-check
   "alert_triangle": [["path",{"d":"M12 9v4"}],["path",{"d":"M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"}],["path",{"d":"M12 16h.01"}]], // alert-triangle
   "x": [["path",{"d":"M18 6l-12 12"}],["path",{"d":"M6 6l12 12"}]], // x
+  "underline": [["path",{"d":"M7 5v5a5 5 0 0 0 10 0v-5"}],["path",{"d":"M5 19h14"}]], // underline
+  "strikethrough": [["path",{"d":"M5 12l14 0"}],["path",{"d":"M16 6.5a4 2 0 0 0 -4 -1.5h-1a3.5 3.5 0 0 0 0 7h2a3.5 3.5 0 0 1 0 7h-1.5a4 2 0 0 1 -4 -1.5"}]], // strikethrough
+  "align_left": [["path",{"d":"M4 6l16 0"}],["path",{"d":"M4 12l10 0"}],["path",{"d":"M4 18l14 0"}]], // align-left
+  "align_center": [["path",{"d":"M4 6l16 0"}],["path",{"d":"M8 12l8 0"}],["path",{"d":"M6 18l12 0"}]], // align-center
+  "align_right": [["path",{"d":"M4 6l16 0"}],["path",{"d":"M10 12l10 0"}],["path",{"d":"M6 18l14 0"}]], // align-right
+  "align_justified": [["path",{"d":"M4 6l16 0"}],["path",{"d":"M4 12l16 0"}],["path",{"d":"M7 18l10 0"}]], // align-center-justified
+  "indent_increase": [["path",{"d":"M20 6l-11 0"}],["path",{"d":"M20 12l-7 0"}],["path",{"d":"M20 18l-11 0"}],["path",{"d":"M4 8l4 4l-4 4"}]], // indent-increase
+  "indent_decrease": [["path",{"d":"M20 6l-7 0"}],["path",{"d":"M20 12l-9 0"}],["path",{"d":"M20 18l-7 0"}],["path",{"d":"M8 8l-4 4l4 4"}]], // indent-decrease
+  "highlight": [["path",{"d":"M3 19h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"}],["path",{"d":"M12.5 5.5l4 4"}],["path",{"d":"M4.5 13.5l4 4"}],["path",{"d":"M21 15v4h-8l4 -4l4 0"}]], // highlight
+  "text_color": [["path",{"d":"M9 15v-7a3 3 0 0 1 6 0v7"}],["path",{"d":"M9 11h6"}],["path",{"d":"M5 19h14"}]], // text-color
+  "clear_formatting": [["path",{"d":"M17 15l4 4m0 -4l-4 4"}],["path",{"d":"M7 6v-1h11v1"}],["path",{"d":"M7 19l4 0"}],["path",{"d":"M13 5l-4 14"}]], // clear-formatting
+  "row_insert_top": [["path",{"d":"M4 18v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1"}],["path",{"d":"M12 9v-4"}],["path",{"d":"M10 7l4 0"}]], // row-insert-top
+  "row_insert_bottom": [["path",{"d":"M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1"}],["path",{"d":"M12 15l0 4"}],["path",{"d":"M14 17l-4 0"}]], // row-insert-bottom
+  "column_insert_left": [["path",{"d":"M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1"}],["path",{"d":"M5 12l4 0"}],["path",{"d":"M7 10l0 4"}]], // column-insert-left
+  "column_insert_right": [["path",{"d":"M6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1"}],["path",{"d":"M15 12l4 0"}],["path",{"d":"M17 10l0 4"}]], // column-insert-right
+  "row_remove": [["path",{"d":"M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1"}],["path",{"d":"M10 16l4 4"}],["path",{"d":"M10 20l4 -4"}]], // row-remove
+  "column_remove": [["path",{"d":"M6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1"}],["path",{"d":"M16 10l4 4"}],["path",{"d":"M16 14l4 -4"}]], // column-remove
+  "table_off": [["path",{"d":"M7 3h12a2 2 0 0 1 2 2v12m-.585 3.413a1.994 1.994 0 0 1 -1.415 .587h-14a2 2 0 0 1 -2 -2v-14c0 -.55 .223 -1.05 .583 -1.412"}],["path",{"d":"M3 10h7m4 0h7"}],["path",{"d":"M10 3v3m0 4v11"}],["path",{"d":"M3 3l18 18"}]], // table-off
+  "file_type_doc": [["path",{"d":"M14 3v4a1 1 0 0 0 1 1h4"}],["path",{"d":"M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4"}],["path",{"d":"M5 15v6h1a2 2 0 0 0 2 -2v-2a2 2 0 0 0 -2 -2h-1"}],["path",{"d":"M20 16.5a1.5 1.5 0 0 0 -3 0v3a1.5 1.5 0 0 0 3 0"}],["path",{"d":"M12.5 15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -3 0v-3a1.5 1.5 0 0 1 1.5 -1.5"}]], // file-type-doc
+  "text_size": [["path",{"d":"M3 7v-2h13v2"}],["path",{"d":"M10 5v14"}],["path",{"d":"M12 19h-4"}],["path",{"d":"M15 13v-1h6v1"}],["path",{"d":"M18 12v7"}],["path",{"d":"M17 19h2"}]], // text-size
 };

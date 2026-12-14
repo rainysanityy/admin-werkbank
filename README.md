@@ -31,7 +31,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/82-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/91-doku-seite.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Konzepte und Handbücher mit Versionen und Freigabe</sub></td>
+    <td width="50%"><img src="docs/screenshots/92-doku-editor.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Texteditor wie Word, Versionen und Freigabe</sub></td>
     <td width="50%"><img src="docs/screenshots/79-wartungsfenster.png" alt="Wartungsfenster"><br><sub><b>Wartungsfenster</b> – keine Alarme, optional auf der Statusseite</sub></td>
   </tr>
   <tr>
@@ -40,7 +40,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/94-whiteboard-icons.png" alt="Whiteboard-Icons"><br><sub><b>Whiteboard mit Icons</b> – Server, Netz, Firewall für Skizzen</sub></td>
-    <td width="50%"><img src="docs/screenshots/88-ssh-sitzungen.png" alt="SSH-Sitzungen"><br><sub><b>SSH-Sitzungen</b> – wer, wann, wohin, Aufzeichnung abspielen</sub></td>
+    <td width="50%"><img src="docs/screenshots/97-ssh-start.png" alt="SSH"><br><sub><b>SSH</b> – eigener Menüpunkt: Server wählen und verbinden</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
@@ -174,9 +174,9 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 |---|---|
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). |
-| **Web-SSH** | Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Tresor, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. |
+| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Tresor, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. |
 | **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
-| **Dokumentation** | Markdown-Seiten in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
+| **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Bilder, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Tresor** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
 | **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |

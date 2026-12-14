@@ -1,17 +1,18 @@
 /**
- * Dokumentation: Ordner, Seiten in Markdown (im Browser geschrieben, mit Vorschau und Vorlagen)
+ * Dokumentation: Ordner, Seiten mit Texteditor wie Word (Formatvorlagen, Tabellen, Bilder, Vorlagen)
  * und abgelegte Dateien (PDF, Office, Bilder …). Jede Änderung ist eine neue Version;
  * Freigabe gilt für genau eine Version. Sichtbarkeit über Einstellungen → Rollen („Dokumentation“).
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import type { JSONContent } from '@tiptap/core';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { DocClass, DocDetail, DocFolder, DocItem, DocStatus, DocTree } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
+import { RichEditor, RichView, scrollToHeading, templateToJson, toEditorContent, type RichHeading } from '../components/RichEditor';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
-import { parseMarkdown } from '../util/markdown';
 import { DOC_TEMPLATES } from './docTemplates';
 
 const CLASS: Record<DocClass, { label: string; tone: string }> = {
@@ -119,7 +120,8 @@ function NewPageDialog({ open, folders, folder, onClose }: { open: boolean; fold
     let id = '';
     const ok = await save(async () => {
       const t = DOC_TEMPLATES.find((x) => x.id === tpl)!;
-      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls, content: t.content(title.trim()), comment: `Angelegt (${t.name})` })).id;
+      const json = templateToJson(t.content(title.trim()));
+      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls, content: JSON.stringify(json), format: 'richtext', comment: `Angelegt (${t.name})` })).id;
     }, 'Seite angelegt');
     if (ok) { onClose(); nav(`/doku/${id}`, { state: { edit: true } }); }
   };
@@ -274,42 +276,11 @@ function DocList() {
 }
 
 /* ---------------------------------------------------------------- Editor */
-type Wrap = { before: string; after?: string; line?: boolean; placeholder?: string };
-const TOOLBAR: { icon: string; label: string; w: Wrap }[] = [
-  { icon: 'heading', label: 'Überschrift', w: { before: '## ', line: true, placeholder: 'Überschrift' } },
-  { icon: 'bold', label: 'Fett (Strg+B)', w: { before: '**', after: '**', placeholder: 'fett' } },
-  { icon: 'italic', label: 'Kursiv (Strg+I)', w: { before: '*', after: '*', placeholder: 'kursiv' } },
-  { icon: 'list_bullets', label: 'Aufzählung', w: { before: '- ', line: true } },
-  { icon: 'list_numbers', label: 'Nummerierte Liste', w: { before: '1. ', line: true } },
-  { icon: 'list_check', label: 'Checkliste', w: { before: '- [ ] ', line: true } },
-  { icon: 'quote', label: 'Zitat / Hinweis', w: { before: '> ', line: true } },
-  { icon: 'code', label: 'Code', w: { before: '```\n', after: '\n```', placeholder: 'befehl --option' } },
-  { icon: 'table', label: 'Tabelle', w: { before: '\n| Spalte 1 | Spalte 2 |\n|---|---|\n| ', after: ' | |\n', placeholder: 'Wert' } },
-  { icon: 'link', label: 'Link', w: { before: '[', after: '](https://)', placeholder: 'Linktext' } },
-  { icon: 'separator', label: 'Trennlinie', w: { before: '\n---\n', line: true } },
-];
-
-function applyWrap(ta: HTMLTextAreaElement, w: Wrap, set: (v: string) => void) {
-  const { selectionStart: s, selectionEnd: e, value } = ta;
-  let sel = value.slice(s, e);
-  let next: string; let cs: number; let ce: number;
-  if (w.line) {
-    const ls = value.lastIndexOf('\n', s - 1) + 1;
-    const block = value.slice(ls, e) || (w.placeholder ?? '');
-    const pre = block.split('\n').map((l, i) => (w.before.startsWith('1. ') ? `${i + 1}. ` : w.before) + l).join('\n');
-    next = value.slice(0, ls) + pre + value.slice(e);
-    cs = ls; ce = ls + pre.length;
-  } else {
-    if (!sel) sel = w.placeholder ?? '';
-    next = value.slice(0, s) + w.before + sel + (w.after ?? '') + value.slice(e);
-    cs = s + w.before.length; ce = cs + sel.length;
-  }
-  set(next);
-  requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(cs, ce); });
-}
-
 function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: DocFolder[]; onSaved: () => void; onCancel: () => void }) {
-  const [text, setText] = useState(doc.content ?? '');
+  const initial = useMemo(() => toEditorContent(doc.content, doc.format), [doc.content, doc.format]);
+  const json = useRef<JSONContent | null>(null);
+  const [changed, setChanged] = useState(false);
+  const [imgErr, setImgErr] = useState<string | null>(null);
   const [title, setTitle] = useState(doc.title);
   const [fid, setFid] = useState(doc.folder_id ?? '');
   const [cls, setCls] = useState<DocClass>(doc.classification);
@@ -317,10 +288,8 @@ function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: 
   const [review, setReview] = useState(doc.review_due ?? '');
   const [tags, setTags] = useState(doc.tags.join(', '));
   const [comment, setComment] = useState('');
-  const [view, setView] = useState<'split' | 'edit' | 'preview'>(() => (window.innerWidth < 1000 ? 'edit' : 'split'));
-  const ta = useRef<HTMLTextAreaElement>(null);
   const { busy, error, save } = useSaver();
-  const dirty = text !== (doc.content ?? '') || title !== doc.title || fid !== (doc.folder_id ?? '') || cls !== doc.classification
+  const dirty = changed || title !== doc.title || fid !== (doc.folder_id ?? '') || cls !== doc.classification
     || owner !== doc.owner || review !== (doc.review_due ?? '') || tags !== doc.tags.join(', ');
   useEffect(() => {
     if (!dirty) return;
@@ -332,21 +301,15 @@ function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: 
     const ok = await save(() => api.put(`/api/docs/${doc.id}`, {
       title: title.trim(), folder_id: fid || null, classification: cls, owner: owner.trim(), review_due: review || null,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean), base_version: doc.version, comment: comment.trim(),
-      ...(doc.kind === 'page' ? { content: text } : {}),
-    }), doc.status === 'freigegeben' && text !== (doc.content ?? '') ? 'Gespeichert – neue Version ist wieder Entwurf' : 'Gespeichert');
+      ...(doc.kind === 'page' && changed && json.current ? { content: JSON.stringify(json.current), format: 'richtext' } : {}),
+    }), doc.status === 'freigegeben' && changed ? 'Gespeichert – neue Version ist wieder Entwurf' : 'Gespeichert');
     if (ok) onSaved();
   };
-  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
-    const k = e.key.toLowerCase();
-    if (k === 's') { e.preventDefault(); if (dirty && !busy) void submit(); }
-    else if (k === 'b') { e.preventDefault(); applyWrap(e.currentTarget, TOOLBAR[1]!.w, setText); }
-    else if (k === 'i') { e.preventDefault(); applyWrap(e.currentTarget, TOOLBAR[2]!.w, setText); }
-  };
-  const preview = useMemo(() => parseMarkdown(text).nodes, [text]);
+  const submitRef = useRef(submit); submitRef.current = submit;
   return (
     <div className="stack">
       <ErrorBanner error={error} />
+      {imgErr ? <div className="banner tone-warning" role="alert"><Icon name="warning" size={20} /> <span className="grow">{imgErr}</span><button className="btn text" onClick={() => setImgErr(null)}>OK</button></div> : null}
       <details className="card outlined doc-meta-edit" open={doc.kind === 'file'}>
         <summary className="title-s">Eigenschaften</summary>
         <div className="form-grid two">
@@ -363,23 +326,12 @@ function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: 
         </div>
       </details>
       {doc.kind === 'page' ? (
-        <div className="card outlined md-editor">
-          <div className="md-toolbar" role="toolbar" aria-label="Formatierung">
-            {TOOLBAR.map((t) => (
-              <button key={t.icon} type="button" className="icon-btn small" title={t.label} aria-label={t.label} disabled={view === 'preview'}
-                onClick={() => ta.current && applyWrap(ta.current, t.w, setText)}><Icon name={t.icon} size={18} /></button>
-            ))}
-            <span className="grow" />
-            <Segmented value={view} onChange={setView} label="Ansicht" options={[
-              { value: 'edit', label: 'Schreiben', icon: 'edit' }, { value: 'split', label: 'Geteilt', icon: 'columns' }, { value: 'preview', label: 'Vorschau', icon: 'eye' }]} />
-          </div>
-          <div className={`md-panes ${view}`}>
-            {view !== 'preview' ? <textarea ref={ta} className="md-input mono" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
-              aria-label="Inhalt (Markdown)" spellCheck lang="de" /> : null}
-            {view !== 'edit' ? <div className="md md-preview" aria-label="Vorschau">{preview}</div> : null}
-          </div>
-          <div className="body-s muted md-foot">{text.length.toLocaleString('de-DE')} Zeichen · Markdown: **fett**, *kursiv*, # Überschrift, - Liste, | Tabelle | · Strg+S speichert</div>
-        </div>
+        <>
+          {doc.format !== 'richtext' && doc.content?.trim() ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> Diese Seite war in Markdown geschrieben und wird beim Speichern als formatierter Text übernommen (ältere Versionen bleiben erhalten).</p> : null}
+          <RichEditor initial={initial} autoFocus onError={setImgErr}
+            onChange={(j) => { json.current = j; setChanged(true); }}
+            onSave={() => { if (!busy) void submitRef.current(); }} />
+        </>
       ) : null}
       <div className="row wrap doc-save">
         <div className="field grow mb-0"><label htmlFor="de-comment" className="sr-only">Änderungsnotiz</label>
@@ -393,7 +345,7 @@ function Editor({ doc, folders, onSaved, onCancel }: { doc: DocDetail; folders: 
 
 /* ---------------------------------------------------------------- Ansicht */
 function VersionsDialog({ doc, onClose }: { doc: DocDetail; onClose: () => void }) {
-  const [show, setShow] = useState<{ version: number; content: string | null } | null>(null);
+  const [show, setShow] = useState<{ version: number; content: string | null; format?: 'markdown' | 'richtext' } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const open = async (v: number) => {
     if (doc.kind === 'file') { void api.download(`/api/docs/${doc.id}/file`, { v }, `${doc.title}-v${v}`); return; }
@@ -403,7 +355,7 @@ function VersionsDialog({ doc, onClose }: { doc: DocDetail; onClose: () => void 
     <Dialog open wide title={show ? `${doc.title} – Version ${show.version}` : `Versionen: ${doc.title}`} onClose={onClose} closeOnBackdrop
       actions={<>{show ? <button className="btn text" onClick={() => setShow(null)}><Icon name="back" size={20} /> Alle Versionen</button> : null}<span className="grow" /><button className="btn filled" onClick={onClose}>Schließen</button></>}>
       <ErrorBanner error={err} />
-      {show ? <div className="md doc-old">{parseMarkdown(show.content ?? '').nodes}</div> : (
+      {show ? <div className="doc-old"><RichView content={show.content} format={show.format} /></div> : (
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Version</th><th>Datum</th><th>Von</th><th>Notiz</th><th>{doc.kind === 'file' ? 'Datei' : 'Größe'}</th><th aria-label="Aktion" /></tr></thead>
@@ -435,7 +387,9 @@ function DocView({ id }: { id: string }) {
   const [err, setErr] = useState<unknown>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const d = doc.data;
-  const parsed = useMemo(() => (d?.content != null ? parseMarkdown(d.content) : null), [d?.content]);
+  const [heads, setHeads] = useState<RichHeading[]>([]);
+  const artRef = useRef<HTMLElement>(null);
+  const toc = heads.filter((h) => h.level <= 3);
 
   const setStatus = async (status: DocStatus) => {
     try { await api.post(`/api/docs/${id}/status`, { status }); snack(status === 'freigegeben' ? `Version ${d?.version} freigegeben` : `Status: ${STATUS[status].label}`); doc.reload(); } catch (e) { setErr(e); }
@@ -447,7 +401,7 @@ function DocView({ id }: { id: string }) {
   const replace = async (f: File) => {
     try { await api.upload(`/api/docs/${id}/upload`, f, { base_version: d?.version }); snack('Neue Version abgelegt'); doc.reload(); } catch (e) { setErr(e); }
   };
-  const download = () => void api.download(`/api/docs/${id}/file`, undefined, d?.file_name ?? `${d?.title ?? 'dokument'}.md`).catch(setErr);
+  const download = () => void api.download(`/api/docs/${id}/file`, undefined, d?.file_name ?? `${d?.title ?? 'dokument'}.${d?.format === 'richtext' ? 'doc' : 'md'}`).catch(setErr);
 
   if (doc.error) return <><Link to="/doku" className="btn text"><Icon name="back" size={20} /> Dokumentation</Link><ErrorBanner error={doc.error} /></>;
   if (!d) return <ListSkeleton />;
@@ -467,7 +421,7 @@ function DocView({ id }: { id: string }) {
         {!edit ? (
           <div className="row wrap doc-actions">
             <button className="btn outlined" onClick={() => setVersions(true)}><Icon name="versions" size={20} /> Versionen ({d.versions.length})</button>
-            <button className="btn outlined" onClick={download}><Icon name="download" size={20} /> {d.kind === 'page' ? 'Markdown' : 'Herunterladen'}</button>
+            <button className="btn outlined" onClick={download}><Icon name={d.kind === 'page' && d.format === 'richtext' ? 'file_type_doc' : 'download'} size={20} /> {d.kind === 'page' ? (d.format === 'richtext' ? 'Word' : 'Markdown') : 'Herunterladen'}</button>
             {d.kind === 'page' ? <button className="btn outlined" onClick={() => window.print()}><Icon name="print" size={20} /> Drucken / PDF</button> : null}
             {canEdit && d.kind === 'file' ? <>
               <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Neue Version</button>
@@ -482,9 +436,9 @@ function DocView({ id }: { id: string }) {
         <Editor doc={d} folders={tree.data.folders} onCancel={() => setEdit(false)} onSaved={() => { setEdit(false); doc.reload(); tree.reload(); }} />
       ) : (
         <div className="doc-body">
-          <article className="card outlined doc-article">
+          <article className="card outlined doc-article" ref={artRef}>
             {d.kind === 'page'
-              ? (d.content?.trim() ? <div className="md">{parsed?.nodes}</div> : <EmptyState icon="file_text" title="Diese Seite ist noch leer" />)
+              ? (d.content?.trim() && d.content !== '{"type":"doc"}' ? <RichView content={d.content} format={d.format} onHeadings={setHeads} /> : <EmptyState icon="file_text" title="Diese Seite ist noch leer" />)
               : (
                 <div className="doc-file">
                   <span className="doc-ico big tone-tertiary"><Icon name={fileIcon(d)} size={40} /></span>
@@ -498,11 +452,11 @@ function DocView({ id }: { id: string }) {
               )}
           </article>
           <aside className="doc-side stack">
-            {parsed && parsed.headings.filter((h) => h.level >= 2).length > 2 ? (
+            {toc.length > 2 ? (
               <nav className="card outlined doc-toc" aria-label="Inhalt">
                 <div className="label-m muted">Inhalt</div>
-                <ul>{parsed.headings.filter((h) => h.level >= 2 && h.level <= 3).map((h) => (
-                  <li key={h.id} className={`lvl-${h.level - 1}`}><a href={`#md-${h.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`md-${h.id}`)?.scrollIntoView({ behavior: 'smooth' }); }}>{h.text.replace(/[*_`]/g, '')}</a></li>
+                <ul>{toc.map((h) => (
+                  <li key={h.index} className={`lvl-${Math.max(1, h.level - (toc.some((x) => x.level === 1) ? 0 : 1))}`}><a href="#" onClick={(e) => { e.preventDefault(); scrollToHeading(artRef.current, h.index); }}>{h.text}</a></li>
                 ))}</ul>
               </nav>
             ) : null}

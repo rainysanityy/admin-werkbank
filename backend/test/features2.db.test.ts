@@ -208,12 +208,28 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     // Suche über Inhalt
     const s = await call('admin', 'GET', `/api/search?q=Neuer Text`);
     expect(s.body.results.some((r: { type: string; id: string }) => r.type === 'doc' && r.id === d.body.id)).toBe(true);
+    // Formatierter Text (Editor wie Word): geprüft, Suchtext, Export als .doc
+    const rich = { type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [{ type: 'text', text: 'Notfallplan' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Rufbereitschaft Kalinowski', marks: [{ type: 'bold' }, { type: 'textColor', attrs: { color: 'red' } }] }] },
+    ] };
+    const r1 = await call('admin', 'PUT', `/api/docs/${d.body.id}`, { title: `ISK ${tag}`, folder_id: f.body.id, base_version: 2, content: JSON.stringify(rich), format: 'richtext' });
+    expect(r1.status).toBe(200);
+    expect((await call('admin', 'GET', `/api/docs/${d.body.id}`)).body.format).toBe('richtext');
+    expect((await call('admin', 'GET', `/api/search?q=Kalinowski`)).body.results.some((r: { id: string }) => r.id === d.body.id)).toBe(true);
+    const bad = await call('admin', 'PUT', `/api/docs/${d.body.id}`, { title: `ISK ${tag}`, base_version: 3, format: 'richtext',
+      content: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] }] }] }) });
+    expect(bad.body.error).toBe('doc_link');
+    const word = await call('admin', 'GET', `/api/docs/${d.body.id}/file`);
+    expect(word.raw.headers['content-type']).toContain('application/msword');
+    expect(word.raw.payload).toContain('Kalinowski');
+    // zurück auf Version mit Markdown-Inhalt für die folgenden Prüfungen nicht nötig: Version jetzt 3
     // Abteilungsleiter: ohne Freigabe nichts, mit „Lesen“ nur lesen
     expect((await call('lead', 'GET', '/api/docs')).body.error).toBe('page_not_granted');
     await pool.query("INSERT INTO page_grants (page, role, level, granted_by) VALUES ('doku','lead','read','test') ON CONFLICT (page, role) DO UPDATE SET level='read'");
     await new Promise((res) => setTimeout(res, 16_000));
     expect((await call('lead', 'GET', `/api/docs/${d.body.id}`)).status).toBe(200);
-    expect((await call('lead', 'PUT', `/api/docs/${d.body.id}`, { title: 'x', base_version: 2 })).body.error).toBe('read_only');
+    expect((await call('lead', 'PUT', `/api/docs/${d.body.id}`, { title: 'x', base_version: 3 })).body.error).toBe('read_only');
     expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(409);
     for (const id of [d.body.id, p.body.id]) expect((await call('admin', 'DELETE', `/api/docs/${id}`)).status).toBe(200);
     expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(200);

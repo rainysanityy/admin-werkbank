@@ -284,8 +284,10 @@ Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adres
 Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, ohne lokalen SSH-Client und ohne den privaten Schlüssel auf den eigenen Rechner zu holen.
 
 1. Tresor entsperren (eigener TOTP-Code, siehe *Tresor*), denn die SSH-Schlüssel liegen im Tresor.
-2. Server öffnen → **SSH-Terminal**. Schlüssel aus dem Tresor wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
+2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Tresor wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
+
+![Menüpunkt SSH: Server wählen](../screenshots/97-ssh-start.png)
 
 ![SSH-Terminal öffnen](../screenshots/85-ssh-verbinden.png)
 
@@ -461,20 +463,31 @@ Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssiche
 
 **Zwei Arten von Dokumenten:**
 
-* **Seiten** werden direkt in der Werkbank geschrieben (Markdown mit Vorschau). **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
+* **Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
 * **Dateien** (PDF, Word, Excel, PowerPoint, OpenDocument, Visio, Text, CSV, PNG, JPG; bis 25 MB) werden mit **Datei ablegen** oder per Ziehen auf die Liste hochgeladen. Der Inhalt wird beim Hochladen geprüft; Dateien öffnen sich immer als Download, nie im Browser.
 
 ![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
 
-**Schreiben:** **Bearbeiten** öffnet den Editor mit Werkzeugleiste (Überschrift, fett, kursiv, Listen, Checkliste, Zitat, Code, Tabelle, Link) und Vorschau daneben (*Schreiben*, *Geteilt*, *Vorschau*). **Strg+S** speichert. Unter *Eigenschaften* stehen Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Eine kurze Änderungsnotiz erscheint in den Versionen.
+**Schreiben:** **Bearbeiten** öffnet den Editor. Er sieht aus wie eine Seite in Word, was Sie sehen, wird auch so gespeichert. Die Leiste oben bietet:
 
-![Editor mit Vorschau](../screenshots/92-doku-editor.png)
+* **Formatvorlage**: *Standard*, *Überschrift 1–4*, *Hinweis / Zitat*, *Befehl / Code*. Die Überschriften bilden das Inhaltsverzeichnis.
+* **Fett** (Strg+B), **Kursiv** (Strg+I), **Unterstrichen** (Strg+U), durchgestrichen, Code im Text, **Schriftfarbe** und **Texthervorhebung** (feste Farbpalette), *Formatierung entfernen*.
+* **Ausrichtung**: links, zentriert, rechts, Blocksatz (Strg+Umschalt+L/E/R/J).
+* **Aufzählung**, **Nummerierung**, **Checkliste**, Einzug mit Tab bzw. Umschalt+Tab.
+* **Link** (Strg+K), **Bild** (PNG, JPEG, WebP, GIF; auch per Einfügen aus der Zwischenablage oder Ziehen; wird automatisch verkleinert, Größe *Klein* bis *Volle Breite*), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
+* Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
+
+Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. Unter *Eigenschaften* stehen Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Eine kurze Änderungsnotiz erscheint in den Versionen.
+
+![Editor wie Word](../screenshots/92-doku-editor.png)
+
+![Tabelle bearbeiten](../screenshots/98-doku-tabelle.png)
 
 **Versionen und Freigabe:** Jede Änderung am Inhalt ist eine neue Version; alte Versionen lassen sich ansehen bzw. herunterladen. **Version N freigeben** markiert genau diese Version als freigegeben (mit Name und Datum). Wird eine freigegebene Seite danach geändert, ist die neue Version wieder **Entwurf**. Überholte Dokumente werden **als veraltet markiert** statt gelöscht. Ist das Datum *Nächste Überprüfung* erreicht, meldet die Glocke das Dokument; oben in der Liste steht die Zahl der fälligen Dokumente.
 
 ![Seite mit Inhaltsverzeichnis](../screenshots/91-doku-seite.png)
 
-**Drucken / PDF** druckt eine Seite ohne Navigation; **Markdown** lädt den Text herunter. Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
+**Drucken / PDF** druckt eine Seite ohne Navigation; **Word** lädt die Seite als Word-Datei (.doc) herunter, die sich in Word oder LibreOffice weiterbearbeiten lässt (ältere Markdown-Seiten bis zur ersten Änderung als **Markdown**). Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
 
 ::: warning
 Keine Kennwörter in Dokumente schreiben – dafür ist der Tresor da. Dokumente liegen nicht verschlüsselt wie der Tresor in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.

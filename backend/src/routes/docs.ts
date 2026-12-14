@@ -1,5 +1,6 @@
 /**
- * Dokumentation: Konzepte, Handbücher, Anleitungen in Ordnern – direkt in der Werkbank geschrieben (Markdown)
+ * Dokumentation: Konzepte, Handbücher, Anleitungen in Ordnern – direkt in der Werkbank geschrieben
+ * (Editor wie Word, gespeichert als geprüftes JSON; ältere Seiten als Markdown)
  * oder als Datei abgelegt (PDF, Office, Text, Bilder). Jede Änderung ist eine neue, unveränderliche Version.
  * Seite „Dokumentation“ in der Rollenverwaltung (Lesen/Bearbeiten); Löschen nur Admins.
  */
@@ -9,11 +10,15 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
+import { normalizeRich, richToWordHtml } from '../richtext.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, conflict, line, likeEscape, notFound, uuid } from '../util.js';
 
 export const MAX_FILE = 25 * 1024 * 1024;
-const MAX_PAGE = 1024 * 1024;
+/** Seiten mit eingebetteten Bildern (im Browser verkleinert) */
+const MAX_PAGE = 10 * 1024 * 1024;
+const pageOpts = { bodyLimit: MAX_PAGE + 64 * 1024 };
+const format = z.enum(['markdown', 'richtext']);
 
 /** Erlaubte Dateien: Endung → MIME-Typ und Prüfung der ersten Bytes (kein SVG/HTML – könnte Skripte enthalten). */
 const ZIP = (b: Buffer) => b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
@@ -57,11 +62,18 @@ const meta = {
   owner: line(0, 120).default(''),
   review_due: z.iso.date().nullable().default(null),
 };
-const createPage = z.object({ ...meta, content: z.string().max(MAX_PAGE).default(''), comment: line(0, 300).default('') }).strict();
+const createPage = z.object({ ...meta, content: z.string().max(MAX_PAGE).default(''), format: format.default('markdown'), comment: line(0, 300).default('') }).strict();
 const updateDoc = z.object({
   ...meta, base_version: z.number().int().min(1),
-  content: z.string().max(MAX_PAGE).optional(), comment: line(0, 300).default(''),
+  content: z.string().max(MAX_PAGE).optional(), format: format.default('markdown'), comment: line(0, 300).default(''),
 }).strict();
+
+/** Inhalt für die Speicherung: formatierter Text wird geprüft/normalisiert, Markdown bleibt Text. */
+function pageContent(content: string, fmt: 'markdown' | 'richtext'): { content: string; text: string | null } {
+  if (fmt === 'markdown') return { content, text: null };
+  const r = normalizeRich(content);
+  return { content: r.json, text: r.text };
+}
 const uploadQuery = z.object({
   title: line(0, 160).default(''), folder_id: uuid.optional(), classification: z.enum(['offen', 'intern', 'vertraulich']).default('intern'),
   base_version: z.coerce.number().int().min(1).optional(), comment: line(0, 300).default(''),
@@ -71,7 +83,7 @@ const statusBody = z.object({ status: z.enum(['entwurf', 'freigegeben', 'veralte
 
 const DOC_COLS = `d.id, d.folder_id, d.kind, d.title, d.classification, d.status, d.tags, d.owner, d.review_due, d.version,
   d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_by, d.updated_at,
-  v.file_name, v.file_mime, v.file_size, (d.review_due IS NOT NULL AND d.review_due < current_date) AS review_overdue`;
+  v.file_name, v.file_mime, v.file_size, v.format, (d.review_due IS NOT NULL AND d.review_due < current_date) AS review_overdue`;
 const DOC_FROM = `FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.version = d.version`;
 
 export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
@@ -96,8 +108,8 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
     const { q } = z.object({ q: line(2, 100) }).parse(req.query);
     const like = `%${likeEscape(q)}%`;
     const { rows } = await pool.query(
-      `SELECT ${DOC_COLS}, CASE WHEN v.content ILIKE $1 THEN substr(v.content, greatest(1, strpos(lower(v.content), lower($2)) - 60), 180) END AS excerpt
-         ${DOC_FROM} WHERE d.title ILIKE $1 OR v.content ILIKE $1 OR v.file_name ILIKE $1 OR array_to_string(d.tags, ' ') ILIKE $1
+      `SELECT ${DOC_COLS}, CASE WHEN coalesce(v.content_text, v.content) ILIKE $1 THEN substr(coalesce(v.content_text, v.content), greatest(1, strpos(lower(coalesce(v.content_text, v.content)), lower($2)) - 60), 180) END AS excerpt
+         ${DOC_FROM} WHERE d.title ILIKE $1 OR coalesce(v.content_text, v.content) ILIKE $1 OR v.file_name ILIKE $1 OR array_to_string(d.tags, ' ') ILIKE $1
         ORDER BY (d.title ILIKE $1) DESC, d.updated_at DESC LIMIT 50`, [like, q]);
     return rows;
   });
@@ -114,7 +126,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
 
   app.get('/api/docs/:id/versions/:v', async (req) => {
     const p = z.object({ id: uuid, v: z.coerce.number().int().min(1) }).parse(req.params);
-    const { rows } = await pool.query('SELECT version, content, file_name, file_size, comment, created_by, created_at FROM doc_versions WHERE doc_id = $1 AND version = $2', [p.id, p.v]);
+    const { rows } = await pool.query('SELECT version, content, format, file_name, file_size, comment, created_by, created_at FROM doc_versions WHERE doc_id = $1 AND version = $2', [p.id, p.v]);
     if (!rows[0]) throw notFound();
     return rows[0];
   });
@@ -123,24 +135,27 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
   app.get('/api/docs/:id/file', async (req, reply) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const { v } = z.object({ v: z.coerce.number().int().min(1).optional() }).parse(req.query);
-    const { rows } = await pool.query<{ title: string; classification: string; file_name: string | null; file_mime: string | null; file_data: Buffer | null; content: string | null; version: number }>(
-      `SELECT d.title, d.classification, x.file_name, x.file_mime, x.file_data, x.content, x.version FROM docs d
+    const { rows } = await pool.query<{ title: string; classification: string; status: string; file_name: string | null; file_mime: string | null; file_data: Buffer | null; content: string | null; format: string; version: number }>(
+      `SELECT d.title, d.classification, d.status, x.file_name, x.file_mime, x.file_data, x.content, x.format, x.version FROM docs d
          JOIN doc_versions x ON x.doc_id = d.id AND x.version = coalesce($2, d.version) WHERE d.id = $1`, [id, v ?? null]);
     const r = rows[0];
     if (!r) throw notFound();
     if (r.classification === 'vertraulich') {
       await writeAudit(pool, req, { action: 'doc.download', entityType: 'doc', entityId: id, details: { title: r.title, version: r.version } });
     }
-    const name = (r.file_name ?? `${r.title.replace(/[^\p{L}\p{N} ._-]+/gu, '_').slice(0, 120)}.md`);
-    reply.header('Content-Type', r.file_data ? (r.file_mime ?? 'application/octet-stream') : 'text/markdown; charset=utf-8');
+    const rich = !r.file_data && r.format === 'richtext';
+    const name = (r.file_name ?? `${r.title.replace(/[^\p{L}\p{N} ._-]+/gu, '_').slice(0, 120)}.${rich ? 'doc' : 'md'}`);
+    reply.header('Content-Type', r.file_data ? (r.file_mime ?? 'application/octet-stream') : rich ? 'application/msword' : 'text/markdown; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="${name.replace(/[^A-Za-z0-9._ -]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
     reply.header('X-Content-Type-Options', 'nosniff');
+    if (rich) return richToWordHtml(r.content ?? '{"type":"doc"}', { title: r.title, version: r.version, classification: r.classification, status: r.status });
     return r.file_data ?? r.content ?? '';
   });
 
-  app.post('/api/docs', async (req, reply) => {
+  app.post('/api/docs', pageOpts, async (req, reply) => {
     const u = mustUser(req);
     const b = createPage.parse(req.body);
+    const pc = pageContent(b.content, b.format);
     await folderExists(b.folder_id);
     const client = await pool.connect();
     let id = '';
@@ -150,8 +165,8 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
         `INSERT INTO docs (folder_id, kind, title, classification, tags, owner, review_due, created_by, updated_by)
          VALUES ($1,'page',$2,$3,$4,$5,$6,$7,$7) RETURNING id`,
         [b.folder_id, b.title, b.classification, b.tags, b.owner, b.review_due, u.username])).rows[0]!.id;
-      await client.query('INSERT INTO doc_versions (doc_id, version, content, comment, created_by) VALUES ($1, 1, $2, $3, $4)',
-        [id, b.content, b.comment || 'Erstellt', u.username]);
+      await client.query('INSERT INTO doc_versions (doc_id, version, content, format, content_text, comment, created_by) VALUES ($1, 1, $2, $3, $4, $5, $6)',
+        [id, pc.content, b.format, pc.text, b.comment || 'Erstellt', u.username]);
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK').catch(() => undefined); throw e; } finally { client.release(); }
     await writeAudit(pool, req, { action: 'doc.create', entityType: 'doc', entityId: id, details: { title: b.title, classification: b.classification } });
@@ -160,25 +175,26 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
   });
 
   // Metadaten ändern und – bei Seiten – neuen Inhalt als neue Version speichern (optimistische Sperre über base_version)
-  app.put('/api/docs/:id', async (req) => {
+  app.put('/api/docs/:id', pageOpts, async (req) => {
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
     const b = updateDoc.parse(req.body);
+    const pc = b.content !== undefined ? pageContent(b.content, b.format) : null;
     await folderExists(b.folder_id);
     const client = await pool.connect();
     let version = b.base_version;
     let newVersion = false;
     try {
       await client.query('BEGIN');
-      const cur = (await client.query<{ kind: string; version: number; content: string | null; status: string }>(
-        `SELECT d.kind, d.version, v.content, d.status FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.version = d.version WHERE d.id = $1 FOR UPDATE OF d`, [id])).rows[0];
+      const cur = (await client.query<{ kind: string; version: number; content: string | null; format: string; status: string }>(
+        `SELECT d.kind, d.version, v.content, v.format, d.status FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.version = d.version WHERE d.id = $1 FOR UPDATE OF d`, [id])).rows[0];
       if (!cur) throw notFound();
       if (cur.version !== b.base_version) throw conflict('Das Dokument wurde inzwischen geändert (neue Version). Bitte neu laden – Ihr Text bleibt im Editor.');
-      if (b.content !== undefined && cur.kind === 'page' && b.content !== cur.content) {
+      if (pc && cur.kind === 'page' && (pc.content !== cur.content || b.format !== cur.format)) {
         version = cur.version + 1;
         newVersion = true;
-        await client.query('INSERT INTO doc_versions (doc_id, version, content, comment, created_by) VALUES ($1,$2,$3,$4,$5)',
-          [id, version, b.content, b.comment, u.username]);
+        await client.query('INSERT INTO doc_versions (doc_id, version, content, format, content_text, comment, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [id, version, pc.content, b.format, pc.text, b.comment, u.username]);
       }
       // Inhaltliche Änderung an einem freigegebenen Dokument → wieder Entwurf (Freigabe gilt für eine Version)
       await client.query(

@@ -54,7 +54,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
       <ErrorBanner error={error} />
       {host ? (
         <div className="row wrap">
-          {me.role === 'admin' ? <button type="button" className="btn tonal" onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
+          {me.role === 'admin' ? <button type="button" className="btn filled" onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
           <Link className="btn outlined" to={`/inventar/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link>
         </div>
       ) : null}

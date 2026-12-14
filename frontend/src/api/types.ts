@@ -229,6 +229,8 @@ export interface DocItem {
   owner: string; review_due: string | null; version: number; approved_by: string | null; approved_at: string | null;
   created_by: string; created_at: string; updated_by: string; updated_at: string;
   file_name: string | null; file_mime: string | null; file_size: number | null; review_overdue: boolean; excerpt?: string | null;
+  /** Seiten: richtext = Editor wie Word (JSON), markdown = ältere Seiten */
+  format?: 'markdown' | 'richtext';
 }
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
 export interface DocDetail extends DocItem { content: string | null; versions: DocVersion[] }

@@ -20,6 +20,7 @@ const Tasks = lazy(() => import('./pages/Tasks'));
 const Maintenance = lazy(() => import('./pages/Maintenance'));
 const Docs = lazy(() => import('./pages/Docs'));
 const SshTerminal = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshTerminalPage })));
+const SshStart = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshStart })));
 
 function NotFound() {
   return (
@@ -98,6 +99,7 @@ export default function App() {
           {uptimeRoutes}
           {serverRoutes}
           <Route path="/inventar/ssh" element={<Inventory tab="ssh" />} />
+          <Route path="/ssh" element={<SshStart />} />
           <Route path="/ssh/terminal" element={<SshTerminal />} />
           {docRoutes}
           <Route path="/tresor" element={<Vault />} />

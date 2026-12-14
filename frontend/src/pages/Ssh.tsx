@@ -10,7 +10,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { useTheme } from '../theme/ThemeProvider';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
@@ -346,6 +346,87 @@ export function SshSessions() {
         </div>
       ) : null}
       {play ? <Player id={play} onClose={() => setPlay(null)} /> : null}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- Startseite „SSH“ (eigener Menüpunkt für Admins) */
+const isWin = (h: HostItem) => /windows/i.test(h.os);
+export function SshStart() {
+  const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
+  const sessions = useApi(() => api.get<SshSession[]>('/api/ssh/sessions'), []);
+  const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
+  const [q, setQ] = useState('');
+  const [target, setTarget] = useState<HostItem | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { searchRef.current?.focus(); }, []);
+  const recent = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { host: HostItem; when: string; login: string }[] = [];
+    for (const s of sessions.data ?? []) {
+      const h = hosts.data?.find((x) => x.id === s.host_id);
+      if (!h || seen.has(h.id)) continue;
+      seen.add(h.id); out.push({ host: h, when: s.started_at ?? s.created_at, login: s.login_user });
+      if (out.length >= 6) break;
+    }
+    return out;
+  }, [sessions.data, hosts.data]);
+  const list = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (hosts.data ?? [])
+      .filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)))
+      .sort((a, b) => Number(isWin(a)) - Number(isWin(b)) || a.hostname.localeCompare(b.hostname));
+  }, [hosts.data, q]);
+  const off = status.data && !status.data.enabled;
+  return (
+    <>
+      <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Tresor, jede Sitzung wird verschlüsselt aufgezeichnet." >
+        <Link className="btn outlined" to="/inventar/ssh"><Icon name="history" size={20} /> Alle Sitzungen</Link>
+      </PageHead>
+      {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
+      <ErrorBanner error={hosts.error} />
+      {recent.length ? (
+        <section className="stack-s ssh-recent">
+          <h2 className="title-m mb-0">Zuletzt verbunden</h2>
+          <div className="ssh-recent-row">
+            {recent.map((r) => (
+              <button key={r.host.id} type="button" className="card outlined ssh-quick" disabled={!!off} onClick={() => setTarget(r.host)}>
+                <Icon name="terminal" size={22} />
+                <span className="stack-0"><span className="title-s mono">{r.login}@{r.host.hostname}</span><span className="body-s muted">{fmtRelative(r.when)}</span></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section className="stack-s">
+        <div className="row wrap ssh-search">
+          <h2 className="title-m mb-0 grow">Server</h2>
+          <div className="search ssh-q"><Icon name="search" />
+            <input ref={searchRef} className="input" type="search" placeholder="Name, IP, System, Schlagwort …" aria-label="Server suchen" value={q} onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && list[0] && !off) setTarget(list[0]); }} /></div>
+        </div>
+        {hosts.loading && !hosts.data ? <ListSkeleton /> : null}
+        {hosts.data && !list.length ? <EmptyState icon="server" title="Kein Server gefunden" /> : null}
+        <div className="ssh-grid">
+          {list.map((h) => (
+            <div key={h.id} className="card outlined ssh-host">
+              <div className="row">
+                <span className={`doc-ico ${isWin(h) ? 'tone-secondary' : 'tone-primary'}`}><Icon name={isWin(h) ? 'brand_windows' : 'terminal'} size={22} /></span>
+                <div className="stack-0 grow min-w-0">
+                  <span className="title-s mono ellipsis">{h.hostname}</span>
+                  <span className="body-s muted mono">{h.ip}</span>
+                </div>
+                {h.monitor_status ? <StatusDot status={h.monitor_status} /> : null}
+              </div>
+              <div className="body-s muted ellipsis">{[h.os, h.environment, h.purpose].filter(Boolean).join(' · ') || '–'}</div>
+              <button type="button" className="btn filled" disabled={!!off} onClick={() => setTarget(h)}
+                title={isWin(h) ? 'Nur wenn auf dem Windows-Server OpenSSH läuft' : undefined}><Icon name="terminal" size={20} /> Verbinden</button>
+            </div>
+          ))}
+        </div>
+        <p className="body-s muted">Enter verbindet mit dem ersten Treffer. Fehlt ein Server, unter <Link to="/inventar">Server &amp; IPs</Link> anlegen.</p>
+      </section>
+      {target ? <SshConnectDialog host={target} open onClose={() => setTarget(null)} /> : null}
     </>
   );
 }

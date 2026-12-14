@@ -121,7 +121,7 @@ Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gat
 
 ## Dokumentation
 
-Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), hochgeladene Dateien ebenfalls in der Datenbank und damit im normalen Backup. Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
+Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), hochgeladene Dateien ebenfalls in der Datenbank und damit im normalen Backup. Seiten mit eingebetteten Bildern dürfen bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`); Bilder werden schon im Browser auf höchstens 1600 Pixel verkleinert. Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
 
 ## Zentrale Protokollierung (optional)
 
