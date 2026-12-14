@@ -135,12 +135,59 @@ else
   warn "CA_FILE leer – nur öffentliche CAs. Hat Keycloak ein Zertifikat der internen PKI, CA_FILE setzen."
 fi
 
+# TLS-Inspektion und schwache Server-Schlüssel erkennen: Die BSI-Crypto-Policy der Härtung lehnt
+# RSA < 3072 ab. Proxys mit TLS-Inspektion (und manche öffentlichen Dienste) nutzen RSA 2048 –
+# dann brechen curl, dnf und git nach der Härtung ab. Deshalb VOR der Härtung prüfen.
+proxy_hp=""
+if [[ -n "$PROXY_URL" ]]; then proxy_hp="${PROXY_URL#*://}"; proxy_hp="${proxy_hp%/}"; [[ "$proxy_hp" == *@* ]] && proxy_hp="-"; fi
+weak=() issuers=()
+if [[ "$proxy_hp" != "-" ]]; then
+  for h in download.docker.com registry-1.docker.io registry.npmjs.org; do
+    pem="$(timeout 20 openssl s_client ${proxy_hp:+-proxy "$proxy_hp"} -connect "${h}:443" -servername "$h" \
+             -cipher 'DEFAULT:@SECLEVEL=0' </dev/null 2>/dev/null | openssl x509 2>/dev/null || true)"
+    [[ -n "$pem" ]] || continue
+    txt="$(openssl x509 -noout -text <<<"$pem" 2>/dev/null || true)"
+    iss="$(openssl x509 -noout -issuer <<<"$pem" 2>/dev/null | sed 's/^issuer= *//')"
+    issuers+=("$iss")
+    bits="$(sed -n 's/.*Public-Key: (\([0-9]*\) bit).*/\1/p' <<<"$txt" | head -n1)"
+    if grep -q 'rsaEncryption' <<<"$txt" && [[ -n "$bits" && "$bits" -lt 3072 ]]; then weak+=("${h}: RSA ${bits} bit, ausgestellt von ${iss}"); fi
+  done
+fi
+if [[ ${#issuers[@]} -ge 2 && "$(printf '%s\n' "${issuers[@]}" | sort -u | wc -l)" == 1 ]]; then
+  warn "Alle Zertifikate stammen von ${issuers[0]} – der Proxy bricht TLS auf (TLS-Inspektion). Dessen CA muss in CA_FILE stehen."
+fi
+if [[ ${#weak[@]} -gt 0 ]]; then
+  for w in "${weak[@]}"; do warn "$w"; done
+  if [[ -z "$CRYPTO_MIN_RSA" ]]; then
+    CRYPTO_MIN_RSA=2048
+    if grep -qE '^CRYPTO_MIN_RSA=' "$CONF"; then sed -i 's/^CRYPTO_MIN_RSA=.*/CRYPTO_MIN_RSA=2048/' "$CONF"; else echo 'CRYPTO_MIN_RSA=2048' >> "$CONF"; fi
+    warn "Die BSI-Crypto-Policy (RSA ≥ 3072) würde diese Verbindungen sperren → Ausnahme CRYPTO_MIN_RSA=2048 gesetzt und in ${CONF} gespeichert (dokumentierte Abweichung, siehe Härtung)."
+  fi
+fi
+# Ausnahme sofort wirksam machen, falls eine frühere (abgebrochene) Härtung die strenge Policy schon gesetzt hat
+if [[ "$CRYPTO_MIN_RSA" == 2048 ]] && command -v update-crypto-policies >/dev/null; then
+  cur="$(update-crypto-policies --show 2>/dev/null || true)"
+  if [[ "$cur" == BSI* || "$cur" == *NO-SHA1* ]] && [[ "$cur" != *WBRSA* ]]; then
+    install -d -m 0755 /etc/crypto-policies/policies/modules
+    printf 'min_rsa_size = 2048\nmin_dh_size = 2048\n' > /etc/crypto-policies/policies/modules/WBRSA.pmod
+    chmod 0644 /etc/crypto-policies/policies/modules/WBRSA.pmod
+    update-crypto-policies --set "${cur}:WBRSA" >/dev/null && ok "Crypto-Policy ${cur}:WBRSA aktiv (RSA 2048 erlaubt)"
+  fi
+fi
+
 # Erreichbarkeit (vor der Härtung, damit Fehler früh auffallen)
 reach() { curl -fs -o /dev/null --max-time 20 --retry 1 "$1"; }
 for u in https://download.docker.com/linux/fedora/docker-ce.repo https://registry-1.docker.io/v2/ \
          https://registry.npmjs.org/ https://quay.io/v2/; do
   if reach "$u" || [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$u")" == 401 ]]; then ok "erreichbar: ${u%%/v2/*}"
-  else die "nicht erreichbar: ${u} – Proxy/Firewall freigeben (bei TLS-Inspektion: CA_FILE, ggf. CRYPTO_MIN_RSA=2048)."; fi
+  else
+    err="$(curl -sS -o /dev/null --max-time 20 "$u" 2>&1 || true)"
+    case "$err" in
+      *"too weak"*|*"too small"*) die "nicht erreichbar: ${u} – Schlüssel zu schwach für die Crypto-Policy. In ${CONF} CRYPTO_MIN_RSA=2048 setzen und erneut starten." ;;
+      *"local issuer"*|*"self-signed"*|*"self signed"*) die "nicht erreichbar: ${u} – Zertifikat nicht vertrauenswürdig. Der Proxy bricht TLS auf: seine CA als PEM in CA_FILE (${CONF}) eintragen." ;;
+      *) die "nicht erreichbar: ${u} – ${err:-keine Antwort}. Proxy/Firewall prüfen." ;;
+    esac
+  fi
 done
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "${KEYCLOAK_ORIGIN}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration" || true)"
 if [[ "$code" == 200 ]]; then ok "Keycloak erreichbar (Realm ${KEYCLOAK_REALM})"
@@ -159,6 +206,12 @@ else
       "${SRC}/fedora-hardening/scripts/harden.sh"
   done_mark harden
   ok "Härtung abgeschlossen (Protokoll: /var/log/werkbank-hardening.log)"
+fi
+if command -v chronyc >/dev/null; then
+  for _ in 1 2 3 4 5 6; do n="$(chronyc -n sources 2>/dev/null | grep -c '^\^' || true)"; [[ "$n" -gt 0 ]] && break; sleep 5; done
+  if [[ "${n:-0}" -eq 0 ]]; then
+    warn "Keine Zeitquelle erreichbar. Interne Zeitserver eintragen: NTP_SERVERS=\"dc01.firma.local dc02.firma.local\" in ${CONF}, dann erneut mit --redo-hardening."
+  else ok "Zeitquellen: ${n}"; fi
 fi
 
 id "$WB_USER" &>/dev/null || die "Dienstkonto ${WB_USER} fehlt – Härtung (Schritt 4) nicht gelaufen?"

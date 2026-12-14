@@ -91,6 +91,7 @@ sudo ./install.sh
 | Interne Ziele ohne Proxy | Domäne des Servers und die privaten Netze |
 | Interne CA | erste Datei unter `/etc/pki/ca-trust/source/anchors/`, sonst leer |
 | Serverzertifikat und Schlüssel | leer = vorläufig selbstsigniert (später als `.p12` in der Werkbank tauschen) |
+| Interne Zeitserver | z. B. die Domänencontroller; ohne erreichbare Zeitquelle warnt die Installation |
 | age-Schlüssel fürs Backup | leer = später (Schritt 7) |
 | TLS-Inspektion im Proxy, RSA-2048 | nur mit *j* beantworten, wenn das zutrifft |
 
@@ -104,7 +105,7 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 
 1. **Vorprüfung:** Fedora, Konfiguration, SSH-Schlüssel der Admins.
 2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Docker (Image-Pulls und Builds des Dienstkontos).
-3. **Interne CA** in den Vertrauensspeicher, dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
+3. **Interne CA** in den Vertrauensspeicher. Danach prüft das Skript die Zertifikate von Docker, Docker Hub und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion, aber auch `download.docker.com` selbst), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
 4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Docker, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
 5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
 6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Tresor-Schlüssel, Protokoll-Schlüssel, SSH-Gateway-Token und die OpenBao-CA.

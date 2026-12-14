@@ -12,18 +12,20 @@
 #    sudo ./install.sh              # Erstinstallation oder Wiederholung nach einem Fehler
 #    sudo ./install.sh --update     # nach "git pull": neue Version einspielen
 #    sudo ./install.sh --neu        # Angaben neu abfragen
+#    sudo ./install.sh --redo-hardening   # Härtung erneut (z. B. nach Änderung von NTP_SERVERS)
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CONF=/root/werkbank-install.conf
 [[ $EUID -eq 0 ]] || { echo "Bitte mit sudo starten: sudo ./install.sh"; exit 1; }
 
-MODE=install
+MODE=install EXTRA=()
 case "${1:-}" in
   --update) MODE=update ;;
+  --redo-hardening) EXTRA=(--redo-hardening) ;;
   --neu) rm -f "$CONF" ;;
   "") ;;
-  *) sed -n '2,16p' "$0"; exit 2 ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
 
 b() { printf '\033[1m%s\033[0m' "$*"; }
@@ -85,6 +87,8 @@ else
   ask CA "Datei mit der internen CA (PEM, leer = keine)" "$CA"
   ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
   KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
+  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/*.conf 2>/dev/null | grep -v 'pool.ntp\|fedora' | tr '\n' ' ' | sed 's/ $//')"
+  ask NTP "Interne Zeitserver, z. B. Domänencontroller (Leerzeichen-getrennt, leer = öffentliche)" "$ntp_now"
   ask AGE "Öffentlicher age-Schlüssel fürs Backup (age1…, leer = später)" ""
   RSA=""
   yes_no "Bricht der Proxy TLS auf (TLS-Inspektion mit eigenem Zertifikat)?" && { echo "  → CA des Proxys gehört in die CA-Datei oben."; yes_no "Nutzt der Proxy RSA-2048-Zertifikate?" && RSA=2048; } || true
@@ -93,7 +97,7 @@ else
   echo "$(b 'Zusammenfassung')"
   printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
     "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "${CA:-keine}" \
-    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Backup-Schlüssel" "${AGE:-später}"
+    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-öffentliche}" "Backup-Schlüssel" "${AGE:-später}"
   echo
   yes_no "So installieren?" || { echo "Abgebrochen, nichts geändert."; exit 0; }
 
@@ -102,14 +106,14 @@ else
     echo "# Erzeugt von install.sh am $(date -Is). Neu abfragen: sudo ./install.sh --neu"
     for kv in "WERKBANK_HOSTNAME=$HOST" "KEYCLOAK_ORIGIN=$KC" "KEYCLOAK_REALM=$REALM" "ADMIN_USERS=$USERS" \
               "ADMIN_CIDR=$ADMIN_NET" "ALLOW_CIDR=$ALLOW_NET" "PROXY_URL=" "NO_PROXY_EXTRA=$NOPROXY" \
-              "CRYPTO_MIN_RSA=$RSA" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE"; do
+              "CRYPTO_MIN_RSA=$RSA" "NTP_SERVERS=$NTP" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE"; do
       printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"
     done
   } > "$CONF"
   chmod 600 "$CONF"
 fi
 
-"${HERE}/install/werkbank-install.sh" "$CONF"
+"${HERE}/install/werkbank-install.sh" "${EXTRA[@]}" "$CONF"
 
 echo
 if yes_no "Keycloak jetzt einrichten (braucht ein Master-Admin-Konto des Portals)?"; then
