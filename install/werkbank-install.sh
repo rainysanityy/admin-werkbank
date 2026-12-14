@@ -217,11 +217,16 @@ fi
 id "$WB_USER" &>/dev/null || die "Dienstkonto ${WB_USER} fehlt – Härtung (Schritt 4) nicht gelaufen?"
 WB_UID="$(id -u "$WB_USER")"
 WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
+# Proxy auch für die Docker-/Buildx-Clients: BuildKit holt das Anmelde-Token für Docker Hub
+# (auth.docker.io) im CLIENT, nicht im Daemon – ohne Proxy-Umgebung löst der Client direkt per DNS auf.
+WB_PROXY_ENV=()
+[[ -n "$PROXY_URL" ]] && WB_PROXY_ENV=(HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL" http_proxy="$PROXY_URL" \
+  https_proxy="$PROXY_URL" NO_PROXY="$NO_PROXY_LIST" no_proxy="$NO_PROXY_LIST")
 as_wb() {
   runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" \
     PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" \
-    DOCKER_HOST="unix:///run/user/${WB_UID}/docker.sock" "$@"
+    DOCKER_HOST="unix:///run/user/${WB_UID}/docker.sock" "${WB_PROXY_ENV[@]}" "$@"
 }
 systemctl start "user@${WB_UID}.service" 2>/dev/null || true
 for _ in $(seq 1 20); do [[ -S "/run/user/${WB_UID}/docker.sock" ]] && break
