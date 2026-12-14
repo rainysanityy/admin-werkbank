@@ -100,6 +100,9 @@ async function runRetention(): Promise<void> {
   }
   await runAuditCheck();
   await purgeWhiteboardTombstones(pool).catch((err) => app.log.error({ err }, 'whiteboard purge failed'));
+  await pool.query('SELECT purge_transponder_events($1) AS n', [env.TRANSPONDER_HISTORY_DAYS])
+    .then((r) => app.log.info({ transponderEventsDeleted: r.rows[0]?.n }, 'transponder history retention'))
+    .catch((err) => app.log.error({ err }, 'transponder retention failed'));
 }
 
 // Täglich (nach der Aufbewahrung): Hashkette prüfen; intakt → signierter Checkpoint, Kopf ins Log (externe Kopie

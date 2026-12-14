@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { NavLink } from 'react-router-dom';
+import { useAuth } from '../auth/AuthProvider';
 import { api } from '../api/client';
 import type { LinkItem } from '../api/types';
 import { Icon } from '../components/Icon';
@@ -58,7 +60,7 @@ function IconPicker({ value, onChange }: { value: string; onChange: (v: string) 
   );
 }
 
-function LinkDialog({ open, link, groups, onClose, onSaved }: { open: boolean; link: LinkItem | null; groups: string[]; onClose: () => void; onSaved: () => void }) {
+function LinkDialog({ open, link, groups, base, team, onClose, onSaved }: { open: boolean; link: LinkItem | null; groups: string[]; base: string; team: boolean; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState(EMPTY);
   const [shownFor, setShownFor] = useState<string | null>(null);
   const key = open ? link?.id ?? 'new' : null;
@@ -69,11 +71,11 @@ function LinkDialog({ open, link, groups, onClose, onSaved }: { open: boolean; l
   return (
     <Dialog open={open} title={link ? 'Link bearbeiten' : 'Link hinzufügen'} onClose={onClose}
       actions={<>
-        {link ? <button className="btn text danger-text" disabled={busy} onClick={async () => { await api.del(`/api/links/${link.id}`); snack('Link gelöscht'); onSaved(); }}>Löschen</button> : null}
+        {link ? <button className="btn text danger-text" disabled={busy} onClick={async () => { await api.del(`${base}/${link.id}`); snack('Link gelöscht'); onSaved(); }}>Löschen</button> : null}
         <span className="grow" />
         <button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !valid}
-          onClick={() => void save(() => (link ? api.put(`/api/links/${link.id}`, v) : api.post('/api/links', v)), link ? 'Link gespeichert' : 'Link hinzugefügt', onSaved)}>Speichern</button>
+          onClick={() => void save(() => (link ? api.put(`${base}/${link.id}`, v) : api.post(base, v)), link ? 'Link gespeichert' : 'Link hinzugefügt', onSaved)}>Speichern</button>
       </>}>
       <ErrorBanner error={error} />
       <div className="field"><label htmlFor="l-title">Titel <span className="req">*</span></label>
@@ -88,13 +90,17 @@ function LinkDialog({ open, link, groups, onClose, onSaved }: { open: boolean; l
           <input id="l-note" className="input" maxLength={200} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="z. B. nur aus dem Admin-Netz" /></div>
       </div>
       <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
-      <p className="body-s muted mt-0">Nur Sie sehen Ihre Links. Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Tresor.</p>
+      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle mit Zugang zur Werkbank (Admins, UHD, Abteilungsleiter). Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Tresor.</p>
     </Dialog>
   );
 }
 
-export default function Links() {
-  const { data, error, loading, reload } = useApi(() => api.get<LinkItem[]>('/api/links'), []);
+export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
+  const { me } = useAuth();
+  const team = scope === 'team';
+  const base = team ? '/api/team-links' : '/api/links';
+  const canEdit = !team || me.role === 'admin';
+  const { data, error, loading, reload } = useApi(() => api.get<LinkItem[]>(base), [base]);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<LinkItem | 'new' | null>(null);
   const groups = useMemo(() => {
@@ -108,27 +114,33 @@ export default function Links() {
 
   return (
     <>
-      <PageHead title="Meine Links" sub="Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten">
-        <button className="btn filled" onClick={() => setEdit('new')}><Icon name="add" size={20} /> Link hinzufügen</button>
+      <PageHead title="Links" sub={team ? 'Gemeinsame Links der Abteilung – für alle gleich, gepflegt von den Admins' : 'Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten'}>
+        {canEdit ? <button className="btn filled" onClick={() => setEdit('new')}><Icon name="add" size={20} /> Link hinzufügen</button> : null}
       </PageHead>
+      <nav className="tabs" aria-label="Linklisten">
+        <NavLink to="/links/abteilung" className="tab"><Icon name="users_group" size={20} /> Abteilung</NavLink>
+        <NavLink to="/links" end className="tab"><Icon name="bookmark" size={20} /> Meine Links</NavLink>
+      </nav>
       <ErrorBanner error={error} />
       {(data ?? []).length > 6 ? (
         <div className="row links-search"><input className="input search-input" type="search" placeholder="Links durchsuchen" aria-label="Links durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       ) : null}
       {loading && !data ? <ListSkeleton rows={3} /> : null}
       {data && data.length === 0 ? (
-        <EmptyState icon="bookmark" title="Noch keine Links">
-          <p className="muted">Legen Sie hier die Seiten ab, die Sie täglich brauchen – nach Gruppen sortiert, auf jedem Rechner gleich.</p>
-          <button className="btn filled" onClick={() => setEdit('new')}><Icon name="add" size={20} /> Ersten Link anlegen</button>
+        <EmptyState icon={team ? 'users_group' : 'bookmark'} title={team ? 'Noch keine Abteilungs-Links' : 'Noch keine Links'}>
+          <p className="muted">{team
+            ? (canEdit ? 'Legen Sie hier Links ab, die alle in der Abteilung brauchen: Ticketsystem, Wiki, Verwaltungsoberflächen, Herstellerportale.' : 'Die Admins haben noch keine gemeinsamen Links angelegt.')
+            : 'Legen Sie hier die Seiten ab, die Sie täglich brauchen – nach Gruppen sortiert, auf jedem Rechner gleich.'}</p>
+          {canEdit ? <button className="btn filled" onClick={() => setEdit('new')}><Icon name="add" size={20} /> Ersten Link anlegen</button> : null}
         </EmptyState>
       ) : null}
       {groups.map(([g, items]) => (
         <section key={g || '-'} aria-label={g || 'Ohne Gruppe'} className="link-section">
           <h2 className={`link-group lt-${toneFor(g)}`}><span className="link-group-dot" aria-hidden="true" />{g || 'Ohne Gruppe'}<span className="link-count">{items.length}</span></h2>
-          <div className="link-grid">{items.map((l) => <LinkTile key={l.id} l={l} onEdit={() => setEdit(l)} />)}</div>
+          <div className="link-grid">{items.map((l) => <LinkTile key={l.id} l={l} onEdit={canEdit ? () => setEdit(l) : undefined} />)}</div>
         </section>
       ))}
-      <LinkDialog open={edit !== null} link={edit === 'new' ? null : edit} groups={groupNames} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />
+      {canEdit ? <LinkDialog open={edit !== null} link={edit === 'new' ? null : edit} groups={groupNames} base={base} team={team} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} /> : null}
     </>
   );
 }

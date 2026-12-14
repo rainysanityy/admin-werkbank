@@ -408,7 +408,7 @@ Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *A
 
 # Lager
 
-Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headsets und Zubehör. Es ist für Admins und für die Rolle **User-Help-Desk (UHD)** freigegeben. Der UHD sieht nur das Lager.
+Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headsets und Zubehör sowie die ausgegebenen Türtransponder. Es ist für Admins und für die Rolle **User-Help-Desk (UHD)** freigegeben. Der UHD sieht nur das Lager.
 
 ![Lager – Bestand](../screenshots/31-lager-bestand.png)
 
@@ -446,6 +446,26 @@ Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer, Inventarnummer 
 Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Person, Ticket, gebucht von). Das Journal lässt sich nicht ändern. Fehler werden mit einer *Korrektur* ausgeglichen.
 
 ![Journal](../screenshots/35-lager-journal.png)
+
+## Türtransponder
+
+Der Reiter **Transponder** zeigt, welche Türtransponder, Zutrittskarten und Schlüssel an wen ausgegeben sind. Oben stehen die Zahlen *Ausgegeben*, *Im Lager*, *Verloren, noch nicht gesperrt* und *Rückgabe überfällig*; ein Klick auf eine Kachel filtert die Liste.
+
+![Türtransponder](../screenshots/99-transponder.png)
+
+* **Transponder erfassen**: eine oder mehrere Nummern (eine pro Zeile, z. B. eine ganze Lieferung), Art (*Transponder*, *Karte*, *Schlüssel*) und das **Schließprofil** (welche Türen bzw. Bereiche). Jede Nummer gibt es nur einmal.
+* **Ausgeben**: Person, Abteilung, Ticket und optional *Rückgabe bis* (z. B. bei Praktikum, Fremdfirma, befristetem Vertrag). Ist das Datum überschritten, steht der Transponder rot in der Liste und unter *Handlungsbedarf*.
+* **Zurücknehmen**: der Transponder ist wieder im Lager.
+* **Verlust melden**: Status *Verloren – sperren!*. Den Transponder **sofort im Schließsystem sperren** und danach **Gesperrt bestätigen**. Bis dahin erinnert die Glocke täglich.
+* **Ausmustern** für defekte Transponder. Löschen dürfen nur Admins und nur, solange ein Transponder nicht ausgegeben oder verloren ist.
+
+Ein Klick auf eine Zeile öffnet den Transponder mit seinem **Verlauf** (wer, wann, an wen, Ticket). Der Verlauf lässt sich nicht ändern. **CSV** lädt die gefilterte Liste herunter, z. B. für die jährliche Prüfung der Zutrittsberechtigungen mit den Abteilungsleitungen.
+
+![Transponder mit Verlauf](../screenshots/100-transponder-detail.png)
+
+::: warning
+Die Werkbank ersetzt nicht die Schließanlagen-Software: Sie dokumentiert nur, wer welchen Transponder hat. Berechtigungen werden weiterhin im Schließsystem gesetzt und entzogen.
+:::
 
 ## Ansicht für den User-Help-Desk
 
@@ -493,15 +513,25 @@ Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; w
 Keine Kennwörter in Dokumente schreiben – dafür ist der Tresor da. Dokumente liegen nicht verschlüsselt wie der Tresor in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.
 :::
 
-# Meine Links
+# Links
 
-Unter **Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberflächen von Firewall, Switches und Hypervisor, Wiki, Herstellerportale. So braucht es keine Browser-Favoriten, und die Sammlung ist an jedem Rechner gleich.
+Unter **Links** gibt es zwei Reiter: **Abteilung** mit den gemeinsamen Links für alle und **Meine Links** mit den persönlichen.
+
+## Abteilungs-Links
+
+Die Abteilungs-Links sehen **alle** Personen mit Zugang zur Werkbank (Admins, User-Help-Desk, Abteilungsleitung) gleich, auf der Seite *Links* und oben auf der Startseite. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
+
+![Abteilungs-Links](../screenshots/101-links-abteilung.png)
+
+## Meine Links
+
+Unter **Meine Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberflächen von Firewall, Switches und Hypervisor, Wiki, Herstellerportale. So braucht es keine Browser-Favoriten, und die Sammlung ist an jedem Rechner gleich.
 
 ![Meine Links](../screenshots/42-meine-links.png)
 
-* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben.
+* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
 * Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
-* Die Links sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
+* Die Links unter *Meine Links* sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
 
 ![Link anlegen](../screenshots/43-link-anlegen.png)
 

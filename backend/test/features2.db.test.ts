@@ -234,4 +234,45 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     for (const id of [d.body.id, p.body.id]) expect((await call('admin', 'DELETE', `/api/docs/${id}`)).status).toBe(200);
     expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(200);
   }, 30_000);
+
+  it('Türtransponder: Ausgabe, Verlust, Sperre, Rückgabe; Rollen; Abteilungs-Links', async () => {
+    const n1 = `T-${tag}-1`; const n2 = `T-${tag}-2`;
+    const c = await call('uhd', 'POST', '/api/stock/transponders', { numbers: [n1, n2, n1], profile: 'Haupteingang, Etage 2' });
+    expect(c.status).toBe(201);
+    expect(c.body.ids.length).toBe(2);
+    expect((await call('uhd', 'POST', '/api/stock/transponders', { numbers: [n1] })).status).toBe(409);
+    const id = c.body.ids[0];
+    const act = (who: 'uhd' | 'admin' | 'lead', body: object) => call(who, 'POST', `/api/stock/transponders/${id}/action`, body);
+    expect((await act('uhd', { action: 'issue' })).body.error).toBe('transponder_holder');
+    const iss2 = await act('uhd', { action: 'issue', holder: 'Erika Muster', department: 'Personal', due_back: '2099-01-31', ticket: 'INC-1' });
+    expect(iss2.body.status).toBe('issued');
+    expect((await act('uhd', { action: 'issue', holder: 'X' })).body.error).toBe('transponder_status');
+    expect((await act('uhd', { action: 'block' })).body.error).toBe('transponder_status');
+    expect((await act('uhd', { action: 'lost', note: 'in der Kantine verloren' })).body.status).toBe('lost');
+    expect((await act('uhd', { action: 'block' })).body.status).toBe('blocked');
+    const back = await act('uhd', { action: 'return', note: 'wiedergefunden, neu angelernt' });
+    expect(back.body.status).toBe('stock');
+    expect(back.body.holder).toBe('');
+    const ev = await call('uhd', 'GET', `/api/stock/transponders/${id}/events`);
+    expect(ev.body.map((e: { kind: string }) => e.kind)).toEqual(['return', 'block', 'lost', 'issue', 'create']);
+    expect(ev.body.find((e: { kind: string }) => e.kind === 'issue').holder).toBe('Erika Muster');
+    const s = await call('admin', 'GET', '/api/search?q=' + encodeURIComponent(n2));
+    expect(s.body.results.some((r: { type: string }) => r.type === 'transponder')).toBe(true);
+    // Abteilungsleiter ohne Lager-Freigabe: nichts; UHD darf nicht löschen
+    expect((await call('lead', 'GET', '/api/stock/transponders')).status).toBe(403);
+    expect((await call('uhd', 'DELETE', `/api/stock/transponders/${id}`)).status).toBe(403);
+    for (const x of c.body.ids) expect((await call('admin', 'DELETE', `/api/stock/transponders/${x}`)).status).toBe(200);
+    // Verlauf bleibt nach dem Löschen erhalten (append-only)
+    expect((await pool.query('SELECT count(*)::int AS n FROM transponder_events WHERE number = $1', [n1])).rows[0].n).toBeGreaterThan(4);
+
+    // Abteilungs-Links: Admin pflegt, alle lesen
+    const l = await call('admin', 'POST', '/api/team-links', { title: `Wiki ${tag}`, url: 'https://wiki.example.local', group_name: 'Abteilung' });
+    expect(l.status).toBe(201);
+    expect((await call('uhd', 'GET', '/api/team-links')).body.some((x: { id: string }) => x.id === l.body.id)).toBe(true);
+    expect((await call('lead', 'GET', '/api/team-links')).status).toBe(200);
+    expect((await call('uhd', 'POST', '/api/team-links', { title: 'x', url: 'https://x.example' })).status).toBe(403);
+    expect((await call('lead', 'DELETE', `/api/team-links/${l.body.id}`)).status).toBe(403);
+    expect((await call('admin', 'POST', '/api/team-links', { title: 'x', url: 'javascript:alert(1)' })).status).toBe(400);
+    expect((await call('admin', 'DELETE', `/api/team-links/${l.body.id}`)).status).toBe(200);
+  });
 });

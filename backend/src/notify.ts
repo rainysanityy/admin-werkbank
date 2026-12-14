@@ -1,3 +1,4 @@
+import { TRANSPONDER_NOTICE_SQL } from './routes/transponders.js';
 import { PATCH_NOTICE_SQL } from './routes/patches.js';
 import { DOC_REVIEW_SQL } from './routes/docs.js';
 import type { DbClient } from './db.js';
@@ -116,6 +117,19 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
       link: '/lager', dedupeKey: `stock:${a.id}:${a.available === 0 ? 'leer' : 'knapp'}:${day}`,
     });
     count++;
+  }
+  const tp = await db.query<{ id: string; number: string; holder: string; lost_unblocked: boolean; overdue: boolean; due_back: string | null }>(TRANSPONDER_NOTICE_SQL);
+  for (const t of tp.rows) {
+    if (t.lost_unblocked) {
+      await notify(db, { audience: 'stock', kind: 'transponder.lost', severity: 'error', title: `Transponder ${t.number} verloren – im Schließsystem sperren`,
+        body: t.holder ? `Zuletzt bei ${t.holder}. Nach dem Sperren „Gesperrt bestätigen“.` : 'Nach dem Sperren „Gesperrt bestätigen“.',
+        link: '/lager/transponder', dedupeKey: `transponder:lost:${t.id}:${day}` });
+      count++;
+    } else if (t.overdue) {
+      await notify(db, { audience: 'stock', kind: 'transponder.overdue', severity: 'warning', title: `Transponder ${t.number}: Rückgabe überfällig`,
+        body: t.holder ? `Ausgegeben an ${t.holder}` : '', link: '/lager/transponder', dedupeKey: `transponder:overdue:${t.id}:${isoWeek(new Date())}` });
+      count++;
+    }
   }
   const report = opts.hardening ? await opts.hardening().catch(() => null) : null;
   const failed = report?.checks?.filter((c) => c.status === 'fail') ?? [];

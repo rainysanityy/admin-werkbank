@@ -736,3 +736,12 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .ssh-host .row { align-items: center; gap: 12px; }
 .ssh-host .btn { align-self: stretch; justify-content: center; }
 .ssh-host .stack-0 { flex: 1; }
+
+/* Lager → Transponder */
+.tp-chips { margin-bottom: 14px; }
+.tp-actions { margin: 18px 0 6px; }
+.tp-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow: auto; }
+.tp-history li { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.tp-history li:last-child { border-bottom: 0; }
+.tp-history .chip { min-width: 96px; justify-content: center; }
+.tp-quick{text-align:right;vertical-align:middle}

@@ -235,3 +235,14 @@ export interface DocItem {
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
 export interface DocDetail extends DocItem { content: string | null; versions: DocVersion[] }
 export interface DocTree { folders: DocFolder[]; docs: DocItem[] }
+
+export type TransponderStatus = 'stock' | 'issued' | 'lost' | 'blocked' | 'retired';
+export interface Transponder {
+  id: string; number: string; kind: 'transponder' | 'karte' | 'schluessel'; profile: string; status: TransponderStatus;
+  holder: string; department: string; issued_at: string | null; due_back: string | null; lost_at: string | null; ticket: string; notes: string;
+  overdue: boolean; created_by: string; created_at: string; updated_by: string; updated_at: string;
+}
+export interface TransponderEvent {
+  id: string; transponder_id: string | null; number: string; kind: 'create' | 'update' | 'issue' | 'return' | 'lost' | 'block' | 'retire' | 'delete';
+  holder: string; ticket: string; note: string; created_by: string; created_at: string;
+}

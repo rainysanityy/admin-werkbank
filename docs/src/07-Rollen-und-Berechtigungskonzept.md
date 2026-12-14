@@ -91,6 +91,9 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Funktion | Werkbank-Admin | UHD | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
 |---|---|---|---|---|
 | Lager (Bestand, Geräte, Journal) | ✓ | ✓ | – | – |
+| Türtransponder ansehen, erfassen, ausgeben, zurücknehmen, Verlust melden | ✓ | ✓ (mit Freigabe *Lager*; *Lesen* = nur ansehen) | Datenbank (technisch) | – |
+| Transponder löschen (nicht ausgegeben/verloren) | ✓ (protokolliert) | – | – | – |
+| Transponder-Verlauf ändern oder löschen | – (append-only, Löschfrist automatisch) | – | – | – |
 | Aufgaben ansehen, anlegen, ändern, kommentieren, verschieben | ✓ | – | Datenbank (technisch) | – |
 | Aufgabe übernehmen bzw. zuweisen | ✓ (nur an Personen mit Admin-Zugang, die sich angemeldet haben) | – | – | – |
 | Aufgabe löschen (mit Kommentaren und Verlauf) | ✓ (protokolliert) | – | – | – |
@@ -119,6 +122,8 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Werkzeug-Freigaben je Rolle festlegen | ✓ (protokolliert) | – | – | – |
 | Startseite | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
+| Abteilungs-Links lesen | ✓ | ✓ (alle Rollen) | – | – |
+| Abteilungs-Links anlegen, ändern, löschen | ✓ (protokolliert) | – | – | – |
 | Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
@@ -187,3 +192,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.6 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben je Rolle (Default-Deny), Whiteboard |
 | 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Tresor/Protokoll/Einstellungen fest Admin |
 | 0.8 | Dezember 2026 | Seite Dokumentation, Wartungsfenster und Patch-Stand in bestehenden Freigaben, Web-SSH nur Admin, globale Suche, Datei-Konverter |
+| 0.9 | Dezember 2026 | Türtransponder unter der Freigabe *Lager*, Abteilungs-Links (lesen alle, ändern Admins) |

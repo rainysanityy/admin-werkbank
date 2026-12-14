@@ -55,6 +55,7 @@ const stockRoutes = (
   <>
     <Route path="/lager" element={<Stock />} />
     <Route path="/lager/geraete" element={<Stock tab="devices" />} />
+    <Route path="/lager/transponder" element={<Stock tab="transponder" />} />
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
   </>
 );
@@ -76,6 +77,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
+          <Route path="/links/abteilung" element={<Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}
@@ -95,6 +97,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/links" element={<Links />} />
+          <Route path="/links/abteilung" element={<Links scope="team" />} />
           {taskRoutes}
           {uptimeRoutes}
           {serverRoutes}

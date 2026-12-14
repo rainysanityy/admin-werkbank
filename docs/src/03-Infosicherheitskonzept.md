@@ -52,7 +52,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | A3 | Uptime-Überwachung | Scheduler im Backend, prüft Ziele über das Netz `probe` |
 | A4 | Server- und IP-Dokumentation | Netze, Hosts, Zuständigkeiten |
 | A5 | Protokoll | Hash-verkettetes Audit-Log in PostgreSQL |
-| A6 | Lager | Bestand, Geräte, Journal (Admins, UHD) |
+| A6 | Lager | Bestand, Geräte, Journal, Türtransponder (Admins, UHD) |
 | A7 | Nutzerverwaltung | Änderungen an Keycloak-Konten über den Client `werkbank-admin-api` |
 | A8 | Öffentliche Statusseite | Lesender, anonymer Endpunkt `/api/public/status` und Seite `/status` |
 | A9 | Härtungsbericht | Root-Timer auf dem Host, Bericht nur lesend im Backend eingebunden |
@@ -266,6 +266,11 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Wartungsfenster:** unterdrücken nur Alarme und die Wertung in der Verfügbarkeit; Prüfungen laufen weiter und sind markiert. Höchstdauer 14 Tage; Änderungen protokolliert.
 * **Globale Suche:** nutzt dieselben Seiten- und Werkzeugfreigaben wie die einzelnen Bereiche; Tresor-Treffer nur für Admins und nur mit Namen. **Datei-Konverter:** läuft vollständig im Browser, keine Server-Schnittstelle.
 
+## Türtransponder und Abteilungs-Links (ab Dezember 2026)
+
+* **Türtransponder:** Teil der Seite *Lager* (gleiche Freigabe `lager`, *Lesen* = nur ansehen). Die Werkbank dokumentiert Ausgabe, Rückgabe und Verlust, sie steuert **nicht** das Schließsystem (keine Schnittstelle, kein Angriffspfad zur Zutrittskontrolle). Verlauf append-only (`SELECT`/`INSERT`), Statuswechsel nur über festgelegte Aktionen. Ein verlorener Transponder bleibt in der Glocke, bis die Sperre im Schließsystem bestätigt ist (Maßnahme zu INF.1/INF.2 Zutrittsregelung); überfällige Rückgaben werden wöchentlich gemeldet. Löschen nur durch Admins und nur für Transponder, die nicht ausgegeben oder verloren sind. CSV-Export mit Schutz gegen Formel-Injection.
+* **Abteilungs-Links:** lesen alle Rollen, ändern nur Admins (`teamlink.*` im Protokoll). Nur `http(s)`-Adressen, keine Zugangsdaten in der Adresse, Darstellung als Text. Restrisiko: ein manipulierter Link lenkt Kolleginnen und Kollegen auf eine Phishing-Seite – Gegenmaßnahme: Änderung nur durch Admins mit 2FA, Protokoll, Adresse an der Kachel sichtbar.
+
 # Organisatorische Maßnahmen
 
 * Zugang nur über die Gruppe `/Werkbank-Admins`, Aufnahme auf Antrag mit Freigabe der IT-Leitung, halbjährliche Rezertifizierung (Rollen- und Berechtigungskonzept).
@@ -363,3 +368,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter, Werkzeug-Freigaben, Whiteboard; erweiterte Host-Härtung, nicht umgesetzte Maßnahmen mit Begründung (Risikoakzeptanz) |
 | 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle; weitere Host-Härtung (Bootparameter, Paketsignaturen, Dateien, Container, TLS, Ports, Backup); Live-Prüfung der Keycloak-Einstellungen |
 | 0.7 | Dezember 2026 | Web-SSH-Terminal mit Gateway und Aufzeichnung, Patch-Agenten, Dokumentation, Wartungsfenster, globale Suche, Datei-Konverter (R14–R18) |
+| 0.8 | Dezember 2026 | Texteditor für die Dokumentation (JSON-Positivliste), Türtransponder, Abteilungs-Links |

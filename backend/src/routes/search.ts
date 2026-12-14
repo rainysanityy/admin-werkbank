@@ -57,6 +57,10 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
                   '/lager/geraete?q=' || d.serial_no AS link
              FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
             WHERE d.serial_no ILIKE $1 OR d.asset_tag ILIKE $1 OR d.assigned_to ILIKE $1 OR a.name ILIKE $1 LIMIT ${PER_TYPE}`, [like]);
+      run(`SELECT 'transponder' AS type, id::text, 'Transponder ' || number AS title,
+                  concat_ws(' · ', CASE status WHEN 'issued' THEN 'ausgegeben' WHEN 'stock' THEN 'im Lager' WHEN 'lost' THEN 'verloren' WHEN 'blocked' THEN 'gesperrt' ELSE 'ausgemustert' END,
+                            nullif(holder, ''), nullif(profile, '')) AS subtitle, '/lager/transponder?q=' || number AS link
+             FROM transponders WHERE number ILIKE $1 OR holder ILIKE $1 OR department ILIKE $1 OR profile ILIKE $1 ORDER BY lower(number) LIMIT ${PER_TYPE}`, [like]);
       run(`SELECT 'article' AS type, id::text, name AS title, concat_ws(' · ', nullif(manufacturer, ''), category) AS subtitle, '/lager?q=' || name AS link
              FROM stock_articles WHERE name ILIKE $1 OR manufacturer ILIKE $1 OR category ILIKE $1 ORDER BY lower(name) LIMIT ${PER_TYPE}`, [like]);
     }

@@ -107,6 +107,7 @@ vi .env
 | `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
 | `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
 | `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
+| `TRANSPONDER_HISTORY_DAYS` | Aufbewahrung des Transponder-Verlaufs (an wen wann ausgegeben), Standard 1095 Tage (3 Jahre), mindestens 365 |
 | `SSH_MAX_SESSIONS` | gleichzeitige Sitzungen im Gateway, Standard 20 (je Person höchstens 5) |
 
 `init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Tresor-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
@@ -268,6 +269,7 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
 | Agent von fremder IP (Token kopiert) | HTTP 403, Eintrag `patch.report` (denied, `ip_mismatch`) im Protokoll |
 | SSH-Terminal auf Testserver, danach *SSH-Sitzungen → Abspielen* | Sitzung läuft; Aufzeichnung abspielbar, Einträge `ssh.session.*` und `ssh.recording.view` |
+| UHD: Transponder ausgeben, Verlust melden; Abteilungs-Link als UHD anlegen | Ausgabe im Verlauf, Glocke meldet den Verlust; Link anlegen abgelehnt (HTTP 403) |
 | Wartungsfenster für einen Monitor, Dienst stoppen | Monitor zeigt *Wartung*, keine Benachrichtigung |
 | Header-Prüfung (z. B. `curl -I`) | HSTS, CSP, `X-Content-Type-Options`, kein `Server`-Versionsstring |
 

@@ -96,7 +96,9 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilungsleiter` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
-| täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), Ende abgelaufener Wartungsfenster |
+| täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
+| wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
+| jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
 | wöchentlich | *Inventar → Patch-Stand*: Server mit *meldet nicht* (älter als `PATCH_STALE_HOURS`) oder offenen Sicherheitsupdates älter als `PATCH_SECURITY_DAYS` klären |
 | monatlich | *Doku*: Seiten mit überschrittenem Prüfdatum überarbeiten oder neu freigeben; Wartungsfenster für Patch-Tage vorab eintragen |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
@@ -303,6 +305,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | „Anmeldung der Werkbank an OpenBao fehlgeschlagen“ | `role_id`/`secret_id` falsch oder leer | Dateien in `secrets/openbao/` prüfen, Backend neu erzeugen (`--force-recreate`) |
 | Alle Ping-Monitore rot | `ping_group_range` nicht gesetzt | `docker compose up -d --force-recreate backend` |
 | Monitor rot, Dienst läuft | Firewall vom Werkbank-Server zum Ziel | Meldung in den Details, Freigabe beantragen |
+| Transponder verloren gemeldet | Person hat Transponder verloren | **Sofort** im Schließsystem sperren, in der Werkbank *Verlust melden* und *Gesperrt bestätigen*; neuen Transponder ausgeben. Bei Generalschlüsseln ISB informieren (Sicherheitsvorfall) |
 | Admin hat Telefon/Authenticator verloren | Tresor-TOTP nicht verfügbar | Eine andere Person: Tresor → TOTP-Zugänge → Zurücksetzen. Die betroffene Person richtet beim nächsten Öffnen neu ein |
 | „Zu viele Fehlversuche“ | 5 falsche Codes | 15 Minuten warten; bei Verdacht Protokoll prüfen (`vault.unlock`, denied) |
 | Alle haben ihr Tresor-TOTP verloren | keine Person kann zurücksetzen | Datenbank: `DELETE FROM werkbank.vault_totp;` als `postgres` (im Betriebsbuch vermerken, ISB informieren) |
@@ -356,3 +359,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.5 | Dezember 2026 | Whiteboard, Rolle Abteilungsleiter und Werkzeug-Freigaben in der Rezertifizierung, zentrale Protokollierung, nicht umgesetzte Härtungsmaßnahmen |
 | 0.6 | Dezember 2026 | Seiten-Freigaben in der Rezertifizierung, Neustart nach Bootparametern, Prüfungen für Container, TLS, Ports, Backup und Keycloak |
 | 0.7 | Dezember 2026 | Web-SSH-Gateway, Patch-Agent, Wartungsfenster, Dokumentation, neue Runbooks und Secrets |
+| 0.8 | Dezember 2026 | Türtransponder (Routinen, Runbook Verlust, Löschfrist), Abteilungs-Links |

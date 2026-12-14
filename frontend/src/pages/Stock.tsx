@@ -1,4 +1,5 @@
 import { useCanEdit } from '../auth/AuthProvider';
+import Transponders from './Transponders';
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -420,17 +421,18 @@ function Journal() {
   );
 }
 
-export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'devices' | 'journal' }) {
+export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'devices' | 'journal' | 'transponder' }) {
   const [, setTick] = useState(0);
   return (
     <>
-      <PageHead title="Lager" sub="Laptops, Monitore, Tastaturen und Zubehör – Bestand, Ausgabe, Rücknahme" />
+      <PageHead title="Lager" sub="Laptops, Monitore, Zubehör und Türtransponder – Bestand, Ausgabe, Rücknahme" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/lager" end className="tab"><Icon name="package" size={20} /> Bestand</NavLink>
         <NavLink to="/lager/geraete" className="tab"><Icon name="laptop" size={20} /> Geräte</NavLink>
+        <NavLink to="/lager/transponder" className="tab"><Icon name="key" size={20} /> Transponder</NavLink>
         <NavLink to="/lager/journal" className="tab"><Icon name="history" size={20} /> Journal</NavLink>
       </nav>
-      {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : <Journal />}
+      {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'transponder' ? <Transponders /> : <Journal />}
     </>
   );
 }

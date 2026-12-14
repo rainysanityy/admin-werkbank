@@ -20,6 +20,7 @@ import { whiteboardRoutes } from './routes/whiteboard.js';
 import { auditRoutes } from './routes/audit.js';
 import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
+import { transponderRoutes } from './routes/transponders.js';
 import { integrationRoutes } from './routes/integration.js';
 import { userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
@@ -156,6 +157,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
+  await app.register(transponderRoutes, { pool: opts.pool });
   await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? ''] });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });

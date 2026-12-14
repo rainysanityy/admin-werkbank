@@ -95,6 +95,18 @@ function MyTasks({ tasks }: { tasks: NonNullable<HomeData['tasks']> }) {
   );
 }
 
+function TeamLinks() {
+  const links = useApi(() => api.get<LinkItem[]>('/api/team-links'), []);
+  const items = (links.data ?? []).slice(0, 12);
+  if (!items.length) return null;
+  return (
+    <section aria-label="Links der Abteilung">
+      <div className="section-title"><h2 className="title-l mt-0 mb-0">Abteilung</h2><Link to="/links/abteilung" className="btn text"><Icon name="users_group" size={18} /> Alle</Link></div>
+      <div className="link-grid">{items.map((l) => <LinkTile key={l.id} l={l} />)}</div>
+    </section>
+  );
+}
+
 function MyLinks() {
   const links = useApi(() => api.get<LinkItem[]>('/api/links'), []);
   const items = (links.data ?? []).slice(0, 8);
@@ -157,6 +169,7 @@ export default function Home() {
           ) : null}
           <Notices items={data.notifications} />
         </div>
+        <TeamLinks />
         <MyLinks />
       </>
     );
@@ -216,6 +229,7 @@ export default function Home() {
             </div>
             {data.stock ? <StockCard stock={data.stock} /> : null}
           </div>
+          <TeamLinks />
           <MyLinks />
         </div>
         <aside className="stack sticky-side">

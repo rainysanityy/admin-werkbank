@@ -24,7 +24,9 @@ export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'integration';
  * /api/tools/ ist nur die Tür: welches Werkzeug eine Rolle wirklich nutzen darf, entscheidet routes/tools.ts
  * anhand der Freigaben, die Admins unter Werkzeuge → Berechtigungen setzen (tool_grants, ebenfalls Default-Deny).
  */
-const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/', '/api/tools/',
+const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/',
+  // Abteilungs-Links: lesen alle, ändern nur Admins (requireAdmin in routes/links.ts)
+  '/api/team-links', '/api/notifications', '/api/notifications/', '/api/tools/',
   // Whiteboard: Tür für alle Rollen, die eigentliche Freigabe prüft routes/whiteboard.ts (Werkzeug „whiteboard“)
   '/api/whiteboards', '/api/whiteboards/',
   // Globale Suche: Tür für alle, Treffer nur aus freigegebenen Seiten (routes/search.ts)

@@ -7,6 +7,7 @@ import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice,
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoFeatures, demoPublicMaintenances } from './demoFeatures';
+import { demoTransponders } from './demoTransponders';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -621,6 +622,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   demoLastQuery = url.split('?')[1] ?? '';
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
+  if (path.startsWith('/api/stock/transponders') || path.startsWith('/api/team-links')) { const t = demoTransponders(method, path, body, demoRole); if (t !== undefined) return r(t); }
   if (/^\/api\/(maintenance|patches|search|ssh|docs)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
     if (f !== undefined) return r(f);

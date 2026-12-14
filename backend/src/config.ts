@@ -53,6 +53,8 @@ const EnvSchema = z.object({
   MONITOR_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
   RETENTION_CHECK_DAYS: z.coerce.number().int().min(7).max(3650).default(90),
   RETENTION_AUDIT_DAYS: z.coerce.number().int().min(30).default(365),
+  // Verlauf der Türtransponder (Ausgaben, Rückgaben) – Datenschutzkonzept
+  TRANSPONDER_HISTORY_DAYS: z.coerce.number().int().min(365).max(3650).default(1095),
   // 0 = Scheduler aus (z. B. für eine zweite Instanz)
   MONITOR_SCHEDULER: z.coerce.number().int().min(0).max(1).default(1),
   // Tresor: Schlüsseldatei (Docker-Secret). Fehlt sie, ist der Tresor abgeschaltet.
