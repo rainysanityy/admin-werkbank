@@ -17,12 +17,15 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
 MAX_PKGS=500
 SELF="$(readlink -f "$0")"
 
 die() { echo "werkbank-patch-agent: $*" >&2; exit 1; }
+log() { echo "werkbank-patch-agent: $*" >&2; }
+# Kein stiller Abbruch durch set -e: Zeile, Befehl und Exit-Code ins Journal
+trap 'rc=$?; echo "werkbank-patch-agent: Abbruch in Zeile ${LINENO} (Exit ${rc}): ${BASH_COMMAND}" >&2' ERR
 
 install_timer() {
   [ "$(id -u)" -eq 0 ] || die "bitte als root ausführen"
@@ -130,28 +133,39 @@ LAST_UPDATE=""
 declare -a PKGS=()          # name|from|to|security
 TOTAL=0; SECURITY=0
 
+PMERR="$(mktemp)"; HDR=""
+trap 'rm -f "$PMERR" ${HDR:+"$HDR"}' EXIT
+# Fehlerausgabe des Paketmanagers zeigen, wenn er wirklich scheitert (dnf: 100 = Updates vorhanden)
+pm_fail() { log "$1 fehlgeschlagen (Exit $2): $(tail -n 5 "$PMERR" | tr '\n' ' ')"; }
+
 latest_vmlinuz() { ls -1 /boot/vmlinuz-* 2>/dev/null | sed 's#^/boot/vmlinuz-##' | { grep -v rescue || true; } | sort -V | tail -n1 || true; }
 
 if command -v dnf >/dev/null 2>&1; then
   PM="dnf"
+  log "$VERSION: prüfe Updates mit dnf"
   declare -A SEC=()
-  while read -r name _rest; do [ -n "$name" ] && SEC["${name%.*}"]=1; done < <(dnf -q check-update --security 2>/dev/null | awk 'NF>=3 && $1 ~ /\./ {print $1}' || true)
+  rc=0; sec_out="$(dnf -q check-update --security 2>"$PMERR")" || rc=$?
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 100 ] || pm_fail "dnf check-update --security" "$rc"
+  while read -r name _rest; do [ -n "$name" ] && SEC["${name%.*}"]=1; done < <(awk 'NF>=3 && $1 ~ /\./ {print $1}' <<<"$sec_out" || true)
+  rc=0; all_out="$(dnf -q check-update 2>"$PMERR")" || rc=$?
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 100 ] || { pm_fail "dnf check-update" "$rc"; die "Update-Stand nicht ermittelbar – nichts gemeldet"; }
   while read -r na ver _repo; do
     name="${na%.*}"
     from="$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' "$name" 2>/dev/null | tail -n1 || true)"
     s=false; [ -n "${SEC[$name]:-}" ] && s=true
     PKGS+=("$(clean "$name" 120)|$(clean "$from")|$(clean "$ver")|$s")
-  done < <(dnf -q check-update 2>/dev/null | awk 'NF==3 && $1 ~ /\./ && $1 !~ /^(Obsoleting|Security:)/ {print $1, $2, $3}' || true)
+  done < <(awk 'NF==3 && $1 ~ /\./ && $1 !~ /^(Obsoleting|Security:)/ {print $1, $2, $3}' <<<"$all_out" || true)
   if command -v needs-restarting >/dev/null 2>&1; then needs-restarting -r >/dev/null 2>&1 || REBOOT=true
   elif dnf needs-restarting --help >/dev/null 2>&1; then dnf -q needs-restarting -r >/dev/null 2>&1 || REBOOT=true
   fi
-  KERNEL_LATEST="$(rpm -q --last kernel-core kernel 2>/dev/null | head -n1 | awk '{print $1}' | sed -E 's/^kernel(-core)?-//')"
-  LAST_UPDATE="$(rpm -qa --last 2>/dev/null | head -n1 | sed -E 's/^[^ ]+ +//')"
+  # "|| true": head schließt die Pipe (rpm Exit 141), "kernel" kann fehlen (rpm Exit 1) – beides kein Fehler
+  KERNEL_LATEST="$(rpm -q --last kernel-core kernel 2>/dev/null | head -n1 | awk '{print $1}' | sed -E 's/^kernel(-core)?-//' || true)"
+  LAST_UPDATE="$(rpm -qa --last 2>/dev/null | head -n1 | sed -E 's/^[^ ]+ +//' || true)"
 elif command -v apt-get >/dev/null 2>&1; then
   PM="apt"
   if [ "$APT_UPDATE" = "1" ]; then
     lists_age=$(( $(date +%s) - $(stat -c %Y /var/lib/apt/lists 2>/dev/null || echo 0) ))
-    [ "$lists_age" -gt 21600 ] && { apt-get update -qq >/dev/null 2>&1 || true; }
+    [ "$lists_age" -gt 21600 ] && { apt-get update -qq >/dev/null 2>"$PMERR" || pm_fail "apt-get update" "$?"; }
   fi
   while read -r line; do
     # Inst paket [alt] (neu quelle [arch])
@@ -176,7 +190,7 @@ elif command -v zypper >/dev/null 2>&1; then
   rc=0; zypper needs-rebooting >/dev/null 2>&1 || rc=$?
   [ "$rc" -eq 102 ] && REBOOT=true
   KERNEL_LATEST="$(latest_vmlinuz)"
-  LAST_UPDATE="$(rpm -qa --last 2>/dev/null | head -n1 | sed -E 's/^[^ ]+ +//')"
+  LAST_UPDATE="$(rpm -qa --last 2>/dev/null | head -n1 | sed -E 's/^[^ ]+ +//' || true)"
 else
   die "kein unterstützter Paketmanager (dnf, apt, zypper)"
 fi
@@ -212,12 +226,15 @@ if [ "$DRY" -eq 1 ]; then
 fi
 
 # ---------------------------------------------------------------- Senden (Token nicht in der Prozessliste: Header aus Datei)
-HDR="$(mktemp)"; trap 'rm -f "$HDR"' EXIT
+HDR="$(mktemp)"
 printf 'Authorization: Bearer %s\n' "$TOKEN" > "$HDR"
 CA_OPT=()
 [ -n "$WERKBANK_CA" ] && CA_OPT=(--cacert "$WERKBANK_CA")
-code="$(printf '%s' "$BODY" | curl -sS -o /dev/null -w '%{http_code}' --proto '=https' --tlsv1.2 --max-time 30 "${CA_OPT[@]}" \
-  -H @"$HDR" -H 'Content-Type: application/json' --data-binary @- "$WERKBANK_URL/api/agent/patch-report")" || die "Werkbank nicht erreichbar"
+[ -z "$WERKBANK_CA" ] || [ -r "$WERKBANK_CA" ] || die "WERKBANK_CA=${WERKBANK_CA} nicht lesbar"
+# curl meldet Ursache selbst auf stderr (-sS): Zertifikat, DNS, Proxy, Zeitüberschreitung
+rc=0; code="$(printf '%s' "$BODY" | curl -sS -o /dev/null -w '%{http_code}' --proto '=https' --tlsv1.2 --max-time 30 "${CA_OPT[@]}" \
+  -H @"$HDR" -H 'Content-Type: application/json' --data-binary @- "$WERKBANK_URL/api/agent/patch-report")" || rc=$?
+[ "$rc" -eq 0 ] || die "Werkbank ${WERKBANK_URL} nicht erreichbar (curl Exit ${rc}; 60 = Zertifikat nicht vertrauenswürdig, 6 = DNS, 7 = keine Verbindung, 28 = Zeitüberschreitung, 5/56 = Proxy)"
 case "$code" in
   200) echo "gemeldet: $TOTAL Updates, davon $SECURITY Sicherheit, Neustart nötig: $REBOOT" ;;
   401) die "Token abgelehnt (widerrufen oder falsch) – in der Werkbank neu erzeugen" ;;
