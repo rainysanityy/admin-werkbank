@@ -22,7 +22,7 @@ export const TOOL_CATALOG = [
 ] as const;
 export type ToolId = (typeof TOOL_CATALOG)[number]['id'];
 export const TOOL_IDS = TOOL_CATALOG.map((t) => t.id) as ToolId[];
-export const GRANTABLE_ROLES = ['uhd', 'lead'] as const;
+export const GRANTABLE_ROLES = ['uhd', 'lead', 'extern'] as const;
 export type GrantRole = (typeof GRANTABLE_ROLES)[number];
 
 export class ToolAccess {
@@ -42,7 +42,7 @@ export class ToolAccess {
 
   async allowedFor(role: string): Promise<ToolId[]> {
     if (role === 'admin') return [...TOOL_IDS];
-    if (role !== 'uhd' && role !== 'lead') return [];
+    if (role !== 'uhd' && role !== 'lead' && role !== 'extern') return [];
     const g = (await this.grants()).get(role)!;
     return TOOL_IDS.filter((t) => g.has(t));
   }

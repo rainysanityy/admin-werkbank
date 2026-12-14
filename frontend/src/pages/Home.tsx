@@ -6,6 +6,7 @@ import type { HomeData, LinkItem } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { noticeIcon, useNotices } from '../components/Notifications';
+import { MyOnboardingCard } from './Onboarding';
 import { ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtRelative, STATUS_LABEL } from '../util/format';
 import { ACTION_LABEL } from './AuditLog';
@@ -233,7 +234,7 @@ function widgets(data: HomeData, nav: (to: string) => void): Widget[] {
         </div>
       ),
     } : null,
-    { id: 'teamlinks', title: 'Links der Abteilung', icon: 'users_group', wide: true, render: () => <TeamLinks /> },
+    data.role === 'extern' ? null : { id: 'teamlinks', title: 'Links der Abteilung', icon: 'users_group', wide: true, render: () => <TeamLinks /> },
     { id: 'mylinks', title: 'Meine Links', icon: 'bookmark', wide: true, render: () => <MyLinks /> },
   ];
   return list.filter((w): w is Widget => w !== null);
@@ -311,6 +312,7 @@ export default function Home() {
           </>
         ) : <button type="button" className="btn tonal" onClick={() => setEdit(slots)}><Icon name="edit" size={20} /> Startseite anpassen</button>}
       </PageHead>
+      {edit ? null : <MyOnboardingCard />}
       <ErrorBanner error={error ?? saveErr} />
       {edit && hidden.length ? (
         <div className="home-hidden" role="group" aria-label="Ausgeblendete Karten">

@@ -50,6 +50,9 @@ const serverRoutes = (
     <Route path="/inventar/patches" element={<Inventory tab="patches" />} />
   </>
 );
+const OnboardingList = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingList })));
+const OnboardingDetail = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingDetail })));
+const OnboardingTemplates = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingTemplates })));
 const stockRoutes = (
   <>
     <Route path="/lager" element={<Stock />} />
@@ -68,7 +71,7 @@ const docRoutes = (
 
 export default function App() {
   const { me } = useAuth();
-  if (me.role === 'uhd' || me.role === 'lead') {
+  if (me.role === 'uhd' || me.role === 'lead' || me.role === 'extern') {
     // UHD und Abteilungsleiter: Startseite, eigene Links, freigegebene Werkzeuge und die Seiten, die ihnen
     // unter Einstellungen → Rollen freigegeben sind. Das Backend weist alles andere ohnehin ab.
     return (
@@ -77,7 +80,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
-          <Route path="/links/abteilung" element={<Links scope="team" />} />
+            <Route path="/links/abteilung" element={me.role === 'extern' ? <Navigate to="/links" replace /> : <Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}
@@ -109,6 +112,9 @@ export default function App() {
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
+          <Route path="/onboarding" element={<OnboardingList />} />
+          <Route path="/onboarding/vorlagen" element={<OnboardingTemplates />} />
+          <Route path="/onboarding/:id" element={<OnboardingDetail />} />
           <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />

@@ -8,6 +8,7 @@ import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice,
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoFeatures, demoPublicMaintenances } from './demoFeatures';
 import { demoTransponders } from './demoTransponders';
+import { demoOnboarding } from './demoOnboarding';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -156,8 +157,12 @@ const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 // Ansicht der Rolle User-Help-Desk: ?uhd, Abteilungsleiter: ?lead
 const isUhd = demoSearch.includes('uhd');
 const isLead = demoSearch.includes('lead');
-const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : 'admin';
-let demoGrants: { tool: string; role: 'uhd' | 'lead'; granted_by: string; granted_at: string }[] = [
+// Externe: ?extern
+const isExtern = demoSearch.includes('extern');
+const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
+let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] = [
+  { tool: 'konverter', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
+  { tool: 'subnetz', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'csv-ersteller', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
   { tool: 'whiteboard', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
   { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
@@ -172,7 +177,7 @@ let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'wri
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
   ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write' }
-  : Object.fromEntries(demoPageGrants.filter((g) => g.role === demoRole).map((g) => [g.page, g.level]));
+  : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
   { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
@@ -381,7 +386,11 @@ const UHD_LINKS: LinkItem[] = [
   { id: 'u3', icon: 'package', title: 'Bestellportal Hardware', url: 'https://shop.example.org', group_name: 'Täglich', note: 'Rahmenvertrag', sort_order: 3 },
   { id: 'u4', icon: 'book', title: 'Anleitung Laptop-Ausgabe', url: 'https://wiki.example.local/uhd/ausgabe', group_name: 'Anleitungen', note: '', sort_order: 1 },
 ];
-const myLinks = () => (isUhd ? UHD_LINKS : LINKS);
+const EXTERN_LINKS: LinkItem[] = [
+  { id: 'e1', icon: 'ticket', title: 'Eigenes Ticketsystem NordNetz', url: 'https://support.nordnetz.example', group_name: '', note: '', sort_order: 1 },
+  { id: 'e2', icon: 'book', title: 'Wartungsvertrag (Leistungsbeschreibung)', url: 'https://portal.nordnetz.example/vertrag', group_name: '', note: '', sort_order: 2 },
+];
+const myLinks = () => (isUhd ? UHD_LINKS : isExtern ? EXTERN_LINKS : LINKS);
 const NOTICES: Notice[] = [
   { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
   { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
@@ -403,6 +412,7 @@ const USERS: AdminUser[] = [
   { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
   { id: 'u5', username: 'uhd.krause', name: 'Paul Krause', email: 'paul.krause@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 60) },
   { id: 'u7', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', enabled: true, access: 'lead', otp: true, otpPending: false, created: ago(1440 * 14) },
+  { id: 'u8', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', enabled: true, access: 'extern', otp: true, otpPending: false, created: ago(1440 * 5) },
   { id: 'u6', username: 'azubi.schmidt', name: 'Jana Schmidt', email: 'jana.schmidt@example.org', enabled: false, access: 'uhd', otp: false, otpPending: true, created: ago(1440 * 20) },
 ];
 const OTHER_USERS: AdminUser[] = [
@@ -614,7 +624,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     const admins = USERS.filter((u) => u.access === 'admin').length;
     const mark = (list: AdminUser[]) => list.map((u) => ({ ...u, deletable: u.id !== 'demo' && (u.access !== 'none' || u.id.startsWith('new-')) && !(u.access === 'admin' && admins <= 1) }));
     if (q.length >= 2) return { users: mark([...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q))), adminCount: 3, uhdCount: 3 };
-    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length };
+    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length };
   }
   m = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
   if (m && method === 'DELETE') {
@@ -692,6 +702,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   demoLastQuery = url.split('?')[1] ?? '';
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
+  if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
+  if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
   if (path.startsWith('/api/stock/transponders') || path.startsWith('/api/team-links')) { const t = demoTransponders(method, path, body, demoRole); if (t !== undefined) return r(t); }
   if (/^\/api\/(maintenance|patches|search|ssh|docs)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
@@ -746,15 +758,16 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     { sub: 'u3', username: 'tbeispiel', confirmed_at: ago(1440 * 3), locked_until: null, created_at: ago(1440 * 3), self: false },
   ]);
   if (path === '/api/tools/access') return r({ role: demoRole, tools: demoTools() });
-  if (path === '/api/tools/permissions' && method === 'GET') return r({ tools: DEMO_TOOL_CATALOG, roles: ['uhd', 'lead'], grants: demoGrants });
+  if (path === '/api/tools/permissions' && method === 'GET') return r({ tools: DEMO_TOOL_CATALOG, roles: ['uhd', 'lead', 'extern'], grants: demoGrants });
   if (path === '/api/tools/permissions' && method === 'PUT') {
-    const g = (body as { grants: { tool: string; role: 'uhd' | 'lead' }[] }).grants;
+    const g = (body as { grants: { tool: string; role: 'uhd' | 'lead' | 'extern' }[] }).grants;
     demoGrants = g.map((x) => demoGrants.find((y) => y.tool === x.tool && y.role === x.role) ?? { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() });
     return r({ ok: true, added: [], removed: [] });
   }
   if (path === '/api/me') return r({ ...(isUhd
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
+    : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
     : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead'],

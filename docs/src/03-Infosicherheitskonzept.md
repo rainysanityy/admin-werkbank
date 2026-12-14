@@ -271,6 +271,12 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Türtransponder:** Teil der Seite *Lager* (gleiche Freigabe `lager`, *Lesen* = nur ansehen). Die Werkbank dokumentiert Ausgabe, Rückgabe und Verlust, sie steuert **nicht** das Schließsystem (keine Schnittstelle, kein Angriffspfad zur Zutrittskontrolle). Verlauf append-only (`SELECT`/`INSERT`), Statuswechsel nur über festgelegte Aktionen. Ein verlorener Transponder bleibt in der Glocke, bis die Sperre im Schließsystem bestätigt ist (Maßnahme zu INF.1/INF.2 Zutrittsregelung); überfällige Rückgaben werden wöchentlich gemeldet. Löschen nur durch Admins und nur für Transponder, die nicht ausgegeben oder verloren sind. CSV-Export mit Schutz gegen Formel-Injection.
 * **Abteilungs-Links:** lesen alle Rollen, ändern nur Admins (`teamlink.*` im Protokoll). Nur `http(s)`-Adressen, keine Zugangsdaten in der Adresse, Darstellung als Text. Restrisiko: ein manipulierter Link lenkt Kolleginnen und Kollegen auf eine Phishing-Seite – Gegenmaßnahme: Änderung nur durch Admins mit 2FA, Protokoll, Adresse an der Kachel sichtbar.
 
+## Konten löschen, Onboarding, Rolle Extern (ab Dezember 2026)
+
+* **Konten löschen:** nur Admins, Bestätigung durch Eingabe des Anmeldenamens, Ratenbegrenzung. Erlaubt nur für Konten mit Werkbank-Zugang oder in der Werkbank angelegte (Nachweis über `user.create` im Protokoll); reine Portal-Konten bleiben Sache des Portals. Eigenes Konto und letzter Admin sind geschützt. Vor dem Löschen werden alle Sitzungen beendet. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis, Revisionssicherheit).
+* **Onboarding:** Verwaltung nur durch Admins; die neue Person liest nur ihr eigenes laufendes Onboarding (Abgleich über den Anmeldenamen aus dem Token) und hakt nur Schritte mit Zuständigkeit *Neue Person* ab. Links in Schritten nur auf interne Pfade (kein Phishing-Link in einer Anleitung). Unterstützt ORP.2 (Personal: Einarbeitung, Verpflichtung) und ORP.4 (Zugänge geregelt vergeben).
+* **Rolle Extern:** eigene Rolle für Dienstleister (OPS.2.3, ORP.4): Default-Deny, nur einzeln freigegebene Werkzeuge, **keine** Seiten-Freigaben (Schnittstelle lehnt sie ab) und keine Abteilungs-Links (interne Admin-Adressen). Zweiter Faktor wie für alle Rollen Pflicht. Rezertifizierung halbjährlich mit Prüfung des Auftragsendes.
+
 # Organisatorische Maßnahmen
 
 * Zugang nur über die Gruppe `/Werkbank-Admins`, Aufnahme auf Antrag mit Freigabe der IT-Leitung, halbjährliche Rezertifizierung (Rollen- und Berechtigungskonzept).
@@ -369,3 +375,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle; weitere Host-Härtung (Bootparameter, Paketsignaturen, Dateien, Container, TLS, Ports, Backup); Live-Prüfung der Keycloak-Einstellungen |
 | 0.7 | Dezember 2026 | Web-SSH-Terminal mit Gateway und Aufzeichnung, Patch-Agenten, Dokumentation, Wartungsfenster, globale Suche, Datei-Konverter (R14–R18) |
 | 0.8 | Dezember 2026 | Texteditor für die Dokumentation (JSON-Positivliste), Türtransponder, Abteilungs-Links |
+| 0.9 | Dezember 2026 | Konten löschen, Onboarding, Rolle Extern |

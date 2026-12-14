@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 
-const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', none: 'Kein Zugang' };
+const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
 type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access'; access?: Access };
 
@@ -38,7 +38,7 @@ function UserRow({ u, self, onAction, onDelete }: { u: AdminUser; self: boolean;
       <td>
         <select className="select select-compact" aria-label={`Zugang für ${u.name}`} value={u.access} disabled={self}
           onChange={(e) => onAction({ user: u, action: 'access', access: e.target.value as Access })}>
-          {(['admin', 'uhd', 'lead', 'none'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
+          {(['admin', 'uhd', 'lead', 'extern', 'none'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
         </select>
       </td>
       <td>{!member ? <span className="muted">–</span> : u.otp ? <span className="chip status tone-success">eingerichtet</span>
@@ -97,9 +97,9 @@ function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
         <div className="field"><label htmlFor="nu-mail">E-Mail (optional)</label><input id="nu-mail" className="input" type="email" maxLength={254} value={f.email} onChange={set('email')} /></div>
         <div className="field"><label htmlFor="nu-access">Werkbank-Zugang</label>
           <select id="nu-access" className="select" value={f.access} onChange={set('access')}>
-            {(['none', 'lead', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
+            {(['none', 'extern', 'lead', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
           </select>
-          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : f.access === 'lead' ? 'Sieht nur die Werkzeuge, die unter Werkzeuge → Berechtigungen für Abteilungsleiter freigegeben sind. TOTP-Einrichtung beim ersten Login.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
+          <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : f.access === 'extern' ? 'Für Dienstleister und Partner: sieht nur die Werkzeuge, die unter Einstellungen → Rollen für Externe freigegeben sind – keine Seiten, keine Abteilungs-Links. TOTP-Einrichtung beim ersten Login.' : f.access === 'lead' ? 'Sieht nur die Werkzeuge, die unter Werkzeuge → Berechtigungen für Abteilungsleiter freigegeben sind. TOTP-Einrichtung beim ersten Login.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
       </form>
       <p className="body-s muted mb-0">Keycloak verlangt bei der ersten Anmeldung ein eigenes Kennwort. Das temporäre Kennwort wird nur einmal angezeigt und nicht protokolliert.</p>
     </Dialog>
@@ -162,7 +162,7 @@ function Users() {
   const [term, setTerm] = useState('');
   const list = useApi(() => (status.data?.enabled ? api.get<AdminUserList>('/api/admin/users', { q: term }) : Promise.resolve(null)), [status.data?.enabled, term]);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [tempPw, setTempPw] = useState<{ name: string; pw: string; created?: boolean; warn?: string[] } | null>(null);
+  const [tempPw, setTempPw] = useState<{ name: string; pw: string; created?: boolean; warn?: string[]; username?: string; access?: Access } | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const { busy, error, save, setError } = useSaver();
@@ -197,7 +197,7 @@ function Users() {
     <>
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">Konten kommen aus dem Keycloak des Service-Portals. Hier vergeben Sie den Werkbank-Zugang und helfen bei Kennwort und zweitem Faktor.
-          {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter.` : ''}</p>
+          {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter, ${list.data.externCount ?? 0} Extern.` : ''}</p>
         <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}>
           <input className="input search-input" type="search" placeholder="Konto suchen (Name, Anmeldename, E-Mail)" aria-label="Konto suchen" value={q}
             onChange={(e) => { setQ(e.target.value); if (!e.target.value) setTerm(''); }} />
@@ -231,9 +231,11 @@ function Users() {
         <p className="body-m mt-0">{c?.text}</p>
       </Dialog>
       <NewUserDialog open={creating} onClose={() => setCreating(false)}
-        onCreated={(u, name) => { setCreating(false); setTempPw({ name, pw: u.temporaryPassword, created: true, warn: u.unexpected }); setQ(u.username); setTerm(u.username); }} />
+        onCreated={(u, name) => { setCreating(false); setTempPw({ name, pw: u.temporaryPassword, created: true, warn: u.unexpected, username: u.username, access: u.access }); setQ(u.username); setTerm(u.username); }} />
       <Dialog open={!!tempPw} title={tempPw?.created ? 'Konto angelegt' : 'Temporäres Kennwort'} onClose={() => setTempPw(null)}
-        actions={<button className="btn filled" onClick={() => setTempPw(null)}>Fertig</button>}>
+        actions={<>
+          {tempPw?.created ? <Link className="btn tonal" to={`/onboarding?neu=${encodeURIComponent(tempPw.username ?? '')}&name=${encodeURIComponent(tempPw.name)}&role=${tempPw.access === 'none' || tempPw.access === 'extern' ? 'uhd' : tempPw.access ?? 'uhd'}`}><Icon name="rocket" size={20} /> Onboarding starten</Link> : null}
+          <button className="btn filled" onClick={() => setTempPw(null)}>Fertig</button></>}>
         {tempPw?.warn?.length ? <div className="banner tone-error" role="alert"><Icon name="warning" />Das Konto hat mehr Rechte als vergeben ({tempPw.warn.join(', ')}) – Standardrollen des Realms prüfen.</div> : null}
         <p className="body-m mt-0">{tempPw?.created ? 'Temporäres Kennwort für ' : 'Für '}<strong>{tempPw?.name}</strong>. Es wird nur jetzt angezeigt – bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.</p>
         <div className="row secret-row">

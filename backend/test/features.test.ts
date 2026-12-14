@@ -103,6 +103,13 @@ describe('Aufgaben', () => {
     expect(roleAllowed('lead', '/api/home')).toBe(true);
     for (const u of ['/api/stock/articles', '/api/tasks', '/api/vault', '/api/audit', '/api/admin/users', '/api/monitors']) expect(roleAllowed('lead', u)).toBe(false);
   });
+  it('Extern: nur Werkzeuge, eigene Links, Glocke – keine Abteilungs-Links', () => {
+    expect(roleAllowed('extern', '/api/tools/access')).toBe(true);
+    expect(roleAllowed('extern', '/api/links')).toBe(true);
+    expect(roleAllowed('extern', '/api/team-links')).toBe(false);
+    expect(roleAllowed('lead', '/api/team-links')).toBe(true);
+    for (const u of ['/api/stock/transponders', '/api/docs', '/api/onboarding', '/api/admin/users', '/api/hosts']) expect(roleAllowed('extern', u)).toBe(false);
+  });
 });
 
 import { keycloakChecks } from '../src/liveChecks.js';

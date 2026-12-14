@@ -160,9 +160,9 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(stockRoutes, { pool: opts.pool });
   await app.register(transponderRoutes, { pool: opts.pool });
   await app.register(onboardingRoutes, { pool: opts.pool });
-  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? ''] });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''] });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
-  const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
+  const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
   await app.register(hardeningRoutes, { ...hardening, liveChecks });
   await app.register(homeRoutes, { pool: opts.pool, ...hardening, access: toolAccess, pages: pageAccess });
   await app.register(linkRoutes, { pool: opts.pool });

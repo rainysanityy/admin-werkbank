@@ -90,7 +90,7 @@ function LinkDialog({ open, link, groups, base, team, onClose, onSaved }: { open
           <input id="l-note" className="input" maxLength={200} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="z. B. nur aus dem Admin-Netz" /></div>
       </div>
       <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
-      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle mit Zugang zur Werkbank (Admins, UHD, Abteilungsleiter). Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Tresor.</p>
+      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle mit Zugang zur Werkbank (Admins, UHD, Abteilungsleiter), nicht aber Externe. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Tresor.</p>
     </Dialog>
   );
 }
@@ -117,10 +117,10 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
       <PageHead title="Links" sub={team ? 'Gemeinsame Links der Abteilung – für alle gleich, gepflegt von den Admins' : 'Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten'}>
         {canEdit ? <button className="btn filled" onClick={() => setEdit('new')}><Icon name="add" size={20} /> Link hinzufügen</button> : null}
       </PageHead>
-      <nav className="tabs" aria-label="Linklisten">
+      {me.role === 'extern' ? null : <nav className="tabs" aria-label="Linklisten">
         <NavLink to="/links/abteilung" className="tab"><Icon name="users_group" size={20} /> Abteilung</NavLink>
         <NavLink to="/links" end className="tab"><Icon name="bookmark" size={20} /> Meine Links</NavLink>
-      </nav>
+      </nav>}
       <ErrorBanner error={error} />
       {(data ?? []).length > 6 ? (
         <div className="row links-search"><input className="input search-input" type="search" placeholder="Links durchsuchen" aria-label="Links durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /></div>

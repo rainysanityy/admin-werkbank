@@ -57,7 +57,9 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 * Admins mit Werkbank-Rolle (Nutzende),
 * Beschäftigte, die bei Servern als verantwortlich eingetragen sind,
 * Inhaberinnen und Inhaber von Funktions- oder Personenpostfächern in der Adressliste des CSV-Erstellers,
-* Personen, deren Benutzerkonten oder Zertifikate im Tresor abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail).
+* Personen, deren Benutzerkonten oder Zertifikate im Tresor abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail),
+* neue Beschäftigte während ihres Onboardings,
+* Beschäftigte externer Dienstleister mit der Rolle *Extern*.
 
 ## Datenkategorien
 
@@ -77,6 +79,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, von Admins gepflegte Texte (Einleitung, Hinweis, Kontakt – nur Funktionsadressen, keine Namen); keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
 | Türtransponder | Nummer, Schließprofil, **an wen ausgegeben** (Name und Abteilung als Freitext), Ausgabe- und Rückgabedatum, Ticket, Notiz; Verlauf mit handelnder Person | Beschäftigte, Fremdfirmen, Praktikanten mit Transponder; UHD, Admins |
 | Meine Links | Titel, Adresse, Gruppe, Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
+| Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate/Patin, Notiz; je Schritt erledigt von (Name) und Zeitpunkt | neue Beschäftigte, Admins |
 | Abteilungs-Links | Titel, Adresse, Gruppe, Notiz, geändert von | keiner (nur Funktionsadressen), Admins im Protokoll |
 | Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
 | Nutzerverwaltung | keine eigene Speicherung: Konten (beim Anlegen Vorname, Nachname, Anmeldename, optional E-Mail – direkt in Keycloak), Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
@@ -184,6 +187,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Übernahmeprotokolle mit Unterschrift | Nachweis über die Übergabe von Betriebsmitteln (Art. 6 Abs. 1 lit. b/c DSGVO i. V. m. § 26 BDSG bzw. Dienstvereinbarung); unveränderlich gespeichert, solange das Gerät im Bestand ist, danach Löschung im Rahmen der jährlichen Durchsicht | Unterschrift wird nur als Bild gespeichert (keine biometrischen Schreibdaten wie Druck/Geschwindigkeit), Zugriff nur mit Lager-Freigabe, Abruf protokolliert |
 | Türtransponder: aktuelle Ausgabe | solange der Transponder ausgegeben ist; bei Rückgabe wird die Person am Transponder entfernt | automatisch bei *Zurücknehmen* |
 | Türtransponder: Verlauf | 1095 Tage (`TRANSPONDER_HISTORY_DAYS`, mind. 365) – Nachweis, wer wann Zutritt hatte (Aufklärung von Vorfällen, Rückforderung) | täglicher Löschlauf |
+| Onboarding | bis 1 Jahr nach Abschluss; danach löschen (jährliche Durchsicht unter *Onboarding → Abgeschlossen*) | manuell |
+| Gelöschte Konten | sofort in Keycloak und in den Werkbank-Daten der Person; Protokoll, Aufgabenverlauf und Lagerjournal bleiben bis zu ihren Fristen (Nachweis) | automatisch beim Löschen |
 | Server, Netze, Tresor, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
 | Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
 | Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
@@ -202,7 +207,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 |---|---|
 | Auskunft (Art. 15) | Protokoll nach Name filtern, Server nach Verantwortlichen durchsuchen, Adressliste durchsuchen; Export durch Admins |
 | Berichtigung (Art. 16) | Namen aus Keycloak; übrige Daten in der Oberfläche änderbar |
-| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
+| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Konten unter *Einstellungen → Nutzer* endgültig löschbar (mit Werkbank-Daten der Person: Links, Gelesen-Vermerke, Tresor-TOTP, Auswahlliste; offene Aufgaben werden frei); Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
 | Einschränkung, Widerspruch | Prüfung im Einzelfall durch DSB |
 
 # Auftragsverarbeitung und Dienstleister
@@ -269,5 +274,6 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.4 | Dezember 2026 | Nutzer anlegen, Protokoll als Hashkette (Export für die Revision) |
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter (Empfänger), Whiteboard (Zweck, Daten, Löschung) |
 | 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle (Empfängerkreis, nicht freigebbare Bereiche) |
-| 0.8 | Dezember 2026 | Türtransponder (Zweck: Nachweis der Zutrittsmittel, Daten, 3 Jahre Verlauf), Abteilungs-Links |
 | 0.7 | Dezember 2026 | Web-SSH-Aufzeichnungen (Zweck, Daten, 180 Tage, Personalvertretung), Patch-Stand, Dokumentation, Wartungsfenster, Suche, Datei-Konverter |
+| 0.8 | Dezember 2026 | Türtransponder (Zweck: Nachweis der Zutrittsmittel, Daten, 3 Jahre Verlauf), Abteilungs-Links |
+| 0.9 | Dezember 2026 | Konten löschen (Art. 17), Onboarding (Zweck, Daten, Löschung), Rolle Extern (Empfängerkreis) |

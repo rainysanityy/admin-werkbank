@@ -24,14 +24,14 @@ export const ACTION_LABEL: Record<string, string> = {
   'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
   'vault.lock': 'Tresor gesperrt', 'vault.totp.reset': 'Tresor-TOTP zurückgesetzt',
-  'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
+  'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'onboarding.create': 'Onboarding gestartet', 'onboarding.update': 'Onboarding geändert', 'onboarding.delete': 'Onboarding gelöscht', 'onboarding.template': 'Onboarding-Vorlage geändert', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
   { value: 'vault', label: 'Tresor' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
-  { value: 'task', label: 'Aufgaben' }, { value: 'system', label: 'System & Protokoll' },
+  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding' }, { value: 'system', label: 'System & Protokoll' },
 ];
 
 const short = (h?: string | null) => (h ? `${h.slice(0, 8)}…${h.slice(-4)}` : '–');

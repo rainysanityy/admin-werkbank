@@ -22,6 +22,7 @@ const NAV: NavEntry[] = [
   { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
+  { to: '/onboarding', label: 'Onboarding', icon: 'rocket' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 
@@ -81,7 +82,7 @@ function UserMenu() {
           <div className="menu-head">
             <div className="title-m">{me.name}</div>
             <div className="body-s muted">{me.email ?? me.username}</div>
-            <div className="row menu-roles"><span className="chip tone-secondary">{me.role === 'admin' ? 'Administration' : me.role === 'uhd' ? 'User-Help-Desk' : 'Abteilungsleiter'}</span></div>
+            <div className="row menu-roles"><span className="chip tone-secondary">{me.role === 'admin' ? 'Administration' : me.role === 'uhd' ? 'User-Help-Desk' : me.role === 'extern' ? 'Extern' : 'Abteilungsleiter'}</span></div>
           </div>
           <hr />
           <div className="menu-section">

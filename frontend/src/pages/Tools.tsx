@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, PageLoader, useApi, useSaver } from '../components/ui';
 
-export const ROLE_LABEL = { uhd: 'User-Help-Desk', lead: 'Abteilungsleiter' } as const;
+export const ROLE_LABEL = { uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern' } as const;
 
 export const TOOLS = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', icon: 'certificate', tone: 'tone-primary',
