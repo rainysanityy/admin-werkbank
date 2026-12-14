@@ -19,7 +19,7 @@ export const TOOL_CATALOG = [
   { id: 'kennwort', name: 'Kennwort-Generator', server: false },
   { id: 'zertifikat', name: 'Zertifikat auslesen', server: true },
   { id: 'konverter', name: 'Datei-Konverter', server: false },
-  { id: 'nhsecure-antrag', name: 'nH-Secure-Antrag (Excel)', server: false },
+  { id: 'firewall-antrag', name: 'Firewall-Antrag', server: false },
 ] as const;
 export type ToolId = (typeof TOOL_CATALOG)[number]['id'];
 export const TOOL_IDS = TOOL_CATALOG.map((t) => t.id) as ToolId[];

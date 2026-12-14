@@ -145,7 +145,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Nutzerverwaltung ohne Kopie | Kontodaten werden nicht in die Werkbank übernommen; temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
-| nH-Secure-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
+| Firewall-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
 | Datei-Konverter im Browser | Dateien (z. B. Fotos mit Standortdaten) verlassen das Endgerät nicht; beim Umwandeln von Bildern fallen Metadaten weg |
 | SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
 

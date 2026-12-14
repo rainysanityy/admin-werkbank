@@ -627,7 +627,7 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 | **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
 | **Datei-Konverter** | Bilder, CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER – alles im Browser (siehe unten). |
-| **nH-Secure-Antrag (Excel)** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
+| **Firewall-Antrag** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
 
 ![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
 
@@ -649,7 +649,7 @@ Wandelt Dateien **nur im Browser** um – nichts wird an die Werkbank oder ins I
 
 ![Datei-Konverter: CSV zu JSON](../screenshots/96-konverter-csv.png)
 
-## nH-Secure-Antrag (Excel)
+## Firewall-Antrag (nH-Secure)
 
 Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Heruntergeladen wird **die Original-Vorlage**: alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser; der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
 
@@ -663,9 +663,9 @@ Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secur
 
 Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt. Mit **Bestehenden Antrag laden** lässt sich eine mit dieser Vorlage ausgefüllte Datei wieder öffnen, etwa um Regeln im nächsten Jahr zu *verlängern*.
 
-![nH-Secure-Antrag: Deckblatt](../screenshots/111-nhsecure-antrag.png)
+![Firewall-Antrag: Deckblatt](../screenshots/111-firewall-antrag.png)
 
-![nH-Secure-Antrag: Freischaltungen](../screenshots/112-nhsecure-regeln.png)
+![Firewall-Antrag: Freischaltungen](../screenshots/112-firewall-antrag-regeln.png)
 
 ## Whiteboard
 

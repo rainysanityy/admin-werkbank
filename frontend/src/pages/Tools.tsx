@@ -23,8 +23,8 @@ export const TOOLS = [
     desc: 'Starke Kennwörter und Passphrasen, lokal im Browser erzeugt.', comp: lazy(() => import('./tools/PasswordGen')) },
   { id: 'zertifikat', name: 'Zertifikat auslesen', icon: 'verified', tone: 'tone-tertiary',
     desc: 'PEM-Zertifikat einfügen: Betreff, Aussteller, Laufzeit, Fingerabdruck.', comp: lazy(() => import('./tools/CertDecoder')) },
-  { id: 'nhsecure-antrag', name: 'nH-Secure-Antrag (Excel)', icon: 'firewall', tone: 'tone-primary',
-    desc: 'Regelwerksantrag Sicherheits-Gateway (ZSAN) per Formular ausfüllen und als Original-Excelvorlage herunterladen. Nur im Browser.', comp: lazy(() => import('./tools/NhSecureRequest')) },
+  { id: 'firewall-antrag', name: 'Firewall-Antrag', icon: 'firewall', tone: 'tone-primary',
+    desc: 'Regelwerksantrag nH-Secure Sicherheits-Gateway (ZSAN) per Formular ausfüllen und als Original-Excelvorlage herunterladen. Nur im Browser.', comp: lazy(() => import('./tools/NhSecureRequest')) },
   { id: 'konverter', name: 'Datei-Konverter', icon: 'transform', tone: 'tone-secondary',
     desc: 'Bilder (PNG/JPG/WebP), CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER. Alles lokal im Browser.', comp: lazy(() => import('./tools/Converter')) },
 ];

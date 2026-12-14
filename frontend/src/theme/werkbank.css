@@ -908,7 +908,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .unseal-steps span.done { background: var(--md-sys-color-primary, #3558a8); }
 .lock-card form.stack { width: 100%; }
 
-/* ---------------- Werkzeug: nH-Secure-Antrag ---------------- */
+/* ---------------- Werkzeug: Firewall-Antrag ---------------- */
 .nhs-intro { max-width: 900px; }
 .nhs-section .nhs-icon { width: 40px; height: 40px; }
 .nhs .input.small { min-height: 36px; padding: 6px 10px; font-size: 13px; }
