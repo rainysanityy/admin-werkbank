@@ -20,7 +20,11 @@ server {
   ssl_certificate     /etc/nginx/conf.d/tls/tls.crt;
   ssl_certificate_key /etc/nginx/conf.d/tls/tls.key;
   location = /healthz { access_log off; return 200 "ok\n"; }
-  location / { return 421; }
+  # Klartext-Hinweis statt nackter 421-Seite (nennt den richtigen Namen bewusst nicht)
+  location / {
+    default_type text/plain;
+    return 421 "421 – Falscher Hostname.\nDie Admin-Werkbank antwortet nur unter dem Namen aus WERKBANK_HOSTNAME (.env bzw. /root/werkbank-install.conf).\nAnderen DNS-Namen verwenden oder WERKBANK_HOSTNAME aendern und 'sudo ./install.sh --update' ausfuehren.\n";
+  }
 }
 
 server {

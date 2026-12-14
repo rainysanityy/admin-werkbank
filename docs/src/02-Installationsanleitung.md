@@ -134,7 +134,7 @@ Meldet das Skript `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` oder `self-signed certific
 
 Meldet das Skript HTTP 403, lässt der Portal-Proxy die IP der Werkbank nicht an die Admin-Schnittstelle: dort `ADMIN_ALLOW_CIDR` erweitern oder `keycloak-client.mjs` auf dem Portal-Server ausführen (Anhang A.6).
 
-Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Das eigene Konto braucht TOTP in Keycloak, sonst lehnt die Werkbank ab.
+Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Zeigt der Browser **421 Misdirected Request**, wurde ein anderer Name aufgerufen als `WERKBANK_HOSTNAME` (z. B. ein DNS-Alias statt `hostname -f`). Die Werkbank antwortet bewusst nur unter einem Namen, weil Keycloak-Client und TLS-Zertifikat daran hängen. Abhilfe: den eingestellten Namen aufrufen (`grep WERKBANK_HOSTNAME /root/werkbank-install.conf`) oder den Namen ändern: in `/root/werkbank-install.conf` eintragen, `sudo ./install.sh --update` (erzeugt das vorläufige Zertifikat für den neuen Namen neu) und `sudo /srv/werkbank/app/install/keycloak-setup.sh` (gleicht den Keycloak-Client auf den neuen Namen ab). Das eigene Konto braucht TOTP in Keycloak, sonst lehnt die Werkbank ab.
 
 # Schritt 6 – OpenBao einrichten
 

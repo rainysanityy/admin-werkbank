@@ -344,8 +344,11 @@ if [[ -n "$TLS_CERT" ]]; then
   install -m 0444 -o "$WB_USER" -g "$WB_USER" "$TLS_CERT" "${CERTS}/tls.crt"
   install -m 0444 -o "$WB_USER" -g "$WB_USER" "$TLS_KEY" "${CERTS}/tls.key"
   ok "Zertifikat eingespielt (gültig bis $(openssl x509 -in "$TLS_CERT" -noout -enddate | cut -d= -f2))"
-elif [[ -s "${CERTS}/tls.crt" ]]; then
+elif [[ -s "${CERTS}/tls.crt" ]] && { ! openssl x509 -in "${CERTS}/tls.crt" -noout -subject 2>/dev/null | grep -q 'vorlaeufig' \
+       || openssl x509 -in "${CERTS}/tls.crt" -noout -checkhost "$WERKBANK_HOSTNAME" 2>/dev/null | grep -q 'does match'; }; then
   ok "vorhandenes Zertifikat bleibt (Austausch: Einstellungen → Zertifikat)"
+  openssl x509 -in "${CERTS}/tls.crt" -noout -checkhost "$WERKBANK_HOSTNAME" 2>/dev/null | grep -q 'does match' \
+    || warn "Vorhandenes Zertifikat enthält ${WERKBANK_HOSTNAME} nicht im SAN – passendes unter Einstellungen → Zertifikat hochladen."
 else
   as_wb bash -c "cd '${APP_DIR}' && ./scripts/gen-selfsigned-cert.sh '${WERKBANK_HOSTNAME}'" | sed 's/^/   /'
   warn "Vorläufig selbstsigniert – später unter Einstellungen → Zertifikat das PKI-Zertifikat (.p12) hochladen."
