@@ -311,14 +311,24 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('uhd', 'GET', '/api/onboarding/mine')).body.onboarding).toBe(null);
     expect((await call('admin', 'DELETE', `/api/onboarding/${c.body.id}`)).status).toBe(200);
   });
-  it('Extern: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links', async () => {
+  it('Extern: nur einzeln freigegebene Werkzeuge und Seiten, keine Abteilungs-Links', async () => {
     const me = await call('extern', 'GET', '/api/me');
     expect(me.body.role).toBe('extern');
     expect(me.body.pages).toEqual({});
     expect((await call('extern', 'GET', '/api/team-links')).status).toBe(403);
     expect((await call('extern', 'GET', '/api/stock/transponders')).status).toBe(403);
-    // Seiten-Freigabe für Externe gibt es nicht
-    expect((await call('admin', 'PUT', '/api/admin/roles', { grants: [{ page: 'lager', role: 'extern', level: 'read' }] })).status).toBe(400);
+    // Seiten-Freigabe für Externe: lesen erlaubt GET, schreiben bleibt verboten; danach zurücksetzen
+    const rolesBefore = (await call('admin', 'GET', '/api/admin/roles')).body;
+    expect(rolesBefore.roles).toContain('extern');
+    const keepPages = rolesBefore.grants.map((g: { page: string; role: string; level: string }) => ({ page: g.page, role: g.role, level: g.level }));
+    expect((await call('admin', 'PUT', '/api/admin/roles', { grants: [...keepPages, { page: 'server', role: 'extern', level: 'read' }] })).status).toBe(200);
+    expect((await call('extern', 'GET', '/api/me')).body.pages).toEqual({ server: 'read' });
+    expect((await call('extern', 'GET', '/api/hosts')).status).toBe(200);
+    expect((await call('extern', 'POST', '/api/hosts', { hostname: 'x', ip: '10.9.9.9' })).status).toBe(403);
+    expect((await call('extern', 'GET', '/api/stock/articles')).status).toBe(403);
+    expect((await call('extern', 'GET', '/api/team-links')).status).toBe(403);
+    expect((await call('admin', 'PUT', '/api/admin/roles', { grants: keepPages })).status).toBe(200);
+    expect((await call('extern', 'GET', '/api/me')).body.pages).toEqual({});
     const before = (await call('admin', 'GET', '/api/tools/permissions')).body;
     expect(before.roles).toContain('extern');
     const keep = before.grants.map((g: { tool: string; role: string }) => ({ tool: g.tool, role: g.role }));

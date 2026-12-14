@@ -169,11 +169,12 @@ let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: str
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
 type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
-let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
+let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
   { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
   { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'aufgaben', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
+  { page: 'server', role: 'extern', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440) },
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
   ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write' }
@@ -770,7 +771,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
     : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
-    roles: ['uhd', 'lead'],
+    roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' }],
     locked: [
       { id: 'tresor', name: 'Tresor', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
@@ -780,7 +781,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     grants: demoPageGrants,
   });
   if (path === '/api/admin/roles' && method === 'PUT') {
-    const g = (body as { grants: { page: DemoPage; role: 'uhd' | 'lead'; level: 'read' | 'write' }[] }).grants;
+    const g = (body as { grants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write' }[] }).grants;
     demoPageGrants = g.map((x) => { const old = demoPageGrants.find((y) => y.page === x.page && y.role === x.role); return old && old.level === x.level ? old : { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() }; });
     return r({ ok: true, changes: [] });
   }

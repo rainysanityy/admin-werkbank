@@ -1,5 +1,5 @@
 /**
- * Einstellungen → Rollen: Seiten und Werkzeuge je Rolle freigeben (UHD, Abteilungsleiter).
+ * Einstellungen → Rollen: Seiten und Werkzeuge je Rolle freigeben (UHD, Abteilungsleiter, Extern).
  * Seiten: Aus / Lesen / Bearbeiten. Tresor, Protokoll und Einstellungen bleiben fest bei Admins.
  * Das Backend prüft jede Anfrage selbst (Default-Deny) – diese Seite verwaltet nur die Freigaben.
  */
@@ -17,6 +17,7 @@ const PAGE_HINT: Record<RolePage, string> = {
   uptime: 'Lesen: Dienste, Verfügbarkeit, Ereignisse. Bearbeiten: Monitore anlegen, ändern, prüfen (Statusseite bleibt Admin).',
   server: 'Lesen: Server, Netze, freie Adressen, Export. Bearbeiten: anlegen und ändern (Tresor-Bezüge bleiben unsichtbar).',
   lager: 'Lesen: Bestand, Geräte, Journal. Bearbeiten: Artikel und Geräte anlegen, ausgeben, zurücknehmen.',
+  doku: 'Lesen: Seiten ansehen und herunterladen. Bearbeiten: Seiten anlegen und ändern.',
 };
 
 export function RolesAdminView() {
@@ -52,7 +53,7 @@ export function RolesAdminView() {
   return (
     <div className="stack">
       <p className="body-m muted mt-0">
-        Legen Sie fest, welche Seiten und Werkzeuge der User-Help-Desk und die Abteilungsleiter nutzen dürfen; <strong>Externe</strong> (Dienstleister, Partner) bekommen nur einzelne Werkzeuge, keine Seiten und keine Abteilungs-Links. Standard ist <strong>Aus</strong>.
+        Legen Sie fest, welche Seiten und Werkzeuge der User-Help-Desk, die Abteilungsleiter und <strong>Externe</strong> (Dienstleister, Partner) nutzen dürfen. Standard ist <strong>Aus</strong>; Externe sehen nie Tresor, Protokoll, Einstellungen und Abteilungs-Links.
         Admins dürfen immer alles. Das Backend prüft jede Anfrage selbst; Änderungen wirken nach spätestens 15 Sekunden und stehen im Protokoll.
         Betroffene sehen neue Menüpunkte nach dem Neuladen der Seite.
       </p>

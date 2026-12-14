@@ -252,7 +252,7 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | SSH-Terminal auf Testserver, danach *SSH-Sitzungen → Abspielen* | Sitzung läuft; Aufzeichnung abspielbar, Einträge `ssh.session.*` und `ssh.recording.view` |
 | UHD: Transponder ausgeben, Verlust melden; Abteilungs-Link als UHD anlegen | Ausgabe im Verlauf, Glocke meldet den Verlust; Link anlegen abgelehnt (HTTP 403) |
 | Konto (Test-UHD) unter *Einstellungen → Nutzer* löschen | Anmeldung im Werkbank und Portal nicht mehr möglich; `user.delete` im Protokoll; eigenes Konto und letzter Admin nicht löschbar |
-| Testkonto mit Rolle *Extern*, ein Werkzeug freigeben | sieht nur dieses Werkzeug; `/api/team-links` und `/api/stock` antworten 403 |
+| Testkonto mit Rolle *Extern*, ein Werkzeug und *Server & IPs* (Lesen) freigeben | sieht nur dieses Werkzeug und die Server-Liste ohne Bearbeiten; `/api/team-links` und `/api/stock` antworten 403 |
 | Onboarding mit Anmeldename starten, als diese Person anmelden | Onboarding auf der Startseite, nur eigene Schritte abhakbar |
 | Wartungsfenster für einen Monitor, Dienst stoppen | Monitor zeigt *Wartung*, keine Benachrichtigung |
 | Header-Prüfung (z. B. `curl -I`) | HSTS, CSP, `X-Content-Type-Options`, kein `Server`-Versionsstring |
@@ -384,7 +384,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `SECURITY_REPORT_DIR` | Verzeichnis des Härtungsberichts, `/var/lib/werkbank-security` |
 | `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (Lager, freigegebene Werkzeuge), Standard `werkbank-uhd`; leer = abgeschaltet |
 | `WERKBANK_LEAD_ROLE` | Realm-Rolle der Abteilungsleiter (nur freigegebene Werkzeuge), Standard `werkbank-abteilungsleiter`; leer = abgeschaltet |
-| `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
+| `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Seiten und Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Tresor zusätzlich mit eigenem TOTP entsperren (nicht ändern) |

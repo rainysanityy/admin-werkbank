@@ -744,7 +744,7 @@ Schutzregeln: Das **eigene Konto** lässt sich hier nicht ändern, der **letzte 
 
 ## Rollen
 
-Hier legen Admins fest, welche Seiten der **User-Help-Desk** und die **Abteilungsleiter** sehen: je Seite *Aus*, *Lesen* oder *Bearbeiten*. Darunter stehen die Werkzeug-Freigaben (wie unter *Werkzeuge → Berechtigungen*), dort auch für die Rolle **Extern**. **Speichern** übernimmt beides; die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
+Hier legen Admins fest, welche Seiten der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** sehen: je Seite *Aus*, *Lesen* oder *Bearbeiten*. Darunter stehen die Werkzeug-Freigaben (wie unter *Werkzeuge → Berechtigungen*). **Speichern** übernimmt beides; die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
@@ -752,7 +752,7 @@ Tresor, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin**
 
 ### Rolle Extern
 
-Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* eingeschaltet sind. Seiten (Aufgaben, Uptime, Server, Lager, Doku) lassen sich für Externe nicht freigeben, und die **Abteilungs-Links** sehen sie nicht, weil dort interne Admin-Adressen stehen.
+Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Seiten und Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* freigegeben sind, z. B. *Server & IPs* nur lesen für den Netzwerkdienstleister. Die **Abteilungs-Links**, Tresor, Protokoll und Einstellungen sehen sie nie.
 
 ![Startseite für Externe](../screenshots/104-extern-start.png)
 

@@ -39,7 +39,7 @@ export const ROLE_PREFIXES: Record<'uhd' | 'lead' | 'extern', string[]> = {
   uhd: [...COMMON_PREFIXES],
   lead: [...COMMON_PREFIXES],
   // Externe (Dienstleister, Partner): nur freigegebene Werkzeuge, eigene Links, Glocke, Suche – keine Abteilungs-Links
-  // (interne Admin-Adressen) und keine Seiten-Freigaben (pageAccess.ts: PAGE_ROLES ohne extern).
+  // (interne Admin-Adressen). Seiten nur, wenn ein Admin sie unter Einstellungen → Rollen freigibt.
   extern: COMMON_PREFIXES.filter((p) => p !== '/api/team-links'),
 };
 export const UHD_PREFIXES = ROLE_PREFIXES.uhd;

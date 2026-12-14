@@ -1,13 +1,13 @@
 /**
  * Rollenverwaltung: welche Rolle darf welche Seite (Bereich) lesen oder bearbeiten?
- * Admins: alles. UHD und Abteilungsleiter: nur, was ein Admin unter Einstellungen → Rollen freigibt
+ * Admins: alles. UHD, Abteilungsleiter und Externe: nur, was ein Admin unter Einstellungen → Rollen freigibt
  * (Tabelle page_grants, Default-Deny). Die Prüfung geschieht im Auth-Hook für jede Anfrage:
  * „Lesen“ erlaubt nur GET/HEAD, „Bearbeiten“ zusätzlich schreibende Methoden.
  * Tresor, Protokoll und Einstellungen sind bewusst nicht freigebbar.
  */
 import type pg from 'pg';
-/** Seiten-Freigaben gibt es nur für UHD und Abteilungsleiter; Externe bekommen ausschließlich einzelne Werkzeuge. */
-export const PAGE_ROLES = ['uhd', 'lead'] as const;
+/** Rollen mit Seiten-Freigaben (Default-Deny). Externe: Tresor, Protokoll, Einstellungen und Abteilungs-Links nie. */
+export const PAGE_ROLES = ['uhd', 'lead', 'extern'] as const;
 export type PageRole = (typeof PAGE_ROLES)[number];
 const GRANTABLE_ROLES = PAGE_ROLES;
 type GrantRole = PageRole;
@@ -59,8 +59,8 @@ export class PageAccess {
   /** Seiten der Rolle mit Stufe. Admin: alles bearbeiten. */
   async pagesFor(role: string): Promise<PageMap> {
     if (role === 'admin') return Object.fromEntries(PAGE_IDS.map((p) => [p, 'write'])) as PageMap;
-    if (role !== 'uhd' && role !== 'lead') return {};
-    return { ...(await this.grants()).get(role) };
+    if (!(PAGE_ROLES as readonly string[]).includes(role)) return {};
+    return { ...(await this.grants()).get(role as PageRole) };
   }
 
   /** Rollen, die eine Seite mindestens auf Stufe `level` haben (ohne Admin). */

@@ -275,7 +275,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 * **Konten löschen:** nur Admins, Bestätigung durch Eingabe des Anmeldenamens, Ratenbegrenzung. Erlaubt nur für Konten mit Werkbank-Zugang oder in der Werkbank angelegte (Nachweis über `user.create` im Protokoll); reine Portal-Konten bleiben Sache des Portals. Eigenes Konto und letzter Admin sind geschützt. Vor dem Löschen werden alle Sitzungen beendet. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis, Revisionssicherheit).
 * **Onboarding:** Verwaltung nur durch Admins; die neue Person liest nur ihr eigenes laufendes Onboarding (Abgleich über den Anmeldenamen aus dem Token) und hakt nur Schritte mit Zuständigkeit *Neue Person* ab. Links in Schritten nur auf interne Pfade (kein Phishing-Link in einer Anleitung). Unterstützt ORP.2 (Personal: Einarbeitung, Verpflichtung) und ORP.4 (Zugänge geregelt vergeben).
-* **Rolle Extern:** eigene Rolle für Dienstleister (OPS.2.3, ORP.4): Default-Deny, nur einzeln freigegebene Werkzeuge, **keine** Seiten-Freigaben (Schnittstelle lehnt sie ab) und keine Abteilungs-Links (interne Admin-Adressen). Zweiter Faktor wie für alle Rollen Pflicht. Rezertifizierung halbjährlich mit Prüfung des Auftragsendes.
+* **Rolle Extern:** eigene Rolle für Dienstleister (OPS.2.3, ORP.4): Default-Deny, nur einzeln freigegebene Werkzeuge und Seiten (Aus/Lesen/Bearbeiten, Empfehlung: nur Lesen und nur für die Dauer des Auftrags), nie Tresor, Protokoll, Einstellungen und Abteilungs-Links (interne Admin-Adressen). Zweiter Faktor wie für alle Rollen Pflicht. Rezertifizierung halbjährlich mit Prüfung des Auftragsendes.
 
 # Organisatorische Maßnahmen
 
