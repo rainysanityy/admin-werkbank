@@ -6,6 +6,7 @@ import type { HomeData, LinkItem } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { noticeIcon, useNotices } from '../components/Notifications';
+import { MyOnboardingCard } from './Onboarding';
 import { ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi } from '../components/ui';
 import { daysUntil, fmtDate, fmtRelative, STATUS_LABEL } from '../util/format';
 import { ACTION_LABEL } from './AuditLog';
@@ -139,6 +140,7 @@ export default function Home() {
     return (
       <>
         <PageHead title={`${greeting()}, ${first}`} sub={`${parts.length ? `${parts.join(', ')} und ` : ''}Benachrichtigungen auf einen Blick`} />
+        <MyOnboardingCard />
         <ErrorBanner error={error} />
         {m || data.tasks || data.stock ? (
           <div className="kpi-row">
@@ -180,6 +182,7 @@ export default function Home() {
   return (
     <>
       <PageHead title={`${greeting()}, ${first}`} sub="Das Wichtigste aus Uptime, Aufgaben, Tresor, Lager und Server-Härtung" />
+      <MyOnboardingCard />
       <ErrorBanner error={error} />
       <div className="kpi-row home-kpis">
         <Tile to="/uptime" icon={m.down ? 'bolt' : m.warn ? 'warning' : 'check'} tone={m.down ? 'tone-error' : m.warn ? 'tone-warning' : 'tone-success'}

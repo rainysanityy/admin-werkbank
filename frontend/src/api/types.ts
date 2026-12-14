@@ -246,3 +246,14 @@ export interface TransponderEvent {
   id: string; transponder_id: string | null; number: string; kind: 'create' | 'update' | 'issue' | 'return' | 'lost' | 'block' | 'retire' | 'delete';
   holder: string; ticket: string; note: string; created_by: string; created_at: string;
 }
+
+/* ---------------------------------------------------------------- Onboarding */
+export type OnbPhase = 'before' | 'day1' | 'week1' | 'month1';
+export type OnbOwner = 'it' | 'person' | 'mentor' | 'lead';
+export type OnbRole = 'admin' | 'uhd' | 'lead';
+export interface OnbStep { id: string; position: number; phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string; done_at: string | null; done_by: string }
+export interface Onboarding { id: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
+  status: 'active' | 'done' | 'cancelled'; created_by: string; created_at: string; closed_at: string | null; total: number; done: number;
+  phases?: { phase: OnbPhase; total: number; done: number }[]; next?: { title: string; owner: OnbOwner } | null; steps?: OnbStep[] }
+export interface OnbTemplateStep { phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string }
+export interface OnbTemplate { steps: OnbTemplateStep[]; custom: boolean; updated_by?: string; updated_at?: string }

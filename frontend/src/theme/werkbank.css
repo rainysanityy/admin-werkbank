@@ -746,3 +746,88 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .tp-history .chip { min-width: 96px; justify-content: center; }
 .tp-quick{text-align:right;vertical-align:middle}
 .del-list { margin: 14px 0 6px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------------------------------------------------------------- Onboarding */
+.onb-role-admin { --onb-accent: var(--md-sys-color-primary); --onb-soft: var(--md-sys-color-primary-container); --onb-on-soft: var(--md-sys-color-on-primary-container); }
+.onb-role-uhd { --onb-accent: var(--md-ext-color-success); --onb-soft: var(--md-ext-color-success-container); --onb-on-soft: var(--md-ext-color-on-success-container); }
+.onb-role-lead { --onb-accent: var(--md-sys-color-tertiary); --onb-soft: var(--md-sys-color-tertiary-container); --onb-on-soft: var(--md-sys-color-on-tertiary-container); }
+.onb-ring-track { stroke: var(--md-sys-color-surface-container-highest); }
+.onb-ring-value { stroke: var(--onb-accent, var(--md-sys-color-primary)); transition: stroke-dasharray .5s ease; }
+.onb-ring.complete .onb-ring-value { stroke: var(--md-ext-color-success); }
+.onb-ring-text { font: 600 15px/1 inherit; fill: var(--md-sys-color-on-surface); }
+.onb-hero-ring .onb-ring-text { font-size: 24px; }
+.onb-kpis { margin-bottom: 18px; }
+.onb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+.onb-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline-variant); border-top: 4px solid var(--onb-accent); color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s; }
+.onb-card:hover { box-shadow: var(--md-sys-elevation-3); transform: translateY(-1px); }
+.onb-card:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.onb-card.closed { opacity: .75; }
+.onb-card-top { display: flex; align-items: center; gap: 12px; }
+.onb-card-who { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.onb-card-who .muted { display: inline-flex; align-items: center; gap: 4px; }
+.onb-card-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.onb-avatar { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--onb-soft); color: var(--onb-on-soft); font-weight: 600; }
+.onb-avatar.large { width: 72px; height: 72px; font-size: 24px; }
+.onb-phasebar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.onb-phase-pill { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px; border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container); font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.onb-phase-pill em { font-style: normal; font-weight: 600; font-size: 13px; }
+.onb-phase-pill.partial { background: var(--onb-soft, var(--md-sys-color-secondary-container)); color: var(--onb-on-soft, var(--md-sys-color-on-secondary-container)); }
+.onb-phase-pill.done { background: var(--md-ext-color-success-container); color: var(--md-ext-color-on-success-container); }
+.onb-phase-pill.empty { opacity: .5; }
+.onb-next { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed var(--md-sys-color-outline-variant); }
+.onb-next-label { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.onb-hero { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 24px 28px; margin: 8px 0 16px; border-radius: var(--md-sys-shape-corner-extra-large);
+  background: linear-gradient(120deg, var(--onb-soft) 0%, var(--md-sys-color-surface-container-low) 70%); }
+.onb-hero-main { flex: 1 1 320px; display: flex; flex-direction: column; gap: 10px; }
+.onb-hero-chips { gap: 6px; }
+.onb-role-chip { background: var(--onb-accent); color: var(--md-sys-color-surface); }
+.onb-hero-ring { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.onb-actions { margin-bottom: 16px; }
+.onb-actions .spacer { flex: 1 1 0; }
+.onb-timeline { display: flex; flex-direction: column; gap: 6px; }
+.onb-phase { position: relative; padding-left: 52px; padding-bottom: 14px; }
+.onb-phase::before { content: ''; position: absolute; left: 17px; top: 38px; bottom: 0; width: 2px; background: var(--md-sys-color-outline-variant); }
+.onb-phase:last-child::before { display: none; }
+.onb-phase-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px -52px; }
+.onb-phase-dot { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--md-sys-color-surface-container-highest); font-weight: 600; }
+.onb-phase.done .onb-phase-dot { background: var(--md-ext-color-success); color: var(--md-sys-color-surface); }
+.onb-phase.done::before { background: var(--md-ext-color-success); }
+.onb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.onb-step { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline-variant); transition: background .15s; }
+.onb-step.done { background: var(--md-sys-color-surface-container-low); }
+.onb-step.done .onb-step-title { text-decoration: line-through; color: var(--md-sys-color-on-surface-variant); }
+.onb-step-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.onb-step-title { font-weight: 500; }
+.onb-step-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.onb-step-actions { display: flex; align-items: center; gap: 2px; }
+.onb-check { position: relative; flex: none; width: 28px; height: 28px; cursor: pointer; }
+.onb-check input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.onb-check input:disabled { cursor: not-allowed; }
+.onb-box { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--md-sys-color-outline); color: transparent; transition: all .15s; }
+.onb-check input:checked + .onb-box { background: var(--md-ext-color-success); border-color: var(--md-ext-color-success); color: var(--md-sys-color-surface); }
+.onb-check input:focus-visible + .onb-box { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.onb-check input:disabled:not(:checked) + .onb-box { border-style: dashed; opacity: .55; }
+.onb-role-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.onb-role-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; border-radius: var(--md-sys-shape-corner-large); cursor: pointer;
+  border: 2px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface); color: inherit; font: inherit; }
+.onb-role-card[aria-checked="true"] { border-color: var(--onb-accent); background: var(--onb-soft); color: var(--onb-on-soft); }
+.onb-role-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--onb-soft); color: var(--onb-on-soft); }
+.onb-tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; margin-top: 14px; }
+.onb-tpl-phase h2 { display: flex; align-items: center; gap: 8px; }
+.onb-tpl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.onb-tpl-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.onb-tpl-title { flex: 1 1 auto; min-width: 0; }
+.onb-mine { margin-bottom: 20px; border: 1px solid var(--md-sys-color-outline-variant); }
+.onb-mine-head { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
+@media (max-width: 720px) {
+  .onb-grid, .onb-tpl { grid-template-columns: 1fr; }
+  .onb-role-pick { grid-template-columns: 1fr; }
+  .onb-hero { padding: 18px; }
+  .onb-phase { padding-left: 0; }
+  .onb-phase::before { display: none; }
+  .onb-phase-head { margin-left: 0; }
+  .onb-step { flex-wrap: wrap; }
+}

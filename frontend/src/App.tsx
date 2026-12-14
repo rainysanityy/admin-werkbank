@@ -50,6 +50,9 @@ const serverRoutes = (
     <Route path="/inventar/patches" element={<Inventory tab="patches" />} />
   </>
 );
+const OnboardingList = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingList })));
+const OnboardingDetail = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingDetail })));
+const OnboardingTemplates = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingTemplates })));
 const stockRoutes = (
   <>
     <Route path="/lager" element={<Stock />} />
@@ -108,6 +111,9 @@ export default function App() {
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
+          <Route path="/onboarding" element={<OnboardingList />} />
+          <Route path="/onboarding/vorlagen" element={<OnboardingTemplates />} />
+          <Route path="/onboarding/:id" element={<OnboardingDetail />} />
           <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />
