@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.1"
+version: "0.2"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -34,6 +34,10 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
 | Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
+
+## TLS-Zertifikat der Werkbank (Upload)
+
+Das per Oberfläche hochgeladene Zertifikat kommt als PKCS#12 (.p12/.pfx). Akzeptiert werden PBES2 mit AES und 3DES (Altbestand), abgelehnt RC2-40 und Dateien ohne MAC. Vor dem Aktivieren wird geprüft: Schlüssel passt zum Zertifikat, Hostname im SAN, Laufzeit, RSA ≥ 3000 bit bzw. ECDSA P-256/P-384 (BSI TR-02102-1), EKU *serverAuth*. Gespeichert werden Zertifikat (mit Kette, ohne Wurzel) und privater Schlüssel als PEM im Volume `werkbank_tls` (Verzeichnis 0750, nur Backend und Proxy); das Passwort der Datei wird nicht gespeichert. Der Proxy kopiert beides in ein tmpfs und liefert es mit den TLS-Einstellungen aus *Transport* aus.
 
 # Tresor-Verschlüsselung im Detail
 
@@ -152,3 +156,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | Version | Datum | Änderung |
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
+| 0.2 | Dezember 2026 | TLS-Zertifikat per Upload (PKCS#12-Verfahren, Prüfungen, Ablage) |

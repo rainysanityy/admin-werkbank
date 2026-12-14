@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "0.2"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -92,6 +92,13 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
 | Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
 | Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
+
+## Aufgabenverwaltung (ab Dezember 2026)
+
+* **Zweck:** Organisation der Administrationsarbeit im IT-Team (wer erledigt was bis wann). **Keine** Leistungs- oder Verhaltenskontrolle; Auswertungen je Person (z. B. erledigte Aufgaben pro Kopf) sind nicht vorgesehen und werden nicht angeboten.
+* **Daten:** Name und Anmeldename der zuständigen und der anlegenden Person, Kommentare mit Name und Zeit, Verlauf der Änderungen (wer, wann, welches Feld). Zur Auswahl „Zuständig“ speichert die Werkbank je Konto Anmeldename, Name, Rolle und Zeitpunkt der letzten Anmeldung (`werkbank_people`) – nur Angaben, die ohnehin im Token stehen.
+* **Betroffene:** nur Beschäftigte mit Werkbank-Zugang. Aufgabentexte sollen keine personenbezogenen Daten Dritter enthalten (Hinweis im Benutzerhandbuch); Bezüge zu Anfragen laufen über die Ticketnummer des Service-Portals.
+* **Löschung:** Erledigte Aufgaben bleiben zur Nachvollziehbarkeit bestehen und können von Admins gelöscht werden (Kommentare und Verlauf werden dabei mitgelöscht; die Löschung selbst steht im Protokoll). Einträge in `werkbank_people` von Personen ohne Werkbank-Zugang werden bei der Rezertifizierung entfernt.
 
 # Rechtsgrundlagen
 
@@ -217,3 +224,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Meine Links, Benachrichtigungen, Nutzerverwaltung, Härtungsbericht, Kopplung |
+| 0.3 | Dezember 2026 | Aufgabenverwaltung (Zweck, Daten, keine Leistungskontrolle, Löschung) |

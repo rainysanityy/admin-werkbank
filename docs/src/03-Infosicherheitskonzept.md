@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "0.2"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -194,6 +194,11 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 
 Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschung, jeder Eintrag enthält den Hash des vorherigen. Die Anwendungsrolle hat kein DELETE-Recht. Die Löschung nach Frist erfolgt nur über eine `SECURITY DEFINER`-Funktion und wird selbst protokolliert.
 
+## Aufgaben und Zertifikats-Upload (ab Dezember 2026)
+
+* **Aufgaben** sind nur für die Rolle Admin erreichbar (`/api/tasks` steht nicht auf der UHD-Positivliste, Default-Deny). Eingaben werden serverseitig mit Längengrenzen geprüft und von Steuerzeichen bereinigt; die Oberfläche gibt Texte nur als Text aus (kein HTML, Links nur für `http(s)`), die CSP bleibt unverändert. Optimistisches Sperren verhindert unbemerktes Überschreiben. Kommentare und Verlauf sind **append-only** (die App-Rolle hat nur `SELECT`/`INSERT`); jede Änderung steht zusätzlich im Protokoll, ohne Beschreibungs- und Kommentartext. Zuständig können nur angemeldete Personen mit Admin-Zugang werden (Tabelle `werkbank_people`). Restrisiko: Admins schreiben Geheimnisse in Aufgaben – Gegenmaßnahme: Hinweis im Benutzerhandbuch, Geheimnisse gehören in den Tresor.
+* **TLS-Zertifikat hochladen** (*Einstellungen → Zertifikat*, nur Admin, 10 Versuche/Minute): Prüfung von Schlüsselpaar, Hostname, Laufzeit, Schlüsselstärke nach BSI TR-02102 und EKU vor dem Aktivieren; unsichere PKCS#12-Verfahren (RC2-40, ohne MAC) werden abgelehnt. Ablage als PEM im Volume `werkbank_tls` (Verzeichnis 0750, Besitz Backend, Gruppe nginx), der Proxy bindet es nur lesend ein und übernimmt es nur nach erfolgreichem `nginx -t`. Passwort und Schlüssel werden nie protokolliert. Restrisiko: Eine Admin-Person mit kompromittiertem Konto könnte ein eigenes, gültiges Zertifikat der internen CA einspielen – Gegenmaßnahmen: 2FA-Pflicht, Protokolleintrag `admin.tls.install` mit Fingerabdruck, Prüfung im Rahmen der Protokollsichtung.
+
 # Organisatorische Maßnahmen
 
 * Zugang nur über die Gruppe `/Werkbank-Admins`, Aufnahme auf Antrag mit Freigabe der IT-Leitung, halbjährliche Rezertifizierung (Rollen- und Berechtigungskonzept).
@@ -284,3 +289,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Bereitstellung, UHD/Lager, Nutzerverwaltung, Statusseite, Härtungsbericht, Kopplung mit dem Service-Portal |
+| 0.3 | Dezember 2026 | Aufgabenverwaltung, TLS-Zertifikat per Oberfläche hochladen (Risiken und Maßnahmen) |

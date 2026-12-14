@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.2"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -90,6 +90,71 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
 Meldungen werden nach 90 Tagen gelöscht.
+
+# Aufgaben
+
+Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Projekte, Phasen oder Formulare, sondern **eine Liste von Aufgaben mit vier Status**.
+
+![Aufgaben-Board](../screenshots/55-aufgaben-board.png)
+
+| Status | Bedeutung |
+|---|---|
+| **Offen** | angelegt, noch niemand arbeitet daran |
+| **In Arbeit** | wird gerade erledigt |
+| **Wartet** | hängt an jemand anderem (Dienstleister, Freigabe, Lieferung) |
+| **Erledigt** | fertig; auf dem Board 14 Tage sichtbar, in der Liste mit „Erledigte zeigen“ |
+
+## Board und Liste
+
+* **Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur den Status in der Aufgabe ändern. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
+* **Liste:** alle Aufgaben als Tabelle, sortierbar nach Fälligkeit, Priorität, letzter Änderung oder Nummer.
+* Die farbigen Kacheln oben filtern mit einem Klick: *mir zugewiesen*, *überfällig*, *ohne Zuständige*. Dazu Suche (Titel, `#Nummer`, Server, Ticket, Schlagwort) und Filter für Zuständige, Priorität und Schlagwort.
+* Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die zuständige Person.
+
+![Aufgaben als Liste](../screenshots/59-aufgaben-liste.png)
+
+## Aufgabe anlegen
+
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Fälligkeit, Status, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+
+![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
+
+## In der Aufgabe arbeiten
+
+Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Status, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt sich selbst als zuständig, **Erledigt** schließt die Aufgabe ab.
+
+![Aufgabe mit Checkliste, Kommentaren und Verlauf](../screenshots/57-aufgabe-detail.png)
+
+* **Titel und Beschreibung** über den Stift bearbeiten. Adressen mit `https://` werden zu Links.
+* **Checkliste:** Schritte abhaken, ergänzen oder entfernen; daneben steht, wer abgehakt hat.
+* **Kommentare:** für Zwischenstände und Absprachen (Strg+Enter sendet). Kommentare lassen sich nicht ändern oder löschen – so bleibt nachvollziehbar, wer was wann geschrieben hat.
+* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
+
+::: warning
+In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** – dafür ist der Tresor da. Im Kommentar auf den Tresor-Eintrag verweisen.
+:::
+
+## Benachrichtigungen und Startseite
+
+Die Glocke meldet sich, wenn
+
+* dir jemand eine Aufgabe **zuweist**,
+* jemand eine Aufgabe **kommentiert**, für die du zuständig bist oder die du angelegt hast,
+* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei allen Admins.
+
+Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben nach Fälligkeit und die Zahl der offenen, überfälligen und noch nicht verteilten Aufgaben im Team.
+
+![Meine Aufgaben auf der Startseite](../screenshots/60-startseite-aufgaben.png)
+
+## Aufgaben an Servern und Monitoren
+
+In den **Monitor-Details** und im **Server-Dialog** steht der Kasten *Offene Aufgaben* mit allen offenen Aufgaben zu diesem Server bzw. Monitor. **+ Aufgabe** legt direkt eine neue an, mit dem Bezug schon ausgefüllt. Wird ein Server oder Monitor gelöscht, bleibt die Aufgabe erhalten, nur der Bezug entfällt.
+
+![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
+
+Auf dem Handy liegen die Spalten nebeneinander und werden seitlich gewischt.
+
+![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png)
 
 # Uptime
 
@@ -364,7 +429,7 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 
 # Einstellungen
 
-Nur für Admins. Drei Reiter: **Nutzer**, **Härtung** und **Statusseite**.
+Nur für Admins. Vier Reiter: **Nutzer**, **Härtung**, **Statusseite** und **Zertifikat**.
 
 ## Nutzer
 
@@ -414,6 +479,18 @@ Die Vorschau rechnet mit den echten Statuswerten, zeigt aber nie mehr als die ö
 ![Vorschau in Handy-Breite (dunkel)](../screenshots/54-statusseite-vorschau-handy.png)
 
 **Tipp:** In den Kontakt gehören Funktionsadressen (IT-Service, Hotline), keine Namen einzelner Beschäftigter – die Seite ist ohne Anmeldung lesbar.
+
+## Zertifikat
+
+Hier wird das **TLS-Zertifikat der Werkbank** ausgetauscht – ohne Anmeldung am Server, genau wie im Service-Portal. Links steht das Zertifikat, das der Proxy gerade ausliefert (Aussteller, Laufzeit, Schlüssel, Kette, Fingerabdruck), rechts der Upload.
+
+![TLS-Zertifikat hochladen](../screenshots/62-zertifikat-hochladen.png)
+
+1. **.p12/.pfx-Datei** mit Serverzertifikat, privatem Schlüssel und Zwischenzertifikaten wählen, Passwort der Datei eingeben, Begründung bzw. Change-Nummer eintragen.
+2. **Prüfen:** Die Werkbank prüft, ob Schlüssel und Zertifikat zusammenpassen, ob der Hostname der Werkbank enthalten ist, die Laufzeit, die Schlüsselstärke (BSI TR-02102) und den Verwendungszweck. Fehler und Warnungen stehen darunter.
+3. **Zertifikat aktivieren:** Nach der Bestätigung übernimmt der Proxy das Zertifikat innerhalb von etwa 15 Sekunden ohne Unterbrechung. Ist es fehlerhaft, bleibt das bisherige aktiv.
+
+**Server-Zertifikat wiederherstellen** entfernt das hochgeladene Zertifikat; dann gilt wieder `proxy/certs/tls.crt` vom Server. Hochladen und Entfernen stehen im Protokoll (ohne Passwort und Schlüssel).
 
 # Protokoll
 

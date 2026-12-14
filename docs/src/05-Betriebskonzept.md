@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.2"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -95,6 +95,10 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
 
 Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
+
+## Aufgaben
+
+Der stündliche Hinweis-Job meldet fällige (morgen, heute) und überfällige Aufgaben in der Glocke; überfällige höchstens einmal pro Woche. Kommentare und Verlauf wachsen nur mit der Nutzung und werden mit der Aufgabe gelöscht. Erledigte Aufgaben einmal im Quartal durchsehen und nicht mehr benötigte löschen.
 
 ## Wichtige Befehle
 
@@ -229,6 +233,9 @@ Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
 
 ## Zertifikate und Secrets
 
+Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` getauscht (Prüfung vor dem Aktivieren, Übernahme durch den Proxy ohne Unterbrechung, Protokolleintrag `admin.tls.install`). Übernimmt der Proxy es nicht: `docker compose logs proxy | grep tls:` – bei Fehlern bleibt das bisherige Zertifikat aktiv. Rückfall: *Server-Zertifikat wiederherstellen* oder Volume leeren (`docker compose run --rm --entrypoint sh backend -c 'rm -f /tls/meta.json /tls/tls.*'`). Das Volume `werkbank_tls` gehört ins Backup.
+
+
 | Objekt | Gültigkeit | Erneuerung |
 |---|---|---|
 | TLS-Zertifikat der Werkbank | nach PKI | neues Zertifikat nach `proxy/certs/`, `docker compose restart proxy` |
@@ -300,3 +307,4 @@ Danach kurz prüfen: Anmeldung, Uptime-Seite, Tresor-Status.
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Härtungsbericht, Nutzerverwaltung, Kopplung, Benachrichtigungen |
+| 0.3 | Dezember 2026 | Aufgaben-Hinweise, TLS-Zertifikat per Oberfläche tauschen, Volume `werkbank_tls` im Backup |

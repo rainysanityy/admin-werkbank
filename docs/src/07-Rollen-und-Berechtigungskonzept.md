@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "0.3"
+version: "0.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -58,6 +58,10 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 | Funktion | Werkbank-Admin | UHD | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
 |---|---|---|---|---|
 | Lager (Bestand, Geräte, Journal) | ✓ | ✓ | – | – |
+| Aufgaben ansehen, anlegen, ändern, kommentieren, verschieben | ✓ | – | Datenbank (technisch) | – |
+| Aufgabe übernehmen bzw. zuweisen | ✓ (nur an Personen mit Admin-Zugang, die sich angemeldet haben) | – | – | – |
+| Aufgabe löschen (mit Kommentaren und Verlauf) | ✓ (protokolliert) | – | – | – |
+| Kommentare und Verlauf ändern oder löschen | – (append-only) | – | – | – |
 | Uptime ansehen und pflegen | ✓ | – | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
 | Tresor entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – | – |
@@ -68,12 +72,13 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 | CSV-Ersteller | ✓ | – | – | – |
 | Startseite | ✓ (alles) | ✓ (Lager, Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
-| Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben | Lager | – | – |
+| Benachrichtigungen | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
 | Monitor auf öffentlicher Statusseite zeigen | ✓ | – | – | – |
 | Statusseite gestalten (Texte, Hinweis, Reihenfolge, Vorschau) | ✓ | – | – | – |
+| TLS-Zertifikat der Werkbank hochladen / zurücknehmen | ✓ (protokolliert) | – | `proxy/certs` auf dem Host | – |
 | Protokoll lesen | ✓ | – | Datenbank (technisch) | – |
 | OpenBao entsperren | – | – | – (allein nicht möglich) | ✓ (3 gemeinsam) |
 | Backup/Restore | – | – | ✓ | – |
@@ -105,7 +110,7 @@ Hat ein Konto beide Rollen, gilt Admin. Für den UHD prüft das Backend eine **P
 
 ## Rezertifizierung
 
-Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
+Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Tresor (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
 |---|---|---|---|---|
@@ -122,3 +127,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
 | 0.2 | Dezember 2026 | Rolle User-Help-Desk (Lager), Bereitstellung an Empfangende ohne Konto |
 | 0.3 | Dezember 2026 | Nutzerverwaltung (Client `werkbank-admin-api`), Startseite, Links, Benachrichtigungen, Härtungsübersicht, öffentliche Statusseite, Kopplung mit dem Service-Portal |
+| 0.4 | Dezember 2026 | Aufgabenverwaltung (Board, Liste, Kommentare, Verlauf), TLS-Zertifikat per Oberfläche hochladen |

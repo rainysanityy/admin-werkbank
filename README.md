@@ -1,7 +1,7 @@
 # Admin-Werkbank
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
-Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
+Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Tresor für Kennwörter und Zertifikate,
 kleine Admin-Werkzeuge (u. a. CSV-Ersteller), ein Lager für den User-Help-Desk und ein unveränderliches Protokoll.
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
@@ -24,6 +24,14 @@ Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit 
 Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Board mit Drag & Drop, Fälligkeit, Checkliste</sub></td>
+    <td width="50%"><img src="docs/screenshots/57-aufgabe-detail.png" alt="Aufgabe"><br><sub><b>Aufgabe</b> – Checkliste, Kommentare, Verlauf, Bezug zu Server/Monitor</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/59-aufgaben-liste.png" alt="Aufgabenliste"><br><sub><b>Aufgaben als Liste</b> – sortieren und filtern</sub></td>
+    <td width="50%"><img src="docs/screenshots/62-zertifikat-hochladen.png" alt="Zertifikat hochladen"><br><sub><b>TLS-Zertifikat hochladen</b> – .p12 prüfen und ohne Unterbrechung aktivieren</sub></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/38-startseite.png" alt="Startseite"><br><sub><b>Startseite</b> – Störungen, Zertifikate, Lager, Härtung auf einen Blick</sub></td>
     <td width="50%"><img src="docs/screenshots/41-glocke.png" alt="Glocke"><br><sub><b>Glocke</b> – Benachrichtigungen wie im Service-Portal</sub></td>

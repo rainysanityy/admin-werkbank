@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.2"
+version: "0.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -109,6 +109,8 @@ Zertifikat der internen PKI mit vollständiger Kette als `proxy/certs/tls.crt` u
 ```bash
 ./scripts/gen-selfsigned-cert.sh
 ```
+
+Später lässt sich das Zertifikat ohne Anmeldung am Server unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` austauschen. Das hochgeladene Zertifikat liegt im Volume `werkbank_tls` (Backend schreibt, Proxy liest nur) und hat Vorrang; `proxy/certs` bleibt die Rückfallebene. Der Proxy prüft alle 15 Sekunden (`TLS_WATCH_INTERVAL`) auf ein neues Zertifikat, übernimmt es nur nach erfolgreichem `nginx -t` und lädt ohne Unterbrechung neu.
 
 # Schritt 6 – Keycloak vorbereiten
 
