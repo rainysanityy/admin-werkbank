@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { notify } from '../notify.js';
+import { claimLegacySshKeys } from '../sshOwner.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, notFound, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
@@ -95,6 +96,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
   // Auswahl: nur die EIGENEN SSH-Schlüssel aus dem Vault (nur Namen) – Vault muss entsperrt sein
   app.get('/api/ssh/keys', admin, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
+    await claimLegacySshKeys(pool, req, mustUser(req));
     const { rows } = await pool.query(
       `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
         WHERE v.kind = 'ssh' AND 'privateKey' = ANY(v.secret_fields) AND v.owner_sub = $1 ORDER BY lower(v.name)`, [mustUser(req).sub]);
@@ -114,6 +116,10 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     }
     const key = (await pool.query<{ name: string; kind: string; fields: string[]; owner_sub: string | null }>('SELECT name, kind, secret_fields AS fields, owner_sub FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
     if (!key || key.kind !== 'ssh' || !key.fields.includes('privateKey')) throw new HttpError(400, 'Bitte einen SSH-Schlüssel aus dem Vault wählen', 'ssh_key_invalid');
+    if (key.owner_sub !== u.sub) {
+      await claimLegacySshKeys(pool, req, u);
+      key.owner_sub = (await pool.query<{ owner_sub: string | null }>('SELECT owner_sub FROM vault_items WHERE id = $1', [b.vault_id])).rows[0]?.owner_sub ?? null;
+    }
     // Nur wer den Schlüssel hochgeladen hat, darf ihn nutzen
     if (key.owner_sub !== u.sub) {
       await writeAudit(pool, req, { action: 'ssh.session.create', entityType: 'vault', entityId: b.vault_id, outcome: 'denied', details: { reason: 'not_key_owner', key: key.name } });
