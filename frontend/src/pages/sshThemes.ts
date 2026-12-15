@@ -1,5 +1,5 @@
 /**
- * Darstellung des SSH-Terminals: Farbschema und Schriftgröße.
+ * Darstellung des SSH-Terminals: Farbschema, Schriftart und Schriftgröße.
  * Gespeichert je Person (Anmeldename) im Browser – gilt für Terminal und Aufzeichnungen.
  */
 import type { ITheme } from '@xterm/xterm';
@@ -51,10 +51,34 @@ export const TERM_SCHEMES: TermScheme[] = [
     ...ansi(['#0a0f0a', '#2fd75a', '#33ff66', '#7dff9a', '#26b34a', '#5cff85', '#99ffb3', '#33ff66', '#1d6b33', '#2fd75a', '#66ff8c', '#b3ffc6', '#33cc5a', '#80ffa0', '#ccffd9', '#e6ffec']) } },
 ];
 
+const FALLBACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace';
+/** Schriftarten: lokal mitgelieferte (OFL, ohne Nachladen aus dem Internet) und Systemschriften */
+export interface TermFont { id: string; label: string; family: string; bundled: boolean }
+const bundled = (id: string, name: string): TermFont => ({ id, label: name, family: `"WB ${name}", ${FALLBACK}`, bundled: true });
+export const TERM_FONTS: TermFont[] = [
+  bundled('jetbrains-mono', 'JetBrains Mono'),
+  bundled('cascadia-code', 'Cascadia Code'),
+  bundled('fira-code', 'Fira Code'),
+  bundled('source-code-pro', 'Source Code Pro'),
+  bundled('ibm-plex-mono', 'IBM Plex Mono'),
+  bundled('roboto-mono', 'Roboto Mono'),
+  bundled('ubuntu-mono', 'Ubuntu Mono'),
+  bundled('inconsolata', 'Inconsolata'),
+  { id: 'system', label: 'Systemschrift (Consolas, Menlo …)', family: FALLBACK, bundled: false },
+  { id: 'courier', label: 'Courier New', family: `"Courier New", Courier, ${FALLBACK}`, bundled: false },
+];
+export const fontById = (id: string): TermFont => TERM_FONTS.find((f) => f.id === id) ?? TERM_FONTS[0]!;
+/** Schrift laden (normal + fett), bevor xterm die Zeichenbreite misst */
+export async function loadTermFont(f: TermFont, size: number): Promise<void> {
+  if (!f.bundled || !document.fonts?.load) return;
+  const fam = f.family.split(',')[0]!;
+  try { await Promise.all([document.fonts.load(`400 ${size}px ${fam}`), document.fonts.load(`700 ${size}px ${fam}`)]); } catch { /* Fallback-Schrift */ }
+}
+
 export const TERM_FONT_MIN = 10;
 export const TERM_FONT_MAX = 24;
-export interface TermPrefs { scheme: string; fontSize: number }
-const DEFAULTS: TermPrefs = { scheme: 'werkbank-dunkel', fontSize: 14 };
+export interface TermPrefs { scheme: string; fontSize: number; font: string }
+const DEFAULTS: TermPrefs = { scheme: 'werkbank-dunkel', fontSize: 14, font: 'jetbrains-mono' };
 const EVENT = 'wb-ssh-term-prefs';
 
 export const schemeById = (id: string): TermScheme => TERM_SCHEMES.find((s) => s.id === id) ?? TERM_SCHEMES[0]!;
@@ -65,6 +89,7 @@ function read(key: string): TermPrefs {
     const fontSize = Number(raw?.fontSize);
     return {
       scheme: TERM_SCHEMES.some((s) => s.id === raw?.scheme) ? raw!.scheme! : DEFAULTS.scheme,
+      font: TERM_FONTS.some((f) => f.id === raw?.font) ? raw!.font! : DEFAULTS.font,
       fontSize: Number.isFinite(fontSize) ? Math.min(TERM_FONT_MAX, Math.max(TERM_FONT_MIN, Math.round(fontSize))) : DEFAULTS.fontSize,
     };
   } catch { return DEFAULTS; }
