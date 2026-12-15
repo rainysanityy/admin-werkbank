@@ -17,7 +17,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.0.1"
+VERSION="1.0.2"
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
 MAX_PKGS=500
 SELF="$(readlink -f "$0")"
@@ -63,9 +63,11 @@ UNIT
 Description=Admin-Werkbank Patch-Agent stündlich
 
 [Timer]
+# Kalenderbasiert statt OnUnitActiveSec: läuft auch weiter, wenn ein Lauf scheitert oder
+# der Dienst seit dem Boot nie lief (sonst "n/a" als nächster Termin)
+OnCalendar=hourly
 OnBootSec=5min
-OnUnitActiveSec=1h
-RandomizedDelaySec=15min
+RandomizedDelaySec=10min
 Persistent=true
 
 [Install]
@@ -74,8 +76,9 @@ UNIT
   systemctl daemon-reload
   systemctl enable --now werkbank-patch-agent.timer
   systemctl start werkbank-patch-agent.service || true
-  systemctl --no-pager status werkbank-patch-agent.service | tail -n 5 || true
-  echo "Timer aktiv: systemctl list-timers werkbank-patch-agent.timer"
+  systemctl restart werkbank-patch-agent.timer
+  journalctl -u werkbank-patch-agent.service -n 5 --no-pager -o cat 2>/dev/null || true
+  systemctl list-timers werkbank-patch-agent.timer --no-pager || true
 }
 
 uninstall() {
