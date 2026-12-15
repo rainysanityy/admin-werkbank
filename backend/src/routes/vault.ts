@@ -11,6 +11,7 @@ import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
 import { registerDeployAdminRoutes } from './integration.js';
 import { sshPublicFromPrivate } from '../sshPublic.js';
+import { hmacFor, hygieneReport } from '../vaultHygiene.js';
 
 const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
 
@@ -73,10 +74,10 @@ function extractCert(body: z.infer<typeof createBody>): { meta: CertMeta | null;
 
 const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.hostname AS host_name, v.tags, v.description, v.secret_fields,
     v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
-    v.created_by, v.created_at, v.updated_by, v.updated_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only
+    v.created_by, v.created_at, v.updated_by, v.updated_at, v.secret_changed_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only
   FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
 
-export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; deployTargets: string[] }): Promise<void> {
+export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; deployTargets: string[]; passwordMaxDays?: number }): Promise<void> {
   const { pool, crypto } = opts;
 
   app.get('/api/vault/status', async () => crypto.status());
@@ -100,6 +101,14 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     return (await pool.query(`${LIST_SQL} WHERE ${hideForeignRdp('$1')} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
   });
 
+  // Hygiene: alte und mehrfach verwendete Kennwörter (nur Namen, nie Werte oder HMACs)
+  app.get('/api/vault/hygiene', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const r = await hygieneReport(pool, crypto, req.user!.sub, opts.passwordMaxDays ?? 180);
+    await writeAudit(pool, req, { action: 'vault.hygiene.check', entityType: 'vault', details: {
+      checked: r.checked, computed: r.computed, old: r.old.length, duplicateGroups: r.duplicates.length } });
+    return r;
+  });
+
   // Größere Anfragen nur hier (PKCS#12-Dateien)
   app.post('/api/vault', { bodyLimit: 256 * 1024 }, async (req, reply) => {
     const b = createBody.parse(req.body);
@@ -118,16 +127,18 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const id = randomUUID();
     const owned = b.kind === 'ssh' || (b.kind === 'password' && b.rdp_only);
     const s = await crypto.seal(id, secret);
+    const hmac = b.kind === 'password' ? await hmacFor(pool, crypto, secret['password']) : null;
     await pool.query(
       `INSERT INTO vault_items (id, kind, name, username, url, host_id, tags, description, cert_subject, cert_issuer, cert_serial, cert_sha256,
-                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, owner_sub, owner_name, rdp_only)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23,$24)`,
+                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, owner_sub, owner_name, rdp_only,
+                                secret_hmac)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23,$24,$25)`,
       [id, b.kind, b.name, b.username, b.url, b.host_id, b.tags, b.description, meta?.subject ?? null, meta?.issuer ?? null, meta?.serial ?? null,
         meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
         Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username,
         // SSH-Schlüssel und RDP-Zugänge gehören der anlegenden Person (nur sie sieht bzw. nutzt sie)
         owned ? req.user!.sub : null, owned ? (req.user!.name || req.user!.username) : null,
-        b.kind === 'password' && b.rdp_only],
+        b.kind === 'password' && b.rdp_only, hmac],
     );
     await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
     reply.code(201);
@@ -205,8 +216,10 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
       const secret = await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data });
       secret[newSecret.field] = newSecret.value;
       const sealed = await crypto.seal(id, secret);
-      enc = [sealed.keyId, sealed.iv, sealed.tag, sealed.data];
-      encSql = ', enc_key_id=$9, enc_iv=$10, enc_tag=$11, enc_data=$12';
+      // Hygiene: Alter des Geheimnisses neu, HMAC nur bei Kennwörtern
+      const hmac = newSecret.field === 'password' ? await hmacFor(pool, crypto, newSecret.value) : null;
+      enc = [sealed.keyId, sealed.iv, sealed.tag, sealed.data, hmac];
+      encSql = ', enc_key_id=$9, enc_iv=$10, enc_tag=$11, enc_data=$12, secret_hmac=$13, secret_changed_at=now()';
     }
     const r = await pool.query(
       `UPDATE vault_items SET name=$1, username=$2, url=$3, description=$4, host_id=$5, tags=$6, updated_by=$7, updated_at=now()${encSql} WHERE id=$8`,

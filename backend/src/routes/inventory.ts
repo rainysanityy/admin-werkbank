@@ -50,6 +50,16 @@ function csvCell(v: unknown): string {
   return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** Server mit Netz und schlechtestem Monitor-Status (Liste, Einzelansicht, Steckbrief) */
+export const HOST_SELECT = `SELECT h.id, h.hostname, host(h.ip) AS ip, h.mac::text AS mac, h.kind, h.environment, h.os, h.purpose, h.location,
+       h.responsible, h.tags, h.notes, h.updated_by, h.updated_at,
+       (SELECT s.id FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
+       (SELECT s.name FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
+       (SELECT s.vlan FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
+       (SELECT m.status FROM monitors m WHERE m.host_id = h.id AND m.enabled
+          ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END LIMIT 1) AS monitor_status
+     FROM hosts h`;
+
 export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
 
@@ -112,14 +122,6 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
   });
 
   // ---------------- Server / Geräte ----------------
-  const HOST_SELECT = `SELECT h.id, h.hostname, host(h.ip) AS ip, h.mac::text AS mac, h.kind, h.environment, h.os, h.purpose, h.location,
-       h.responsible, h.tags, h.notes, h.updated_by, h.updated_at,
-       (SELECT s.id FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
-       (SELECT s.name FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
-       (SELECT s.vlan FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
-       (SELECT m.status FROM monitors m WHERE m.host_id = h.id AND m.enabled
-          ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END LIMIT 1) AS monitor_status
-     FROM hosts h`;
 
   app.get('/api/hosts', async () => (await pool.query(`${HOST_SELECT} ORDER BY h.ip`)).rows);
 

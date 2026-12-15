@@ -70,6 +70,7 @@ const app = await buildApp({
   rdp: { gatewayToken: rdpGatewayToken, idleMinutes: env.RDP_IDLE_MINUTES, maxHours: env.RDP_MAX_HOURS, allowCidr: env.RDP_ALLOW_CIDR, security: env.RDP_SECURITY,
     clipboard: env.RDP_CLIPBOARD, keyboard: env.RDP_KEYBOARD, recording: env.RDP_RECORDING === 1, maxRecordingMb: env.RDP_MAX_RECORDING_MB },
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
+  passwordMaxDays: env.VAULT_PASSWORD_MAX_DAYS,
   vaultUnseal: { enabled: env.VAULT_WEB_UNSEAL === 1, distinct: env.VAULT_UNSEAL_DISTINCT === 1 },
   publicOrigin: env.PUBLIC_ORIGIN!,
   tls: { dir: env.TLS_DIR, proxyAddr: env.PROXY_TLS_ADDR },

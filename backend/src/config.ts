@@ -64,6 +64,8 @@ const EnvSchema = z.object({
   // Vault zusätzlich mit eigenem TOTP entsperren (1 = Pflicht) und wie lange die Entsperrung gilt
   VAULT_REQUIRE_TOTP: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNLOCK_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+  // Vault-Hygiene: Kennwörter gelten nach so vielen Tagen ohne Änderung als alt
+  VAULT_PASSWORD_MAX_DAYS: z.coerce.number().int().min(30).max(3650).default(180),
   // OpenBao nach Neustart über die Oberfläche entsperren (nur Admins mit 2FA) und je Konto nur ein Teil pro Vorgang
   VAULT_WEB_UNSEAL: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNSEAL_DISTINCT: z.coerce.number().int().min(0).max(1).default(1),

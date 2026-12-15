@@ -56,6 +56,35 @@ const startBody = z.object({
   rows: z.number().int().min(5).max(200).default(32),
 }).strict();
 
+/** Höchstens so viele Server je Mehrfach-Ausführung; offene Sitzungen je Person (Einzel + Mehrfach) */
+export const MAX_BATCH = 10;
+const MAX_OPEN = 15;
+/**
+ * Befehle, die Dienste unterbrechen, Daten löschen oder Pakete/Benutzer ändern. Nur ein Schutz vor dem versehentlichen
+ * Klick – kein Sicherheitsfilter (wer SSH-Zugang hat, kann alles tippen).
+ */
+const RISKY = [
+  /\b(reboot|shutdown|poweroff|halt)\b/, /\binit\s+[06]\b/, /\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rRf]/, /\bmkfs(\.\w+)?\b/, /\bdd\s+.*\bof=/, /\bwipefs\b/,
+  /\b(fdisk|parted|sgdisk|lvremove|vgremove|pvremove)\b/,
+  /\bsystemctl\s+(.*\s)?(stop|restart|disable|mask|kill|isolate|reboot|poweroff|halt)\b/,
+  /\b(dnf|yum)\s+(.*\s)?(update|upgrade|remove|erase|autoremove|distro-sync|downgrade)\b/,
+  /\bapt(-get)?\s+(.*\s)?(upgrade|dist-upgrade|full-upgrade|remove|purge|autoremove)\b/,
+  /\bzypper\s+(.*\s)?(up|update|dup|dist-upgrade|rm|remove|patch)\b/,
+  /\b(userdel|usermod|groupdel|passwd|chpasswd)\b/, /\b(chmod|chown|chgrp)\s+(.*\s)?-[a-zA-Z]*R/,
+  /\b(iptables|ip6tables|nft|firewall-cmd|ufw)\b/, /\bkill(all)?\s+-9\b/, /\bpkill\b/, /\bdocker\s+(.*\s)?(rm|rmi|stop|kill|prune)\b/,
+  /\bpodman\s+(.*\s)?(rm|rmi|stop|kill|prune)\b/, />\s*\/(etc|boot|dev\/sd)/, /\bcrontab\s+-r\b/,
+];
+export const isRiskyCommand = (cmd: string): boolean => RISKY.some((r) => r.test(cmd));
+
+const batchBody = z.object({
+  host_ids: z.array(uuid).min(2, 'Mindestens zwei Server wählen').max(MAX_BATCH, `Höchstens ${MAX_BATCH} Server auf einmal`)
+    .refine((a) => new Set(a).size === a.length, 'Server doppelt gewählt'),
+  command: z.string().max(4000).transform((s) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\r\n?/g, '\n').trim()).pipe(z.string().min(1).max(4000)),
+  snippet_name: z.string().trim().max(60).default(''),
+  logout: z.boolean().default(true),
+  confirmed: z.boolean().default(false),
+}).strict();
+
 const claimBody = z.object({ ticket: z.string().regex(TICKET_RE), client_ip: z.string().max(64), origin: z.string().max(300) }).strict();
 const hostkeyBody = z.object({ key_type: z.string().regex(/^[a-z0-9@.-]{1,60}$/), fingerprint: z.string().regex(FP_RE) }).strict();
 const chunkBody = z.object({
@@ -107,7 +136,27 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     return rows;
   });
 
-  app.post('/api/ssh/sessions', { ...admin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // Mehrere Server: einen Befehl auf bis zu MAX_BATCH Servern gleichzeitig. Die Oberfläche öffnet je Server eine normale
+  // Sitzung (gleiche Prüfungen, eigene Aufzeichnung); hier wird der Lauf vorher als Ganzes protokolliert.
+  // Riskante Befehle (Neustart, Löschen, Pakete entfernen …) brauchen eine ausdrückliche Bestätigung.
+  app.post('/api/ssh/batch', { ...admin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!enabled) throw new HttpError(503, 'Das SSH-Gateway ist nicht eingerichtet (secrets/werkbank_sshgw_token).', 'ssh_disabled');
+    await assertUnlocked(pool, req, opts.requireUnlock);
+    const b = batchBody.parse(req.body);
+    const hosts = (await pool.query<{ id: string; hostname: string }>('SELECT id, hostname FROM hosts WHERE id = ANY($1::uuid[]) ORDER BY lower(hostname)', [b.host_ids])).rows;
+    if (hosts.length !== b.host_ids.length) throw notFound();
+    const risky = isRiskyCommand(b.command);
+    if (risky && !b.confirmed) {
+      throw new HttpError(409, 'Dieser Befehl kann Dienste unterbrechen oder Daten löschen. Bitte ausdrücklich bestätigen.', 'ssh_batch_confirm');
+    }
+    const id = randomBytes(8).toString('hex');
+    await writeAudit(pool, req, { action: 'ssh.batch.run', entityType: 'ssh', entityId: id, details: {
+      hosts: hosts.map((h) => h.hostname).join(', '), count: hosts.length, command: b.command.slice(0, 500), snippet: b.snippet_name, risky, logout: b.logout } });
+    reply.code(201);
+    return { id, risky, hosts };
+  });
+
+  app.post('/api/ssh/sessions', { ...admin, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const u = mustUser(req);
     if (!enabled) throw new HttpError(503, 'Das SSH-Gateway ist nicht eingerichtet (secrets/werkbank_sshgw_token).', 'ssh_disabled');
     await assertUnlocked(pool, req, opts.requireUnlock);
@@ -131,7 +180,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     }
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ssh_sessions WHERE sub = $1 AND status IN ('pending','active')
       AND created_at > now() - make_interval(hours => $2)`, [u.sub, opts.maxHours]);
-    if (open.rows[0]!.n >= 5) throw new HttpError(429, 'Höchstens 5 gleichzeitige SSH-Sitzungen je Person.', 'ssh_too_many');
+    if (open.rows[0]!.n >= MAX_OPEN) throw new HttpError(429, `Höchstens ${MAX_OPEN} gleichzeitige SSH-Sitzungen je Person.`, 'ssh_too_many');
     const ticket = `wbs_${randomBytes(32).toString('base64url')}`;
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO ssh_sessions (ticket_hash, ticket_expires, sub, sid, username, display_name, host_id, hostname, target_ip, port, login_user,

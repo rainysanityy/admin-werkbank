@@ -426,6 +426,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Vault zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
 | `VAULT_UNLOCK_MINUTES` | Dauer der Entsperrung, Standard 10, höchstens 60 |
+| `VAULT_PASSWORD_MAX_DAYS` | Vault-Hygiene: Kennwörter gelten nach so vielen Tagen ohne Änderung als alt, Standard 180 |
 | `VAULT_WEB_UNSEAL` | `1` = OpenBao nach Neustart auf der Vault-Seite entsperren (nur Admins mit 2FA), `0` = nur per Skript |
 | `VAULT_UNSEAL_DISTINCT` | `1` = je Konto nur ein Schlüsselteil pro Vorgang (Vier-Augen-Prinzip); `0` nur, wenn eine Person mehrere Teile verwahrt |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |

@@ -38,6 +38,8 @@ import { searchRoutes } from './routes/search.js';
 import { sshRoutes } from './routes/ssh.js';
 import { rdpRoutes, type RdpClipboard, type RdpSecurity } from './routes/rdp.js';
 import { docRoutes } from './routes/docs.js';
+import { certRoutes } from './routes/certs.js';
+import { hostProfileRoutes } from './routes/hostProfile.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 import type { AuditKey } from './auditChain.js';
 
@@ -58,6 +60,8 @@ export interface BuildOptions {
   tls?: { dir: string; proxyAddr: string };
   /** Vault-Entsperrung mit TOTP (Standard: Pflicht, 10 Minuten) */
   vaultLock?: { required: boolean; minutes: number };
+  /** Vault-Hygiene: Kennwörter ab so vielen Tagen ohne Änderung als alt markieren (Standard 180) */
+  passwordMaxDays?: number;
   /** OpenBao über die Oberfläche entsperren (Standard: an, ein Teil je Konto und Vorgang) */
   vaultUnseal?: { enabled: boolean; distinct: boolean };
   /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
@@ -159,7 +163,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(auditRoutes, { pool: opts.pool, auditKey: opts.auditKey ?? null });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
-  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [] });
+  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [], passwordMaxDays: opts.passwordMaxDays });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, enabled: opts.vaultUnseal?.enabled ?? true,
     requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
@@ -180,6 +184,8 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(taskRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(maintenanceRoutes, { pool: opts.pool });
   await app.register(docRoutes, { pool: opts.pool });
+  await app.register(certRoutes, { pool: opts.pool });
+  await app.register(hostProfileRoutes, { pool: opts.pool, pages: pageAccess, securityDays: opts.patches?.securityDays ?? 7, staleHours: opts.patches?.staleHours ?? 48 });
   await app.register(patchRoutes, { pool: opts.pool, ...(opts.patches ?? { strictIp: true, staleHours: 48, securityDays: 7 }) });
   await app.register(searchRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(sshRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
