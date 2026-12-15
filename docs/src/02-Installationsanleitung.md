@@ -429,6 +429,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `VAULT_WEB_UNSEAL` | `1` = OpenBao nach Neustart auf der Vault-Seite entsperren (nur Admins mit 2FA), `0` = nur per Skript |
 | `VAULT_UNSEAL_DISTINCT` | `1` = je Konto nur ein Schlüsselteil pro Vorgang (Vier-Augen-Prinzip); `0` nur, wenn eine Person mehrere Teile verwahrt |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
+| `WB_NET_PREFIX` | feste Docker-Netze `<prefix>.0/28` bis `.96/28`, Standard `198.18.0` – ändern, wenn Clients in diesem Bereich liegen (sonst hängt der Aufruf beim TLS-Handshake) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
 | `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise oder `all`. Standard `all` (Schutz über das Token je Server) |
 | `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers; Standard `0` (Token genügt) |

@@ -386,23 +386,47 @@ services:
         limits: { cpus: "1.0", memory: 512M, pids: 256 }
 
 networks:
+  # Feste Subnetze (WB_NET_PREFIX, Standard 198.18.0.x/28): Docker vergibt sonst automatisch 172.17–31.x
+  # oder 192.168.x. Liegen Clients in so einem Netz, gehen die Antworten des Proxys ins Docker-Netz statt
+  # zum Client (slirp4netns reicht die echte Client-IP durch) – die Verbindung hängt dann beim TLS-Handshake.
   edge:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.0/28
   app:
     driver: bridge
     internal: true
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.16/28
   data:
     driver: bridge
     internal: true
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.32/28
   probe:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.48/28
   ssh:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.64/28
   rdpint:
     driver: bridge
     internal: true
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.80/28
   rdp:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.96/28
   vault:
     driver: bridge
     internal: true

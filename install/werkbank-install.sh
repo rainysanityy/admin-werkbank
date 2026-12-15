@@ -246,21 +246,28 @@ for _ in $(seq 1 20); do [[ -S "/run/user/${WB_UID}/docker.sock" ]] && break
 as_wb docker info >/dev/null 2>&1 || die "Rootless Docker des Dienstkontos läuft nicht (Protokoll: /var/log/werkbank-hardening.log)."
 ok "Rootless Docker läuft (${WB_USER}, UID ${WB_UID})"
 
-# Proxy fest im Docker-Daemon (daemon.json "proxies", Docker >= 23): In internen Netzen löst DNS
-# öffentliche Namen oft gar nicht auf – Image-Pulls (auth.docker.io, registry-1.docker.io) müssen
-# dann zwingend über den Proxy laufen. Unabhängig davon, ob die systemd-Umgebung gegriffen hat.
+# Docker-Daemon (daemon.json):
+#  - Feste Adressbereiche (bip, default-address-pools) außerhalb typischer Firmennetze (198.18.0.0/15, RFC 2544).
+#    Sonst vergibt Docker 172.17–31.x/192.168.x. slirp4netns reicht die echte Client-IP in die Container durch –
+#    liegt ein Client in einem Docker-Netz, gehen die Antworten dorthin und die Seite hängt beim TLS-Handshake.
+#  - Proxy fest eintragen ("proxies", Docker >= 23): In internen Netzen löst DNS öffentliche Namen oft gar
+#    nicht auf – Image-Pulls (auth.docker.io, registry-1.docker.io) müssen dann zwingend über den Proxy laufen.
+DJ="${WB_HOME}/.config/docker/daemon.json"
+install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "${WB_HOME}/.config/docker"
+[[ -s "$DJ" ]] || echo '{}' > "$DJ"
+want="$(jq -S --arg bip "${DOCKER_BIP:-198.18.255.1/24}" --arg pool "${DOCKER_POOL:-198.19.0.0/16}" \
+  '.bip = $bip | ."default-address-pools" = [{"base": $pool, "size": 24}]' "$DJ")"
 if [[ -n "$PROXY_URL" ]]; then
-  DJ="${WB_HOME}/.config/docker/daemon.json"
-  install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "${WB_HOME}/.config/docker"
-  [[ -s "$DJ" ]] || echo '{}' > "$DJ"
-  want="$(jq -S --arg p "$PROXY_URL" --arg n "$NO_PROXY_LIST" '.proxies = {"http-proxy": $p, "https-proxy": $p, "no-proxy": $n}' "$DJ")"
-  if [[ "$want" != "$(jq -S . "$DJ")" ]]; then
-    printf '%s\n' "$want" > "$DJ"
-    chown "$WB_USER:$WB_USER" "$DJ"; chmod 0600 "$DJ"
-    as_wb systemctl --user restart docker
-    for _ in $(seq 1 20); do as_wb docker info >/dev/null 2>&1 && break; sleep 1; done
-    ok "Proxy im Docker-Daemon eingetragen (daemon.json) und Docker neu gestartet"
-  fi
+  want="$(jq -S --arg p "$PROXY_URL" --arg n "$NO_PROXY_LIST" '.proxies = {"http-proxy": $p, "https-proxy": $p, "no-proxy": $n}' <<<"$want")"
+fi
+if [[ "$want" != "$(jq -S . "$DJ")" ]]; then
+  printf '%s\n' "$want" > "$DJ"
+  chown "$WB_USER:$WB_USER" "$DJ"; chmod 0600 "$DJ"
+  as_wb systemctl --user restart docker
+  for _ in $(seq 1 20); do as_wb docker info >/dev/null 2>&1 && break; sleep 1; done
+  ok "daemon.json aktualisiert (Adressbereiche, Proxy) und Docker neu gestartet"
+fi
+if [[ -n "$PROXY_URL" ]]; then
   [[ -n "$(as_wb docker info --format '{{.HTTPSProxy}}' 2>/dev/null)" ]] \
     || die "Docker-Daemon nutzt den Proxy nicht (docker info zeigt keinen HTTPS-Proxy). ${DJ} prüfen."
   ok "Docker-Daemon nutzt den Proxy"
