@@ -1012,3 +1012,22 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
 .ssh-host.drop-before { box-shadow: -4px 0 0 0 var(--md-sys-color-primary); }
 .host-move { gap: 8px; }
 .host-move .btn { flex: 1; justify-content: center; padding-inline: 8px; }
+
+/* ---------------------------------------------------------------- Terminal-Schriften (lokal, OFL; Auswahl im SSH-Terminal) */
+@font-face { font-family: 'WB JetBrains Mono'; src: url('/fonts/jetbrains-mono-regular.woff') format('woff'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB JetBrains Mono'; src: url('/fonts/jetbrains-mono-bold.woff') format('woff'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB Cascadia Code'; src: url('/fonts/terminal/cascadia-code-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB Cascadia Code'; src: url('/fonts/terminal/cascadia-code-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB Fira Code'; src: url('/fonts/terminal/fira-code-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB Fira Code'; src: url('/fonts/terminal/fira-code-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB Source Code Pro'; src: url('/fonts/terminal/source-code-pro-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB Source Code Pro'; src: url('/fonts/terminal/source-code-pro-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB IBM Plex Mono'; src: url('/fonts/terminal/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB IBM Plex Mono'; src: url('/fonts/terminal/ibm-plex-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB Roboto Mono'; src: url('/fonts/terminal/roboto-mono-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB Roboto Mono'; src: url('/fonts/terminal/roboto-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB Ubuntu Mono'; src: url('/fonts/terminal/ubuntu-mono-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB Ubuntu Mono'; src: url('/fonts/terminal/ubuntu-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'WB Inconsolata'; src: url('/fonts/terminal/inconsolata-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'WB Inconsolata'; src: url('/fonts/terminal/inconsolata-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+.ssh-font-select { width: auto; min-width: 200px; height: 40px; }

@@ -15,7 +15,7 @@ import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
 import { SnippetBar } from './SshSnippets';
-import { schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_SCHEMES, useTermPrefs } from './sshThemes';
+import { fontById, loadTermFont, schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_FONTS, TERM_SCHEMES, useTermPrefs } from './sshThemes';
 
 interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string; hostId?: string }
 
@@ -110,7 +110,7 @@ function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { readOnly?
   useEffect(() => {
     if (!ref.current) return;
     const t = new Terminal({
-      cursorBlink: !opts.readOnly, disableStdin: !!opts.readOnly, fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      cursorBlink: !opts.readOnly, disableStdin: !!opts.readOnly, fontFamily: fontById(prefs.font).family,
       fontSize: prefs.fontSize, lineHeight: 1.15, scrollback: 5000, theme: schemeById(prefs.scheme).theme, cols: opts.cols ?? 120, rows: opts.rows ?? 32,
       allowProposedApi: false, convertEol: false,
     });
@@ -133,11 +133,20 @@ function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { readOnly?
     if (!term) return;
     const scheme = schemeById(prefs.scheme);
     term.t.options.theme = scheme.theme;
-    term.t.options.fontSize = prefs.fontSize;
     if (ref.current) { ref.current.style.background = scheme.theme.background ?? ''; ref.current.classList.toggle('light', !scheme.dark); }
-    if (!opts.readOnly) { try { term.fit.fit(); } catch { /* unsichtbar */ } }
+    // Schrift erst laden, dann setzen: xterm misst die Zeichenbreite beim Setzen (kurz umschalten erzwingt neues Messen)
+    let alive = true;
+    const font = fontById(prefs.font);
+    void loadTermFont(font, prefs.fontSize).then(() => {
+      if (!alive) return;
+      term.t.options.fontFamily = 'monospace';
+      term.t.options.fontFamily = font.family;
+      term.t.options.fontSize = prefs.fontSize;
+      if (!opts.readOnly) { try { term.fit.fit(); } catch { /* unsichtbar */ } }
+    });
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.scheme, prefs.fontSize, term]);
+  }, [prefs.scheme, prefs.fontSize, prefs.font, term]);
   return term;
 }
 
@@ -149,7 +158,11 @@ function TermAppearance({ onClose }: { onClose: () => void }) {
       <div className="row between">
         <div className="title-s">Darstellung</div>
         <div className="row ssh-font">
-          <span className="body-s muted">Schriftgröße</span>
+          <label className="body-s muted" htmlFor="ssh-font">Schriftart</label>
+          <select id="ssh-font" className="select ssh-font-select" value={prefs.font} onChange={(e) => set({ font: e.target.value })}>
+            {TERM_FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+          <span className="body-s muted">Größe</span>
           <button className="btn tonal" disabled={prefs.fontSize <= TERM_FONT_MIN} onClick={() => set({ fontSize: prefs.fontSize - 1 })} aria-label="Schrift kleiner">A−</button>
           <span className="mono body-m" aria-live="polite">{prefs.fontSize} px</span>
           <button className="btn tonal" disabled={prefs.fontSize >= TERM_FONT_MAX} onClick={() => set({ fontSize: prefs.fontSize + 1 })} aria-label="Schrift größer">A+</button>
