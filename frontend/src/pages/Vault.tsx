@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, VaultItem, VaultStatus } from '../api/types';
+import type { HostItem, HygieneReport, VaultItem, VaultStatus } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
@@ -251,6 +251,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
           <dt>Gültig</dt><dd>{fmtDate(item.cert_not_before)} bis {fmtDate(item.cert_not_after)} {expiryChip(item.cert_not_after)}</dd>
           <dt>SHA-256</dt><dd className="mono body-s">{item.cert_sha256}</dd>
         </> : null}
+        {item.kind === 'password' && item.secret_changed_at ? <><dt>Kennwort gesetzt</dt><dd>{fmtDate(item.secret_changed_at)} <span className="muted">(vor {Math.max(0, Math.floor((Date.now() - Date.parse(item.secret_changed_at)) / 86_400_000))} Tagen)</span></dd></> : null}
         <dt>Geändert</dt><dd>{fmtDateTime(item.updated_at)} von {item.updated_by ?? '–'}</dd>
       </dl>
       <DeployBox item={item} />
@@ -352,15 +353,43 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
       || [i.name, i.username, i.url, i.description, i.cert_subject ?? '', ...i.tags].some((v) => v.toLowerCase().includes(needle))));
   }, [data, filter, q]);
   const expiring = (data ?? []).filter((i) => { const d = daysUntil(i.cert_not_after); return d !== null && d < 30; }).length;
+  // Hygiene: alte und mehrfach verwendete Kennwörter (Backend vergleicht HMACs, Werte verlassen den Server nicht)
+  const hyg = useApi(() => (data ? api.get<HygieneReport>('/api/vault/hygiene') : Promise.resolve(null)), [data]);
+  const [hygOnly, setHygOnly] = useState(false);
+  const flags = useMemo(() => {
+    const m = new Map<string, { old?: number; dup?: number }>();
+    for (const o of hyg.data?.old ?? []) m.set(o.id, { ...m.get(o.id), old: o.days });
+    for (const g of hyg.data?.duplicates ?? []) for (const x of g) m.set(x.id, { ...m.get(x.id), dup: g.length });
+    return m;
+  }, [hyg.data]);
+  const shown = hygOnly ? list.filter((i) => flags.has(i.id)) : list;
 
   return (
     <>
       <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
+        <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
       <VaultStatusBanner status={status} />
-      {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}</div></div> : null}
+      {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
+        {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}
+      {hyg.data && (hyg.data.old.length || hyg.data.duplicates.length) ? (
+        <div className="card filled vault-hygiene row wrap">
+          <Icon name="shield_lock" />
+          <div className="grow">
+            <div className="title-s">Vault-Hygiene</div>
+            <div className="body-m">
+              {hyg.data.old.length ? <span><strong>{hyg.data.old.length}</strong> {hyg.data.old.length === 1 ? 'Kennwort ist' : 'Kennwörter sind'} älter als {hyg.data.maxDays} Tage</span> : null}
+              {hyg.data.old.length && hyg.data.duplicates.length ? ' · ' : null}
+              {hyg.data.duplicates.length ? <span><strong>{hyg.data.duplicates.reduce((n, g) => n + g.length, 0)}</strong> Einträge nutzen dasselbe Kennwort ({hyg.data.duplicates.length} {hyg.data.duplicates.length === 1 ? 'Gruppe' : 'Gruppen'})</span> : null}
+            </div>
+            <div className="body-s muted">Verglichen wird über einen geheimen Fingerabdruck auf dem Server – kein Kennwort wird dafür angezeigt. Fremde RDP-Zugänge zählen nicht mit.</div>
+          </div>
+          <button className={`btn ${hygOnly ? 'filled' : 'tonal'}`} aria-pressed={hygOnly} onClick={() => setHygOnly((x) => !x)}>
+            <Icon name={hygOnly ? 'close' : 'filter'} size={18} /> {hygOnly ? 'Alle zeigen' : 'Nur diese zeigen'}</button>
+        </div>
+      ) : hyg.data?.checked ? <p className="body-s muted mt-0"><Icon name="shield_check" size={16} /> Vault-Hygiene: {hyg.data.checked} Kennwörter geprüft – keins älter als {hyg.data.maxDays} Tage, keins doppelt.</p> : null}
       <ErrorBanner error={error} />
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Vault durchsuchen" /></div>
@@ -368,9 +397,9 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
           { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
       </div>
       {loading && !data ? <ListSkeleton /> : null}
-      {data && list.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
+      {data && shown.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
       <div className="list">
-        {list.map((i) => (
+        {shown.map((i) => (
           <button key={i.id} type="button" className="list-item" onClick={() => setParams({ id: i.id })}>
             <span className={`avatar ${i.kind === 'password' ? 'tone-primary' : i.kind === 'note' ? 'tone-neutral' : 'tone-tertiary'}`}><Icon name={VAULT_KIND_ICON[i.kind] ?? 'lock'} size={20} /></span>
             <div>
@@ -385,7 +414,9 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
                 {i.tags.map((t) => <span key={t} className="tag">{t}</span>)}
               </div>
             </div>
-            <span className="row">{i.cert_not_after ? <span className="body-s muted">bis {fmtDate(i.cert_not_after)}</span> : null}{expiryChip(i.cert_not_after)}</span>
+            <span className="row">{i.cert_not_after ? <span className="body-s muted">bis {fmtDate(i.cert_not_after)}</span> : null}{expiryChip(i.cert_not_after)}
+              {flags.get(i.id)?.dup ? <span className="chip status tone-error" title="Dasselbe Kennwort steht in weiteren Einträgen">mehrfach ({flags.get(i.id)!.dup}×)</span> : null}
+              {flags.get(i.id)?.old !== undefined ? <span className="chip status tone-warning" title="Seit so vielen Tagen nicht geändert">{flags.get(i.id)!.old} T. alt</span> : null}</span>
           </button>
         ))}
       </div>

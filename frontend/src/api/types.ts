@@ -55,6 +55,8 @@ export interface VaultItem {
   cert_subject: string | null; cert_issuer: string | null; cert_serial: string | null; cert_sha256: string | null;
   cert_not_before: string | null; cert_not_after: string | null; cert_san: string | null;
   updated_by: string | null; updated_at: string;
+  /** wann das Geheimnis (Kennwort, Notiz) zuletzt gesetzt wurde – für die Vault-Hygiene */
+  secret_changed_at?: string | null;
   /** SSH: Person, die den Schlüssel hochgeladen hat (nur sie darf ihn nutzen) */
   owner_name?: string | null; mine?: boolean;
   /** Kennwort für Remotedesktop gesperrt: nie mehr anzeigbar, nur das RDP-Gateway bekommt es */
@@ -299,3 +301,41 @@ export interface SealState {
 }
 /** Schnellbefehl im SSH-Terminal (je Person; host_id null = alle Server) */
 export interface SshSnippet { id: string; host_id: string | null; host_name?: string | null; name: string; command: string; run: boolean; confirm: boolean; sort: number }
+
+/* ---------------------------------------------------------------- Zertifikats-Ablauf */
+export type CertSource = 'vault' | 'monitor' | 'rdp';
+export interface CertEntry {
+  source: CertSource; id: string; name: string; subject: string; issuer: string; detail: string;
+  host_id: string | null; host_name: string | null; not_after: string; days: number; link: string;
+}
+export interface CertList { items: CertEntry[]; steps: number[] }
+
+/* ---------------------------------------------------------------- Vault-Hygiene */
+export interface HygieneItem { id: string; name: string; username: string; host_name: string | null; rdp_only: boolean; mine: boolean; changed_at: string; days: number }
+export interface HygieneReport { maxDays: number; checked: number; computed: number; old: HygieneItem[]; duplicates: HygieneItem[][] }
+
+/* ---------------------------------------------------------------- Server-Steckbrief */
+export interface ProfileMonitor {
+  id: string; name: string; kind: MonitorKind; target: string; port: number | null; status: MonitorStatus; status_since: string; last_checked_at: string | null;
+  last_latency_ms: number | null; last_message: string; cert_expires_at: string | null; enabled: boolean; uptime_7d: string | null; uptime_30d: string | null;
+}
+export interface ProfilePatch {
+  agent: boolean; last_seen_at: string | null; reported_at: string | null; os_name: string | null; os_version: string | null; pkg_manager: string | null;
+  kernel_running: string | null; kernel_latest: string | null; reboot_required: boolean | null; updates_total: number | null; updates_security: number | null;
+  security_since: string | null; last_update_at: string | null; uptime_s: number | null; overdue: boolean; stale: boolean;
+}
+export interface ProfileSession {
+  id: string; username: string; display_name: string; login_user: string; vault_name: string; created_at: string; started_at: string | null;
+  ended_at: string | null; end_reason: string; status: SshSession['status']; rec_chunks?: number;
+}
+export interface HostProfile {
+  host: HostItem;
+  monitors: ProfileMonitor[] | null;
+  maintenance: { id: string; title: string; starts_at: string; ends_at: string; all_monitors: boolean; state: 'active' | 'planned' }[] | null;
+  patch: ProfilePatch | null;
+  tasks: Pick<TaskItem, 'id' | 'number' | 'title' | 'status' | 'priority' | 'assignee_name' | 'due_date'>[] | null;
+  docs: { id: string; title: string; kind: 'page' | 'file'; status: DocStatus; classification: DocClass; updated_at: string; folder: string | null }[] | null;
+  certs: CertEntry[] | null;
+  sessions: { ssh: ProfileSession[]; rdp: ProfileSession[] } | null;
+  securityDays: number; staleHours: number;
+}

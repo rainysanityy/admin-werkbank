@@ -198,7 +198,7 @@ let DOCS: (DocItem & { content: string | null; versions: DocDetail['versions'] }
   mkDoc('d1', 'f2', 'page', 'Informationssicherheitskonzept Admin-Werkbank', 'vertraulich', 'freigegeben', ['BSI', 'ISMS'], 'Max Beispiel', '2027-06-30', 4, ISK, 60 * 24 * 12, 'mbeispiel'),
   mkDoc('d2', 'f2', 'page', 'Kryptokonzept', 'intern', 'entwurf', ['BSI', 'Krypto'], 'Max Beispiel', '2027-03-31', 2, '# Kryptokonzept\n\n## Verfahren\n\n| Zweck | Verfahren |\n|---|---|\n| Vault | AES-256-GCM / OpenBao Transit |\n| SSH | Ed25519, ChaCha20-Poly1305 |\n', 60 * 3, 'tadmin'),
   mkDoc('d3', 'f1', 'page', 'Rollen- und Berechtigungskonzept', 'intern', 'freigegeben', ['Rollen'], 'Max Beispiel', '2026-11-30', 8, '# Rollen- und Berechtigungskonzept\n\nAdmin, User-Help-Desk, Abteilungsleiter …\n', 60 * 24 * 40, 'mbeispiel'),
-  mkDoc('d4', 'f3', 'page', 'Betriebshandbuch Service-Portal', 'intern', 'freigegeben', ['Portal'], 'Tina Admin', null, 3, BH, 60 * 24 * 5, 'tadmin'),
+  mkDoc('d4', 'f3', 'page', 'Betriebshandbuch Service-Portal', 'intern', 'freigegeben', ['Portal', 'srv-portal01'], 'Tina Admin', null, 3, BH, 60 * 24 * 5, 'tadmin'),
   { ...mkDoc('d5', 'f4', 'page', 'Notfallhandbuch Rechenzentrum 1', 'vertraulich', 'entwurf', ['Notfall', 'BSI 200-4'], 'Max Beispiel', '2027-01-15', 3, NOTFALL_RICH, 60 * 24 * 2, 'mbeispiel'), format: 'richtext' as const },
   mkDoc('d6', 'f5', 'file', 'Wartungsvertrag Firewall 2026', 'vertraulich', 'freigegeben', ['Vertrag'], 'Einkauf', null, 1, null, 60 * 24 * 90, 'tadmin', ['Wartungsvertrag_Firewall_2026.pdf', 'application/pdf', 482113]),
   mkDoc('d7', 'f3', 'file', 'Netzplan Gebäude A', 'intern', 'veraltet', ['Netz'], 'Tina Admin', null, 2, null, 60 * 24 * 200, 'tadmin', ['Netzplan_Gebaeude_A.vsdx', 'application/vnd.ms-visio.drawing', 1290331]),
@@ -221,7 +221,36 @@ function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: 
 const docItem = (d: (typeof DOCS)[number]): DocItem => { const { content: _c, versions: _v, ...rest } = d; return rest; };
 
 /* ---------------------------------------------------------------- Router */
+/** Steckbrief: Wartung, Patch-Stand, Doku, Sitzungen eines Servers (Demo) */
+export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
+  const mon = ctx.monitors.filter((m) => m.host_id === h.id).map((m) => m.id);
+  const ph = patchHost(h);
+  const agent = !!ph.token_hint;
+  const overdue = !!ph.security_since && Date.parse(ph.security_since) < Date.now() - 7 * 86_400_000;
+  const stale = agent && (!ph.last_seen_at || Date.parse(ph.last_seen_at) < Date.now() - 48 * 3_600_000);
+  const lc = h.hostname.toLowerCase();
+  return {
+    maintenance: MW.filter((w) => !w.cancelled_at && Date.parse(w.ends_at) > Date.now() && (w.all_monitors || w.monitor_ids.some((id) => mon.includes(id))))
+      .map((w) => ({ id: w.id, title: w.title, starts_at: w.starts_at, ends_at: w.ends_at, all_monitors: w.all_monitors, state: mwState(w) === 'active' ? 'active' as const : 'planned' as const })),
+    patch: { ...ph, agent, overdue, stale },
+    docs: DOCS.filter((d) => d.tags.some((t) => t.toLowerCase() === lc || t === h.ip) || d.title.toLowerCase().includes(lc))
+      .map((d) => ({ id: d.id, title: d.title, kind: d.kind, status: d.status, classification: d.classification, updated_at: d.updated_at, folder: FOLDERS.find((f) => f.id === d.folder_id)?.name ?? null })),
+    sessions: {
+      ssh: SESSIONS.filter((x) => x.host_id === h.id || x.hostname === h.hostname).slice(0, 5),
+      rdp: RDP_SESSIONS.filter((x) => x.hostname === h.hostname).slice(0, 5),
+    },
+  };
+}
+
 export function demoFeatures(method: string, path: string, q: URLSearchParams, body: unknown, ctx: DemoCtx): unknown {
+  // Mehrere Server: riskante Befehle brauchen Bestätigung (wie im Backend, vereinfacht)
+  if (path === '/api/ssh/batch' && method === 'POST') {
+    const b = body as { host_ids: string[]; command: string; confirmed?: boolean };
+    if (/\b(reboot|shutdown|poweroff|rm\s+-\w*[rf]|systemctl\s+(.*\s)?(stop|restart|disable)|dnf\s+(.*\s)?(update|upgrade|remove)|apt(-get)?\s+(.*\s)?(upgrade|remove|purge))\b/.test(b.command) && !b.confirmed) {
+      throw Object.assign(new Error('Dieser Befehl kann Dienste unterbrechen oder Daten löschen. Bitte ausdrücklich bestätigen.'), { code: 'ssh_batch_confirm' });
+    }
+    return { id: `b${Date.now()}`, risky: !!b.confirmed, hosts: ctx.hosts.filter((h) => b.host_ids.includes(h.id)).map((h) => ({ id: h.id, hostname: h.hostname })) };
+  }
   // Wartung
   if (path === '/api/maintenance' && method === 'GET') {
     return MW.map((w) => ({ ...w, state: mwState(w), monitors: w.monitor_ids.map((id) => ({ id, name: ctx.monitors.find((m) => m.id === id)?.name ?? id })) }))

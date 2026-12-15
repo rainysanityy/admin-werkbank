@@ -32,7 +32,7 @@ export const certStep = (days: number): '30' | '14' | '7' | 'abgelaufen' | null 
   days < 0 ? 'abgelaufen' : days <= 7 ? '7' : days <= 14 ? '14' : days <= 30 ? '30' : null;
 
 export const certLink = (c: Pick<CertRow, 'source' | 'id'>): string =>
-  c.source === 'vault' ? `/vault?id=${c.id}` : c.source === 'monitor' ? `/monitore/${c.id}` : '/zertifikate';
+  c.source === 'vault' ? `/vault?id=${c.id}` : c.source === 'monitor' ? `/monitore/${c.id}` : `/inventar/server/${c.id}`;
 
 export async function certRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   app.get('/api/certs', { preHandler: requireAdmin }, async () => {

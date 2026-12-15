@@ -19,6 +19,9 @@ const Tasks = lazy(() => import('./pages/Tasks'));
 const Maintenance = lazy(() => import('./pages/Maintenance'));
 const Docs = lazy(() => import('./pages/Docs'));
 const SshTerminal = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshTerminalPage })));
+const HostProfile = lazy(() => import('./pages/HostProfile'));
+const Certificates = lazy(() => import('./pages/Certificates'));
+const SshMulti = lazy(() => import('./pages/SshMulti'));
 const SshStart = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshStart })));
 const RdpSession = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpSessionPage })));
 const RdpStart = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpStart })));
@@ -50,6 +53,7 @@ const serverRoutes = (
     <Route path="/inventar/netze" element={<Inventory tab="subnets" />} />
     <Route path="/inventar/netze/:id" element={<SubnetDetail />} />
     <Route path="/inventar/patches" element={<Inventory tab="patches" />} />
+    <Route path="/inventar/server/:id" element={<HostProfile />} />
   </>
 );
 const OnboardingList = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingList })));
@@ -118,6 +122,8 @@ export default function App() {
           <Route path="/rdp/sitzung" element={<RdpSession />} />
           <Route path="/ssh" element={<SshStart />} />
           <Route path="/ssh/terminal" element={<SshTerminal />} />
+          <Route path="/ssh/mehrere" element={<SshMulti />} />
+          <Route path="/zertifikate" element={<Certificates />} />
           {docRoutes}
           <Route path="/vault" element={<Vault />} />
           <Route path="/tresor" element={<TresorRedirect />} />

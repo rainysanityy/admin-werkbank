@@ -6,7 +6,8 @@ import { demoWhiteboard } from './demoWhiteboard';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
-import { demoFeatures, demoPublicMaintenances } from './demoFeatures';
+import type { CertEntry, HygieneItem, HygieneReport, TaskItem } from './types';
+import { demoFeatures, demoProfileParts, demoPublicMaintenances } from './demoFeatures';
 import { demoLinks } from './demoLinks';
 import { demoTransponders } from './demoTransponders';
 import { demoOnboarding } from './demoOnboarding';
@@ -92,12 +93,13 @@ for (const h of HOSTS) {
 
 const v = (x: Partial<VaultItem> & Pick<VaultItem, 'id' | 'kind' | 'name'>): VaultItem => ({
   username: '', url: '', host_id: null, host_name: null, tags: [], description: '', secret_fields: [], cert_subject: null, cert_issuer: null,
-  cert_serial: null, cert_sha256: null, cert_not_before: null, cert_not_after: null, cert_san: null, updated_by: 'mbeispiel', updated_at: ago(60 * 30), ...x,
+  cert_serial: null, cert_sha256: null, cert_not_before: null, cert_not_after: null, cert_san: null, updated_by: 'mbeispiel', updated_at: ago(60 * 30),
+  secret_changed_at: ago(60 * 24 * 40), ...x,
 });
 const VAULT: VaultItem[] = [
   v({ id: 'v20', kind: 'password', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', tags: ['rdp'], secret_fields: ['password'], rdp_only: true, owner_name: 'Max Beispiel', mine: true, description: 'Für Remotedesktop auf die Domänencontroller' }),
-  v({ id: 'v21', kind: 'password', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_name: 'srv-file01', tags: ['rdp'], secret_fields: ['password'] }),
-  v({ id: 'v1', kind: 'password', name: 'iDRAC srv-backup01', username: 'root', url: 'https://10.20.0.40', host_name: 'srv-backup01', tags: ['notfall', 'bmc'], secret_fields: ['password'] }),
+  v({ id: 'v21', kind: 'password', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_name: 'srv-file01', tags: ['rdp'], secret_fields: ['password'], secret_changed_at: ago(60 * 24 * 236) }),
+  v({ id: 'v1', kind: 'password', name: 'iDRAC srv-backup01', username: 'root', url: 'https://10.20.0.40', host_name: 'srv-backup01', tags: ['notfall', 'bmc'], secret_fields: ['password'], secret_changed_at: ago(60 * 24 * 412) }),
   v({ id: 'v2', kind: 'password', name: 'Keycloak Master-Admin', username: 'kcadmin', url: 'https://portal.example.local/auth/admin/', host_name: 'srv-portal01', tags: ['notfall'], secret_fields: ['password'], description: 'Nur lokal auf dem Server erreichbar' }),
   v({ id: 'v3', kind: 'tls', name: 'intranet.example.local', host_name: 'srv-web02', cert_subject: 'CN=intranet.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:intranet.example.local', cert_not_before: inDays(-356), cert_not_after: inDays(9), cert_sha256: 'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90', secret_fields: ['p12', 'p12Password'], tags: ['web'] }),
   v({ id: 'v4', kind: 'tls', name: 'portal.example.local', host_name: 'srv-portal01', cert_subject: 'CN=portal.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:portal.example.local', cert_not_before: inDays(-153), cert_not_after: inDays(212), cert_sha256: '0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0:0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0', secret_fields: ['p12', 'p12Password'] }),
@@ -544,7 +546,51 @@ const PUBLIC_DAILY = (id: string) => Array.from({ length: 30 }, (_, i) => {
   return { day, uptime: dip };
 });
 
+/* ---------------------------------------------------------------- Zertifikats-Ablauf, Vault-Hygiene, Server-Steckbrief */
+const hostIdByName = (n: string | null | undefined) => HOSTS.find((h) => h.hostname === n)?.id ?? null;
+function demoCerts(): CertEntry[] {
+  const days = (iso: string) => Math.floor((Date.parse(iso) - Date.now()) / 86_400_000);
+  const list: CertEntry[] = [
+    ...VAULT.filter((x) => x.cert_not_after).map((x) => ({ source: 'vault' as const, id: x.id, name: x.name, subject: x.cert_subject ?? '', issuer: x.cert_issuer ?? '', detail: x.kind,
+      host_id: hostIdByName(x.host_name), host_name: x.host_name ?? null, not_after: x.cert_not_after!, days: days(x.cert_not_after!), link: `/vault?id=${x.id}` })),
+    ...MONITORS.filter((m) => m.cert_expires_at && m.enabled).map((m) => ({ source: 'monitor' as const, id: m.id, name: m.name, subject: '', issuer: '', detail: m.target,
+      host_id: m.host_id, host_name: m.host_name, not_after: m.cert_expires_at!, days: days(m.cert_expires_at!), link: `/monitore/${m.id}` })),
+    { source: 'rdp', id: 'h2', name: 'RDP srv-file01', subject: 'CN=srv-file01.zsan.local', issuer: 'CN=srv-file01.zsan.local', detail: 'confirmed', host_id: 'h2', host_name: 'srv-file01',
+      not_after: inDays(13.4), days: 13, link: '/inventar/server/h2' },
+    { source: 'rdp', id: 'h3', name: 'RDP dc01', subject: 'CN=dc01.zsan.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', detail: 'ca', host_id: 'h3', host_name: 'dc01',
+      not_after: inDays(162.5), days: 162, link: '/inventar/server/h3' },
+  ];
+  return list.sort((a, b) => a.not_after.localeCompare(b.not_after));
+}
+function demoHygiene(): HygieneReport {
+  const it = (id: string, days: number): HygieneItem => { const x = VAULT.find((y) => y.id === id)!; return { id, name: x.name, username: x.username, host_name: x.host_name ?? null,
+    rdp_only: !!x.rdp_only, mine: !!x.mine, changed_at: new Date(Date.now() - days * 86_400_000).toISOString(), days }; };
+  return { maxDays: 180, checked: VAULT.filter((x) => x.kind === 'password').length, computed: 0,
+    old: [it('v1', 412), it('v21', 236)], duplicates: [[it('v1', 412), it('v2', 95)]] };
+}
+function demoProfile(id: string) {
+  const h = HOSTS.find((x) => x.id === id);
+  if (!h) throw Object.assign(new Error('Nicht gefunden'), { status: 404 });
+  const pages = demoPages();
+  const admin = demoRole === 'admin';
+  const parts = demoProfileParts(h, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
+  const monitors = MONITORS.filter((m) => m.host_id === id).map((m) => ({ id: m.id, name: m.name, kind: m.kind, target: m.target, port: m.port, status: m.status,
+    status_since: m.status_since, last_checked_at: m.last_checked_at, last_latency_ms: m.last_latency_ms, last_message: m.last_message, cert_expires_at: m.cert_expires_at,
+    enabled: m.enabled, uptime_7d: m.status === 'down' ? '99.12' : m.uptime_24h, uptime_30d: m.status === 'down' ? '99.64' : m.uptime_24h }));
+  const tasks = (demoTasks('GET', '/api/tasks', new URLSearchParams({ host: id, done: 'none' }), null) as TaskItem[] | undefined ?? [])
+    .map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee_name: t.assignee_name, due_date: t.due_date }));
+  return {
+    host: h, monitors: pages.uptime ? monitors : null, maintenance: pages.uptime ? parts.maintenance : null, patch: parts.patch,
+    tasks: pages.aufgaben ? tasks : null, docs: pages.doku ? parts.docs : null, certs: admin ? demoCerts().filter((c) => c.host_id === id) : null,
+    sessions: admin ? parts.sessions : null, securityDays: 7, staleHours: 48,
+  };
+}
+
 function demoExtras(method: string, path: string, body: unknown): unknown {
+  const pm = /^\/api\/hosts\/([^/]+)\/profile$/.exec(path);
+  if (pm) return demoProfile(pm[1]!);
+  if (path === '/api/certs') return { items: demoCerts(), steps: [30, 14, 7] };
+  if (path === '/api/vault/hygiene') return demoHygiene();
   if (path === '/api/home' && method === 'PUT') { const l = (body as { layout: unknown[] }).layout; demoHomeLayout = l.length ? l : null; return { ok: true }; }
   if (path === '/api/home') {
     const layout = demoHomeLayout;

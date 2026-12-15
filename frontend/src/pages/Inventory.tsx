@@ -1,6 +1,6 @@
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, Subnet } from '../api/types';
 import { Meter } from '../components/charts';
@@ -22,7 +22,8 @@ const EMPTY_HOST: HostInput = { hostname: '', ip: '', mac: null, kind: 'server',
 type SubnetInput = Omit<Subnet, 'id' | 'used' | 'size' | 'updated_by' | 'updated_at'>;
 const EMPTY_SUBNET: SubnetInput = { cidr: '', name: '', vlan: null, gateway: null, dns_servers: '', location: '', notes: '' };
 
-export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boolean; host?: HostItem | null; presetIp?: string; onClose: () => void; onSaved: () => void }) {
+export function HostForm({ open, host, presetIp, onClose, onSaved, onDeleted }: { open: boolean; host?: HostItem | null; presetIp?: string; onClose: () => void; onSaved: () => void; onDeleted?: () => void }) {
+  const onProfile = useLocation().pathname.startsWith('/inventar/server/');
   const canEdit = useCanEdit('server');
   const { me } = useAuth();
   const [ssh, setSsh] = useState(false);
@@ -44,7 +45,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
   }, host ? 'Eintrag gespeichert' : 'Server angelegt');
   const remove = async () => {
     if (!host || !window.confirm(`${host.hostname} (${host.ip}) wirklich löschen?`)) return;
-    await api.del(`/api/hosts/${host.id}`); snack('Eintrag gelöscht'); onSaved();
+    await api.del(`/api/hosts/${host.id}`); snack('Eintrag gelöscht'); (onDeleted ?? onSaved)();
   };
   return (
     <Dialog open={open} title={host ? host.hostname : 'Server hinzufügen'} onClose={onClose}
@@ -61,6 +62,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
           {me.role === 'admin' && /windows/i.test(host.os) ? <button type="button" className="btn filled" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> Remotedesktop</button> : null}
           {me.role === 'admin' ? <button type="button" className={`btn ${/windows/i.test(host.os) ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
           {me.role === 'admin' && !/windows/i.test(host.os) ? <button type="button" className="btn outlined" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> RDP</button> : null}
+          {onProfile ? null : <Link className="btn outlined" to={`/inventar/server/${host.id}`}><Icon name="file_text" size={20} /> Steckbrief</Link>}
           <Link className="btn outlined" to={`/inventar/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link>
         </div>
       ) : null}
@@ -169,14 +171,14 @@ function Hosts() {
   const [q, setQ] = useState('');
   const [env, setEnv] = useState('');
   const [edit, setEdit] = useState<HostItem | null | undefined>(undefined);
-  // ?host=<id> (aus der globalen Suche) öffnet den Eintrag direkt
+  const nav = useNavigate();
+  // ?host=<id> (aus der globalen Suche) öffnet den Steckbrief
   const wanted = params.get('host');
   useEffect(() => {
-    if (!wanted || !data) return;
-    const hit = data.find((x) => x.id === wanted);
-    if (hit) setEdit(hit);
-    setParams({}, { replace: true });
-  }, [wanted, data, setParams]);
+    if (!wanted) return;
+    if (/^[0-9a-f-]{36}$/i.test(wanted) || wanted.startsWith('h')) nav(`/inventar/server/${encodeURIComponent(wanted)}`, { replace: true });
+    else setParams({}, { replace: true });
+  }, [wanted, nav, setParams]);
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (data ?? []).filter((h) => (!env || h.environment === env) && hostMatches(h, needle));
@@ -195,7 +197,7 @@ function Hosts() {
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
       {data && list.length === 0 ? <EmptyState icon="dns" title={data.length ? 'Keine Treffer' : 'Noch keine Server erfasst'} /> : null}
-      {list.length > 0 ? <HostTable hosts={list} onEdit={setEdit} /> : null}
+      {list.length > 0 ? <HostTable hosts={list} onEdit={(h) => nav(`/inventar/server/${h.id}`)} /> : null}
       <p className="body-s muted">{list.length} von {data?.length ?? 0} Einträgen · Eine IP-Adresse kann nur einmal vergeben werden.</p>
       <HostForm open={edit !== undefined} host={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />
     </>
