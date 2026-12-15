@@ -72,6 +72,11 @@ trap 'shred -u "$ENVTMP" 2>/dev/null || rm -f "$ENVTMP"' EXIT
   [[ -n "$KC_OTP" ]] && printf 'KC_ADMIN_OTP=%s\n' "$KC_OTP"
   [[ -n "$ADD" ]] && printf 'ADD_USER=%s\n' "$ADD"
   printf 'WERKBANK_USER_ADMIN=%s\n' "$UA"
+  # Kopplung mit dem Service-Portal (install/portal-kopplung.sh setzt INTEGRATION_ENABLED=1): Dienstkonto mit anlegen
+  if [[ "$(envval INTEGRATION_ENABLED)" == 1 ]]; then
+    printf 'INTEGRATION=1\n'
+    grep -qE '^INTEGRATION_ROLE=' "${APP_DIR}/.env" && printf 'INTEGRATION_ROLE=%s\n' "$(envval INTEGRATION_ROLE)"
+  fi
   for k in WERKBANK_ROLE WERKBANK_UHD_ROLE WERKBANK_LEAD_ROLE WERKBANK_EXTERN_ROLE; do
     grep -qE "^${k}=" "${APP_DIR}/.env" && printf '%s=%s\n' "$k" "$(envval "$k")"
   done

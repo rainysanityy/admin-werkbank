@@ -1,5 +1,5 @@
-/** Demo-Daten: Türtransponder und Abteilungs-Links (nur im Demo-Modus) */
-import type { LinkItem, Transponder, TransponderEvent } from './types';
+/** Demo-Daten: Türtransponder (nur im Demo-Modus) */
+import type { Transponder, TransponderEvent } from './types';
 
 const ago = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
 const day = (d: number) => new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
@@ -44,32 +44,8 @@ const nextStatus = (cur: Transponder['status'], a: string): Transponder['status'
   lost: ['issued', 'stock'].includes(cur) ? 'lost' : null, block: cur === 'lost' ? 'blocked' : null, retire: ['stock', 'blocked'].includes(cur) ? 'retired' : null,
 } as Record<string, Transponder['status'] | null>)[a] ?? null;
 
-let TEAM: LinkItem[] = [
-  { id: 'tl1', title: 'Ticketsystem', url: 'https://servicedesk.example.local', group_name: 'Tägliche Arbeit', note: 'Service-Portal', icon: 'ticket', sort_order: 1 },
-  { id: 'tl2', title: 'IT-Wiki', url: 'https://wiki.example.local/it', group_name: 'Tägliche Arbeit', note: '', icon: 'wiki', sort_order: 2 },
-  { id: 'tl3', title: 'Bereitschaftsplan', url: 'https://wiki.example.local/it/bereitschaft', group_name: 'Tägliche Arbeit', note: 'wer hat diese Woche Dienst', icon: 'calendar', sort_order: 3 },
-  { id: 'tl4', title: 'Firewall-Verwaltung', url: 'https://fw01.example.local', group_name: 'Infrastruktur', note: 'nur aus dem Admin-Netz', icon: 'firewall', sort_order: 1 },
-  { id: 'tl5', title: 'vCenter', url: 'https://vcenter.example.local', group_name: 'Infrastruktur', note: '', icon: 'server', sort_order: 2 },
-  { id: 'tl6', title: 'Backup-Konsole', url: 'https://backup.example.local', group_name: 'Infrastruktur', note: '', icon: 'backup', sort_order: 3 },
-  { id: 'tl7', title: 'Microsoft 365 Admin', url: 'https://admin.microsoft.com', group_name: 'Cloud & Hersteller', note: '', icon: 'cloud', sort_order: 1 },
-  { id: 'tl8', title: 'Lenovo Garantieprüfung', url: 'https://pcsupport.lenovo.com', group_name: 'Cloud & Hersteller', note: 'Seriennummer eingeben', icon: 'laptop', sort_order: 2 },
-];
 
-export function demoTransponders(method: string, path: string, body: unknown, role: string): unknown {
-  if (path === '/api/team-links') {
-    if (method === 'GET') return TEAM;
-    if (role !== 'admin') throw new Error('Nur Admins pflegen die Abteilungs-Links');
-    const b = body as Omit<LinkItem, 'id' | 'sort_order'>;
-    TEAM = [...TEAM, { ...b, id: `tl${Date.now()}`, sort_order: TEAM.length + 1 }];
-    return { id: TEAM[TEAM.length - 1]!.id };
-  }
-  let m = /^\/api\/team-links\/([^/]+)$/.exec(path);
-  if (m) {
-    if (role !== 'admin') throw new Error('Nur Admins pflegen die Abteilungs-Links');
-    if (method === 'DELETE') TEAM = TEAM.filter((l) => l.id !== m![1]);
-    else TEAM = TEAM.map((l) => (l.id === m![1] ? { ...l, ...(body as object) } : l));
-    return { ok: true };
-  }
+export function demoTransponders(method: string, path: string, body: unknown): unknown {
   if (path === '/api/stock/transponders' && method === 'GET') return T.map((t) => ({ ...t, overdue: t.status === 'issued' && !!t.due_back && t.due_back < day(0) }));
   if (path === '/api/stock/transponders' && method === 'POST') {
     const b = body as { numbers: string[]; kind: Transponder['kind']; profile: string };
@@ -81,7 +57,7 @@ export function demoTransponders(method: string, path: string, body: unknown, ro
     }
     return { ids };
   }
-  m = /^\/api\/stock\/transponders\/([^/]+)(\/events|\/action)?$/.exec(path);
+  const m = /^\/api\/stock\/transponders\/([^/]+)(\/events|\/action)?$/.exec(path);
   if (m) {
     const t = T.find((x) => x.id === m![1]);
     if (!t) throw new Error('Nicht gefunden');

@@ -315,7 +315,23 @@ function BoardView({ id }: { id: string }) {
   const [iconName, setIconName] = useState('server2');
   const [iconPicker, setIconPicker] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditingState] = useState<string | null>(null);
+  // Ref spiegelt den Zustand, damit Ereignis-Handler und Long-Polling nie einen veralteten Wert sehen
+  const editingRef = useRef<string | null>(null);
+  // Textinhalt und Ausgangszustand werden sofort mitgesetzt, nicht erst in einem Effect: sonst zeigt das neue Feld
+  // kurz den Text des vorigen Felds, und schnelles Tippen landet hinter diesem alten Text.
+  const [editText, setEditTextState] = useState('');
+  const editTextRef = useRef('');
+  const setEditText = (v: string) => { editTextRef.current = v; setEditTextState(v); };
+  const editBefore = useRef<El | null>(null);
+  const setEditing = useCallback((v: string | null) => {
+    const e = v ? els.current.get(v) : undefined;
+    editingRef.current = v;
+    editBefore.current = e && e.text ? e : null;
+    editTextRef.current = e?.text ?? '';
+    setEditTextState(editTextRef.current);
+    setEditingState(v);
+  }, []);
   const [view, setView] = useState<View>({ x: 0, y: 0, s: 1 });
   const [draft, setDraft] = useState<El | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -385,7 +401,7 @@ function BoardView({ id }: { id: string }) {
           const pending = new Set(queue.current.map((o) => (o.op === 'put' ? o.el.id : o.id)));
           const dragging = drag.current?.kind === 'move' ? drag.current.id : null;
           for (const c of r.changes) {
-            if (pending.has(c.id) || c.id === dragging || c.id === editing) continue; // eigene, noch nicht gesendete Änderung gewinnt lokal
+            if (pending.has(c.id) || c.id === dragging || c.id === editingRef.current) continue; // eigene, noch nicht gesendete Änderung gewinnt lokal
             if (c.deleted) els.current.delete(c.id); else els.current.set(c.id, c.data);
           }
           seq.current = r.seq; setName((n) => (n === r.name ? n : r.name)); setPresence(r.presence);
@@ -453,7 +469,8 @@ function BoardView({ id }: { id: string }) {
     pointers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.current.size === 2) { pinchStart(); return; }
     if (pointers.current.size > 2 || pinch.current) return;
-    if (editing) { setEditing(null); return; }
+    // Klick neben das Textfeld beendet die Bearbeitung und übernimmt den Text (vorher ging er verloren)
+    if (editingRef.current) { finishEdit(); return; }
     (ev.target as Element).setPointerCapture?.(ev.pointerId);
     const p = world(ev);
     const hit = hitId(ev.target);
@@ -597,24 +614,19 @@ function BoardView({ id }: { id: string }) {
 
   // ---- Text bearbeiten (Textfeld über dem Element, im SVG per foreignObject – Position über Attribute, ohne style)
   const editEl = editing ? els.current.get(editing) : undefined;
-  const [editText, setEditText] = useState('');
-  const editBefore = useRef<El | null>(null);
-  useEffect(() => {
-    if (!editing) return;
-    const e = els.current.get(editing);
-    setEditText(e?.text ?? '');
-    editBefore.current = e && e.text ? e : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
+  /** Übernimmt den Text genau einmal – egal ob über Blur, Klick daneben, Esc oder Werkzeugwechsel ausgelöst */
   const finishEdit = useCallback(() => {
-    const e = editing ? els.current.get(editing) : undefined;
+    const id = editingRef.current;
+    if (!id) return;
+    const e = els.current.get(id);
+    const before = editBefore.current;
+    const text = editTextRef.current.replace(/\r/g, '').slice(0, 2000);
     setEditing(null);
     if (!e) return;
-    const text = editText.replace(/\r/g, '').slice(0, 2000);
-    if (!text.trim()) { els.current.delete(e.id); if (editBefore.current) commit(editBefore.current, null); redraw(); return; }
-    if (text === editBefore.current?.text) return;
-    commit(editBefore.current, { ...e, text });
-  }, [editing, editText, commit, redraw]);
+    if (!text.trim()) { els.current.delete(e.id); if (before) commit(before, null); redraw(); return; }
+    if (text === before?.text) { redraw(); return; }
+    commit(before, { ...e, text });
+  }, [setEditing, commit, redraw]);
 
   // ---- Export
   const exportSvg = (): { svg: string; w: number; h: number } | null => {

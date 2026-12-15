@@ -55,6 +55,8 @@ export interface VaultItem {
   cert_subject: string | null; cert_issuer: string | null; cert_serial: string | null; cert_sha256: string | null;
   cert_not_before: string | null; cert_not_after: string | null; cert_san: string | null;
   updated_by: string | null; updated_at: string;
+  /** SSH: Person, die den Schlüssel hochgeladen hat (nur sie darf ihn nutzen) */
+  owner_name?: string | null; mine?: boolean;
 }
 
 export interface AuditEntry {
@@ -108,7 +110,10 @@ export interface StockMovement {
 export type Severity = 'info' | 'success' | 'warning' | 'error';
 export interface Notice { id: string; kind: string; severity: Severity; title: string; body?: string; link: string; created_at: string; read?: boolean }
 export interface NoticeList { items: Notice[]; unread: number }
-export interface LinkItem { id: string; title: string; url: string; group_name: string; note: string; icon: string; sort_order: number }
+/** group_name = „Kategorie / Unterkategorie“ (nur Anzeige), color = eigene oder geerbte Kategoriefarbe ('' = automatisch aus tone_key) */
+export interface LinkItem { id: string; title: string; url: string; category_id: string | null; group_name: string; color: string; tone_key: string; note: string; icon: string; sort_order: number }
+/** Kategorie der Links; parent_id gesetzt = Unterkategorie (nur eine Ebene). color: '' | Farbton | #rrggbb */
+export interface LinkCategory { id: string; parent_id: string | null; name: string; color: string; sort_order: number; link_count: number }
 export interface LowStock { id: string; name: string; category: StockCategory; min_stock: number; available: number }
 export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articles: number; devices: number; issued: number }
 export interface HomeData {

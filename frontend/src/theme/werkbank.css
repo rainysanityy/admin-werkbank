@@ -157,7 +157,29 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 .lt-success   { --lt-bg: var(--md-ext-color-success-container);   --lt-fg: var(--md-ext-color-on-success-container); }
 .lt-warning   { --lt-bg: var(--md-ext-color-warning-container);   --lt-fg: var(--md-ext-color-on-warning-container); }
 .lt-error     { --lt-bg: var(--md-sys-color-error-container);     --lt-fg: var(--md-sys-color-on-error-container); }
+/* Eigene Kategoriefarbe (#rrggbb in --lt-c): hell und dunkel lesbar, weil mit Fläche/Schrift des Themas gemischt */
+.lt-custom    { --lt-bg: color-mix(in srgb, var(--lt-c) 24%, var(--md-sys-color-surface)); --lt-fg: color-mix(in srgb, var(--lt-c) 72%, var(--md-sys-color-on-surface)); }
 .link-section { margin: 0 0 28px; }
+.link-group .link-cat-actions { margin-left: auto; display: flex; gap: 2px; opacity: .7; }
+.link-group:hover .link-cat-actions, .link-cat-actions:focus-within { opacity: 1; }
+.link-sub { margin: 4px 0 18px 14px; padding-left: 16px; border-left: 3px solid var(--lt-bg); }
+.link-sub .link-group { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.link-sub .link-group-dot { width: 8px; height: 8px; box-shadow: 0 0 0 3px var(--lt-bg); }
+.link-empty { margin: 0 0 12px; }
+@media (max-width: 600px) { .link-sub { margin-left: 4px; padding-left: 10px; } }
+/* Kategorien verwalten / Farbwahl */
+.cat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cat-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container); }
+.cat-row.sub { margin-left: 28px; background: var(--md-sys-color-surface-container-low); }
+.cat-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.color-opt { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; display: grid; place-items: center;
+  background: var(--lt-bg); color: var(--lt-fg); box-shadow: inset 0 0 0 9px var(--lt-fg); }
+.color-opt[aria-checked='true'] { border-color: var(--md-sys-color-on-surface); box-shadow: inset 0 0 0 2px var(--md-sys-color-surface), inset 0 0 0 9px var(--lt-fg); }
+.color-opt.auto { box-shadow: none; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 11px; font-weight: 700; }
+.color-opt.auto[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--md-sys-color-surface); }
+.color-custom { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+.color-custom input[type='color'] { width: 40px; height: 34px; padding: 0; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 10px; background: none; cursor: pointer; }
 .links-search { margin-bottom: 24px; }
 .link-group { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 15px; font-weight: 650; letter-spacing: .2px; }
 .link-group-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--lt-fg); box-shadow: 0 0 0 4px var(--lt-bg); }
@@ -452,6 +474,8 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
 
 /* Whiteboard am Tablet/Handy */
 .wb-canvas { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+/* Das Textfeld muss trotz user-select:none der Tafel tipp- und markierbar bleiben (iPad/Safari) */
+.wb-canvas .wb-editor { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; touch-action: manipulation; }
 .wb-hint-touch { display: none; }
 @media (pointer: coarse) {
   .wb-hint-touch { display: block; }
@@ -926,7 +950,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .unseal-steps span.done { background: var(--md-sys-color-primary, #3558a8); }
 .lock-card form.stack { width: 100%; }
 
-/* ---------------- Werkzeug: nH-Secure-Antrag ---------------- */
+/* ---------------- Werkzeug: Firewall-Antrag ---------------- */
 .nhs-intro { max-width: 900px; }
 .nhs-section .nhs-icon { width: 40px; height: 40px; }
 .nhs .input.small { min-height: 36px; padding: 6px 10px; font-size: 13px; }

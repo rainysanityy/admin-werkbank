@@ -113,7 +113,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
       {n.kind === 'ssh' ? (
         <div className="field"><label htmlFor="v-ssh">Privater Schlüssel</label>
           <textarea id="v-ssh" className="textarea mono" value={n.keyPem} onChange={(e) => set('keyPem', e.target.value)} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
-          <span className="body-s muted">Nach dem Speichern ist der private Schlüssel nicht mehr abrufbar, auch nicht für Admins. Angezeigt werden nur öffentlicher Schlüssel und Fingerabdruck; nutzen kann ihn nur das SSH-Terminal.</span></div>
+          <span className="body-s muted">Nach dem Speichern ist der private Schlüssel nicht mehr abrufbar, auch nicht für Admins. Nutzen kannst nur du ihn, im SSH-Terminal; andere sehen nur den Eintrag, den öffentlichen Schlüssel und den Fingerabdruck.</span></div>
       ) : null}
       {n.kind === 'note' ? (
         <div className="field"><label htmlFor="v-text">Geheimer Inhalt</label>
@@ -162,6 +162,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
         {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
         {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
+        {item.kind === 'ssh' ? <><dt>Gehört</dt><dd>{item.owner_name ?? 'unbekannt'}{item.mine ? ' (du)' : ''}</dd></> : null}
         {item.description ? <><dt>Beschreibung</dt><dd>{item.description}</dd></> : null}
         {isCert ? <>
           <dt>Betreff</dt><dd className="mono">{item.cert_subject}</dd>
@@ -175,7 +176,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
       <DeployBox item={item} />
       <div className="card filled stack">
         <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
-        {item.kind === 'ssh' ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Privater Schlüssel und Passphrase sind nicht abrufbar, nur das SSH-Terminal nutzt sie intern. Anzeigen liefert den öffentlichen Schlüssel (z. B. für authorized_keys).</div></div> : null}
+        {item.kind === 'ssh' ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Privater Schlüssel und Passphrase sind nicht abrufbar. Nutzen kann den Schlüssel nur {item.mine ? 'du (hochgeladen von dir)' : item.owner_name ? `${item.owner_name}, die Person, die ihn hochgeladen hat` : 'niemand mehr (hochladende Person unbekannt, bitte neu hochladen)'}, und nur im SSH-Terminal. Anzeigen liefert den öffentlichen Schlüssel (z. B. für authorized_keys).</div></div> : null}
         {secret ? (
           <div className="stack">
             {Object.entries(secret).filter(([k]) => k !== 'p12').map(([k, v]) => (
@@ -293,6 +294,7 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
                 {i.username ? <span className="mono">{i.username}</span> : null}
                 {i.cert_subject ? <span className="mono">{i.cert_subject}</span> : null}
                 {i.host_name ? <span className="mono">{i.host_name}</span> : null}
+                {i.kind === 'ssh' ? <span>{i.mine ? 'dein Schlüssel' : `gehört ${i.owner_name ?? 'niemandem'}`}</span> : null}
                 {i.tags.map((t) => <span key={t} className="tag">{t}</span>)}
               </div>
             </div>

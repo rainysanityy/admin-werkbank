@@ -432,6 +432,8 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 | **SSH** | privater Schlüssel (OpenSSH oder PEM; RSA, ECDSA, Ed25519), optional Passphrase | Name, Benutzer, Server; über *Öffentlichen Schlüssel anzeigen* öffentlicher Schlüssel und SHA-256-Fingerabdruck |
 | **Notiz** | Freitext (z. B. Wiederanlaufreihenfolge) | Name, Schlagwörter |
 
+**SSH-Schlüssel gehören der Person, die sie hochgeladen hat.** Nur sie kann sie im SSH-Terminal auswählen und nutzen. Andere Admins sehen den Eintrag (Name, Server, wem er gehört, öffentlicher Schlüssel) und können ihn löschen, aber nicht nutzen. Wird das Konto der Person gelöscht, löscht die Werkbank ihre SSH-Schlüssel mit. Schlüssel aus der Zeit vor dieser Regel werden über den Anmeldenamen zugeordnet; lässt sich niemand zuordnen, ist der Schlüssel für niemanden nutzbar und muss neu hochgeladen werden.
+
 **Private SSH-Schlüssel sind nach dem Speichern nicht mehr abrufbar**, auch nicht für Admins und auch nicht über die Schnittstelle. Nur das SSH-Terminal nutzt sie intern. *Anzeigen* liefert bei SSH-Einträgen den öffentlichen Schlüssel (zum Eintragen in `authorized_keys`) und den Fingerabdruck. Wer den privaten Schlüssel woanders braucht, muss ihn dort aus der Originalquelle einspielen oder einen neuen Schlüssel erzeugen. Beim Speichern prüft die Werkbank, ob der Schlüssel lesbar ist (bei PEM mit Passphrase muss sie stimmen).
 
 ![SSH-Eintrag: nur öffentlicher Schlüssel](../screenshots/111-vault-ssh-oeffentlich.png)
@@ -634,11 +636,30 @@ Unter **Meine Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-O
 
 ![Meine Links](../screenshots/42-meine-links.png)
 
-* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
+* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Kategorie (z. B. *Netzwerk* oder *Abteilung → Admins*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
 * Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
 * Die Links unter *Meine Links* sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
 
 ![Link anlegen](../screenshots/43-link-anlegen.png)
+
+## Kategorien, Unterkategorien und Farben
+
+Links lassen sich in **Kategorien** und eine Ebene **Unterkategorien** ordnen, z. B. *Abteilung* mit den Unterkategorien *Admins* und *UHD*. Das gilt für *Meine Links* (eigene Kategorien, nur für das eigene Konto) und für die *Abteilungs-Links* (gemeinsame Kategorien, nur Admins ändern sie; jede Änderung steht im Protokoll).
+
+![Abteilungs-Links mit Unterkategorien (dunkel)](../screenshots/115-links-abteilung-dunkel.png)
+
+* **Kategorien** (Knopf oben rechts) zeigt alle Kategorien als Baum: Pfeile ändern die Reihenfolge, das Ordner-Symbol legt eine Unterkategorie an, der Stift öffnet Name, Farbe und Ebene. *Kategorie anlegen* legt eine neue oberste Kategorie an.
+* Am Kopf jeder Kategorie: **Link hier hinzufügen** (Kategorie ist vorgewählt), **Unterkategorie anlegen** und **Farbe/Name** (Paletten-Symbol).
+* **Farbe**: *Auto* wählt wie bisher einen Farbton aus dem Namen; dazu sechs Farbtöne des Designs, die sich hell/dunkel anpassen, elf feste Farben und *Eigene* mit freiem Farbwähler. Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie. Die Farbe gilt für Überschrift, Symbol und Rahmen der Kacheln, auch auf der Startseite.
+* **Liegt in** verschiebt eine Kategorie unter eine andere oder zurück auf die oberste Ebene. Eine Kategorie mit eigenen Unterkategorien bleibt oben (nur zwei Ebenen).
+* Im Link-Fenster legt **Neue Kategorie …** direkt eine Kategorie an und wählt sie für den Link aus.
+* **Löschen** einer Kategorie löscht keine Links: Links einer Unterkategorie wandern in die Oberkategorie, Links einer obersten Kategorie (samt ihrer Unterkategorien) nach *Ohne Kategorie*.
+
+![Kategorie bearbeiten: Farbe wählen](../screenshots/113-link-kategorie-farbe.png)
+
+![Kategorien sortieren](../screenshots/114-link-kategorien.png)
+
+Beim Update auf diese Version werden die bisherigen Gruppen automatisch zu Kategorien (Farbe *Auto*, also wie vorher); kein Link geht verloren.
 
 ::: warning
 Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Vault.
@@ -669,7 +690,7 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 | **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
 | **Datei-Konverter** | Bilder, CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER – alles im Browser (siehe unten). |
-| **nH-Secure-Antrag (Excel)** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
+| **Firewall-Antrag** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
 
 ![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
 
@@ -691,7 +712,7 @@ Wandelt Dateien **nur im Browser** um – nichts wird an die Werkbank oder ins I
 
 ![Datei-Konverter: CSV zu JSON](../screenshots/96-konverter-csv.png)
 
-## nH-Secure-Antrag (Excel)
+## Firewall-Antrag (nH-Secure)
 
 Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Heruntergeladen wird **die Original-Vorlage**: alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser; der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
 
@@ -705,9 +726,9 @@ Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secur
 
 Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt. Mit **Bestehenden Antrag laden** lässt sich eine mit dieser Vorlage ausgefüllte Datei wieder öffnen, etwa um Regeln im nächsten Jahr zu *verlängern*.
 
-![nH-Secure-Antrag: Deckblatt](../screenshots/111-nhsecure-antrag.png)
+![Firewall-Antrag: Deckblatt](../screenshots/111-firewall-antrag.png)
 
-![nH-Secure-Antrag: Freischaltungen](../screenshots/112-nhsecure-regeln.png)
+![Firewall-Antrag: Freischaltungen](../screenshots/112-firewall-antrag-regeln.png)
 
 ## Whiteboard
 

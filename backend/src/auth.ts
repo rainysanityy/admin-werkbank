@@ -26,7 +26,7 @@ export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'extern' | 'integration';
  */
 const COMMON_PREFIXES = ['/api/me', '/api/home', '/api/links', '/api/links/',
   // Abteilungs-Links: lesen alle, ändern nur Admins (requireAdmin in routes/links.ts)
-  '/api/team-links', '/api/notifications', '/api/notifications/', '/api/tools/',
+  '/api/team-links', '/api/team-links/categories', '/api/notifications', '/api/notifications/', '/api/tools/',
   // Whiteboard: Tür für alle Rollen, die eigentliche Freigabe prüft routes/whiteboard.ts (Werkzeug „whiteboard“)
   '/api/whiteboards', '/api/whiteboards/',
   // Globale Suche: Tür für alle, Treffer nur aus freigegebenen Seiten (routes/search.ts)
@@ -40,7 +40,7 @@ export const ROLE_PREFIXES: Record<'uhd' | 'lead' | 'extern', string[]> = {
   lead: [...COMMON_PREFIXES],
   // Externe (Dienstleister, Partner): nur freigegebene Werkzeuge, eigene Links, Glocke, Suche – keine Abteilungs-Links
   // (interne Admin-Adressen). Seiten nur, wenn ein Admin sie unter Einstellungen → Rollen freigibt.
-  extern: COMMON_PREFIXES.filter((p) => p !== '/api/team-links'),
+  extern: COMMON_PREFIXES.filter((p) => !p.startsWith('/api/team-links')),
 };
 export const UHD_PREFIXES = ROLE_PREFIXES.uhd;
 export function roleAllowed(role: 'uhd' | 'lead' | 'extern', url: string): boolean {

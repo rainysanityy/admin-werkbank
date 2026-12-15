@@ -189,20 +189,41 @@ Unter *Einstellungen → Härtung* erscheint spätestens nach einer Stunde der B
 
 # Optional – Kopplung mit dem Service-Portal
 
-Vorbereitet, aber **standardmäßig aus**. Die Kopplung erlaubt dem Portal (Pull-Modell, kein Datenbankzugriff):
+Standardmäßig **aus**. Die Kopplung erlaubt dem Portal (Pull-Modell, kein Datenbankzugriff):
 
-* dem UHD im Ticket den Lagerstand zu zeigen und vor leeren Artikeln zu warnen,
-* aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal als `portal:<Person>`),
-* das im Vault zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
+* dem UHD in der Support-Übersicht und im Ticket zu zeigen, welche Artikel leer oder unter Mindestbestand sind,
+* aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal mit Ticketnummer und `portal:<Anmeldename>`),
+* optional das im Vault zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
 
-Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht; Personen können diesen Pfad nicht nutzen.
+Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht, und nur von der IP des Portal-Servers; Personen können diesen Pfad nicht nutzen.
 
-1. Keycloak: `INTEGRATION=1 KC_URL=… KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… node scripts/keycloak-client.mjs` legt den vertraulichen Client `servicerequest-werkbank` mit der Rolle `werkbank-integration` an und schreibt das Secret nach `secrets/servicerequest_werkbank_secret`.
-2. Werkbank `.env`: `INTEGRATION_ENABLED=1`, `INTEGRATION_ALLOW_CIDR=<IP des Portal-Servers>/32`, bei Bedarf `CERT_DEPLOY_TARGETS=portal`. Danach `docker compose up -d`.
-3. Portal: das Secret als `secrets/werkbank/client_secret` ablegen und in dessen `.env` `WERKBANK_URL=https://WERKBANK_HOSTNAME`, optional `WERKBANK_CA_FILE` und `WERKBANK_CERT_TARGET=portal` setzen (siehe Betriebskonzept des Portals).
-4. Im Vault beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen. Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
+**Einschalten – zwei Skripte, eins je Server:**
 
-Abschalten: `INTEGRATION_ENABLED=0` – die Schnittstelle existiert dann nicht mehr (404), das Portal zeigt die Lagerfunktionen nicht an.
+1. **Werkbank** (nach `git pull && sudo ./install.sh --update`):
+
+   ```bash
+   sudo /srv/werkbank/app/install/portal-kopplung.sh
+   ```
+
+   Fragt die IP des Portal-Servers (Vorschlag: IP des Keycloak-Hosts), setzt `INTEGRATION_ENABLED=1` und `INTEGRATION_ALLOW_CIDR=<IP>/32`, legt über `install/keycloak-setup.sh` den vertraulichen Client `servicerequest-werkbank` mit der Rolle `werkbank-integration` an (einmal Master-Admin-Kennwort und Einmalcode), startet Backend und Proxy neu und zeigt am Ende das **Client-Secret** und, ob das Portal dem Zertifikat der Werkbank vertrauen kann (bei selbstsigniertem Zertifikat liegt die nötige Datei unter `/root/werkbank-ca-fuer-portal.pem`).
+
+2. **Portal** (als `srp` in `/srv/srp/app`, Portal auf aktuellem Stand):
+
+   ```bash
+   ./scripts/werkbank-kopplung.sh
+   ```
+
+   Fragt Adresse der Werkbank, Client-Secret (verdeckt) und CA-Datei, prüft die Verbindung und schaltet die Kopplung ein. Am Ende steht „Backend erreicht die Werkbank: n Lagerartikel gelesen“.
+
+3. Optional TLS: im Vault beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen (im Portal-Skript die Frage nach dem TLS-Zertifikat mit *j* beantworten). Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
+
+| Befehl (Werkbank) | Wirkung |
+|---|---|
+| `sudo …/install/portal-kopplung.sh --secret` | Client-Secret noch einmal anzeigen |
+| `sudo …/install/portal-kopplung.sh --keycloak` | Dienstkonto in Keycloak neu einrichten |
+| `sudo …/install/portal-kopplung.sh --aus` | Schnittstelle abschalten (404); im Portal danach `./scripts/werkbank-kopplung.sh --aus` |
+
+Fehlersuche: HTTP 403 im Portal-Skript → falsche IP in `INTEGRATION_ALLOW_CIDR` (Skript erneut ausführen). TLS-Fehler → CA-Datei im Portal passt nicht. „Anmeldung an der Werkbank fehlgeschlagen“ → Client-Secret falsch (`--secret`).
 
 # Optional – Patch-Agenten auf den Servern
 

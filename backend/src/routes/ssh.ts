@@ -92,12 +92,12 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
 
   app.get('/api/ssh/status', admin, async () => ({ enabled, idleMinutes: opts.idleMinutes, maxHours: opts.maxHours }));
 
-  // Auswahl: SSH-Schlüssel aus dem Vault (nur Namen) – Vault muss entsperrt sein
+  // Auswahl: nur die EIGENEN SSH-Schlüssel aus dem Vault (nur Namen) – Vault muss entsperrt sein
   app.get('/api/ssh/keys', admin, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
     const { rows } = await pool.query(
       `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
-        WHERE v.kind = 'ssh' AND 'privateKey' = ANY(v.secret_fields) ORDER BY lower(v.name)`);
+        WHERE v.kind = 'ssh' AND 'privateKey' = ANY(v.secret_fields) AND v.owner_sub = $1 ORDER BY lower(v.name)`, [mustUser(req).sub]);
     return rows;
   });
 
@@ -112,8 +112,13 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
       await writeAudit(pool, req, { action: 'ssh.session.create', entityType: 'host', entityId: b.host_id, outcome: 'denied', details: { reason: 'target_not_allowed', ip: host.ip } });
       throw new HttpError(403, `Ziel ${host.ip} liegt nicht in SSH_ALLOW_CIDR.`, 'ssh_target_denied');
     }
-    const key = (await pool.query<{ name: string; kind: string; fields: string[] }>('SELECT name, kind, secret_fields AS fields FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
+    const key = (await pool.query<{ name: string; kind: string; fields: string[]; owner_sub: string | null }>('SELECT name, kind, secret_fields AS fields, owner_sub FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
     if (!key || key.kind !== 'ssh' || !key.fields.includes('privateKey')) throw new HttpError(400, 'Bitte einen SSH-Schlüssel aus dem Vault wählen', 'ssh_key_invalid');
+    // Nur wer den Schlüssel hochgeladen hat, darf ihn nutzen
+    if (key.owner_sub !== u.sub) {
+      await writeAudit(pool, req, { action: 'ssh.session.create', entityType: 'vault', entityId: b.vault_id, outcome: 'denied', details: { reason: 'not_key_owner', key: key.name } });
+      throw new HttpError(403, 'Diesen SSH-Schlüssel darf nur die Person nutzen, die ihn hochgeladen hat.', 'ssh_key_not_owner');
+    }
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ssh_sessions WHERE sub = $1 AND status IN ('pending','active')
       AND created_at > now() - make_interval(hours => $2)`, [u.sub, opts.maxHours]);
     if (open.rows[0]!.n >= 5) throw new HttpError(429, 'Höchstens 5 gleichzeitige SSH-Sitzungen je Person.', 'ssh_too_many');
@@ -223,9 +228,10 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
       if (!ok.rowCount) await fail('vault_locked', 'Der Vault ist gesperrt');
     }
     if (!s.vault_id) await fail('key_missing', 'SSH-Schlüssel wurde gelöscht');
-    const v = (await pool.query<{ enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
-      'SELECT enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [s.vault_id])).rows[0];
+    const v = (await pool.query<{ enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer; owner_sub: string | null }>(
+      'SELECT enc_key_id, enc_iv, enc_tag, enc_data, owner_sub FROM vault_items WHERE id = $1', [s.vault_id])).rows[0];
     if (!v) await fail('key_missing', 'SSH-Schlüssel wurde gelöscht');
+    if (v!.owner_sub !== s.sub) await fail('not_key_owner', 'Diesen SSH-Schlüssel darf nur die Person nutzen, die ihn hochgeladen hat.');
     const secret = await crypto.unseal(s.vault_id!, { keyId: v!.enc_key_id, iv: v!.enc_iv, tag: v!.enc_tag, data: v!.enc_data });
     const known = await pool.query<{ key_type: string; fingerprint: string }>('SELECT key_type, fingerprint FROM ssh_host_keys WHERE host_id = $1', [s.host_id]);
     await writeAudit(pool, asUser(req, s), { action: 'ssh.session.start', entityType: 'ssh', entityId: s.id,

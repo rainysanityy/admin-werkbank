@@ -23,7 +23,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
   let pool: pg.Pool;
   let key: KeyLike;
   const iss = 'https://kc.example.local/auth/realms/itportal';
-  const roleOf = { admin: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'], extern: ['werkbank-extern'] };
+  const roleOf = { admin: ['werkbank-admin'], admin2: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'], extern: ['werkbank-extern'] };
   const token = (who: string, roles: string[]) =>
     new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
@@ -148,6 +148,13 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const keys = await call('admin', 'GET', '/api/ssh/keys');
     expect(keys.body.some((k: { id: string }) => k.id === v.body.id)).toBe(true);
     expect((await call('lead', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).status).toBe(403);
+    // andere Admins sehen den Eintrag, dürfen den Schlüssel aber nicht nutzen
+    await pool.query(`INSERT INTO vault_unlocks (sub, sid, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
+                      ON CONFLICT (sub, sid) DO UPDATE SET expires_at = EXCLUDED.expires_at`, [`sub-admin2-${tag}`, `s-admin2-${tag}`]);
+    expect((await call('admin2', 'GET', '/api/ssh/keys')).body.some((k: { id: string }) => k.id === v.body.id)).toBe(false);
+    const other = (await call('admin2', 'GET', '/api/vault')).body.find((i: { id: string }) => i.id === v.body.id);
+    expect(other).toMatchObject({ mine: false, owner_name: `admin-${tag}` });
+    expect((await call('admin2', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).body.error).toBe('ssh_key_not_owner');
     expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Root;rm' })).status).toBe(400);
     const s = await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' });
     expect(s.status).toBe(201);
@@ -276,6 +283,47 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('lead', 'DELETE', `/api/team-links/${l.body.id}`)).status).toBe(403);
     expect((await call('admin', 'POST', '/api/team-links', { title: 'x', url: 'javascript:alert(1)' })).status).toBe(400);
     expect((await call('admin', 'DELETE', `/api/team-links/${l.body.id}`)).status).toBe(200);
+  });
+  it('Link-Kategorien: Unterkategorien, Farben, Rechte, Löschen ohne Linkverlust', async () => {
+    // Abteilung: Admin legt „Abteilung“ → „Admins“, „UHD“ an; alle lesen, nur Admins ändern
+    const top = await call('admin', 'POST', '/api/team-links/categories', { name: `Abteilung ${tag}`, color: '#EF6C00' });
+    expect(top.status).toBe(201);
+    const adm = await call('admin', 'POST', '/api/team-links/categories', { name: 'Admins', parent_id: top.body.id });
+    const uhdc = await call('admin', 'POST', '/api/team-links/categories', { name: 'UHD', parent_id: top.body.id, color: 'success' });
+    expect([adm.status, uhdc.status]).toEqual([201, 201]);
+    expect((await call('admin', 'POST', '/api/team-links/categories', { name: 'admins', parent_id: top.body.id })).status).toBe(409);
+    expect((await call('admin', 'POST', '/api/team-links/categories', { name: 'Zu tief', parent_id: adm.body.id })).status).toBe(400);
+    expect((await call('admin', 'PUT', `/api/team-links/categories/${top.body.id}`, { name: `Abteilung ${tag}`, parent_id: uhdc.body.id })).status).toBe(400);
+    expect((await call('admin', 'POST', '/api/team-links/categories', { name: 'x', color: 'red; background:url(x)' })).status).toBe(400);
+    expect((await call('uhd', 'POST', '/api/team-links/categories', { name: 'x' })).status).toBe(403);
+    expect((await call('lead', 'GET', '/api/team-links/categories')).status).toBe(200);
+    expect((await call('extern', 'GET', '/api/team-links/categories')).status).toBe(403);
+    const l = await call('admin', 'POST', '/api/team-links', { title: `Runbooks ${tag}`, url: 'https://wiki.example.local/admins', category_id: adm.body.id });
+    expect(l.status).toBe(201);
+    const row = (await call('uhd', 'GET', '/api/team-links')).body.find((x: { id: string }) => x.id === l.body.id);
+    expect(row).toMatchObject({ category_id: adm.body.id, group_name: `Abteilung ${tag} / Admins`, color: '#ef6c00', tone_key: `Abteilung ${tag}` });
+    // persönliche Kategorie passt nicht zu Abteilungs-Links
+    const mine = await call('admin', 'POST', '/api/links/categories', { name: `Privat ${tag}`, color: 'tertiary' });
+    expect(mine.status).toBe(201);
+    expect((await call('admin', 'PUT', `/api/team-links/${l.body.id}`, { title: 'x', url: 'https://x.example', category_id: mine.body.id })).status).toBe(400);
+    // fremde persönliche Kategorie ist unsichtbar und unbenutzbar
+    expect((await call('uhd', 'GET', '/api/links/categories')).body.some((c: { id: string }) => c.id === mine.body.id)).toBe(false);
+    expect((await call('uhd', 'POST', '/api/links', { title: 'x', url: 'https://x.example', category_id: mine.body.id })).status).toBe(400);
+    expect((await call('uhd', 'DELETE', `/api/links/categories/${mine.body.id}`)).status).toBe(404);
+    // Reihenfolge
+    expect((await call('admin', 'PUT', '/api/team-links/categories/order', { ids: [uhdc.body.id, adm.body.id] })).status).toBe(200);
+    const cats = (await call('admin', 'GET', '/api/team-links/categories')).body as { id: string; sort_order: number; link_count: number }[];
+    expect(cats.find((c) => c.id === uhdc.body.id)!.sort_order).toBeLessThan(cats.find((c) => c.id === adm.body.id)!.sort_order);
+    expect(cats.find((c) => c.id === adm.body.id)!.link_count).toBe(1);
+    // Unterkategorie löschen: Link wandert in die Oberkategorie; Oberkategorie löschen: nach „Ohne Kategorie“
+    expect((await call('admin', 'DELETE', `/api/team-links/categories/${adm.body.id}`)).status).toBe(200);
+    expect((await pool.query('SELECT category_id FROM team_links WHERE id = $1', [l.body.id])).rows[0].category_id).toBe(top.body.id);
+    expect((await call('admin', 'DELETE', `/api/team-links/categories/${top.body.id}`)).status).toBe(200);
+    expect((await pool.query('SELECT category_id FROM team_links WHERE id = $1', [l.body.id])).rows[0].category_id).toBeNull();
+    expect((await pool.query('SELECT count(*)::int AS n FROM link_categories WHERE id = $1', [uhdc.body.id])).rows[0].n).toBe(0);
+    expect((await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE action LIKE 'teamlink.category.%' AND entity_id = $1", [top.body.id])).rows[0].n).toBe(2);
+    await call('admin', 'DELETE', `/api/team-links/${l.body.id}`);
+    await call('admin', 'DELETE', `/api/links/categories/${mine.body.id}`);
   });
   it('Onboarding: Ablauf aus Vorlage, Abhaken, eigene Sicht der Person, Vorlagen', async () => {
     const uname = `uhd-${tag}`;

@@ -78,9 +78,9 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
 | Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, von Admins gepflegte Texte (Einleitung, Hinweis, Kontakt – nur Funktionsadressen, keine Namen); keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
 | Türtransponder | Nummer, Schließprofil, **an wen ausgegeben** (Name und Abteilung als Freitext), Ausgabe- und Rückgabedatum, Ticket, Notiz; Verlauf mit handelnder Person | Beschäftigte, Fremdfirmen, Praktikanten mit Transponder; UHD, Admins |
-| Meine Links | Titel, Adresse, Gruppe, Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
+| Meine Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
 | Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate/Patin, Notiz; je Schritt erledigt von (Name) und Zeitpunkt | neue Beschäftigte, Admins |
-| Abteilungs-Links | Titel, Adresse, Gruppe, Notiz, geändert von | keiner (nur Funktionsadressen), Admins im Protokoll |
+| Abteilungs-Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz, geändert von | keiner (nur Funktionsadressen), Admins im Protokoll |
 | Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
 | Nutzerverwaltung | keine eigene Speicherung: Konten (beim Anlegen Vorname, Nachname, Anmeldename, optional E-Mail – direkt in Keycloak), Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
 | Härtungsbericht | Prüfergebnisse des Servers, Hostname, Anzahl fehlgeschlagener SSH-Anmeldungen (ohne Namen oder IPs) | keiner (technische Daten) |
@@ -145,7 +145,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Nutzerverwaltung ohne Kopie | Kontodaten werden nicht in die Werkbank übernommen; temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
-| nH-Secure-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
+| Firewall-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
 | Datei-Konverter im Browser | Dateien (z. B. Fotos mit Standortdaten) verlassen das Endgerät nicht; beim Umwandeln von Bildern fallen Metadaten weg |
 | SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
 
@@ -217,7 +217,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 |---|---|
 | Auskunft (Art. 15) | Protokoll nach Name filtern, Server nach Verantwortlichen durchsuchen, Adressliste durchsuchen; Export durch Admins |
 | Berichtigung (Art. 16) | Namen aus Keycloak; übrige Daten in der Oberfläche änderbar |
-| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Konten unter *Einstellungen → Nutzer* endgültig löschbar (mit Werkbank-Daten der Person: Links, Gelesen-Vermerke, Vault-TOTP, Auswahlliste; offene Aufgaben werden frei); Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
+| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Konten unter *Einstellungen → Nutzer* endgültig löschbar (mit Werkbank-Daten der Person: Links und Link-Kategorien, Gelesen-Vermerke, Vault-TOTP, Auswahlliste; offene Aufgaben werden frei); Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
 | Einschränkung, Widerspruch | Prüfung im Einzelfall durch DSB |
 
 # Auftragsverarbeitung und Dienstleister
