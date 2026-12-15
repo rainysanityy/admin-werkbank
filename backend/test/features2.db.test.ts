@@ -155,6 +155,16 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const other = (await call('admin2', 'GET', '/api/vault')).body.find((i: { id: string }) => i.id === v.body.id);
     expect(other).toMatchObject({ mine: false, owner_name: `admin-${tag}` });
     expect((await call('admin2', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).body.error).toBe('ssh_key_not_owner');
+    // Vault-Einträge nachträglich ändern: Metadaten, Kennwort/Notiz nur ersetzen, Art passt nicht → 400; Protokoll nennt Felder
+    const pw = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `PW ${tag}`, username: 'a', secret: { password: 'alt' } });
+    expect((await call('admin', 'PUT', `/api/vault/${pw.body.id}`, { name: `PW neu ${tag}`, username: 'b', tags: ['x'], password: 'neu' })).status).toBe(200);
+    expect((await call('admin', 'POST', `/api/vault/${pw.body.id}/reveal`)).body.secret.password).toBe('neu');
+    const au = (await pool.query(`SELECT details FROM audit_log WHERE action = 'vault.update' AND entity_id = $1 ORDER BY id DESC LIMIT 1`, [pw.body.id])).rows[0].details;
+    expect(au).toMatchObject({ oldName: `PW ${tag}`, changed: 'name,username,tags', secretChanged: true });
+    expect((await call('admin', 'PUT', `/api/vault/${pw.body.id}`, { name: 'x', text: 'y' })).status).toBe(400);
+    expect((await call('admin', 'PUT', `/api/vault/${v.body.id}`, { name: `SSH umbenannt ${tag}`, username: 'deploy', host_id: hostId })).status).toBe(200);
+    expect((await call('admin', 'PUT', `/api/vault/${v.body.id}`, { name: 'x', password: 'y' })).status).toBe(400);
+    expect((await call('admin', 'GET', '/api/ssh/keys')).body.find((k: { id: string }) => k.id === v.body.id)?.name).toBe(`SSH umbenannt ${tag}`);
     // Schnellbefehle: je Person, global oder je Server; fremde Befehle unsichtbar und nicht änderbar
     const g = await call('admin', 'POST', '/api/ssh/snippets', { name: 'Uptime', command: 'uptime\r\n', host_id: null });
     expect(g.status).toBe(201);

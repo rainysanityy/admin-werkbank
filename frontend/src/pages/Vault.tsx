@@ -133,11 +133,79 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
 
 const FIELD_LABEL: Record<string, string> = { publicKey: 'Öffentlicher Schlüssel', fingerprint: 'Fingerabdruck (SHA-256)', password: 'Kennwort', privateKey: 'Privater Schlüssel', p12: 'PKCS#12-Datei', p12Password: 'Kennwort der .p12-Datei', text: 'Inhalt' };
 
+/** Eintrag nachträglich ändern: Metadaten; Kennwort bzw. Notiz-Inhalt nur ersetzen (das alte wird nie angezeigt) */
+function EditItemDialog({ item, onClose }: { item: VaultItem; onClose: (changed: boolean) => void }) {
+  const [f, setF] = useState({ name: item.name, username: item.username, url: item.url, host_id: item.host_id ?? '', tags: item.tags.join(', '), description: item.description });
+  const [replace, setReplace] = useState(false);
+  const [newSecret, setNewSecret] = useState('');
+  const { busy, error, save } = useSaver();
+  const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const secretKind = item.kind === 'password' ? 'password' : item.kind === 'note' ? 'text' : null;
+
+  const submit = () => save(async () => {
+    await api.put(`/api/vault/${item.id}`, {
+      name: f.name.trim(), username: f.username, url: f.url, description: f.description, host_id: f.host_id || null,
+      tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
+      ...(replace && secretKind ? { [secretKind]: newSecret } : {}),
+    });
+    onClose(true);
+  }, 'Eintrag gespeichert');
+
+  return (
+    <Dialog open title={`Bearbeiten: ${item.name}`} onClose={() => onClose(false)}
+      actions={<><button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
+        <button className="btn filled" disabled={busy || !f.name.trim() || (replace && item.kind === 'password' && !newSecret)} onClick={() => void submit()}><Icon name="lock" size={20} /> Speichern</button></>}>
+      <ErrorBanner error={error} />
+      <div className="form-grid two">
+        <div className="field"><label htmlFor="ve-name">Bezeichnung <span className="req">*</span></label>
+          <input id="ve-name" className="input" value={f.name} maxLength={120} autoFocus onChange={(e) => set('name', e.target.value)} /></div>
+        {item.kind === 'password' || item.kind === 'ssh' ? (
+          <div className="field"><label htmlFor="ve-user">Benutzername</label>
+            <input id="ve-user" className="input mono" value={f.username} onChange={(e) => set('username', e.target.value)} /></div>
+        ) : null}
+        <div className="field"><label htmlFor="ve-url">URL / Host</label>
+          <input id="ve-url" className="input mono" value={f.url} onChange={(e) => set('url', e.target.value)} /></div>
+        <div className="field"><label htmlFor="ve-host">Zugehöriger Server</label>
+          <select id="ve-host" className="select" value={f.host_id} onChange={(e) => set('host_id', e.target.value)}>
+            <option value="">– keiner –</option>
+            {f.host_id && !(hosts.data ?? []).some((h) => h.id === f.host_id) ? <option value={f.host_id}>{item.host_name ?? 'bisheriger Server'}</option> : null}
+            {(hosts.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.hostname} ({h.ip})</option>)}</select></div>
+      </div>
+      <div className="field"><label htmlFor="ve-desc">Beschreibung (unverschlüsselt, durchsuchbar)</label>
+        <input id="ve-desc" className="input" value={f.description} onChange={(e) => set('description', e.target.value)} /></div>
+      <div className="field"><label htmlFor="ve-tags">Schlagwörter</label>
+        <input id="ve-tags" className="input" value={f.tags} onChange={(e) => set('tags', e.target.value)} placeholder="z. B. notfall, bios" /></div>
+      {secretKind ? (
+        <div className="card filled stack">
+          <label className="row body-m"><input type="checkbox" checked={replace} onChange={(e) => { setReplace(e.target.checked); setNewSecret(''); }} />
+            <span>{item.kind === 'password' ? 'Neues Kennwort setzen' : 'Inhalt ersetzen'} (das bisherige wird nicht angezeigt)</span></label>
+          {replace && item.kind === 'password' ? (
+            <div className="row">
+              <input id="ve-pw" className="input mono grow" aria-label="Neues Kennwort" value={newSecret} onChange={(e) => setNewSecret(e.target.value)} autoComplete="new-password" />
+              <button type="button" className="btn tonal" onClick={() => setNewSecret(generatePassword({ length: 24, upper: true, digits: true, symbols: true }))}>
+                <Icon name="sparkles" size={20} /> Erzeugen</button>
+            </div>
+          ) : null}
+          {replace && item.kind === 'note' ? (
+            <textarea className="textarea" aria-label="Neuer geheimer Inhalt" value={newSecret} onChange={(e) => setNewSecret(e.target.value)} />
+          ) : null}
+          {item.rdp_only ? <span className="body-s muted">Bleibt für Remotedesktop gesperrt: Auch das neue Kennwort ist danach nicht mehr anzeigbar.</span> : null}
+        </div>
+      ) : null}
+      {item.kind === 'ssh' ? <p className="body-s muted mt-0">Den privaten Schlüssel selbst kann man nicht ändern. Für einen neuen Schlüssel einen neuen Eintrag anlegen.</p> : null}
+      {item.kind === 'tls' || item.kind === 'smime' ? <p className="body-s muted mt-0">Zertifikat und Schlüssel bleiben unverändert. Ein erneuertes Zertifikat als neuen Eintrag hochladen.</p> : null}
+      <p className="body-s muted mt-0">Jede Änderung steht im Protokoll.</p>
+    </Dialog>
+  );
+}
+
 function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void; onChanged: () => void }) {
   const snack = useSnackbar();
   const [secret, setSecret] = useState<Record<string, string> | null>(null);
   const [sharing, setSharing] = useState(false);
-  useEffect(() => { setSecret(null); setSharing(false); }, [item]);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { setSecret(null); setSharing(false); setEditing(false); }, [item]);
   // angezeigte Geheimnisse nach 30 s wieder ausblenden
   useEffect(() => { if (!secret) return; const t = window.setTimeout(() => setSecret(null), 30_000); return () => window.clearTimeout(t); }, [secret]);
   if (!item) return null;
@@ -153,6 +221,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
   const copy = async (v: string) => { await navigator.clipboard.writeText(v); snack('In die Zwischenablage kopiert (wird nicht automatisch geleert)'); };
   const isCert = item.kind === 'tls' || item.kind === 'smime';
   if (sharing) return <ShareDialog item={item} onClose={() => setSharing(false)} />;
+  if (editing) return <EditItemDialog item={item} onClose={(changed) => { setEditing(false); if (changed) onChanged(); }} />;
   return (
     <Dialog open title={item.name} onClose={onClose} closeOnBackdrop
       actions={<>
@@ -161,6 +230,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
           await api.del(`/api/vault/${item.id}`); snack('Eintrag gelöscht'); onDeleted();
         }}><Icon name="delete" size={20} /> Löschen</button>
         <span className="grow" />
+        <button className="btn outlined" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
         {isCert ? <button className="btn tonal" onClick={() => setSharing(true)} title="Per Einmal-Link und PIN an Personen ohne Konto geben"><Icon name="share" size={20} /> Bereitstellen</button> : null}
         {isCert ? <button className="btn outlined" onClick={() => void api.download(`/api/vault/${item.id}/cert.pem`, undefined, `${item.name}.pem`)}><Icon name="download" size={20} /> Zertifikat (.pem)</button> : null}
         <button className="btn filled" onClick={onClose}>Schließen</button>
@@ -187,7 +257,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
       <div className="card filled stack">
         <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
         {item.kind === 'ssh' ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Privater Schlüssel und Passphrase sind nicht abrufbar. Nutzen kann den Schlüssel nur {item.mine ? 'du (hochgeladen von dir)' : item.owner_name ? `${item.owner_name}, die Person, die ihn hochgeladen hat` : 'niemand mehr (hochladende Person unbekannt, bitte neu hochladen)'}, und nur im SSH-Terminal. Anzeigen liefert den öffentlichen Schlüssel (z. B. für authorized_keys).</div></div> : null}
-        {item.rdp_only ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">RDP-Zugang: Das Kennwort wird nicht mehr angezeigt, auch nicht für Admins; nur das RDP-Gateway bekommt es beim Verbinden. Sehen und nutzen kann den Eintrag nur {item.mine ? 'du' : item.owner_name ?? 'die Person, die ihn angelegt hat (übernimmt ihn bei der nächsten Anmeldung)'}. Bei einem neuen Kennwort den Eintrag löschen und neu anlegen.</div></div> : null}
+        {item.rdp_only ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">RDP-Zugang: Das Kennwort wird nicht mehr angezeigt, auch nicht für Admins; nur das RDP-Gateway bekommt es beim Verbinden. Sehen und nutzen kann den Eintrag nur {item.mine ? 'du' : item.owner_name ?? 'die Person, die ihn angelegt hat (übernimmt ihn bei der nächsten Anmeldung)'}. Ein neues Kennwort lässt sich über „Bearbeiten“ setzen.</div></div> : null}
         {secret ? (
           <div className="stack">
             {Object.entries(secret).filter(([k]) => k !== 'p12').map(([k, v]) => (

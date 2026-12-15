@@ -184,27 +184,38 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   const metaBody = z.object({
     name: line(1, 120), username: line(0, 200).default(''), url: line(0, 500).default(''), description: text(0, 2000).default(''),
     host_id: uuid.nullable().default(null), tags: z.array(line(1, 40)).max(20).default([]),
+    // Geheimnis nur ERSETZEN (nie anzeigen): Kennwort bei Kennwörtern (auch RDP-gesperrt), Inhalt bei Notizen
     password: z.string().max(1024).optional(),
+    text: z.string().max(64 * 1024).optional(),
   });
-  // Metadaten ändern; bei Kennwörtern optional neues Kennwort (wird neu verschlüsselt)
+  // Metadaten ändern; optional neues Geheimnis (wird neu verschlüsselt). Protokoll nennt die geänderten Felder.
   app.put('/api/vault/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const b = metaBody.parse(req.body);
+    const cur = (await pool.query<{ kind: string; name: string; username: string; url: string; description: string; host_id: string | null; tags: string[] }>(
+      'SELECT kind, name, username, url, description, host_id, tags FROM vault_items WHERE id = $1', [id])).rows[0];
+    if (!cur) throw notFound();
+    if (b.password !== undefined && cur.kind !== 'password') throw new HttpError(400, 'Ein Kennwort gibt es nur bei Einträgen der Art Kennwort', 'vault_secret_kind');
+    if (b.text !== undefined && cur.kind !== 'note') throw new HttpError(400, 'Einen Inhalt gibt es nur bei Notizen', 'vault_secret_kind');
+    const newSecret = b.password !== undefined ? { field: 'password', value: b.password } : b.text !== undefined ? { field: 'text', value: b.text } : null;
     let enc: unknown[] = [];
     let encSql = '';
-    if (b.password !== undefined) {
+    if (newSecret) {
       const row = await loadSealed(id);
       const secret = await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data });
-      secret['password'] = b.password;
-      const s = await crypto.seal(id, secret);
-      enc = [s.keyId, s.iv, s.tag, s.data];
+      secret[newSecret.field] = newSecret.value;
+      const sealed = await crypto.seal(id, secret);
+      enc = [sealed.keyId, sealed.iv, sealed.tag, sealed.data];
       encSql = ', enc_key_id=$9, enc_iv=$10, enc_tag=$11, enc_data=$12';
     }
     const r = await pool.query(
       `UPDATE vault_items SET name=$1, username=$2, url=$3, description=$4, host_id=$5, tags=$6, updated_by=$7, updated_at=now()${encSql} WHERE id=$8`,
       [b.name, b.username, b.url, b.description, b.host_id, b.tags, req.user!.username, id, ...enc]);
     if (!r.rowCount) throw notFound();
-    await writeAudit(pool, req, { action: 'vault.update', entityType: 'vault', entityId: id, details: { name: b.name, secretChanged: b.password !== undefined } });
+    const changed = (['name', 'username', 'url', 'description', 'host_id'] as const).filter((k) => (cur[k] ?? null) !== (b[k] ?? null)) as string[];
+    if (cur.tags.join('\u0000') !== b.tags.join('\u0000')) changed.push('tags');
+    await writeAudit(pool, req, { action: 'vault.update', entityType: 'vault', entityId: id, details: {
+      name: b.name, ...(cur.name !== b.name ? { oldName: cur.name } : {}), changed: changed.join(','), secretChanged: !!newSecret } });
     return { ok: true };
   });
 

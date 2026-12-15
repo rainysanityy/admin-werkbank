@@ -797,6 +797,14 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });
   if (path === '/api/vault') return r(VAULT);
+  m = /^\/api\/vault\/([^/]+)$/.exec(path);
+  if (m && method === 'PUT') {
+    const it = VAULT.find((x) => x.id === m![1]);
+    const b = body as Partial<VaultItem>;
+    if (it) Object.assign(it, { name: b.name, username: b.username ?? '', url: b.url ?? '', description: b.description ?? '', tags: b.tags ?? [], host_id: b.host_id ?? null,
+      host_name: HOSTS.find((h) => h.id === b.host_id)?.hostname ?? null, updated_at: new Date().toISOString(), updated_by: 'mbeispiel' });
+    return r({ ok: true });
+  }
   m = /^\/api\/vault\/([^/]+)\/rdp-lock$/.exec(path);
   if (m) { const it = VAULT.find((x) => x.id === m![1]); if (it) { it.rdp_only = true; it.mine = true; it.owner_name = 'Max Beispiel'; } return r({ ok: true }); }
   m = /^\/api\/vault\/([^/]+)\/reveal$/.exec(path);
