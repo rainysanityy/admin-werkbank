@@ -452,6 +452,8 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
 
 /* Whiteboard am Tablet/Handy */
 .wb-canvas { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+/* Das Textfeld muss trotz user-select:none der Tafel tipp- und markierbar bleiben (iPad/Safari) */
+.wb-canvas .wb-editor { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; touch-action: manipulation; }
 .wb-hint-touch { display: none; }
 @media (pointer: coarse) {
   .wb-hint-touch { display: block; }
