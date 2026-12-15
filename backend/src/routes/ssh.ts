@@ -27,6 +27,7 @@ import { HttpError, notFound, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerHostOrder } from './hostOrder.js';
+import { registerSshSnippetRoutes } from './sshSnippets.js';
 
 export interface SshOptions {
   pool: pg.Pool;
@@ -92,6 +93,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
   // ------------------------------------------------------------------ für die Oberfläche (nur Admins)
   const admin = { preHandler: requireAdmin };
   registerHostOrder(app, pool, 'ssh');
+  registerSshSnippetRoutes(app, pool, admin);
 
   app.get('/api/ssh/status', admin, async () => ({ enabled, idleMinutes: opts.idleMinutes, maxHours: opts.maxHours }));
 

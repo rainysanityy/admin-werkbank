@@ -14,9 +14,10 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSav
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
+import { SnippetBar } from './SshSnippets';
 import { schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_SCHEMES, useTermPrefs } from './sshThemes';
 
-interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string }
+interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string; hostId?: string }
 
 /* ---------------------------------------------------------------- Verbinden */
 export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open: boolean; onClose: () => void }) {
@@ -42,7 +43,7 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
     const cols = Math.max(80, Math.min(240, Math.floor(((t?.clientWidth ?? 1100) - 40) / 8.4)));
     const r = await api.post<{ id: string; ticket: string }>('/api/ssh/sessions', { host_id: host.id, vault_id: keyId, login_user: login.trim(), port, cols, rows: 34 });
     onClose();
-    nav('/ssh/terminal', { state: { id: r.id, ticket: r.ticket, hostname: host.hostname, ip: host.ip, login: login.trim() } satisfies TermState });
+    nav('/ssh/terminal', { state: { id: r.id, ticket: r.ticket, hostname: host.hostname, ip: host.ip, login: login.trim(), hostId: host.id } satisfies TermState });
   }, 'Verbindung wird aufgebaut');
 
   const resetKeys = async () => {
@@ -118,8 +119,13 @@ function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { readOnly?
     const unmirror = mirrorXtermStyles(ref.current);
     t.open(ref.current);
     if (!opts.readOnly) { try { fit.fit(); } catch { /* unsichtbar */ } }
+    // Größe des Kastens ändert sich auch ohne Fenster-Resize (Darstellung, Schnellbefehle) → neu einpassen
+    let raf = 0;
+    const ro = opts.readOnly || typeof ResizeObserver === 'undefined' ? null
+      : new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { try { fit.fit(); } catch { /* unsichtbar */ } }); });
+    ro?.observe(ref.current);
     setTerm({ t, fit });
-    return () => { t.dispose(); unmirror(); setTerm(null); };
+    return () => { ro?.disconnect(); cancelAnimationFrame(raf); t.dispose(); unmirror(); setTerm(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Farbschema und Schriftgröße live übernehmen; Terminal neu einpassen (Server erhält die neue Größe über onResize)
@@ -264,6 +270,7 @@ export function SshTerminalPage() {
       {phase === 'error' || phase === 'closed' ? (
         <div className={`banner ${phase === 'error' ? 'tone-error' : 'tone-neutral'}`}><Icon name={phase === 'error' ? 'warning' : 'info'} /><div>{msg || 'Verbindung beendet.'}</div></div>
       ) : null}
+      <SnippetBar hostId={st.hostId} hostname={st.hostname} ready={phase === 'ready'} onSend={(d) => { term?.t.input(d, true); term?.t.focus(); }} />
       {look ? <TermAppearance onClose={() => { setLook(false); term?.t.focus(); }} /> : null}
       <div className="ssh-term" ref={box} />
       {hostkey ? (
@@ -508,7 +515,7 @@ function runDemo(t: Terminal, setPhase: (p: Phase) => void, setMsg: (m: string) 
       typeCh();
     };
     window.setTimeout(next, 200);
-    t.onData((d) => { t.write(d === '\r' ? '\r\n' : d); if (d === '\r') prompt(); });
+    t.onData((d) => { for (const part of d.split(/(\r)/)) { if (part === '\r') { t.write('\r\n'); prompt(); } else if (part) t.write(part); } });
   };
   t.write('\x1b[2mTicket geprüft · Verbinde …\x1b[0m\r\n');
   if (new URLSearchParams(window.location.search).has('hostkey') || sessionStorage.getItem('wb-demo-hostkey')) {

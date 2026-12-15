@@ -2,8 +2,17 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession } from './types';
+import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
 
+/** Demo: Schnellbefehle (nur im Speicher) */
+const SNIPPETS: SshSnippet[] = [
+  { id: 'sn1', host_id: null, name: 'Fehlerhafte Dienste', command: 'systemctl --failed', run: true, confirm: false, sort: 1 },
+  { id: 'sn2', host_id: null, name: 'Plattenplatz', command: 'df -h -x tmpfs -x devtmpfs', run: true, confirm: false, sort: 2 },
+  { id: 'sn3', host_id: null, name: 'Sicherheitsupdates', command: 'sudo dnf check-update --security', run: true, confirm: false, sort: 3 },
+  { id: 'sn4', host_id: null, name: 'Journal (Fehler)', command: 'journalctl -p err -b --no-pager | tail -20', run: true, confirm: false, sort: 4 },
+  { id: 'sn5', host_id: null, name: 'Neustart', command: 'sudo systemctl reboot', run: true, confirm: true, sort: 5 },
+  { id: 'sn6', host_id: null, name: 'Logs folgen …', command: 'journalctl -fu ', run: false, confirm: false, sort: 6 },
+];
 /** Demo: Reihenfolge und Favoriten je Startseite (nur im Speicher) */
 const HOST_ORDER: Record<'ssh' | 'rdp', HostOrder> = {
   ssh: { host_ids: [], favorites: ['h6', 'h1'] },
@@ -265,6 +274,19 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   if (m) {
     if (method === 'PUT') { HOST_ORDER[m[1] as 'ssh' | 'rdp'] = body as HostOrder; return { ok: true }; }
     return HOST_ORDER[m[1] as 'ssh' | 'rdp'];
+  }
+  // Schnellbefehle
+  if (path === '/api/ssh/snippets' && method === 'GET') {
+    const hid = q.get('host_id');
+    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.sort - b.sort);
+  }
+  if (path === '/api/ssh/snippets' && method === 'POST') { const x = { ...(body as SshSnippet), id: `sn${Date.now()}`, sort: SNIPPETS.length + 1 }; SNIPPETS.push(x); return x; }
+  m = /^\/api\/ssh\/snippets\/([^/]+)$/.exec(path);
+  if (m) {
+    const i = SNIPPETS.findIndex((x) => x.id === m![1]);
+    if (method === 'DELETE') { if (i >= 0) SNIPPETS.splice(i, 1); return { ok: true }; }
+    if (i >= 0) SNIPPETS[i] = { ...SNIPPETS[i]!, ...(body as SshSnippet), id: SNIPPETS[i]!.id };
+    return SNIPPETS[i];
   }
   // SSH
   if (path === '/api/ssh/status') return { enabled: true, idleMinutes: 15, maxHours: 8, recordingDays: 180 };

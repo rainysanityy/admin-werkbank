@@ -297,3 +297,5 @@ export interface SealState {
   initialized: boolean; sealed: boolean; threshold: number; shares: number; progress: number; nonce: string;
   contributors: string[]; youContributed: boolean; distinct: boolean; webUnseal: boolean;
 }
+/** Schnellbefehl im SSH-Terminal (je Person; host_id null = alle Server) */
+export interface SshSnippet { id: string; host_id: string | null; host_name?: string | null; name: string; command: string; run: boolean; confirm: boolean; sort: number }

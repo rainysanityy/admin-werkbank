@@ -533,6 +533,14 @@ kbd, .st-kbd { font-family: var(--md-ref-typeface-mono); font-size: 11px; paddin
 .ssh-term { position: relative; flex: 1; min-height: 0; padding: 8px; border-radius: 16px; background: #101114; overflow: hidden; }
 .ssh-term.player { height: 60vh; flex: none; }
 .ssh-term .xterm { height: 100%; }
+.ssh-snippets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ssh-snippets .grow { flex: 1; }
+.ssh-snippets-label { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; }
+.ssh-snippet { gap: 4px; font-size: 13px; font-weight: 500; }
+.ssh-snippet:not(:disabled):hover { background: var(--md-sys-color-surface-container-high); }
+.ssh-snippet:disabled { opacity: .5; cursor: default; }
+.ssh-snippet.editing { border-style: dashed; }
+.ssh-snippet-cmd { white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; }
 .ssh-term.light { box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
 .ssh-appearance { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .ssh-appearance .row.between { flex-wrap: wrap; gap: 8px; }
