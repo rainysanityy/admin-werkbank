@@ -146,13 +146,16 @@ else
     "Nur bei der Installation einrichtbar und verhindert unbeaufsichtigte Neustarts (Passphrase/TPM nötig). Bei VMs verschlüsselt der Hypervisor bzw. das Storage; Geheimnisse der Werkbank liegen zusätzlich verschlüsselt im Vault (OpenBao/AES-256-GCM), Backups mit age."
 fi
 sec "Dateien"
-ww=$(timeout 120 find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)
+# Speicher der Container (rootless Docker/Podman) auslassen: Image-Schichten und Volumes gehören den
+# Sub-UIDs des Dienstkontos (ohne passwd-Eintrag) und enthalten Dateien aus den Images – sonst Fehlalarm
+CPRUNE=( \( -path "/home/*/.local/share/docker" -o -path "/home/*/.local/share/containers" -o -path "/var/lib/docker" -o -path "/var/lib/containers" \) -prune -o )
+ww=$(timeout 120 find / -xdev "${CPRUNE[@]}" -type f -perm -0002 -print 2>/dev/null | head -20)
 if [[ -z "$ww" ]]; then pass "Keine für alle schreibbaren Dateien"; else fail "Keine für alle schreibbaren Dateien" "$(paste -sd, - <<<"$ww")"; fi
-wd=$(timeout 120 find / -xdev -type d -perm -0002 ! -perm -1000 2>/dev/null | head -20)
+wd=$(timeout 120 find / -xdev "${CPRUNE[@]}" -type d -perm -0002 ! -perm -1000 -print 2>/dev/null | head -20)
 if [[ -z "$wd" ]]; then pass "Für alle schreibbare Verzeichnisse mit Sticky-Bit"; else fail "Für alle schreibbare Verzeichnisse mit Sticky-Bit" "ohne Sticky-Bit: $(paste -sd, - <<<"$wd")"; fi
-uo=$(timeout 120 find / -xdev \( -nouser -o -nogroup \) 2>/dev/null | head -20)
+uo=$(timeout 120 find / -xdev "${CPRUNE[@]}" \( -nouser -o -nogroup \) -print 2>/dev/null | head -20)
 if [[ -z "$uo" ]]; then pass "Keine Dateien ohne Besitzer"; else fail "Keine Dateien ohne Besitzer" "$(paste -sd, - <<<"$uo")"; fi
-suid=$(timeout 120 find / -xdev -type f \( -perm -4000 -o -perm -2000 \) 2>/dev/null | wc -l)
+suid=$(timeout 120 find / -xdev "${CPRUNE[@]}" -type f \( -perm -4000 -o -perm -2000 \) -print 2>/dev/null | wc -l)
 pass "SUID/SGID-Programme erfasst" "${suid} Programme (Veränderungen meldet AIDE)"
 chk "/etc/passwd, /etc/group 0644"             '[[ $(stat -c %a /etc/passwd) == 644 && $(stat -c %a /etc/group) == 644 ]]'
 
