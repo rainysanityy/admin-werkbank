@@ -8,14 +8,16 @@ import { api, ApiError, DEMO } from '../api/client';
 import { getAccessToken } from '../auth/keycloak';
 import type { HostItem, RdpCertInfo, RdpCertState, RdpCredential, RdpSession, RdpStatus } from '../api/types';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import Guacamole from '../vendor/guacamole/guacamole-common.js';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
+import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
 
 interface RdpState { id: string; ticket: string; hostname: string; ip: string; login: string }
 
 const isWin = (h: HostItem) => /windows/i.test(h.os);
+const rdpDefaultSort = (a: HostItem, b: HostItem) => Number(isWin(b)) - Number(isWin(a)) || a.hostname.localeCompare(b.hostname);
 const shortFp = (fp: string) => fp.toUpperCase();
 /** „ZSAN\\admin“ → Domäne + Benutzer; UPN (admin@zsan.de) bleibt Benutzer */
 export function splitLogin(s: string): { user: string; domain: string } {
@@ -103,7 +105,9 @@ export function RdpConnectDialog({ host, open, onClose }: { host: HostItem; open
           <select id="rdp-cred" className="select" value={credId} onChange={(e) => pick(sorted.find((x) => x.id === e.target.value))}>
             {!sorted.length ? <option value="">– kein Kennwort-Eintrag im Vault –</option> : null}
             {sorted.map((k) => <option key={k.id} value={k.id}>{k.name}{k.username ? ` – ${k.username}` : ''}{k.host_name ? ` (${k.host_name})` : ''}</option>)}
-          </select></div>
+          </select>
+          {sorted.find((x) => x.id === credId && !x.rdp_only)
+            ? <span className="supporting">Wird beim Verbinden für Remotedesktop gesperrt: Das Kennwort ist danach im Vault nicht mehr anzeigbar, nur das RDP-Gateway bekommt es.</span> : null}</div>
         <div className="field"><label htmlFor="rdp-user">Benutzer</label>
           <input id="rdp-user" className="input mono" value={login} onChange={(e) => { const l = splitLogin(e.target.value); setLogin(l.user); if (l.domain) setDomain(l.domain); }} autoCapitalize="off" spellCheck={false} /></div>
         <div className="field"><label htmlFor="rdp-domain">Domäne (optional)</label>
@@ -450,14 +454,21 @@ export function RdpStart() {
     }
     return out;
   }, [sessions.data, hosts.data]);
+  const order = useHostOrder('rdp', hosts.data, rdpDefaultSort);
+  const [arrange, setArrange] = useState(false);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (hosts.data ?? [])
-      .filter((h) => all || t || isWin(h))
-      .filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)))
-      .sort((a, b) => Number(isWin(b)) - Number(isWin(a)) || a.hostname.localeCompare(b.hostname));
-  }, [hosts.data, q, all]);
+    return order.sorted
+      .filter((h) => all || t || isWin(h) || order.favs.has(h.id))
+      .filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)));
+  }, [order.sorted, order.favs, q, all]);
+  const favList = list.filter((h) => order.favs.has(h.id));
+  const rest = list.filter((h) => !order.favs.has(h.id));
+  const first = favList[0] ?? rest[0];
   const off = status.data && !status.data.enabled;
+  const connectBtn = (h: HostItem) => (
+    <button type="button" className="btn filled" disabled={!!off} onClick={() => setTarget(h)}><Icon name="desktop" size={20} /> Verbinden</button>
+  );
   return (
     <>
       <PageHead title="RDP" sub="Windows-Server im Browser – Zugangsdaten aus dem Vault, Zertifikat geprüft, jede Sitzung wird verschlüsselt aufgezeichnet.">
@@ -484,27 +495,20 @@ export function RdpStart() {
           <label className="row body-m"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> auch andere Systeme</label>
           <div className="search ssh-q"><Icon name="search" />
             <input ref={searchRef} className="input" type="search" placeholder="Name, IP, System, Schlagwort …" aria-label="Server suchen" value={q} onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && list[0] && !off) setTarget(list[0]); }} /></div>
+              onKeyDown={(e) => { if (e.key === 'Enter' && first && !off) setTarget(first); }} /></div>
+          <button type="button" className={`btn ${arrange ? 'filled' : 'outlined'}`} aria-pressed={arrange} onClick={() => setArrange((a) => !a)}>
+            <Icon name={arrange ? 'check' : 'arrows_exchange'} size={20} /> {arrange ? 'Fertig' : 'Anordnen'}</button>
         </div>
+        {arrange ? <ArrangeHint onReset={order.custom ? order.reset : undefined} /> : null}
         {hosts.loading && !hosts.data ? <ListSkeleton /> : null}
         {hosts.data && !list.length ? <EmptyState icon="server" title={q ? 'Kein Server gefunden' : 'Kein Windows-Server im Inventar'}>
           {!q ? <p className="muted">Als Windows gilt ein Server, wenn unter <em>Betriebssystem</em> „Windows“ steht. Oder „auch andere Systeme“ einschalten.</p> : null}</EmptyState> : null}
-        <div className="ssh-grid">
-          {list.map((h) => (
-            <div key={h.id} className="card outlined ssh-host">
-              <div className="row">
-                <span className={`doc-ico ${isWin(h) ? 'tone-secondary' : 'tone-primary'}`}><Icon name={isWin(h) ? 'brand_windows' : 'server'} size={22} /></span>
-                <div className="stack-0 grow min-w-0">
-                  <span className="title-s mono ellipsis">{h.hostname}</span>
-                  <span className="body-s muted mono">{h.ip}</span>
-                </div>
-                {h.monitor_status ? <StatusDot status={h.monitor_status} /> : null}
-              </div>
-              <div className="body-s muted ellipsis">{[h.os, h.environment, h.purpose].filter(Boolean).join(' · ') || '–'}</div>
-              <button type="button" className="btn filled" disabled={!!off} onClick={() => setTarget(h)}><Icon name="desktop" size={20} /> Verbinden</button>
-            </div>
-          ))}
-        </div>
+        {favList.length ? <h3 className="title-s mb-0 row host-group"><Icon name="star" size={18} /> Favoriten</h3> : null}
+        <HostGrid hosts={favList} arrange={arrange} order={order} label="Favoriten" icon={(h) => (isWin(h) ? 'brand_windows' : 'server')}
+          iconTone={(h) => (isWin(h) ? 'tone-secondary' : 'tone-primary')}>{connectBtn}</HostGrid>
+        {favList.length && rest.length ? <h3 className="title-s mb-0 host-group">{all ? 'Weitere Server' : 'Weitere Windows-Server'}</h3> : null}
+        <HostGrid hosts={rest} arrange={arrange} order={order} label="Server" icon={(h) => (isWin(h) ? 'brand_windows' : 'server')}
+          iconTone={(h) => (isWin(h) ? 'tone-secondary' : 'tone-primary')}>{connectBtn}</HostGrid>
         <p className="body-s muted">Enter verbindet mit dem ersten Treffer. Fehlt ein Server, unter <Link to="/inventar">Server &amp; IPs</Link> anlegen.</p>
       </section>
       {target ? <RdpConnectDialog host={target} open onClose={() => setTarget(null)} /> : null}

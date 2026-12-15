@@ -2,7 +2,13 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession } from './types';
+import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession } from './types';
+
+/** Demo: Reihenfolge und Favoriten je Startseite (nur im Speicher) */
+const HOST_ORDER: Record<'ssh' | 'rdp', HostOrder> = {
+  ssh: { host_ids: [], favorites: ['h6', 'h1'] },
+  rdp: { host_ids: ['h3', 'h10', 'h2'], favorites: ['h3', 'h10'] },
+};
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -254,6 +260,12 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     }
     return hits;
   }
+  // Reihenfolge und Favoriten (SSH/RDP-Startseite)
+  m = /^\/api\/(ssh|rdp)\/order$/.exec(path);
+  if (m) {
+    if (method === 'PUT') { HOST_ORDER[m[1] as 'ssh' | 'rdp'] = body as HostOrder; return { ok: true }; }
+    return HOST_ORDER[m[1] as 'ssh' | 'rdp'];
+  }
   // SSH
   if (path === '/api/ssh/status') return { enabled: true, idleMinutes: 15, maxHours: 8, recordingDays: 180 };
   if (path === '/api/ssh/keys') return [{ id: 'v7', name: 'Deploy-Schlüssel Backup', username: 'borg', host_id: 'h5', host_name: 'srv-backup01' }, { id: 'v8', name: 'Admin-Schlüssel Linux', username: 'admin', host_id: null, host_name: null }];
@@ -267,8 +279,8 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   // RDP
   if (path === '/api/rdp/status') return { enabled: true, idleMinutes: 15, maxHours: 8, recording: true, clipboard: 'both', security: 'nla', keyboard: 'de-de-qwertz' };
   if (path === '/api/rdp/credentials') return [
-    { id: 'v20', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', host_id: null, host_name: null },
-    { id: 'v21', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_id: 'h2', host_name: 'srv-file01' },
+    { id: 'v20', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', host_id: null, host_name: null, rdp_only: true },
+    { id: 'v21', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_id: 'h2', host_name: 'srv-file01', rdp_only: false },
   ];
   m = /^\/api\/rdp\/cert\/([^/]+)$/.exec(path);
   if (m && method === 'GET') {

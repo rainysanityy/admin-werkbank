@@ -978,3 +978,14 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
 .nhs-problems { margin: 12px 0 0; padding-left: 20px; columns: 2 320px; }
 .nhs-problems li { break-inside: avoid; margin-bottom: 2px; }
 @media (max-width: 700px) { .nhs-svc { grid-template-columns: 1fr; } }
+
+/* Server-Reihenfolge und Favoriten (SSH/RDP-Startseite) */
+.host-group { color: var(--md-sys-color-on-surface-variant); align-items: center; gap: 6px; margin-top: 4px; }
+.fav-btn { color: var(--md-sys-color-outline); flex: none; }
+.fav-btn.on { color: var(--md-sys-color-tertiary); }
+.fav-btn.on svg path, .host-group svg path { fill: currentColor; }
+.ssh-host.arranging { cursor: grab; border-style: dashed; }
+.ssh-host.dragging { opacity: .4; }
+.ssh-host.drop-before { box-shadow: -4px 0 0 0 var(--md-sys-color-primary); }
+.host-move { gap: 8px; }
+.host-move .btn { flex: 1; justify-content: center; padding-inline: 8px; }

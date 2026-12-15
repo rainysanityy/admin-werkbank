@@ -72,6 +72,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Web-RDP', () => {
     const creds = await call('admin', 'GET', '/api/rdp/credentials');
     expect(creds.body.some((k: { id: string }) => k.id === v.body.id)).toBe(true);
     expect(JSON.stringify(creds.body)).not.toContain('Geheim');
+    expect(creds.body.find((k: { id: string }) => k.id === v.body.id).rdp_only).toBe(false);
+    // vor der ersten Nutzung noch anzeigbar
+    expect((await call('admin', 'POST', `/api/vault/${v.body.id}/reveal`)).body.secret.password).toBe('Geheim-123!');
     expect((await call('lead', 'POST', '/api/rdp/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Administrator', ...size })).status).toBe(403);
     expect((await call('admin', 'POST', '/api/rdp/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Admin;"x', ...size })).status).toBe(400);
 
@@ -88,6 +91,13 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Web-RDP', () => {
     const s = await call('admin', 'POST', '/api/rdp/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Administrator', domain: 'ZSAN', ...size });
     expect(s.status).toBe(201);
     expect(s.body.ticket).toMatch(/^wbr_/);
+    // ab der ersten RDP-Nutzung gesperrt: Anzeigen verweigert, Sperre nicht umkehrbar
+    const rev = await call('admin', 'POST', `/api/vault/${v.body.id}/reveal`);
+    expect(rev.status).toBe(403);
+    expect(rev.body.error).toBe('vault_rdp_only');
+    expect(JSON.stringify(rev.body)).not.toContain('Geheim');
+    await expect(pool.query('UPDATE vault_items SET rdp_only = false WHERE id = $1', [v.body.id])).rejects.toThrow(/RDP-Sperre/);
+    expect((await call('admin', 'GET', '/api/vault')).body.find((i: { id: string }) => i.id === v.body.id).rdp_only).toBe(true);
     expect(JSON.stringify(s.body)).not.toContain('Geheim');
     expect((await internal('/internal/rdp/claim', { ticket: s.body.ticket, client_ip: '127.0.0.1', origin: ORIGIN }, 'x'.repeat(48))).status).toBe(401);
     const c = await internal('/internal/rdp/claim', { ticket: s.body.ticket, client_ip: '127.0.0.1', origin: ORIGIN });
@@ -143,5 +153,28 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Web-RDP', () => {
     // falscher Eintragstyp
     expect((await call('admin', 'DELETE', `/api/rdp/cert/${hostId}`)).body.removed).toBe(1);
     await call('admin', 'DELETE', `/api/vault/${v.body.id}`);
+  });
+
+  it('Kennwort direkt für RDP sperren und anlegen; nur Kennwort-Einträge', async () => {
+    const a = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `Sperre ${tag}`, secret: { password: 'Pw-1' } });
+    expect((await call('admin', 'POST', `/api/vault/${a.body.id}/rdp-lock`)).status).toBe(200);
+    expect((await call('admin', 'POST', `/api/vault/${a.body.id}/reveal`)).status).toBe(403);
+    const b = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `Neu ${tag}`, rdp_only: true, secret: { password: 'Pw-2' } });
+    expect((await call('admin', 'POST', `/api/vault/${b.body.id}/reveal`)).status).toBe(403);
+    const n = await call('admin', 'POST', '/api/vault', { kind: 'note', name: `Notiz ${tag}`, rdp_only: true, secret: { text: 'x' } });
+    expect((await call('admin', 'POST', `/api/vault/${n.body.id}/reveal`)).body.secret.text).toBe('x');
+    expect((await call('admin', 'POST', `/api/vault/${n.body.id}/rdp-lock`)).status).toBe(400);
+    for (const id of [a.body.id, b.body.id, n.body.id]) await call('admin', 'DELETE', `/api/vault/${id}`);
+  });
+
+  it('Reihenfolge und Favoriten je Person und Seite', async () => {
+    expect((await call('admin', 'GET', '/api/rdp/order')).body).toEqual({ host_ids: [], favorites: [] });
+    expect((await call('admin', 'PUT', '/api/rdp/order', { host_ids: [hostId, hostId], favorites: [hostId] })).status).toBe(200);
+    expect((await call('admin', 'GET', '/api/rdp/order')).body).toEqual({ host_ids: [hostId], favorites: [hostId] });
+    expect((await call('admin', 'GET', '/api/ssh/order')).body).toEqual({ host_ids: [], favorites: [] });
+    expect((await call('lead', 'GET', '/api/rdp/order')).status).toBe(403);
+    expect((await call('admin', 'PUT', '/api/rdp/order', { host_ids: ['x'], favorites: [] })).status).toBe(400);
+    expect((await call('admin', 'PUT', '/api/rdp/order', { host_ids: [], favorites: [] })).status).toBe(200);
+    expect((await call('admin', 'GET', '/api/rdp/order')).body.host_ids).toEqual([]);
   });
 });

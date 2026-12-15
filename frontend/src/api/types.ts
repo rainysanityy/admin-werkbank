@@ -57,7 +57,10 @@ export interface VaultItem {
   updated_by: string | null; updated_at: string;
   /** SSH: Person, die den Schlüssel hochgeladen hat (nur sie darf ihn nutzen) */
   owner_name?: string | null; mine?: boolean;
+  /** Kennwort für Remotedesktop gesperrt: nie mehr anzeigbar, nur das RDP-Gateway bekommt es */
+  rdp_only?: boolean;
 }
+export interface HostOrder { host_ids: string[]; favorites: string[] }
 
 export interface AuditEntry {
   id: number; ts: string; actor_name: string | null; action: string; entity_type: string; entity_id: string | null;
@@ -230,7 +233,7 @@ export interface SshRecording { cols: number; rows: number; hostname: string; lo
 export interface SshHostKey { key_type: string; fingerprint: string; accepted_by: string; accepted_at: string }
 
 /* ---------------------------------------------------------------- Web-RDP */
-export interface RdpCredential { id: string; name: string; username: string; host_id: string | null; host_name: string | null }
+export interface RdpCredential { id: string; name: string; username: string; host_id: string | null; host_name: string | null; rdp_only?: boolean }
 export interface RdpCertInfo { sha256: string; sha1: string; subject: string; issuer: string; validFrom?: string; validTo?: string; valid_to?: string | null;
   trusted?: boolean; selfSigned?: boolean; protocol?: 'tls' | 'nla'; tlsVersion?: string; mode?: 'confirmed' | 'ca'; accepted_by?: string; accepted_at?: string }
 export interface RdpCertState { pinned: RdpCertInfo | null; current: RdpCertInfo | null; state: 'ok' | 'auto' | 'new' | 'changed' | 'error'; error: string | null }

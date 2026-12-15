@@ -29,6 +29,7 @@ import { HttpError, notFound, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { parseCidrs } from './ssh.js';
 import { assertUnlocked } from './vaultLock.js';
+import { registerHostOrder } from './hostOrder.js';
 
 export type RdpSecurity = 'nla' | 'tls' | 'nla-ext';
 export type RdpClipboard = 'both' | 'to-server' | 'from-server' | 'off';
@@ -112,6 +113,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
   const enabled = !!opts.gatewayToken;
   const probe = opts.probe ?? ((ip: string, port: number, hostname: string) => probeRdpCert(ip, port, { hostname }));
   const admin = { preHandler: requireAdmin };
+  registerHostOrder(app, pool, 'rdp');
   /** Aufzeichnungsschlüssel laufender Sitzungen (nur im Speicher; nach Neustart aus der DB entschlüsselt) */
   const keys = new Map<string, Buffer>();
 
@@ -162,7 +164,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
   app.get('/api/rdp/credentials', admin, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
     const { rows } = await pool.query(
-      `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
+      `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name, v.rdp_only FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
         WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields) ORDER BY lower(v.name)`);
     return rows;
   });
@@ -212,7 +214,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
       await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'host', entityId: b.host_id, outcome: 'denied', details: { reason: 'target_not_allowed', ip: host.ip } });
       throw new HttpError(403, `Ziel ${host.ip} liegt nicht in RDP_ALLOW_CIDR.`, 'rdp_target_denied');
     }
-    const cred = (await pool.query<{ name: string; kind: string; fields: string[] }>('SELECT name, kind, secret_fields AS fields FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
+    const cred = (await pool.query<{ name: string; kind: string; fields: string[]; rdp_only: boolean }>('SELECT name, kind, secret_fields AS fields, rdp_only FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
     if (!cred || cred.kind !== 'password' || !cred.fields.includes('password')) throw new HttpError(400, 'Bitte einen Kennwort-Eintrag aus dem Vault wählen', 'rdp_cred_invalid');
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM rdp_sessions WHERE sub = $1 AND status IN ('pending','active')
       AND created_at > now() - make_interval(hours => $2)`, [u.sub, opts.maxHours]);
@@ -235,6 +237,11 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
         current: cur, pinned: pin };
     }
     if (decision === 'auto') await savePin(req, b.host_id, host.hostname, cur, 'ca', pin);
+    // Ein Kennwort, das für RDP genutzt wird, ist ab jetzt nicht mehr anzeigbar (nur noch das Gateway bekommt es)
+    if (!cred.rdp_only) {
+      await pool.query('UPDATE vault_items SET rdp_only = true WHERE id = $1', [b.vault_id]);
+      await writeAudit(pool, req, { action: 'vault.rdp_lock', entityType: 'vault', entityId: b.vault_id, details: { name: cred.name, via: 'rdp.session' } });
+    }
 
     const id = randomUUID();
     const recKey = randomBytes(32);

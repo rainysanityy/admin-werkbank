@@ -95,6 +95,8 @@ const v = (x: Partial<VaultItem> & Pick<VaultItem, 'id' | 'kind' | 'name'>): Vau
   cert_serial: null, cert_sha256: null, cert_not_before: null, cert_not_after: null, cert_san: null, updated_by: 'mbeispiel', updated_at: ago(60 * 30), ...x,
 });
 const VAULT: VaultItem[] = [
+  v({ id: 'v20', kind: 'password', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', tags: ['rdp'], secret_fields: ['password'], rdp_only: true, description: 'Für Remotedesktop auf die Domänencontroller' }),
+  v({ id: 'v21', kind: 'password', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_name: 'srv-file01', tags: ['rdp'], secret_fields: ['password'] }),
   v({ id: 'v1', kind: 'password', name: 'iDRAC srv-backup01', username: 'root', url: 'https://10.20.0.40', host_name: 'srv-backup01', tags: ['notfall', 'bmc'], secret_fields: ['password'] }),
   v({ id: 'v2', kind: 'password', name: 'Keycloak Master-Admin', username: 'kcadmin', url: 'https://portal.example.local/auth/admin/', host_name: 'srv-portal01', tags: ['notfall'], secret_fields: ['password'], description: 'Nur lokal auf dem Server erreichbar' }),
   v({ id: 'v3', kind: 'tls', name: 'intranet.example.local', host_name: 'srv-web02', cert_subject: 'CN=intranet.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:intranet.example.local', cert_not_before: inDays(-356), cert_not_after: inDays(9), cert_sha256: 'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90', secret_fields: ['p12', 'p12Password'], tags: ['web'] }),
@@ -795,9 +797,12 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });
   if (path === '/api/vault') return r(VAULT);
+  m = /^\/api\/vault\/([^/]+)\/rdp-lock$/.exec(path);
+  if (m) { const it = VAULT.find((x) => x.id === m![1]); if (it) it.rdp_only = true; return r({ ok: true }); }
   m = /^\/api\/vault\/([^/]+)\/reveal$/.exec(path);
   if (m) {
     const it = VAULT.find((x) => x.id === m![1]);
+    if (it?.rdp_only) throw new Error('Dieses Kennwort ist für Remotedesktop gesperrt und wird nicht angezeigt.');
     if (it?.kind === 'ssh') return r({ secret: { publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3Zb0Jx5mWq1Ue1cPq9n0sXn3bq3Qb0r3V8m2kL7eQ', fingerprint: 'SHA256:q7T2l0dYcN4m3Zk9pX8sVb1RfH6wJ5uE2aLgQyCiOo0' } });
     const secret: Record<string, string> = {};
     for (const f of it?.secret_fields ?? []) secret[f] = f === 'privateKey' ? '-----BEGIN OPENSSH PRIVATE KEY-----\n(Beispiel)\n-----END OPENSSH PRIVATE KEY-----' : f === 'p12' ? '' : f === 'text' ? '1. Datenbank starten\n2. Keycloak starten\n3. Portal starten' : 'Beispiel-Kennwort-7#qT!x2';

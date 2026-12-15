@@ -21,6 +21,8 @@ const createBody = z.object({
   description: text(0, 2000).default(''),
   host_id: uuid.nullable().default(null),
   tags: z.array(line(1, 40)).max(20).default([]),
+  // Kennwort nur für Remotedesktop: danach nie mehr anzeigbar
+  rdp_only: z.boolean().default(false),
   // öffentliches Zertifikat (PEM), nur bei kind tls/smime ohne PKCS#12
   certPem: z.string().max(64 * 1024).optional(),
   secret: z.object({
@@ -70,7 +72,7 @@ function extractCert(body: z.infer<typeof createBody>): { meta: CertMeta | null;
 
 const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.hostname AS host_name, v.tags, v.description, v.secret_fields,
     v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
-    v.created_by, v.created_at, v.updated_by, v.updated_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine
+    v.created_by, v.created_at, v.updated_by, v.updated_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only
   FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
 
 export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; deployTargets: string[] }): Promise<void> {
@@ -105,22 +107,23 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const s = await crypto.seal(id, secret);
     await pool.query(
       `INSERT INTO vault_items (id, kind, name, username, url, host_id, tags, description, cert_subject, cert_issuer, cert_serial, cert_sha256,
-                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, owner_sub, owner_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23)`,
+                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, owner_sub, owner_name, rdp_only)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23,$24)`,
       [id, b.kind, b.name, b.username, b.url, b.host_id, b.tags, b.description, meta?.subject ?? null, meta?.issuer ?? null, meta?.serial ?? null,
         meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
         Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username,
         // SSH-Schlüssel gehören der hochladenden Person (nur sie darf sie nutzen)
-        b.kind === 'ssh' ? req.user!.sub : null, b.kind === 'ssh' ? (req.user!.name || req.user!.username) : null],
+        b.kind === 'ssh' ? req.user!.sub : null, b.kind === 'ssh' ? (req.user!.name || req.user!.username) : null,
+        b.kind === 'password' && b.rdp_only],
     );
-    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
+    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
     reply.code(201);
     return sshPub ? { id, publicKey: sshPub.publicKey, fingerprint: sshPub.fingerprint } : { id };
   });
 
   const loadSealed = async (id: string) => {
-    const { rows } = await pool.query<{ name: string; kind: string; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
-      'SELECT name, kind, enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [id]);
+    const { rows } = await pool.query<{ name: string; kind: string; rdp_only: boolean; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
+      'SELECT name, kind, rdp_only, enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [id]);
     if (!rows[0]) throw notFound();
     return rows[0];
   };
@@ -129,6 +132,11 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   app.post('/api/vault/:id/reveal', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const row = await loadSealed(id);
+    // RDP-Kennwörter verlassen die Werkbank nie – nur das RDP-Gateway bekommt sie
+    if (row.rdp_only) {
+      await writeAudit(pool, req, { action: 'vault.reveal', entityType: 'vault', entityId: id, outcome: 'denied', details: { name: row.name, reason: 'rdp_only' } });
+      throw new HttpError(403, 'Dieses Kennwort ist für Remotedesktop gesperrt und wird nicht angezeigt.', 'vault_rdp_only');
+    }
     let secret: Record<string, string>;
     try {
       secret = await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data });
@@ -184,6 +192,20 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
       [b.name, b.username, b.url, b.description, b.host_id, b.tags, req.user!.username, id, ...enc]);
     if (!r.rowCount) throw notFound();
     await writeAudit(pool, req, { action: 'vault.update', entityType: 'vault', entityId: id, details: { name: b.name, secretChanged: b.password !== undefined } });
+    return { ok: true };
+  });
+
+  // Kennwort für Remotedesktop sperren: danach nie mehr anzeigbar, nicht umkehrbar
+  app.post('/api/vault/:id/rdp-lock', async (req) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const r = await pool.query<{ name: string; kind: string; rdp_only: boolean }>('SELECT name, kind, rdp_only FROM vault_items WHERE id = $1', [id]);
+    const row = r.rows[0];
+    if (!row) throw notFound();
+    if (row.kind !== 'password') throw new HttpError(400, 'Nur Kennwort-Einträge lassen sich für Remotedesktop sperren', 'vault_rdp_kind');
+    if (!row.rdp_only) {
+      await pool.query('UPDATE vault_items SET rdp_only = true, updated_by = $2, updated_at = now() WHERE id = $1', [id, req.user!.username]);
+      await writeAudit(pool, req, { action: 'vault.rdp_lock', entityType: 'vault', entityId: id, details: { name: row.name, via: 'vault' } });
+    }
     return { ok: true };
   });
 

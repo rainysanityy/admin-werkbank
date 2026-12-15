@@ -346,7 +346,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | Web-RDP: „nicht eingerichtet“ | Gateway-Token leer | Datei `secrets/werkbank_rdpgw_token` löschen, `init-secrets.sh`, `docker compose up -d --force-recreate backend rdpgw` |
 | Web-RDP: Zertifikat „geändert“ | Windows hat das selbst signierte Zertifikat erneuert – oder Angriff | Fingerabdruck auf dem Server prüfen (`Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`); ungeklärt: nicht bestätigen, ISB |
 | Web-RDP: „nicht erreichbar“ / Zeitüberschreitung | Firewall TCP 3389, Server aus | vom Host `nc -vz <ip> 3389`; Netz `rdp` braucht Ausgang |
-| Web-RDP: „Anmeldung fehlgeschlagen“ | Kennwort im Vault veraltet, Konto gesperrt oder nicht in *Remotedesktopbenutzer* | Vault-Eintrag bzw. AD prüfen |
+| Web-RDP: „Anmeldung fehlgeschlagen“ | Kennwort im Vault veraltet, Konto gesperrt oder nicht in *Remotedesktopbenutzer* | AD prüfen; das RDP-Kennwort ist nicht anzeigbar: bei geändertem Kennwort den Vault-Eintrag löschen und neu anlegen |
 | `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
 
 # Anhang

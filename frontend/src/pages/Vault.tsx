@@ -32,9 +32,9 @@ function expiryChip(iso: string | null) {
 
 interface NewItem {
   kind: Kind; name: string; username: string; url: string; description: string; tags: string; host_id: string;
-  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string;
+  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string; rdpOnly: boolean;
 }
-const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '' };
+const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false };
 
 function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
   const [n, setN] = useState<NewItem>(EMPTY);
@@ -54,7 +54,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
     if (isCert && certMode === 'pem') { if (n.keyPem.trim()) secret['privateKey'] = n.keyPem; }
     await api.post('/api/vault', {
       kind: n.kind, name: n.name, username: n.username, url: n.url, description: n.description, host_id: n.host_id || null,
-      tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
+      tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), rdp_only: n.kind === 'password' && n.rdpOnly, certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
     });
     onSaved();
   }, 'Im Vault gespeichert');
@@ -87,6 +87,10 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
             <button type="button" className="btn tonal" onClick={() => set('password', generatePassword({ length: 24, upper: true, digits: true, symbols: true }))}>
               <Icon name="sparkles" size={20} /> Erzeugen</button>
           </div></div>
+      ) : null}
+      {n.kind === 'password' ? (
+        <label className="row body-m"><input type="checkbox" checked={n.rdpOnly} onChange={(e) => set('rdpOnly', e.target.checked)} />
+          <span>Nur für Remotedesktop – Kennwort danach nie mehr anzeigbar (auch nicht für Admins)</span></label>
       ) : null}
       {isCert ? (
         <>
@@ -129,7 +133,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
 
 const FIELD_LABEL: Record<string, string> = { publicKey: 'Öffentlicher Schlüssel', fingerprint: 'Fingerabdruck (SHA-256)', password: 'Kennwort', privateKey: 'Privater Schlüssel', p12: 'PKCS#12-Datei', p12Password: 'Kennwort der .p12-Datei', text: 'Inhalt' };
 
-function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void }) {
+function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void; onChanged: () => void }) {
   const snack = useSnackbar();
   const [secret, setSecret] = useState<Record<string, string> | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -139,6 +143,11 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
   if (!item) return null;
   const reveal = async () => {
     try { setSecret((await api.post<{ secret: Record<string, string> }>(`/api/vault/${item.id}/reveal`)).secret); }
+    catch (e) { snack((e as Error).message, true); }
+  };
+  const rdpLock = async () => {
+    if (!window.confirm(`„${item.name}“ für Remotedesktop sperren?\n\nDas Kennwort ist danach nie mehr anzeigbar, auch nicht für Admins. Das lässt sich nicht rückgängig machen.`)) return;
+    try { await api.post(`/api/vault/${item.id}/rdp-lock`); setSecret(null); snack('Für Remotedesktop gesperrt'); onChanged(); }
     catch (e) { snack((e as Error).message, true); }
   };
   const copy = async (v: string) => { await navigator.clipboard.writeText(v); snack('In die Zwischenablage kopiert (wird nicht automatisch geleert)'); };
@@ -157,6 +166,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
         <button className="btn filled" onClick={onClose}>Schließen</button>
       </>}>
       <div className="row"><span className="chip tone-secondary"><Icon name={VAULT_KIND_ICON[item.kind] ?? 'lock'} size={16} /> {VAULT_KIND_LABEL[item.kind]}</span>
+        {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> Nur RDP</span> : null}
         {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
       <dl className="kv">
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
@@ -177,6 +187,7 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
       <div className="card filled stack">
         <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
         {item.kind === 'ssh' ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Privater Schlüssel und Passphrase sind nicht abrufbar. Nutzen kann den Schlüssel nur {item.mine ? 'du (hochgeladen von dir)' : item.owner_name ? `${item.owner_name}, die Person, die ihn hochgeladen hat` : 'niemand mehr (hochladende Person unbekannt, bitte neu hochladen)'}, und nur im SSH-Terminal. Anzeigen liefert den öffentlichen Schlüssel (z. B. für authorized_keys).</div></div> : null}
+        {item.rdp_only ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Für Remotedesktop gesperrt: Das Kennwort wird nicht mehr angezeigt, auch nicht für Admins. Nur das RDP-Gateway bekommt es beim Verbinden. Bei einem neuen Kennwort den Eintrag löschen und neu anlegen.</div></div> : null}
         {secret ? (
           <div className="stack">
             {Object.entries(secret).filter(([k]) => k !== 'p12').map(([k, v]) => (
@@ -192,7 +203,12 @@ function ItemDialog({ item, onClose, onDeleted }: { item: VaultItem | null; onCl
             <p className="body-s muted mt-0">Wird nach 30 Sekunden wieder ausgeblendet. Der Zugriff ist im Protokoll vermerkt.</p>
           </div>
         ) : (
-          <button className="btn tonal" disabled={item.secret_fields.length === 0} onClick={() => void reveal()}><Icon name="visibility" size={20} /> {item.kind === 'ssh' ? 'Öffentlichen Schlüssel anzeigen' : 'Anzeigen (wird protokolliert)'}</button>
+          item.rdp_only ? null : (
+            <div className="row wrap">
+              <button className="btn tonal" disabled={item.secret_fields.length === 0} onClick={() => void reveal()}><Icon name="visibility" size={20} /> {item.kind === 'ssh' ? 'Öffentlichen Schlüssel anzeigen' : 'Anzeigen (wird protokolliert)'}</button>
+              {item.kind === 'password' ? <button className="btn outlined" onClick={() => void rdpLock()} title="Kennwort danach nie mehr anzeigbar, nur für Remotedesktop nutzbar"><Icon name="desktop" size={20} /> Für RDP sperren</button> : null}
+            </div>
+          )
         )}
       </div>
     </Dialog>
@@ -294,6 +310,7 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
                 {i.username ? <span className="mono">{i.username}</span> : null}
                 {i.cert_subject ? <span className="mono">{i.cert_subject}</span> : null}
                 {i.host_name ? <span className="mono">{i.host_name}</span> : null}
+                {i.rdp_only ? <span>nur RDP</span> : null}
                 {i.kind === 'ssh' ? <span>{i.mine ? 'dein Schlüssel' : `gehört ${i.owner_name ?? 'niemandem'}`}</span> : null}
                 {i.tags.map((t) => <span key={t} className="tag">{t}</span>)}
               </div>
@@ -303,7 +320,7 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
         ))}
       </div>
       <NewItemDialog open={adding} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
-      <ItemDialog item={open} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} />
+      <ItemDialog item={open} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} onChanged={reload} />
     </>
   );
 }

@@ -10,10 +10,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { useTheme } from '../theme/ThemeProvider';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
+import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
 
 interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string }
 
@@ -352,6 +353,7 @@ export function SshSessions() {
 
 /* ---------------------------------------------------------------- Startseite „SSH“ (eigener Menüpunkt für Admins) */
 const isWin = (h: HostItem) => /windows/i.test(h.os);
+const sshDefaultSort = (a: HostItem, b: HostItem) => Number(isWin(a)) - Number(isWin(b)) || a.hostname.localeCompare(b.hostname);
 export function SshStart() {
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const sessions = useApi(() => api.get<SshSession[]>('/api/ssh/sessions'), []);
@@ -371,13 +373,20 @@ export function SshStart() {
     }
     return out;
   }, [sessions.data, hosts.data]);
+  const order = useHostOrder('ssh', hosts.data, sshDefaultSort);
+  const [arrange, setArrange] = useState(false);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (hosts.data ?? [])
-      .filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)))
-      .sort((a, b) => Number(isWin(a)) - Number(isWin(b)) || a.hostname.localeCompare(b.hostname));
-  }, [hosts.data, q]);
+    return order.sorted.filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)));
+  }, [order.sorted, q]);
+  const favList = list.filter((h) => order.favs.has(h.id));
+  const rest = list.filter((h) => !order.favs.has(h.id));
+  const first = favList[0] ?? rest[0];
   const off = status.data && !status.data.enabled;
+  const connectBtn = (h: HostItem) => (
+    <button type="button" className="btn filled" disabled={!!off} onClick={() => setTarget(h)}
+      title={isWin(h) ? 'Nur wenn auf dem Windows-Server OpenSSH läuft' : undefined}><Icon name="terminal" size={20} /> Verbinden</button>
+  );
   return (
     <>
       <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Vault, jede Sitzung wird verschlüsselt aufgezeichnet." >
@@ -403,27 +412,19 @@ export function SshStart() {
           <h2 className="title-m mb-0 grow">Server</h2>
           <div className="search ssh-q"><Icon name="search" />
             <input ref={searchRef} className="input" type="search" placeholder="Name, IP, System, Schlagwort …" aria-label="Server suchen" value={q} onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && list[0] && !off) setTarget(list[0]); }} /></div>
+              onKeyDown={(e) => { if (e.key === 'Enter' && first && !off) setTarget(first); }} /></div>
+          <button type="button" className={`btn ${arrange ? 'filled' : 'outlined'}`} aria-pressed={arrange} onClick={() => setArrange((a) => !a)}>
+            <Icon name={arrange ? 'check' : 'arrows_exchange'} size={20} /> {arrange ? 'Fertig' : 'Anordnen'}</button>
         </div>
+        {arrange ? <ArrangeHint onReset={order.custom ? order.reset : undefined} /> : null}
         {hosts.loading && !hosts.data ? <ListSkeleton /> : null}
         {hosts.data && !list.length ? <EmptyState icon="server" title="Kein Server gefunden" /> : null}
-        <div className="ssh-grid">
-          {list.map((h) => (
-            <div key={h.id} className="card outlined ssh-host">
-              <div className="row">
-                <span className={`doc-ico ${isWin(h) ? 'tone-secondary' : 'tone-primary'}`}><Icon name={isWin(h) ? 'brand_windows' : 'terminal'} size={22} /></span>
-                <div className="stack-0 grow min-w-0">
-                  <span className="title-s mono ellipsis">{h.hostname}</span>
-                  <span className="body-s muted mono">{h.ip}</span>
-                </div>
-                {h.monitor_status ? <StatusDot status={h.monitor_status} /> : null}
-              </div>
-              <div className="body-s muted ellipsis">{[h.os, h.environment, h.purpose].filter(Boolean).join(' · ') || '–'}</div>
-              <button type="button" className="btn filled" disabled={!!off} onClick={() => setTarget(h)}
-                title={isWin(h) ? 'Nur wenn auf dem Windows-Server OpenSSH läuft' : undefined}><Icon name="terminal" size={20} /> Verbinden</button>
-            </div>
-          ))}
-        </div>
+        {favList.length ? <h3 className="title-s mb-0 row host-group"><Icon name="star" size={18} /> Favoriten</h3> : null}
+        <HostGrid hosts={favList} arrange={arrange} order={order} label="Favoriten" icon={(h) => (isWin(h) ? 'brand_windows' : 'terminal')}
+          iconTone={(h) => (isWin(h) ? 'tone-secondary' : 'tone-primary')}>{connectBtn}</HostGrid>
+        {favList.length && rest.length ? <h3 className="title-s mb-0 host-group">Weitere Server</h3> : null}
+        <HostGrid hosts={rest} arrange={arrange} order={order} label="Server" icon={(h) => (isWin(h) ? 'brand_windows' : 'terminal')}
+          iconTone={(h) => (isWin(h) ? 'tone-secondary' : 'tone-primary')}>{connectBtn}</HostGrid>
         <p className="body-s muted">Enter verbindet mit dem ersten Treffer. Fehlt ein Server, unter <Link to="/inventar">Server &amp; IPs</Link> anlegen.</p>
       </section>
       {target ? <SshConnectDialog host={target} open onClose={() => setTarget(null)} /> : null}

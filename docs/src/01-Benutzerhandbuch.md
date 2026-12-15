@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.8"
+version: "0.9"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -294,6 +294,8 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 
 ![Menüpunkt SSH: Server wählen](../screenshots/97-ssh-start.png)
 
+**Favoriten und Reihenfolge:** Mit dem **Stern** auf einer Karte kommt ein Server in den Abschnitt *Favoriten* ganz oben. **Anordnen** schaltet in den Sortiermodus: Karten mit der Maus ziehen oder mit **Nach vorn**/**Nach hinten** verschieben (geht auch auf dem Tablet), **Fertig** beendet ihn. *Standardreihenfolge* setzt die Reihenfolge zurück, die Favoriten bleiben. Reihenfolge und Favoriten gelten nur für das eigene Konto und getrennt für SSH und RDP. Enter im Suchfeld verbindet mit dem ersten Treffer, Favoriten zuerst.
+
 ![SSH-Terminal öffnen](../screenshots/85-ssh-verbinden.png)
 
 ![Fingerabdruck bestätigen](../screenshots/87-ssh-hostkey.png)
@@ -323,7 +325,15 @@ Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen �
 3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
 4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
 
+::: warning
+Ein Kennwort, das einmal für RDP genutzt wurde, ist im Vault **nicht mehr anzeigbar** – auch nicht für Admins (siehe *Vault → Kennwörter nur für Remotedesktop*). Der Dialog weist beim ersten Verbinden darauf hin. Für Konten, deren Kennwort man auch anderswo braucht, einen eigenen Eintrag anlegen.
+:::
+
 ![Menüpunkt RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
+
+Favoriten (Stern) und **Anordnen** funktionieren wie auf der SSH-Seite; ein Favorit erscheint auch dann, wenn er kein Windows-Server ist.
+
+![Server anordnen und Favoriten](../screenshots/121-rdp-anordnen.png)
 
 ![Unbekanntes Zertifikat bestätigen](../screenshots/114-rdp-zertifikat.png)
 
@@ -437,6 +447,10 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 **Private SSH-Schlüssel sind nach dem Speichern nicht mehr abrufbar**, auch nicht für Admins und auch nicht über die Schnittstelle. Nur das SSH-Terminal nutzt sie intern. *Anzeigen* liefert bei SSH-Einträgen den öffentlichen Schlüssel (zum Eintragen in `authorized_keys`) und den Fingerabdruck. Wer den privaten Schlüssel woanders braucht, muss ihn dort aus der Originalquelle einspielen oder einen neuen Schlüssel erzeugen. Beim Speichern prüft die Werkbank, ob der Schlüssel lesbar ist (bei PEM mit Passphrase muss sie stimmen).
 
 ![SSH-Eintrag: nur öffentlicher Schlüssel](../screenshots/111-vault-ssh-oeffentlich.png)
+
+**Kennwörter nur für Remotedesktop:** Ein Kennwort-Eintrag, der für RDP genutzt wird, ist danach **nicht mehr anzeigbar** – auch nicht für Admins und nicht über die Schnittstelle; nur das RDP-Gateway bekommt das Kennwort beim Verbinden. Das geschieht automatisch beim ersten RDP-Verbinden mit dem Eintrag. Vorab geht es beim Anlegen mit *Nur für Remotedesktop* oder bei einem bestehenden Eintrag mit **Für RDP sperren**. Die Sperre lässt sich nicht aufheben (auch nicht in der Datenbank); für ein neues Kennwort den Eintrag löschen und neu anlegen. Gesperrte Einträge tragen das Kennzeichen *Nur RDP*. Anders als SSH-Schlüssel sind RDP-Kennwörter nicht an eine Person gebunden: alle Admins können sie für RDP nutzen (gemeinsame Admin- und Dienstkonten).
+
+![Für Remotedesktop gesperrtes Kennwort](../screenshots/122-vault-rdp-gesperrt.png)
 
 ![Neuer Vault-Eintrag](../screenshots/11-tresor-neuer-eintrag.png)
 
