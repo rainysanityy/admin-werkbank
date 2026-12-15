@@ -155,6 +155,20 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const other = (await call('admin2', 'GET', '/api/vault')).body.find((i: { id: string }) => i.id === v.body.id);
     expect(other).toMatchObject({ mine: false, owner_name: `admin-${tag}` });
     expect((await call('admin2', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).body.error).toBe('ssh_key_not_owner');
+    // Schlüssel aus der Zeit vor Migration 025 (ohne Besitz bzw. alte Keycloak-ID): nur die anlegende Person übernimmt ihn
+    const legacy = await call('admin', 'POST', '/api/vault', { kind: 'ssh', name: `SSH alt ${tag}`, username: 'deploy', host_id: hostId, secret: { privateKey: pem } });
+    await pool.query(`UPDATE vault_items SET owner_sub = NULL, owner_name = NULL, created_by = upper(created_by) WHERE id = $1`, [legacy.body.id]);
+    expect((await call('admin2', 'GET', '/api/ssh/keys')).body.some((k: { id: string }) => k.id === legacy.body.id)).toBe(false);
+    expect((await call('admin2', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: legacy.body.id, login_user: 'deploy' })).body.error).toBe('ssh_key_not_owner');
+    const ls = await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: legacy.body.id, login_user: 'deploy' });
+    expect(ls.status).toBe(201);
+    expect((await pool.query('SELECT owner_sub FROM vault_items WHERE id = $1', [legacy.body.id])).rows[0].owner_sub).toBe(`sub-admin-${tag}`);
+    await pool.query(`INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1, $2, 'alt', 'admin') ON CONFLICT (sub) DO NOTHING`, [`sub-old-${tag}`, `admin-${tag}`]);
+    await pool.query(`UPDATE vault_items SET owner_sub = $2 WHERE id = $1`, [legacy.body.id, `sub-old-${tag}`]);
+    expect((await call('admin', 'GET', '/api/ssh/keys')).body.some((k: { id: string }) => k.id === legacy.body.id)).toBe(true);
+    await pool.query(`UPDATE vault_items SET owner_sub = $2 WHERE id = $1`, [legacy.body.id, `sub-admin2-${tag}`]);
+    expect((await call('admin', 'GET', '/api/ssh/keys')).body.some((k: { id: string }) => k.id === legacy.body.id)).toBe(false);
+    await pool.query('UPDATE ssh_sessions SET status = $2 WHERE id = $1', [ls.body.id, 'ended']);
     expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Root;rm' })).status).toBe(400);
     const s = await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' });
     expect(s.status).toBe(201);

@@ -6,6 +6,7 @@ import { writeAudit } from '../audit.js';
 import { parsePkcs12, P12Error } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
+import { claimLegacySshKeys } from '../sshOwner.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
 import { registerDeployAdminRoutes } from './integration.js';
@@ -86,7 +87,10 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     await assertUnlocked(pool, req, opts.requireUnlock);
   });
 
-  app.get('/api/vault', async (req) => (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows);
+  app.get('/api/vault', async (req) => {
+    await claimLegacySshKeys(pool, req, req.user!);
+    return (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
+  });
 
   // Größere Anfragen nur hier (PKCS#12-Dateien)
   app.post('/api/vault', { bodyLimit: 256 * 1024 }, async (req, reply) => {
