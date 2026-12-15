@@ -344,6 +344,12 @@ if systemctl enable --now chronyd >/dev/null 2>&1 && systemctl restart chronyd; 
 # -----------------------------------------------------------------------------
 step "12. Automatische Sicherheitsupdates (OPS.1.1.3, SI-2)"
 install_file "${FILES}/dnf/automatic.conf" /etc/dnf/automatic.conf
+# Alter Ablageort (dnf5 < 5.2.x): existiert die Datei, liest dnf5-automatic SIE statt /etc/dnf/automatic.conf und
+# warnt "Configuration file location … is deprecated". Beiseitelegen, damit nur unsere Konfiguration gilt.
+if [[ -f /etc/dnf/dnf5-plugins/automatic.conf ]]; then
+  mv -f /etc/dnf/dnf5-plugins/automatic.conf /etc/dnf/dnf5-plugins/automatic.conf.veraltet
+  ok "Veraltete /etc/dnf/dnf5-plugins/automatic.conf beiseitegelegt (gilt jetzt nur /etc/dnf/automatic.conf)"
+fi
 if systemctl list-unit-files dnf5-automatic.timer &>/dev/null; then
   systemctl enable --now dnf5-automatic.timer >/dev/null && ok "dnf5-automatic.timer aktiv"
 else

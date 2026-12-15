@@ -213,6 +213,12 @@
     # ------------------------------------------------------------ Updates
     - name: dnf-automatic Konfiguration
       ansible.builtin.copy: { src: "{{ files_dir }}/dnf/automatic.conf", dest: /etc/dnf/automatic.conf, mode: "0644" }
+
+    - name: Veraltete dnf5-automatic-Konfiguration beiseitelegen (sonst gilt sie statt /etc/dnf/automatic.conf)
+      ansible.builtin.shell: |
+        if [ -f /etc/dnf/dnf5-plugins/automatic.conf ]; then mv -f /etc/dnf/dnf5-plugins/automatic.conf /etc/dnf/dnf5-plugins/automatic.conf.veraltet; echo moved; fi
+      register: dnf5_old_conf
+      changed_when: "'moved' in dnf5_old_conf.stdout"
       tags: [updates]
     - name: dnf(5)-automatic Timer aktivieren
       ansible.builtin.shell: |
