@@ -384,6 +384,18 @@ if ! as_wb bash -c "cd '${APP_DIR}' && docker compose build --pull" > "$BUILD_LO
   die "Build fehlgeschlagen – vollständige Ausgabe: ${BUILD_LOG} (Proxy? npm/Docker Hub erreichbar?)"
 fi
 ok "Images gebaut (Ausgabe: ${BUILD_LOG})"
+# Netz mit geändertem Subnetz (z. B. WB_NET_PREFIX): Compose legt es zwar neu an, verbindet laufende Container
+# aber ohne Dienst-Alias (db, backend …) wieder – Namen lösen dann nicht mehr auf. Daher vorher sauber herunterfahren.
+net_changed=no
+while read -r net subnet; do
+  cur="$(as_wb docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$net" 2>/dev/null || true)"
+  [[ -n "$cur" && "$cur" != "$subnet" ]] && net_changed=yes
+done < <(as_wb bash -c "cd '${APP_DIR}' && docker compose config --format json" 2>/dev/null \
+           | jq -r '.networks[] | select(.ipam.config[0].subnet) | "\(.name) \(.ipam.config[0].subnet)"')
+if [[ "$net_changed" == yes ]]; then
+  as_wb bash -c "cd '${APP_DIR}' && docker compose down --remove-orphans" 2>&1 | sed 's/^/   /'
+  ok "Docker-Netze geändert – Container heruntergefahren und werden neu angelegt (Daten bleiben)"
+fi
 as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
 
 printf '   warte auf die Dienste'
