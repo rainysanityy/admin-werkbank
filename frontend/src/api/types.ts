@@ -224,6 +224,18 @@ export interface SshSession {
 export interface SshRecording { cols: number; rows: number; hostname: string; login_user: string; username: string; events: [number, string, string][] }
 export interface SshHostKey { key_type: string; fingerprint: string; accepted_by: string; accepted_at: string }
 
+/* ---------------------------------------------------------------- Web-RDP */
+export interface RdpCredential { id: string; name: string; username: string; host_id: string | null; host_name: string | null }
+export interface RdpCertInfo { sha256: string; sha1: string; subject: string; issuer: string; validFrom?: string; validTo?: string; valid_to?: string | null;
+  trusted?: boolean; selfSigned?: boolean; protocol?: 'tls' | 'nla'; tlsVersion?: string; mode?: 'confirmed' | 'ca'; accepted_by?: string; accepted_at?: string }
+export interface RdpCertState { pinned: RdpCertInfo | null; current: RdpCertInfo | null; state: 'ok' | 'auto' | 'new' | 'changed' | 'error'; error: string | null }
+export interface RdpStatus { enabled: boolean; idleMinutes: number; maxHours: number; recording: boolean; clipboard: 'both' | 'to-server' | 'from-server' | 'off'; security: string; keyboard: string }
+export interface RdpSession {
+  id: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string; port: number; login_user: string; login_domain: string;
+  vault_name: string; client_ip: string | null; status: 'pending' | 'active' | 'ended' | 'failed' | 'expired'; kill_requested: boolean; cert_sha256: string;
+  created_at: string; started_at: string | null; ended_at: string | null; end_reason: string; bytes_out: number; rec_chunks: number; rec_bytes: number; width: number; height: number;
+}
+
 /* ---------------------------------------------------------------- Dokumentation */
 export type DocClass = 'offen' | 'intern' | 'vertraulich';
 export type DocStatus = 'entwurf' | 'freigegeben' | 'veraltet';

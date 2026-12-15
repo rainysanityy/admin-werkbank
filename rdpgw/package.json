@@ -1,0 +1,26 @@
+{
+  "name": "werkbank-rdpgw",
+  "version": "0.1.0",
+  "description": "Admin-Werkbank – RDP-Gateway (WebSocket ↔ guacd, Aufzeichnung)",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/gateway.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.5",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.12"
+  }
+}

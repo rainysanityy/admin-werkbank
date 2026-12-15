@@ -85,6 +85,19 @@ const EnvSchema = z.object({
   SSH_RECORDING_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
   // Ziele nur aus diesen Netzen (kommagetrennte CIDR, leer = alle Server aus dem Inventar)
   SSH_ALLOW_CIDR: z.string().regex(/^[0-9a-fA-F:./,\s]*$/).default(''),
+  // Web-RDP: Gateway-Token (Docker-Secret, gemeinsam mit dem Container rdpgw). Ohne Datei: RDP aus.
+  RDP_GATEWAY_TOKEN_FILE: z.string().min(1).default('/run/secrets/werkbank_rdpgw_token'),
+  RDP_IDLE_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  RDP_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+  RDP_RECORDING: z.coerce.number().int().min(0).max(1).default(1),
+  RDP_RECORDING_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
+  RDP_MAX_RECORDING_MB: z.coerce.number().int().min(50).max(20000).default(2000),
+  RDP_ALLOW_CIDR: z.string().regex(/^[0-9a-fA-F:./,\s]*$/).default(''),
+  // nla = Anmeldung auf Netzwerkebene (Standard, BSI), tls = nur TLS (z. B. ältere Server), nla-ext = NLA mit Early User Auth
+  RDP_SECURITY: z.enum(['nla', 'tls', 'nla-ext']).default('nla'),
+  // Zwischenablage: both, to-server (nur in die Sitzung einfügen), from-server (nur herauskopieren), off
+  RDP_CLIPBOARD: z.enum(['both', 'to-server', 'from-server', 'off']).default('both'),
+  RDP_KEYBOARD: z.string().regex(/^[a-z]{2}-[a-z]{2}-[a-z]+$/).default('de-de-qwertz'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -21,6 +21,8 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?:
   { title: 'Netze', link: '/inventar/netze', icon: 'lan', page: 'server', words: 'subnetze vlan' },
   { title: 'Patch-Stand', link: '/inventar/patches', icon: 'shield', page: 'server', words: 'updates agent' },
   { title: 'SSH-Sitzungen', link: '/inventar/ssh', icon: 'terminal', admin: true, words: 'aufzeichnung terminal' },
+  { title: 'RDP (Remotedesktop)', link: '/rdp', icon: 'desktop', admin: true, words: 'windows remotedesktop fernzugriff' },
+  { title: 'RDP-Sitzungen', link: '/inventar/rdp', icon: 'desktop', admin: true, words: 'aufzeichnung remotedesktop' },
   { title: 'Vault', link: '/vault', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
   { title: 'Lager', link: '/lager', icon: 'package', page: 'lager', words: 'bestand' },
   { title: 'Lager: Geräte', link: '/lager/geraete', icon: 'laptop', page: 'lager' },

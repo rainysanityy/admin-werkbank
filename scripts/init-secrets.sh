@@ -77,6 +77,16 @@ else
   echo "✓ $f erzeugt (Web-SSH an; zum Abschalten Datei leeren)"
 fi
 
+f=secrets/werkbank_rdpgw_token
+if [[ -e "$f" ]]; then
+  echo "• $f existiert bereits – unverändert"
+else
+  # Gemeinsames Token von Backend und RDP-Gateway. Leere Datei = Web-RDP aus.
+  openssl rand -base64 48 | tr -d '\n=+/' > "$f"
+  chmod 0444 "$f"
+  echo "✓ $f erzeugt (Web-RDP an; zum Abschalten Datei leeren)"
+fi
+
 # Optionale Clients (scripts/keycloak-client.mjs): leer = Funktion aus
 f=secrets/werkbank_kc_admin_secret
 [[ -e "$f" ]] || { : > "$f"; chmod 0444 "$f"; }

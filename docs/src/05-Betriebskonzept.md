@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "0.8"
+version: "1.0"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -49,6 +49,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `db` | PostgreSQL 17 (Alpine) | Datenbank `werkbank` | Volume `werkbank_db_data` |
 | `openbao` | OpenBao 2.7.3 | Transit-Verschlüsselung des Vaults | Volumes `werkbank_bao_data`, `werkbank_bao_audit` |
 | `sshgw` | Node 22 (Alpine) | Web-SSH-Gateway (Browser ↔ SSH), Aufzeichnung über das Backend | keine (Aufzeichnungen verschlüsselt in der DB) |
+| `rdpgw` | Node 22 (Alpine) | Web-RDP-Gateway (Browser ↔ guacd), Eingabefilter, Aufzeichnung über das Backend | keine |
+| `guacd` | `guacamole/guacd:1.6.0` (offiziell) | RDP-Client (FreeRDP) für die Windows-Server | keine |
 
 ## Netze und Ports
 
@@ -60,6 +62,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `vault` | backend, openbao | intern, festes Subnetz `BAO_SUBNET` |
 | `probe` | backend | ausgehend zu Zielsystemen und Keycloak |
 | `ssh` | sshgw | ausgehend Port 22 (bzw. Host-Port) zu den Servern; optional eingeschränkt durch `SSH_ALLOW_CIDR` |
+| `rdpint` | rdpgw, guacd | intern (kein Ausgang) |
+| `rdp` | guacd | ausgehend Port 3389 zu den Windows-Servern; optional eingeschränkt durch `RDP_ALLOW_CIDR` |
 
 **Abholung ohne Konto:** Der Proxy lässt aus `SHARE_ALLOW_CIDR` nur `/abholen/<id>`, `/api/public/` sowie `/assets/`, `/fonts/` und `/favicon.svg` zu (Rate-Limit 20/min je IP). Alles andere bleibt auf `ALLOW_CIDR` beschränkt. Liegen die Empfangenden außerhalb des Admin-Netzes, muss die vorgelagerte Firewall Port 443 aus diesem Netz zur Werkbank erlauben. Aus dem Internet sollte die Werkbank nie erreichbar sein.
 
@@ -119,6 +123,12 @@ Während eines aktiven Fensters laufen die Prüfungen der betroffenen Monitore w
 ## Patch-Stand und Agent
 
 Der Agent (`werkbank-patch-agent.sh` für dnf/apt/zypper, `werkbank-patch-agent.ps1` für Windows) **liest nur** den Update-Stand und meldet ihn stündlich; er installiert nichts. Token je Server unter *Inventar → Server → Patch-Stand*; das Token liegt beim Agent nur für root bzw. SYSTEM/Administratoren lesbar. Bei Austausch eines Servers das alte Token **widerrufen**. Läuft ein Agent nicht mehr: unter Linux `systemctl status werkbank-patch-agent.timer`, unter Windows die Aufgabe *Werkbank Patch-Agent* in der Aufgabenplanung prüfen; manueller Test mit `--dry-run` bzw. `-DryRun`.
+
+## Web-RDP
+
+Web-RDP ist nur aktiv, wenn `secrets/werkbank_rdpgw_token` gefüllt ist (legt `init-secrets.sh` an; leere Datei = aus). Leerlauf-Abbruch nach `RDP_IDLE_MINUTES`, spätestens nach `RDP_MAX_HOURS`, höchstens `RDP_MAX_SESSIONS` gleichzeitig, je Person 3. RDP-Zertifikate werden je Server gepinnt. Windows erneuert sein selbst signiertes RDP-Zertifikat regelmäßig – dann fragt die Werkbank erneut und meldet die Bestätigung allen Admins. Dauerhaft ruhiger wird es mit RDP-Zertifikaten aus der internen PKI (GPO *Vorlage für Serverauthentifizierungszertifikat*), die übernimmt die Werkbank automatisch. Gepinntes Zertifikat zurücksetzen: Verbinden-Dialog → *Zurücksetzen*.
+
+Updates von `guacd`: neue Version nur mit einem Werkbank-Release (feste Version in `docker-compose.yml`, `GUACD_IMAGE` zum Übersteuern). Bei Störung: `docker compose logs guacd rdpgw`, `docker compose up -d --force-recreate guacd rdpgw`. Speicher: Aufzeichnungen liegen in der Datenbank (`rdp_recordings`), Größe je Sitzung in der Sitzungsliste; das Backup wächst entsprechend.
 
 ## Web-SSH
 
@@ -291,6 +301,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | OpenBao-TLS und -CA | 825 Tage / 10 Jahre | `secrets/openbao/ca.*` und `tls.*` löschen, `init-secrets.sh` (erzeugt CA und Zertifikat neu), `docker compose up -d --force-recreate openbao backend`, entsperren |
 | AppRole-`secret_id` | unbegrenzt | bei Verdacht: mit Quorum-Token neu erzeugen (Kryptokonzept) |
 | Gateway-Token `werkbank_sshgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `docker compose up -d --force-recreate backend sshgw` |
+| Gateway-Token `werkbank_rdpgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `docker compose up -d --force-recreate backend rdpgw` |
 | Agent-Token je Server | bis Widerruf | bei Verdacht oder Serveraustausch: unter *Patch-Stand* widerrufen und neu ausstellen |
 | Datenbankkennwörter | – | bei Verdacht: `ALTER ROLE … PASSWORD`, Datei in `secrets/` anpassen, Neustart |
 
@@ -332,6 +343,10 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `docker compose up -d --force-recreate backend sshgw` |
 | Web-SSH: „Host-Schlüssel geändert“ | Neuinstallation – oder Angriff | Vor dem Zurücksetzen mit der zuständigen Person klären; ungeklärt: ISB, Priorität 1 |
 | Web-SSH: Aufzeichnung lässt sich nicht abspielen | Vault versiegelt | OpenBao entsperren |
+| Web-RDP: „nicht eingerichtet“ | Gateway-Token leer | Datei `secrets/werkbank_rdpgw_token` löschen, `init-secrets.sh`, `docker compose up -d --force-recreate backend rdpgw` |
+| Web-RDP: Zertifikat „geändert“ | Windows hat das selbst signierte Zertifikat erneuert – oder Angriff | Fingerabdruck auf dem Server prüfen (`Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`); ungeklärt: nicht bestätigen, ISB |
+| Web-RDP: „nicht erreichbar“ / Zeitüberschreitung | Firewall TCP 3389, Server aus | vom Host `nc -vz <ip> 3389`; Netz `rdp` braucht Ausgang |
+| Web-RDP: „Anmeldung fehlgeschlagen“ | Kennwort im Vault veraltet, Konto gesperrt oder nicht in *Remotedesktopbenutzer* | Vault-Eintrag bzw. AD prüfen |
 | `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
 
 # Anhang
@@ -372,3 +387,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.7 | Dezember 2026 | Web-SSH-Gateway, Patch-Agent, Wartungsfenster, Dokumentation, neue Runbooks und Secrets |
 | 0.8 | Dezember 2026 | Türtransponder (Routinen, Runbook Verlust, Löschfrist), Abteilungs-Links |
 | 0.9 | Dezember 2026 | Ein- und Austritt (Onboarding, Konten löschen), Rolle Extern in der Rezertifizierung; Update: `keycloak-client.mjs` erneut ausführen (Gruppe `/Werkbank-Extern`) |
+| 1.0 | Dezember 2026 | Web-RDP: Container `rdpgw` und `guacd`, Netze, Zertifikatswechsel, Runbooks, Gateway-Token |

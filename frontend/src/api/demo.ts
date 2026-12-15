@@ -708,7 +708,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
   if (path.startsWith('/api/stock/transponders') || path.startsWith('/api/team-links')) { const t = demoTransponders(method, path, body, demoRole); if (t !== undefined) return r(t); }
-  if (/^\/api\/(maintenance|patches|search|ssh|docs)\b/.test(path)) {
+  if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
     if (f !== undefined) return r(f);
   }

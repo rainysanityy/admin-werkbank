@@ -13,6 +13,9 @@ const Patches = lazy(() => import('./Patches'));
 // xterm.js nur laden, wenn das SSH-Terminal wirklich gebraucht wird
 const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
 const SshSessions = lazy(() => import('./Ssh').then((m) => ({ default: m.SshSessions })));
+// guacamole-common-js nur laden, wenn RDP gebraucht wird
+const RdpConnectDialog = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpConnectDialog })));
+const RdpSessions = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpSessions })));
 
 type HostInput = Omit<HostItem, 'id' | 'subnet_name' | 'vlan' | 'monitor_status' | 'updated_by' | 'updated_at'>;
 const EMPTY_HOST: HostInput = { hostname: '', ip: '', mac: null, kind: 'server', environment: 'prod', os: '', purpose: '', location: '', responsible: '', tags: [], notes: '' };
@@ -23,6 +26,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
   const canEdit = useCanEdit('server');
   const { me } = useAuth();
   const [ssh, setSsh] = useState(false);
+  const [rdp, setRdp] = useState(false);
   const [h, setH] = useState<HostInput>(EMPTY_HOST);
   const [tags, setTags] = useState('');
   const { busy, error, save, setError } = useSaver();
@@ -54,7 +58,9 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
       <ErrorBanner error={error} />
       {host ? (
         <div className="row wrap">
-          {me.role === 'admin' ? <button type="button" className="btn filled" onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
+          {me.role === 'admin' && /windows/i.test(host.os) ? <button type="button" className="btn filled" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> Remotedesktop</button> : null}
+          {me.role === 'admin' ? <button type="button" className={`btn ${/windows/i.test(host.os) ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
+          {me.role === 'admin' && !/windows/i.test(host.os) ? <button type="button" className="btn outlined" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> RDP</button> : null}
           <Link className="btn outlined" to={`/inventar/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link>
         </div>
       ) : null}
@@ -86,6 +92,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved }: { open: boo
         <textarea id="h-notes" className="textarea" value={h.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       {host ? <RelatedTasks host={host.id} compact /> : null}
       {host && ssh ? <Suspense fallback={null}><SshConnectDialog host={host} open={ssh} onClose={() => setSsh(false)} /></Suspense> : null}
+      {host && rdp ? <Suspense fallback={null}><RdpConnectDialog host={host} open={rdp} onClose={() => setRdp(false)} /></Suspense> : null}
     </Dialog>
   );
 }
@@ -255,7 +262,7 @@ function Subnets() {
   );
 }
 
-export default function Inventory({ tab = 'hosts' }: { tab?: 'hosts' | 'subnets' | 'patches' | 'ssh' }) {
+export default function Inventory({ tab = 'hosts' }: { tab?: 'hosts' | 'subnets' | 'patches' | 'ssh' | 'rdp' }) {
   const { me } = useAuth();
   return (
     <>
@@ -265,9 +272,10 @@ export default function Inventory({ tab = 'hosts' }: { tab?: 'hosts' | 'subnets'
         <NavLink to="/inventar/netze" className="tab"><Icon name="lan" size={20} /> Netze</NavLink>
         <NavLink to="/inventar/patches" className="tab"><Icon name="shield" size={20} /> Patch-Stand</NavLink>
         {me.role === 'admin' ? <NavLink to="/inventar/ssh" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink> : null}
+        {me.role === 'admin' ? <NavLink to="/inventar/rdp" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink> : null}
       </nav>
       <div className="stack">
-        {tab === 'hosts' ? <Hosts /> : tab === 'subnets' ? <Subnets /> : tab === 'patches' ? <Suspense fallback={<ListSkeleton />}><Patches /></Suspense> : <Suspense fallback={<ListSkeleton />}><SshSessions /></Suspense>}
+        {tab === 'hosts' ? <Hosts /> : tab === 'subnets' ? <Subnets /> : tab === 'patches' ? <Suspense fallback={<ListSkeleton />}><Patches /></Suspense> : tab === 'rdp' ? <Suspense fallback={<ListSkeleton />}><RdpSessions /></Suspense> : <Suspense fallback={<ListSkeleton />}><SshSessions /></Suspense>}
       </div>
     </>
   );

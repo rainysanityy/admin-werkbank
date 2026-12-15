@@ -4,6 +4,7 @@
 upstream wb_frontend { server frontend:8080; keepalive 16; }
 upstream wb_backend  { server backend:3000;  keepalive 32; }
 upstream wb_sshgw    { server sshgw:3100; }
+upstream wb_rdpgw    { server rdpgw:3200; }
 
 server {
   listen 8080 default_server;
@@ -162,6 +163,24 @@ server {
     proxy_pass http://wb_sshgw;
   }
 
+  # Web-RDP: WebSocket (Guacamole-Protokoll) zum RDP-Gateway, wie /ssh/ws. Das Einmal-Ticket steht in der Adresse;
+  # das Zugriffsprotokoll schreibt nur den Pfad ($uri), nie die Parameter.
+  location = /rdp/ws {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=login burst=10 nodelay;
+    limit_except GET { deny all; }
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host       $host;
+    proxy_set_header X-Real-IP  $remote_addr;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_pass http://wb_rdpgw;
+  }
+
   # Statische Dateien der Oberfläche (kein Inhalt aus der Datenbank) – auch für die Abholseite nötig
   location ~ ^/(assets/|fonts/|favicon\.svg$) {
     allow ${ALLOW_CIDR};
@@ -225,7 +244,7 @@ server {
   # SPA – Anmeldung läuft über den Keycloak des Service-Portals (KEYCLOAK_ORIGIN)
   location / {
     include /etc/nginx/snippets/security-headers.conf;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${KEYCLOAK_ORIGIN}; frame-src 'self' ${KEYCLOAK_ORIGIN}; frame-ancestors 'none'; form-action 'self' ${KEYCLOAK_ORIGIN}; base-uri 'none'; object-src 'none'; upgrade-insecure-requests" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${KEYCLOAK_ORIGIN}; frame-src 'self' ${KEYCLOAK_ORIGIN}; frame-ancestors 'none'; form-action 'self' ${KEYCLOAK_ORIGIN}; base-uri 'none'; object-src 'none'; upgrade-insecure-requests" always;
     limit_req zone=web burst=200 nodelay;
     limit_except GET HEAD { deny all; }
     proxy_pass http://wb_frontend;

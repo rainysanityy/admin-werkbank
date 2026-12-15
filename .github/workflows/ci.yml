@@ -62,6 +62,39 @@ jobs:
           SSH_TEST_KEY: /tmp/sshtest/userkey
       - run: npm run build
 
+  rdpgw:
+    name: RDP-Gateway – Typecheck, Tests gegen guacd + xrdp
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rdpgw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: guacd (wie in docker-compose.yml, gehärtet) und Test-RDP-Server (xrdp)
+        run: |
+          docker network create rdptest
+          docker build -q -t wb-xrdp test/xrdp
+          docker run -d --name xrdp --network rdptest wb-xrdp
+          docker run -d --name guacd --network rdptest -p 127.0.0.1:14822:4822 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --tmpfs /tmp:size=64m -e HOME=/tmp guacamole/guacd:1.6.0
+          sleep 5
+          echo "RDP_TEST_FP=$(docker exec xrdp openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr 'A-F' 'a-f')" >> "$GITHUB_ENV"
+      - run: npm test
+        env:
+          RDP_TEST_GUACD: 127.0.0.1:14822
+          RDP_TEST_HOST: xrdp
+          RDP_TEST_USER: wbtest
+          RDP_TEST_PASSWORD: Test-Kennwort-123
+      - name: guacd-Log bei Fehlern
+        if: failure()
+        run: docker logs guacd 2>&1 | tail -50
+      - run: npm run build
+
   frontend:
     name: Frontend – Typecheck & Build
     runs-on: ubuntu-latest
@@ -131,7 +164,7 @@ jobs:
         env:
           TEST_DB_HOST: localhost
           TEST_DB_PASSWORD: apppw
-        run: npx vitest run test/api.db.test.ts test/features2.db.test.ts test/features3.db.test.ts
+        run: npx vitest run test/api.db.test.ts test/features2.db.test.ts test/features3.db.test.ts test/rdp.db.test.ts
       - name: Protokoll ist unveränderlich
         run: |
           PGUSER=werkbank_app PGPASSWORD=apppw psql -v ON_ERROR_STOP=1 -c "SET search_path TO werkbank; INSERT INTO audit_log (action, entity_type, entity_id) VALUES ('ci.test','system','ci');"
@@ -149,7 +182,7 @@ jobs:
         run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -S warning install.sh install/*.sh install/werkbank-ctl && shellcheck -S warning frontend/public/agent/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
       - name: docker compose config
         run: |
-          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token; do echo x > secrets/$f; done
+          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token werkbank_rdpgw_token; do echo x > secrets/$f; done
           for f in ca.crt tls.crt tls.key role_id secret_id; do : > secrets/openbao/$f; done
           WERKBANK_HOSTNAME=wb.example.local KEYCLOAK_ORIGIN=https://kc.example.local CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
             docker compose config -q
@@ -158,7 +191,7 @@ jobs:
           mkdir -p /tmp/pc && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=wb.test \
             -keyout /tmp/pc/tls.key -out /tmp/pc/tls.crt -days 1 && chmod 644 /tmp/pc/tls.key
           docker build -q -t wb-proxy-test proxy
-          docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 --add-host sshgw:127.0.0.1 \
+          docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 --add-host sshgw:127.0.0.1 --add-host rdpgw:127.0.0.1 \
             -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 -e STATUS_ALLOW_CIDR=10.0.0.0/8 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 -e AGENT_ALLOW_CIDR=10.3.0.0/16 \
             -v /tmp/pc/tls.crt:/etc/nginx/certs/tls.crt:ro -v /tmp/pc/tls.key:/etc/nginx/certs/tls.key:ro \
             wb-proxy-test nginx -t

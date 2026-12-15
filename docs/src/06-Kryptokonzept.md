@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.5"
+version: "0.6"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -41,6 +41,10 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Web-SSH Host-Schlüssel | SHA-256-Fingerabdruck, TOFU mit Bestätigung, danach feste Prüfung; nur bekannte Schlüsseltypen werden ausgehandelt | – | geeignet |
 | Web-SSH Sitzungsticket | 256 Bit aus CSPRNG, einmalig, 30 s gültig; gespeichert nur als SHA-256 | – | empfohlen |
 | Web-SSH Gateway ↔ Backend | Bearer-Token (256 Bit, `secrets/werkbank_sshgw_token`), Vergleich zeitkonstant über SHA-256 | Gateway-Token | empfohlen |
+| Web-RDP guacd → Windows-Server | TLS ≥ 1.2 (FreeRDP 3, Verfahren nach Crypto-Policy des Images), Anmeldung über CredSSP/NLA (Kerberos oder NTLMv2 nach Windows-Vorgabe); „Standard RDP Security“ (RC4) abgewiesen | Kennwort aus dem Vault (nur für den Verbindungsaufbau im Speicher) | geeignet; NTLM ist Windows-seitig zu beschränken |
+| Web-RDP Server-Zertifikat | SHA-256-Fingerabdruck je Server gepinnt (TOFU mit Bestätigung, SHA-1 nur zur Anzeige für den Abgleich mit Windows) oder gültige Kette zu einer vertrauten CA | – | geeignet |
+| Web-RDP Sitzungsticket, Gateway-Token | wie Web-SSH (256 Bit, einmalig, 30 s; Token `secrets/werkbank_rdpgw_token`, zeitkonstanter Vergleich) | Gateway-Token | empfohlen |
+| Web-RDP Aufzeichnung | Umschlagverfahren: je Sitzung AES-256-Schlüssel (CSPRNG), verschlüsselt über OpenBao Transit bzw. lokale Schlüsseldatei (Kontext `rdp:<Sitzung>`); Blöcke gzip + AES-256-GCM, 96-Bit-IV zufällig, AAD `werkbank-rdp:<Sitzung>:<Block>`; Klartextschlüssel nur im Arbeitsspeicher des Backends während der Sitzung | Aufzeichnungsschlüssel | empfohlen (TR-02102-1) |
 | SSH-Aufzeichnungen | wie Vault-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
 | Patch-Agent-Token | 256 Bit aus CSPRNG (`wbp_…`), gespeichert nur als SHA-256, beim Agent nur für root/SYSTEM lesbar; Transport per TLS | je Server | empfohlen |
 | Dokumentation und Anhänge | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
@@ -152,6 +156,8 @@ Jede Nutzung eines Root-Tokens wird mit Anlass im Betriebsbuch vermerkt und der/
 | Lokale Schlüsseldatei | entfällt nach Umstellung | Zeile oben anfügen; bei vollständiger Umstellung auf OpenBao kann sie nach Neuverschlüsselung entfernt werden |
 | TLS-Zertifikate | nach Laufzeit | Betriebskonzept |
 | Gateway-Token Web-SSH | jährlich oder bei Verdacht | Betriebskonzept (Zertifikate und Secrets); laufende Sitzungen enden |
+| Gateway-Token Web-RDP | jährlich oder bei Verdacht | Betriebskonzept (Zertifikate und Secrets); laufende Sitzungen enden |
+| Aufzeichnungsschlüssel Web-RDP | je Sitzung neu, kein Wechsel nötig | mit der Aufzeichnung nach 180 Tagen gelöscht |
 | Patch-Agent-Token | bei Verdacht oder Serveraustausch | unter *Patch-Stand* widerrufen und neu ausstellen |
 | age-Backupschlüssel | bei Verdacht oder Personalwechsel | neues Paar offline erzeugen, `BACKUP_AGE_RECIPIENT` ändern, alten privaten Schlüssel aufbewahren bis alte Backups abgelaufen sind |
 
@@ -186,3 +192,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.3 | Dezember 2026 | Protokoll-Hashkette v2 und HMAC-Checkpoints |
 | 0.4 | Dezember 2026 | Host-Kryptografie (Crypto-Policy, SSH mit FIDO2, yescrypt) in der Härtungsprüfung; Whiteboard-Inhalte bewusst unverschlüsselt (keine Geheimnisse) |
 | 0.5 | Dezember 2026 | Web-SSH (Algorithmen nach TR-02102-4, Tickets, Gateway-Token, verschlüsselte Aufzeichnungen), Patch-Agent-Token, Dokumentation und Datei-Konverter |
+| 0.6 | Dezember 2026 | Web-RDP: TLS/NLA zum Server, Zertifikats-Pinning, Umschlagverfahren für Aufzeichnungen |

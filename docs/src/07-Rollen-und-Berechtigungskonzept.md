@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.1"
+version: "1.0"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -46,6 +46,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 | Lager | `/api/stock` | Bearbeiten | Aus |
 | Dokumentation | `/api/docs` | Aus | Aus |
 | Web-SSH, SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
+| Web-RDP, RDP-Sitzungen, Zertifikate und Aufzeichnungen | `/api/rdp` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Vault, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 
 * **Lesen** erlaubt nur `GET`/`HEAD`; jede ändernde Anfrage wird mit 403 (`read_only`) abgewiesen und protokolliert. Die Oberfläche blendet die Bearbeiten-Knöpfe aus und zeigt einen Hinweis.
@@ -107,6 +108,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Patch-Stand ansehen | ✓ | wenn *Server & IPs* freigegeben | – | – |
 | Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |
 | Web-SSH-Terminal öffnen (Schlüssel aus dem Vault) | ✓ (Vault entsperrt, protokolliert, aufgezeichnet) | – | – | – |
+| Remotedesktop öffnen (Kennwort aus dem Vault), RDP-Zertifikat bestätigen | ✓ (Vault entsperrt, protokolliert, aufgezeichnet; Zertifikatswechsel an alle Admins gemeldet) | – | – | – |
 | SSH-Aufzeichnungen abspielen, Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – | – | – |
 | Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
 | Dokumentation schreiben, hochladen, freigeben | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
@@ -202,5 +204,6 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.7 | Dezember 2026 | Rollenverwaltung: Seiten-Freigaben je Rolle (Aus/Lesen/Bearbeiten), Vault/Protokoll/Einstellungen fest Admin |
 | 0.8 | Dezember 2026 | Seite Dokumentation, Wartungsfenster und Patch-Stand in bestehenden Freigaben, Web-SSH nur Admin, globale Suche, Datei-Konverter |
 | 0.9 | Dezember 2026 | Türtransponder unter der Freigabe *Lager*, Abteilungs-Links (lesen alle, ändern Admins) |
+| 1.0 | Dezember 2026 | Web-RDP nur Admin (nicht freigebbar) |
 | 1.0 | Dezember 2026 | Rolle Extern (nur einzelne Werkzeuge), Konten löschen, Onboarding je Rolle, Protokoll unter Einstellungen |
 | 1.1 | Dezember 2026 | Rolle Extern: Seiten wie bei UHD und Abteilungsleitern freigebbar (Aus/Lesen/Bearbeiten) |

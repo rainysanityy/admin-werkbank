@@ -73,6 +73,7 @@ CA_FILE="${CA_FILE:-}" BW_PKI_CA="${BW_PKI_CA:-1}" TLS_CERT="${TLS_CERT:-}" TLS_
 NTP_SERVERS="${NTP_SERVERS:-}" LOG_SERVER="${LOG_SERVER:-}" BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
 STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
+RDP_ALLOW_CIDR="${RDP_ALLOW_CIDR:-}" RDP_SECURITY="${RDP_SECURITY:-}"
 
 [[ "$WERKBANK_HOSTNAME" =~ ^[A-Za-z0-9.-]+$ && "$WERKBANK_HOSTNAME" != *example* ]] \
   || die "WERKBANK_HOSTNAME ist leer, ungültig oder noch der Beispielwert."
@@ -115,7 +116,7 @@ if [[ -z "$PROXY_URL" ]]; then
 else
   ok "Proxy aus der Konfiguration: ${PROXY_URL%%://*}://…@${PROXY_URL##*@}"
 fi
-NO_PROXY_LIST="localhost,127.0.0.1,::1,.local,proxy,frontend,backend,db,openbao,sshgw${NO_PROXY_EXTRA:+,${NO_PROXY_EXTRA}}"
+NO_PROXY_LIST="localhost,127.0.0.1,::1,.local,proxy,frontend,backend,db,openbao,sshgw,rdpgw,guacd${NO_PROXY_EXTRA:+,${NO_PROXY_EXTRA}}"
 kc_host="${KEYCLOAK_ORIGIN#https://}"; kc_host="${kc_host%%:*}"
 [[ ",${NO_PROXY_LIST}," == *",${kc_host},"* ]] || NO_PROXY_LIST="${NO_PROXY_LIST},${kc_host}"
 if [[ -n "$PROXY_URL" ]]; then
@@ -333,6 +334,11 @@ if [[ -n "$AGENT_ALLOW_CIDR" ]]; then set_env AGENT_ALLOW_CIDR "$AGENT_ALLOW_CID
 elif grep -qE '^AGENT_ALLOW_CIDR=(127\.0\.0\.1/32)?$' "$ENVF"; then set_env AGENT_ALLOW_CIDR all; fi
 grep -qE '^PATCH_STRICT_IP=1$' "$ENVF" && [[ "${PATCH_STRICT_IP:-}" != 1 ]] && set_env PATCH_STRICT_IP 0
 [[ -n "$SSH_ALLOW_CIDR" ]] && set_env SSH_ALLOW_CIDR "$SSH_ALLOW_CIDR"
+[[ -n "$RDP_ALLOW_CIDR" ]] && set_env RDP_ALLOW_CIDR "$RDP_ALLOW_CIDR"
+if [[ -n "$RDP_SECURITY" ]]; then
+  [[ "$RDP_SECURITY" =~ ^(nla|tls|nla-ext)$ ]] || die "RDP_SECURITY muss nla, tls oder nla-ext sein."
+  set_env RDP_SECURITY "$RDP_SECURITY"
+fi
 chown "$WB_USER:$WB_USER" "$ENVF"; chmod 0600 "$ENVF"
 ok ".env geschrieben"
 

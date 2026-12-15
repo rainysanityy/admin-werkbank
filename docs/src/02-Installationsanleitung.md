@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.8"
+version: "0.9"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -108,7 +108,7 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (`/etc/pki/ca-trust/source/anchors/werkbank-bw-pki-pca3.pem`, abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Läuft auch bei `--update`. Über `CA_BUNDLE` vertrauen damit Backend (`NODE_EXTRA_CA_CERTS`) und `keycloak-setup.sh` dem Keycloak des Portals; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker, Docker Hub und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion, aber auch `download.docker.com` selbst), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
 4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Docker, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
 5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
-6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Vault-Schlüssel, Protokoll-Schlüssel, SSH-Gateway-Token und die OpenBao-CA.
+6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Vault-Schlüssel, Protokoll-Schlüssel, SSH- und RDP-Gateway-Token und die OpenBao-CA.
 7. **TLS-Zertifikat:** eingespielt (Schlüssel und Name werden geprüft) oder vorläufig selbstsigniert.
 8. **Bauen und starten:** `docker compose build` und `up -d`, wartet, bis alle Dienste `healthy` sind (`openbao` bleibt bis Schritt 6 absichtlich `unhealthy`).
 
@@ -229,6 +229,19 @@ Das Gateway (`sshgw`, eigener Container ohne Datenbankzugang) baut die SSH-Verbi
 
 Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel, curve25519/ECDH-Schlüsseltausch, AES-GCM/ChaCha20-Poly1305. Ältere Server (z. B. nur `ssh-rsa` mit SHA-1) werden abgewiesen.
 
+# Optional – Web-RDP (Remotedesktop)
+
+Zwei Container bauen die RDP-Verbindungen auf: `rdpgw` (Gateway, nimmt die WebSocket-Verbindung des Browsers an, ohne Datenbankzugang) und `guacd` (offizielles Image von Apache Guacamole 1.6.0, spricht RDP mit den Servern; erreichbar nur vom Gateway). Voraussetzungen:
+
+1. `secrets/werkbank_rdpgw_token` vorhanden – `init-secrets.sh` legt es an, auch beim Update (`git pull && sudo ./install.sh --update`). Das Image `guacamole/guacd:1.6.0` zieht Docker beim Start über den Proxy von Docker Hub (wie die anderen Basis-Images).
+2. Firewall: Werkbank-Host → Windows-Server **TCP 3389** (oder abweichender Port) freigeben, sowohl für `guacd` (Sitzung) als auch für das Backend (Zertifikatsabruf vor jeder Sitzung). Optional `RDP_ALLOW_CIDR` setzen.
+3. Auf den Windows-Servern: Remotedesktop an, **NLA** an (Standard ab Server 2012), Konten in der Gruppe *Remotedesktopbenutzer* bzw. Administratoren. Die Zugangsdaten als Vault-Eintrag *Kennwort* ablegen (Benutzer `DOMÄNE\name` oder nur `name`, optional dem Server zuordnen). Im Inventar unter *Betriebssystem* „Windows …“ eintragen, dann erscheint der Server unter **RDP**.
+4. Prüfen: **RDP** → Server → Zertifikat mit `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'` (Thumbprint = SHA-1) vergleichen, bestätigen, verbinden.
+
+Einstellungen in `.env` (Standard in Klammern): `RDP_SECURITY` (`nla`; `tls` nur für Altsysteme ohne NLA), `RDP_CLIPBOARD` (`both`; `to-server`, `from-server` oder `off`), `RDP_KEYBOARD` (`de-de-qwertz`), `RDP_RECORDING` (`1`), `RDP_RECORDING_DAYS` (180), `RDP_MAX_RECORDING_MB` (2000 je Sitzung), `RDP_IDLE_MINUTES` (15), `RDP_MAX_HOURS` (8), `RDP_MAX_SESSIONS` (10 gleichzeitig), `RDP_ALLOW_CIDR` (leer = alle Server im Inventar). Abschalten: `secrets/werkbank_rdpgw_token` leeren (nicht löschen) und `docker compose up -d --force-recreate backend rdpgw`.
+
+Ressourcen: Eine RDP-Sitzung braucht in `guacd` etwa 50–150 MB Arbeitsspeicher und spürbar CPU beim Bildaufbau; das Limit des Containers liegt bei 1,5 GB / 2 CPUs. Aufzeichnungen belegen je nach Bildinhalt etwa 1–20 MB je Stunde in der Datenbank.
+
 # Schritt 9 – Abnahme
 
 | Prüfung | Erwartung |
@@ -251,6 +264,8 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 | Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
 | Agent von fremder IP (Token kopiert) | HTTP 403, Eintrag `patch.report` (denied, `ip_mismatch`) im Protokoll |
 | SSH-Terminal auf Testserver, danach *SSH-Sitzungen → Abspielen* | Sitzung läuft; Aufzeichnung abspielbar, Einträge `ssh.session.*` und `ssh.recording.view` |
+| RDP auf einen Windows-Testserver (Zertifikat bestätigen), danach *RDP-Sitzungen → Abspielen* | Desktop erscheint, Tastatur/Maus/Strg+Alt+Entf wirken; Aufzeichnung abspielbar; Einträge `rdp.cert.accept`, `rdp.session.*`, `rdp.recording.view` |
+| Gespeichertes RDP-Zertifikat absichtlich falsch (Fingerabdruck in DB ändern) | Dialog zeigt *geändert*, Verbindung erst nach Bestätigung; `rdp.cert.mismatch` im Protokoll |
 | UHD: Transponder ausgeben, Verlust melden; Abteilungs-Link als UHD anlegen | Ausgabe im Verlauf, Glocke meldet den Verlust; Link anlegen abgelehnt (HTTP 403) |
 | Konto (Test-UHD) unter *Einstellungen → Nutzer* löschen | Anmeldung im Werkbank und Portal nicht mehr möglich; `user.delete` im Protokoll; eigenes Konto und letzter Admin nicht löschbar |
 | Testkonto mit Rolle *Extern*, ein Werkzeug und *Server & IPs* (Lesen) freigeben | sieht nur dieses Werkzeug und die Server-Liste ohne Bearbeiten; `/api/team-links` und `/api/stock` antworten 403 |
@@ -311,7 +326,7 @@ vi .env
 
 Bedeutung der Einstellungen: Anhang B.
 
-`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Vault-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
+`init-secrets.sh` erzeugt unter `secrets/` die Datenbankkennwörter, die lokale Vault-Schlüsseldatei, den Schlüssel für die Protokoll-Checkpoints (`werkbank_audit_key`), das Token zwischen Backend und SSH-Gateway (`werkbank_sshgw_token`; bei einem Update einfach `init-secrets.sh` erneut ausführen – ohne Token bleibt Web-SSH aus), das Token zwischen Backend und RDP-Gateway (`werkbank_rdpgw_token`; eine leere Datei bleibt leer, dann ist Web-RDP aus) und unter `secrets/openbao/` eine eigene CA mit TLS-Zertifikat für OpenBao. Vorhandene Dateien werden nie überschrieben.
 
 ::: warning
 Die interne CA muss im `CA_BUNDLE` des Hosts stehen, sonst kann das Backend die Schlüssel von Keycloak nicht abrufen: `install/ca/bw-pki-pca3.pem` (Bw-PKI, PCA3) und ggf. weitere CAs nach `/etc/pki/ca-trust/source/anchors/` legen, `sudo update-ca-trust` ausführen und das Backend neu starten.
@@ -400,6 +415,11 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
 | `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
 | `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
+| `RDP_ALLOW_CIDR` | Zielnetze für **Web-RDP**; leer = jede im Inventar erfasste IP |
+| `RDP_SECURITY` | `nla` (Standard, Anmeldung auf Netzwerkebene + TLS), `tls` (nur TLS, für Altsysteme), `nla-ext` |
+| `RDP_CLIPBOARD`, `RDP_KEYBOARD` | Zwischenablage `both`/`to-server`/`from-server`/`off` (Standard `both`); Tastaturbelegung (Standard `de-de-qwertz`) |
+| `RDP_RECORDING`, `RDP_RECORDING_DAYS`, `RDP_MAX_RECORDING_MB` | Aufzeichnung an (1), Aufbewahrung 180 Tage, höchstens 2000 MB je Sitzung (danach endet sie) |
+| `RDP_IDLE_MINUTES`, `RDP_MAX_HOURS`, `RDP_MAX_SESSIONS` | Leerlauf-Abbruch 15 min, Höchstdauer 8 h, höchstens 10 gleichzeitige Sitzungen |
 | `TRANSPONDER_HISTORY_DAYS` | Aufbewahrung des Transponder-Verlaufs (an wen wann ausgegeben), Standard 1095 Tage (3 Jahre), mindestens 365 |
 | `SSH_MAX_SESSIONS` | gleichzeitige Sitzungen im Gateway, Standard 20 (je Person höchstens 5) |
 

@@ -60,3 +60,6 @@ SHARE_ALLOW_CIDR=
 # Netz der Patch-Agenten (leer = alle, Schutz über das Token je Server) und Zielnetze für Web-SSH (leer = alle im Inventar)
 AGENT_ALLOW_CIDR=
 SSH_ALLOW_CIDR=
+# Web-RDP: Zielnetze (leer = alle im Inventar); nla (Standard) oder tls für Server ohne NLA
+RDP_ALLOW_CIDR=
+RDP_SECURITY=

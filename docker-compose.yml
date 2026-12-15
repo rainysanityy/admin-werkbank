@@ -8,6 +8,8 @@
 #    probe : NUR das Backend – ausgehend zu den überwachten Servern und zum Keycloak des Portals
 #    vault : NUR Backend <-> OpenBao (internal, festes Subnetz für die AppRole-Bindung)
 #    ssh   : NUR das SSH-Gateway – ausgehend per SSH zu den Servern aus dem Inventar
+#    rdpint: NUR RDP-Gateway <-> guacd (internal)
+#    rdp   : NUR guacd – ausgehend per RDP (TLS/NLA) zu den Windows-Servern aus dem Inventar
 #  Alle Container: non-root, read-only rootfs, cap_drop ALL, no-new-privileges,
 #  Ressourcenlimits, Healthchecks. Anmeldung über den Keycloak des Service-Portals.
 # =============================================================================
@@ -68,6 +70,7 @@ services:
       frontend: { condition: service_healthy }
       backend: { condition: service_healthy }
       sshgw: { condition: service_healthy }
+      rdpgw: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:8443/healthz"]
       interval: 30s
@@ -166,12 +169,24 @@ services:
       SSH_RECORDING_DAYS: ${SSH_RECORDING_DAYS:-180}
       TRANSPONDER_HISTORY_DAYS: ${TRANSPONDER_HISTORY_DAYS:-1095}
       SSH_ALLOW_CIDR: ${SSH_ALLOW_CIDR:-}
+      # Web-RDP (leere Token-Datei = aus). Das Backend holt vor jeder Sitzung das RDP-Zertifikat (Netz probe).
+      RDP_GATEWAY_TOKEN_FILE: /run/secrets/werkbank_rdpgw_token
+      RDP_SECURITY: ${RDP_SECURITY:-nla}
+      RDP_CLIPBOARD: ${RDP_CLIPBOARD:-both}
+      RDP_KEYBOARD: ${RDP_KEYBOARD:-de-de-qwertz}
+      RDP_RECORDING: ${RDP_RECORDING:-1}
+      RDP_RECORDING_DAYS: ${RDP_RECORDING_DAYS:-180}
+      RDP_MAX_RECORDING_MB: ${RDP_MAX_RECORDING_MB:-2000}
+      RDP_IDLE_MINUTES: ${RDP_IDLE_MINUTES:-15}
+      RDP_MAX_HOURS: ${RDP_MAX_HOURS:-8}
+      RDP_ALLOW_CIDR: ${RDP_ALLOW_CIDR:-}
     secrets:
       - werkbank_kc_admin_secret
       - werkbank_app_db_password
       - werkbank_vault_keys
       - werkbank_audit_key
       - werkbank_sshgw_token
+      - werkbank_rdpgw_token
       - werkbank_ca_bundle
       - openbao_ca
       - openbao_role_id
@@ -232,6 +247,62 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 192M, pids: 128 }
+
+  # RDP-Gateway: WebSocket vom Proxy (Guacamole-Protokoll), weiter an guacd. Kein Zugriff auf Datenbank oder OpenBao –
+  # Kennwort, Zertifikats-Fingerabdruck und Aufzeichnung laufen über das Backend (internes Token).
+  rdpgw:
+    <<: *hardening
+    build:
+      context: ./rdpgw
+      args: *build-args
+      secrets: [build_ca]
+    image: werkbank/rdpgw:${WERKBANK_VERSION:-0.1.0}
+    environment:
+      NODE_ENV: production
+      TZ: Europe/Berlin
+      PORT: "3200"
+      PUBLIC_ORIGIN: https://${WERKBANK_HOSTNAME}
+      BACKEND_URL: http://backend:3000
+      GUACD_HOST: guacd
+      GUACD_PORT: "4822"
+      GATEWAY_TOKEN_FILE: /run/secrets/werkbank_rdpgw_token
+      RDP_MAX_SESSIONS: ${RDP_MAX_SESSIONS:-10}
+    secrets: [werkbank_rdpgw_token]
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [app, rdpint]
+    depends_on:
+      guacd: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3200/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M, pids: 128 }
+
+  # guacd (Apache Guacamole, offizielles Image): spricht RDP mit den Windows-Servern (FreeRDP), nur über das Gateway erreichbar.
+  # Prüft das RDP-Zertifikat gegen den gepinnten Fingerabdruck; keine Laufwerke, Drucker, Audio, Dateiübertragung.
+  guacd:
+    <<: *hardening
+    image: ${GUACD_IMAGE:-docker.io/guacamole/guacd:1.6.0}
+    user: "1000:1000"
+    environment:
+      LOG_LEVEL: ${GUACD_LOG_LEVEL:-info}
+      HOME: /tmp
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    networks: [rdpint, rdp]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 4822 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1536M, pids: 512 }
 
   migrate:
     <<: *hardening
@@ -327,6 +398,11 @@ networks:
     driver: bridge
   ssh:
     driver: bridge
+  rdpint:
+    driver: bridge
+    internal: true
+  rdp:
+    driver: bridge
   vault:
     driver: bridge
     internal: true
@@ -355,6 +431,8 @@ secrets:
     file: ./secrets/werkbank_audit_key
   werkbank_sshgw_token:
     file: ./secrets/werkbank_sshgw_token
+  werkbank_rdpgw_token:
+    file: ./secrets/werkbank_rdpgw_token
   werkbank_kc_admin_secret:
     file: ./secrets/werkbank_kc_admin_secret
   werkbank_ca_bundle:

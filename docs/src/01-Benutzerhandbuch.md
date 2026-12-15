@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.7"
+version: "0.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -313,6 +313,48 @@ Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage
 ![SSH-Sitzungen](../screenshots/88-ssh-sitzungen.png)
 
 ![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
+
+## Remotedesktop – RDP (nur Admins)
+
+Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen – ohne `mstsc`, ohne Kennwort zum Abtippen und ohne dass das Kennwort den Browser erreicht.
+
+1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als **Kennwort-Eintrag** (Benutzer z. B. `ZSAN\adm-name` oder `Administrator`, Kennwort; optional dem Server zugeordnet).
+2. Links im Menü **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
+3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
+4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
+
+![Menüpunkt RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
+
+![Unbekanntes Zertifikat bestätigen](../screenshots/114-rdp-zertifikat.png)
+
+![Verbinden mit bekanntem Zertifikat](../screenshots/115-rdp-verbinden.png)
+
+![Remotedesktop im Browser](../screenshots/116-rdp-sitzung.png)
+
+In der Sitzung:
+
+* **Tastatur und Maus** wirken, sobald man ins Bild klickt (deutsche Tastaturbelegung). **Strg+Alt+Entf** schickt die Tastenkombination an den Server (die echte Kombination fängt der eigene Rechner ab).
+* **Zwischenablage** (Symbol neben Strg+Alt+Entf): Text zum Server schicken und dort mit Strg+V einfügen; was auf dem Server kopiert wird, erscheint dort und – sofern der Browser es erlaubt – direkt in der eigenen Zwischenablage. Dateien, Laufwerke, Drucker und Ton werden **nicht** übertragen.
+* **Vollbild** über das Symbol mit den vier Ecken, zurück mit Esc.
+* **Trennen** meldet nicht ab, sondern trennt nur (wie das Schließen von `mstsc`). Zum Abmelden im Startmenü *Abmelden* wählen. Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank automatisch.
+
+![Zwischenablage](../screenshots/117-rdp-zwischenablage.png)
+
+Hat sich das Zertifikat geändert, zeigt der Dialog alt und neu nebeneinander. Windows erneuert sein selbst signiertes RDP-Zertifikat von sich aus (etwa alle 6–12 Monate); dann den neuen Fingerabdruck auf dem Server prüfen und bestätigen. Alle Admins erhalten dazu eine Meldung in der Glocke. Ist der Wechsel nicht erklärbar, **nicht** bestätigen und den IT-Sicherheitsbeauftragten informieren.
+
+::: warning
+Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, 180 Tage). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+:::
+
+## RDP-Sitzungen und Aufzeichnungen
+
+*Server & IPs → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
+
+![RDP-Sitzungen](../screenshots/118-rdp-sitzungen.png)
+
+![RDP-Aufzeichnung abspielen](../screenshots/119-rdp-aufzeichnung.png)
+
+![Server-Dialog mit Remotedesktop](../screenshots/120-server-remotedesktop.png)
 
 # Vault
 
@@ -929,6 +971,15 @@ Auf dem Server `werkbank-patch-agent` von Hand starten (Windows: `C:\ProgramData
 
 **Das SSH-Terminal sagt „Vault gesperrt“.**
 Erst im Vault mit dem TOTP-Code entsperren; die Entsperrung gilt 10 Minuten, eine laufende Sitzung bleibt danach bestehen.
+
+**RDP: „Anmeldung fehlgeschlagen“.**
+Benutzer, Domäne und Kennwort im Vault-Eintrag prüfen. Das Konto muss sich per Remotedesktop anmelden dürfen (Gruppe *Remotedesktopbenutzer* bzw. Administratoren, GPO *Anmelden über Remotedesktopdienste zulassen*).
+
+**RDP: „Der Server bietet keine Anmeldung auf Netzwerkebene (NLA) an“.**
+Auf dem Server unter *Systemeigenschaften → Remote* „Verbindungen nur von Computern zulassen, auf denen Remotedesktop mit Authentifizierung auf Netzwerkebene ausgeführt wird“ einschalten. Nur für Altsysteme ohne NLA kann der Betrieb `RDP_SECURITY=tls` setzen.
+
+**RDP: Das Bild bleibt schwarz oder die Verbindung bricht sofort ab.**
+Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geändert*) oder TCP 3389 ist vom Werkbank-Server aus gesperrt. Den Dialog erneut öffnen; er ruft das Zertifikat jedes Mal frisch ab und nennt den Grund.
 
 **Ein Monitor zeigt „Wartung“, obwohl nichts geplant ist.**
 *Uptime → Wartungsfenster* prüfen; ein Fenster mit *Alle Monitore* betrifft alles. **Jetzt beenden** hebt es auf.

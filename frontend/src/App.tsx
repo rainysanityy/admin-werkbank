@@ -20,6 +20,8 @@ const Maintenance = lazy(() => import('./pages/Maintenance'));
 const Docs = lazy(() => import('./pages/Docs'));
 const SshTerminal = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshTerminalPage })));
 const SshStart = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshStart })));
+const RdpSession = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpSessionPage })));
+const RdpStart = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpStart })));
 
 function NotFound() {
   return (
@@ -111,6 +113,9 @@ export default function App() {
           {uptimeRoutes}
           {serverRoutes}
           <Route path="/inventar/ssh" element={<Inventory tab="ssh" />} />
+          <Route path="/inventar/rdp" element={<Inventory tab="rdp" />} />
+          <Route path="/rdp" element={<RdpStart />} />
+          <Route path="/rdp/sitzung" element={<RdpSession />} />
           <Route path="/ssh" element={<SshStart />} />
           <Route path="/ssh/terminal" element={<SshTerminal />} />
           {docRoutes}

@@ -17,6 +17,7 @@ const NAV: NavEntry[] = [
   { to: '/uptime', label: 'Uptime', icon: 'activity', page: 'uptime' },
   { to: '/inventar', label: 'Server & IPs', icon: 'dns', page: 'server' },
   { to: '/ssh', label: 'SSH', icon: 'terminal' },
+  { to: '/rdp', label: 'RDP', icon: 'desktop' },
   { to: '/vault', label: 'Vault', icon: 'lock' },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
   { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },

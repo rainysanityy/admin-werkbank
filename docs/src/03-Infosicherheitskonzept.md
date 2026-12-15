@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "0.7"
+version: "1.0"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -59,6 +59,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | A10 | SSH-Gateway (`sshgw`) | Eigener Container ohne Datenbank- und OpenBao-Zugang; baut SSH-Verbindungen für das Web-Terminal auf, zeichnet die Ausgabe auf |
 | A11 | Patch-Agenten | Skripte auf den Servern (Linux/Windows), melden stündlich per Token an `/api/agent/patch-report` |
 | A12 | Dokumentation | Seiten (formatierter Text, ältere als Markdown) und Dateien mit Versionen und Freigabe in PostgreSQL |
+| A13 | RDP-Gateway (`rdpgw`) und `guacd` | `rdpgw`: eigener Container ohne Datenbank- und OpenBao-Zugang, nimmt die WebSocket-Verbindung an, filtert Eingaben, zeichnet das Bild auf. `guacd` (Apache Guacamole 1.6.0, offizielles Image, FreeRDP): RDP zu den Windows-Servern, nur vom Gateway erreichbar |
 | D1 | PostgreSQL 17 | Datenbank `werkbank`, Rollen `werkbank_migrator` und `werkbank_app` |
 | D2 | OpenBao 2.7 | Transit-Engine, Raft-Speicher, Audit-Log |
 | N1 | Reverse Proxy (nginx) | TLS-Terminierung, Sicherheits-Header, Ratenbegrenzung, IP-Filter |
@@ -79,6 +80,11 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | Browser | proxy → sshgw | WSS `/ssh/ws` | Admin-Netz, `app` | TLS, `ALLOW_CIDR`, Origin-Prüfung, Einmal-Ticket (30 s) |
 | sshgw | backend | HTTP `/internal/ssh/` | `app` (intern) | Gateway-Token (≥ 32 Zeichen, zeitkonstanter Vergleich); Pfad liegt außerhalb `/api` und ist am Proxy nicht erreichbar |
 | sshgw | Zielserver | SSH 22 | `ssh` | TR-02102-4-Verfahren, Host-Schlüssel gepinnt (TOFU mit Bestätigung), `SSH_ALLOW_CIDR` |
+| Browser | proxy → rdpgw | WSS `/rdp/ws` | Admin-Netz, `app` | TLS, `ALLOW_CIDR`, Origin-Prüfung, Einmal-Ticket (30 s, nicht im Zugriffsprotokoll) |
+| rdpgw | backend | HTTP `/internal/rdp/` | `app` (intern) | eigenes Gateway-Token (≥ 32 Zeichen, zeitkonstanter Vergleich); am Proxy nicht erreichbar |
+| rdpgw | guacd | TCP 4822 | `rdpint` (intern) | nur diese beiden Container im Netz; Positivliste der Browser-Anweisungen im Gateway |
+| guacd | Windows-Server | RDP 3389 (TLS/CredSSP) | `rdp` | NLA, TLS ≥ 1.2, Zertifikat gegen gepinnten SHA-256-Fingerabdruck, `RDP_ALLOW_CIDR` |
+| backend | Windows-Server | RDP 3389 (nur Aushandlung + TLS-Handshake) | `probe` | Abruf des Zertifikats vor jeder Sitzung, keine Anmeldung |
 | Server (Agent) | proxy → backend | HTTPS 443 | Servernetze | TLS, `AGENT_ALLOW_CIDR`, Token je Server, Abgleich mit Inventar-IP |
 
 # Schutzbedarfsfeststellung
@@ -92,6 +98,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | A10 SSH-Gateway, SSH-Aufzeichnungen | **sehr hoch** | **hoch** | normal | Hält während der Sitzung den privaten Schlüssel im Speicher; Aufzeichnungen können vertrauliche Ausgaben enthalten |
 | A11 Patch-Stand | normal | **hoch** | normal | Falsche Meldungen könnten Lücken verschleiern; offene Sicherheitsupdates sind für Angreifer interessant |
 | A12 Dokumentation | **hoch** (bei „Vertraulich“) | hoch | normal | Sicherheitskonzepte und Notfallpläne beschreiben Schwachstellen und Abläufe |
+| A13 RDP-Gateway, guacd, RDP-Aufzeichnungen | **sehr hoch** | **hoch** | normal | Kennwort privilegierter Windows-Konten während des Verbindungsaufbaus im Speicher; Aufzeichnungen zeigen Bildschirminhalte von Servern (z. B. Domänencontroller) |
 | A1 Anwendung, N1, S1 | **sehr hoch** (Maximumprinzip) | sehr hoch | normal | trägt A2 |
 
 Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, weil Zugangsdaten für den Notfall zusätzlich im Notfallumschlag liegen (Betriebskonzept).
@@ -108,7 +115,7 @@ Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, 
 | OPS.1.1.2 Ordnungsgemäße IT-Administration | Nutzung der Werkbank selbst |
 | OPS.1.1.3 Patch- und Änderungsmanagement | Betriebskonzept |
 | OPS.1.1.5 Protokollierung | Audit-Log, OpenBao-Audit, auditd, journald |
-| OPS.1.2.5 Fernwartung | SSH-Härtung des Hosts, Web-SSH-Terminal (Aufzeichnung, Host-Schlüssel-Pinning) |
+| OPS.1.2.5 Fernwartung | SSH-Härtung des Hosts, Web-SSH-Terminal (Aufzeichnung, Host-Schlüssel-Pinning), Web-RDP (NLA, Zertifikats-Pinning, Aufzeichnung, keine Laufwerks-/Dateiübertragung) |
 | OPS.1.1.3 Patch- und Änderungsmanagement | Patch-Agenten, Wartungsfenster |
 | ISMS.1 / ORP.1 Dokumentation | Dokumentenablage mit Versionen, Freigabe, Überprüfungsdatum |
 | APP.3.1 Webanwendungen und Webservices | Frontend, Backend |
@@ -260,6 +267,15 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Dunkelmodus und Tablet:** reine Darstellung im Browser (Farben werden nur angezeigt umgerechnet, gespeichert bleibt das Original); Zwei-Finger-Gesten ohne neue Schnittstellen.
 * **Werkzeug-Freigaben:** nur Admins ändern sie (Advisory-Lock gegen parallele Änderungen), jede Änderung als `tool.permissions` protokolliert. Feste Felder des CSV-Erstellers sehen andere Rollen nur maskiert.
 
+## Web-RDP (ab Dezember 2026)
+
+* **Aufbau:** Browser → Proxy (`/rdp/ws`) → `rdpgw` → `guacd` → Windows-Server. `rdpgw` ist ein eigener Node-Container (nicht-root, schreibgeschützt, keine Capabilities) **ohne** Zugang zu Datenbank und OpenBao. `guacd` ist das unveränderte offizielle Image von Apache Guacamole 1.6.0 (feste Version), läuft als Nutzer 1000 mit schreibgeschütztem Dateisystem, ohne Capabilities, mit Ressourcenlimit, und ist nur im internen Netz `rdpint` für das Gateway erreichbar; ausgehend nur im Netz `rdp`. Die Browser-Bibliothek (guacamole-common-js 1.6.0) stammt aus dem signierten Apache-Quellarchiv (SHA-256 im Dateikopf) und ist im Repository abgelegt, nicht aus npm.
+* **Ablauf:** Wie Web-SSH: Rolle Admin, Vault mit TOTP entsperrt, Zielnetz, höchstens 3 Sitzungen je Person, Einmal-Ticket (30 s, nur Hash gespeichert, an Keycloak-Sitzung und Client-IP gebunden). Erst beim Einlösen über das Gateway-Token erhält `rdpgw` Benutzer, Domäne und Kennwort aus dem Vault und reicht sie nur an `guacd` weiter; der Browser sieht das Kennwort nie. Zugangsdaten sind normale Kennwort-Einträge; wer sie sehen darf, regelt der Vault wie bisher.
+* **Server-Authentisierung:** Vor jeder Sitzung ruft das Backend das TLS-Zertifikat des RDP-Servers ab (X.224-Aushandlung, dann TLS-Handshake ohne Anmeldung). Unbekannt → Bestätigung durch die Person (Anzeige SHA-256 und SHA-1 zum Vergleich mit Windows), geändert → Warnung, Protokolleintrag `rdp.cert.mismatch`, Verbindung erst nach ausdrücklicher Bestätigung, die alle Admins gemeldet bekommen. Gültige Kette zu einer vertrauten CA mit passendem Namen → automatische Übernahme (`mode=ca`). `guacd` erhält den gepinnten Fingerabdruck (`cert-fingerprints`, `ignore-cert=false`, `cert-tofu=false`) und bricht bei Abweichung ab. Server ohne TLS (nur „Standard RDP Security“/RC4) werden abgewiesen; mit `RDP_SECURITY=nla` (Standard) auch Server ohne NLA.
+* **Kanäle:** Laufwerke, Drucker, Audio, Mikrofon, Dateiübertragung, SFTP und Parameteränderungen sind abgeschaltet. Das Gateway lässt vom Browser nur Eingaben durch (Tastatur, Maus, Touch, Größe, Zwischenablage, Synchronisation); `file`, `pipe`, `put`, `argv` u. a. werden verworfen. Die Zwischenablage ist mit `RDP_CLIPBOARD` einschränkbar.
+* **Aufzeichnung:** Das Gateway schreibt den Bildstrom von `guacd` (Guacamole-Format, wie guacd-eigene Aufzeichnungen, ohne Tastatureingaben) in Blöcken ans Backend. Je Sitzung ein eigener AES-256-Schlüssel, der selbst über OpenBao Transit verschlüsselt gespeichert wird (Umschlagverfahren, siehe Kryptokonzept); Blöcke AES-256-GCM mit Sitzung und Blocknummer als AAD. Fällt das Speichern aus oder wird `RDP_MAX_RECORDING_MB` überschritten, endet die Sitzung (*fail closed*). Abspielen nur für Admins mit entsperrtem Vault (`rdp.recording.view`).
+* **CSP:** Die Seite braucht zusätzlich `img-src blob:` (Bilder des Remote-Desktops werden als Blob-URL gezeichnet); `script-src` und `style-src` bleiben bei `'self'`.
+
 ## Web-SSH, Patch-Agent, Dokumentation und Wartungsfenster (ab Dezember 2026)
 
 * **Private SSH-Schlüssel nur schreibend:** Nach dem Speichern gibt keine Schnittstelle den privaten Schlüssel oder die Passphrase heraus (auch nicht an Admins); `reveal` liefert bei SSH-Einträgen nur öffentlichen Schlüssel und Fingerabdruck. Einziger Leser ist das SSH-Gateway über ein internes Token. Ein übernommenes Admin-Konto kann Schlüssel so nicht abziehen, nur innerhalb der aufgezeichneten Web-SSH-Sitzung nutzen.
@@ -364,6 +380,8 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 | Lieferkette (npm, Container-Images). | mittel, getragen; Lockfiles, CI-Prüfung |
 | Die Werkbank ist kein zugelassenes Produkt für Verschlusssachen (VS-NfD). | Einstufung: keine VS in der Werkbank ablegen |
 | Admins mit Web-SSH haben über die Werkbank denselben Zugriff wie mit eigenem SSH-Client. | mittel, getragen; Aufzeichnung, Sitzungsliste, Beendigung durch andere Admins |
+| Web-RDP: Kennwörter privilegierter Windows-Konten liegen im Vault und während des Verbindungsaufbaus im Speicher von Gateway und guacd; eine Schwachstelle in FreeRDP/guacd (verarbeitet Daten des Zielservers) könnte den Container betreffen. | mittel, getragen; guacd ohne Rechte und ohne Zugang zu Datenbank/OpenBao, nur Netz `rdpint`/`rdp`, feste Version, Update mit Releases; Zertifikats-Pinning, NLA |
+| Ein selbst signiertes RDP-Zertifikat wechselt regelmäßig; Admins könnten Warnungen ungeprüft bestätigen. | mittel, getragen; Anzeige von SHA-1 zum Abgleich mit Windows, Meldung an alle Admins, Protokoll. Empfehlung: RDP-Zertifikate aus der internen PKI (dann automatisch) |
 | Dokumente liegen unverschlüsselt in der Datenbank. | gering, getragen; Zugriffskontrolle, Backups mit age |
 
 Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvorfällen überprüft.
@@ -379,3 +397,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 0.7 | Dezember 2026 | Web-SSH-Terminal mit Gateway und Aufzeichnung, Patch-Agenten, Dokumentation, Wartungsfenster, globale Suche, Datei-Konverter (R14–R18) |
 | 0.8 | Dezember 2026 | Texteditor für die Dokumentation (JSON-Positivliste), Türtransponder, Abteilungs-Links |
 | 0.9 | Dezember 2026 | Konten löschen, Onboarding, Rolle Extern |
+| 1.0 | Dezember 2026 | Web-RDP: Gateway und guacd (A13), Zertifikats-Pinning, NLA, gesperrte Kanäle, verschlüsselte Aufzeichnung, Restrisiken |

@@ -36,6 +36,7 @@ import { maintenanceRoutes } from './routes/maintenance.js';
 import { patchRoutes } from './routes/patches.js';
 import { searchRoutes } from './routes/search.js';
 import { sshRoutes } from './routes/ssh.js';
+import { rdpRoutes, type RdpClipboard, type RdpSecurity } from './routes/rdp.js';
 import { docRoutes } from './routes/docs.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 import type { AuditKey } from './auditChain.js';
@@ -65,6 +66,9 @@ export interface BuildOptions {
   patches?: { strictIp: boolean; staleHours: number; securityDays: number };
   /** Web-SSH (gatewayToken null = aus) */
   ssh?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string };
+  /** Web-RDP (gatewayToken null = aus) */
+  rdp?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string; security: RdpSecurity; clipboard: RdpClipboard;
+    keyboard: string; recording: boolean; maxRecordingMb: number; probe?: Parameters<typeof rdpRoutes>[1]['probe'] };
   logLevel?: string;
   rateLimitMax?: number;
 }
@@ -180,6 +184,8 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(searchRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(sshRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.ssh ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '' }) });
+  await app.register(rdpRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
+    ...(opts.rdp ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '', security: 'nla', clipboard: 'both', keyboard: 'de-de-qwertz', recording: true, maxRecordingMb: 2000 }) });
   let tlsHost: string | null = null;
   try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
   await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });

@@ -2,10 +2,23 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, SearchHit, SshSession } from './types';
+import type { DocDetail, DocFolder, DocItem, HostItem, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession } from './types';
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+const RDP_FP = 'a4:71:0e:c2:9b:3d:58:f6:11:e0:7a:4c:d9:62:85:3b:fe:20:c7:91:5a:0d:b4:36:e8:13:9f:6c:27:d5:40:8b';
+const RDP_PINNED = new Set<string>(['h2']);
+const RDP_HOST_ID: Record<string, string> = { dc01: 'h3', dc02: 'h10', 'srv-file01': 'h2' };
+const rdpS = (id: string, who: string, host: string, ip: string, login: string, domain: string, cred: string, startMin: number, lenMin: number | null, status: RdpSession['status'], reason = '', rec = 0): RdpSession => ({
+  id, username: who.toLowerCase().replace(/[^a-z]/g, ''), display_name: who, host_id: RDP_HOST_ID[host] ?? null, hostname: host, target_ip: ip, port: 3389, login_user: login, login_domain: domain, vault_name: cred,
+  client_ip: '10.20.0.15', status, kill_requested: false, cert_sha256: RDP_FP, created_at: ago(startMin), started_at: ago(startMin), ended_at: lenMin === null ? null : ago(startMin - lenMin),
+  end_reason: reason, bytes_out: rec * 3, rec_chunks: rec ? Math.ceil(rec / 400000) : 0, rec_bytes: rec, width: 1600, height: 900 });
+const RDP_SESSIONS: RdpSession[] = [
+  rdpS('r1', 'Lara Muster', 'dc01', '10.20.30.5', 'adm-lmuster', 'ZSAN', 'Domänen-Admin (Tier 1)', 12, null, 'active', '', 3_400_000),
+  rdpS('r2', 'Max Beispiel', 'srv-file01', '10.20.30.20', 'Administrator', '', 'Lokaler Admin srv-file01', 60 * 5, 34, 'ended', 'Browser getrennt', 18_700_000),
+  rdpS('r3', 'Max Beispiel', 'dc02', '10.20.30.6', 'adm-mbeispiel', 'ZSAN', 'Domänen-Admin (Tier 1)', 60 * 26, 1, 'failed', 'Anmeldung fehlgeschlagen'),
+  rdpS('r4', 'Lara Muster', 'srv-file01', '10.20.30.20', 'Administrator', '', 'Lokaler Admin srv-file01', 60 * 50, 15, 'ended', 'Leerlauf (15 min)', 6_100_000),
+];
 const at = (min: number) => new Date(now + min * 60_000).toISOString();
 
 export interface DemoCtx { hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' | 'extern' }
@@ -251,6 +264,25 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   m = /^\/api\/ssh\/sessions\/([^/]+)\/(recording|terminate)$/.exec(path);
   if (m && m[2] === 'recording') { const s = SESSIONS.find((x) => x.id === m![1])!; return { cols: s.cols, rows: s.rows, hostname: s.hostname, login_user: s.login_user, username: s.username, events: REC_EVENTS }; }
   if (m && m[2] === 'terminate') { const s = SESSIONS.find((x) => x.id === m![1]); if (s) { s.status = 'ended'; s.ended_at = new Date().toISOString(); s.end_reason = 'Von Admin beendet'; } return { ok: true }; }
+  // RDP
+  if (path === '/api/rdp/status') return { enabled: true, idleMinutes: 15, maxHours: 8, recording: true, clipboard: 'both', security: 'nla', keyboard: 'de-de-qwertz' };
+  if (path === '/api/rdp/credentials') return [
+    { id: 'v20', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', host_id: null, host_name: null },
+    { id: 'v21', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_id: 'h2', host_name: 'srv-file01' },
+  ];
+  m = /^\/api\/rdp\/cert\/([^/]+)$/.exec(path);
+  if (m && method === 'GET') {
+    const cur = { sha256: RDP_FP, sha1: '3f:1c:9a:72:44:b0:d1:6e:0a:58:c3:27:e9:4d:16:aa:92:bf:05:7c', subject: `CN=${ctx.hosts.find((h) => h.id === m![1])?.hostname ?? 'srv'}.zsan.local`,
+      issuer: `CN=${ctx.hosts.find((h) => h.id === m![1])?.hostname ?? 'srv'}.zsan.local`, validFrom: ago(60 * 24 * 90), validTo: new Date(now + 86400e3 * 92).toISOString(), trusted: false, selfSigned: true, protocol: 'nla', tlsVersion: 'TLSv1.2' };
+    if (RDP_PINNED.has(m[1]!) || (m[1] === 'h3' && !sessionStorage.getItem('wb-demo-rdpcert'))) return { pinned: { ...cur, valid_to: cur.validTo, mode: 'confirmed', accepted_by: 'mbeispiel', accepted_at: ago(60 * 24 * 40) }, current: cur, state: 'ok', error: null };
+    return { pinned: null, current: cur, state: 'new', error: null };
+  }
+  if (m && method === 'POST') { RDP_PINNED.add(m[1]!); return { ok: true }; }
+  if (m && method === 'DELETE') { RDP_PINNED.delete(m[1]!); return { removed: 1 }; }
+  if (path === '/api/rdp/sessions' && method === 'GET') return RDP_SESSIONS;
+  if (path === '/api/rdp/sessions' && method === 'POST') return { id: 'demo', ticket: 'wbr_demo' };
+  m = /^\/api\/rdp\/sessions\/([^/]+)\/terminate$/.exec(path);
+  if (m) { const s = RDP_SESSIONS.find((x) => x.id === m![1]); if (s) { s.status = 'ended'; s.ended_at = new Date().toISOString(); s.end_reason = 'Von einer Admin-Person beendet'; } return { ok: true }; }
   // Doku
   if (path === '/api/docs' && method === 'GET') return { folders: FOLDERS, docs: DOCS.map(docItem).sort((a, b) => a.title.localeCompare(b.title)) };
   if (path === '/api/docs/search') {

@@ -3,7 +3,7 @@
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
 Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
 kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Datei-Konverter und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
-Neu: **SSH-Terminal im Browser** (Schlüssel aus dem Vault, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
+Neu: **SSH-Terminal und Remotedesktop (RDP) im Browser** (Schlüssel bzw. Kennwort aus dem Vault, Zertifikat geprüft, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
 Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
@@ -26,6 +26,10 @@ Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit 
 Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/116-rdp-sitzung.png" alt="Remotedesktop"><br><sub><b>Remotedesktop im Browser</b> – Windows-Server, Kennwort aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
+    <td width="50%"><img src="docs/screenshots/114-rdp-zertifikat.png" alt="RDP-Zertifikat"><br><sub><b>RDP-Zertifikat prüfen</b> – Fingerabdruck einmal bestätigen, danach fest</sub></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
     <td width="50%"><img src="docs/screenshots/82-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
