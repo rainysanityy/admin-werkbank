@@ -10,6 +10,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Datensicherung über die VM:** `BACKUP_MODE=vm` (+ `BACKUP_MODE_REASON`) in `.env` – kein App-Backup, *Letzte Datensicherung* erscheint als bewusst nicht umgesetzt (Betriebskonzept 1.1).
 
 ### Behoben
+- **Cockpit → Aktualisierungen hinter Proxy:** PackageKit nutzt den Proxy aus `dnf.conf` nicht („Usable URL not found“). `harden.sh` legt mit `PROXY_URL` jetzt ein Drop-in `packagekit.service.d/90-proxy.conf` an.
 - **dnf5-automatic:** Lag noch `/etc/dnf/dnf5-plugins/automatic.conf` (alter Ablageort) vor, warnte dnf5 bei jedem Lauf „deprecated“ und las diese Datei statt `/etc/dnf/automatic.conf`. `harden.sh` legt sie jetzt als `.veraltet` beiseite.
 - **Härtung auf Fedora 45:** SSH-Prüfungen lasen `sshd -T` nur in Kleinschreibung (neues OpenSSH: `PermitRootLogin`, `X11Forwarding`) – alle fälschlich rot. Strg+Alt+Entf wird wirksam gesperrt (Alias, `mask` schlug still fehl). Datei-Prüfungen lassen den Container-Speicher aus (Fehlalarme „ohne Besitzer“/„für alle schreibbar“), die Server-Prüfung meldet sich nicht mehr selbst als Dienst ohne SELinux-Einschränkung. LLMNR/mDNS aus (Port 5355). Beispielwerte in `NTP_SERVERS` werden abgelehnt. Fehlender Backup-Schlüssel wird mit Anleitung gemeldet.
 

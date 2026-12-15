@@ -97,6 +97,12 @@ export no_proxy="${NO_PROXY_LIST}" NO_PROXY="${NO_PROXY_LIST}"
 PEOF
   chmod 0644 /etc/profile.d/90-proxy.sh
   git config --system http.proxy "$PROXY_URL" 2>/dev/null || true
+  # PackageKit (Cockpit → Aktualisierungen) liest den Proxy aus dnf.conf nicht – eigene Umgebung per Drop-in
+  install -d -m 0755 /etc/systemd/system/packagekit.service.d
+  printf '[Service]\nEnvironment="http_proxy=%s" "https_proxy=%s" "HTTP_PROXY=%s" "HTTPS_PROXY=%s" "no_proxy=%s" "NO_PROXY=%s"\n' \
+    "$PROXY_URL" "$PROXY_URL" "$PROXY_URL" "$PROXY_URL" "$NO_PROXY_LIST" "$NO_PROXY_LIST" > /etc/systemd/system/packagekit.service.d/90-proxy.conf
+  chmod 0644 /etc/systemd/system/packagekit.service.d/90-proxy.conf
+  systemctl daemon-reload; systemctl try-restart packagekit.service 2>/dev/null || true
   chmod 0644 /etc/gitconfig 2>/dev/null || true   # umask 027 würde sie für Dienstkonten unlesbar machen
 fi
 
