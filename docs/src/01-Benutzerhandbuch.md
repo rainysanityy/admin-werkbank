@@ -974,6 +974,8 @@ Der Bericht entsteht **stündlich auf dem Server** (root-Timer, `verify.sh` aus 
 
  Bei neuen Abweichungen meldet sich die Glocke. Ist der Bericht älter als drei Stunden, steht *veraltet* daneben.
 
+**Exportieren (Nachweis für Audits):** *PDF / Drucken* öffnet die Druckansicht des Browsers mit dem vollständigen Bericht, unabhängig vom gewählten Filter: Server, Zeitpunkt der Prüfung, Exportdatum und exportierende Person, Ergebnis, zuerst Abweichungen und Hinweise, dann alle bewusst nicht umgesetzten Maßnahmen mit Begründung, danach alle Prüfungen und eine Zeile für Prüfvermerk und Unterschrift. Als Drucker *Als PDF speichern* wählen. *CSV* liefert dieselben Zeilen für Excel (Semikolon, UTF-8), *JSON* die Rohdaten. Der Export entsteht im Browser aus dem angezeigten Bericht; vorher ggf. *Neu laden*.
+
 ## Statusseite
 
 Hier wird die öffentliche Statusseite gestaltet. Links steht der Editor, rechts eine **Live-Vorschau**, die genau zeigt, was Nutzerinnen und Nutzer sehen (umschaltbar zwischen *Desktop* und *Handy*). Änderungen sind zunächst nur ein Entwurf: Öffentlich werden sie erst mit **Speichern**, **Verwerfen** stellt den gespeicherten Stand wieder her.

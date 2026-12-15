@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
+import { HardeningExport } from './hardening/HardeningExport';
 
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
@@ -279,6 +280,7 @@ function CheckTable({ checks, filter }: { checks: HardeningCheck[]; filter: Chec
 }
 
 function Hardening() {
+  const { me } = useAuth();
   const { data, error, loading, reload } = useApi(() => api.get<HardeningData>('/api/admin/hardening'), []);
   const [filter, setFilter] = useState<CheckFilter>('all');
   if (!data) return <><ErrorBanner error={error} />{loading ? <ListSkeleton rows={5} /> : null}</>;
@@ -299,7 +301,10 @@ function Hardening() {
           {data.host ? <>Server <strong className="mono">{data.host.hostname}</strong> · Bericht vom {fmtDateTime(data.host.generatedAt)} ({fmtRelative(data.host.generatedAt)})</> : 'Noch kein Bericht vom Server.'}
           {data.host?.stale ? <span className="chip tone-warning chip-inline">veraltet</span> : null}
         </p>
-        <button className="btn tonal" onClick={reload}><Icon name="refresh" size={20} /> Neu laden</button>
+        <div className="row gap-sm wrap">
+          <HardeningExport data={data} exportedBy={me.name ? `${me.name} (${me.username})` : me.username} />
+          <button className="btn tonal" onClick={reload}><Icon name="refresh" size={20} /> Neu laden</button>
+        </div>
       </div>
       {!data.host ? (
         <div className="card outlined stack">

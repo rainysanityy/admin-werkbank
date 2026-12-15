@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Härtungsbericht exportieren** (Einstellungen → Härtung): *PDF / Drucken* (vollständiger Bericht mit Ergebnis, Abweichungen, Begründungen der nicht umgesetzten Maßnahmen, Unterschriftszeile), *CSV* (Excel, Semikolon, UTF-8, Schutz vor Formel-Injektion) und *JSON*.
 - **Cockpit freigeben (optional):** `COCKPIT=yes` (optional `COCKPIT_CIDR`) in `/root/werkbank-install.conf` bzw. für `harden.sh` öffnet Port 9090 in der Zone `werkbank`, lässt `cockpit.socket` an, erzwingt TLS und sperrt `root`; Härtung und Server-Prüfung zeigen 9090 dann als gewollt. Standard bleibt aus.
 - **Datensicherung über die VM:** `BACKUP_MODE=vm` (+ `BACKUP_MODE_REASON`) in `.env` – kein App-Backup, *Letzte Datensicherung* erscheint als bewusst nicht umgesetzt (Betriebskonzept 1.1).
 

@@ -1064,3 +1064,27 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
 .vault-hygiene > svg { color: var(--md-sys-color-error); }
 .cert-src { white-space: nowrap; flex-wrap: nowrap; gap: 6px; }
 .vault-hygiene > .grow { flex: 1 1 320px; min-width: 0; }
+
+/* Härtungsbericht: Druckansicht für den PDF-Export (Einstellungen → Härtung) */
+.hardening-print { display: none; }
+@media print {
+  body.print-hardening #root, body.print-hardening > *:not(.hardening-print) { display: none !important; }
+  body.print-hardening .hardening-print { display: block; position: static; color: #000; background: #fff; font-size: 9.5pt; line-height: 1.35; }
+  .hardening-print h1 { font-size: 17pt; margin: 0 0 4px; }
+  .hardening-print h2 { font-size: 12pt; margin: 16px 0 6px; break-after: avoid; page-break-after: avoid; }
+  .hardening-print .hp-meta { margin: 0 0 10px; color: #333; }
+  .hardening-print table { width: 100%; border-collapse: collapse; }
+  .hardening-print th, .hardening-print td { border: 1px solid #999; padding: 3px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .hardening-print thead { display: table-header-group; }
+  .hardening-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .hardening-print .hp-sum { width: auto; min-width: 50%; }
+  .hardening-print .hp-sum th { background: #eee; font-weight: 600; }
+  .hardening-print .hp-table th { background: #eee; }
+  .hardening-print .hp-table td:nth-child(1) { width: 14%; } .hardening-print .hp-table td:nth-child(2) { width: 28%; }
+  .hardening-print .hp-table td:nth-child(3) { width: 12%; white-space: nowrap; }
+  .hardening-print .hp-st { font-weight: 600; }
+  .hardening-print .hp-fail .hp-st { color: #b00020; } .hardening-print .hp-warn .hp-st { color: #8a5a00; }
+  .hardening-print .hp-pass .hp-st { color: #1b6e20; } .hardening-print .hp-skip .hp-st { color: #4a3d8f; }
+  .hardening-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hardening-print .hp-sign { margin-top: 28px; }
+}
