@@ -55,6 +55,8 @@ export interface VaultItem {
   cert_subject: string | null; cert_issuer: string | null; cert_serial: string | null; cert_sha256: string | null;
   cert_not_before: string | null; cert_not_after: string | null; cert_san: string | null;
   updated_by: string | null; updated_at: string;
+  /** SSH: Person, die den Schlüssel hochgeladen hat (nur sie darf ihn nutzen) */
+  owner_name?: string | null; mine?: boolean;
 }
 
 export interface AuditEntry {

@@ -390,6 +390,8 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 | **SSH** | privater Schlüssel (OpenSSH oder PEM; RSA, ECDSA, Ed25519), optional Passphrase | Name, Benutzer, Server; über *Öffentlichen Schlüssel anzeigen* öffentlicher Schlüssel und SHA-256-Fingerabdruck |
 | **Notiz** | Freitext (z. B. Wiederanlaufreihenfolge) | Name, Schlagwörter |
 
+**SSH-Schlüssel gehören der Person, die sie hochgeladen hat.** Nur sie kann sie im SSH-Terminal auswählen und nutzen. Andere Admins sehen den Eintrag (Name, Server, wem er gehört, öffentlicher Schlüssel) und können ihn löschen, aber nicht nutzen. Wird das Konto der Person gelöscht, löscht die Werkbank ihre SSH-Schlüssel mit. Schlüssel aus der Zeit vor dieser Regel werden über den Anmeldenamen zugeordnet; lässt sich niemand zuordnen, ist der Schlüssel für niemanden nutzbar und muss neu hochgeladen werden.
+
 **Private SSH-Schlüssel sind nach dem Speichern nicht mehr abrufbar**, auch nicht für Admins und auch nicht über die Schnittstelle. Nur das SSH-Terminal nutzt sie intern. *Anzeigen* liefert bei SSH-Einträgen den öffentlichen Schlüssel (zum Eintragen in `authorized_keys`) und den Fingerabdruck. Wer den privaten Schlüssel woanders braucht, muss ihn dort aus der Originalquelle einspielen oder einen neuen Schlüssel erzeugen. Beim Speichern prüft die Werkbank, ob der Schlüssel lesbar ist (bei PEM mit Passphrase muss sie stimmen).
 
 ![SSH-Eintrag: nur öffentlicher Schlüssel](../screenshots/111-vault-ssh-oeffentlich.png)
