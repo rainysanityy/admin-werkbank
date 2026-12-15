@@ -320,13 +320,13 @@ Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage
 
 Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen – ohne `mstsc`, ohne Kennwort zum Abtippen und ohne dass das Kennwort den Browser erreicht.
 
-1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als **Kennwort-Eintrag** (Benutzer z. B. `ZSAN\adm-name` oder `Administrator`, Kennwort; optional dem Server zugeordnet).
+1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als eigener **RDP-Zugang** (Kennwort-Eintrag, (Benutzer z. B. `ZSAN\adm-name` oder `Administrator`, Kennwort; optional dem Server zugeordnet).
 2. Links im Menü **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
 3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
 4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
 
 ::: warning
-Ein Kennwort, das einmal für RDP genutzt wurde, ist im Vault **nicht mehr anzeigbar** – auch nicht für Admins (siehe *Vault → Kennwörter nur für Remotedesktop*). Der Dialog weist beim ersten Verbinden darauf hin. Für Konten, deren Kennwort man auch anderswo braucht, einen eigenen Eintrag anlegen.
+Ein Kennwort, das einmal für RDP genutzt wurde, wird zum **eigenen RDP-Zugang**: nur man selbst sieht und nutzt ihn, und das Kennwort ist im Vault **nicht mehr anzeigbar** (siehe *Vault → RDP-Zugänge*). Der Dialog weist beim ersten Verbinden darauf hin. Zur Auswahl stehen nur eigene Einträge.
 :::
 
 ![Menüpunkt RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
@@ -448,9 +448,9 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 
 ![SSH-Eintrag: nur öffentlicher Schlüssel](../screenshots/111-vault-ssh-oeffentlich.png)
 
-**Kennwörter nur für Remotedesktop:** Ein Kennwort-Eintrag, der für RDP genutzt wird, ist danach **nicht mehr anzeigbar** – auch nicht für Admins und nicht über die Schnittstelle; nur das RDP-Gateway bekommt das Kennwort beim Verbinden. Das geschieht automatisch beim ersten RDP-Verbinden mit dem Eintrag. Vorab geht es beim Anlegen mit *Nur für Remotedesktop* oder bei einem bestehenden Eintrag mit **Für RDP sperren**. Die Sperre lässt sich nicht aufheben (auch nicht in der Datenbank); für ein neues Kennwort den Eintrag löschen und neu anlegen. Gesperrte Einträge tragen das Kennzeichen *Nur RDP*. Anders als SSH-Schlüssel sind RDP-Kennwörter nicht an eine Person gebunden: alle Admins können sie für RDP nutzen (gemeinsame Admin- und Dienstkonten).
+**RDP-Zugänge (eigene Windows-Konten):** Jede Person hat eigene RDP-Zugänge. Ein Kennwort-Eintrag wird zum **RDP-Zugang**, wenn man ihn beim Anlegen als *Mein RDP-Zugang* markiert, mit **Als meinen RDP-Zugang sperren** umstellt (nur bei selbst angelegten Einträgen) oder zum ersten Mal für RDP nutzt. Danach gilt: Nur diese Person **sieht** den Eintrag (Vault-Liste, Suche, Server-Dialog) und kann ihn für RDP **nutzen**; anderen Admins bleibt er verborgen. Das Kennwort ist **nicht mehr anzeigbar** – auch nicht für die Person selbst und nicht über die Schnittstelle; nur das RDP-Gateway bekommt es beim Verbinden. Die Sperre lässt sich nicht aufheben (auch nicht in der Datenbank); für ein neues Kennwort den Eintrag löschen und neu anlegen. Im RDP-Dialog stehen nur eigene RDP-Zugänge und selbst angelegte Kennwörter zur Auswahl. Wird das Konto einer Person gelöscht, löscht die Werkbank ihre RDP-Zugänge mit. RDP-Zugänge aus der Zeit vor dieser Regel ordnet die Werkbank der Person zu, die sie angelegt hat (spätestens bei deren nächster Anmeldung); bis dahin sehen alle Admins sie als *RDP-Zugang ohne Besitz*.
 
-![Für Remotedesktop gesperrtes Kennwort](../screenshots/122-vault-rdp-gesperrt.png)
+![Eigener RDP-Zugang](../screenshots/122-vault-rdp-gesperrt.png)
 
 ![Neuer Vault-Eintrag](../screenshots/11-tresor-neuer-eintrag.png)
 

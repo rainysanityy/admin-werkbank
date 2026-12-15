@@ -1,3 +1,4 @@
+import { hideForeignRdp } from '../sshOwner.js';
 import type { FastifyInstance } from 'fastify';
 import { isIP } from 'node:net';
 import type pg from 'pg';
@@ -139,7 +140,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
     const admin = req.user?.role === 'admin'; // Vault-Einträge am Server sehen nur Admins
     const [monitors, vault] = await Promise.all([
       pool.query('SELECT id, name, kind, status, last_message FROM monitors WHERE host_id = $1 ORDER BY name', [id]),
-      admin ? pool.query('SELECT id, name, kind, cert_not_after FROM vault_items WHERE host_id = $1 ORDER BY name', [id]) : { rows: [] },
+      admin ? pool.query(`SELECT v.id, v.name, v.kind, v.cert_not_after FROM vault_items v WHERE v.host_id = $1 AND ${hideForeignRdp('$2')} ORDER BY v.name`, [id, req.user!.sub]) : { rows: [] },
     ]);
     return { host: h.rows[0], monitors: monitors.rows, vault: vault.rows };
   });

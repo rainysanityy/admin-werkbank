@@ -90,7 +90,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
       ) : null}
       {n.kind === 'password' ? (
         <label className="row body-m"><input type="checkbox" checked={n.rdpOnly} onChange={(e) => set('rdpOnly', e.target.checked)} />
-          <span>Nur für Remotedesktop – Kennwort danach nie mehr anzeigbar (auch nicht für Admins)</span></label>
+          <span>Mein RDP-Zugang – nur ich sehe und nutze ihn, das Kennwort ist danach nie mehr anzeigbar</span></label>
       ) : null}
       {isCert ? (
         <>
@@ -146,8 +146,8 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
     catch (e) { snack((e as Error).message, true); }
   };
   const rdpLock = async () => {
-    if (!window.confirm(`„${item.name}“ für Remotedesktop sperren?\n\nDas Kennwort ist danach nie mehr anzeigbar, auch nicht für Admins. Das lässt sich nicht rückgängig machen.`)) return;
-    try { await api.post(`/api/vault/${item.id}/rdp-lock`); setSecret(null); snack('Für Remotedesktop gesperrt'); onChanged(); }
+    if (!window.confirm(`„${item.name}“ zu deinem RDP-Zugang machen?\n\nDanach siehst und nutzt nur du den Eintrag, und das Kennwort ist nie mehr anzeigbar, auch nicht für Admins. Das lässt sich nicht rückgängig machen.`)) return;
+    try { await api.post(`/api/vault/${item.id}/rdp-lock`); setSecret(null); snack('Ist jetzt dein RDP-Zugang'); onChanged(); }
     catch (e) { snack((e as Error).message, true); }
   };
   const copy = async (v: string) => { await navigator.clipboard.writeText(v); snack('In die Zwischenablage kopiert (wird nicht automatisch geleert)'); };
@@ -166,13 +166,13 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
         <button className="btn filled" onClick={onClose}>Schließen</button>
       </>}>
       <div className="row"><span className="chip tone-secondary"><Icon name={VAULT_KIND_ICON[item.kind] ?? 'lock'} size={16} /> {VAULT_KIND_LABEL[item.kind]}</span>
-        {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> Nur RDP</span> : null}
+        {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> RDP-Zugang</span> : null}
         {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
       <dl className="kv">
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
         {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
         {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
-        {item.kind === 'ssh' ? <><dt>Gehört</dt><dd>{item.owner_name ?? 'unbekannt'}{item.mine ? ' (du)' : ''}</dd></> : null}
+        {item.kind === 'ssh' || item.rdp_only ? <><dt>Gehört</dt><dd>{item.owner_name ?? 'unbekannt'}{item.mine ? ' (du)' : ''}</dd></> : null}
         {item.description ? <><dt>Beschreibung</dt><dd>{item.description}</dd></> : null}
         {isCert ? <>
           <dt>Betreff</dt><dd className="mono">{item.cert_subject}</dd>
@@ -187,7 +187,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
       <div className="card filled stack">
         <div className="row between"><strong>Geheime Daten</strong><span className="body-s muted">{item.secret_fields.map((f) => FIELD_LABEL[f] ?? f).join(', ') || 'keine'}</span></div>
         {item.kind === 'ssh' ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Privater Schlüssel und Passphrase sind nicht abrufbar. Nutzen kann den Schlüssel nur {item.mine ? 'du (hochgeladen von dir)' : item.owner_name ? `${item.owner_name}, die Person, die ihn hochgeladen hat` : 'niemand mehr (hochladende Person unbekannt, bitte neu hochladen)'}, und nur im SSH-Terminal. Anzeigen liefert den öffentlichen Schlüssel (z. B. für authorized_keys).</div></div> : null}
-        {item.rdp_only ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">Für Remotedesktop gesperrt: Das Kennwort wird nicht mehr angezeigt, auch nicht für Admins. Nur das RDP-Gateway bekommt es beim Verbinden. Bei einem neuen Kennwort den Eintrag löschen und neu anlegen.</div></div> : null}
+        {item.rdp_only ? <div className="banner tone-info"><Icon name="lock" /><div className="body-s">RDP-Zugang: Das Kennwort wird nicht mehr angezeigt, auch nicht für Admins; nur das RDP-Gateway bekommt es beim Verbinden. Sehen und nutzen kann den Eintrag nur {item.mine ? 'du' : item.owner_name ?? 'die Person, die ihn angelegt hat (übernimmt ihn bei der nächsten Anmeldung)'}. Bei einem neuen Kennwort den Eintrag löschen und neu anlegen.</div></div> : null}
         {secret ? (
           <div className="stack">
             {Object.entries(secret).filter(([k]) => k !== 'p12').map(([k, v]) => (
@@ -206,7 +206,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
           item.rdp_only ? null : (
             <div className="row wrap">
               <button className="btn tonal" disabled={item.secret_fields.length === 0} onClick={() => void reveal()}><Icon name="visibility" size={20} /> {item.kind === 'ssh' ? 'Öffentlichen Schlüssel anzeigen' : 'Anzeigen (wird protokolliert)'}</button>
-              {item.kind === 'password' ? <button className="btn outlined" onClick={() => void rdpLock()} title="Kennwort danach nie mehr anzeigbar, nur für Remotedesktop nutzbar"><Icon name="desktop" size={20} /> Für RDP sperren</button> : null}
+              {item.kind === 'password' ? <button className="btn outlined" onClick={() => void rdpLock()} title="Wird dein eigener RDP-Zugang: nur du siehst und nutzt ihn, Kennwort nie mehr anzeigbar (nur für selbst angelegte Einträge)"><Icon name="desktop" size={20} /> Als meinen RDP-Zugang sperren</button> : null}
             </div>
           )
         )}
@@ -310,7 +310,7 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
                 {i.username ? <span className="mono">{i.username}</span> : null}
                 {i.cert_subject ? <span className="mono">{i.cert_subject}</span> : null}
                 {i.host_name ? <span className="mono">{i.host_name}</span> : null}
-                {i.rdp_only ? <span>nur RDP</span> : null}
+                {i.rdp_only ? <span>{i.mine ? 'dein RDP-Zugang' : `RDP-Zugang ohne Besitz`}</span> : null}
                 {i.kind === 'ssh' ? <span>{i.mine ? 'dein Schlüssel' : `gehört ${i.owner_name ?? 'niemandem'}`}</span> : null}
                 {i.tags.map((t) => <span key={t} className="tag">{t}</span>)}
               </div>

@@ -3,6 +3,7 @@
  * Treffer nur aus Bereichen, die der Rolle freigegeben sind (Rollenverwaltung, Werkzeug-Freigaben);
  * Vault nur für Admins und nur Metadaten (Name, Benutzername, Typ) – nie Geheimnisse.
  */
+import { hideForeignRdp } from '../sshOwner.js';
 import { isIP } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
@@ -74,8 +75,9 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
     if (u.role === 'admin') {
       run(`SELECT 'vault' AS type, v.id::text, v.name AS title, concat_ws(' · ', v.kind, nullif(v.username, ''), h.hostname) AS subtitle, '/vault?id=' || v.id AS link
              FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
-            WHERE v.name ILIKE $1 OR v.username ILIKE $1 OR v.url ILIKE $1 OR array_to_string(v.tags, ' ') ILIKE $1 OR v.cert_subject ILIKE $1
-            ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like]);
+            WHERE (v.name ILIKE $1 OR v.username ILIKE $1 OR v.url ILIKE $1 OR array_to_string(v.tags, ' ') ILIKE $1 OR v.cert_subject ILIKE $1)
+              AND ${hideForeignRdp('$2')}
+            ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub]);
     }
     if (!tools || tools.includes('whiteboard')) {
       run(`SELECT 'whiteboard' AS type, id::text, name AS title, 'Whiteboard' AS subtitle, '/werkzeuge/whiteboard?tafel=' || id AS link

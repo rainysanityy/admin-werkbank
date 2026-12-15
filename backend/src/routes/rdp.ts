@@ -30,6 +30,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { parseCidrs } from './ssh.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerHostOrder } from './hostOrder.js';
+import { claimLegacyRdpCredentials } from '../sshOwner.js';
 
 export type RdpSecurity = 'nla' | 'tls' | 'nla-ext';
 export type RdpClipboard = 'both' | 'to-server' | 'from-server' | 'off';
@@ -163,9 +164,14 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
   // Auswahl: Kennwort-Einträge aus dem Vault (nur Namen und Benutzer) – Vault muss entsperrt sein
   app.get('/api/rdp/credentials', admin, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
+    const u = mustUser(req);
+    await claimLegacyRdpCredentials(pool, req, u);
+    // Nur EIGENE Zugänge: eigene RDP-Zugänge und selbst angelegte Kennwörter (werden bei der ersten Nutzung zum RDP-Zugang)
     const { rows } = await pool.query(
       `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name, v.rdp_only FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
-        WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields) ORDER BY lower(v.name)`);
+        WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields)
+          AND ((v.rdp_only AND v.owner_sub = $1) OR (NOT v.rdp_only AND lower(v.created_by) = lower($2)))
+        ORDER BY v.rdp_only DESC, lower(v.name)`, [u.sub, u.username]);
     return rows;
   });
 
@@ -214,8 +220,17 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
       await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'host', entityId: b.host_id, outcome: 'denied', details: { reason: 'target_not_allowed', ip: host.ip } });
       throw new HttpError(403, `Ziel ${host.ip} liegt nicht in RDP_ALLOW_CIDR.`, 'rdp_target_denied');
     }
-    const cred = (await pool.query<{ name: string; kind: string; fields: string[]; rdp_only: boolean }>('SELECT name, kind, secret_fields AS fields, rdp_only FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
+    type Cred = { name: string; kind: string; fields: string[]; rdp_only: boolean; owner_sub: string | null; created_by: string | null };
+    const loadCred = async () => (await pool.query<Cred>('SELECT name, kind, secret_fields AS fields, rdp_only, owner_sub, created_by FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
+    let cred = await loadCred();
     if (!cred || cred.kind !== 'password' || !cred.fields.includes('password')) throw new HttpError(400, 'Bitte einen Kennwort-Eintrag aus dem Vault wählen', 'rdp_cred_invalid');
+    if (cred.rdp_only && cred.owner_sub !== u.sub) { await claimLegacyRdpCredentials(pool, req, u); cred = (await loadCred())!; }
+    // Jede Person nutzt nur ihre eigenen RDP-Zugänge
+    const own = cred.rdp_only ? cred.owner_sub === u.sub : (cred.created_by ?? '').toLowerCase() === u.username.toLowerCase();
+    if (!own) {
+      await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'vault', entityId: b.vault_id, outcome: 'denied', details: { reason: 'not_credential_owner', credential: cred.name } });
+      throw new HttpError(403, 'Diese Zugangsdaten gehören einer anderen Person. Bitte einen eigenen RDP-Zugang im Vault anlegen.', 'rdp_cred_not_own');
+    }
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM rdp_sessions WHERE sub = $1 AND status IN ('pending','active')
       AND created_at > now() - make_interval(hours => $2)`, [u.sub, opts.maxHours]);
     if (open.rows[0]!.n >= 3) throw new HttpError(429, 'Höchstens 3 gleichzeitige RDP-Sitzungen je Person.', 'rdp_too_many');
@@ -239,7 +254,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     if (decision === 'auto') await savePin(req, b.host_id, host.hostname, cur, 'ca', pin);
     // Ein Kennwort, das für RDP genutzt wird, ist ab jetzt nicht mehr anzeigbar (nur noch das Gateway bekommt es)
     if (!cred.rdp_only) {
-      await pool.query('UPDATE vault_items SET rdp_only = true WHERE id = $1', [b.vault_id]);
+      await pool.query('UPDATE vault_items SET rdp_only = true, owner_sub = $2, owner_name = $3 WHERE id = $1', [b.vault_id, u.sub.slice(0, 100), (u.name || u.username).slice(0, 160)]);
       await writeAudit(pool, req, { action: 'vault.rdp_lock', entityType: 'vault', entityId: b.vault_id, details: { name: cred.name, via: 'rdp.session' } });
     }
 
@@ -343,9 +358,10 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     const pin = s.host_id ? await loadPin(s.host_id) : null;
     if (!pin || pin.sha256 !== s.cert_sha256) await fail('cert_changed', 'Das vertraute Zertifikat wurde inzwischen geändert');
     if (!s.vault_id) await fail('cred_missing', 'Die Zugangsdaten wurden gelöscht');
-    const v = (await pool.query<{ enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
-      'SELECT enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1', [s.vault_id])).rows[0];
+    const v = (await pool.query<{ enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer; owner_sub: string | null }>(
+      'SELECT enc_key_id, enc_iv, enc_tag, enc_data, owner_sub FROM vault_items WHERE id = $1', [s.vault_id])).rows[0];
     if (!v) await fail('cred_missing', 'Die Zugangsdaten wurden gelöscht');
+    if (v!.owner_sub !== s.sub) await fail('cred_owner', 'Die Zugangsdaten gehören nicht (mehr) dieser Person');
     const secret = await crypto.unseal(s.vault_id!, { keyId: v!.enc_key_id, iv: v!.enc_iv, tag: v!.enc_tag, data: v!.enc_data });
     if (opts.recording) await sessionKey({ ...s, status: 'active' });
     await writeAudit(pool, asUser(req, s), { action: 'rdp.session.start', entityType: 'rdp', entityId: s.id,

@@ -6,7 +6,7 @@ import { writeAudit } from '../audit.js';
 import { parsePkcs12, P12Error } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
-import { claimLegacySshKeys } from '../sshOwner.js';
+import { claimLegacyRdpCredentials, claimLegacySshKeys, hideForeignRdp } from '../sshOwner.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
 import { registerDeployAdminRoutes } from './integration.js';
@@ -85,11 +85,19 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   app.addHook('preHandler', async (req) => {
     if (req.routeOptions.url === '/api/vault/status') return;
     await assertUnlocked(pool, req, opts.requireUnlock);
+    // RDP-Zugänge anderer Personen gibt es für niemanden sonst (weder anzeigen noch ändern oder löschen)
+    const pid = (req.params as { id?: string } | undefined)?.id;
+    if (pid && uuid.safeParse(pid).success) {
+      const f = await pool.query(`SELECT 1 FROM vault_items v WHERE v.id = $1 AND NOT (${hideForeignRdp('$2')})`, [pid, req.user!.sub]);
+      if (f.rowCount) throw notFound();
+    }
   });
 
   app.get('/api/vault', async (req) => {
     await claimLegacySshKeys(pool, req, req.user!);
-    return (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
+    await claimLegacyRdpCredentials(pool, req, req.user!);
+    // RDP-Zugänge anderer Personen sind unsichtbar (jede Person sieht nur ihre eigenen)
+    return (await pool.query(`${LIST_SQL} WHERE ${hideForeignRdp('$1')} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
   });
 
   // Größere Anfragen nur hier (PKCS#12-Dateien)
@@ -108,6 +116,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     }
     if (pem) secret['certPem'] = pem; // Kette mit im Chiffrat, damit der Download vollständig ist
     const id = randomUUID();
+    const owned = b.kind === 'ssh' || (b.kind === 'password' && b.rdp_only);
     const s = await crypto.seal(id, secret);
     await pool.query(
       `INSERT INTO vault_items (id, kind, name, username, url, host_id, tags, description, cert_subject, cert_issuer, cert_serial, cert_sha256,
@@ -116,8 +125,8 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
       [id, b.kind, b.name, b.username, b.url, b.host_id, b.tags, b.description, meta?.subject ?? null, meta?.issuer ?? null, meta?.serial ?? null,
         meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
         Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username,
-        // SSH-Schlüssel gehören der hochladenden Person (nur sie darf sie nutzen)
-        b.kind === 'ssh' ? req.user!.sub : null, b.kind === 'ssh' ? (req.user!.name || req.user!.username) : null,
+        // SSH-Schlüssel und RDP-Zugänge gehören der anlegenden Person (nur sie sieht bzw. nutzt sie)
+        owned ? req.user!.sub : null, owned ? (req.user!.name || req.user!.username) : null,
         b.kind === 'password' && b.rdp_only],
     );
     await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
@@ -202,14 +211,20 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   // Kennwort für Remotedesktop sperren: danach nie mehr anzeigbar, nicht umkehrbar
   app.post('/api/vault/:id/rdp-lock', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
-    const r = await pool.query<{ name: string; kind: string; rdp_only: boolean }>('SELECT name, kind, rdp_only FROM vault_items WHERE id = $1', [id]);
+    const u = req.user!;
+    const r = await pool.query<{ name: string; kind: string; rdp_only: boolean; created_by: string | null }>(
+      'SELECT name, kind, rdp_only, created_by FROM vault_items WHERE id = $1', [id]);
     const row = r.rows[0];
     if (!row) throw notFound();
     if (row.kind !== 'password') throw new HttpError(400, 'Nur Kennwort-Einträge lassen sich für Remotedesktop sperren', 'vault_rdp_kind');
-    if (!row.rdp_only) {
-      await pool.query('UPDATE vault_items SET rdp_only = true, updated_by = $2, updated_at = now() WHERE id = $1', [id, req.user!.username]);
-      await writeAudit(pool, req, { action: 'vault.rdp_lock', entityType: 'vault', entityId: id, details: { name: row.name, via: 'vault' } });
+    if (row.rdp_only) return { ok: true };
+    // Zum eigenen RDP-Zugang machen darf nur, wer den Eintrag angelegt hat (sonst ließe sich ein gemeinsames Kennwort für andere ausblenden)
+    if ((row.created_by ?? '').toLowerCase() !== u.username.toLowerCase()) {
+      throw new HttpError(403, 'Nur wer den Eintrag angelegt hat, kann ihn zum eigenen RDP-Zugang machen. Sonst bitte einen eigenen Eintrag anlegen.', 'vault_rdp_not_creator');
     }
+    await pool.query('UPDATE vault_items SET rdp_only = true, owner_sub = $3, owner_name = $4, updated_by = $2, updated_at = now() WHERE id = $1',
+      [id, u.username, u.sub.slice(0, 100), (u.name || u.username).slice(0, 160)]);
+    await writeAudit(pool, req, { action: 'vault.rdp_lock', entityType: 'vault', entityId: id, details: { name: row.name, via: 'vault' } });
     return { ok: true };
   });
 

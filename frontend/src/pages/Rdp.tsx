@@ -101,13 +101,13 @@ export function RdpConnectDialog({ host, open, onClose }: { host: HostItem; open
         <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die Zugangsdaten liegen im Vault – bitte zuerst <Link to="/vault">im Vault mit dem TOTP-Code entsperren</Link>.</div></div>
       ) : <ErrorBanner error={creds.error ?? error} />}
       <div className="form-grid two">
-        <div className="field span-2"><label htmlFor="rdp-cred">Zugangsdaten aus dem Vault (Kennwort-Eintrag)</label>
+        <div className="field span-2"><label htmlFor="rdp-cred">Zugangsdaten: deine RDP-Zugänge aus dem Vault</label>
           <select id="rdp-cred" className="select" value={credId} onChange={(e) => pick(sorted.find((x) => x.id === e.target.value))}>
-            {!sorted.length ? <option value="">– kein Kennwort-Eintrag im Vault –</option> : null}
+            {!sorted.length ? <option value="">– kein eigener RDP-Zugang im Vault –</option> : null}
             {sorted.map((k) => <option key={k.id} value={k.id}>{k.name}{k.username ? ` – ${k.username}` : ''}{k.host_name ? ` (${k.host_name})` : ''}</option>)}
           </select>
           {sorted.find((x) => x.id === credId && !x.rdp_only)
-            ? <span className="supporting">Wird beim Verbinden für Remotedesktop gesperrt: Das Kennwort ist danach im Vault nicht mehr anzeigbar, nur das RDP-Gateway bekommt es.</span> : null}</div>
+            ? <span className="supporting">Wird beim Verbinden zu deinem RDP-Zugang: Nur du siehst und nutzt ihn, das Kennwort ist danach im Vault nicht mehr anzeigbar.</span> : null}</div>
         <div className="field"><label htmlFor="rdp-user">Benutzer</label>
           <input id="rdp-user" className="input mono" value={login} onChange={(e) => { const l = splitLogin(e.target.value); setLogin(l.user); if (l.domain) setDomain(l.domain); }} autoCapitalize="off" spellCheck={false} /></div>
         <div className="field"><label htmlFor="rdp-domain">Domäne (optional)</label>

@@ -24,7 +24,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Web-RDP', () => {
   let cert: RdpCert = { sha256: fp('aa'), sha1: Array.from({ length: 20 }, () => 'bb').join(':'), subject: 'CN=WIN-SRV01', issuer: 'CN=WIN-SRV01',
     validFrom: new Date().toISOString(), validTo: new Date(Date.now() + 86400e3 * 180).toISOString(), trusted: false, selfSigned: true, protocol: 'nla', tlsVersion: 'TLSv1.2' };
   const iss = 'https://kc.example.local/auth/realms/itportal';
-  const roleOf = { admin: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'] };
+  const roleOf = { admin: ['werkbank-admin'], admin2: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'] };
   const token = (who: string, roles: string[]) =>
     new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
@@ -165,6 +165,38 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Web-RDP', () => {
     expect((await call('admin', 'POST', `/api/vault/${n.body.id}/reveal`)).body.secret.text).toBe('x');
     expect((await call('admin', 'POST', `/api/vault/${n.body.id}/rdp-lock`)).status).toBe(400);
     for (const id of [a.body.id, b.body.id, n.body.id]) await call('admin', 'DELETE', `/api/vault/${id}`);
+  });
+
+  it('RDP-Zugänge gehören einer Person: andere sehen und nutzen sie nicht', async () => {
+    const size = { width: 1600, height: 900, dpi: 96 };
+    await pool.query(`INSERT INTO vault_unlocks (sub, sid, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
+                      ON CONFLICT (sub, sid) DO UPDATE SET expires_at = EXCLUDED.expires_at`, [`sub-admin2-${tag}`, `s-admin2-${tag}`]);
+    const mine = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `Mein RDP ${tag}`, username: 'adm-a', rdp_only: true, secret: { password: 'A-1' } });
+    const plain = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `Gemeinsam ${tag}`, username: 'svc', secret: { password: 'S-1' } });
+    // admin2 sieht den RDP-Zugang nirgends, das gemeinsame Kennwort schon (aber nicht in der RDP-Auswahl)
+    const list2 = (await call('admin2', 'GET', '/api/vault')).body.map((i: { id: string }) => i.id);
+    expect(list2).not.toContain(mine.body.id);
+    expect(list2).toContain(plain.body.id);
+    const creds2 = (await call('admin2', 'GET', '/api/rdp/credentials')).body.map((i: { id: string }) => i.id);
+    expect(creds2).not.toContain(mine.body.id);
+    expect(creds2).not.toContain(plain.body.id);
+    expect((await call('admin2', 'DELETE', `/api/vault/${mine.body.id}`)).status).toBe(404);
+    expect((await call('admin2', 'POST', `/api/vault/${mine.body.id}/reveal`)).status).toBe(404);
+    const hit = (b: { results: { id: string }[] }) => b.results.some((h) => h.id === mine.body.id);
+    expect(hit((await call('admin2', 'GET', `/api/search?q=${encodeURIComponent('Mein RDP ' + tag)}`)).body)).toBe(false);
+    expect(hit((await call('admin', 'GET', `/api/search?q=${encodeURIComponent('Mein RDP ' + tag)}`)).body)).toBe(true);
+    expect((await call('admin2', 'POST', '/api/rdp/sessions', { host_id: hostId, vault_id: mine.body.id, login_user: 'adm-a', ...size })).body.error).toBe('rdp_cred_not_own');
+    expect((await call('admin2', 'POST', '/api/rdp/sessions', { host_id: hostId, vault_id: plain.body.id, login_user: 'svc', ...size })).body.error).toBe('rdp_cred_not_own');
+    expect((await call('admin2', 'POST', `/api/vault/${plain.body.id}/rdp-lock`)).body.error).toBe('vault_rdp_not_creator');
+    // Eigentümer sieht beides in der Auswahl
+    const creds = (await call('admin', 'GET', '/api/rdp/credentials')).body.map((i: { id: string }) => i.id);
+    expect(creds).toEqual(expect.arrayContaining([mine.body.id, plain.body.id]));
+    // Altbestand ohne Besitz: anlegende Person übernimmt ihn
+    await pool.query('UPDATE vault_items SET owner_sub = NULL, owner_name = NULL WHERE id = $1', [mine.body.id]);
+    expect((await call('admin2', 'GET', '/api/vault')).body.map((i: { id: string }) => i.id)).toContain(mine.body.id);
+    expect((await call('admin', 'GET', '/api/rdp/credentials')).body.map((i: { id: string }) => i.id)).toContain(mine.body.id);
+    expect((await pool.query('SELECT owner_sub FROM vault_items WHERE id = $1', [mine.body.id])).rows[0].owner_sub).toBe(`sub-admin-${tag}`);
+    for (const id of [mine.body.id, plain.body.id]) expect((await call('admin', 'DELETE', `/api/vault/${id}`)).status).toBe(200);
   });
 
   it('Reihenfolge und Favoriten je Person und Seite', async () => {

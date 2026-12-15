@@ -95,7 +95,7 @@ const v = (x: Partial<VaultItem> & Pick<VaultItem, 'id' | 'kind' | 'name'>): Vau
   cert_serial: null, cert_sha256: null, cert_not_before: null, cert_not_after: null, cert_san: null, updated_by: 'mbeispiel', updated_at: ago(60 * 30), ...x,
 });
 const VAULT: VaultItem[] = [
-  v({ id: 'v20', kind: 'password', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', tags: ['rdp'], secret_fields: ['password'], rdp_only: true, description: 'Für Remotedesktop auf die Domänencontroller' }),
+  v({ id: 'v20', kind: 'password', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', tags: ['rdp'], secret_fields: ['password'], rdp_only: true, owner_name: 'Max Beispiel', mine: true, description: 'Für Remotedesktop auf die Domänencontroller' }),
   v({ id: 'v21', kind: 'password', name: 'Lokaler Admin srv-file01', username: 'Administrator', host_name: 'srv-file01', tags: ['rdp'], secret_fields: ['password'] }),
   v({ id: 'v1', kind: 'password', name: 'iDRAC srv-backup01', username: 'root', url: 'https://10.20.0.40', host_name: 'srv-backup01', tags: ['notfall', 'bmc'], secret_fields: ['password'] }),
   v({ id: 'v2', kind: 'password', name: 'Keycloak Master-Admin', username: 'kcadmin', url: 'https://portal.example.local/auth/admin/', host_name: 'srv-portal01', tags: ['notfall'], secret_fields: ['password'], description: 'Nur lokal auf dem Server erreichbar' }),
@@ -798,7 +798,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });
   if (path === '/api/vault') return r(VAULT);
   m = /^\/api\/vault\/([^/]+)\/rdp-lock$/.exec(path);
-  if (m) { const it = VAULT.find((x) => x.id === m![1]); if (it) it.rdp_only = true; return r({ ok: true }); }
+  if (m) { const it = VAULT.find((x) => x.id === m![1]); if (it) { it.rdp_only = true; it.mine = true; it.owner_name = 'Max Beispiel'; } return r({ ok: true }); }
   m = /^\/api\/vault\/([^/]+)\/reveal$/.exec(path);
   if (m) {
     const it = VAULT.find((x) => x.id === m![1]);
