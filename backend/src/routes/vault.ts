@@ -70,7 +70,7 @@ function extractCert(body: z.infer<typeof createBody>): { meta: CertMeta | null;
 
 const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.hostname AS host_name, v.tags, v.description, v.secret_fields,
     v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
-    v.created_by, v.created_at, v.updated_by, v.updated_at
+    v.created_by, v.created_at, v.updated_by, v.updated_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine
   FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
 
 export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; deployTargets: string[] }): Promise<void> {
@@ -84,7 +84,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     await assertUnlocked(pool, req, opts.requireUnlock);
   });
 
-  app.get('/api/vault', async () => (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`)).rows);
+  app.get('/api/vault', async (req) => (await pool.query(`${LIST_SQL} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows);
 
   // Größere Anfragen nur hier (PKCS#12-Dateien)
   app.post('/api/vault', { bodyLimit: 256 * 1024 }, async (req, reply) => {
@@ -105,11 +105,13 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const s = await crypto.seal(id, secret);
     await pool.query(
       `INSERT INTO vault_items (id, kind, name, username, url, host_id, tags, description, cert_subject, cert_issuer, cert_serial, cert_sha256,
-                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21)`,
+                                cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, owner_sub, owner_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23)`,
       [id, b.kind, b.name, b.username, b.url, b.host_id, b.tags, b.description, meta?.subject ?? null, meta?.issuer ?? null, meta?.serial ?? null,
         meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
-        Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username],
+        Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username,
+        // SSH-Schlüssel gehören der hochladenden Person (nur sie darf sie nutzen)
+        b.kind === 'ssh' ? req.user!.sub : null, b.kind === 'ssh' ? (req.user!.name || req.user!.username) : null],
     );
     await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
     reply.code(201);

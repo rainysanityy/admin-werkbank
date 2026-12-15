@@ -62,7 +62,7 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
       <div className="form-grid two">
         <div className="field span-2"><label htmlFor="ssh-key">SSH-Schlüssel aus dem Vault</label>
           <select id="ssh-key" className="select" value={keyId} onChange={(e) => { setKeyId(e.target.value); const k = sorted.find((x) => x.id === e.target.value); if (k?.username) setLogin(k.username); }}>
-            {!sorted.length ? <option value="">– kein SSH-Schlüssel im Vault –</option> : null}
+            {!sorted.length ? <option value="">– kein eigener SSH-Schlüssel im Vault –</option> : null}
             {sorted.map((k) => <option key={k.id} value={k.id}>{k.name}{k.host_name ? ` (${k.host_name})` : ''}</option>)}
           </select></div>
         <div className="field"><label htmlFor="ssh-user">Benutzer auf dem Server</label>
@@ -77,7 +77,7 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
           : (hostKeys.data ?? []).map((k) => <div key={k.key_type} className="body-s"><span className="mono">{k.key_type} {k.fingerprint}</span><span className="muted"> · bestätigt von {k.accepted_by}, {fmtDateTime(k.accepted_at)}</span></div>)}
         {(hostKeys.data ?? []).length ? <div><button className="btn text" onClick={() => void resetKeys()}><Icon name="refresh" size={18} /> Zurücksetzen (nach Neuinstallation)</button></div> : null}
       </div>
-      <p className="body-s muted mt-0"><Icon name="video" size={16} /> Die Sitzung wird aufgezeichnet (nur Bildschirmausgabe, keine Tastatureingaben) und im Protokoll vermerkt. Der private Schlüssel verlässt den Server nicht.</p>
+      <p className="body-s muted mt-0"><Icon name="video" size={16} /> Die Sitzung wird aufgezeichnet (nur Bildschirmausgabe, keine Tastatureingaben) und im Protokoll vermerkt. Der private Schlüssel verlässt den Server nicht. Zur Auswahl stehen nur Schlüssel, die du selbst hochgeladen hast.</p>
     </Dialog>
   );
 }

@@ -23,7 +23,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
   let pool: pg.Pool;
   let key: KeyLike;
   const iss = 'https://kc.example.local/auth/realms/itportal';
-  const roleOf = { admin: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'], extern: ['werkbank-extern'] };
+  const roleOf = { admin: ['werkbank-admin'], admin2: ['werkbank-admin'], lead: ['werkbank-abteilungsleiter'], uhd: ['werkbank-uhd'], extern: ['werkbank-extern'] };
   const token = (who: string, roles: string[]) =>
     new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
@@ -148,6 +148,13 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const keys = await call('admin', 'GET', '/api/ssh/keys');
     expect(keys.body.some((k: { id: string }) => k.id === v.body.id)).toBe(true);
     expect((await call('lead', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).status).toBe(403);
+    // andere Admins sehen den Eintrag, dürfen den Schlüssel aber nicht nutzen
+    await pool.query(`INSERT INTO vault_unlocks (sub, sid, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
+                      ON CONFLICT (sub, sid) DO UPDATE SET expires_at = EXCLUDED.expires_at`, [`sub-admin2-${tag}`, `s-admin2-${tag}`]);
+    expect((await call('admin2', 'GET', '/api/ssh/keys')).body.some((k: { id: string }) => k.id === v.body.id)).toBe(false);
+    const other = (await call('admin2', 'GET', '/api/vault')).body.find((i: { id: string }) => i.id === v.body.id);
+    expect(other).toMatchObject({ mine: false, owner_name: `admin-${tag}` });
+    expect((await call('admin2', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).body.error).toBe('ssh_key_not_owner');
     expect((await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'Root;rm' })).status).toBe(400);
     const s = await call('admin', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' });
     expect(s.status).toBe(201);
