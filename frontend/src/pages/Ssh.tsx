@@ -11,10 +11,10 @@ import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
-import { useTheme } from '../theme/ThemeProvider';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
+import { schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_SCHEMES, useTermPrefs } from './sshThemes';
 
 interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string }
 
@@ -84,13 +84,6 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
 }
 
 /* ---------------------------------------------------------------- Terminal */
-/** Terminal immer dunkel (wie gewohnt), unabhängig vom Farbmodus der Werkbank */
-function termTheme(dark: boolean) {
-  return dark
-    ? { background: '#111318', foreground: '#e3e4ea', cursor: '#c3c8ff', selectionBackground: '#3d4377' }
-    : { background: '#fbfbfe', foreground: '#1a1b21', cursor: '#4652b8', selectionBackground: '#cfd5ff', black: '#1a1b21', brightBlack: '#5c5e6a' };
-}
-
 /**
  * CSP ohne 'unsafe-inline': xterm.js legt eigene <style>-Elemente an (Farben, Zeichenmaße), die der Browser
  * bei style-src 'self' verwirft. Wir spiegeln deren Inhalt in ein Constructable Stylesheet
@@ -111,13 +104,13 @@ function mirrorXtermStyles(root: HTMLElement): () => void {
 }
 
 function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { readOnly?: boolean; cols?: number; rows?: number }) {
-  const { resolved } = useTheme();
+  const [prefs] = useTermPrefs();
   const [term, setTerm] = useState<{ t: Terminal; fit: FitAddon } | null>(null);
   useEffect(() => {
     if (!ref.current) return;
     const t = new Terminal({
       cursorBlink: !opts.readOnly, disableStdin: !!opts.readOnly, fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: 14, lineHeight: 1.15, scrollback: 5000, theme: termTheme(true), cols: opts.cols ?? 120, rows: opts.rows ?? 32,
+      fontSize: prefs.fontSize, lineHeight: 1.15, scrollback: 5000, theme: schemeById(prefs.scheme).theme, cols: opts.cols ?? 120, rows: opts.rows ?? 32,
       allowProposedApi: false, convertEol: false,
     });
     const fit = new FitAddon();
@@ -129,8 +122,60 @@ function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { readOnly?
     return () => { t.dispose(); unmirror(); setTerm(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (term) term.t.options.theme = termTheme(true); }, [resolved, term]);
+  // Farbschema und Schriftgröße live übernehmen; Terminal neu einpassen (Server erhält die neue Größe über onResize)
+  useEffect(() => {
+    if (!term) return;
+    const scheme = schemeById(prefs.scheme);
+    term.t.options.theme = scheme.theme;
+    term.t.options.fontSize = prefs.fontSize;
+    if (ref.current) { ref.current.style.background = scheme.theme.background ?? ''; ref.current.classList.toggle('light', !scheme.dark); }
+    if (!opts.readOnly) { try { term.fit.fit(); } catch { /* unsichtbar */ } }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.scheme, prefs.fontSize, term]);
   return term;
+}
+
+/** Darstellung: Farbschema und Schriftgröße (je Person gespeichert) */
+function TermAppearance({ onClose }: { onClose: () => void }) {
+  const [prefs, set] = useTermPrefs();
+  return (
+    <div className="ssh-appearance card" role="group" aria-label="Darstellung des Terminals">
+      <div className="row between">
+        <div className="title-s">Darstellung</div>
+        <div className="row ssh-font">
+          <span className="body-s muted">Schriftgröße</span>
+          <button className="btn tonal" disabled={prefs.fontSize <= TERM_FONT_MIN} onClick={() => set({ fontSize: prefs.fontSize - 1 })} aria-label="Schrift kleiner">A−</button>
+          <span className="mono body-m" aria-live="polite">{prefs.fontSize} px</span>
+          <button className="btn tonal" disabled={prefs.fontSize >= TERM_FONT_MAX} onClick={() => set({ fontSize: prefs.fontSize + 1 })} aria-label="Schrift größer">A+</button>
+          <button className="btn text" onClick={onClose}>Fertig</button>
+        </div>
+      </div>
+      <div className="ssh-schemes" role="radiogroup" aria-label="Farbschema">
+        {TERM_SCHEMES.map((sc) => (
+          <button key={sc.id} role="radio" aria-checked={prefs.scheme === sc.id} className={`ssh-scheme${prefs.scheme === sc.id ? ' selected' : ''}`}
+            onClick={() => set({ scheme: sc.id })} title={sc.label}>
+            <SchemePreview id={sc.id} />
+            <span className="body-s">{sc.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Kleine Vorschau: Hintergrund, Prompt und Farben (per CSSOM gesetzt, CSP-konform) */
+function SchemePreview({ id }: { id: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const th = schemeById(id).theme;
+    el.style.background = th.background ?? '';
+    el.style.color = th.foreground ?? '';
+    const dots = el.querySelectorAll<HTMLElement>('i');
+    [th.red, th.green, th.yellow, th.blue, th.magenta, th.cyan].forEach((c, i) => { if (dots[i]) dots[i]!.style.background = c ?? th.foreground ?? ''; });
+    const pr = el.querySelector<HTMLElement>('b'); if (pr) pr.style.color = th.green ?? th.foreground ?? '';
+  }, [id]);
+  return <span ref={ref} className="ssh-scheme-preview mono" aria-hidden="true"><span><b>root@srv</b>:~$ ls</span><span className="dots"><i /><i /><i /><i /><i /><i /></span></span>;
 }
 
 type Phase = 'connecting' | 'hostkey' | 'ready' | 'closed' | 'error';
@@ -148,6 +193,7 @@ export function SshTerminalPage() {
   const [info, setInfo] = useState<{ idle_s: number; max_s: number } | null>(null);
   const [since, setSince] = useState<number | null>(null);
   const [, tick] = useState(0);
+  const [look, setLook] = useState(false);
 
   useEffect(() => { const t = window.setInterval(() => tick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
 
@@ -210,6 +256,7 @@ export function SshTerminalPage() {
             {info ? ` · Leerlauf-Abbruch nach ${Math.round(info.idle_s / 60)} min` : ''}</div>
         </div>
         <span className="chip tone-error ssh-rec" title="Bildschirmausgabe wird verschlüsselt aufgezeichnet"><span className="rec-dot" /> Aufzeichnung</span>
+        <button className={`btn ${look ? 'filled' : 'tonal'}`} aria-expanded={look} onClick={() => setLook((x) => !x)} title="Farbschema und Schriftgröße"><Icon name="palette" size={18} /> Darstellung</button>
         {phase === 'ready' || phase === 'connecting' || phase === 'hostkey'
           ? <button className="btn tonal" onClick={() => { ws.current?.close(); setPhase('closed'); setMsg('Getrennt'); }}><Icon name="plug_off" size={18} /> Trennen</button>
           : <button className="btn filled" onClick={() => nav(-1)}><Icon name="back" size={18} /> Zurück</button>}
@@ -217,6 +264,7 @@ export function SshTerminalPage() {
       {phase === 'error' || phase === 'closed' ? (
         <div className={`banner ${phase === 'error' ? 'tone-error' : 'tone-neutral'}`}><Icon name={phase === 'error' ? 'warning' : 'info'} /><div>{msg || 'Verbindung beendet.'}</div></div>
       ) : null}
+      {look ? <TermAppearance onClose={() => { setLook(false); term?.t.focus(); }} /> : null}
       <div className="ssh-term" ref={box} />
       {hostkey ? (
         <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
