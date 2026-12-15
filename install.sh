@@ -13,6 +13,8 @@
 #    sudo ./install.sh --update     # nach "git pull": neue Version einspielen
 #    sudo ./install.sh --neu        # Angaben neu abfragen
 #    sudo ./install.sh --redo-hardening   # Härtung erneut (z. B. nach Änderung von NTP_SERVERS)
+#
+#  Kopplung mit dem Service-Portal (Lager im Ticket): sudo /srv/werkbank/app/install/portal-kopplung.sh
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,7 +27,7 @@ case "${1:-}" in
   --redo-hardening) EXTRA=(--redo-hardening) ;;
   --neu) rm -f "$CONF" ;;
   "") ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac
 
 b() { printf '\033[1m%s\033[0m' "$*"; }
