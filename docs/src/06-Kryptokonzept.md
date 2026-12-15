@@ -34,6 +34,7 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Datenträger | LUKS2, AES-XTS-512, Argon2id – nur bei Einrichtung während der Installation; sonst als *nicht umgesetzt* mit Kompensation ausgewiesen (Hypervisor-Verschlüsselung) | Passphrase / Netzwerkentsperrung | empfohlen |
 | Protokoll-Hash-Kette | SHA-256 über kanonische Form (Länge:Wert je Feld) | – | empfohlen |
 | Protokoll-Checkpoints | HMAC-SHA256 | `secrets/werkbank_audit_key` (256 Bit, außerhalb der DB) | empfohlen |
+| Vault-Hygiene (gleiche Kennwörter erkennen) | HMAC-SHA256 je Kennwort | eigener Zufallsschlüssel (256 Bit), verschlüsselt wie Vault-Inhalte in `vault_hygiene_key`, unveränderlich | empfohlen |
 | Bereitstellung (Datei) | AES-256-GCM, 96-Bit-Zufalls-IV, Freigabe-ID als AAD; Entschlüsselung im Browser (WebCrypto) | 256-Bit-Zufallsschlüssel je Freigabe, **nur im #-Teil des Links**, wird nicht gespeichert | empfohlen |
 | Bereitstellung (PIN) | 8 Ziffern aus CSPRNG, gespeichert als scrypt (N = 2^15, r = 8, p = 1, 16-Byte-Salz); höchstens 5 Versuche | – | geeignet (kurze PIN nur zusammen mit Versuchsgrenze und Link-Schlüssel) |
 | Whiteboard-Inhalte | keine eigene Verschlüsselung (Transport per TLS, Datenbank im internen Netz); Tafeln sind nicht für Geheimnisse gedacht | – | – |
@@ -80,6 +81,10 @@ Werkbank-Backend                         OpenBao
 ## Schlüssel für Protokoll-Checkpoints
 
 `secrets/werkbank_audit_key` (Zeile `<id>:<Base64 32 Byte>`, erzeugt von `init-secrets.sh`) signiert die Checkpoints der Protokoll-Hashkette mit HMAC-SHA256. Er liegt bewusst nicht in der Datenbank: Wer nur die Datenbank ändern kann, kann keine passenden Checkpoints erzeugen. Er gehört ins Backup (`werkbank_audit_key.age`) und sollte zusätzlich bei der Revision hinterlegt sein, damit sie Exporte unabhängig prüfen kann. Rotation: neue Datei, Backend neu starten; alte Checkpoints bleiben mit dem alten Schlüssel prüfbar, solange er aufbewahrt wird.
+
+## Schlüssel für die Vault-Hygiene
+
+Um gleiche Kennwörter zu finden, ohne sie zu entschlüsseln und zu vergleichen, speichert die Werkbank je Kennwort-Eintrag einen **HMAC-SHA256** (`vault_items.secret_hmac`). Der HMAC-Schlüssel (256 Bit aus dem CSPRNG) entsteht beim ersten Gebrauch und wird **wie ein Vault-Eintrag** versiegelt (OpenBao Transit, Kontext `vault-hygiene-key`, bzw. lokale Schlüsseldatei) in `vault_hygiene_key` abgelegt; die App darf die Zeile nur lesen und einmal anlegen. Ein HMAC verrät ohne den Schlüssel nichts über das Kennwort (keine Wörterbuchsuche über die Datenbank allein). Leere Kennwörter bekommen keinen HMAC. Bei einem Wechsel des Transit-Schlüssels (Rotation) bleibt der HMAC-Schlüssel gültig, weil er nur neu versiegelt, nicht neu erzeugt wird.
 
 # OpenBao: Schlüsselhierarchie und Zugriff
 
@@ -193,3 +198,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.4 | Dezember 2026 | Host-Kryptografie (Crypto-Policy, SSH mit FIDO2, yescrypt) in der Härtungsprüfung; Whiteboard-Inhalte bewusst unverschlüsselt (keine Geheimnisse) |
 | 0.5 | Dezember 2026 | Web-SSH (Algorithmen nach TR-02102-4, Tickets, Gateway-Token, verschlüsselte Aufzeichnungen), Patch-Agent-Token, Dokumentation und Datei-Konverter |
 | 0.6 | Dezember 2026 | Web-RDP: TLS/NLA zum Server, Zertifikats-Pinning, Umschlagverfahren für Aufzeichnungen |
+| 0.7 | Dezember 2026 | Vault-Hygiene: HMAC-SHA256 je Kennwort mit versiegeltem Schlüssel |

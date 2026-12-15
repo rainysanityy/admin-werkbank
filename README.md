@@ -27,6 +27,14 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/screenshots/125-server-steckbrief.png" alt="Server-Steckbrief"><br><sub><b>Server-Steckbrief</b> – Uptime, Patch-Stand, Doku, Aufgaben, Sitzungen, Wartung und Zertifikate auf einer Seite</sub></td>
+    <td width="50%"><img src="docs/screenshots/131-ssh-mehrere-ausgaben.png" alt="SSH auf mehreren Servern"><br><sub><b>SSH auf mehreren Servern</b> – ein Befehl, Ausgaben nebeneinander, jede Sitzung aufgezeichnet</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/127-zertifikats-ablauf.png" alt="Zertifikats-Ablauf"><br><sub><b>Zertifikats-Ablauf</b> – Vault, TLS-Prüfungen und RDP, Glocke 30/14/7 Tage vorher</sub></td>
+    <td width="50%"><img src="docs/screenshots/128-vault-hygiene.png" alt="Vault-Hygiene"><br><sub><b>Vault-Hygiene</b> – alte und mehrfach verwendete Kennwörter, ohne sie anzuzeigen</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/116-rdp-sitzung.png" alt="Remotedesktop"><br><sub><b>Remotedesktop im Browser</b> – Windows-Server, Kennwort aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
     <td width="50%"><img src="docs/screenshots/114-rdp-zertifikat.png" alt="RDP-Zertifikat"><br><sub><b>RDP-Zertifikat prüfen</b> – Fingerabdruck einmal bestätigen, danach fest</sub></td>
   </tr>
@@ -201,8 +209,9 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | Bereich | Inhalt |
 |---|---|
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
-| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). |
-| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. |
+| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). **Server-Steckbrief**: alles zu einem Server auf einer Seite (Uptime, Patch-Stand, Doku, Aufgaben, Sitzungen, Wartung, Zertifikate). |
+| **Zertifikats-Ablauf** | Alle Zertifikate aus Vault, TLS-Prüfungen und RDP nach Ablaufdatum; Glocke 30, 14 und 7 Tage vorher. |
+| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. **Mehrere Server**: ein (Schnell-)Befehl auf bis zu 10 Servern gleichzeitig, Ausgaben nebeneinander, riskante Befehle nur mit Bestätigung. |
 | **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
 | **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Bilder, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
@@ -210,7 +219,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
-| **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
+| **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. **Vault-Hygiene**: alte (180 Tage) und mehrfach verwendete Kennwörter per HMAC erkennen, ohne sie anzuzeigen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
 | **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser), **Firewall-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
 | **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Vault, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |

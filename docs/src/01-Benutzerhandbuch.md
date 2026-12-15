@@ -96,7 +96,7 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Meldung | Wer sieht sie |
 |---|---|
 | Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
-| Zertifikat läuft in 30 bzw. 7 Tagen ab oder ist abgelaufen | Admins |
+| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins |
 | Lager knapp oder leer | Admins und UHD |
 | Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD |
 | Abweichungen bei der Server-Härtung | Admins |
@@ -254,6 +254,27 @@ Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse:
 
 ![Server anlegen](../screenshots/06-server-anlegen.png)
 
+## Server-Steckbrief
+
+Ein Klick auf einen Server in der Liste öffnet seinen **Steckbrief**: alles zu diesem Server auf einer Seite. Oben stehen die Kacheln *Uptime*, *Patch-Stand*, *Offene Aufgaben* und *Zertifikate*, darunter:
+
+* **Uptime**: alle Monitore des Servers mit Status, Verfügbarkeit über 7 und 30 Tage und Antwortzeit,
+* **Patch-Stand**: offene Updates und Sicherheitsupdates, Neustartbedarf, Kernel, letzte Meldung. Ein roter Hinweis erscheint, wenn Sicherheitsupdates länger als die eingestellte Frist (Standard 7 Tage) offen sind oder der Agent sich nicht meldet,
+* **Dokumentation**: Doku-Seiten, die den Hostnamen oder die IP-Adresse als **Schlagwort** tragen oder im Titel nennen,
+* **Letzte Sitzungen**: die letzten fünf SSH- und RDP-Sitzungen (nur Admins),
+* **Stammdaten**: Zweck, Netz und VLAN, MAC, Standort, Verantwortliche, Schlagwörter, Notizen,
+* **Wartungsfenster**, die gerade laufen oder geplant sind und einen Monitor dieses Servers betreffen,
+* **Zertifikate** des Servers (aus Vault, TLS-Prüfung und Remotedesktop) mit Restlaufzeit (nur Admins),
+* **Offene Aufgaben** zum Server; *+ Aufgabe* legt eine neue mit diesem Server an.
+
+![Server-Steckbrief](../screenshots/125-server-steckbrief.png)
+
+**Stammdaten** öffnet den bisherigen Dialog zum Bearbeiten, Admins starten von hier aus **SSH-Terminal** bzw. **Remotedesktop**. Die globale Suche (Strg+K) führt bei Servern direkt zum Steckbrief.
+
+![Steckbrief mit überfälligen Sicherheitsupdates](../screenshots/126-steckbrief-patch-faellig.png)
+
+UHD, Abteilungsleiter und Externe sehen den Steckbrief, wenn ihnen *Server & IPs* freigegeben ist, und darin nur die Abschnitte, deren Seiten sie auch sonst sehen dürfen (Uptime, Aufgaben, Doku). Sitzungen und Zertifikate sehen nur Admins.
+
 ## Netze
 
 Unter **Netze** steht je Netz eine Karte, sortiert nach VLAN: CIDR, VLAN, Gateway, eine Leiste für die Belegung und darunter **alle Server in diesem Netz** mit IP-Adresse und Uptime-Status (grün, gelb, rot; leerer Kreis = kein Monitor). Nicht-produktive Server sind markiert. Ab 12 Servern führt „+ N weitere“ zur Detailseite. Die Suche findet Netze, VLAN-Nummern, Hostnamen und IP-Adressen. Server, deren IP in keinem erfassten Netz liegt, stehen in der Karte **Ohne erfasstes Netz**.
@@ -307,6 +328,30 @@ Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt s
 ::: warning
 Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
+
+## SSH auf mehreren Servern (nur Admins)
+
+Unter *SSH → Mehrere Server* läuft ein Befehl auf **bis zu 10 Servern gleichzeitig**, die Ausgaben stehen nebeneinander. Typisch: `df -h`, `systemctl --failed`, `dnf check-update`.
+
+1. Vault entsperren (die SSH-Schlüssel liegen im Vault).
+2. **Server wählen**: Kacheln anklicken (mindestens 2, höchstens 10). Die Suche filtert nach Name, IP, System und Schlagwort.
+3. **Befehl**: einen eigenen **Schnellbefehl** „für alle Server“ wählen oder den Befehl eintippen. Mehrere Zeilen laufen nacheinander.
+4. Eigenen **SSH-Schlüssel** und **Benutzer** wählen. *Nach dem Befehl abmelden* (Standard) schließt jede Sitzung danach; ausgeschaltet bleiben die Sitzungen offen, man kann in jedem Fenster weitertippen.
+5. **Auf N Servern ausführen** zeigt Befehl und Server noch einmal zur Kontrolle.
+
+![Server und Befehl wählen](../screenshots/129-ssh-mehrere-auswahl.png)
+
+![Vor dem Ausführen bestätigen](../screenshots/130-ssh-mehrere-bestaetigen.png)
+
+Jeder Server bekommt eine **eigene, normale SSH-Sitzung**: gleicher Schlüssel aus dem Vault (nur eigene Schlüssel), Prüfung des Host-Schlüssels (ein unbekannter Server fragt im eigenen Fenster nach dem Fingerabdruck), verschlüsselte Aufzeichnung, Eintrag unter *SSH-Sitzungen*. Der Lauf selbst steht mit Befehl und Serverliste im **Protokoll** (`ssh.batch.run`). Der Status je Fenster zeigt *verbindet*, *läuft*, *fertig* oder *Fehler*; **Alle trennen** beendet alle offenen Sitzungen, **Neuer Lauf** führt zurück zur Auswahl (die Server bleiben gewählt).
+
+![Ausgaben nebeneinander](../screenshots/131-ssh-mehrere-ausgaben.png)
+
+::: warning
+**Riskante Befehle** – Neustart oder Herunterfahren, Dienste stoppen oder neu starten, Pakete aktualisieren oder entfernen, rekursives Löschen, Benutzer, Firewall, Dateisysteme – erkennt die Werkbank und verlangt zusätzlich das Häkchen **Ich habe Befehl und Server geprüft**. Das gilt auch für Schnellbefehle mit *Vor dem Ausführen nachfragen*. Die Prüfung ist ein Schutz vor dem versehentlichen Klick, kein Sicherheitsfilter.
+:::
+
+![Riskanter Befehl](../screenshots/132-ssh-mehrere-riskant.png)
 
 ## SSH-Sitzungen und Aufzeichnungen
 
@@ -471,6 +516,33 @@ Bei Zertifikaten gibt es zusätzlich **Zertifikat herunterladen** (öffentlicher
 ![Zertifikat im Vault](../screenshots/13-tresor-zertifikat.png)
 
 Jedes Anzeigen, Herunterladen, Ändern und Löschen steht mit Name und Zeit im Protokoll.
+
+## Vault-Hygiene
+
+Über der Liste prüft die Werkbank alle **Kennwörter**, die man sehen darf:
+
+* **alt**: seit mehr als 180 Tagen nicht geändert (Frist einstellbar, `VAULT_PASSWORD_MAX_DAYS`). Maßgeblich ist, wann das **Kennwort** zuletzt gesetzt wurde – nicht, wann Name oder Beschreibung geändert wurden. Der Eintrag zeigt das Datum unter *Kennwort gesetzt*.
+* **mehrfach**: dasselbe Kennwort steht in mehreren Einträgen.
+
+Betroffene Einträge tragen die Markierung *N T. alt* bzw. *mehrfach (N×)*; **Nur diese zeigen** filtert die Liste darauf. Ein neues Kennwort über **Bearbeiten** setzen – danach verschwinden die Markierungen.
+
+![Vault-Hygiene](../screenshots/128-vault-hygiene.png)
+
+Für den Vergleich zeigt die Werkbank **kein Kennwort an**: Sie bildet auf dem Server einen geheimen Fingerabdruck (HMAC) je Kennwort und vergleicht nur diese. **RDP-Zugänge anderer Personen** zählen nicht mit – sonst ließe sich über „mehrfach“ auf ein fremdes, nicht anzeigbares Kennwort schließen. Eigene RDP-Zugänge werden mitgeprüft. SSH-Schlüssel, Zertifikate und Notizen sind keine Kennwörter und werden nicht geprüft. Jede Prüfung steht im Protokoll (`vault.hygiene.check`).
+
+## Zertifikats-Ablauf
+
+**Zertifikats-Ablauf** (Knopf oben im Vault, Link im Ablauf-Hinweis, Abschnitt im Server-Steckbrief) listet **alle bekannten Zertifikate** sortiert nach Ablaufdatum:
+
+* Zertifikate im **Vault** (TLS und S/MIME),
+* Zertifikate, die eine **TLS-Prüfung** (Uptime-Monitor) zuletzt gesehen hat,
+* bestätigte **RDP-Zertifikate** der Windows-Server.
+
+Die Kacheln zählen *abgelaufen*, *≤ 7 Tage*, *8–14 Tage*, *15–30 Tage* und *länger gültig*. Filter: Zeitraum (30 Tage, 90 Tage, alle), Quelle und Suche. Ein Klick auf den Namen führt zum Vault-Eintrag, zum Monitor bzw. zum Server. Die Seite zeigt nur öffentliche Zertifikatsdaten und braucht deshalb keine Vault-Entsperrung (nur Admins).
+
+![Zertifikats-Ablauf](../screenshots/127-zertifikats-ablauf.png)
+
+Die **Glocke** warnt **30, 14 und 7 Tage** vor Ablauf und nach dem Ablauf, je Zertifikat und Stufe einmal.
 
 ## Zertifikat automatisch ausrollen
 

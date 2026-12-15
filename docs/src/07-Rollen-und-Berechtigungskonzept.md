@@ -106,8 +106,11 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Uptime ansehen und pflegen | ✓ | – | – | – |
 | Wartungsfenster planen, beenden | ✓ | wenn *Uptime: Bearbeiten* | – | – |
 | Patch-Stand ansehen | ✓ | wenn *Server & IPs* freigegeben | – | – |
+| Server-Steckbrief ansehen | ✓ (alle Abschnitte) | wenn *Server & IPs* freigegeben; Uptime, Aufgaben, Doku nur mit deren Freigabe; Sitzungen und Zertifikate nie | – | – |
+| Zertifikats-Ablauf (Vault, TLS-Prüfungen, RDP) | ✓ (ohne Vault-Entsperrung, nur öffentliche Daten) | – | – | – |
 | Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |
 | Web-SSH-Terminal öffnen (Schlüssel aus dem Vault) | ✓ nur mit **eigenen** SSH-Schlüsseln (selbst hochgeladen; Vault entsperrt, protokolliert, aufgezeichnet) | – | – | – |
+| SSH auf mehreren Servern (bis 10 gleichzeitig) | ✓ wie Web-SSH je Server; Lauf protokolliert (`ssh.batch.run`), riskante Befehle nur mit Bestätigung | – | – | – |
 | Remotedesktop öffnen (Kennwort aus dem Vault), RDP-Zertifikat bestätigen | ✓ (Vault entsperrt, protokolliert, aufgezeichnet; Zertifikatswechsel an alle Admins gemeldet) | – | – | – |
 | RDP-Kennwort im Vault anzeigen | ✗ für niemanden (nach erster RDP-Nutzung oder Sperre; nur das RDP-Gateway erhält es) | – | – | – |
 | RDP-Zugang sehen und nutzen | ✓ nur eigene (Besitz wie SSH-Schlüssel; fremde unsichtbar) | – | – | – |
@@ -122,6 +125,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Vault-TOTP anderer zurücksetzen | ✓ (nie das eigene) | – | Datenbank (Notfall) | – |
 | Vault: Metadaten sehen | ✓ (nach Entsperren) | – | Datenbank (technisch) | – |
 | Vault: Geheimnis anzeigen | ✓ (protokolliert) | – | – (nur Chiffrat) | – |
+| Vault-Hygiene (alte und mehrfache Kennwörter, nur Namen) | ✓ (Vault entsperrt, ohne fremde RDP-Zugänge, protokolliert `vault.hygiene.check`) | – | – | – |
 | Zertifikat bereitstellen (Link + PIN), zurückziehen | ✓ (protokolliert) | – | – | – |
 | CSV-Ersteller (Zeilen erzeugen) | ✓ | wenn freigegeben | – | – |
 | CSV-Ersteller: feste Felder ändern | ✓ | – | – | – |
@@ -210,3 +214,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.0 | Dezember 2026 | Web-RDP nur Admin (nicht freigebbar) |
 | 1.0 | Dezember 2026 | Rolle Extern (nur einzelne Werkzeuge), Konten löschen, Onboarding je Rolle, Protokoll unter Einstellungen |
 | 1.1 | Dezember 2026 | Rolle Extern: Seiten wie bei UHD und Abteilungsleitern freigebbar (Aus/Lesen/Bearbeiten) |
+| 1.2 | Dezember 2026 | Server-Steckbrief (Abschnitte je Freigabe), Zertifikats-Ablauf, SSH auf mehreren Servern, Vault-Hygiene (nur Admins) |
