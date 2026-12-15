@@ -3,10 +3,11 @@
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
 import { demoWhiteboard } from './demoWhiteboard';
-import type { AdminUser, AuditEntry, HardeningCheck, HostItem, LinkItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
+import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoFeatures, demoPublicMaintenances } from './demoFeatures';
+import { demoLinks } from './demoLinks';
 import { demoTransponders } from './demoTransponders';
 import { demoOnboarding } from './demoOnboarding';
 
@@ -371,29 +372,6 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
 
 
 /* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
-const LINKS: LinkItem[] = [
-  { id: 'l1', icon: 'firewall', title: 'Firewall-Verwaltung', url: 'https://fw01.example.local', group_name: 'Netzwerk', note: 'nur aus dem Admin-Netz', sort_order: 1 },
-  { id: 'l2', icon: 'router', title: 'Switch-Management', url: 'https://sw-core01.example.local', group_name: 'Netzwerk', note: '', sort_order: 2 },
-  { id: 'l3', icon: 'wifi', title: 'WLAN-Controller', url: 'https://wlc.example.local', group_name: 'Netzwerk', note: '', sort_order: 3 },
-  { id: 'l4', icon: 'server', title: 'Hypervisor-Cluster', url: 'https://vcenter.example.local/ui', group_name: 'Server', note: '', sort_order: 1 },
-  { id: 'l5', icon: 'backup', title: 'Backup-Konsole', url: 'https://backup.example.local:9443', group_name: 'Server', note: 'Jobs täglich prüfen', sort_order: 2 },
-  { id: 'l6', icon: 'chart', title: 'Grafana', url: 'https://portal.example.local/grafana/', group_name: 'Server', note: '', sort_order: 3 },
-  { id: 'l7', icon: 'support', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Anwendungen', note: '', sort_order: 1 },
-  { id: 'l8', icon: 'key', title: 'Keycloak-Admin', url: 'https://portal.example.local/auth/admin/', group_name: 'Anwendungen', note: '', sort_order: 2 },
-  { id: 'l9', icon: 'book', title: 'BSI IT-Grundschutz-Kompendium', url: 'https://www.bsi.bund.de/grundschutz', group_name: 'Doku', note: '', sort_order: 1 },
-  { id: 'l10', icon: 'wiki', title: 'Betriebshandbuch (Wiki)', url: 'https://wiki.example.local/it/betrieb', group_name: 'Doku', note: '', sort_order: 2 },
-];
-const UHD_LINKS: LinkItem[] = [
-  { id: 'u1', icon: 'support', title: 'Service-Portal', url: 'https://portal.example.local', group_name: 'Täglich', note: '', sort_order: 1 },
-  { id: 'u2', icon: 'phone', title: 'Geräteverwaltung (MDM)', url: 'https://mdm.example.local', group_name: 'Täglich', note: '', sort_order: 2 },
-  { id: 'u3', icon: 'package', title: 'Bestellportal Hardware', url: 'https://shop.example.org', group_name: 'Täglich', note: 'Rahmenvertrag', sort_order: 3 },
-  { id: 'u4', icon: 'book', title: 'Anleitung Laptop-Ausgabe', url: 'https://wiki.example.local/uhd/ausgabe', group_name: 'Anleitungen', note: '', sort_order: 1 },
-];
-const EXTERN_LINKS: LinkItem[] = [
-  { id: 'e1', icon: 'ticket', title: 'Eigenes Ticketsystem NordNetz', url: 'https://support.nordnetz.example', group_name: '', note: '', sort_order: 1 },
-  { id: 'e2', icon: 'book', title: 'Wartungsvertrag (Leistungsbeschreibung)', url: 'https://portal.nordnetz.example/vertrag', group_name: '', note: '', sort_order: 2 },
-];
-const myLinks = () => (isUhd ? UHD_LINKS : isExtern ? EXTERN_LINKS : LINKS);
 const NOTICES: Notice[] = [
   { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
   { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
@@ -591,19 +569,11 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
       audit: AUDIT.slice(0, 7).map((a) => ({ id: String(a.id), ts: a.ts, actor_name: a.actor_name, action: a.action, entity_type: a.entity_type, outcome: a.outcome })),
     };
   }
-  if (path === '/api/links' && method === 'GET') return [...myLinks()].sort((a, b) => a.group_name.localeCompare(b.group_name) || a.sort_order - b.sort_order);
-  if (path === '/api/links' && method === 'POST') { const l = { ...(body as LinkItem), id: `l${Date.now()}`, sort_order: 99 }; myLinks().push(l); return { id: l.id }; }
-  let m = /^\/api\/links\/([^/]+)$/.exec(path);
-  if (m && m[1] !== 'order') {
-    const list = myLinks(); const i = list.findIndex((x) => x.id === m![1]);
-    if (method === 'DELETE') list.splice(i, 1); else if (i >= 0) Object.assign(list[i]!, body as LinkItem);
-    return { ok: true };
-  }
   if (path === '/api/notifications') { const items = myNotices(); return { items, unread: items.filter((n) => !n.read).length }; }
   if (path === '/api/notifications/clear') { const ob = (body as { onlyRead?: boolean })?.onlyRead; for (const n of [...myNotices()]) if (!ob || n.read) { const i = NOTICES.indexOf(n); if (i >= 0) NOTICES.splice(i, 1); } return { ok: true }; }
   if (/^\/api\/notifications\/[^/]+$/.test(path) && method === 'DELETE') { const i = NOTICES.findIndex((x) => x.id === path.split('/').pop()); if (i >= 0) NOTICES.splice(i, 1); return { ok: true }; }
   if (path === '/api/notifications/read-all') { myNotices().forEach((n) => { n.read = true; }); return { ok: true }; }
-  m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
+  let m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
   if (m) { const n = NOTICES.find((x) => x.id === m![1]); if (n) n.read = true; return { ok: true }; }
   if (path === '/api/admin/tls' && method === 'GET') {
     const active = { subject: 'CN=werkbank.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:werkbank.example.local',
@@ -707,7 +677,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (extra !== undefined) return r(extra);
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
-  if (path.startsWith('/api/stock/transponders') || path.startsWith('/api/team-links')) { const t = demoTransponders(method, path, body, demoRole); if (t !== undefined) return r(t); }
+  if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole); if (l !== undefined) return r(l); }
+  if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body); if (t !== undefined) return r(t); }
   if (/^\/api\/(maintenance|patches|search|ssh|docs)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
     if (f !== undefined) return r(f);

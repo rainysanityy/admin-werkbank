@@ -56,7 +56,11 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/99-transponder.png" alt="Türtransponder"><br><sub><b>Türtransponder</b> – wer hat welchen, Rückgabe, Verlust sperren</sub></td>
-    <td width="50%"><img src="docs/screenshots/101-links-abteilung.png" alt="Abteilungs-Links"><br><sub><b>Abteilungs-Links</b> – gemeinsame Linkliste für alle, gepflegt von Admins</sub></td>
+    <td width="50%"><img src="docs/screenshots/101-links-abteilung.png" alt="Abteilungs-Links"><br><sub><b>Abteilungs-Links</b> – Kategorien mit Unterkategorien (z. B. Admins, UHD)</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/113-link-kategorie-farbe.png" alt="Kategoriefarbe wählen"><br><sub><b>Link-Kategorien</b> – Farbe frei wählbar, Unterkategorien erben sie</sub></td>
+    <td width="50%"><img src="docs/screenshots/114-link-kategorien.png" alt="Kategorien sortieren"><br><sub><b>Kategorien verwalten</b> – sortieren, verschachteln, umbenennen</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>

@@ -592,11 +592,30 @@ Unter **Meine Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-O
 
 ![Meine Links](../screenshots/42-meine-links.png)
 
-* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Gruppe (z. B. *Netzwerk*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
+* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Kategorie (z. B. *Netzwerk* oder *Abteilung → Admins*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
 * Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
 * Die Links unter *Meine Links* sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
 
 ![Link anlegen](../screenshots/43-link-anlegen.png)
+
+## Kategorien, Unterkategorien und Farben
+
+Links lassen sich in **Kategorien** und eine Ebene **Unterkategorien** ordnen, z. B. *Abteilung* mit den Unterkategorien *Admins* und *UHD*. Das gilt für *Meine Links* (eigene Kategorien, nur für das eigene Konto) und für die *Abteilungs-Links* (gemeinsame Kategorien, nur Admins ändern sie; jede Änderung steht im Protokoll).
+
+![Abteilungs-Links mit Unterkategorien (dunkel)](../screenshots/115-links-abteilung-dunkel.png)
+
+* **Kategorien** (Knopf oben rechts) zeigt alle Kategorien als Baum: Pfeile ändern die Reihenfolge, das Ordner-Symbol legt eine Unterkategorie an, der Stift öffnet Name, Farbe und Ebene. *Kategorie anlegen* legt eine neue oberste Kategorie an.
+* Am Kopf jeder Kategorie: **Link hier hinzufügen** (Kategorie ist vorgewählt), **Unterkategorie anlegen** und **Farbe/Name** (Paletten-Symbol).
+* **Farbe**: *Auto* wählt wie bisher einen Farbton aus dem Namen; dazu sechs Farbtöne des Designs, die sich hell/dunkel anpassen, elf feste Farben und *Eigene* mit freiem Farbwähler. Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie. Die Farbe gilt für Überschrift, Symbol und Rahmen der Kacheln, auch auf der Startseite.
+* **Liegt in** verschiebt eine Kategorie unter eine andere oder zurück auf die oberste Ebene. Eine Kategorie mit eigenen Unterkategorien bleibt oben (nur zwei Ebenen).
+* Im Link-Fenster legt **Neue Kategorie …** direkt eine Kategorie an und wählt sie für den Link aus.
+* **Löschen** einer Kategorie löscht keine Links: Links einer Unterkategorie wandern in die Oberkategorie, Links einer obersten Kategorie (samt ihrer Unterkategorien) nach *Ohne Kategorie*.
+
+![Kategorie bearbeiten: Farbe wählen](../screenshots/113-link-kategorie-farbe.png)
+
+![Kategorien sortieren](../screenshots/114-link-kategorien.png)
+
+Beim Update auf diese Version werden die bisherigen Gruppen automatisch zu Kategorien (Farbe *Auto*, also wie vorher); kein Link geht verloren.
 
 ::: warning
 Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Vault.

@@ -206,6 +206,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     try {
       const { rows } = await pool.query<{ links: string; tasks: string; totp: string }>(
         `WITH l AS (DELETE FROM user_links WHERE owner_sub = $1 RETURNING 1),
+              k AS (DELETE FROM link_categories WHERE owner_sub = $1 RETURNING 1),
               r AS (DELETE FROM notification_reads WHERE user_sub = $1 RETURNING 1),
               o AS (DELETE FROM vault_totp WHERE sub = $1 RETURNING 1),
               u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
