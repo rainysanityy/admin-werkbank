@@ -42,8 +42,7 @@ show_secret() {
 }
 restart() {
   werkbank-ctl docker compose up -d backend proxy >/dev/null
-  local i
-  for i in $(seq 1 30); do
+  for _ in $(seq 1 30); do
     sleep 2
     [[ "$(werkbank-ctl docker compose ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$1=="backend"{print $2}')" == healthy ]] && { ok "Backend und Proxy neu gestartet"; return 0; }
   done
@@ -100,11 +99,11 @@ if [[ -n "$pem" ]]; then
     out=/root/werkbank-ca-fuer-portal.pem
     openssl x509 <<< "$pem" > "$out"
     warn "Die Werkbank nutzt noch ein selbstsigniertes Zertifikat. Das Portal muss genau diesem vertrauen:"
-    echo "    ${out} auf den Portal-Server kopieren und dort bei „CA-Datei“ angeben."
+    echo "    ${out} auf den Portal-Server kopieren und dort bei 'CA-Datei' angeben."
     echo "    Besser: echtes Zertifikat einspielen (Einstellungen → Zertifikat), dann genügt dort der Vorschlag."
   else
     ok "Zertifikat der Werkbank ausgestellt von: ${iss}"
-    echo "    Im Portal-Skript bei „CA-Datei“ den Vorschlag übernehmen, wenn der Portal-Server dieser CA vertraut."
+    echo "    Im Portal-Skript bei 'CA-Datei' den Vorschlag übernehmen, wenn der Portal-Server dieser CA vertraut."
   fi
 fi
 
@@ -114,6 +113,6 @@ $(b 'Weiter auf dem Portal-Server') (als srp in /srv/srp/app, nach dem Update au
     ./scripts/werkbank-kopplung.sh
     Adresse der Werkbank: https://${host}
 
-Optional TLS: Tresor → Portal-Zertifikat öffnen → „Automatisch ausrollen“ → portal.
-Prüfen: Protokoll der Werkbank zeigt Zugriffe als „dienst:service-account-servicerequest-werkbank“.
+Optional TLS: Tresor → Portal-Zertifikat öffnen → 'Automatisch ausrollen' → portal.
+Prüfen: Protokoll der Werkbank zeigt Zugriffe als 'dienst:service-account-servicerequest-werkbank'.
 EOF
