@@ -10,6 +10,11 @@
 #    sudo werkbank-ctl ./scripts/backup.sh
 #    sudo werkbank-ctl            # interaktive Shell als werkbank (exit zum Beenden)
 #
+#  Kurzformen:
+#    sudo werkbank-ctl status             # = docker compose ps -a
+#    sudo werkbank-ctl logs [dienst …]    # = docker compose logs --tail 80 [dienst …]
+#    sudo werkbank-ctl restart [dienst …] # = docker compose restart [dienst …]
+#
 #  Installiert nach /usr/local/sbin/werkbank-ctl (install/werkbank-install.sh).
 # =============================================================================
 set -euo pipefail
@@ -27,6 +32,11 @@ if [[ -r /etc/profile.d/90-proxy.sh ]]; then
   done < <(sed -n 's/^export[[:space:]]\+//p' /etc/profile.d/90-proxy.sh | tr ' ' '\n')
 fi
 [[ $# -gt 0 ]] || set -- bash --noprofile --norc -i
+case "$1" in
+  status)  shift; set -- docker compose ps -a "$@" ;;
+  logs)    shift; set -- docker compose logs --tail 80 "$@" ;;
+  restart) shift; set -- docker compose restart "$@" ;;
+esac
 cd "$APP_DIR"
 exec runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" TERM="${TERM:-xterm}" \
   PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
