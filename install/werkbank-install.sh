@@ -84,6 +84,10 @@ cidr_ok "$ADMIN_CIDR" || die "ADMIN_CIDR muss ein Netz (10.10.0.0/24) oder 'all'
 cidr_ok "$ALLOW_CIDR" || die "ALLOW_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
 [[ -z "$BACKUP_AGE_RECIPIENT" || "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] \
   || die "BACKUP_AGE_RECIPIENT ist kein gültiger age-Schlüssel (age1…)."
+for s in $NTP_SERVERS; do
+  [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]] \
+    || die "NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?). Interne Zeitserver eintragen, z. B. NTP_SERVERS=\"dc01.meine.domain 10.0.0.10\"."
+done
 for f in "$CA_FILE" "$TLS_CERT" "$TLS_KEY"; do [[ -z "$f" || -r "$f" ]] || die "Datei ${f} nicht lesbar."; done
 [[ -n "$TLS_CERT" && -z "$TLS_KEY" || -z "$TLS_CERT" && -n "$TLS_KEY" ]] && die "TLS_CERT und TLS_KEY nur gemeinsam angeben."
 

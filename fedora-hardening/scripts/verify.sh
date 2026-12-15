@@ -27,7 +27,7 @@ chk_k() { if [[ $IS_WSL == yes ]]; then na "$1" "im WSL-Kernel nicht verfügbar"
 # Wirksame SSH-Konfiguration: sshd -T; gelingt das nicht (z. B. im systemd-Timer ohne /run/sshd),
 # werden die Konfigurationsdateien ausgewertet – wie sshd: erster Treffer gilt, Drop-ins zuerst, bis zum ersten Match-Block.
 # Nur Zeilen "schlüssel wert" übernehmen (Warnungen o. Ä. auf stdout ignorieren), Schlüssel klein, ohne CR.
-SSHD_T="$(sshd -T 2>/dev/null | tr -d '\r' | awk 'NF>=2 && $1 ~ /^[A-Za-z]+$/ {$1=tolower($1); print}')"
+SSHD_T="$(sshd -T 2>/dev/null | tr -d '\r' | awk 'NF>=2 && $1 ~ /^[A-Za-z][A-Za-z0-9]*$/ {$1=tolower($1); print}')"
 if ! grep -q '^permitrootlogin ' <<<"$SSHD_T"; then
   SSHD_T="$( { for f in /etc/ssh/sshd_config.d/*.conf; do [[ -r "$f" ]] && cat "$f"; done; cat /etc/ssh/sshd_config 2>/dev/null; } \
     | awk 'tolower($1)=="match"{exit} /^[[:space:]]*($|#)/{next} tolower($1)=="include"{next} {k=tolower($1); if(!(k in s)){s[k]=1; $1=k; if(NF==2) $2=tolower($2); print}}')"
@@ -40,7 +40,11 @@ chk_k "SELinux enforcing"                     '[[ $(getenforce) == Enforcing ]]'
 chk "SELinux-Konfig persistent enforcing"     'grep -q "^SELINUX=enforcing" /etc/selinux/config'
 if [[ $IS_WSL == yes ]]; then na "Keine Dienste ohne SELinux-Einschränkung" "im WSL-Kernel nicht verfügbar"
 else
-  unc=$(ps -eZ 2>/dev/null | awk '$1 ~ /unconfined_service_t/ {print $NF}' | sort -u | paste -sd, -)
+  # Eigene Prüfung auslassen: Läuft verify.sh per systemd-Timer (Einstellungen → Härtung), haben das Skript
+  # und seine Hilfsprogramme (awk, ps, sort …) selbst unconfined_service_t. systemd startet jeden Dienst in
+  # einer eigenen Sitzung – alles mit derselben Sitzungs-ID gehört zu dieser Prüfung.
+  mysid=$(ps -o sid= -p $$ 2>/dev/null | tr -d ' ')
+  unc=$(ps -eo label=,sid=,comm= 2>/dev/null | awk -v me="${mysid:-x}" '$1 ~ /unconfined_service_t/ && $2 != me {print $3}' | sort -u | paste -sd, -)
   if [[ -z "$unc" ]]; then pass "Keine Dienste ohne SELinux-Einschränkung"; else fail "Keine Dienste ohne SELinux-Einschränkung" "unconfined_service_t: $unc"; fi
 fi
 chk_k "Boolean container_manage_cgroup=off"   '[[ $(getsebool container_manage_cgroup | awk "{print \$3}") == off ]]'

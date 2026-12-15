@@ -118,7 +118,11 @@ fi
 if systemctl list-unit-files werkbank-backup.service >/dev/null 2>&1; then
   res=$(systemctl show werkbank-backup.service -p Result --value 2>/dev/null)
   ts=$(systemctl show werkbank-backup.service -p ExecMainExitTimestamp --value 2>/dev/null)
-  if [[ -z "$ts" || "$ts" == "n/a" ]]; then add "Betrieb" "Letzte Datensicherung" warn "noch nicht gelaufen"
+  envf=$(systemctl show werkbank-backup.service -p WorkingDirectory --value 2>/dev/null)/.env
+  rcp=$(sed -n 's/^BACKUP_AGE_RECIPIENT=//p' "$envf" 2>/dev/null | tail -n1 | tr -d "\"' ")
+  if [[ -f "$envf" && ( -z "$rcp" || "$rcp" == age1replace* ) ]]; then
+    add "Betrieb" "Letzte Datensicherung" fail "nicht eingerichtet: BACKUP_AGE_RECIPIENT fehlt in ${envf} – Schlüssel erzeugen mit: age-keygen -o werkbank-backup.key (privaten Schlüssel offline aufbewahren), Public Key (age1…) eintragen, dann: sudo systemctl start werkbank-backup"
+  elif [[ -z "$ts" || "$ts" == "n/a" ]]; then add "Betrieb" "Letzte Datensicherung" warn "noch nicht gelaufen"
   else
     age=$(( ( $(date +%s) - $(date -d "$ts" +%s) ) / 3600 ))
     if [[ "$res" != success ]]; then add "Betrieb" "Letzte Datensicherung" fail "fehlgeschlagen ($res) am $(date -d "$ts" '+%d.%m.%Y %H:%M') – prüfen mit: journalctl -u werkbank-backup"

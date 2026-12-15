@@ -52,6 +52,9 @@ SHELL_TIMEOUT="${SHELL_TIMEOUT:-900}"
 if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
   echo "LOG_SERVER muss host:port sein (z. B. 10.10.0.5:514)"; exit 1
 fi
+for s in ${NTP_SERVERS:-}; do
+  [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]] || { echo "NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?)"; exit 1; }
+done
 [[ "$SHELL_TIMEOUT" =~ ^[0-9]{2,5}$ ]] || { echo "SHELL_TIMEOUT muss eine Zahl (Sekunden) sein"; exit 1; }
 LOG="/var/log/werkbank-hardening.log"
 
@@ -118,6 +121,13 @@ printf '[Manager]\nCtrlAltDelBurstAction=none\n' > /etc/systemd/system.conf.d/90
 systemctl daemon-reload
 ok "Strg+Alt+Entf deaktiviert"
 install_file "${FILES}/modprobe/90-bsi-blacklist.conf" /etc/modprobe.d/90-bsi-blacklist.conf
+# Namensauflösung per Multicast (LLMNR Port 5355, mDNS 5353) abschalten – im Servernetz unnötig, Spoofing-Risiko
+if systemctl is-enabled systemd-resolved &>/dev/null; then
+  install -d -m 0755 /etc/systemd/resolved.conf.d
+  printf '[Resolve]\nLLMNR=no\nMulticastDNS=no\n' > /etc/systemd/resolved.conf.d/90-bsi.conf
+  chmod 0644 /etc/systemd/resolved.conf.d/90-bsi.conf
+  systemctl try-restart systemd-resolved && ok "LLMNR/mDNS deaktiviert (systemd-resolved)"
+fi
 
 # -----------------------------------------------------------------------------
 step "3. SELinux enforcing (SYS.1.3, AC-3)"
