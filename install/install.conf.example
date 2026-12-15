@@ -52,6 +52,10 @@ TLS_KEY=
 NTP_SERVERS=
 # Zentraler Log-Server host:port (TCP); leer = keine Weiterleitung
 LOG_SERVER=
+# Cockpit-Weboberfläche (https://<server>:9090, nur TLS, Anmeldung mit lokalem Konto) freigeben: yes|no
+COCKPIT=no
+# optional nur aus diesem Netz (z. B. 10.10.0.0/24), Default alle Netze
+COCKPIT_CIDR=all
 # Öffentlicher age-Schlüssel für Backups (age1…); privater Schlüssel bleibt offline
 BACKUP_AGE_RECIPIENT=
 # Wer ohne Konto die Statusseite / Zertifikats-Abholung erreichen darf (leer = wie ALLOW_CIDR)

@@ -110,8 +110,9 @@ fi
 # Offene Ports: nur SSH, Werkbank (8080/8443) und lokale Dienste erwartet
 if command -v ss >/dev/null 2>&1; then
   ports=$(ss -Hltn 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1)' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu | paste -sd' ' -)
-  extra=$(tr ' ' '\n' <<<"$ports" | grep -vxE '22|8080|8443' | paste -sd' ' -)
-  if [[ -z "$extra" ]]; then add "Netz" "Offene TCP-Ports" pass "nur ${ports:-keine} (SSH, Werkbank)"
+  okports='22|8080|8443'; grep -qs '^COCKPIT=yes' /etc/werkbank/hardening.env && okports+='|9090'
+  extra=$(tr ' ' '\n' <<<"$ports" | grep -vxE "$okports" | paste -sd' ' -)
+  if [[ -z "$extra" ]]; then add "Netz" "Offene TCP-Ports" pass "nur ${ports:-keine} (SSH, Werkbank$([[ $okports == *9090* ]] && echo ', Cockpit'))"
   else add "Netz" "Offene TCP-Ports" warn "zusätzlich offen: ${extra} – prüfen, ob benötigt (firewalld lässt sie trotzdem nicht durch, außer freigegeben)"; fi
 fi
 # Letzte Datensicherung

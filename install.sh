@@ -112,7 +112,9 @@ else
     echo "# Erzeugt von install.sh am $(date -Is). Neu abfragen: sudo ./install.sh --neu"
     for kv in "WERKBANK_HOSTNAME=$HOST" "KEYCLOAK_ORIGIN=$KC" "KEYCLOAK_REALM=$REALM" "ADMIN_USERS=$USERS" \
               "ADMIN_CIDR=$ADMIN_NET" "ALLOW_CIDR=$ALLOW_NET" "PROXY_URL=" "NO_PROXY_EXTRA=$NOPROXY" \
-              "CRYPTO_MIN_RSA=$RSA" "NTP_SERVERS=$NTP" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE"; do
+              "CRYPTO_MIN_RSA=$RSA" "NTP_SERVERS=$NTP" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE" \
+              "COCKPIT=$(sed -n 's/^COCKPIT=//p' /etc/werkbank/hardening.env 2>/dev/null | tail -n1)" \
+              "COCKPIT_CIDR=$(sed -n 's/^COCKPIT_CIDR=//p' /etc/werkbank/hardening.env 2>/dev/null | tail -n1)"; do
       printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"
     done
   } > "$CONF"

@@ -90,6 +90,13 @@ else
   chk "SSH nur aus dem Admin-Netz"            'firewall-cmd --zone=werkbank --list-rich-rules | grep "service name=\"ssh\"" | grep -q "source address"'
 fi
 chk "Weiterleitung 443->8443"                 'firewall-cmd --zone=werkbank --list-forward-ports | grep -q "port=443:proto=tcp:toport=8443"'
+# Cockpit: nur wenn bewusst freigegeben (COCKPIT=yes in /etc/werkbank/hardening.env), dann nur per TLS
+if grep -q '^COCKPIT=yes' /etc/werkbank/hardening.env 2>/dev/null; then
+  chk "Cockpit (9090) freigegeben, nur TLS"   'systemctl is-active cockpit.socket && ! grep -qiE "^\s*AllowUnencrypted\s*=\s*true" /etc/cockpit/cockpit.conf 2>/dev/null' "bewusst freigegeben (COCKPIT=yes)"
+  chk "Cockpit: root-Anmeldung gesperrt"      'grep -qx root /etc/cockpit/disallowed-users'
+else
+  chk "Cockpit nicht von außen erreichbar"     '! firewall-cmd --zone=werkbank --list-services | grep -qw cockpit && ! firewall-cmd --zone=werkbank --list-rich-rules | grep -q "service name=\"cockpit\""'
+fi
 sec "Kernel"
 # Alle Kernelparameter aus der installierten Härtungsdatei prüfen (Soll = Datei, Ist = laufender Kernel)
 SYSCTL_FILE=/etc/sysctl.d/90-bsi-hardening.conf

@@ -114,3 +114,6 @@ Hinweise: Alle WSL-Distributionen teilen sich einen Kernel – sysctl-Werte wie 
 anderen Distributionen (z. B. Docker Desktop). Ressourcenlimits für rootless Container brauchen cgroup v2; falls `harden.sh`
 davor warnt, in `%UserProfile%\.wslconfig` unter `[wsl2]` die Zeile `kernelCommandLine = cgroup_no_v1=all` ergänzen.
 
+## Cockpit (optional)
+
+`COCKPIT=yes` gibt die Cockpit-Weboberfläche auf Port 9090 frei (nur TLS, Anmeldung per PAM mit lokalem Konto, `root` gesperrt, faillock). Standard ist aus: `cockpit.socket` wird deaktiviert, der Port bleibt zu. `COCKPIT_CIDR=10.10.0.0/24` beschränkt den Zugriff optional auf ein Netz. `verify.sh` liest die Einstellung aus `hardening.env`.

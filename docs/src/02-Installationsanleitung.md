@@ -324,6 +324,8 @@ Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh`
 
 `LOG_SERVER` (host:port, TCP) ist optional und leitet alle Protokolle per rsyslog an einen zentralen Log-Server weiter; ohne ihn erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
 
+**Cockpit (optional):** Mit `COCKPIT=yes` gibt `harden.sh` (bzw. der Installer mit `COCKPIT=yes` in `/root/werkbank-install.conf`) die Cockpit-Weboberfläche auf `https://<server>:9090` frei (nur TLS, Anmeldung mit dem lokalen Konto und Kennwort, `root` gesperrt, faillock). Ohne Angabe bleibt Cockpit aus und Port 9090 zu. Optional nur aus einem Netz: `COCKPIT_CIDR=10.10.0.0/24`. Die Einstellung steht in `/etc/werkbank/hardening.env`; `verify.sh` prüft dann TLS und die Root-Sperre statt „Cockpit nicht erreichbar“.
+
 Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Docker an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
 
 ## A.3 – Projekt bereitstellen

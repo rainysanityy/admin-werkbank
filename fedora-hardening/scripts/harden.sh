@@ -15,6 +15,8 @@
 #     INSTALL_DOCKER   yes|no – Docker CE rootless installieren (Default: yes)
 #     NTP_SERVERS      Leerzeichen-getrennt (Default: aus files/misc/chrony-sources.conf)
 #     SKIP_SSH         yes – SSH-Härtung überspringen (z. B. bei fehlenden Keys)
+#     COCKPIT          yes – Cockpit-Weboberfläche auf Port 9090 freigeben (nur TLS; Default: no = aus)
+#     COCKPIT_CIDR     optional: Cockpit nur aus diesem Netz (Default: all)
 #     PROXY_URL        HTTP-Proxy für Internetzugang, z. B. http://191.4.3.9:8080
 #                      (dnf, git, curl, Docker-Pulls und -Builds des Dienstkontos)
 #     NO_PROXY_EXTRA   zusätzliche Ausnahmen, kommagetrennt (z. B. .firma.local,10.0.0.0/8)
@@ -47,6 +49,13 @@ WB_USER="${WB_USER:-werkbank}"
 APP_DIR="${APP_DIR:-/srv/werkbank/app}"
 INSTALL_DOCKER="${INSTALL_DOCKER:-yes}"
 SKIP_SSH="${SKIP_SSH:-no}"
+COCKPIT="${COCKPIT:-no}"            # yes = Cockpit-Weboberfläche (Port 9090, nur TLS) freigeben
+COCKPIT_CIDR="${COCKPIT_CIDR:-all}"  # optional: nur aus diesem Netz (Default: alle Netze)
+[[ "$COCKPIT" =~ ^(yes|no|1|0|ja|nein)$ ]] || { echo "COCKPIT muss yes oder no sein"; exit 1; }
+[[ "$COCKPIT" =~ ^(1|ja)$ ]] && COCKPIT=yes; [[ "$COCKPIT" =~ ^(0|nein)$ ]] && COCKPIT=no
+if [[ "$COCKPIT_CIDR" != all && ! "$COCKPIT_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; then
+  echo "COCKPIT_CIDR muss ein IPv4-Netz (z. B. 10.10.0.0/24) oder 'all' sein"; exit 1
+fi
 LOG_SERVER="${LOG_SERVER:-}"
 SHELL_TIMEOUT="${SHELL_TIMEOUT:-900}"
 if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
@@ -109,6 +118,7 @@ step "2. Nicht benötigte Dienste deaktivieren (SYS.1.3)"
 for s in avahi-daemon.service avahi-daemon.socket cups.service cups.socket bluetooth.service \
          ModemManager.service rpcbind.service rpcbind.socket nfs-server.service \
          cockpit.socket kdump.service; do
+  [[ "$s" == cockpit.socket && "$COCKPIT" == yes ]] && continue
   if systemctl list-unit-files "$s" &>/dev/null && systemctl is-enabled "$s" &>/dev/null; then
     systemctl disable --now "$s" && ok "deaktiviert: $s"
   fi
@@ -240,7 +250,7 @@ else
 fi
 awk -v r="$SSH_RULE" '{ sub(/@SSH_RULE@/, r); print }' "${FILES}/firewalld/werkbank.xml" > /etc/firewalld/zones/werkbank.xml
 install -d -m 0755 /etc/werkbank
-printf 'ADMIN_CIDR=%s\n' "$ADMIN_CIDR" > /etc/werkbank/hardening.env
+printf 'ADMIN_CIDR=%s\nCOCKPIT=%s\nCOCKPIT_CIDR=%s\n' "$ADMIN_CIDR" "$COCKPIT" "$COCKPIT_CIDR" > /etc/werkbank/hardening.env
 restorecon -F /etc/firewalld/zones/werkbank.xml || true
 firewall-cmd --reload >/dev/null
 if command -v nmcli >/dev/null; then
@@ -253,6 +263,23 @@ for ifc in $IFACES; do
 done
 firewall-cmd --set-default-zone=werkbank >/dev/null
 firewall-cmd --permanent --remove-service=cockpit --zone=werkbank >/dev/null 2>&1 || true
+# Cockpit (optional, COCKPIT=yes): Weboberfläche zur Serververwaltung auf 9090 – nur TLS, Anmeldung über PAM
+# (lokales Kennwort, faillock, root gesperrt über /etc/cockpit/disallowed-users). Die Zonendatei wird oben
+# neu geschrieben – eine frühere Freigabe ist damit entfernt, wenn COCKPIT nicht mehr yes ist.
+if [[ "$COCKPIT" == yes ]]; then
+  rpm -q cockpit-ws &>/dev/null || dnf -y install cockpit-ws cockpit-system cockpit-bridge
+  install -d -m 0755 /etc/cockpit
+  touch /etc/cockpit/cockpit.conf
+  sed -i -E '/^\s*AllowUnencrypted\s*=/d' /etc/cockpit/cockpit.conf   # kein unverschlüsseltes HTTP
+  grep -qx root /etc/cockpit/disallowed-users 2>/dev/null || echo root >> /etc/cockpit/disallowed-users
+  systemctl enable --now cockpit.socket >/dev/null
+  if [[ "$COCKPIT_CIDR" == all ]]; then
+    firewall-cmd --permanent --zone=werkbank --add-service=cockpit >/dev/null
+  else
+    firewall-cmd --permanent --zone=werkbank --add-rich-rule="rule family=\"ipv4\" source address=\"${COCKPIT_CIDR}\" service name=\"cockpit\" accept" >/dev/null
+  fi
+  ok "Cockpit freigegeben: https://$(hostname -f 2>/dev/null || hostname):9090 (aus: ${COCKPIT_CIDR})"
+fi
 firewall-cmd --set-log-denied=unicast >/dev/null
 firewall-cmd --reload >/dev/null
 ok "Aktive Zone: $(firewall-cmd --get-default-zone) – $(firewall-cmd --zone=werkbank --list-services)"
