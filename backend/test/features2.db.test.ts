@@ -155,6 +155,23 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const other = (await call('admin2', 'GET', '/api/vault')).body.find((i: { id: string }) => i.id === v.body.id);
     expect(other).toMatchObject({ mine: false, owner_name: `admin-${tag}` });
     expect((await call('admin2', 'POST', '/api/ssh/sessions', { host_id: hostId, vault_id: v.body.id, login_user: 'deploy' })).body.error).toBe('ssh_key_not_owner');
+    // Schnellbefehle: je Person, global oder je Server; fremde Befehle unsichtbar und nicht änderbar
+    const g = await call('admin', 'POST', '/api/ssh/snippets', { name: 'Uptime', command: 'uptime\r\n', host_id: null });
+    expect(g.status).toBe(201);
+    expect(g.body.command).toBe('uptime');
+    const h = await call('admin', 'POST', '/api/ssh/snippets', { name: 'Neustart', command: 'sudo systemctl restart nginx', host_id: otherHostId, confirm: true });
+    expect(h.status).toBe(201);
+    expect((await call('admin', 'GET', `/api/ssh/snippets?host_id=${hostId}`)).body.map((x: { id: string }) => x.id)).toEqual([g.body.id]);
+    expect((await call('admin', 'GET', `/api/ssh/snippets?host_id=${otherHostId}`)).body.map((x: { id: string }) => x.id)).toEqual([g.body.id, h.body.id]);
+    expect((await call('admin', 'PUT', '/api/ssh/snippets-order', { ids: [h.body.id, g.body.id] })).status).toBe(200);
+    expect((await call('admin', 'GET', '/api/ssh/snippets')).body.map((x: { id: string }) => x.id)).toEqual([h.body.id, g.body.id]);
+    expect((await call('admin2', 'GET', '/api/ssh/snippets')).body).toEqual([]);
+    expect((await call('admin2', 'PUT', `/api/ssh/snippets/${g.body.id}`, { name: 'x', command: 'id' })).status).toBe(404);
+    expect((await call('admin2', 'DELETE', `/api/ssh/snippets/${g.body.id}`)).status).toBe(404);
+    expect((await call('lead', 'GET', '/api/ssh/snippets')).status).toBe(403);
+    expect((await call('admin', 'PUT', `/api/ssh/snippets/${g.body.id}`, { name: 'Last', command: 'uptime; free -h', run: false })).body).toMatchObject({ name: 'Last', run: false });
+    expect((await call('admin', 'POST', '/api/ssh/snippets', { name: '', command: 'x' })).status).toBe(400);
+    expect((await call('admin', 'DELETE', `/api/ssh/snippets/${h.body.id}`)).status).toBe(200);
     // Schlüssel aus der Zeit vor Migration 025 (ohne Besitz bzw. alte Keycloak-ID): nur die anlegende Person übernimmt ihn
     const legacy = await call('admin', 'POST', '/api/vault', { kind: 'ssh', name: `SSH alt ${tag}`, username: 'deploy', host_id: hostId, secret: { privateKey: pem } });
     await pool.query(`UPDATE vault_items SET owner_sub = NULL, owner_name = NULL, created_by = upper(created_by) WHERE id = $1`, [legacy.body.id]);
