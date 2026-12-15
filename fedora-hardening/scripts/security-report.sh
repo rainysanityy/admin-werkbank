@@ -120,7 +120,11 @@ if systemctl list-unit-files werkbank-backup.service >/dev/null 2>&1; then
   ts=$(systemctl show werkbank-backup.service -p ExecMainExitTimestamp --value 2>/dev/null)
   envf=$(systemctl show werkbank-backup.service -p WorkingDirectory --value 2>/dev/null)/.env
   rcp=$(sed -n 's/^BACKUP_AGE_RECIPIENT=//p' "$envf" 2>/dev/null | tail -n1 | tr -d "\"' ")
-  if [[ -f "$envf" && ( -z "$rcp" || "$rcp" == age1replace* ) ]]; then
+  bmode=$(sed -n 's/^BACKUP_MODE=//p' "$envf" 2>/dev/null | tail -n1 | tr -d "\"' ")
+  breason=$(sed -n 's/^BACKUP_MODE_REASON=//p' "$envf" 2>/dev/null | tail -n1 | tr -d "\"'")
+  if [[ "$bmode" == vm ]]; then
+    add "Betrieb" "Letzte Datensicherung" skip "Kein App-Backup (BACKUP_MODE=vm): ${breason:-die ganze VM wird täglich gesichert}. Wiederherstellung = VM-Sicherung zurückspielen; OpenBao-Schlüsselteile werden zusätzlich benötigt."
+  elif [[ -f "$envf" && ( -z "$rcp" || "$rcp" == age1replace* ) ]]; then
     add "Betrieb" "Letzte Datensicherung" fail "nicht eingerichtet: BACKUP_AGE_RECIPIENT fehlt in ${envf} – Schlüssel erzeugen mit: age-keygen -o werkbank-backup.key (privaten Schlüssel offline aufbewahren), Public Key (age1…) eintragen, dann: sudo systemctl start werkbank-backup"
   elif [[ -z "$ts" || "$ts" == "n/a" ]]; then add "Betrieb" "Letzte Datensicherung" warn "noch nicht gelaufen"
   else

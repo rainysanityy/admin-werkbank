@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.0"
+version: "1.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -17,7 +17,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 |---|---|
 | Betriebszeit | 24/7 automatisch, Betreuung zu Dienstzeiten |
 | Tolerierbare Ausfallzeit | 24 Stunden (Notfallumschlag als Rückfall) |
-| Wiederherstellungsziel (RPO) | 24 Stunden (tägliches Backup) |
+| Wiederherstellungsziel (RPO) | 24 Stunden (tägliches App-Backup oder tägliche VM-Sicherung) |
 | Wiederanlaufzeit (RTO) | 4 Stunden bei vorhandenem Server, 1 Arbeitstag bei Neuaufbau |
 | Nutzende | Admins mit Rolle `werkbank-admin` (erwartet unter 30) |
 | Wartungsfenster | nach Absprache, Ankündigung an die Admins |
@@ -226,6 +226,24 @@ Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Key
 
 Alles ist mit age an den öffentlichen Schlüssel `BACKUP_AGE_RECIPIENT` verschlüsselt. Der private Schlüssel liegt **offline** (Kryptokonzept). Das Backup-Verzeichnis muss zusätzlich auf ein anderes System übertragen werden (z. B. durch die zentrale Datensicherung), sonst schützt es nicht vor Verlust des Servers.
 
+## Alternative: Sicherung über die VM (BACKUP_MODE=vm)
+
+Wird die ganze VM täglich durch die zentrale Datensicherung (Hypervisor/Backup-Software) gesichert, kann das App-Backup entfallen. Dann in `/srv/werkbank/app/.env`:
+
+```bash
+BACKUP_MODE=vm
+BACKUP_MODE_REASON="Ganze VM wird täglich durch die zentrale Datensicherung gesichert"
+```
+
+und den Timer abschalten: `sudo systemctl disable --now werkbank-backup.timer`. `backup.sh` beendet sich in diesem Modus ohne Fehler; *Einstellungen → Härtung* zeigt *Letzte Datensicherung* als **bewusst nicht umgesetzt** mit der Begründung.
+
+Bedingungen und Grenzen:
+
+* Die VM-Sicherung muss alle Platten der VM umfassen (Datenbank, OpenBao und Schlüssel liegen in den Docker-Volumes unter `/home/werkbank/.local/share/docker`).
+* Eine VM-Sicherung im laufenden Betrieb ist **absturzkonsistent**: PostgreSQL und OpenBao (Raft) starten danach wie nach einem Stromausfall und stellen sich selbst wieder her. Sicherer ist ein Snapshot mit Gastagent (Quiescing, z. B. VMware Tools); ein Probe-Restore in ein isoliertes Netz gehört in die Abnahme (Anhang, Punkt 7).
+* Einzelne Daten (z. B. ein versehentlich gelöschter Vault-Eintrag) lassen sich nur durch Zurückspielen der ganzen VM bzw. durch einen Restore in eine Kopie zurückholen. Wer das braucht, lässt zusätzlich `BACKUP_MODE=app` mit age-Schlüssel laufen.
+* Nach dem Zurückspielen ist OpenBao versiegelt: **drei Schlüsselteile** sind weiterhin nötig.
+
 ::: warning
 Ohne **drei OpenBao-Schlüsselteile** ist der OpenBao-Snapshot wertlos und alle Vault-Einträge, die über OpenBao verschlüsselt sind, sind verloren. Backup und Schlüsselteile gehören zusammen zur Wiederherstellung.
 :::
@@ -388,3 +406,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.8 | Dezember 2026 | Türtransponder (Routinen, Runbook Verlust, Löschfrist), Abteilungs-Links |
 | 0.9 | Dezember 2026 | Ein- und Austritt (Onboarding, Konten löschen), Rolle Extern in der Rezertifizierung; Update: `keycloak-client.mjs` erneut ausführen (Gruppe `/Werkbank-Extern`) |
 | 1.0 | Dezember 2026 | Web-RDP: Container `rdpgw` und `guacd`, Netze, Zertifikatswechsel, Runbooks, Gateway-Token |
+| 1.1 | Dezember 2026 | Datensicherung über die VM (`BACKUP_MODE=vm`) als Alternative zum App-Backup |

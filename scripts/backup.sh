@@ -16,6 +16,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
 
+# BACKUP_MODE=vm: Sicherung übernimmt die tägliche VM-Sicherung (Hypervisor) – dieses Skript tut nichts
+if [[ "${BACKUP_MODE:-app}" == vm ]]; then
+  echo "BACKUP_MODE=vm – Datensicherung über die VM-Sicherung, kein App-Backup"
+  exit 0
+fi
 : "${BACKUP_DIR:?BACKUP_DIR fehlt}"
 if [[ -z "${BACKUP_AGE_RECIPIENT:-}" || "$BACKUP_AGE_RECIPIENT" == age1replace* ]]; then
   echo "Backup nicht eingerichtet: BACKUP_AGE_RECIPIENT in .env fehlt (age-keygen auf einem Offline-Rechner, Public Key eintragen)"
