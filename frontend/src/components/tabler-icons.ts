@@ -3,6 +3,10 @@
 // Erzeugt aus @tabler/icons (tabler-nodes-outline.json); Zuordnung Portal-Name → Tabler-Name siehe Kommentar je Eintrag.
 type Node = [string, Record<string, string>];
 export const TABLER: Record<string, Node[]> = {
+  // chevron-down, device-floppy, star (filled) (Tabler, für SSH-Schnellbefehle)
+  "expand_more": [["path",{"d":"M6 9l6 6l6 -6"}]],
+  "save": [["path",{"d":"M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"}],["path",{"d":"M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}],["path",{"d":"M14 4l0 4l-6 0l0 -4"}]],
+  "star_filled": [["path",{"d":"M8.243 7.34l-6.38 .925l-.113 .023a1 1 0 0 0 -.44 1.684l4.622 4.499l-1.09 6.355l-.013 .11a1 1 0 0 0 1.464 .944l5.706 -3l5.693 3l.1 .046a1 1 0 0 0 1.352 -1.1l-1.091 -6.355l4.624 -4.5l.078 -.085a1 1 0 0 0 -.633 -1.62l-6.38 -.926l-2.852 -5.78a1 1 0 0 0 -1.794 0l-2.853 5.78z","fill":"currentColor","stroke":"none"}]],
   // maximize, clipboard (Tabler, für Web-RDP)
   "maximize": [["path",{"d":"M4 8v-2a2 2 0 0 1 2 -2h2"}],["path",{"d":"M4 16v2a2 2 0 0 0 2 2h2"}],["path",{"d":"M16 4h2a2 2 0 0 1 2 2v2"}],["path",{"d":"M16 20h2a2 2 0 0 0 2 -2v-2"}]],
   "clipboard": [["path",{"d":"M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"}],["path",{"d":"M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2"}]],

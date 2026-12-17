@@ -14,7 +14,7 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSav
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
-import { SnippetBar } from './SshSnippets';
+import { useSnippetUi } from './SshSnippets';
 import { fontById, loadTermFont, schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_FONTS, TERM_SCHEMES, useTermPrefs } from './sshThemes';
 
 interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string; hostId?: string }
@@ -213,6 +213,7 @@ export function SshTerminalPage() {
   const [since, setSince] = useState<number | null>(null);
   const [, tick] = useState(0);
   const [look, setLook] = useState(false);
+  const snippets = useSnippetUi({ hostId: st?.hostId, hostname: st?.hostname ?? '', ready: phase === 'ready', onSend: (d) => { term?.t.input(d, true); term?.t.focus(); } });
 
   useEffect(() => { const t = window.setInterval(() => tick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
 
@@ -283,9 +284,13 @@ export function SshTerminalPage() {
       {phase === 'error' || phase === 'closed' ? (
         <div className={`banner ${phase === 'error' ? 'tone-error' : 'tone-neutral'}`}><Icon name={phase === 'error' ? 'warning' : 'info'} /><div>{msg || 'Verbindung beendet.'}</div></div>
       ) : null}
-      <SnippetBar hostId={st.hostId} hostname={st.hostname} ready={phase === 'ready'} onSend={(d) => { term?.t.input(d, true); term?.t.focus(); }} />
+      {snippets.bar}
       {look ? <TermAppearance onClose={() => { setLook(false); term?.t.focus(); }} /> : null}
-      <div className="ssh-term" ref={box} />
+      <div className="ssh-main">
+        <div className="ssh-term" ref={box} />
+        {snippets.panel}
+      </div>
+      {snippets.dialogs}
       {hostkey ? (
         <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
           <div className="card stack">

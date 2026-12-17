@@ -5,13 +5,23 @@
 import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
+const snip = (id: string, sort: number, name: string, category: string, steps: [string, boolean?][], o: Partial<SshSnippet> = {}): SshSnippet => {
+  const chain = o.chain ?? 'and';
+  const st = steps.map(([cmd, confirm]) => ({ cmd, confirm: !!confirm }));
+  return { id, host_id: null, name, category, steps: st, chain, command: st.map((x) => x.cmd).join(chain === 'and' ? ' && ' : '; '),
+    run: true, pinned: false, confirm: st.some((x) => x.confirm), sort, ...o };
+};
 const SNIPPETS: SshSnippet[] = [
-  { id: 'sn1', host_id: null, name: 'Fehlerhafte Dienste', command: 'systemctl --failed', run: true, confirm: false, sort: 1 },
-  { id: 'sn2', host_id: null, name: 'Plattenplatz', command: 'df -h -x tmpfs -x devtmpfs', run: true, confirm: false, sort: 2 },
-  { id: 'sn3', host_id: null, name: 'Sicherheitsupdates', command: 'sudo dnf check-update --security', run: true, confirm: false, sort: 3 },
-  { id: 'sn4', host_id: null, name: 'Journal (Fehler)', command: 'journalctl -p err -b --no-pager | tail -20', run: true, confirm: false, sort: 4 },
-  { id: 'sn5', host_id: null, name: 'Neustart', command: 'sudo systemctl reboot', run: true, confirm: true, sort: 5 },
-  { id: 'sn6', host_id: null, name: 'Logs folgen …', command: 'journalctl -fu ', run: false, confirm: false, sort: 6 },
+  snip('sn1', 1, 'Fehlerhafte Dienste', 'Dienste', [['systemctl --failed']], { pinned: true }),
+  snip('sn2', 2, 'Plattenplatz', 'System', [['df -h -x tmpfs -x devtmpfs']], { pinned: true }),
+  snip('sn3', 3, 'Sicherheitsupdates prüfen', 'Pakete', [['sudo dnf check-update --security']], { pinned: true }),
+  snip('sn4', 4, 'Journal (Fehler)', 'Logs', [['journalctl -p err -b --no-pager | tail -20']], { pinned: true }),
+  snip('sn5', 5, 'Neustart', 'System', [['sudo systemctl reboot', true]]),
+  snip('sn6', 6, 'Logs folgen …', 'Logs', [['journalctl -fu ']], { run: false }),
+  snip('sn7', 7, 'Updates einspielen', 'Pakete', [['sudo dnf -y upgrade --refresh'], ['sudo needs-restarting -r']], { pinned: true }),
+  snip('sn8', 8, 'Systemüberblick', 'System', [['uptime'], ['free -h'], ['df -h /']], { chain: 'seq' }),
+  snip('sn9', 9, 'nginx neu laden', 'Dienste', [['sudo nginx -t'], ['sudo systemctl reload nginx']]),
+  snip('sn10', 10, 'Speicherfresser', 'System', [['ps aux --sort=-%mem | head -8']]),
 ];
 /** Demo: Reihenfolge und Favoriten je Startseite (nur im Speicher) */
 const HOST_ORDER: Record<'ssh' | 'rdp', HostOrder> = {
@@ -307,14 +317,21 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   // Schnellbefehle
   if (path === '/api/ssh/snippets' && method === 'GET') {
     const hid = q.get('host_id');
-    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.sort - b.sort);
+    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.localeCompare(b.category) || a.sort - b.sort);
   }
-  if (path === '/api/ssh/snippets' && method === 'POST') { const x = { ...(body as SshSnippet), id: `sn${Date.now()}`, sort: SNIPPETS.length + 1 }; SNIPPETS.push(x); return x; }
+  if (path === '/api/ssh/snippets' && method === 'POST') {
+    const b = body as SshSnippet;
+    const x = snip(`sn${Date.now()}`, SNIPPETS.length + 1, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id });
+    SNIPPETS.push(x); return x;
+  }
+  m = /^\/api\/ssh\/snippets\/([^/]+)\/pin$/.exec(path);
+  if (m) { const x = SNIPPETS.find((y) => y.id === m![1]); if (x) x.pinned = (body as { pinned: boolean }).pinned; return { ok: true }; }
   m = /^\/api\/ssh\/snippets\/([^/]+)$/.exec(path);
   if (m) {
     const i = SNIPPETS.findIndex((x) => x.id === m![1]);
     if (method === 'DELETE') { if (i >= 0) SNIPPETS.splice(i, 1); return { ok: true }; }
-    if (i >= 0) SNIPPETS[i] = { ...SNIPPETS[i]!, ...(body as SshSnippet), id: SNIPPETS[i]!.id };
+    const b = body as SshSnippet;
+    if (i >= 0) SNIPPETS[i] = snip(SNIPPETS[i]!.id, SNIPPETS[i]!.sort, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id });
     return SNIPPETS[i];
   }
   // SSH

@@ -182,6 +182,19 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('admin', 'PUT', `/api/ssh/snippets/${g.body.id}`, { name: 'Last', command: 'uptime; free -h', run: false })).body).toMatchObject({ name: 'Last', run: false });
     expect((await call('admin', 'POST', '/api/ssh/snippets', { name: '', command: 'x' })).status).toBe(400);
     expect((await call('admin', 'DELETE', `/api/ssh/snippets/${h.body.id}`)).status).toBe(200);
+    // Schritte + Verkettung: && stoppt bei Fehler, ; macht weiter; Zeilenumbruch im Schritt wird Leerzeichen
+    const ch = await call('admin', 'POST', '/api/ssh/snippets', { name: 'Update', category: 'Pakete', pinned: true, chain: 'and',
+      steps: [{ cmd: 'sudo dnf -y upgrade', confirm: true }, { cmd: 'needs-restarting\n-r' }] });
+    expect(ch.status).toBe(201);
+    expect(ch.body).toMatchObject({ command: 'sudo dnf -y upgrade && needs-restarting -r', confirm: true, category: 'Pakete', pinned: true, chain: 'and' });
+    expect(ch.body.steps).toHaveLength(2);
+    const ch2 = await call('admin', 'PUT', `/api/ssh/snippets/${ch.body.id}`, { name: 'Update', chain: 'seq', steps: [{ cmd: 'a' }, { cmd: 'b' }] });
+    expect(ch2.body).toMatchObject({ command: 'a; b', confirm: false, pinned: false });
+    expect((await call('admin', 'PUT', `/api/ssh/snippets/${ch.body.id}/pin`, { pinned: true })).status).toBe(200);
+    expect((await call('admin2', 'PUT', `/api/ssh/snippets/${ch.body.id}/pin`, { pinned: true })).status).toBe(404);
+    expect((await call('admin', 'POST', '/api/ssh/snippets', { name: 'leer', steps: [] })).status).toBe(400);
+    expect((await call('admin', 'POST', '/api/ssh/snippets', { name: 'lang', steps: Array.from({ length: 5 }, () => ({ cmd: 'x'.repeat(999) })) })).status).toBe(400);
+    expect((await call('admin', 'DELETE', `/api/ssh/snippets/${ch.body.id}`)).status).toBe(200);
     // Schlüssel aus der Zeit vor Migration 025 (ohne Besitz bzw. alte Keycloak-ID): nur die anlegende Person übernimmt ihn
     const legacy = await call('admin', 'POST', '/api/vault', { kind: 'ssh', name: `SSH alt ${tag}`, username: 'deploy', host_id: hostId, secret: { privateKey: pem } });
     await pool.query(`UPDATE vault_items SET owner_sub = NULL, owner_name = NULL, created_by = upper(created_by) WHERE id = $1`, [legacy.body.id]);

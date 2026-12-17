@@ -300,7 +300,12 @@ export interface SealState {
   contributors: string[]; youContributed: boolean; distinct: boolean; webUnseal: boolean;
 }
 /** Schnellbefehl im SSH-Terminal (je Person; host_id null = alle Server) */
-export interface SshSnippet { id: string; host_id: string | null; host_name?: string | null; name: string; command: string; run: boolean; confirm: boolean; sort: number }
+export interface SshSnippetStep { cmd: string; confirm: boolean }
+export interface SshSnippet {
+  id: string; host_id: string | null; host_name?: string | null; name: string; category: string;
+  /** fertige Zeile (Schritte verbunden mit && bzw. ;) */
+  command: string; steps: SshSnippetStep[]; chain: 'and' | 'seq'; run: boolean; pinned: boolean; confirm: boolean; sort: number;
+}
 
 /* ---------------------------------------------------------------- Zertifikats-Ablauf */
 export type CertSource = 'vault' | 'monitor' | 'rdp';
