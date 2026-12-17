@@ -413,7 +413,7 @@ CA_OPT=()
 # curl meldet Ursache selbst auf stderr (-sS): Zertifikat, DNS, Proxy, Zeitüberschreitung
 rc=0; code="$(printf '%s' "$BODY" | curl -sS -o /dev/null -w '%{http_code}' --proto '=https' --tlsv1.2 --max-time 30 "${CA_OPT[@]}" \
   -H @"$HDR" -H 'Content-Type: application/json' --data-binary @- "$WERKBANK_URL/api/agent/patch-report")" || rc=$?
-[ "$rc" -eq 0 ] || die "Werkbank ${WERKBANK_URL} nicht erreichbar (curl Exit ${rc}; 60 = Zertifikat nicht vertrauenswürdig, 6 = DNS, 7 = keine Verbindung, 28 = Zeitüberschreitung, 5/56 = Proxy)"
+[ "$rc" -eq 0 ] || die "Werkbank ${WERKBANK_URL} nicht erreichbar (curl Exit ${rc}; 60 = Zertifikat nicht vertrauenswürdig → Schnellbefehl „Werkbank-Zertifikat vertrauen“, 6 = DNS, 7 = keine Verbindung, 28 = Zeitüberschreitung, 5/56 = Proxy)"
 case "$code" in
   200) echo "gemeldet: $TOTAL Updates, davon $SECURITY Sicherheit, Neustart nötig: $REBOOT" ;;
   401) die "Token abgelehnt (widerrufen oder falsch) – in der Werkbank neu erzeugen" ;;

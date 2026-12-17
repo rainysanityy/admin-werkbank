@@ -24,10 +24,22 @@ const CHECK_URL = '{{WERKBANK_URL}}/agent/werkbank-security-check.sh';
 /** interne Zeitserver (Standard der Härtung in beiden Repos und der Prüfung werkbank-security-check) */
 const NTP = '11.192.113.138 158.32.128.47';
 
+/** CA-Kette der Werkbank vertrauen (ersetzt das frühere Vertrauen in das selbstsignierte Serverzertifikat) */
+const WERKBANK_CA_STEPS = [
+  // ohne Prüfung geladen, deshalb sofort gegen die Prüfsumme aus der Werkbank-Oberfläche verglichen
+  s('curl -fsSk -o /tmp/werkbank-ca.pem {{WERKBANK_URL}}/api/agent/ca.pem'),
+  s(`{ [ "$(sha256sum /tmp/werkbank-ca.pem | cut -d' ' -f1)" = '{{WERKBANK_CA_SHA256}}' ] && echo 'CA-Kette stimmt mit der Werkbank überein.' || { echo 'ABWEICHUNG – CA-Kette wird nicht übernommen.'; rm /tmp/werkbank-ca.pem; false; }; }`),
+  s('{ for f in /etc/pki/ca-trust/source/anchors/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt; do sudo test -e "$f" && sudo rm "$f" && echo "Altes selbstsigniertes Zertifikat entfernt: $f"; done; true; }'),
+  s(`if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank-ca.pem /etc/pki/ca-trust/source/anchors/werkbank-ca.pem && sudo update-ca-trust; else sudo rm -f /usr/local/share/ca-certificates/werkbank-ca-*.crt && awk '/BEGIN CERT/{n++} {print > ("/tmp/werkbank-ca-" n ".crt")}' /tmp/werkbank-ca.pem && sudo install -m 0644 /tmp/werkbank-ca-*.crt /usr/local/share/ca-certificates/ && rm -f /tmp/werkbank-ca-*.crt && sudo update-ca-certificates; fi`, true),
+  s("{ sudo sed -i '/^WERKBANK_CA=.*werkbank\\.crt$/d' /etc/werkbank-agent/agent.conf 2>/dev/null; true; }"),
+  s(`curl -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
+  s('rm /tmp/werkbank-ca.pem'),
+];
+
 export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
   {
     key: 'agent-install', rev: 3, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
-    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort – samt Härtungsprüfung. Bei „self-signed certificate“ zuerst „Werkbank-Zertifikat vertrauen“.',
+    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort – samt Härtungsprüfung. Bei Zertifikatsfehlern (curl 60) zuerst „Werkbank-Zertifikat vertrauen“.',
     steps: [
       s('sudo -v'),
       s('sudo install -d -m 0700 /etc/werkbank-agent'),
@@ -56,6 +68,11 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     ],
   },
   {
+    key: 'agent-cert-switch', rev: 1, name: 'Patch-Agent auf neues Werkbank-Zertifikat umstellen', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Für Server mit schon eingerichtetem Agent nach dem Zertifikatswechsel der Werkbank: CA-Kette vertrauen (wie „Werkbank-Zertifikat vertrauen“), altes selbstsigniertes Zertifikat entfernen, sofort melden. Geht auch unter „Mehrere Server“.',
+    steps: [...WERKBANK_CA_STEPS, s(`sudo ${AGENT} && echo 'Meldung mit dem neuen Zertifikat gesendet.'`)],
+  },
+  {
     key: 'agent-run', rev: 1, name: 'Patch-Agent jetzt melden', category: 'Patch-Agent', chain: 'and', run: true,
     description: 'Meldet Patch-Stand, Härtungsbericht und Anmeldungen sofort, ohne auf den stündlichen Timer zu warten.',
     steps: [s(`sudo ${AGENT}`), s("echo 'Meldung gesendet.'")],
@@ -78,8 +95,13 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     steps: [s(`sudo ${AGENT} --dry-run`)],
   },
   {
-    key: 'werkbank-ca', rev: 1, name: 'Werkbank-Zertifikat vertrauen', category: 'Patch-Agent', chain: 'and', run: true,
-    description: 'Für das vorläufige selbstsignierte Werkbank-Zertifikat: holt es vom Server, vergleicht den SHA-256-Fingerabdruck mit dem der Werkbank und nimmt es nur bei Übereinstimmung in den Zertifikatsspeicher auf (Fedora: update-ca-trust, Debian/Ubuntu: update-ca-certificates).',
+    key: 'werkbank-ca', rev: 2, name: 'Werkbank-Zertifikat vertrauen', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Holt die CA-Kette des Werkbank-Zertifikats (z. B. Bw-PKI), prüft ihre Prüfsumme gegen die Werkbank und nimmt sie in den Zertifikatsspeicher auf (Fedora: update-ca-trust, Debian/Ubuntu: update-ca-certificates). Entfernt das alte selbstsignierte Werkbank-Zertifikat.',
+    steps: WERKBANK_CA_STEPS,
+  },
+  {
+    key: 'werkbank-selfsigned', rev: 1, name: 'Selbstsigniertes Werkbank-Zertifikat vertrauen', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Nur solange die Werkbank ihr vorläufiges selbstsigniertes Zertifikat nutzt: holt es vom Server, vergleicht den SHA-256-Fingerabdruck mit dem der Werkbank und nimmt es nur bei Übereinstimmung in den Zertifikatsspeicher auf (Fedora: update-ca-trust, Debian/Ubuntu: update-ca-certificates).',
     steps: [
       s("openssl s_client -connect {{WERKBANK_HOST}} -servername {{WERKBANK_NAME}} </dev/null 2>/dev/null | openssl x509 -out /tmp/werkbank.crt"),
       s('fp=$(openssl x509 -in /tmp/werkbank.crt -noout -fingerprint -sha256 | cut -d= -f2) && echo "SHA-256 vom Server: $fp"'),

@@ -224,20 +224,20 @@ export function SshTerminalPage() {
   const snippets = useSnippetUi({ hostId: st?.hostId, hostname: st?.hostname ?? '', ready: phase === 'ready', onSend: (d) => { term?.t.input(d, true); term?.t.focus(); } });
 
   // Patch-Agent per SSH einrichten: nach dem Verbinden fragen, dann Befehle senden und das Token erst bei der unsichtbaren Frage eintippen
-  const [agentAsk, setAgentAsk] = useState<{ selfSigned: boolean } | null>(null);
+  const [agentAsk, setAgentAsk] = useState<{ selfSigned: boolean; chain: boolean } | null>(null);
   const agentStarted = useRef(false);
   const tokenWatch = useRef<{ dispose: () => void } | null>(null);
   useEffect(() => () => tokenWatch.current?.dispose(), []);
   useEffect(() => {
     if (phase !== 'ready' || st?.setup !== 'agent' || agentStarted.current) return;
     agentStarted.current = true;
-    void api.get<{ active: { selfSigned?: boolean } | null }>('/api/admin/tls')
-      .then((x) => setAgentAsk({ selfSigned: !!x.active?.selfSigned }), () => setAgentAsk({ selfSigned: false }));
+    void api.get<{ active: { selfSigned?: boolean } | null; caChain?: { sha256: string } | null }>('/api/admin/tls')
+      .then((x) => setAgentAsk({ selfSigned: !!x.active?.selfSigned, chain: !!x.caChain }), () => setAgentAsk({ selfSigned: false, chain: false }));
   }, [phase, st?.setup]);
-  const runAgentSetup = async (trust: boolean) => {
+  const runAgentSetup = async (trust: boolean, selfSigned: boolean) => {
     if (!term) return;
     setAgentAsk(null);
-    const steps = agentSetupSteps(trust);
+    const steps = agentSetupSteps(trust, selfSigned);
     const vals = await autoValues(placeholders(steps.map((s) => s.cmd)));
     const line = compileSteps(steps.map((s) => ({ ...s, cmd: fillVars(s.cmd, vals) })), 'and');
     const token = peekAgentToken(st?.hostId);
@@ -334,8 +334,8 @@ export function SshTerminalPage() {
         {snippets.panel}
       </div>
       {snippets.dialogs}
-      {agentAsk && st ? <AgentSetupDialog hostname={st.hostname} selfSigned={agentAsk.selfSigned} hasToken={!!peekAgentToken(st.hostId)}
-        onClose={() => setAgentAsk(null)} onRun={(trust) => void runAgentSetup(trust)} /> : null}
+      {agentAsk && st ? <AgentSetupDialog hostname={st.hostname} selfSigned={agentAsk.selfSigned} chain={agentAsk.chain} hasToken={!!peekAgentToken(st.hostId)}
+        onClose={() => setAgentAsk(null)} onRun={(trust) => void runAgentSetup(trust, agentAsk.selfSigned)} /> : null}
       {hostkey ? (
         <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
           <div className="card stack">
@@ -471,14 +471,15 @@ export function SshSessions() {
 }
 
 /* ---------------------------------------------------------------- Patch-Agent per SSH einrichten */
-function AgentSetupDialog({ hostname, selfSigned, hasToken, onClose, onRun }: {
-  hostname: string; selfSigned: boolean; hasToken: boolean; onClose: () => void; onRun: (trust: boolean) => void;
+function AgentSetupDialog({ hostname, selfSigned, chain, hasToken, onClose, onRun }: {
+  hostname: string; selfSigned: boolean; chain: boolean; hasToken: boolean; onClose: () => void; onRun: (trust: boolean) => void;
 }) {
-  const [trust, setTrust] = useState(selfSigned);
+  // CA-Kette: standardmäßig mit vertrauen (schadet nicht, falls der Server ihr schon vertraut; entfernt das alte selbstsignierte)
+  const [trust, setTrust] = useState(selfSigned || chain);
   const loc = window.location;
   // Anzeige: Werkbank-Adresse gleich eingesetzt (der Fingerabdruck kommt beim Senden dazu)
   const shown = { WERKBANK_URL: loc.origin, WERKBANK_NAME: loc.hostname, WERKBANK_HOST: `${loc.hostname}:${loc.port || '443'}` };
-  const steps = agentSetupSteps(trust).map((s) => ({ ...s, cmd: fillVars(s.cmd, shown) }));
+  const steps = agentSetupSteps(trust, selfSigned).map((s) => ({ ...s, cmd: fillVars(s.cmd, shown) }));
   return (
     <Dialog open wide title={`Patch-Agent auf ${hostname} einrichten`} onClose={onClose}
       actions={<>
@@ -490,7 +491,8 @@ function AgentSetupDialog({ hostname, selfSigned, hasToken, onClose, onRun }: {
         ? <div className="banner tone-success"><Icon name="key" /><div>Das neue <strong>Agent-Token</strong> tippt die Werkbank ein, sobald der Server unsichtbar danach fragt. Es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung.</div></div>
         : <div className="banner tone-warning"><Icon name="key" /><div>Kein Token mehr im Speicher (Seite neu geladen oder älter als 15 Minuten). Wenn der Server fragt, das Token aus <em>Patch-Stand → Token erneuern</em> einfügen.</div></div>}
       <label className="checkbox"><input type="checkbox" className="switch" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
-        Zuerst dem Werkbank-Zertifikat vertrauen {selfSigned ? '(nötig: vorläufiges selbstsigniertes Zertifikat)' : '(nicht nötig: Zertifikat aus der PKI)'}</label>
+        Zuerst dem Werkbank-Zertifikat vertrauen {selfSigned ? '(nötig: vorläufiges selbstsigniertes Zertifikat)'
+          : chain ? '(CA-Kette der Werkbank aufnehmen, altes selbstsigniertes Zertifikat entfernen)' : '(keine CA-Kette ermittelbar)'}</label>
       <ol className="ssh-plan">{steps.map((s, i) => <li key={i}><code className="mono">{s.cmd}</code></li>)}</ol>
     </Dialog>
   );

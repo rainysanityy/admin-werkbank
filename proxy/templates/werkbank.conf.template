@@ -150,6 +150,19 @@ server {
     proxy_pass http://wb_backend;
   }
 
+  # CA-Kette des Werkbank-Zertifikats für die Server (öffentliche CA-Zertifikate, keine Geheimnisse)
+  location = /api/agent/ca.pem {
+    allow ${ALLOW_CIDR};
+    allow ${AGENT_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=agent burst=10 nodelay;
+    limit_except GET HEAD { deny all; }
+    proxy_read_timeout 15s;
+    proxy_pass http://wb_backend;
+  }
+
   # Agent-Skripte zum Herunterladen auf die Server (statisch, keine Geheimnisse) – auch aus den Servernetzen
   location ^~ /agent/ {
     allow ${ALLOW_CIDR};

@@ -1222,3 +1222,7 @@ tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); 
 /* Aufbewahrung der Aufzeichnungen (Sicherheit → SSH-/RDP-Sitzungen) */
 .ret-card { margin-bottom: 16px; }
 .ret-spacer { flex: 1 1 0; }
+
+/* CA-Kette vertrauen (Patch-Stand → Agent einrichten) */
+details.ca-trust > summary { cursor: pointer; font-weight: 600; }
+details.ca-trust[open] > summary { margin-bottom: 8px; }

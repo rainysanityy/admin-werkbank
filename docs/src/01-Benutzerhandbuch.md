@@ -320,7 +320,7 @@ Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis,
 
 ![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
 
-**Per SSH einrichten (Linux, Admins):** Statt die Befehle abzutippen, im Patch-Dialog **Per SSH einrichten** wählen. Der Knopf steht da, solange der Server noch kein Token hat (nach **Token widerrufen** wieder); direkt nach **Token erneuern** gibt es ihn im Token-Kasten. Die Werkbank erzeugt das Token, öffnet den SSH-Verbindungsdialog für diesen Server und schlägt nach dem Verbinden die Einrichtung vor: bei vorläufigem selbstsigniertem Werkbank-Zertifikat zuerst *Werkbank-Zertifikat vertrauen* (Fingerabdruck wird automatisch verglichen), dann *Patch-Agent installieren*. Nach **Einrichten** laufen die Befehle in der Sitzung; fragt `sudo` nach dem Kennwort, dieses im Terminal eingeben. Das Token tippt die Werkbank selbst ein, sobald der Server unsichtbar danach fragt – es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung und bleibt nur bis zu 15 Minuten im geöffneten Browser-Tab. Ist der Vault gesperrt, geht es nach dem Entsperren automatisch weiter.
+**Per SSH einrichten (Linux, Admins):** Statt die Befehle abzutippen, im Patch-Dialog **Per SSH einrichten** wählen. Der Knopf steht da, solange der Server noch kein Token hat (nach **Token widerrufen** wieder); direkt nach **Token erneuern** gibt es ihn im Token-Kasten. Die Werkbank erzeugt das Token, öffnet den SSH-Verbindungsdialog für diesen Server und schlägt nach dem Verbinden die Einrichtung vor: zuerst *Werkbank-Zertifikat vertrauen* (nimmt die CA-Kette des Werkbank-Zertifikats auf, Prüfsumme wird automatisch verglichen; solange die Werkbank noch ihr vorläufiges selbstsigniertes Zertifikat nutzt, stattdessen dieses), dann *Patch-Agent installieren*. Nach **Einrichten** laufen die Befehle in der Sitzung; fragt `sudo` nach dem Kennwort, dieses im Terminal eingeben. Das Token tippt die Werkbank selbst ein, sobald der Server unsichtbar danach fragt – es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung und bleibt nur bis zu 15 Minuten im geöffneten Browser-Tab. Ist der Vault gesperrt, geht es nach dem Entsperren automatisch weiter.
 
 ![Per SSH einrichten](../screenshots/153-patch-per-ssh-einrichten.png)
 
@@ -385,7 +385,9 @@ Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
 | Patch-Agent jetzt melden | meldet sofort, ohne auf den Timer zu warten |
 | Patch-Agent: Status und Timer | Version, nächster Lauf, letzte Ausgabe, Quelle des Härtungsberichts |
 | Patch-Agent: Probelauf | zeigt, was gemeldet würde, ohne zu senden |
-| Werkbank-Zertifikat vertrauen | nur für das vorläufige selbstsignierte Zertifikat: holt es vom Server, vergleicht den SHA-256-Fingerabdruck mit dem der Werkbank und übernimmt es nur bei Übereinstimmung (Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`) |
+| Werkbank-Zertifikat vertrauen | holt die **CA-Kette** des Werkbank-Zertifikats (z. B. Bw-PKI) von `/api/agent/ca.pem`, vergleicht ihre SHA-256-Prüfsumme automatisch mit der Werkbank und nimmt sie nur bei Übereinstimmung in den Zertifikatsspeicher auf (Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`); entfernt dabei das alte selbstsignierte Werkbank-Zertifikat und einen veralteten `WERKBANK_CA`-Eintrag |
+| Patch-Agent auf neues Werkbank-Zertifikat umstellen | für schon eingerichtete Server nach dem Zertifikatswechsel: wie oben, danach sofort melden; geht auch unter *Mehrere Server* für bis zu 10 Server auf einmal |
+| Selbstsigniertes Werkbank-Zertifikat vertrauen | nur solange die Werkbank ihr vorläufiges selbstsigniertes Zertifikat nutzt: vergleicht den Fingerabdruck und übernimmt dieses Zertifikat |
 | Härtungsprüfung laden, ausführen und melden | lädt die Härtungsprüfung der Werkbank auf den Server (Fedora/RHEL, Ubuntu/Debian; **ändert nichts**), zeigt das Ergebnis im Terminal und meldet es über den Patch-Agent an *Sicherheit → Härtung aller Server*; danach stündlich automatisch |
 | Härtung: Schnellcheck | nur lesend, auf Fedora und Ubuntu: SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart – je Zeile *OK* oder *OFFEN* |
 | Härtung: Gesamtprüfung (verify.sh) | alle Prüfungen der BSI-Härtung; nur auf Servern, die mit `harden.sh` gehärtet sind |
@@ -400,7 +402,7 @@ Mitgelieferte Befehle lassen sich wie eigene anpassen, anheften und **ausblenden
 ![Mitgelieferte Befehle](../screenshots/149-ssh-mitgelieferte-befehle.png)
 
 ::: tip
-Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungsprüfung laden, ausführen und melden* ausführen (oder *Patch-Agent neu laden*). Ab dann meldet er stündlich. Schlägt *Patch-Agent installieren* mit „self-signed certificate“ fehl, zuerst *Werkbank-Zertifikat vertrauen* ausführen.
+Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungsprüfung laden, ausführen und melden* ausführen (oder *Patch-Agent neu laden*). Ab dann meldet er stündlich. Schlägt *Patch-Agent installieren* mit einem Zertifikatsfehler (curl 60) fehl, zuerst *Werkbank-Zertifikat vertrauen* ausführen. Nach einem Zertifikatswechsel der Werkbank auf schon eingerichteten Servern *Patch-Agent auf neues Werkbank-Zertifikat umstellen* ausführen.
 :::
 
 ![Werkbank-Zertifikat vertrauen](../screenshots/151-ssh-zertifikat-vertrauen.png)

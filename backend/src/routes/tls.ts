@@ -1,6 +1,7 @@
 import { access, constants, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { connect } from 'node:tls';
+import { createHash } from 'node:crypto';
+import { connect, type DetailedPeerCertificate } from 'node:tls';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -39,6 +40,46 @@ export function activeCertificate(addr: string, servername: string): Promise<Cer
       try {
         const x = sock.getPeerX509Certificate();
         done(x ? describePem(x.toString()) : null);
+      } catch { done(null); }
+    });
+    sock.once('timeout', () => done(null));
+    sock.once('error', () => done(null));
+  });
+}
+
+/**
+ * CA-Kette des aktiven Werkbank-Zertifikats (Zwischen-CAs und Wurzel, ohne das Serverzertifikat) für die Agenten.
+ * Node baut die Kette mit dem Vertrauensspeicher des Backends (NODE_EXTRA_CA_CERTS, u. a. Bw-PKI); fehlt die Wurzel
+ * dort, enthält sie nur, was der Proxy mitschickt. Selbstsigniert → null. sha256 = Prüfsumme der PEM-Datei (sha256sum).
+ */
+export interface CaChain {
+  pem: string; sha256: string; trusted: boolean;
+  certs: { subject: string; issuer: string; fingerprint256: string; validTo: string; root: boolean }[];
+}
+const toPem = (der: Buffer) => `-----BEGIN CERTIFICATE-----\n${der.toString('base64').replace(/(.{64})/g, '$1\n').replace(/\n$/, '')}\n-----END CERTIFICATE-----\n`;
+const dn = (x: Record<string, string | string[]> | undefined) => (x ? Object.entries(x).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('+') : v}`).join(', ') : '');
+
+export function activeCaChain(addr: string, servername: string): Promise<CaChain | null> {
+  const [host, port] = addr.split(':');
+  return new Promise((resolve) => {
+    const sock = connect({ host, port: Number(port ?? 8443), servername, rejectUnauthorized: false, timeout: 3000 });
+    const done = (v: CaChain | null) => { sock.destroy(); resolve(v); };
+    sock.once('secureConnect', () => {
+      try {
+        const leaf = sock.getPeerCertificate(true) as DetailedPeerCertificate;
+        const certs: CaChain['certs'] = [];
+        let pem = '';
+        let prev: DetailedPeerCertificate = leaf;
+        let c = leaf?.issuerCertificate;
+        for (let i = 0; c && c !== prev && c.fingerprint256 !== prev.fingerprint256 && i < 8; i++) {
+          const root = !!c.issuerCertificate && (c.issuerCertificate === c || c.issuerCertificate.fingerprint256 === c.fingerprint256);
+          certs.push({ subject: dn(c.subject as never), issuer: dn(c.issuer as never), fingerprint256: c.fingerprint256, validTo: new Date(c.valid_to).toISOString(), root });
+          pem += toPem(c.raw);
+          if (root || !c.issuerCertificate) break;
+          prev = c; c = c.issuerCertificate;
+        }
+        if (!certs.length) return done(null);
+        done({ pem, sha256: createHash('sha256').update(pem).digest('hex'), trusted: sock.authorized, certs });
       } catch { done(null); }
     });
     sock.once('timeout', () => done(null));
@@ -100,14 +141,35 @@ export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
   };
   const writable = () => tlsWritable(dir);
 
+  // CA-Kette kurz zwischenspeichern (Agenten fragen sie beim Einrichten ab)
+  let chainCache: { at: number; v: CaChain | null } | null = null;
+  const caChain = async (): Promise<CaChain | null> => {
+    if (!hostname) return null;
+    if (chainCache && Date.now() - chainCache.at < 60_000) return chainCache.v;
+    const v = await activeCaChain(proxyAddr, hostname);
+    chainCache = { at: Date.now(), v };
+    return v;
+  };
+
+  // Öffentlich (nur CA-Zertifikate, keine Geheimnisse): Agenten holen die Kette und prüfen sie mit der Prüfsumme aus der Oberfläche
+  app.get('/api/agent/ca.pem', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    const c = await caChain();
+    if (!c) throw new HttpError(404, 'Keine CA-Kette: Die Werkbank nutzt ein selbstsigniertes Zertifikat.', 'no_ca_chain');
+    reply.type('application/x-pem-file').header('Content-Disposition', 'attachment; filename="werkbank-ca.pem"');
+    return c.pem;
+  });
+
   app.get('/api/admin/tls', { preHandler: admin }, async () => {
     const [meta, canWrite, active] = await Promise.all([
       readMeta(), writable(), hostname ? activeCertificate(proxyAddr, hostname) : Promise.resolve(null),
     ]);
+    const chain = hostname ? await caChain() : null;
     return {
       hostname,
       enabled: Boolean(hostname) && canWrite,
       active,
+      // CA-Kette für die Agenten (/api/agent/ca.pem) – sha256 prüft „Werkbank-Zertifikat vertrauen“ auf dem Server
+      caChain: chain ? { sha256: chain.sha256, trusted: chain.trusted, certs: chain.certs } : null,
       uploaded: meta,
       // aktiv = hochgeladenes Zertifikat, sobald der Proxy es übernommen hat
       activeSource: active && meta && active.fingerprint256 === meta.fingerprint256 ? 'uploaded' : active ? 'server' : null,

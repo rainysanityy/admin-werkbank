@@ -20,8 +20,8 @@ export function clearAgentToken() { pending = null; }
 /** Text, mit dem „Patch-Agent installieren“ nach dem Token fragt (siehe sshSnippetBuiltins.ts) */
 export const TOKEN_PROMPT = 'Agent-Token aus Patch-Stand (Eingabe unsichtbar):';
 
-/** Schritte: bei vorläufigem Zertifikat erst „Werkbank-Zertifikat vertrauen“, dann „Patch-Agent installieren“ */
-export function agentSetupSteps(trustCert: boolean): SshSnippetStep[] {
+/** Schritte: erst dem Werkbank-Zertifikat vertrauen (CA-Kette, bzw. vorläufig selbstsigniert), dann „Patch-Agent installieren“ */
+export function agentSetupSteps(trustCert: boolean, selfSigned = false): SshSnippetStep[] {
   const pick = (k: string) => SNIPPET_BUILTINS.find((b) => b.key === k)!.steps;
-  return [...(trustCert ? pick('werkbank-ca') : []), ...pick('agent-install')];
+  return [...(trustCert ? pick(selfSigned ? 'werkbank-selfsigned' : 'werkbank-ca') : []), ...pick('agent-install')];
 }

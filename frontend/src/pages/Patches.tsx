@@ -37,8 +37,9 @@ const isWindows = (h: PatchHost) => h.pkg_manager === 'windows' || /windows/i.te
 function InstallHelp({ token, host }: { token: string; host: PatchHost }) {
   const origin = window.location.origin;
   // Vorläufiges Zertifikat erkennen: curl/Invoke-WebRequest auf dem Zielserver würden es ablehnen
-  const tls = useApi(() => api.get<{ active: { selfSigned: boolean } | null }>('/api/admin/tls'), []);
+  const tls = useApi(() => api.get<{ active: { selfSigned: boolean } | null; caChain?: TlsChain | null }>('/api/admin/tls'), []);
   const selfSigned = Boolean(tls.data?.active?.selfSigned);
+  const chain = tls.data?.caChain ?? null;
   const certWarning = selfSigned ? (
     <div className="banner tone-warning"><Icon name="alert_triangle" /><div>
       Die Werkbank nutzt noch das <strong>vorläufige selbstsignierte Zertifikat</strong>. curl bzw. PowerShell auf dem Zielserver lehnen es ab
@@ -50,6 +51,7 @@ function InstallHelp({ token, host }: { token: string; host: PatchHost }) {
     return (
       <div className="stack">
         {certWarning}
+        {chain ? <WinCaTrust chain={chain} origin={origin} /> : null}
         <p className="body-m mt-0">Auf <strong>{host.hostname}</strong> in einer PowerShell als Administrator:</p>
         <pre className="code-block">{`New-Item -ItemType Directory -Force C:\\ProgramData\\WerkbankAgent | Out-Null
 Invoke-WebRequest ${origin}/agent/werkbank-patch-agent.ps1 -OutFile C:\\ProgramData\\WerkbankAgent\\werkbank-patch-agent.ps1
@@ -62,6 +64,7 @@ C:\\ProgramData\\WerkbankAgent\\werkbank-patch-agent.ps1 -Install -Url ${origin}
   return (
     <div className="stack">
       {certWarning}
+      {chain ? <LinuxCaTrust chain={chain} origin={origin} /> : null}
       <p className="body-m mt-0">Auf <strong>{host.hostname}</strong> mit einem sudo-berechtigten Konto – alles auf einmal einfügen (läuft komplett als root):</p>
       <pre className="code-block">{`sudo bash -s <<'WERKBANK_AGENT'
 set -e
@@ -74,12 +77,51 @@ printf 'WERKBANK_URL=%s\\n' '${origin}' > /etc/werkbank-agent/agent.conf
 WERKBANK_AGENT`}</pre>
       <p className="body-s muted mb-0">
         Der Timer meldet stündlich. Benötigt curl; jq wird genutzt, wenn vorhanden. Die Werkbank nimmt Download und Meldung nur
-        aus dem Netz <code>AGENT_ALLOW_CIDR</code> an (Installationskonfiguration, sonst HTTP 403). Kennt der Zielserver die CA des
-        Werkbank-Zertifikats nicht (z. B. Bw-PKI), die CA-Kette dort nach <code>/etc/pki/ca-trust/source/anchors/</code> (Debian:
-        <code>/usr/local/share/ca-certificates/*.crt</code>) legen und <code>update-ca-trust</code> bzw. <code>update-ca-certificates</code> ausführen –
-        oder <code>WERKBANK_CA=/pfad/ca.pem</code> in <code>/etc/werkbank-agent/agent.conf</code> eintragen.
+        aus dem Netz <code>AGENT_ALLOW_CIDR</code> an (Installationskonfiguration, sonst HTTP 403). Bequemer per SSH: Schnellbefehle
+        <em>Werkbank-Zertifikat vertrauen</em> und <em>Patch-Agent installieren</em> (bzw. <em>Per SSH einrichten</em>).
       </p>
     </div>
+  );
+}
+
+interface TlsChain { sha256: string; trusted: boolean; certs: { subject: string; fingerprint256: string; root: boolean }[] }
+const cnOf = (dn: string) => /CN=([^,]+)/.exec(dn)?.[1] ?? dn;
+
+/** CA-Kette der Werkbank auf dem Zielserver vertrauen (Linux); Prüfsumme aus der Werkbank, altes selbstsigniertes Zertifikat raus */
+function LinuxCaTrust({ chain, origin }: { chain: TlsChain; origin: string }) {
+  return (
+    <details className="ca-trust">
+      <summary className="body-m">Zertifikatsfehler (curl 60)? Zuerst der CA-Kette der Werkbank vertrauen ({chain.certs.map((c) => cnOf(c.subject)).join(' → ')})</summary>
+      <pre className="code-block">{`curl -fsSk -o /tmp/werkbank-ca.pem ${origin}/api/agent/ca.pem
+[ "$(sha256sum /tmp/werkbank-ca.pem | cut -d' ' -f1)" = '${chain.sha256}' ] || { echo 'ABWEICHUNG'; rm -f /tmp/werkbank-ca.pem; false; } && \\
+sudo rm -f /etc/pki/ca-trust/source/anchors/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt && \\
+if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank-ca.pem /etc/pki/ca-trust/source/anchors/werkbank-ca.pem && sudo update-ca-trust; \\
+else awk '/BEGIN CERT/{n++} {print > ("/tmp/werkbank-ca-" n ".crt")}' /tmp/werkbank-ca.pem && sudo install -m 0644 /tmp/werkbank-ca-*.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates; fi
+rm -f /tmp/werkbank-ca*.pem /tmp/werkbank-ca-*.crt`}</pre>
+      <p className="body-s muted mb-0">Die Prüfsumme stammt aus dieser Seite; weicht die geladene Datei ab, wird nichts übernommen.</p>
+    </details>
+  );
+}
+
+/** Dasselbe für Windows (PowerShell 5.1 und 7): Wurzel nach „Vertrauenswürdige Stammzertifizierungsstellen“, Zwischen-CAs nach „Zwischenzertifizierungsstellen“ */
+function WinCaTrust({ chain, origin }: { chain: TlsChain; origin: string }) {
+  const host = new URL(origin).hostname;
+  return (
+    <details className="ca-trust">
+      <summary className="body-m">Zertifikatsfehler? Zuerst der CA-Kette der Werkbank vertrauen ({chain.certs.map((c) => cnOf(c.subject)).join(' → ')}) – auf Domänen-Servern meist schon per GPO vorhanden</summary>
+      <pre className="code-block">{`$f = "$env:TEMP\\werkbank-ca.pem"; $k = @{}
+if ($PSVersionTable.PSVersion.Major -ge 6) { $k.SkipCertificateCheck = $true } else { [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true } }
+try { Invoke-WebRequest -UseBasicParsing ${origin}/api/agent/ca.pem -OutFile $f @k } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null }
+if ((Get-FileHash $f -Algorithm SHA256).Hash -ne '${chain.sha256}') { Remove-Item $f; throw 'ABWEICHUNG - CA-Kette wird nicht übernommen' }
+foreach ($m in [regex]::Matches((Get-Content -Raw $f), '-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----')) {
+  $c = [Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String(($m.Value -replace '-----[A-Z ]+-----', '' -replace '\\s', '')))
+  $n = if ($c.Subject -eq $c.Issuer) { 'Root' } else { 'CA' }
+  $s = [Security.Cryptography.X509Certificates.X509Store]::new($n, 'LocalMachine'); $s.Open('ReadWrite'); $s.Add($c); $s.Close(); "$n : $($c.Subject)"
+}
+Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object { $_.Subject -eq $_.Issuer -and $_.Subject -match ('CN=' + [regex]::Escape('${host}')) } | Remove-Item -Verbose
+Remove-Item $f`}</pre>
+      <p className="body-s muted mb-0">Die Prüfsumme stammt aus dieser Seite. Die letzte Zeile entfernt ein früher importiertes selbstsigniertes Werkbank-Zertifikat. Bei schon eingerichtetem Agent danach <code>Start-ScheduledTask 'Werkbank Patch-Agent'</code>.</p>
+    </details>
   );
 }
 
