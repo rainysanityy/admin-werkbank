@@ -13,6 +13,9 @@
  *    angelegte Konten, nie das eigene, nie der letzte Admin; Bestätigung durch Eingabe des Anmeldenamens.
  *    Werkbank-eigene Daten der Person (Links, Gelesen-Vermerke, Vault-TOTP, Personenliste) werden entfernt,
  *    offene Aufgaben werden frei. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis).
+ *  - vCenter-Zugang (optional, VCENTER_URL gesetzt): Mitgliedschaft in /vCenter-Admins (Realm-Rolle vcenter-admin), die der
+ *    vCenter-Bastion prüft. Nur für Konten MIT Werkbank-Zugang; Entzug des Werkbank-Zugangs entzieht auch den vCenter-Zugang.
+ *    Beim Vergeben wird die TOTP-Einrichtung erzwungen, beim Entzug werden alle Sitzungen beendet.
  * Alles steht im Protokoll; das temporäre Kennwort wird nur einmal angezeigt und nie protokolliert.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -25,8 +28,12 @@ import { HttpError, line, uuid } from '../util.js';
 
 const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
-export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[] }) {
+/** vCenter über den vCenter-Bastion: Einstiegsadresse, Keycloak-Gruppe und -Rolle (siehe Repo vcenter-bastion) */
+export interface VcenterOptions { url: string; group: string; role: string }
+
+export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[]; vcenter?: VcenterOptions | null }) {
   const { pool, kc } = opts;
+  const vc = opts.vcenter ?? null;
   // Reihenfolge: [Admin, UHD, Abteilungsleiter]; leere Einträge = Rolle abgeschaltet
   const [roleAdmin = 'werkbank-admin', roleUhd = 'werkbank-uhd', roleLead = 'werkbank-abteilungsleiter', roleExtern = 'werkbank-extern'] = opts.werkbankRoles ?? [];
   const wbRoles = [roleAdmin, roleUhd, roleLead, roleExtern].filter(Boolean);
@@ -40,8 +47,9 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     return kc;
   };
   const members = async (k: KeycloakAdmin) => {
-    const [admins, uhd, lead, extern] = await Promise.all([k.groupMemberIds(WERKBANK_GROUPS.admin), k.groupMemberIds(WERKBANK_GROUPS.uhd), k.groupMemberIds(WERKBANK_GROUPS.lead), k.groupMemberIds(WERKBANK_GROUPS.extern)]);
-    return { admins, uhd, lead, extern };
+    const [admins, uhd, lead, extern, vcenter] = await Promise.all([k.groupMemberIds(WERKBANK_GROUPS.admin), k.groupMemberIds(WERKBANK_GROUPS.uhd),
+      k.groupMemberIds(WERKBANK_GROUPS.lead), k.groupMemberIds(WERKBANK_GROUPS.extern), vc ? k.groupMemberIds(vc.group) : Promise.resolve(new Set<string>())]);
+    return { admins, uhd, lead, extern, vcenter };
   };
   /** Prüft: nicht das eigene Konto, Konto hat Werkbank-Zugang; liefert Zugang + Mitglieder */
   const guard = async (req: FastifyRequest, id: string, needsAccess = true) => {
@@ -64,7 +72,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     return new Set(users.filter((u) => { const t = last.get(u.username); return t !== undefined && (!u.createdTimestamp || t >= u.createdTimestamp - 5 * 60_000); }).map((u) => u.username));
   };
 
-  app.get('/api/admin/users/status', async () => ({ enabled: kc !== null }));
+  app.get('/api/admin/users/status', async () => ({ enabled: kc !== null, vcenter: vc ? { url: vc.url, group: vc.group } : null }));
 
   // Ohne Suche: alle Konten mit Werkbank-Zugang. Mit Suche: Keycloak-Suche (für das Vergeben neuer Zugänge).
   app.get('/api/admin/users', async (req) => {
@@ -73,7 +81,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     const m = await members(k);
     let users;
     if (q.q.length >= 2) users = (await k.searchUsers(q.q, 0, 30)).users;
-    else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead, ...m.extern])].slice(0, 200).map((id) => k.getUser(id)));
+    else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead, ...m.extern, ...m.vcenter])].slice(0, 200).map((id) => k.getUser(id)));
     const me = mustUser(req);
     const here = await createdHere(users.filter((u) => accessFromGroups(u.id, m.admins, m.uhd, m.lead, m.extern) === 'none'));
     const rows = await Promise.all(users.map(async (u) => {
@@ -81,14 +89,14 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
       const creds = access !== 'none' ? await k.credentials(u.id).catch(() => []) : [];
       return {
         id: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, email: u.email ?? null,
-        enabled: u.enabled, access, otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
+        enabled: u.enabled, access, vcenter: m.vcenter.has(u.id), otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
         created: u.createdTimestamp ? new Date(u.createdTimestamp).toISOString() : null,
         deletable: u.id !== me.sub && (access !== 'none' || here.has(u.username)) && !(access === 'admin' && m.admins.size <= 1),
       };
     }));
     const rank = { admin: 0, uhd: 1, lead: 2, extern: 3, none: 4 } as const;
     rows.sort((a, b) => rank[a.access] - rank[b.access] || a.name.localeCompare(b.name, 'de'));
-    return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size, leadCount: m.lead.size, externCount: m.extern.size };
+    return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size, leadCount: m.lead.size, externCount: m.extern.size, vcenterCount: m.vcenter.size };
   });
 
   // Was bekommen neue Konten automatisch? (Selbstregistrierung bleibt Sache des Portals)
@@ -136,11 +144,43 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     if (access !== 'lead' && m.lead.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.lead);
     if (access !== 'extern' && m.extern.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.extern);
     if (access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[access]);
+    // Ohne Werkbank-Zugang auch kein vCenter-Zugang (Einstieg und Verwaltung laufen über die Werkbank)
+    const vcenterRevoked = access === 'none' && !!vc && m.vcenter.has(id);
+    if (vcenterRevoked) await k.removeFromGroup(id, vc!.group);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
     await k.logout(id).catch(() => undefined);
     const otpRequired = access !== 'none' ? await k.requireOtpSetup(id).catch(() => false) : false;
-    await writeAudit(pool, req, { action: 'user.access', entityType: 'user', entityId: user.username, details: { from: before, to: access, otpRequired } });
-    return { ok: true, access, otpRequired };
+    await writeAudit(pool, req, { action: 'user.access', entityType: 'user', entityId: user.username, details: { from: before, to: access, otpRequired, ...(vcenterRevoked ? { vcenterRevoked } : {}) } });
+    return { ok: true, access, otpRequired, vcenterRevoked };
+  });
+
+  // vCenter-Zugang über den vCenter-Bastion vergeben oder entziehen (Gruppe vc.group, Realm-Rolle vc.role)
+  app.put('/api/admin/users/:id/vcenter', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    if (!vc) throw new HttpError(404, 'vCenter-Zugang ist nicht eingerichtet (VCENTER_URL)', 'not_configured');
+    const id = idParam(req);
+    const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body);
+    const { k, m } = await guard(req, id);
+    const before = m.vcenter.has(id);
+    if (before === enabled) return { ok: true, vcenter: enabled, otpRequired: false };
+    const user = await k.getUser(id);
+    let otpRequired = false;
+    if (enabled) {
+      try {
+        await k.addToGroup(id, vc.group);
+      } catch (e) {
+        if (e instanceof HttpError && e.statusCode === 404) throw new HttpError(409, `Gruppe ${vc.group} fehlt in Keycloak – zuerst keycloak/keycloak-setup.sh aus dem Repo vcenter-bastion ausführen.`, 'group_missing');
+        throw e;
+      }
+      // Der Bastion verlangt immer TOTP: Einrichtung beim nächsten Login erzwingen, falls noch kein Gerät
+      otpRequired = await k.requireOtpSetup(id).catch(() => false);
+    } else {
+      await k.removeFromGroup(id, vc.group);
+      // Entzug sofort wirksam: Keycloak-Sitzungen beenden, der Bastion verliert die Sitzung bei der nächsten Erneuerung
+      await k.logout(id).catch(() => undefined);
+    }
+    await writeAudit(pool, req, { action: enabled ? 'user.vcenter_grant' : 'user.vcenter_revoke', entityType: 'user', entityId: user.username,
+      details: { group: vc.group, otpRequired } });
+    return { ok: true, vcenter: enabled, otpRequired };
   });
 
   app.post('/api/admin/users/:id/password-reset', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {

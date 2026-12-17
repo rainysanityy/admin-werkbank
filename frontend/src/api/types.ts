@@ -156,10 +156,10 @@ export interface RolesAdmin {
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
 }
-export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean }
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; vcenter?: boolean }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
-export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number }
+export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number; vcenterCount?: number }
 export interface ToolGrant { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }
 export interface ToolPermissions { tools: { id: string; name: string; server: boolean }[]; roles: ('uhd' | 'lead' | 'extern')[]; grants: ToolGrant[] }
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }

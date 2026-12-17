@@ -394,8 +394,8 @@ const lowStock = () => stockArticles().filter((a) => a.min_quantity > 0 && a.in_
   .map((a) => ({ id: a.id, name: a.name, category: a.category, min_stock: a.min_quantity, available: a.in_stock }));
 
 const USERS: AdminUser[] = [
-  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200) },
-  { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150) },
+  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), vcenter: true },
+  { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150), vcenter: true },
   { id: 'u3', username: 'tbeispiel', name: 'Tim Beispiel', email: 'tim.beispiel@example.org', enabled: true, access: 'admin', otp: false, otpPending: true, created: ago(1440 * 3) },
   { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
   { id: 'u5', username: 'uhd.krause', name: 'Paul Krause', email: 'paul.krause@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 60) },
@@ -633,7 +633,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
       chain: [{ subject: 'CN=Beispiel Issuing CA 02, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', validTo: inDays(1800) }] };
     return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded' };
   }
-  if (path === '/api/admin/users/status') return { enabled: true };
+  if (path === '/api/admin/users/status') return { enabled: true, vcenter: { url: 'https://bastion.mgmt.example.local/', group: '/vCenter-Admins' } };
   if (path === '/api/admin/users/registration') return { checked: true, registrationAllowed: true, leaks: [] };
   if (path === '/api/admin/users' && method === 'POST') {
     const b = body as { username: string; firstName: string; lastName: string; email: string; access: AdminUser['access'] };
@@ -648,7 +648,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     const admins = USERS.filter((u) => u.access === 'admin').length;
     const mark = (list: AdminUser[]) => list.map((u) => ({ ...u, deletable: u.id !== 'demo' && (u.access !== 'none' || u.id.startsWith('new-')) && !(u.access === 'admin' && admins <= 1) }));
     if (q.length >= 2) return { users: mark([...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q))), adminCount: 3, uhdCount: 3 };
-    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length };
+    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length, vcenterCount: USERS.filter((u) => u.vcenter).length };
   }
   m = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
   if (m && method === 'DELETE') {
@@ -668,8 +668,9 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     if (m[2] === 'password-reset') return { ok: true, temporaryPassword: 'Kx7#mPq2-Rt9vWz4' };
     if (m[2] === 'otp-reset') { u.otp = false; u.otpPending = true; return { ok: true, removed: 1 }; }
     if (m[2] === 'enabled') { u.enabled = !!b.enabled; return { ok: true }; }
+    if (m[2] === 'vcenter') { u.vcenter = !!b.enabled; if (u.vcenter && !u.otp) u.otpPending = true; return { ok: true, vcenter: u.vcenter, otpRequired: false }; }
     if (m[2] === 'access') {
-      u.access = b.access!; if (u.access !== 'none' && !u.otp) u.otpPending = true;
+      u.access = b.access!; if (u.access !== 'none' && !u.otp) u.otpPending = true; if (u.access === 'none') u.vcenter = false;
       if (!USERS.includes(u) && u.access !== 'none') { USERS.push(u); OTHER_USERS.splice(OTHER_USERS.indexOf(u), 1); }
       if (USERS.includes(u) && u.access === 'none') { USERS.splice(USERS.indexOf(u), 1); OTHER_USERS.push(u); }
       return { ok: true };
@@ -797,7 +798,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' }), pages: demoPages(), tools: demoTools() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', vcenterUrl: 'https://bastion.mgmt.example.local/' }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' }],

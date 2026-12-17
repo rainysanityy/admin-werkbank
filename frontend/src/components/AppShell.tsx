@@ -38,6 +38,13 @@ function NavItems() {
           <span>{i.label}</span>
         </NavLink>
       ))}
+      {/* vCenter über den vCenter-Bastion (eigene Anmeldung dort mit Kennwort + TOTP); nur mit vCenter-Rolle */}
+      {me.vcenterUrl ? (
+        <a href={me.vcenterUrl} target="_blank" rel="noopener noreferrer" className="nav-item" title="vCenter über den Bastion öffnen (neuer Tab)">
+          <span className="indicator"><Icon name="server" /></span>
+          <span>vCenter</span>
+        </a>
+      ) : null}
     </>
   );
 }

@@ -440,6 +440,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (Lager, freigegebene Werkzeuge), Standard `werkbank-uhd`; leer = abgeschaltet |
 | `WERKBANK_LEAD_ROLE` | Realm-Rolle der Abteilungsleiter (nur freigegebene Werkzeuge), Standard `werkbank-abteilungsleiter`; leer = abgeschaltet |
 | `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Seiten und Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
+| `VCENTER_URL`, `VCENTER_ROLE`, `VCENTER_GROUP` | Einstieg ins vCenter über den **vCenter-Bastion** (eigenes Repository `vcenter-bastion`), z. B. `https://bastion.mgmt.example.local/`. Leer (Standard) = aus. Gesetzt: Eintrag *vCenter* in der Navigation für Konten mit der Rolle `vcenter-admin` und Spalte *vCenter* unter *Einstellungen → Nutzer*, die die Gruppe `/vCenter-Admins` vergibt und entzieht. Rolle, Gruppe und Anmelde-Flow legt `keycloak/keycloak-setup.sh` im Repo `vcenter-bastion` an; die Nutzerverwaltung der Werkbank braucht dafür keine weiteren Rechte |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Vault zusätzlich mit eigenem TOTP entsperren (nicht ändern) |

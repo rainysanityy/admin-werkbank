@@ -12,12 +12,14 @@ import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES } fro
 import { HttpError } from '../util.js';
 import { requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js';
 
-export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess }) {
+export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess; vcenterUrl?: string | null }) {
   const { pool, pages, tools } = opts;
 
   app.get('/api/me', async (req) => {
     const u = mustUser(req);
-    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role) };
+    // vCenter-Einstieg nur für Konten mit der vCenter-Rolle (die eigentliche Prüfung macht der Bastion)
+    const vcenterUrl = opts.vcenterUrl && u.vcenter ? opts.vcenterUrl : null;
+    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role), vcenterUrl };
   });
 
   app.get('/api/admin/roles', { preHandler: requireAdmin }, async () => {

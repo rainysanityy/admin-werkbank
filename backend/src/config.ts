@@ -20,6 +20,11 @@ const EnvSchema = z.object({
   WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
   WERKBANK_LEAD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-abteilungsleiter'),
   WERKBANK_EXTERN_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-extern'),
+  // vCenter über den vCenter-Bastion (Repo vcenter-bastion): Adresse für den Eintrag „vCenter“ in der Navigation
+  // (leer = aus). Zugang = Gruppe VCENTER_GROUP mit Realm-Rolle VCENTER_ROLE, vergeben unter Einstellungen → Nutzer.
+  VCENTER_URL: z.union([z.literal(''), z.string().url().regex(/^https:\/\//, 'VCENTER_URL muss mit https:// beginnen')]).default(''),
+  VCENTER_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('vcenter-admin'),
+  VCENTER_GROUP: z.string().regex(/^\/[A-Za-z0-9._ -]{1,64}$/).default('/vCenter-Admins'),
   // Nutzerverwaltung über die Keycloak-Admin-API (vertraulicher Client werkbank-admin-api). Ohne Secret-Datei: aus.
   KC_ADMIN_URL: z.string().url().optional(),        // z. B. https://portal.example.local/auth (Standard: aus OIDC_ISSUER)
   KC_ADMIN_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin-api'),

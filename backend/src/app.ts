@@ -43,6 +43,7 @@ import { hostProfileRoutes } from './routes/hostProfile.js';
 import { securityRoutes, DEFAULT_LOGIN_POLICY, type LoginPolicy } from './routes/security.js';
 import { accessReviewRoutes } from './routes/accessReviews.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
+import type { VcenterOptions } from './routes/users.js';
 import type { AuditKey } from './auditChain.js';
 
 export interface BuildOptions {
@@ -52,6 +53,8 @@ export interface BuildOptions {
   vaultCrypto: VaultCrypto;
   /** Keycloak-Admin-API für die Nutzerverwaltung (null = aus) */
   kc?: KeycloakAdmin | null;
+  /** vCenter über den vCenter-Bastion: Einstieg in der Navigation und Zugang in der Nutzerverwaltung (null = aus) */
+  vcenter?: VcenterOptions | null;
   /** Ziele für das automatische Ausrollen von Zertifikaten */
   deployTargets?: string[];
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
@@ -171,13 +174,13 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, enabled: opts.vaultUnseal?.enabled ?? true,
     requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
-  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
+  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, vcenterUrl: opts.vcenter?.url ?? null });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
   await app.register(transponderRoutes, { pool: opts.pool });
   await app.register(onboardingRoutes, { pool: opts.pool });
-  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''] });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''], vcenter: opts.vcenter ?? null });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
   await app.register(hardeningRoutes, { ...hardening, liveChecks });

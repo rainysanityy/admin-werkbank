@@ -127,6 +127,9 @@ services:
       WERKBANK_LEAD_ROLE: ${WERKBANK_LEAD_ROLE-werkbank-abteilungsleiter}
       WERKBANK_EXTERN_ROLE: ${WERKBANK_EXTERN_ROLE-werkbank-extern}
       INTEGRATION_ENABLED: ${INTEGRATION_ENABLED:-0}
+      VCENTER_URL: ${VCENTER_URL:-}
+      VCENTER_ROLE: ${VCENTER_ROLE:-vcenter-admin}
+      VCENTER_GROUP: ${VCENTER_GROUP:-/vCenter-Admins}
       INTEGRATION_CLIENT_ID: ${INTEGRATION_CLIENT_ID:-servicerequest-werkbank}
       CERT_DEPLOY_TARGETS: ${CERT_DEPLOY_TARGETS:-portal}
       REQUIRE_MFA: ${REQUIRE_MFA:-1}

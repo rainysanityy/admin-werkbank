@@ -10,6 +10,8 @@ export interface Me {
   /** Freigegebene Seiten (Rollenverwaltung); Admins: alle mit „write“ */
   pages?: Partial<Record<PageId, PageLevel>>;
   tools?: string[];
+  /** Einstieg ins vCenter über den vCenter-Bastion (nur mit vCenter-Rolle, sonst null) */
+  vcenterUrl?: string | null;
 }
 
 const AuthCtx = createContext<{ me: Me } | null>(null);
