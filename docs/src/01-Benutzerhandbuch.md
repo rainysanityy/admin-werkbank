@@ -591,9 +591,21 @@ Solange der Vault versiegelt ist, sehen Admins auf jeder Seite einen roten Hinwe
 
 * Nur Admins, nur mit Pflicht zum zweiten Faktor (`REQUIRE_MFA=1`) und abschaltbar mit `VAULT_WEB_SEAL=0`. Falsche Codes zählen wie beim Entsperren (Sperre nach 5 Fehlversuchen).
 * Beim Versiegeln enden alle Vault-Entsperrungen; nach dem Entsperren von OpenBao gibt jede Person wieder ihren Vault-Code ein.
-* Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in OpenBao noch das Recht dazu. Das richtet ein Linux-Admin einmalig mit drei Schlüsselverwahrenden ein: `sudo werkbank-ctl ./scripts/openbao-seal-recht.sh`.
+### Einmalig: Recht zum Versiegeln einrichten
+
+Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in OpenBao noch das Recht dazu. Es wird einmalig direkt im Dialog eingerichtet, mit drei Schlüsselverwahrenden (wie beim Entsperren):
+
+1. Ein Admin öffnet **Vault → Versiegeln** und wählt **Einrichten beginnen**.
+2. Er gibt seinen Schlüsselteil ein. Die beiden anderen öffnen an ihrem Rechner ebenfalls **Vault → Versiegeln** und geben je ihren Teil ein. Fortschritt und Namen aktualisieren sich von selbst; je Konto zählt ein Teil.
+3. Nach dem dritten Teil richtet die Werkbank das Recht ein und widerruft das dafür erzeugte Root-Token sofort. Der Dialog zeigt danach die normale Versiegeln-Ansicht, alle Admins bekommen eine Meldung in der Glocke.
 
 ![Recht fehlt noch](../screenshots/163-vault-versiegeln-ohne-recht.png)
+
+![Teile eingeben](../screenshots/166-siegelrecht-teile-eingeben.png)
+
+* **Vorgang verwerfen** bricht ab; ein falscher Teil verwirft den Vorgang ebenfalls. Läuft in OpenBao schon ein anderer Vorgang (z. B. vom Skript auf dem Server), bietet der Dialog **Verwerfen und neu beginnen** an.
+* Die Teile werden weder gespeichert noch protokolliert. Im Protokoll steht, wer wann einen Teil eingegeben hat und dass das Recht eingerichtet wurde.
+* Alternativ auf dem Server: `sudo werkbank-ctl ./scripts/openbao-seal-recht.sh`.
 
 ## Eintrag anlegen
 

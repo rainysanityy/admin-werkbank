@@ -165,6 +165,10 @@ let demoUnlockedUntil: string | null = null;
 // ?versiegelt-hand: von Hand versiegelt (mit Grund), noch kein Teil eingegeben; ?ohne-siegelrecht: OpenBao-Recht fehlt noch
 let demoSeal = { sealed: demoSearch.includes('versiegelt'), progress: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? 1 : 0,
   contributors: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? ['lmuster'] : [] as string[] };
+let demoCanSeal = !demoSearch.includes('ohne-siegelrecht');
+// ?siegelrecht-teil: Einrichtung des Rechts läuft, 1 von 3 Teilen eingegeben
+let demoRight = { started: demoSearch.includes('siegelrecht-teil'), progress: demoSearch.includes('siegelrecht-teil') ? 1 : 0,
+  contributors: demoSearch.includes('siegelrecht-teil') ? ['lmuster'] : [] as string[] };
 let demoLastSeal: { by: string; at: string; reason: string } | null = demoSearch.includes('versiegelt-hand')
   ? { by: 'Marek Beispiel', at: new Date(Date.now() - 12 * 60000).toISOString(), reason: 'Verdacht auf kompromittiertes Admin-Konto' } : null;
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
@@ -917,6 +921,17 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     }
     return r({ subnet: { ...s, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 }, hosts, free });
   }
+  if (path.startsWith('/api/vault/seal/right')) {
+    if (path.endsWith('/start')) demoRight = { started: true, progress: 0, contributors: [] };
+    if (path.endsWith('/cancel')) demoRight = { started: false, progress: 0, contributors: [] };
+    let granted = false;
+    if (path.endsWith('/share')) {
+      demoRight.progress++; demoRight.contributors.push(demoRight.progress === 1 ? 'mbeispiel' : demoRight.progress === 2 ? 'lmuster' : 'tadmin');
+      if (demoRight.progress >= 3) { demoRight = { started: false, progress: 0, contributors: [] }; demoCanSeal = true; granted = true; }
+    }
+    return r({ started: demoRight.started, nonce: demoRight.started ? 'demo-gen' : '', progress: demoRight.progress, required: 3, complete: granted, ours: true, granted,
+      canSeal: demoCanSeal, distinct: true, contributors: demoRight.contributors, youContributed: false });
+  }
   if (path === '/api/vault/seal' || path === '/api/vault/seal/share' || path === '/api/vault/seal/reset' || path === '/api/vault/seal/now') {
     if (path.endsWith('/share')) {
       demoSeal.progress++; demoSeal.contributors.push('mbeispiel');
@@ -931,7 +946,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     if (path.endsWith('/reset')) demoSeal = { ...demoSeal, progress: 0, contributors: [] };
     return r({ initialized: true, sealed: demoSeal.sealed, threshold: 3, shares: 5, progress: demoSeal.progress, nonce: demoSeal.progress ? 'demo-nonce' : '',
       contributors: demoSeal.contributors, youContributed: false, distinct: true, webUnseal: true,
-      webSeal: true, canSeal: demoSeal.sealed ? null : !demoSearch.includes('ohne-siegelrecht'), active: demoSeal.sealed ? null : { ssh: 2, rdp: 1 },
+      webSeal: true, canSeal: demoSeal.sealed ? null : demoCanSeal, active: demoSeal.sealed ? null : { ssh: 2, rdp: 1 },
       lastSeal: demoSeal.sealed ? demoLastSeal : null });
   }
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });

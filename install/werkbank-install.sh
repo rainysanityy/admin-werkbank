@@ -481,7 +481,7 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
   2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
        sudo werkbank-ctl ./scripts/openbao-init.sh
        sudo werkbank-ctl docker compose up -d --force-recreate backend
-     Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')
+     Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende, auch direkt im Dialog Vault → Versiegeln):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')
        sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
   3. Backup: BACKUP_AGE_RECIPIENT in ${APP_DIR}/.env $( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && printf '(gesetzt)' || printf '(FEHLT)'), dann
        sudo werkbank-ctl ./scripts/backup.sh

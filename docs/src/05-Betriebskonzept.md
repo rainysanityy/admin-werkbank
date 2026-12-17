@@ -206,7 +206,7 @@ Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL
 
 **Über die Oberfläche:** Admin öffnet **Vault → Versiegeln**, trägt den Grund ein und bestätigt mit dem eigenen Vault-Code. Protokoll `vault.seal` (Grund, Zahl laufender SSH-/RDP-Sitzungen), Glocke an alle Admins. Danach wie unter *OpenBao entsperren* drei Verwahrende zusammenrufen, sobald die Ursache geklärt ist. Im Betriebsbuch: wer, wann, Grund, wann wieder entsperrt.
 
-**Voraussetzung (einmalig):** Die AppRole der Werkbank braucht die Policy `werkbank-seal`. Weil das Root-Token widerrufen ist, geht das nur mit drei Verwahrenden:
+**Voraussetzung (einmalig):** Die AppRole der Werkbank braucht die Policy `werkbank-seal`. Weil das Root-Token widerrufen ist, geht das nur mit drei Verwahrenden. Normalfall: im Dialog **Vault → Versiegeln** geben drei Admins ihre Teile ein (*Einrichten beginnen*), sofort wirksam. Auf dem Server:
 
 ```bash
 sudo werkbank-ctl ./scripts/openbao-seal-recht.sh            # einrichten (3 Teile, Root-Token wird sofort widerrufen)

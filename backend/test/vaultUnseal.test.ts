@@ -19,9 +19,41 @@ class FakeBao extends BaoClient {
   sealed = true; given: string[] = []; nonce = '';
   /** hat die AppRole die Policy werkbank-seal? */
   sealRight = true; sealCalls = 0;
+  /** generate-root: Stand und Ergebnis */
+  gen: { nonce: string; otp: string; given: string[] } | null = null;
+  rootToken = 's.ROOTTOKEN1234567890abcdefgh'; rootRevoked = false; rolePolicies = ['werkbank-tresor']; policies: Record<string, string> = {};
   constructor() { super(opts); }
   private st() { return { initialized: true, sealed: this.sealed, t: 3, n: 5, progress: this.given.length, nonce: this.nonce }; }
-  override async request<T>(method: string, path: string, body?: unknown): Promise<{ status: number; data: T }> {
+  override async request<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<{ status: number; data: T }> {
+    const genSt = () => ({ started: !!this.gen, nonce: this.gen?.nonce ?? '', progress: this.gen?.given.length ?? 0, required: 3, complete: false, otp_length: this.rootToken.length });
+    if (path === 'sys/generate-root/attempt') {
+      if (method === 'DELETE') { this.gen = null; return { status: 204, data: {} as T }; }
+      if (method === 'PUT') {
+        const otp = randomBytes(this.rootToken.length).toString('base64').replace(/[^A-Za-z0-9]/g, 'x').slice(0, this.rootToken.length);
+        this.gen = { nonce: randomUUID(), otp, given: [] };
+        return { status: 200, data: { ...genSt(), otp } as T };
+      }
+      return { status: 200, data: genSt() as T };
+    }
+    if (path === 'sys/generate-root/update') {
+      const b = body as { key: string; nonce: string };
+      if (!this.gen || b.nonce !== this.gen.nonce) return { status: 400, data: { errors: ['no root generation in progress / nonce mismatch'] } as T };
+      if (!this.gen.given.includes(b.key)) this.gen.given.push(b.key);
+      if (this.gen.given.length < 3) return { status: 200, data: genSt() as T };
+      const ok = this.gen.given.every((k) => SHARES.includes(k));
+      const otp = this.gen.otp; this.gen = null;
+      if (!ok) return { status: 400, data: { errors: ['root generation aborted: failed to decrypt'] } as T };
+      const enc = Buffer.from([...Buffer.from(this.rootToken)].map((c, i) => c ^ otp.charCodeAt(i))).toString('base64').replace(/=+$/, '');
+      return { status: 200, data: { started: false, nonce: b.nonce, progress: 3, required: 3, complete: true, encoded_token: enc } as T };
+    }
+    if (path.startsWith('sys/policies/acl/')) { if (token !== this.rootToken) return { status: 403, data: {} as T }; this.policies[path.slice(17)] = (body as { policy: string }).policy; return { status: 204, data: {} as T }; }
+    if (path === 'auth/approle/role/werkbank') {
+      if (token !== this.rootToken || this.rootRevoked) return { status: 403, data: {} as T };
+      if (method === 'GET') return { status: 200, data: { data: { token_policies: this.rolePolicies } } as T };
+      this.rolePolicies = (body as { token_policies: string[] }).token_policies; this.sealRight = this.rolePolicies.includes('werkbank-seal');
+      return { status: 204, data: {} as T };
+    }
+    if (path === 'auth/token/revoke-self') { if (token === this.rootToken) this.rootRevoked = true; return { status: 204, data: {} as T }; }
     if (path === 'sys/seal-status') return { status: 200, data: this.st() as T };
     if (path === 'auth/approle/login') return this.sealed ? { status: 503, data: {} as T } : { status: 200, data: { auth: { client_token: 't', lease_duration: 3600 } } as T };
     if (path === 'sys/capabilities-self') return this.sealRight ? { status: 200, data: { 'sys/seal': ['sudo', 'update'], capabilities: ['sudo', 'update'] } as T } : { status: 403, data: {} as T };
@@ -74,11 +106,12 @@ describe('OpenBao über die Oberfläche entsperren', () => {
     if (sql.includes('INSERT INTO vault_unlocks')) return { rows: [{ expires_at: new Date(Date.now() + 600_000) }], rowCount: 1 };
     if (sql === 'DELETE FROM vault_unlocks') { unlocksDeleted++; return { rows: [], rowCount: 2 }; }
     if (sql.includes('FROM ssh_sessions WHERE status')) return { rows: [{ ssh: 2, rdp: 1 }], rowCount: 1 };
-    if (sql.includes("action = 'vault.unseal.share'")) {
+    if (sql.includes("action = 'vault.unseal.share'") || sql.includes("action = 'vault.sealright.share'")) {
+      const act = sql.includes('vault.sealright.share') ? 'vault.sealright.share' : 'vault.unseal.share';
       const seen = new Map<string, string>();
       for (const a of audits) {
         const d = JSON.parse(String(a[8])) as { nonce?: string };
-        if (a[3] === 'vault.unseal.share' && a[6] === 'success' && d.nonce === params![0] && !seen.has(String(a[1]))) seen.set(String(a[1]), String(a[2]));
+        if (a[3] === act && a[6] === 'success' && d.nonce === params![0] && !seen.has(String(a[1]))) seen.set(String(a[1]), String(a[2]));
       }
       return { rows: [...seen].map(([actor_sub, actor_name]) => ({ actor_sub, actor_name })), rowCount: seen.size };
     }
@@ -235,5 +268,51 @@ describe('OpenBao über die Oberfläche entsperren', () => {
     for (const [who, s] of [[anna, SHARES[0]], [bob, SHARES[1]], [carl, SHARES[2]]] as const) await call(app, who, 'POST', '/api/vault/seal/share', { key: s });
     expect(bao.sealed).toBe(false);
     expect(notices.at(-1)!.slice(0, 3)).toEqual(['admin', 'vault.unsealed', 'success']);
+  });
+
+  it('Recht zum Versiegeln in der Oberfläche einrichten: drei Admins, Root-Token widerrufen, danach versiegeln möglich', async () => {
+    const bao = new FakeBao(); bao.sealed = false; bao.sealRight = false;
+    const app = await build(bao);
+    expect((await call(app, anna, 'GET', '/api/vault/seal/right')).body).toMatchObject({ started: false, canSeal: false });
+    expect((await call(app, anna, 'POST', '/api/vault/seal/right/share', { key: SHARES[0] })).body.error).toBe('sealright_none');
+    const st = await call(app, anna, 'POST', '/api/vault/seal/right/start');
+    expect(st.body).toMatchObject({ started: true, ours: true, progress: 0, required: 3 });
+    expect(JSON.stringify(st.body)).not.toContain(bao.gen!.otp);
+    expect((await call(app, anna, 'POST', '/api/vault/seal/right/share', { key: SHARES[0], nonce: st.body.nonce })).body).toMatchObject({ progress: 1, contributors: ['anna'] });
+    expect((await call(app, anna, 'POST', '/api/vault/seal/right/share', { key: SHARES[1] })).body.error).toBe('unseal_already');
+    expect((await call(app, bob, 'POST', '/api/vault/seal/right/share', { key: SHARES[0] })).body.error).toBe('unseal_duplicate');
+    expect((await call(app, bob, 'POST', '/api/vault/seal/right/share', { key: SHARES[1] })).body.progress).toBe(2);
+    const done = await call(app, carl, 'POST', '/api/vault/seal/right/share', { key: SHARES[3] });
+    expect(done.status).toBe(200);
+    expect(done.body).toMatchObject({ granted: true, canSeal: true, started: false });
+    expect(bao.rolePolicies).toEqual(['werkbank-tresor', 'werkbank-seal']);
+    expect(bao.policies['werkbank-seal']).toContain('path "sys/seal"');
+    expect(bao.rootRevoked).toBe(true);
+    const all = JSON.stringify(audits) + JSON.stringify(notices);
+    expect(all).not.toContain(bao.rootToken);
+    for (const sh of SHARES) expect(all).not.toContain(sh);
+    expect(audits.map((a) => a[3])).toContain('vault.sealright.granted');
+    expect(notices.at(-1)![1]).toBe('vault.sealright');
+    // jetzt geht Versiegeln
+    const code = await enrollTotp(bao, BOB);
+    expect((await call(app, bob, 'POST', '/api/vault/seal/now', { code: code() })).body.sealed).toBe(true);
+  });
+
+  it('Recht einrichten: falscher Teil verwirft, fremder Vorgang (Skript) und Abbrechen', async () => {
+    const bao = new FakeBao(); bao.sealed = false; bao.sealRight = false;
+    const app = await build(bao);
+    await call(app, anna, 'POST', '/api/vault/seal/right/start');
+    await call(app, anna, 'POST', '/api/vault/seal/right/share', { key: SHARES[0] });
+    await call(app, bob, 'POST', '/api/vault/seal/right/share', { key: SHARES[1] });
+    const bad = await call(app, carl, 'POST', '/api/vault/seal/right/share', { key: randomBytes(33).toString('base64') });
+    expect(bad.body.error).toBe('unseal_failed');
+    expect(bao.rolePolicies).toEqual(['werkbank-tresor']);
+    // Vorgang, den das Skript begonnen hat: Backend kennt den Einmalschlüssel nicht
+    bao.gen = { nonce: 'fremd', otp: 'x'.repeat(bao.rootToken.length), given: [] };
+    expect((await call(app, anna, 'GET', '/api/vault/seal/right')).body).toMatchObject({ started: true, ours: false });
+    expect((await call(app, anna, 'POST', '/api/vault/seal/right/share', { key: SHARES[0] })).body.error).toBe('sealright_foreign');
+    expect((await call(app, anna, 'POST', '/api/vault/seal/right/cancel')).body.started).toBe(false);
+    expect(audits.at(-1)![3]).toBe('vault.sealright.cancel');
+    expect((await call(app, ['00000000-0000-4000-8000-00000000000d', 'uwe', 'werkbank-uhd'], 'POST', '/api/vault/seal/right/start')).status).toBe(403);
   });
 });

@@ -316,6 +316,12 @@ export interface SealState {
   /** letztes Versiegeln über die Oberfläche (nur wenn versiegelt) */
   lastSeal?: { by: string; at: string; reason: string } | null;
 }
+/** Recht zum Versiegeln einrichten (Root-Token-Vorgang in OpenBao) */
+export interface SealRightState {
+  started: boolean; nonce: string; progress: number; required: number; complete: boolean;
+  /** Vorgang wurde von dieser Werkbank begonnen (sonst z. B. vom Skript) */
+  ours: boolean; granted: boolean; canSeal: boolean | null; distinct: boolean; contributors: string[]; youContributed: boolean;
+}
 /** Schnellbefehl im SSH-Terminal (je Person; host_id null = alle Server) */
 export interface SshSnippetStep { cmd: string; confirm: boolean }
 export interface SshSnippet {

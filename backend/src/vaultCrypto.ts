@@ -25,7 +25,28 @@ export interface Unsealer {
   seal(): Promise<void>;
   /** Darf die Werkbank versiegeln? null = nicht prüfbar (versiegelt oder nicht erreichbar) */
   canSeal(): Promise<boolean | null>;
+  sealRight: SealRight;
 }
+
+/** Stand eines Root-Token-Vorgangs (sys/generate-root) – nur Fortschritt, nie Token oder Einmalschlüssel */
+export interface GenRootStatus { started: boolean; nonce: string; progress: number; required: number; complete: boolean }
+
+/**
+ * Recht zum Versiegeln (Policy werkbank-seal) über die Oberfläche einrichten:
+ * kurzlebiges Root-Token aus Schlüsselteilen erzeugen, Policy setzen, Token sofort widerrufen.
+ * Der Einmalschlüssel (OTP) bleibt nur im Speicher des Backends; geht er durch einen Neustart verloren,
+ * muss der Vorgang neu beginnen.
+ */
+export interface SealRight {
+  status(): Promise<GenRootStatus & { ours: boolean }>;
+  start(): Promise<GenRootStatus & { ours: boolean }>;
+  /** Teil eingeben; bei Abschluss wird die Policy gesetzt und das Token widerrufen (granted = true) */
+  submit(share: string, nonce: string): Promise<GenRootStatus & { ours: boolean; granted: boolean }>;
+  cancel(): Promise<void>;
+}
+
+export const SEAL_POLICY = 'werkbank-seal';
+export const SEAL_POLICY_HCL = 'path "sys/seal" { capabilities = ["update", "sudo"] }\npath "sys/capabilities-self" { capabilities = ["update"] }\n';
 
 export interface VaultCrypto {
   status(): Promise<VaultStatus>;
@@ -156,9 +177,93 @@ export class BaoClient {
       if (r.status === 403 && attempt === 0) { this.token = null; continue; }
       if (r.status === 403) {
         this.sealCheck = { at: Date.now(), ok: false };
-        throw new HttpError(409, 'Die Werkbank darf OpenBao noch nicht versiegeln. Einmalig auf dem Server mit 3 Schlüsselteilen einrichten: sudo werkbank-ctl ./scripts/openbao-seal-recht.sh', 'seal_no_permission');
+        throw new HttpError(409, 'Die Werkbank darf OpenBao noch nicht versiegeln. Einmalig im Versiegeln-Dialog mit 3 Schlüsselteilen einrichten (oder auf dem Server: sudo werkbank-ctl ./scripts/openbao-seal-recht.sh).', 'seal_no_permission');
       }
       throw new HttpError(502, 'OpenBao: Versiegeln fehlgeschlagen', 'vault_seal_failed');
+    }
+  }
+
+  /** Einmalschlüssel des laufenden Root-Token-Vorgangs (nur dieser Prozess, nur im Speicher) */
+  private genOtp: { nonce: string; otp: string } | null = null;
+
+  private toGen(d: Partial<GenRootStatus>): GenRootStatus & { ours: boolean } {
+    const nonce = typeof d.nonce === 'string' ? d.nonce : '';
+    return { started: !!d.started, nonce, progress: Number(d.progress ?? 0), required: Number(d.required ?? 0), complete: !!d.complete,
+      ours: !!d.started && !!this.genOtp && this.genOtp.nonce === nonce };
+  }
+
+  private async sys<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<{ status: number; data: T }> {
+    try { return await this.request<T>(method, path, body, token); } catch {
+      throw new HttpError(503, 'OpenBao ist nicht erreichbar', 'vault_unreachable');
+    }
+  }
+
+  async genRootStatus(): Promise<GenRootStatus & { ours: boolean }> {
+    const r = await this.sys<Partial<GenRootStatus>>('GET', 'sys/generate-root/attempt');
+    if (r.status === 503) throw new HttpError(409, 'Der Vault ist versiegelt.', 'vault_sealed');
+    if (r.status !== 200) throw new HttpError(502, 'OpenBao: Stand nicht lesbar', 'vault_unreachable');
+    return this.toGen(r.data);
+  }
+
+  /** Neuen Vorgang beginnen (ein laufender wird verworfen). OpenBao erzeugt den Einmalschlüssel. */
+  async genRootStart(): Promise<GenRootStatus & { ours: boolean }> {
+    await this.sys('DELETE', 'sys/generate-root/attempt');
+    const r = await this.sys<Partial<GenRootStatus> & { otp?: string }>('PUT', 'sys/generate-root/attempt', {});
+    if (r.status !== 200 || !r.data.otp || !r.data.nonce) throw new HttpError(502, 'OpenBao: Vorgang konnte nicht beginnen', 'sealright_start');
+    this.genOtp = { nonce: r.data.nonce, otp: r.data.otp };
+    return this.toGen(r.data);
+  }
+
+  async genRootCancel(): Promise<void> {
+    this.genOtp = null;
+    await this.sys('DELETE', 'sys/generate-root/attempt');
+  }
+
+  async genRootSubmit(key: string, nonce: string): Promise<GenRootStatus & { ours: boolean; granted: boolean }> {
+    if (!this.genOtp || this.genOtp.nonce !== nonce) {
+      throw new HttpError(409, 'Für diesen Vorgang fehlt der Einmalschlüssel (Werkbank neu gestartet oder Vorgang vom Skript). Bitte neu beginnen.', 'sealright_foreign');
+    }
+    const r = await this.sys<Partial<GenRootStatus> & { encoded_token?: string; encoded_root_token?: string; errors?: string[] }>(
+      'PUT', 'sys/generate-root/update', { key, nonce });
+    if (r.status !== 200) {
+      const msg = (r.data.errors ?? []).join(' ').toLowerCase();
+      if (msg.includes('already')) throw new HttpError(409, 'Dieser Schlüsselteil wurde für diesen Vorgang schon eingegeben.', 'unseal_duplicate');
+      if (msg.includes('nonce')) throw new HttpError(409, 'Inzwischen wurde ein neuer Vorgang begonnen. Bitte die Anzeige prüfen.', 'unseal_nonce');
+      // nach falschem Teil bei Erreichen der Schwelle verwirft OpenBao den Vorgang
+      const st = await this.genRootStatus().catch(() => null);
+      if (st && !st.started) this.genOtp = null;
+      throw new HttpError(400, st && !st.started
+        ? 'Die Teile passen nicht zusammen (mindestens einer ist falsch). Der Vorgang wurde verworfen, bitte neu beginnen.'
+        : 'OpenBao hat den Schlüsselteil abgelehnt (Format falsch oder nicht zu diesem Vault).', st && !st.started ? 'unseal_failed' : 'unseal_rejected');
+    }
+    const st = this.toGen({ ...r.data, nonce });
+    const encoded = r.data.encoded_token || r.data.encoded_root_token;
+    if (!r.data.complete || !encoded) return { ...st, granted: false };
+    const otp = this.genOtp.otp;
+    this.genOtp = null;
+    // Dekodieren wie `bao operator generate-root -decode`: Base64 (ohne Auffüllung) XOR Einmalschlüssel
+    const bytes = Buffer.from(encoded.replace(/=+$/, ''), 'base64');
+    if (bytes.length !== otp.length) throw new HttpError(502, 'OpenBao: Token passt nicht zum Einmalschlüssel', 'sealright_decode');
+    const root = Buffer.from(bytes.map((b, i) => b ^ otp.charCodeAt(i))).toString('utf8');
+    try {
+      await this.applySealPolicy(root);
+    } finally {
+      await this.sys('POST', 'auth/token/revoke-self', undefined, root).catch(() => undefined);
+    }
+    this.token = null; this.tokenExpires = 0; this.sealCheck = null; // nächste Anmeldung bekommt die neue Policy
+    return { started: false, nonce: '', progress: 0, required: st.required, complete: true, ours: false, granted: true };
+  }
+
+  /** Policy werkbank-seal schreiben und der AppRole „werkbank“ zusätzlich zuweisen (nur mit Root-Token). */
+  private async applySealPolicy(root: string): Promise<void> {
+    const p = await this.sys('PUT', `sys/policies/acl/${SEAL_POLICY}`, { policy: SEAL_POLICY_HCL }, root);
+    if (p.status !== 204 && p.status !== 200) throw new HttpError(502, 'OpenBao: Policy konnte nicht geschrieben werden', 'sealright_policy');
+    const role = await this.sys<{ data?: { token_policies?: string[] } }>('GET', 'auth/approle/role/werkbank', undefined, root);
+    if (role.status !== 200) throw new HttpError(502, 'OpenBao: AppRole „werkbank“ nicht lesbar', 'sealright_role');
+    const pol = role.data.data?.token_policies ?? [];
+    if (!pol.includes(SEAL_POLICY)) {
+      const w = await this.sys('POST', 'auth/approle/role/werkbank', { token_policies: [...pol, SEAL_POLICY] }, root);
+      if (w.status !== 204 && w.status !== 200) throw new HttpError(502, 'OpenBao: AppRole konnte nicht ergänzt werden', 'sealright_role');
     }
   }
 
@@ -196,6 +301,12 @@ export function createVaultCrypto(bao: BaoOptions | null, local: VaultKeys | nul
     reset: () => client.unsealRequest({ reset: true }),
     seal: () => client.seal(),
     canSeal: () => client.canSeal(),
+    sealRight: {
+      status: () => client.genRootStatus(),
+      start: () => client.genRootStart(),
+      submit: (key, nonce) => client.genRootSubmit(key, nonce),
+      cancel: () => client.genRootCancel(),
+    },
   } : undefined;
   return {
     unsealer,

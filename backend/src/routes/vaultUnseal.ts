@@ -53,11 +53,11 @@ export async function vaultUnsealRoutes(app: FastifyInstance, opts: UnsealOption
   };
 
   /** Wer hat im laufenden Vorgang schon einen Teil eingegeben (aus dem Protokoll, nur Namen) */
-  const contributors = async (nonce: string) => {
+  const contributors = async (nonce: string, action: 'vault.unseal.share' | 'vault.sealright.share' = 'vault.unseal.share') => {
     if (!nonce) return [] as { sub: string; name: string }[];
     const { rows } = await pool.query<{ actor_sub: string; actor_name: string | null }>(
       `SELECT DISTINCT ON (actor_sub) actor_sub, actor_name FROM audit_log
-        WHERE action = 'vault.unseal.share' AND outcome = 'success' AND details->>'nonce' = $1 AND ts > now() - interval '1 day'
+        WHERE action = '${action}' AND outcome = 'success' AND details->>'nonce' = $1 AND ts > now() - interval '1 day'
         ORDER BY actor_sub, ts`, [shortNonce(nonce)]);
     return rows.map((r) => ({ sub: r.actor_sub, name: r.actor_name ?? 'unbekannt' }));
   };
@@ -194,5 +194,75 @@ export async function vaultUnsealRoutes(app: FastifyInstance, opts: UnsealOption
       body: `${reason ? `Grund: ${reason}. ` : ''}Vault, SSH/RDP mit Vault-Zugangsdaten, Freigaben und Zertifikats-Ausrollen stehen still, bis ${before.t} von ${before.n} Schlüsselteilen eingegeben sind.`,
       link: '/vault' });
     return view(req, await unsealer.sealStatus());
+  });
+
+  // ---------------------------------------------------------------------------------------------
+  // Recht zum Versiegeln einrichten (statt scripts/openbao-seal-recht.sh): drei Admins geben je einen
+  // Schlüsselteil ein, daraus entsteht in OpenBao ein Root-Token, das nur das Backend sieht. Es setzt
+  // ausschließlich die Policy werkbank-seal und wird sofort widerrufen.
+  const rightGuard = (req: FastifyRequest) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    if (!unsealer) throw new HttpError(409, 'OpenBao ist nicht eingerichtet.', 'vault_no_openbao');
+    if (!(opts.sealEnabled ?? true)) throw new HttpError(403, 'Versiegeln über die Oberfläche ist abgeschaltet (VAULT_WEB_SEAL=0).', 'seal_disabled');
+    if (!opts.requireMfa) throw new HttpError(403, 'Geht nur mit Pflicht zum zweiten Faktor (REQUIRE_MFA=1).', 'seal_needs_mfa');
+    return unsealer;
+  };
+  const rightView = async (req: FastifyRequest, u: Unsealer, granted = false) => {
+    const st = await u.sealRight.status();
+    const who = st.started ? await contributors(st.nonce, 'vault.sealright.share') : [];
+    return { ...st, granted, canSeal: await u.canSeal(), distinct: opts.distinct,
+      contributors: who.map((c) => c.name), youContributed: who.some((c) => c.sub === req.user!.sub) };
+  };
+
+  app.get('/api/vault/seal/right', async (req) => rightView(req, rightGuard(req)));
+
+  app.post('/api/vault/seal/right/start', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req) => {
+    const u = rightGuard(req);
+    if (await u.canSeal()) return rightView(req, u);
+    const st = await u.sealRight.start();
+    await writeAudit(pool, req, { action: 'vault.sealright.start', entityType: 'vault', entityId: 'openbao', details: { nonce: shortNonce(st.nonce), required: st.required } });
+    return rightView(req, u);
+  });
+
+  app.post('/api/vault/seal/right/cancel', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req) => {
+    const u = rightGuard(req);
+    const st = await u.sealRight.status();
+    if (st.started) {
+      await u.sealRight.cancel();
+      await writeAudit(pool, req, { action: 'vault.sealright.cancel', entityType: 'vault', entityId: 'openbao', details: { nonce: shortNonce(st.nonce), progress: st.progress } });
+    }
+    return rightView(req, u);
+  });
+
+  app.post('/api/vault/seal/right/share', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req) => {
+    const u = rightGuard(req);
+    const body = ShareBody.safeParse(req.body);
+    if (!body.success) throw new HttpError(400, body.error.issues[0]?.message ?? 'Eingabe ungültig', 'unseal_format');
+    const before = await u.sealRight.status();
+    if (!before.started) throw new HttpError(409, 'Es läuft kein Vorgang. Bitte zuerst „Einrichten beginnen“.', 'sealright_none');
+    if (body.data.nonce && body.data.nonce !== before.nonce) throw new HttpError(409, 'Inzwischen wurde ein neuer Vorgang begonnen. Bitte die Anzeige prüfen und erneut eingeben.', 'unseal_nonce');
+    if (opts.distinct && (await contributors(before.nonce, 'vault.sealright.share')).some((c) => c.sub === req.user!.sub)) {
+      await writeAudit(pool, req, { action: 'vault.sealright.share', entityType: 'vault', entityId: 'openbao', outcome: 'denied',
+        details: { reason: 'already_contributed', nonce: shortNonce(before.nonce), progress: before.progress } });
+      throw new HttpError(409, 'Du hast für diesen Vorgang schon einen Teil eingegeben. Die weiteren Teile geben andere Admins ein (Vier-Augen-Prinzip).', 'unseal_already');
+    }
+    let after: Awaited<ReturnType<Unsealer['sealRight']['submit']>>;
+    try {
+      after = await u.sealRight.submit(body.data.key, before.nonce);
+    } catch (e) {
+      await writeAudit(pool, req, { action: 'vault.sealright.share', entityType: 'vault', entityId: 'openbao', outcome: 'failure',
+        details: { reason: e instanceof HttpError ? e.code : 'error', nonce: shortNonce(before.nonce), progress: before.progress } });
+      throw e;
+    }
+    if (!after.granted && after.progress === before.progress) throw new HttpError(409, 'Dieser Schlüsselteil wurde für diesen Vorgang schon eingegeben.', 'unseal_duplicate');
+    await writeAudit(pool, req, { action: 'vault.sealright.share', entityType: 'vault', entityId: 'openbao',
+      details: { nonce: shortNonce(before.nonce), progress: after.granted ? before.required : after.progress, required: before.required } });
+    if (after.granted) {
+      const names = [...(await contributors(before.nonce, 'vault.sealright.share')).map((c) => c.name)];
+      await writeAudit(pool, req, { action: 'vault.sealright.granted', entityType: 'vault', entityId: 'openbao', details: { policy: 'werkbank-seal', by: names } });
+      await notify(pool, { audience: 'admin', kind: 'vault.sealright', severity: 'info', title: 'Werkbank darf OpenBao jetzt versiegeln',
+        body: `Eingerichtet mit Schlüsselteilen von ${names.join(', ')}. Das kurzlebige Root-Token wurde sofort widerrufen.`, link: '/vault' }).catch(() => undefined);
+    }
+    return rightView(req, u, after.granted);
   });
 }

@@ -24,7 +24,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
   'vault.lock': 'Vault gesperrt', 'vault.totp.reset': 'Vault-TOTP zurückgesetzt',
-  'vault.unseal.share': 'Vault: Schlüsselteil eingegeben', 'vault.unseal': 'Vault nach Neustart entsperrt', 'vault.unseal.reset': 'Vault: Entsperrvorgang verworfen', 'vault.seal': 'Vault versiegelt (OpenBao)', 'vault.totp.confirm': 'Vault-Code zur Bestätigung',
+  'vault.unseal.share': 'Vault: Schlüsselteil eingegeben', 'vault.unseal': 'Vault nach Neustart entsperrt', 'vault.unseal.reset': 'Vault: Entsperrvorgang verworfen', 'vault.seal': 'Vault versiegelt (OpenBao)', 'vault.totp.confirm': 'Vault-Code zur Bestätigung', 'vault.sealright.start': 'Recht zum Versiegeln: Einrichtung begonnen', 'vault.sealright.share': 'Recht zum Versiegeln: Schlüsselteil eingegeben', 'vault.sealright.cancel': 'Recht zum Versiegeln: Vorgang verworfen', 'vault.sealright.granted': 'Recht zum Versiegeln eingerichtet',
   'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'onboarding.create': 'Onboarding gestartet', 'onboarding.update': 'Onboarding geändert', 'onboarding.delete': 'Onboarding gelöscht', 'onboarding.template': 'Onboarding-Vorlage geändert', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
