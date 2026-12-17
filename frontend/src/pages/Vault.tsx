@@ -343,7 +343,9 @@ export default function Vault() {
     <>
       {!unlocked ? (
         <>
-          <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
+          <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
+            <SealButton status={status.data} onSealed={unsealed} />
+          </PageHead>
           <VaultStatusBanner status={status.data} />
           <ErrorBanner error={lock.error} />
           {back ? <div className="banner tone-info"><Icon name="info" /><div>Nach dem Entsperren geht es automatisch zurück zu {backLabel(back)}.</div></div> : null}
@@ -354,9 +356,25 @@ export default function Vault() {
   );
 }
 
-function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void; onSealed: () => void }) {
+/** Knopf „Versiegeln“ (nur Admins, nur mit OpenBao) – auch vor dem Entsperren mit dem Vault-Code sichtbar */
+function SealButton({ status, onSealed }: { status: VaultStatus | null | undefined; onSealed: () => void }) {
   const { me } = useAuth();
-  const [sealing, setSealing] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (me.role !== 'admin' || !status || status.sealed) return null;
+  if (status.backend !== 'openbao') {
+    // sichtbar lassen, damit klar ist, warum es nicht geht
+    return <button className="btn outlined" disabled title="Versiegeln gibt es nur mit OpenBao (scripts/openbao-init.sh). Derzeit: lokale Schlüsseldatei."><Icon name="shield_lock" size={20} /> Versiegeln</button>;
+  }
+  return (
+    <>
+      <button className="btn outlined danger-outline" onClick={() => setOpen(true)} title="OpenBao sofort versiegeln – Entsperren nur mit mehreren Schlüsselteilen">
+        <Icon name="shield_lock" size={20} /> Versiegeln</button>
+      <VaultSealDialog open={open} onClose={() => setOpen(false)} onSealed={() => { setOpen(false); onSealed(); }} />
+    </>
+  );
+}
+
+function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void; onSealed: () => void }) {
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
   useEffect(() => { if (isVaultLocked(error)) onLocked(); }, [error, onLocked]);
@@ -387,13 +405,10 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
-        {me.role === 'admin' && status?.backend === 'openbao' ? (
-          <button className="btn outlined danger-outline" onClick={() => setSealing(true)} title="OpenBao sofort versiegeln – Entsperren nur mit mehreren Schlüsselteilen">
-            <Icon name="shield_lock" size={20} /> Versiegeln</button>
-        ) : null}
+        <SealButton status={status} onSealed={onSealed} />
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
-      <VaultSealDialog open={sealing} onClose={() => setSealing(false)} onSealed={() => { setSealing(false); onSealed(); }} />
+
       <VaultStatusBanner status={status} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
         {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}
