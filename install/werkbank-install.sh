@@ -96,19 +96,28 @@ if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; the
   HINTS+=("LOG_SERVER in ${CONF} ist ungültig und wurde ignoriert. Format host:port (z. B. 10.10.0.5:514) oder Zeile leeren.")
   LOG_SERVER=""
 fi
-NTP_SERVERS_RAW="$NTP_SERVERS" ntp_ok=() ntp_bad=()
-for s in $NTP_SERVERS; do
-  if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then ntp_ok+=("$s"); else ntp_bad+=("$s"); fi
-done
-if (( ${#ntp_bad[@]} )); then
-  NTP_SERVERS="${ntp_ok[*]}"
-  if [[ -n "$NTP_SERVERS" ]]; then
-    warn "NTP_SERVERS: ${ntp_bad[*]} übergangen (Beispielwert?), verwendet: ${NTP_SERVERS}"
-  else
-    warn "NTP_SERVERS enthält nur Beispielwerte (${ntp_bad[*]}) – Zeitserver-Einstellung bleibt unverändert."
+# Zeitserver: leer oder nur Beispielwerte (z. B. dc01.deine.domäne) = interne Standard-Zeitserver.
+# Beispielwerte werden in der Konfiguration gleich ersetzt, damit sie dort nicht stehen bleiben.
+DEFAULT_NTP_SERVERS="11.192.113.138 158.32.128.47"
+ntp_ok=() ntp_bad=() NTP_CHANGED=no
+if [[ ! "$NTP_SERVERS" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[:space:]]*$ ]]; then
+  for s in $NTP_SERVERS; do
+    if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then ntp_ok+=("$s"); else ntp_bad+=("$s"); fi
+  done
+  if (( ${#ntp_bad[@]} )); then
+    warn "NTP_SERVERS: Beispielwert ${ntp_bad[*]} übergangen."
+    if (( ! ${#ntp_ok[@]} )); then
+      sed -i -E "s|^NTP_SERVERS=.*|NTP_SERVERS=\"${DEFAULT_NTP_SERVERS}\"|" "$CONF" \
+        && ok "NTP_SERVERS in ${CONF} auf die internen Zeitserver gesetzt: ${DEFAULT_NTP_SERVERS}"
+    fi
   fi
-  HINTS+=("NTP_SERVERS in ${CONF} enthält Beispielwerte (${ntp_bad[*]}). Echte Zeitserver eintragen, z. B. NTP_SERVERS=\"dc01.meine.domain 10.0.0.10\", oder leeren (= öffentliche), dann: sudo ./install.sh --redo-hardening")
+  NTP_SERVERS="${ntp_ok[*]}"
+  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
+  # geänderte Zeitserver gegenüber dem System: Härtung muss die chrony-Quellen neu schreiben
+  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+  [[ "$ntp_now" == "$NTP_SERVERS" ]] || NTP_CHANGED=yes
 fi
+NTP_SERVERS_RAW="$NTP_SERVERS"
 for f in "$CA_FILE" "$TLS_CERT" "$TLS_KEY"; do [[ -z "$f" || -r "$f" ]] || die "Datei ${f} nicht lesbar."; done
 [[ -n "$TLS_CERT" && -z "$TLS_KEY" || -z "$TLS_CERT" && -n "$TLS_KEY" ]] && die "TLS_CERT und TLS_KEY nur gemeinsam angeben."
 
@@ -232,10 +241,22 @@ else warn "Keycloak antwortet nicht mit 200 (HTTP ${code:-keine Verbindung}). Fi
 
 # -----------------------------------------------------------------------------
 step 4 "Host härten (dauert 5–15 Minuten)"
+# Nur die Zeitserver nachziehen, wenn die Härtung sonst übersprungen wird (Update ohne --redo-hardening)
+apply_ntp() {
+  [[ "$NTP_CHANGED" == yes && -n "$NTP_SERVERS" ]] || return 0
+  command -v chronyc >/dev/null || dnf -y -q install chrony >/dev/null || { warn "chrony fehlt – Zeitserver nicht gesetzt"; return 0; }
+  install -d -m 0755 /etc/chrony.d
+  printf 'server %s iburst\n' $NTP_SERVERS > /etc/chrony.d/90-werkbank-sources.conf
+  chmod 0644 /etc/chrony.d/90-werkbank-sources.conf
+  restorecon /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null || true
+  grep -qE '^\s*(confdir|include)\s+/etc/chrony\.d' /etc/chrony.conf || printf '\n# Admin-Werkbank: zusätzliche Zeitquellen\nconfdir /etc/chrony.d\n' >> /etc/chrony.conf
+  sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
+  systemctl enable --now chronyd >/dev/null 2>&1; systemctl restart chronyd && ok "Zeitserver gesetzt: ${NTP_SERVERS}" || warn "chronyd konnte nicht neu starten"
+}
 if [[ "$UPDATE" == yes ]]; then
-  ok "übersprungen (--update)"
+  ok "übersprungen (--update)"; apply_ntp
 elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
-  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"
+  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
       INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
@@ -248,7 +269,7 @@ fi
 if command -v chronyc >/dev/null; then
   for _ in 1 2 3 4 5 6; do n="$(chronyc -n sources 2>/dev/null | grep -c '^\^' || true)"; [[ "$n" -gt 0 ]] && break; sleep 5; done
   if [[ "${n:-0}" -eq 0 ]]; then
-    warn "Keine Zeitquelle erreichbar. Interne Zeitserver eintragen: NTP_SERVERS=\"dc01.firma.local dc02.firma.local\" in ${CONF}, dann erneut mit --redo-hardening."
+    warn "Keine Zeitquelle erreichbar (${NTP_SERVERS:-öffentliche}). UDP 123 zu den Zeitservern freigeben oder NTP_SERVERS in ${CONF} anpassen, dann erneut mit --redo-hardening."
   else ok "Zeitquellen: ${n}"; fi
 fi
 

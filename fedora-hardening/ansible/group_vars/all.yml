@@ -12,8 +12,8 @@ wb_log_server: ""
 # Abmeldung inaktiver Shells in Sekunden
 wb_shell_timeout: 900
 wb_ntp_servers:
-  - ntp1.example.local
-  - ntp2.example.local
+  - 11.192.113.138
+  - 158.32.128.47
 
 wb_packages:
   - policycoreutils-python-utils

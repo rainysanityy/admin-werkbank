@@ -94,7 +94,8 @@ else
   ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
   KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
   ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/*.conf 2>/dev/null | grep -v 'pool.ntp\|fedora' | tr '\n' ' ' | sed 's/ $//')"
-  ask NTP "Interne Zeitserver, z. B. Domänencontroller (Leerzeichen-getrennt, leer = öffentliche)" "$ntp_now"
+  [[ -z "$ntp_now" || "$ntp_now" =~ (deine|firma|example|beispiel) ]] && ntp_now="11.192.113.138 158.32.128.47"
+  ask NTP "Interne Zeitserver (Leerzeichen-getrennt, oeffentlich = Fedora-Pool)" "$ntp_now"
   ask AGE "Öffentlicher age-Schlüssel fürs Backup (age1…, leer = später)" ""
   RSA=""
   yes_no "Bricht der Proxy TLS auf (TLS-Inspektion mit eigenem Zertifikat)?" && { echo "  → CA des Proxys gehört in die CA-Datei oben."; yes_no "Nutzt der Proxy RSA-2048-Zertifikate?" && RSA=2048; } || true
@@ -103,7 +104,7 @@ else
   echo "$(b 'Zusammenfassung')"
   printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
     "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "Bw-PKI PCA3${CA:+ + ${CA}}" \
-    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-öffentliche}" "Backup-Schlüssel" "${AGE:-später}"
+    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-11.192.113.138 158.32.128.47}" "Backup-Schlüssel" "${AGE:-später}"
   echo
   yes_no "So installieren?" || { echo "Abgebrochen, nichts geändert."; exit 0; }
 

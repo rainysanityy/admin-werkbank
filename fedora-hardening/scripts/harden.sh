@@ -13,7 +13,8 @@
 #     WB_USER         Dienstkonto für rootless Docker (Default: werkbank)
 #     APP_DIR          Installationsverzeichnis Werkbank (Default: /srv/werkbank/app)
 #     INSTALL_DOCKER   yes|no – Docker CE rootless installieren (Default: yes)
-#     NTP_SERVERS      Leerzeichen-getrennt (Default: aus files/misc/chrony-sources.conf)
+#     NTP_SERVERS      Leerzeichen-getrennt (Default: interne Zeitserver 11.192.113.138 158.32.128.47;
+#                      leer oder Beispielwerte = Default, "oeffentlich" = Fedora-Pool behalten)
 #     SKIP_SSH         yes – SSH-Härtung überspringen (z. B. bei fehlenden Keys)
 #     COCKPIT          yes – Cockpit-Weboberfläche auf Port 9090 freigeben (nur TLS; Default: no = aus)
 #     COCKPIT_CIDR     optional: Cockpit nur aus diesem Netz (Default: all)
@@ -62,12 +63,20 @@ SHELL_TIMEOUT="${SHELL_TIMEOUT:-900}"
 if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
   echo "WARNUNG: LOG_SERVER '${LOG_SERVER}' ist nicht host:port (z. B. 10.10.0.5:514) – wird ignoriert"; LOG_SERVER=""
 fi
-NTP_GIVEN="${NTP_SERVERS:-}" _ntp_ok=()
-for s in ${NTP_SERVERS:-}; do
-  if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then _ntp_ok+=("$s")
-  else echo "WARNUNG: NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?) – wird übergangen"; fi
-done
-NTP_SERVERS="${_ntp_ok[*]}"
+# Interne Zeitserver (Standard für alle Server); leer oder nur Beispielwerte = diese
+DEFAULT_NTP_SERVERS="11.192.113.138 158.32.128.47"
+_ntp_ok=()
+if [[ "${NTP_SERVERS:-}" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[:space:]]*$ ]]; then
+  NTP_SERVERS="" NTP_PUBLIC=yes
+else
+  NTP_PUBLIC=no
+  for s in ${NTP_SERVERS:-}; do
+    if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then _ntp_ok+=("$s")
+    else echo "WARNUNG: NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?) – wird übergangen"; fi
+  done
+  NTP_SERVERS="${_ntp_ok[*]}"
+  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
+fi
 [[ "$SHELL_TIMEOUT" =~ ^[0-9]{2,5}$ ]] || { echo "SHELL_TIMEOUT muss eine Zahl (Sekunden) sein"; exit 1; }
 LOG="/var/log/werkbank-hardening.log"
 
@@ -340,13 +349,7 @@ ok "auditd & journald konfiguriert"
 
 # -----------------------------------------------------------------------------
 step "11. Zeitsynchronisation (chrony)"
-if [[ -n "$NTP_GIVEN" && -z "$NTP_SERVERS" ]]; then
-  # nur Beispielwerte angegeben: bestehende Zeitserver-Einstellung nicht anfassen
-  warn "NTP_SERVERS enthält nur Beispielwerte – bisherige Zeitquellen bleiben unverändert"
-  [[ -f /etc/chrony.d/90-werkbank-sources.conf ]] || install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
-else
-  install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
-fi
+install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
 # Nicht jede chrony.conf bindet /etc/chrony.d ein – sicherstellen
 grep -qE '^\s*(confdir|include)\s+/etc/chrony\.d' /etc/chrony.conf || printf '\n# Admin-Werkbank: zusätzliche Zeitquellen\nconfdir /etc/chrony.d\n' >> /etc/chrony.conf
 if [[ -n "${NTP_SERVERS:-}" ]]; then
@@ -354,6 +357,12 @@ if [[ -n "${NTP_SERVERS:-}" ]]; then
   for s in $NTP_SERVERS; do echo "server $s iburst" >> /etc/chrony.d/90-werkbank-sources.conf; done
   # Interne Zeitquellen vorgegeben: öffentliche Pools abschalten (in abgeschotteten Netzen ohnehin unerreichbar)
   sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
+  ok "Zeitserver: ${NTP_SERVERS}"
+else
+  # NTP_SERVERS=oeffentlich: eigene Quellen leeren, Fedora-Pool wieder aktivieren
+  : > /etc/chrony.d/90-werkbank-sources.conf
+  sed -i -E 's/^# (pool|server)\s/\1 /' /etc/chrony.conf
+  ok "Zeitserver: öffentliche (Fedora-Pool)"
 fi
 if systemctl enable --now chronyd >/dev/null 2>&1 && systemctl restart chronyd; then ok "chrony aktiv: $(chronyc -n sources 2>/dev/null | grep -c '^\^') Zeitquelle(n)"; else warn "chrony konnte nicht gestartet werden"; fi
 

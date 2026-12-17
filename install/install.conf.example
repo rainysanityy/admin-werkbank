@@ -48,8 +48,9 @@ TLS_CERT=
 TLS_KEY=
 
 # --- Betrieb (optional) ---------------------------------------------------------
-# Zeitserver (Leerzeichen-getrennt); leer = Fedora-Standard
-NTP_SERVERS=
+# Zeitserver (Leerzeichen-getrennt). Leer = interne Zeitserver 11.192.113.138 158.32.128.47,
+# oeffentlich = Fedora-Pool
+NTP_SERVERS="11.192.113.138 158.32.128.47"
 # Zentraler Log-Server host:port (TCP); leer = keine Weiterleitung
 LOG_SERVER=
 # Cockpit-Weboberfläche (https://<server>:9090, nur TLS, Anmeldung mit lokalem Konto) freigeben: yes|no

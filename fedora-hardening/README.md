@@ -23,7 +23,7 @@ ansible-playbook -i inventory.ini site.yml
 
 ```bash
 sudo ADMIN_USERS="max.admin" \
-     NTP_SERVERS="ntp1.example.local ntp2.example.local" \
+     NTP_SERVERS="11.192.113.138 158.32.128.47" \
      ./scripts/harden.sh
 # optional: LOG_SERVER=10.10.0.5:514 (zentrale Protokolle), SHELL_TIMEOUT=900
 sudo ./scripts/verify.sh            # Compliance-Nachweis (Exit-Code = Abweichungen, "SKIP" = bewusst nicht umgesetzt)
@@ -88,7 +88,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 
 ## Proxy und Zeitserver
 
-Ohne direkten Internetzugang: `PROXY_URL=http://<proxy>:<port>` (optional `NO_PROXY_EXTRA=.firma.local,10.0.0.0/8`). Die Härtung setzt den Proxy für dnf (`/etc/dnf/dnf.conf`), Shells (`/etc/profile.d/90-proxy.sh`), git (`/etc/gitconfig`) und den Docker-Daemon des Dienstkontos (Image-Download); Builds erhalten ihn als Build-Argument. Laufende Container bekommen keinen Proxy. Interne Zeitquellen: `NTP_SERVERS="ntp1 ntp2"`.
+Ohne direkten Internetzugang: `PROXY_URL=http://<proxy>:<port>` (optional `NO_PROXY_EXTRA=.firma.local,10.0.0.0/8`). Die Härtung setzt den Proxy für dnf (`/etc/dnf/dnf.conf`), Shells (`/etc/profile.d/90-proxy.sh`), git (`/etc/gitconfig`) und den Docker-Daemon des Dienstkontos (Image-Download); Builds erhalten ihn als Build-Argument. Laufende Container bekommen keinen Proxy. Interne Zeitquellen: Standard sind die internen Zeitserver `11.192.113.138` und `158.32.128.47`; andere mit `NTP_SERVERS="ntp1 ntp2"`, `NTP_SERVERS=oeffentlich` behält den Fedora-Pool.
 
 **SSL-Inspection:** Bricht der Proxy HTTPS auf und stellt dabei Zertifikate mit RSA 2048 aus, lehnt die BSI-Kryptorichtlinie (RSA ≥ 3072) sie ab („EE certificate key too weak“). Bevorzugt: Docker- und Paket-Quellen (download.docker.com, registry-1.docker.io, production.cloudflare.docker.com, quay.io, gcr.io, registry.npmjs.org, dl-cdn.alpinelinux.org) von der Inspection ausnehmen. Alternativ `CRYPTO_MIN_RSA=2048` – senkt nur die RSA-/DH-Mindestlänge (Unterrichtlinie `BSI:WBRSA`) und ist als Abweichung zu dokumentieren.
 

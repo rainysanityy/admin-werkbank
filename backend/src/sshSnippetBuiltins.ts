@@ -21,6 +21,8 @@ const AGENT_URL = '{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh';
 /** allgemeine Härtungsprüfung (nur lesend); der Agent ab 1.2 meldet ihr Ergebnis, wenn es keinen harden.sh-Bericht gibt */
 const CHECK = '/usr/local/sbin/werkbank-security-check';
 const CHECK_URL = '{{WERKBANK_URL}}/agent/werkbank-security-check.sh';
+/** interne Zeitserver (Standard der Härtung in beiden Repos und der Prüfung werkbank-security-check) */
+const NTP = '11.192.113.138 158.32.128.47';
 
 export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
   {
@@ -98,10 +100,10 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     ],
   },
   {
-    key: 'hardening-quick', rev: 1, name: 'Härtung: Schnellcheck', category: 'Härtung prüfen', chain: 'seq', run: true,
-    description: 'Nur lesend, für Fedora und Ubuntu: wichtigste SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart.',
+    key: 'hardening-quick', rev: 2, name: 'Härtung: Schnellcheck', category: 'Härtung prüfen', chain: 'seq', run: true,
+    description: 'Nur lesend, für Fedora und Ubuntu: wichtigste SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit und interne Zeitserver, Konten, sudo, Neustart.',
     steps: [
-      s(`sudo -v; c(){ if eval "$2" >/dev/null 2>&1; then printf '  \\033[32mOK\\033[0m     %s\\n' "$1"; else printf '  \\033[31mOFFEN\\033[0m  %s\\n' "$1"; fi; }; S=$(sudo sshd -T 2>/dev/null | tr 'A-Z' 'a-z'); echo '--- SSH'`),
+      s(`sudo -v; NTP_SERVERS='${NTP}'; c(){ if eval "$2" >/dev/null 2>&1; then printf '  \\033[32mOK\\033[0m     %s\\n' "$1"; else printf '  \\033[31mOFFEN\\033[0m  %s\\n' "$1"; fi; }; S=$(sudo sshd -T 2>/dev/null | tr 'A-Z' 'a-z'); echo '--- SSH'`),
       s(`c 'Root-Anmeldung aus (PermitRootLogin no)' 'grep -qx "permitrootlogin no" <<<"$S"'`),
       s(`c 'Nur Schlüssel (PasswordAuthentication no)' 'grep -qx "passwordauthentication no" <<<"$S"'`),
       s(`c 'KbdInteractiveAuthentication no' 'grep -qx "kbdinteractiveauthentication no" <<<"$S"'`),
@@ -113,11 +115,23 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
       s(`c 'auditd läuft' 'systemctl is-active -q auditd'`),
       s(`c 'SELinux enforcing bzw. AppArmor aktiv' '[ "$(getenforce 2>/dev/null)" = Enforcing ] || sudo aa-status --enabled'`),
       s(`c 'Uhrzeit synchronisiert' '[ "$(timedatectl show -p NTPSynchronized --value)" = yes ]'`),
+      s(`c "Interne Zeitserver eingetragen (\${NTP_SERVERS})" '( for n in $NTP_SERVERS; do cat /etc/chrony.conf /etc/chrony.d/*.conf /etc/chrony/chrony.conf /etc/chrony/conf.d/*.conf /etc/chrony/sources.d/*.sources /etc/systemd/timesyncd.conf /etc/systemd/timesyncd.conf.d/*.conf 2>/dev/null | grep -v "^[[:space:]]*#" | grep -qwF "$n" || exit 1; done )'`),
       s(`echo '--- Konten'; c 'Nur root hat UID 0' '[ "$(awk -F: "\\$3==0" /etc/passwd | wc -l)" -eq 1 ]'`),
       s(`c 'Keine Konten ohne Kennwort' '! sudo awk -F: "\\$2==\\"\\"" /etc/shadow | grep -q .'`),
       s(`c 'sudo nur mit Kennwort (kein NOPASSWD)' '! sudo grep -rqsE "^[^#]*NOPASSWD" /etc/sudoers /etc/sudoers.d/'`),
       s(`c 'Kein Neustart ausstehend' '[ ! -e /var/run/reboot-required ] && { ! command -v needs-restarting || needs-restarting -r; }'`),
-      s('unset -f c; unset S'),
+      s('unset -f c; unset S NTP_SERVERS'),
+    ],
+  },
+  {
+    key: 'ntp-set', rev: 1, name: 'Interne Zeitserver eintragen', category: 'Härtung einstellen', chain: 'and', run: true,
+    description: `Trägt die internen Zeitserver (${NTP}) ein und schaltet öffentliche Pools ab: mit chrony (Fedora/RHEL, Ubuntu mit chrony) unter /etc/chrony.d bzw. /etc/chrony/conf.d, sonst mit systemd-timesyncd (Ubuntu-Standard). Ändert den Server – jeder ändernde Schritt wird bestätigt. Alte chrony.conf bleibt als .werkbank-bak.`,
+    steps: [
+      s(`sudo -v; NTP='${NTP}'; if systemctl is-active -q chronyd || systemctl is-active -q chrony || command -v chronyd >/dev/null; then T=chrony; else T=timesyncd; fi; echo "Zeitdienst: $T, Zeitserver: $NTP"`),
+      s(`if [ "$T" = chrony ]; then C=/etc/chrony.conf; D=/etc/chrony.d; [ -f /etc/chrony/chrony.conf ] && C=/etc/chrony/chrony.conf && D=/etc/chrony/conf.d; sudo install -d -m 0755 $D && printf 'server %s iburst\\n' $NTP | sudo tee $D/90-werkbank-ntp.conf >/dev/null && { sudo grep -qE "^[[:space:]]*(confdir|include)[[:space:]]+$D" $C || printf '\\nconfdir %s\\n' $D | sudo tee -a $C >/dev/null; } && sudo sed -i.werkbank-bak -E 's/^(pool|server)[[:space:]]/# \\1 /' $C && { sudo systemctl restart chronyd 2>/dev/null || sudo systemctl restart chrony; } && { sudo systemctl enable -q chronyd 2>/dev/null || sudo systemctl enable -q chrony 2>/dev/null || true; }; fi`, true),
+      s(`if [ "$T" = timesyncd ]; then sudo install -d -m 0755 /etc/systemd/timesyncd.conf.d && printf '[Time]\\nNTP=%s\\nFallbackNTP=\\n' "$NTP" | sudo tee /etc/systemd/timesyncd.conf.d/90-werkbank-ntp.conf >/dev/null && sudo timedatectl set-ntp true && sudo systemctl restart systemd-timesyncd; fi`, true),
+      s(`sleep 5; if [ "$T" = chrony ]; then chronyc -n sources; else timedatectl show-timesync -p SystemNTPServers -p ServerAddress; fi; timedatectl | grep -i synchron`),
+      s('unset NTP T C D'),
     ],
   },
   {

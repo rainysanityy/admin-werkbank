@@ -346,7 +346,7 @@ tar xzf admin-werkbank-<version>-<commit>.tar.gz && mv admin-werkbank-<version>-
 cd /tmp/admin-werkbank/fedora-hardening
 sudo PROXY_URL="http://proxy.firma.local:3128" NO_PROXY_EXTRA=".firma.local,10.0.0.0/8" \
      ADMIN_USERS="vorname.nachname" ADMIN_CIDR="10.10.0.0/24" \
-     NTP_SERVERS="ntp1.example.local ntp2.example.local" \
+     NTP_SERVERS="11.192.113.138 158.32.128.47" \
      LOG_SERVER="10.10.0.5:514" \
      ./scripts/harden.sh
 sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen; SKIP = bewusst nicht umgesetzt

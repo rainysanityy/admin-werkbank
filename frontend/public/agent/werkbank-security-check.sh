@@ -9,11 +9,13 @@
 #   werkbank-security-check --json DATEI einzeiliger JSON-Bericht für den Agent (Format wie security-report.sh)
 #
 # Als root ausführen (sshd -T, /etc/shadow, sudoers). Ohne root werden diese Prüfungen übersprungen.
+# Soll-Zeitserver: NTP_SERVERS (Umgebung oder /etc/werkbank-agent/agent.conf), Standard 11.192.113.138 158.32.128.47;
+# NTP_SERVERS=aus schaltet diese Prüfung ab.
 set -uo pipefail
 export LC_ALL=C
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 JSON_OUT=""
 case "${1:-}" in
   --json) JSON_OUT="${2:-}"; [ -n "$JSON_OUT" ] || { echo "Aufruf: $0 --json DATEI" >&2; exit 2; } ;;
@@ -191,6 +193,35 @@ else add "System" "/tmp eigene Partition (noexec,nosuid)" warn "Optionen: $o"; f
 if have timedatectl; then
   [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] && add "Betrieb" "Uhrzeit synchronisiert" pass "" \
     || add "Betrieb" "Uhrzeit synchronisiert" warn "NTP nicht synchronisiert"
+fi
+# Interne Zeitserver eingetragen? (chrony oder systemd-timesyncd)
+NTP_WANT="${NTP_SERVERS:-}"
+[ -n "$NTP_WANT" ] || NTP_WANT="$(sed -n 's/^NTP_SERVERS=//p' /etc/werkbank-agent/agent.conf 2>/dev/null | tail -n1 | tr -d "\"'")"
+[ -n "$NTP_WANT" ] || NTP_WANT="11.192.113.138 158.32.128.47"
+if [ "$NTP_WANT" != aus ]; then
+  ntp_svc=""; ntp_have=""
+  if have systemctl && { systemctl is-active -q chronyd 2>/dev/null || systemctl is-active -q chrony 2>/dev/null; }; then
+    ntp_svc=chrony
+    ntp_have="$(cat /etc/chrony.conf /etc/chrony.d/*.conf /etc/chrony/chrony.conf /etc/chrony/conf.d/*.conf /etc/chrony/sources.d/*.sources 2>/dev/null \
+      | awk '$1=="server"||$1=="pool"||$1=="peer" {print $2}' | sort -u | tr '\n' ' ')"
+  elif have systemctl && systemctl is-active -q systemd-timesyncd 2>/dev/null; then
+    ntp_svc=timesyncd
+    ntp_have="$(timedatectl show-timesync -p SystemNTPServers --value 2>/dev/null)"
+    [ -n "$ntp_have" ] || ntp_have="$(cat /etc/systemd/timesyncd.conf /etc/systemd/timesyncd.conf.d/*.conf 2>/dev/null | sed -n 's/^[[:space:]]*NTP=//p' | tail -n1)"
+  fi
+  if [ -z "$ntp_svc" ]; then
+    add "Betrieb" "Interne Zeitserver (NTP)" warn "weder chrony noch systemd-timesyncd aktiv – Soll: $NTP_WANT"
+  else
+    ntp_miss=""
+    for n in $NTP_WANT; do case " $ntp_have " in *" $n "*) ;; *) ntp_miss+="$n " ;; esac; done
+    ntp_extra=""
+    for n in $ntp_have; do case " $NTP_WANT " in *" $n "*) ;; *) ntp_extra+="$n " ;; esac; done
+    if [ -z "$ntp_miss" ]; then
+      add "Betrieb" "Interne Zeitserver (NTP)" pass "$ntp_svc: ${NTP_WANT}${ntp_extra:+ (zusätzlich: ${ntp_extra% })}"
+    else
+      add "Betrieb" "Interne Zeitserver (NTP)" warn "$ntp_svc nutzt ${ntp_have:-keine Quelle}; fehlt: ${ntp_miss% } – SSH-Schnellbefehl „Interne Zeitserver eintragen“"
+    fi
+  fi
 fi
 full=""; warnfs=""
 while read -r pct mnt; do
