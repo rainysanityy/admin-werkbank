@@ -2,7 +2,7 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
+import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
 import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
@@ -273,6 +273,12 @@ export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
   };
 }
 
+const RETENTION: RecordingRetention = {
+  ssh_days: 180, rdp_days: 90, max_mb: 20480, custom: true, updated_at: '2026-12-17T13:00:00Z', updated_by: 'Demo Admin',
+  defaults: { ssh_days: 180, rdp_days: 180, max_mb: 20480 },
+  usage: { ssh: { count: 14, mb: 12.4, oldest: '2026-07-02T08:10:00Z' }, rdp: { count: 9, mb: 3470.2, oldest: '2026-09-20T09:00:00Z' }, total_mb: 3482.6 },
+};
+
 export function demoFeatures(method: string, path: string, q: URLSearchParams, body: unknown, ctx: DemoCtx): unknown {
   const hostName = (id: string | null | undefined) => (id ? ctx.hosts.find((h) => h.id === id)?.hostname ?? null : null);
   // Mehrere Server: riskante Befehle brauchen Bestätigung (wie im Backend, vereinfacht)
@@ -349,6 +355,11 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   if (path === '/api/ssh/snippets-order' && method === 'PUT') {
     (body as { ids: string[] }).ids.forEach((id, i) => { const x = SNIPPETS.find((y) => y.id === id); if (x) x.sort = i + 1; });
     return { ok: true };
+  }
+  if (path.startsWith('/api/recordings/retention')) {
+    if (method === 'PUT') Object.assign(RETENTION, body as object, { custom: true, updated_by: 'Demo Admin', updated_at: new Date().toISOString() });
+    if (method === 'DELETE') Object.assign(RETENTION, RETENTION.defaults, { custom: false });
+    return method === 'POST' ? { ...RETENTION, result: { ageSsh: 0, ageRdp: 1, capSsh: 0, capRdp: 0, capMb: 0, usedMb: 3482, maxMb: RETENTION.max_mb } } : RETENTION;
   }
   if (path === '/api/ssh/snippet-builtins') {
     return SNIPPET_BUILTINS.map((b) => {

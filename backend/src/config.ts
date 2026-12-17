@@ -110,6 +110,8 @@ const EnvSchema = z.object({
   RDP_RECORDING_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
   RDP_MAX_RECORDING_MB: z.coerce.number().int().min(50).max(20000).default(2000),
   RDP_ALLOW_CIDR: z.string().regex(/^[0-9a-fA-F:./,\s]*$/).default(''),
+  // Speichergrenze aller SSH-/RDP-Aufzeichnungen in MB (0 = keine): darüber werden die ältesten zuerst gelöscht
+  RECORDING_MAX_MB: z.coerce.number().int().min(0).max(10000000).default(20480),
   // nla = Anmeldung auf Netzwerkebene (Standard, BSI), tls = nur TLS (z. B. ältere Server), nla-ext = NLA mit Early User Auth
   RDP_SECURITY: z.enum(['nla', 'tls', 'nla-ext']).default('nla'),
   // Zwischenablage: both, to-server (nur in die Sitzung einfügen), from-server (nur herauskopieren), off

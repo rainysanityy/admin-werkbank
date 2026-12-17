@@ -477,7 +477,8 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `LOGIN_EVENTS_DAYS` | Aufbewahrung der Anmeldeereignisse, Standard 180 Tage |
 | `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
 | `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
-| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
+| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage (in der Oberfläche überschreibbar: *Sicherheit → SSH-Sitzungen → Aufbewahrung*) |
+| `RECORDING_MAX_MB` | Speichergrenze aller SSH-/RDP-Aufzeichnungen, Standard 20480 MB (20 GB), 0 = keine; darüber werden die ältesten beendeten Sitzungen zuerst gelöscht (überschreibbar wie oben) |
 | `RDP_ALLOW_CIDR` | Zielnetze für **Web-RDP**; leer = jede im Inventar erfasste IP |
 | `RDP_SECURITY` | `nla` (Standard, Anmeldung auf Netzwerkebene + TLS), `tls` (nur TLS, für Altsysteme), `nla-ext` |
 | `RDP_CLIPBOARD`, `RDP_KEYBOARD` | Zwischenablage `both`/`to-server`/`from-server`/`off` (Standard `both`); Tastaturbelegung (Standard `de-de-qwertz`) |

@@ -100,7 +100,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
-| täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
+| täglich (automatisch) | Löschung von SSH-/RDP-Sitzungen und -Aufzeichnungen nach Frist (Standard 180 Tage, *Sicherheit → SSH-Sitzungen → Aufbewahrung*) und oberhalb der Speichergrenze (Standard 20 GB, älteste zuerst; läuft stündlich), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
 | wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
 | bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
 | bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen |

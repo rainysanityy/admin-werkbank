@@ -11,8 +11,7 @@ import { readHardeningReport, type HardeningCheck } from './routes/hardening.js'
 import { runNoticeJob } from './notify.js';
 import { taskDueNotices } from './routes/tasks.js';
 import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
-import { purgeSshSessions } from './routes/ssh.js';
-import { purgeRdpSessions } from './routes/rdp.js';
+import { runRecordingRetention } from './routes/recordings.js';
 import { parseDays, parseHours, purgeLoginEvents } from './routes/security.js';
 import { accessReviewNotice } from './routes/accessReviews.js';
 import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
@@ -58,12 +57,14 @@ const appChecks: HardeningCheck[] = [
   { section: A, title: 'Web Application Firewall (WAF)', status: 'skip', detail: 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.' },
   { section: A, title: 'Signaturprüfung der Container-Images', status: 'skip', detail: 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.' },
   { section: A, title: 'Web-SSH: Sitzungsaufzeichnung und Schlüssel aus dem Vault', status: sshGatewayToken ? 'pass' : 'info',
-    detail: sshGatewayToken ? `an – nur Admins, Vault-TOTP nötig, Host-Schlüssel fest, Aufzeichnung verschlüsselt (${env.SSH_RECORDING_DAYS} Tage), Leerlauf ${env.SSH_IDLE_MINUTES} min, höchstens ${env.SSH_MAX_HOURS} h${env.SSH_ALLOW_CIDR ? `, nur ${env.SSH_ALLOW_CIDR}` : ''}` : 'aus (kein Gateway-Token)' },
+    detail: sshGatewayToken ? `an – nur Admins, Vault-TOTP nötig, Host-Schlüssel fest, Aufzeichnung verschlüsselt (Aufbewahrung unter Sicherheit → SSH-Sitzungen), Leerlauf ${env.SSH_IDLE_MINUTES} min, höchstens ${env.SSH_MAX_HOURS} h${env.SSH_ALLOW_CIDR ? `, nur ${env.SSH_ALLOW_CIDR}` : ''}` : 'aus (kein Gateway-Token)' },
   { section: A, title: 'Web-RDP: Zertifikat fest, Zugangsdaten aus dem Vault, Aufzeichnung', status: !rdpGatewayToken ? 'info' : env.RDP_SECURITY === 'tls' || env.RDP_RECORDING === 0 ? 'warn' : 'pass',
-    detail: rdpGatewayToken ? `an – nur Admins, Vault-TOTP nötig, ${env.RDP_SECURITY === 'tls' ? 'nur TLS ohne NLA (RDP_SECURITY=tls)' : 'NLA + TLS'}, RDP-Zertifikat gepinnt, ${env.RDP_RECORDING === 1 ? `Aufzeichnung verschlüsselt (${env.RDP_RECORDING_DAYS} Tage)` : 'OHNE Aufzeichnung (RDP_RECORDING=0)'}, keine Laufwerke/Drucker/Dateiübertragung, Zwischenablage ${env.RDP_CLIPBOARD}, Leerlauf ${env.RDP_IDLE_MINUTES} min, höchstens ${env.RDP_MAX_HOURS} h${env.RDP_ALLOW_CIDR ? `, nur ${env.RDP_ALLOW_CIDR}` : ''}` : 'aus (kein Gateway-Token)' },
+    detail: rdpGatewayToken ? `an – nur Admins, Vault-TOTP nötig, ${env.RDP_SECURITY === 'tls' ? 'nur TLS ohne NLA (RDP_SECURITY=tls)' : 'NLA + TLS'}, RDP-Zertifikat gepinnt, ${env.RDP_RECORDING === 1 ? `Aufzeichnung verschlüsselt (Aufbewahrung unter Sicherheit → RDP-Sitzungen)` : 'OHNE Aufzeichnung (RDP_RECORDING=0)'}, keine Laufwerke/Drucker/Dateiübertragung, Zwischenablage ${env.RDP_CLIPBOARD}, Leerlauf ${env.RDP_IDLE_MINUTES} min, höchstens ${env.RDP_MAX_HOURS} h${env.RDP_ALLOW_CIDR ? `, nur ${env.RDP_ALLOW_CIDR}` : ''}` : 'aus (kein Gateway-Token)' },
   { section: A, title: 'Patch-Agenten nur von der Server-IP', status: env.PATCH_STRICT_IP === 1 ? 'pass' : 'warn', detail: env.PATCH_STRICT_IP === 1 ? 'Meldung nur von der im Inventar hinterlegten IP, Token je Server' : 'PATCH_STRICT_IP=0 – Token allein genügt' },
   { section: A, title: 'Öffentliche Statusseite', status: 'info', detail: env.PUBLIC_STATUS_ENABLED === 1 ? 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen' : 'aus' },
 ];
+const recordingDefaults = { sshDays: env.SSH_RECORDING_DAYS, rdpDays: env.RDP_RECORDING_DAYS, maxMb: env.RECORDING_MAX_MB,
+  sshMaxHours: env.SSH_MAX_HOURS, rdpMaxHours: env.RDP_MAX_HOURS };
 const hardening = { reportFile: env.SECURITY_REPORT_FILE, appChecks };
 
 const app = await buildApp({
@@ -77,6 +78,7 @@ const app = await buildApp({
   ssh: { gatewayToken: sshGatewayToken, idleMinutes: env.SSH_IDLE_MINUTES, maxHours: env.SSH_MAX_HOURS, allowCidr: env.SSH_ALLOW_CIDR },
   rdp: { gatewayToken: rdpGatewayToken, idleMinutes: env.RDP_IDLE_MINUTES, maxHours: env.RDP_MAX_HOURS, allowCidr: env.RDP_ALLOW_CIDR, security: env.RDP_SECURITY,
     clipboard: env.RDP_CLIPBOARD, keyboard: env.RDP_KEYBOARD, recording: env.RDP_RECORDING === 1, maxRecordingMb: env.RDP_MAX_RECORDING_MB },
+  recordings: recordingDefaults,
   vaultLock: { required: env.VAULT_REQUIRE_TOTP === 1, minutes: env.VAULT_UNLOCK_MINUTES },
   passwordMaxDays: env.VAULT_PASSWORD_MAX_DAYS,
   vaultUnseal: { enabled: env.VAULT_WEB_UNSEAL === 1, distinct: env.VAULT_UNSEAL_DISTINCT === 1 },
@@ -162,8 +164,8 @@ shareTimer.unref();
 // Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
 const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningReport(env.SECURITY_REPORT_FILE),
   patches: { securityDays: env.PATCH_SECURITY_DAYS, staleHours: env.PATCH_STALE_HOURS } })
-  .then(() => purgeSshSessions(pool, env.SSH_RECORDING_DAYS, env.SSH_MAX_HOURS))
-  .then(() => purgeRdpSessions(pool, env.RDP_RECORDING_DAYS, env.RDP_MAX_HOURS))
+  .then(() => runRecordingRetention(pool, recordingDefaults))
+  .then((r) => { if (r.ageSsh || r.ageRdp || r.capSsh || r.capRdp) app.log.info({ recordings: r }, 'recording retention finished'); })
   .then(() => taskDueNotices(pool))
   .then(() => purgeLoginEvents(pool, env.LOGIN_EVENTS_DAYS))
   .then(() => accessReviewNotice(pool))

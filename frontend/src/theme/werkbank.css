@@ -1213,3 +1213,6 @@ tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); 
 .deploy-row label.deploy-check { display: flex; flex-wrap: nowrap; gap: 10px; align-items: center; cursor: pointer; margin: 0; font: inherit; }
 .deploy-row input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--md-primary, currentColor); }
 .deploy-row .deploy-state { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+/* Aufbewahrung der Aufzeichnungen (Sicherheit → SSH-/RDP-Sitzungen) */
+.ret-card { margin-bottom: 16px; }
+.ret-spacer { flex: 1 1 0; }

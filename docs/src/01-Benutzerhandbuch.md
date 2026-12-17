@@ -353,7 +353,7 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt sich an, Kopieren mit Markieren). **Trennen** beendet die Sitzung. Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank automatisch.
 
 ::: warning
-Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, Standard 180 Tage, siehe *Aufbewahrung*). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
 
 ### Schnellbefehle
@@ -435,6 +435,25 @@ Jeder Server bekommt eine **eigene, normale SSH-Sitzung**: gleicher Schlüssel a
 
 ![SSH-Sitzungen](../screenshots/140-sicherheit-ssh-sitzungen.png)
 
+### Aufbewahrung
+
+Damit der Speicher nicht vollläuft, löscht die Werkbank alte Sitzungen samt Aufzeichnung **stündlich automatisch**. Der Kasten **Aufbewahrung** über den Listen *SSH-Sitzungen* und *RDP-Sitzungen* zeigt Anzahl, Größe und älteste Aufzeichnung sowie die Belegung aller Aufzeichnungen (SSH und RDP zusammen).
+
+![Aufbewahrung der Aufzeichnungen](../screenshots/160-aufzeichnungen-aufbewahrung.png)
+
+**Ändern** stellt ein:
+
+* **Aufbewahrung in Tagen**, getrennt für SSH und RDP (Standard 180). Ältere Sitzungen werden gelöscht.
+* **Speichergrenze** aller Aufzeichnungen in GB (Standard 20 GB, 0 = keine). Liegt die Summe darüber, löscht die Werkbank die **ältesten beendeten Sitzungen zuerst**, bis sie wieder darunter liegt. Laufende Sitzungen bleiben immer.
+
+**Jetzt aufräumen** führt den Löschlauf sofort aus. **Standard aus der Installation** setzt die Werte aus `.env` zurück. Jede Löschung und jede Änderung steht im **Protokoll** (`recording.purge`, `recording.retention.update`). Die Glocke meldet, wenn die Grenze erreicht wurde und Aufzeichnungen deshalb gelöscht wurden, und warnt ab 90 % Belegung.
+
+![Aufbewahrung ändern](../screenshots/161-aufzeichnungen-aufbewahrung-dialog.png)
+
+::: note
+Gelöschte Aufzeichnungen geben ihren Platz in der Datenbank frei; PostgreSQL nutzt ihn für neue Daten wieder, die Datei auf der Platte schrumpft dabei aber nicht von selbst.
+:::
+
 ![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
 
 ## Remotedesktop – RDP (nur Admins)
@@ -474,7 +493,7 @@ In der Sitzung:
 Hat sich das Zertifikat geändert, zeigt der Dialog alt und neu nebeneinander. Windows erneuert sein selbst signiertes RDP-Zertifikat von sich aus (etwa alle 6–12 Monate); dann den neuen Fingerabdruck auf dem Server prüfen und bestätigen. Alle Admins erhalten dazu eine Meldung in der Glocke. Ist der Wechsel nicht erklärbar, **nicht** bestätigen und den IT-Sicherheitsbeauftragten informieren.
 
 ::: warning
-Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, 180 Tage). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, Standard 180 Tage, siehe *Aufbewahrung*). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
 
 ## RDP-Sitzungen und Aufzeichnungen

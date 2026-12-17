@@ -16,6 +16,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
+import { RecordingRetention } from './RecordingRetention';
 import { HardeningExport, PrintSheet, STATUS_LABEL, usePrintView } from './hardening/HardeningExport';
 
 const SshSessions = lazy(() => import('./Ssh').then((m) => ({ default: m.SshSessions })));
@@ -26,7 +27,7 @@ type Tab = 'hardening' | 'logins' | 'access' | 'patches' | 'ssh' | 'rdp';
 
 export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
   const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews />
-    : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <SshSessions /> : <RdpSessions />}</Suspense>;
+    : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <><RecordingRetention kind="ssh" /><SshSessions /></> : <><RecordingRetention kind="rdp" /><RdpSessions /></>}</Suspense>;
   return (
     <>
       <PageHead title="Sicherheit" sub="Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und aufgezeichnete Sitzungen">

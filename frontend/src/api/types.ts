@@ -392,3 +392,11 @@ export interface AccessReview {
   sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[];
     groups: { path: string; realmRoles: string[]; members: number }[] };
 }
+
+/** Aufbewahrung der SSH-/RDP-Aufzeichnungen (Sicherheit → SSH-/RDP-Sitzungen) */
+export interface RecordingRetention {
+  ssh_days: number; rdp_days: number; max_mb: number; custom: boolean; updated_at: string | null; updated_by: string;
+  defaults: { ssh_days: number; rdp_days: number; max_mb: number };
+  usage: { ssh: { count: number; mb: number; oldest: string | null }; rdp: { count: number; mb: number; oldest: string | null }; total_mb: number };
+  result?: { ageSsh: number; ageRdp: number; capSsh: number; capRdp: number; capMb: number; usedMb: number; maxMb: number };
+}

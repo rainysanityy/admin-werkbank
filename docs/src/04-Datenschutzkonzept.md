@@ -162,7 +162,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Login-Benutzer, verwendeter Vault-Eintrag (Name), Beginn, Ende, Grund des Endes, Datenmenge; die **Bildschirmausgabe** der Sitzung (asciicast). Tastatureingaben werden nicht gesondert gespeichert; was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht. Die Ausgabe kann personenbezogene Daten Dritter enthalten (z. B. Konten in `/etc/passwd`, Logzeilen).
 * **Schutz:** Aufzeichnung verschlüsselt (OpenBao Transit), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`ssh.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar im Terminal (Transparenz, Art. 13).
 * **Personalvertretung:** Die Aufzeichnung ist zur Verhaltenskontrolle objektiv geeignet; die Regelungen unter *Beteiligung der Personalvertretung* gelten entsprechend (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
-* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`), täglicher Löschlauf.
+* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`, in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich Speichergrenze (`RECORDING_MAX_MB`, älteste zuerst). Jede Löschung wird protokolliert.
 
 ## Web-RDP-Sitzungen und Aufzeichnungen (ab Dezember 2026)
 
@@ -170,7 +170,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Windows-Konto und Domäne, verwendeter Vault-Eintrag (Name), Fingerabdruck des Server-Zertifikats, Beginn, Ende, Grund des Endes, Datenmenge; das **Bild** der Sitzung (Bildschirminhalte und Mauszeiger). Tastatureingaben werden nicht gespeichert. Das Bild kann personenbezogene Daten Dritter zeigen (z. B. Benutzerkonten im Active Directory, Postfächer, Ereignisprotokolle) – deutlich mehr als bei SSH.
 * **Schutz:** Aufzeichnung verschlüsselt (eigener Schlüssel je Sitzung, über OpenBao geschützt), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`rdp.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar (Art. 13). Mit `RDP_RECORDING=0` abschaltbar; dann bleiben nur die Sitzungsdaten.
 * **Personalvertretung:** wie bei Web-SSH (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
-* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`RDP_RECORDING_DAYS`), täglicher Löschlauf.
+* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`RDP_RECORDING_DAYS`, in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich Speichergrenze (`RECORDING_MAX_MB`, älteste zuerst). Jede Löschung wird protokolliert.
 
 ## Patch-Stand, Dokumentation, Wartungsfenster (ab Dezember 2026)
 
@@ -207,8 +207,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
 | Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
 | Whiteboard: Anwesenheit (Name, Mauszeiger) | 30 Sekunden, nur im Arbeitsspeicher | automatisch |
-| Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`) | täglicher Löschlauf |
-| Web-RDP: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`RDP_RECORDING_DAYS`) | täglicher Löschlauf |
+| Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`, änderbar) bzw. früher bei Speichergrenze | stündlicher Löschlauf |
+| Web-RDP: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`RDP_RECORDING_DAYS`, änderbar) bzw. früher bei Speichergrenze | stündlicher Löschlauf |
 | Patch-Stand je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | automatisch |
 | Härtungsbericht je Server | jeweils nur der letzte Bericht; mit dem Server-Eintrag gelöscht | automatisch |
 | Anmeldeereignisse (Konto, Quell-IP, Zeit) | 180 Tage (`LOGIN_EVENTS_DAYS`) | stündlicher Löschlauf; mit dem Server-Eintrag gelöscht |

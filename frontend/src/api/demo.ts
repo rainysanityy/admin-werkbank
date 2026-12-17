@@ -798,7 +798,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     if (sx !== undefined) return r(sx);
   }
   if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body); if (t !== undefined) return r(t); }
-  if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs)\b/.test(path)) {
+  if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs|recordings)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
     if (f !== undefined) return r(f);
   }
