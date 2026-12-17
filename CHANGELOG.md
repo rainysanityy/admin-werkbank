@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **502 nach Server-Neustart oder Linux-Update:** Der Proxy hat die internen Adressen von Frontend, Backend, SSH- und RDP-Gateway nur beim eigenen Start aufgelöst. Startete ein Container danach neu (z. B. Backend vor der Datenbank bereit), bekam er eine neue IP und der Proxy lieferte dauerhaft 502. Die Upstreams lösen jetzt laufend über das Docker-DNS neu auf (`resolve`, alle 10 s).
+
 ### Hinzugefügt
 - **Nach dem Entsperren zurück:** Führt SSH, Remotedesktop, *Mehrere Server* oder eine Aufzeichnung zum gesperrten Vault, springt die Werkbank nach dem Entsperren automatisch zurück und öffnet den Verbindungsdialog für denselben Server wieder (`/vault?zurueck=…`, nur Pfade der Werkbank).
 - **SSH-Schnellbefehle ohne Verbindung verwalten:** neue Seite *SSH → Schnellbefehle* (`/ssh/schnellbefehle`): anlegen, bearbeiten, sortieren, Kategorien umbenennen, *alle Server* oder *nur ein Server*, Beschreibung je Befehl. Im Terminal öffnet das Zahnrad in der Seitenleiste die Seite in einem neuen Tab.
