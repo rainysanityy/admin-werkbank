@@ -162,7 +162,11 @@ const demoLockRequired = demoSearch.includes('gesperrt') || demoSearch.includes(
 let demoEnrolled = !demoSearch.includes('einrichten');
 let demoUnlockedUntil: string | null = null;
 // ?versiegelt: OpenBao nach Neustart versiegelt (1 von 3 Teilen schon eingegeben); jede Eingabe zählt als Teil
-let demoSeal = { sealed: demoSearch.includes('versiegelt'), progress: demoSearch.includes('versiegelt') ? 1 : 0, contributors: demoSearch.includes('versiegelt') ? ['lmuster'] : [] as string[] };
+// ?versiegelt-hand: von Hand versiegelt (mit Grund), noch kein Teil eingegeben; ?ohne-siegelrecht: OpenBao-Recht fehlt noch
+let demoSeal = { sealed: demoSearch.includes('versiegelt'), progress: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? 1 : 0,
+  contributors: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? ['lmuster'] : [] as string[] };
+let demoLastSeal: { by: string; at: string; reason: string } | null = demoSearch.includes('versiegelt-hand')
+  ? { by: 'Marek Beispiel', at: new Date(Date.now() - 12 * 60000).toISOString(), reason: 'Verdacht auf kompromittiertes Admin-Konto' } : null;
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 // Ansicht der Rolle User-Help-Desk: ?uhd, Abteilungsleiter: ?lead
 const isUhd = demoSearch.includes('uhd');
@@ -904,14 +908,22 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     }
     return r({ subnet: { ...s, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 }, hosts, free });
   }
-  if (path === '/api/vault/seal' || path === '/api/vault/seal/share' || path === '/api/vault/seal/reset') {
+  if (path === '/api/vault/seal' || path === '/api/vault/seal/share' || path === '/api/vault/seal/reset' || path === '/api/vault/seal/now') {
     if (path.endsWith('/share')) {
       demoSeal.progress++; demoSeal.contributors.push('mbeispiel');
-      if (demoSeal.progress >= 3) demoSeal = { sealed: false, progress: 0, contributors: [] };
+      if (demoSeal.progress >= 3) { demoSeal = { sealed: false, progress: 0, contributors: [] }; demoLastSeal = null; }
+    }
+    if (path.endsWith('/now')) {
+      const b = (body ?? {}) as { reason?: string };
+      demoSeal = { sealed: true, progress: 0, contributors: [] };
+      demoLastSeal = { by: 'Marek Beispiel', at: new Date().toISOString(), reason: b.reason ?? '' };
+      demoUnlockedUntil = null;
     }
     if (path.endsWith('/reset')) demoSeal = { ...demoSeal, progress: 0, contributors: [] };
     return r({ initialized: true, sealed: demoSeal.sealed, threshold: 3, shares: 5, progress: demoSeal.progress, nonce: demoSeal.progress ? 'demo-nonce' : '',
-      contributors: demoSeal.contributors, youContributed: false, distinct: true, webUnseal: true });
+      contributors: demoSeal.contributors, youContributed: false, distinct: true, webUnseal: true,
+      webSeal: true, canSeal: demoSeal.sealed ? null : !demoSearch.includes('ohne-siegelrecht'), active: demoSeal.sealed ? null : { ssh: 2, rdp: 1 },
+      lastSeal: demoSeal.sealed ? demoLastSeal : null });
   }
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });

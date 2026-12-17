@@ -131,6 +131,12 @@ Weg des Teils bei Eingabe über die Oberfläche: Browser → nginx (TLS 1.2/1.3 
 
 Zugelassen sind nur Konten mit Rolle Admin bei Anmeldung mit zweitem Faktor; je Konto und Vorgang ein Teil (`VAULT_UNSEAL_DISTINCT=1`), höchstens 6 Versuche je Minute. Nach der Nutzung wird der Umschlag neu versiegelt und die neue Siegelnummer notiert. Jede Entsperrung steht im Betriebsbuch.
 
+## Versiegeln über die Oberfläche
+
+Die Policy `werkbank-seal` erlaubt der AppRole der Werkbank nur `sys/seal` (update, sudo) und `sys/capabilities-self` (Anzeige, ob das Recht besteht). Entsperren, Policies ändern oder Geheimnisse lesen ist damit nicht möglich. Eingerichtet wird sie mit `scripts/openbao-seal-recht.sh`: kurzlebiges Root-Token über `bao operator generate-root` (3 Teile, Einmalschlüssel nur im Skript, Teile verdeckt eingegeben), Policy schreiben, Rolle ergänzen, Token sofort widerrufen (auch bei Abbruch).
+
+Das Backend versiegelt nur auf Anfrage eines Admins mit zweitem Faktor und frisch geprüftem Vault-Code (TOTP, Schutz gegen Wiederverwendung, Sperre nach 5 Fehlversuchen). Restrisiko: Ein übernommenes Admin-Konto mit Telefon kann den Vault versiegeln (Verfügbarkeit, keine Vertraulichkeit); jede Versiegelung steht im Protokoll und in der Glocke aller Admins. Abschaltbar mit `VAULT_WEB_SEAL=0` oder `--entfernen`.
+
 ## Rekey (neue Teile)
 
 Ein Rekey ist nötig bei Ausscheiden oder Wechsel einer verwahrenden Person, bei Verlust oder Offenlegung eines Teils und spätestens alle drei Jahre.

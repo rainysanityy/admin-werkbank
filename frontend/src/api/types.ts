@@ -304,6 +304,14 @@ export interface OnbTemplate { steps: OnbTemplateStep[]; custom: boolean; update
 export interface SealState {
   initialized: boolean; sealed: boolean; threshold: number; shares: number; progress: number; nonce: string;
   contributors: string[]; youContributed: boolean; distinct: boolean; webUnseal: boolean;
+  /** Versiegeln über die Oberfläche erlaubt (Admin + REQUIRE_MFA=1 + VAULT_WEB_SEAL=1) */
+  webSeal?: boolean;
+  /** OpenBao-Recht sys/seal vorhanden (null = nicht prüfbar) */
+  canSeal?: boolean | null;
+  /** laufende SSH-/RDP-Sitzungen (nur wenn entsperrt) */
+  active?: { ssh: number; rdp: number } | null;
+  /** letztes Versiegeln über die Oberfläche (nur wenn versiegelt) */
+  lastSeal?: { by: string; at: string; reason: string } | null;
 }
 /** Schnellbefehl im SSH-Terminal (je Person; host_id null = alle Server) */
 export interface SshSnippetStep { cmd: string; confirm: boolean }

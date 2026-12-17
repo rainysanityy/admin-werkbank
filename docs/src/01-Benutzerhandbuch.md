@@ -570,6 +570,29 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 * Der Teil wird nicht gespeichert und nicht protokolliert. Im Protokoll steht nur, wer wann einen Teil eingegeben hat, und ob entsperrt wurde.
 * Nur Admins sehen die Karte. Ohne Pflicht zum zweiten Faktor oder mit `VAULT_WEB_UNSEAL=0` geht es nur auf dem Server mit `scripts/openbao-unseal.sh`.
 
+## Vault versiegeln (OpenBao)
+
+Bei Verdacht auf ein kompromittiertes Konto, vor Wartungsarbeiten oder auf Anweisung kann ein Admin OpenBao sofort **versiegeln**. Danach geht nichts mehr, was Vault-Schlüssel braucht, bis drei Schlüsselverwahrende wieder entsperren (siehe oben).
+
+1. **Vault** öffnen (mit eigenem Vault-Code entsperrt) und oben **Versiegeln** wählen.
+2. Der Dialog zeigt, was danach stillsteht, und wie viele SSH- und RDP-Sitzungen gerade laufen. Laufende Sitzungen bleiben verbunden; neue Verbindungen mit Vault-Zugangsdaten gehen erst nach dem Entsperren. Sitzungen bei Bedarf vorher unter *Sicherheit → SSH-/RDP-Sitzungen* beenden.
+3. Einen **Grund** eintragen (steht im Protokoll und in der Glocke aller Admins), das Häkchen setzen und den eigenen **Vault-Code** aus der Authenticator-App eingeben.
+4. **Jetzt versiegeln**. Die Seite zeigt sofort die Karte *Vault versiegelt* mit Name, Zeit und Grund.
+
+![Vault versiegeln](../screenshots/162-vault-versiegeln.png)
+
+![Von Hand versiegelt](../screenshots/164-vault-von-hand-versiegelt.png)
+
+Solange der Vault versiegelt ist, sehen Admins auf jeder Seite einen roten Hinweis mit **Zum Entsperren**.
+
+![Hinweis auf allen Seiten](../screenshots/165-hinweis-vault-versiegelt.png)
+
+* Nur Admins, nur mit Pflicht zum zweiten Faktor (`REQUIRE_MFA=1`) und abschaltbar mit `VAULT_WEB_SEAL=0`. Falsche Codes zählen wie beim Entsperren (Sperre nach 5 Fehlversuchen).
+* Beim Versiegeln enden alle Vault-Entsperrungen; nach dem Entsperren von OpenBao gibt jede Person wieder ihren Vault-Code ein.
+* Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in OpenBao noch das Recht dazu. Das richtet ein Linux-Admin einmalig mit drei Schlüsselverwahrenden ein: `sudo werkbank-ctl ./scripts/openbao-seal-recht.sh`.
+
+![Recht fehlt noch](../screenshots/163-vault-versiegeln-ohne-recht.png)
+
 ## Eintrag anlegen
 
 **Neuer Eintrag** und dann die Art wählen:

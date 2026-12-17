@@ -69,7 +69,7 @@ export interface BuildOptions {
   /** Vault-Hygiene: Kennwörter ab so vielen Tagen ohne Änderung als alt markieren (Standard 180) */
   passwordMaxDays?: number;
   /** OpenBao über die Oberfläche entsperren (Standard: an, ein Teil je Konto und Vorgang) */
-  vaultUnseal?: { enabled: boolean; distinct: boolean };
+  vaultUnseal?: { enabled: boolean; distinct: boolean; sealEnabled?: boolean };
   /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
   auditKey?: AuditKey | null;
   /** Patch-Stand: IP-Bindung der Agenten, Fristen */
@@ -185,8 +185,8 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   registerRolloutOverview(app, rollout);
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
-  await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, enabled: opts.vaultUnseal?.enabled ?? true,
-    requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
+  await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
+    sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
   await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });

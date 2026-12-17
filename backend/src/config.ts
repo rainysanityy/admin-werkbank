@@ -77,6 +77,7 @@ const EnvSchema = z.object({
   // OpenBao nach Neustart über die Oberfläche entsperren (nur Admins mit 2FA) und je Konto nur ein Teil pro Vorgang
   VAULT_WEB_UNSEAL: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNSEAL_DISTINCT: z.coerce.number().int().min(0).max(1).default(1),
+  VAULT_WEB_SEAL: z.coerce.number().int().min(0).max(1).default(1),
   // OpenBao (Transit-Engine). Ist BAO_ADDR gesetzt, werden neue Einträge über OpenBao verschlüsselt.
   BAO_ADDR: z.string().url().optional(),
   BAO_CA_FILE: z.string().min(1).optional(),

@@ -1035,6 +1035,12 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .unseal-steps { display: flex; gap: 8px; }
 .unseal-steps span { flex: 1; height: 10px; border-radius: 999px; background: var(--md-sys-color-surface-container-highest, #e3e3e3); }
 .unseal-steps span.done { background: var(--md-sys-color-primary, #3558a8); }
+/* Vault versiegeln */
+.btn.danger-outline { border: 1px solid var(--md-sys-color-error); --btn-fg: var(--md-sys-color-error); }
+.seal-effects { margin: 6px 0; padding-left: 20px; }
+.seal-cmd { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--md-sys-color-surface-container-highest); white-space: pre-wrap; }
+.seal-form .totp-code { max-width: 12ch; }
+.app-sealed-banner { margin: 0 0 12px; }
 .lock-card form.stack { width: 100%; }
 
 /* ---------------- Werkzeug: Firewall-Antrag ---------------- */

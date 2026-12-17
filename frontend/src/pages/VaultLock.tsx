@@ -224,7 +224,11 @@ export function VaultUnsealCard({ onUnsealed }: { onUnsealed: () => void }) {
     <div className="card lock-card stack">
       <span className="avatar tone-error lock-icon"><Icon name="lock" size={28} /></span>
       <h2 className="headline-s mt-0 mb-0">Vault versiegelt</h2>
-      <p className="body-m muted mt-0">OpenBao wurde neu gestartet und ist versiegelt. Zum Entsperren werden {st.threshold} von {st.shares} Schlüsselteilen gebraucht.
+      {st.lastSeal ? (
+        <div className="banner tone-warning"><Icon name="lock" /><div className="body-m">Von Hand versiegelt von <strong>{st.lastSeal.by}</strong> am {fmtDateTime(st.lastSeal.at)}.
+          {st.lastSeal.reason ? <> Grund: „{st.lastSeal.reason}“</> : null}</div></div>
+      ) : null}
+      <p className="body-m muted mt-0">{st.lastSeal ? 'OpenBao ist versiegelt.' : 'OpenBao wurde neu gestartet oder versiegelt.'} Vault-Inhalte, SSH/RDP mit Vault-Zugangsdaten, Freigaben und Zertifikats-Ausrollen stehen still. Zum Entsperren werden {st.threshold} von {st.shares} Schlüsselteilen gebraucht.
         {st.distinct ? ' Jede Person gibt ihren eigenen Teil ein, das geht auch nacheinander von verschiedenen Rechnern.' : ''}</p>
       <div className="stack unseal-progress" aria-label={`Fortschritt ${st.progress} von ${st.threshold}`}>
         <div className="row between"><strong>Fortschritt</strong><span className="body-m">{st.progress} von {st.threshold}</span></div>
@@ -260,5 +264,80 @@ export function VaultUnsealCard({ onUnsealed }: { onUnsealed: () => void }) {
       )}
       <ErrorBanner error={error} />
     </div>
+  );
+}
+
+/**
+ * OpenBao sofort versiegeln (z. B. bei Verdacht auf Kompromittierung oder vor Wartungsarbeiten).
+ * Zeigt, was danach stillsteht, verlangt eine Bestätigung und den persönlichen Vault-Code (TOTP).
+ */
+export function VaultSealDialog({ open, onClose, onSealed }: { open: boolean; onClose: () => void; onSealed: () => void }) {
+  const snack = useSnackbar();
+  const { data: st, error: loadError } = useApi(() => (open ? api.get<SealState>('/api/vault/seal') : Promise.resolve(null)), [open]);
+  const [ack, setAck] = useState(false);
+  const [reason, setReason] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => { if (open) { setAck(false); setReason(''); setCode(''); setError(null); } }, [open]);
+  const blocked = !!st && (!st.webSeal || st.canSeal === false);
+  const ready = !!st && !blocked && ack && code.length === 6 && !busy;
+  const submit = async () => {
+    if (!ready) return;
+    setBusy(true); setError(null);
+    try {
+      await api.post<SealState>('/api/vault/seal/now', { code, reason: reason.trim() || undefined });
+      snack('Vault versiegelt');
+      onSealed();
+    } catch (e) { setError(e); setCode(''); } finally { setBusy(false); }
+  };
+  const t = st?.threshold || 3, n = st?.shares || 5;
+  return (
+    <Dialog open={open} title="Vault versiegeln" onClose={onClose}
+      actions={<>
+        <button className="btn text" onClick={onClose}>Abbrechen</button>
+        <button className="btn filled danger" disabled={!ready} onClick={() => void submit()}><Icon name="lock" size={20} /> Jetzt versiegeln</button>
+      </>}>
+      <ErrorBanner error={loadError ?? error} />
+      {!st && !loadError ? <ListSkeleton rows={2} /> : null}
+      {st ? (
+        <form className="stack seal-form" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <div className="banner tone-error" role="alert"><Icon name="warning" /><div className="body-m">
+            <strong>OpenBao wird sofort versiegelt.</strong> Danach steht bis zum Entsperren still:
+            <ul className="seal-effects">
+              <li>Vault: Anzeigen, Anlegen und Ändern von Einträgen, auch der eigene Vault-Code</li>
+              <li>neue SSH- und RDP-Verbindungen mit Zugangsdaten aus dem Vault</li>
+              <li>Freigabe-Links (Abholen), Zertifikats-Ausrollen und Vault-Hygiene</li>
+            </ul>
+            Entsperren geht nur mit <strong>{t} von {n} Schlüsselteilen</strong>, eingegeben von {t} verschiedenen Admins, hier auf der Vault-Seite oder mit <code className="mono">openbao-unseal.sh</code>.
+          </div></div>
+          {st.active && (st.active.ssh || st.active.rdp) ? (
+            <div className="banner tone-warning"><Icon name="terminal" /><div className="body-m">Gerade laufen <strong>{st.active.ssh}</strong> SSH- und <strong>{st.active.rdp}</strong> RDP-Sitzungen.
+              Sie bleiben verbunden, bis sie beendet werden; neue Verbindungen mit Vault-Zugangsdaten gehen erst nach dem Entsperren wieder. Sitzungen beenden: Sicherheit → SSH-/RDP-Sitzungen.</div></div>
+          ) : null}
+          {!st.webSeal ? (
+            <div className="banner tone-info"><Icon name="info" /><div className="body-m">Versiegeln über die Oberfläche ist abgeschaltet (nur mit Pflicht zum zweiten Faktor und <code className="mono">VAULT_WEB_SEAL=1</code>).</div></div>
+          ) : st.canSeal === false ? (
+            <div className="banner tone-info"><Icon name="info" /><div className="body-m">Die Werkbank darf OpenBao noch nicht versiegeln. Einmalig auf dem Server mit {t} Schlüsselverwahrenden einrichten:
+              <pre className="mono body-s seal-cmd">sudo werkbank-ctl ./scripts/openbao-seal-recht.sh</pre></div></div>
+          ) : (
+            <>
+              <div className="field">
+                <label htmlFor="seal-reason">Grund (steht im Protokoll und in der Glocke aller Admins)</label>
+                <input id="seal-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. Verdacht auf kompromittiertes Konto, Wartung" />
+              </div>
+              <label className="checkbox"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                <span className="body-m">Ich habe verstanden, dass zum Entsperren {t} Schlüsselverwahrende gebraucht werden.</span></label>
+              <div className="field">
+                <label htmlFor="seal-code">Dein Vault-Code (6 Ziffern aus der Authenticator-App)</label>
+                <input id="seal-code" name="totp" className="input mono totp-code" inputMode="numeric" autoComplete="one-time-code" placeholder="000000"
+                  value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+              </div>
+              {DEMO ? <p className="body-s muted mt-0 mb-0">Demo: Jeder 6-stellige Code wird angenommen.</p> : null}
+            </>
+          )}
+        </form>
+      ) : null}
+    </Dialog>
   );
 }

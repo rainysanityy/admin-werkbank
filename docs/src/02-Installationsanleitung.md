@@ -181,6 +181,8 @@ sudo systemctl enable --now werkbank-backup.timer
 sudo systemctl reboot                                     # Kernel-Bootparameter der Härtung
 # nach dem Neustart, mit drei Schlüsselverwahrenden:
 sudo werkbank-ctl ./scripts/openbao-unseal.sh
+# einmalig, ebenfalls mit drei Verwahrenden: Versiegeln über die Vault-Seite erlauben
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
 sudo werkbank-ctl docker compose ps                       # alle Dienste healthy
 sudo /srv/werkbank/app/fedora-hardening/scripts/verify.sh # Exit-Code 0, SKIP = bewusst nicht umgesetzt
 ```

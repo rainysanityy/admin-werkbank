@@ -7,7 +7,8 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, use
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
 import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
-import { isVaultLocked, VaultLockScreen, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
+import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
+import { useAuth } from '../auth/AuthProvider';
 import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
 
@@ -348,12 +349,14 @@ export default function Vault() {
           {back ? <div className="banner tone-info"><Icon name="info" /><div>Nach dem Entsperren geht es automatisch zurück zu {backLabel(back)}.</div></div> : null}
           {st ? <VaultLockScreen state={st} onUnlocked={relock} /> : <ListSkeleton rows={2} />}
         </>
-      ) : <VaultContent status={status.data} unlockedUntil={st.unlockedUntil} onLocked={relock} />}
+      ) : <VaultContent status={status.data} unlockedUntil={st.unlockedUntil} onLocked={relock} onSealed={unsealed} />}
     </>
   );
 }
 
-function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void }) {
+function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void; onSealed: () => void }) {
+  const { me } = useAuth();
+  const [sealing, setSealing] = useState(false);
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
   useEffect(() => { if (isVaultLocked(error)) onLocked(); }, [error, onLocked]);
@@ -384,8 +387,13 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
       <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
+        {me.role === 'admin' && status?.backend === 'openbao' ? (
+          <button className="btn outlined danger-outline" onClick={() => setSealing(true)} title="OpenBao sofort versiegeln – Entsperren nur mit mehreren Schlüsselteilen">
+            <Icon name="shield_lock" size={20} /> Versiegeln</button>
+        ) : null}
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
+      <VaultSealDialog open={sealing} onClose={() => setSealing(false)} onSealed={() => { setSealing(false); onSealed(); }} />
       <VaultStatusBanner status={status} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
         {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}

@@ -139,6 +139,7 @@ services:
       VAULT_PASSWORD_MAX_DAYS: ${VAULT_PASSWORD_MAX_DAYS:-180}
       VAULT_WEB_UNSEAL: ${VAULT_WEB_UNSEAL:-1}
       VAULT_UNSEAL_DISTINCT: ${VAULT_UNSEAL_DISTINCT:-1}
+      VAULT_WEB_SEAL: ${VAULT_WEB_SEAL:-1}
       # Vertrauensspeicher für das TLS-Zertifikat des Portal-Keycloaks (interne CA)
       NODE_EXTRA_CA_CERTS: /run/secrets/werkbank_ca_bundle
       DB_HOST: db

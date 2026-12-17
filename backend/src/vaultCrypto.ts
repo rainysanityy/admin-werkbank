@@ -21,6 +21,10 @@ export interface Unsealer {
   /** Gibt einen Schlüsselteil an OpenBao weiter. Der Teil wird nirgends gespeichert oder protokolliert. */
   submitShare(share: string): Promise<SealStatus>;
   reset(): Promise<SealStatus>;
+  /** Versiegelt OpenBao sofort (sys/seal). Braucht die Policy werkbank-seal (scripts/openbao-seal-recht.sh). */
+  seal(): Promise<void>;
+  /** Darf die Werkbank versiegeln? null = nicht prüfbar (versiegelt oder nicht erreichbar) */
+  canSeal(): Promise<boolean | null>;
 }
 
 export interface VaultCrypto {
@@ -118,6 +122,46 @@ export class BaoClient {
     throw new HttpError(400, 'OpenBao hat den Schlüsselteil abgelehnt (Format falsch oder nicht zu diesem Vault).', 'unseal_rejected');
   }
 
+  private sealCheck: { at: number; ok: boolean } | null = null;
+
+  /**
+   * Fragt OpenBao, ob das Token der Werkbank sys/seal darf (sys/capabilities-self steht in derselben Policy).
+   * Ohne die Policy antwortet OpenBao mit 403 → false. Ergebnis 5 Minuten zwischengespeichert;
+   * ein „nein“ wird einmal mit frischem Token nachgeprüft (Policy evtl. gerade erst ergänzt).
+   */
+  async canSeal(): Promise<boolean | null> {
+    if (this.sealCheck && Date.now() - this.sealCheck.at < 300_000) return this.sealCheck.ok;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let token: string;
+      try { token = await this.login(); } catch { return null; }
+      let r: { status: number; data: { capabilities?: string[]; 'sys/seal'?: string[] } };
+      try { r = await this.request('POST', 'sys/capabilities-self', { paths: ['sys/seal'] }, token); } catch { return null; }
+      const caps = r.status === 200 ? (r.data['sys/seal'] ?? r.data.capabilities ?? []) : [];
+      const ok = caps.includes('root') || (caps.includes('sudo') && caps.includes('update'));
+      if (ok || attempt === 1) { this.sealCheck = { at: Date.now(), ok }; return ok; }
+      this.token = null; // neues Token holen, damit eine frisch ergänzte Policy greift
+    }
+    return null;
+  }
+
+  async seal(): Promise<void> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await this.login();
+      let r: { status: number };
+      try { r = await this.request('PUT', 'sys/seal', undefined, token); } catch {
+        throw new HttpError(503, 'OpenBao ist nicht erreichbar', 'vault_unreachable');
+      }
+      if (r.status === 204 || r.status === 200) { this.token = null; this.tokenExpires = 0; this.sealCheck = null; return; }
+      if (r.status === 503) throw new HttpError(409, 'Der Vault ist bereits versiegelt.', 'vault_sealed');
+      if (r.status === 403 && attempt === 0) { this.token = null; continue; }
+      if (r.status === 403) {
+        this.sealCheck = { at: Date.now(), ok: false };
+        throw new HttpError(409, 'Die Werkbank darf OpenBao noch nicht versiegeln. Einmalig auf dem Server mit 3 Schlüsselteilen einrichten: sudo werkbank-ctl ./scripts/openbao-seal-recht.sh', 'seal_no_permission');
+      }
+      throw new HttpError(502, 'OpenBao: Versiegeln fehlgeschlagen', 'vault_seal_failed');
+    }
+  }
+
   private async login(): Promise<string> {
     if (this.token && Date.now() < this.tokenExpires - 60_000) return this.token;
     const r = await this.request<{ auth?: { client_token: string; lease_duration: number } }>('POST', 'auth/approle/login', { role_id: this.o.roleId, secret_id: this.o.secretId });
@@ -150,6 +194,8 @@ export function createVaultCrypto(bao: BaoOptions | null, local: VaultKeys | nul
     sealStatus: () => client.sealStatus(),
     submitShare: (key) => client.unsealRequest({ key }),
     reset: () => client.unsealRequest({ reset: true }),
+    seal: () => client.seal(),
+    canSeal: () => client.canSeal(),
   } : undefined;
   return {
     unsealer,

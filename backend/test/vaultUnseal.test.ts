@@ -9,6 +9,7 @@ import type pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { BaoClient, createVaultCrypto, type BaoOptions } from '../src/vaultCrypto.js';
+import { hotp, base32Decode, newTotpSecret } from '../src/totp.js';
 
 const ORIGIN = 'https://werkbank.example.local';
 const opts: BaoOptions = { addr: 'https://openbao:8200', ca: null, roleId: 'r', secretId: 's', mount: 'transit', key: 'werkbank-tresor' };
@@ -16,10 +17,23 @@ const SHARES = Array.from({ length: 5 }, () => randomBytes(33).toString('base64'
 
 class FakeBao extends BaoClient {
   sealed = true; given: string[] = []; nonce = '';
+  /** hat die AppRole die Policy werkbank-seal? */
+  sealRight = true; sealCalls = 0;
   constructor() { super(opts); }
   private st() { return { initialized: true, sealed: this.sealed, t: 3, n: 5, progress: this.given.length, nonce: this.nonce }; }
   override async request<T>(method: string, path: string, body?: unknown): Promise<{ status: number; data: T }> {
     if (path === 'sys/seal-status') return { status: 200, data: this.st() as T };
+    if (path === 'auth/approle/login') return this.sealed ? { status: 503, data: {} as T } : { status: 200, data: { auth: { client_token: 't', lease_duration: 3600 } } as T };
+    if (path === 'sys/capabilities-self') return this.sealRight ? { status: 200, data: { 'sys/seal': ['sudo', 'update'], capabilities: ['sudo', 'update'] } as T } : { status: 403, data: {} as T };
+    if (path === 'sys/seal' && method === 'PUT') {
+      this.sealCalls++;
+      if (this.sealed) return { status: 503, data: {} as T };
+      if (!this.sealRight) return { status: 403, data: { errors: ['permission denied'] } as T };
+      this.sealed = true; return { status: 204, data: {} as T };
+    }
+    // Transit als einfache Attrappe (nur für den Vault-Code der Bestätigung)
+    if (path === 'transit/encrypt/werkbank-tresor') return { status: 200, data: { data: { ciphertext: `vault:v1:${(body as { plaintext: string }).plaintext}` } } as T };
+    if (path === 'transit/decrypt/werkbank-tresor') return { status: 200, data: { data: { plaintext: (body as { ciphertext: string }).ciphertext.slice(9) } } as T };
     if (path === 'sys/unseal' && method === 'PUT') {
       const b = body as { key?: string; reset?: boolean };
       if (b.reset) { this.given = []; this.nonce = ''; return { status: 200, data: this.st() as T }; }
@@ -44,8 +58,22 @@ describe('OpenBao über die Oberfläche entsperren', () => {
   let key: KeyLike;
   let jwks: ReturnType<typeof createLocalJWKSet>;
   const audits: unknown[][] = [];
+  const notices: unknown[][] = [];
+  const totpRows = new Map<string, Record<string, unknown>>();
+  let unlocksDeleted = 0;
   const pool = { query: async (sql: string, params?: unknown[]) => {
     if (sql.includes('INSERT INTO audit_log')) { audits.push(params ?? []); return { rows: [], rowCount: 1 }; }
+    if (sql.includes('INSERT INTO notifications')) { notices.push(params ?? []); return { rows: [], rowCount: 1 }; }
+    if (sql.startsWith('SELECT * FROM vault_totp')) { const r = totpRows.get(String(params![0])); return { rows: r ? [r] : [], rowCount: r ? 1 : 0 }; }
+    if (sql.startsWith('UPDATE vault_totp')) {
+      const r = totpRows.get(String(params![0]));
+      if (r && sql.includes('last_step = $2')) { r['last_step'] = String(params![1]); r['failed_count'] = 0; }
+      else if (r) r['failed_count'] = params![1];
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('INSERT INTO vault_unlocks')) return { rows: [{ expires_at: new Date(Date.now() + 600_000) }], rowCount: 1 };
+    if (sql === 'DELETE FROM vault_unlocks') { unlocksDeleted++; return { rows: [], rowCount: 2 }; }
+    if (sql.includes('FROM ssh_sessions WHERE status')) return { rows: [{ ssh: 2, rdp: 1 }], rowCount: 1 };
     if (sql.includes("action = 'vault.unseal.share'")) {
       const seen = new Map<string, string>();
       for (const a of audits) {
@@ -138,5 +166,74 @@ describe('OpenBao über die Oberfläche entsperren', () => {
     const solo = await build(new FakeBao(), { distinct: false });
     for (const s of SHARES.slice(0, 2)) expect((await call(solo, anna, 'POST', '/api/vault/seal/share', { key: s })).status).toBe(200);
     expect((await call(solo, anna, 'POST', '/api/vault/seal/share', { key: SHARES[2] })).body.sealed).toBe(false);
+  });
+
+  /** Vault-Code (TOTP) für ein Konto hinterlegen, verschlüsselt über die Transit-Attrappe */
+  const enrollTotp = async (bao: FakeBao, sub: string) => {
+    const secret = newTotpSecret();
+    const sealed = await createVaultCrypto(opts, null, bao).seal(`totp:${sub}`, { secret });
+    totpRows.set(sub, { sub, username: 'x', enc_key_id: sealed.keyId, enc_iv: sealed.iv, enc_tag: sealed.tag, enc_data: sealed.data,
+      confirmed_at: new Date(), last_step: null, failed_count: 0, locked_until: null });
+    return () => hotp(base32Decode(secret), Math.floor(Date.now() / 30000));
+  };
+
+  it('Versiegeln: nur mit frischem Vault-Code, Protokoll, Glocke und beendete Entsperrungen', async () => {
+    const bao = new FakeBao(); bao.sealed = false;
+    const app = await build(bao);
+    const code = await enrollTotp(bao, ANNA);
+    const st = await call(app, anna, 'GET', '/api/vault/seal');
+    expect(st.body).toMatchObject({ sealed: false, webSeal: true, canSeal: true, active: { ssh: 2, rdp: 1 } });
+    // falscher Code: nichts passiert, Fehlversuch gezählt
+    const wrong = await call(app, anna, 'POST', '/api/vault/seal/now', { code: '000000' === code() ? '111111' : '000000' });
+    expect(wrong.body.error).toBe('totp_invalid');
+    expect(bao.sealed).toBe(false);
+    expect(audits.at(-1)![3]).toBe('vault.totp.confirm');
+    // ohne Vault-Code eingerichtet
+    expect((await call(app, bob, 'POST', '/api/vault/seal/now', { code: '123456' })).body.error).toBe('totp_missing');
+    // UHD darf nicht
+    expect((await call(app, ['00000000-0000-4000-8000-00000000000d', 'uwe', 'werkbank-uhd'], 'POST', '/api/vault/seal/now', { code: code() })).status).toBe(403);
+    // derselbe Prüfweg entsperrt weiterhin den Vault (TOTP), Code danach verbraucht
+    const c1 = code();
+    expect((await call(app, anna, 'POST', '/api/vault/unlock', { code: c1 })).status).toBe(200);
+    expect((await call(app, anna, 'POST', '/api/vault/seal/now', { code: c1 })).body.error).toBe('totp_invalid');
+    totpRows.get(ANNA)!['last_step'] = null; totpRows.get(ANNA)!['failed_count'] = 0;
+    const before = unlocksDeleted;
+    const ok = await call(app, anna, 'POST', '/api/vault/seal/now', { code: code(), reason: 'Wartung Host' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ sealed: true });
+    expect(bao.sealed).toBe(true);
+    expect(unlocksDeleted).toBe(before + 1);
+    const a = audits.at(-1)!;
+    expect(a[3]).toBe('vault.seal');
+    expect(JSON.parse(String(a[8]))).toMatchObject({ reason: 'Wartung Host', ssh_active: 2, rdp_active: 1 });
+    expect(notices.at(-1)!.slice(0, 3)).toEqual(['admin', 'vault.sealed', 'error']);
+    // derselbe Code ein zweites Mal wird nicht angenommen (bereits versiegelt → nur Status)
+    expect((await call(app, anna, 'POST', '/api/vault/seal/now', { code: code() })).body.sealed).toBe(true);
+    expect(bao.sealCalls).toBe(1);
+  });
+
+  it('Versiegeln ohne OpenBao-Recht: klare Meldung mit Skript, Fehlschlag im Protokoll', async () => {
+    const bao = new FakeBao(); bao.sealed = false; bao.sealRight = false;
+    const app = await build(bao);
+    const code = await enrollTotp(bao, CARL);
+    expect((await call(app, carl, 'GET', '/api/vault/seal')).body.canSeal).toBe(false);
+    const r = await call(app, carl, 'POST', '/api/vault/seal/now', { code: code() });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe('seal_no_permission');
+    expect(r.body.message).toContain('openbao-seal-recht.sh');
+    expect(audits.at(-1)![3]).toBe('vault.seal');
+    expect(audits.at(-1)![6]).toBe('failure');
+    expect(bao.sealed).toBe(false);
+  });
+
+  it('Versiegeln ohne 2FA-Pflicht abgeschaltet; Entsperren meldet sich in der Glocke', async () => {
+    const noMfa = await build(Object.assign(new FakeBao(), { sealed: false }), { requireMfa: false });
+    expect((await call(noMfa, anna, 'POST', '/api/vault/seal/now', { code: '123456' })).body.error).toBe('seal_needs_mfa');
+    expect((await call(noMfa, anna, 'GET', '/api/vault/seal')).body.webSeal).toBe(false);
+    const bao = new FakeBao();
+    const app = await build(bao);
+    for (const [who, s] of [[anna, SHARES[0]], [bob, SHARES[1]], [carl, SHARES[2]]] as const) await call(app, who, 'POST', '/api/vault/seal/share', { key: s });
+    expect(bao.sealed).toBe(false);
+    expect(notices.at(-1)!.slice(0, 3)).toEqual(['admin', 'vault.unsealed', 'success']);
   });
 });

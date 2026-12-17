@@ -466,6 +466,12 @@ ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 # -----------------------------------------------------------------------------
 bao_ready=no
 [[ -s "${APP_DIR}/secrets/openbao/role_id" ]] && bao_ready=yes
+# Darf die Werkbank OpenBao versiegeln (Knopf „Versiegeln“ auf der Vault-Seite)? Nur prüfen, Einrichten braucht 3 Verwahrende.
+seal_state=""
+if [[ $bao_ready == yes ]]; then
+  if as_wb bash -c "cd '${APP_DIR}' && timeout 30 ./scripts/openbao-seal-recht.sh --pruefen" >/dev/null 2>&1; then seal_state=ok
+  else seal_state=missing; fi
+fi
 cat <<EOF
 
 $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
@@ -475,6 +481,8 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
   2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
        sudo werkbank-ctl ./scripts/openbao-init.sh
        sudo werkbank-ctl docker compose up -d --force-recreate backend
+     Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')
+       sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
   3. Backup: BACKUP_AGE_RECIPIENT in ${APP_DIR}/.env $( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && printf '(gesetzt)' || printf '(FEHLT)'), dann
        sudo werkbank-ctl ./scripts/backup.sh
   4. Server neu starten (Bootparameter der Härtung):  systemctl reboot

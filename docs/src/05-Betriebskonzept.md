@@ -200,6 +200,23 @@ Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao ve
 
 Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL_DISTINCT=0` gesetzt werden. Das hebt das Vier-Augen-Prinzip auf und erscheint in der Härtungsübersicht als Warnung.
 
+## OpenBao versiegeln
+
+**Wann:** Verdacht auf kompromittiertes Admin-Konto oder Server, Verlust eines Schlüsselteils mit Verdacht auf Missbrauch, vor Arbeiten an OpenBao oder auf Anweisung der IT-Sicherheit.
+
+**Über die Oberfläche:** Admin öffnet **Vault → Versiegeln**, trägt den Grund ein und bestätigt mit dem eigenen Vault-Code. Protokoll `vault.seal` (Grund, Zahl laufender SSH-/RDP-Sitzungen), Glocke an alle Admins. Danach wie unter *OpenBao entsperren* drei Verwahrende zusammenrufen, sobald die Ursache geklärt ist. Im Betriebsbuch: wer, wann, Grund, wann wieder entsperrt.
+
+**Voraussetzung (einmalig):** Die AppRole der Werkbank braucht die Policy `werkbank-seal`. Weil das Root-Token widerrufen ist, geht das nur mit drei Verwahrenden:
+
+```bash
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh            # einrichten (3 Teile, Root-Token wird sofort widerrufen)
+sudo werkbank-ctl docker compose restart backend             # sofort wirksam (sonst nach spätestens 1 h)
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --pruefen  # Stand anzeigen (ohne Teile)
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --entfernen # Recht wieder entziehen (3 Teile)
+```
+
+`install.sh --update` zeigt am Ende, ob das Recht eingerichtet ist. **Auf dem Server** (ohne Oberfläche) bleibt `bao operator seal` mit einem Quorum-Token möglich.
+
 ## Nutzerverwaltung: Secret erneuern
 
 Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Keycloak unter *Clients → werkbank-admin-api → Credentials* neu erzeugen, danach `sudo /srv/werkbank/app/install/keycloak-setup.sh` (Nutzerverwaltung mit *J* bestätigen; schreibt die Datei neu) und `docker compose up -d backend`. Bis zum Neustart zeigt *Einstellungen → Nutzer* einen Fehler; die übrige Werkbank ist nicht betroffen.

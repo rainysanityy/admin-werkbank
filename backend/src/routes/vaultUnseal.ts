@@ -9,6 +9,13 @@
  *  - je Entsperrvorgang (Nonce von OpenBao) darf ein Konto nur EINEN Teil eingeben
  *    (VAULT_UNSEAL_DISTINCT=1, Standard) – sonst könnte ein einzelnes Konto alle Teile einspielen
  *  - enges Rate-Limit; Fehlversuche, Abbruch und erfolgreiches Entsperren stehen im Protokoll
+ *
+ * Versiegeln (z. B. bei Verdacht auf Kompromittierung oder vor Wartung):
+ *  - dieselben Voraussetzungen (Admin, REQUIRE_MFA=1) und zusätzlich der persönliche Vault-Code (TOTP)
+ *    als frische Bestätigung; abschaltbar mit VAULT_WEB_SEAL=0
+ *  - OpenBao braucht dafür die Policy werkbank-seal (sys/seal mit sudo), einmalig mit
+ *    scripts/openbao-seal-recht.sh und 3 Schlüsselteilen eingerichtet
+ *  - danach sind alle Vault-Entsperrungen (TOTP) beendet; Protokoll vault.seal, Glocke an alle Admins
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -16,9 +23,11 @@ import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { HttpError } from '../util.js';
-import type { SealStatus, Unsealer } from '../vaultCrypto.js';
+import { notify } from '../notify.js';
+import type { SealStatus, Unsealer, VaultCrypto } from '../vaultCrypto.js';
+import { totpCodeSchema, verifyVaultCode } from './vaultLock.js';
 
-export interface UnsealOptions { pool: pg.Pool; unsealer: Unsealer | undefined; enabled: boolean; requireMfa: boolean; distinct: boolean }
+export interface UnsealOptions { pool: pg.Pool; unsealer: Unsealer | undefined; crypto?: VaultCrypto; enabled: boolean; sealEnabled?: boolean; requireMfa: boolean; distinct: boolean }
 
 // OpenBao-Teile sind Base64 (33 Byte → 44 Zeichen) oder Hex (66 Zeichen); Leerzeichen/Zeilenumbrüche beim Einfügen tolerieren
 const ShareBody = z.object({
@@ -26,6 +35,8 @@ const ShareBody = z.object({
     .pipe(z.string().regex(/^(?:[A-Za-z0-9+/]{20,300}={0,2}|[0-9a-fA-F]{20,300})$/, 'Das sieht nicht wie ein Schlüsselteil aus (Base64 oder Hex).')),
   nonce: z.string().max(100).optional(),
 });
+
+const SealBody = totpCodeSchema.extend({ reason: z.string().trim().max(300).optional() });
 
 /** Nonce nur gekürzt ins Protokoll (ordnet Einträge einem Vorgang zu, ist aber kein Geheimnis) */
 const shortNonce = (n: string) => n.slice(0, 8);
@@ -51,9 +62,31 @@ export async function vaultUnsealRoutes(app: FastifyInstance, opts: UnsealOption
     return rows.map((r) => ({ sub: r.actor_sub, name: r.actor_name ?? 'unbekannt' }));
   };
 
+  /** Laufende SSH-/RDP-Sitzungen (für die Warnung vor dem Versiegeln) */
+  const activeSessions = async () => {
+    const { rows } = await pool.query<{ ssh: number; rdp: number }>(
+      `SELECT (SELECT count(*)::int FROM ssh_sessions WHERE status = 'active') AS ssh,
+              (SELECT count(*)::int FROM rdp_sessions WHERE status = 'active') AS rdp`).catch(() => ({ rows: [] as { ssh: number; rdp: number }[] }));
+    return { ssh: rows[0]?.ssh ?? 0, rdp: rows[0]?.rdp ?? 0 };
+  };
+  const sealAllowed = () => !!unsealer && (opts.sealEnabled ?? true) && opts.requireMfa;
+
+  /** Letztes Versiegeln aus dem Protokoll (wer, wann, Grund) – zeigt die Karte „Vault versiegelt“ */
+  const lastSeal = async () => {
+    const { rows } = await pool.query<{ actor_name: string | null; ts: Date; details: { reason?: string } | null }>(
+      `SELECT actor_name, ts, details FROM audit_log WHERE action = 'vault.seal' AND outcome = 'success' ORDER BY ts DESC LIMIT 1`).catch(() => ({ rows: [] }));
+    const r = rows[0];
+    return r ? { by: r.actor_name ?? 'unbekannt', at: r.ts, reason: r.details?.reason ?? '' } : null;
+  };
+
   const view = async (req: FastifyRequest, st: SealStatus) => {
     const who = st.sealed && st.progress > 0 ? await contributors(st.nonce) : [];
+    const sealOk = sealAllowed();
     return {
+      webSeal: sealOk,
+      canSeal: !st.sealed && sealOk ? await unsealer!.canSeal() : null,
+      active: !st.sealed && sealOk ? await activeSessions() : null,
+      lastSeal: st.sealed ? await lastSeal() : null,
       initialized: st.initialized, sealed: st.sealed, threshold: st.t, shares: st.n, progress: st.progress, nonce: st.nonce,
       contributors: who.map((c) => c.name),
       youContributed: who.some((c) => c.sub === req.user!.sub),
@@ -112,6 +145,8 @@ export async function vaultUnsealRoutes(app: FastifyInstance, opts: UnsealOption
       details: { nonce: shortNonce(nonce), progress: after.sealed ? after.progress : after.t, threshold: after.t } });
     if (!after.sealed) {
       await writeAudit(pool, req, { action: 'vault.unseal', entityType: 'vault', entityId: 'openbao', details: { threshold: after.t, shares: after.n } });
+      await notify(pool, { audience: 'admin', kind: 'vault.unsealed', severity: 'success', title: 'Vault wieder entsperrt',
+        body: `${after.t} von ${after.n} Schlüsselteilen eingegeben, zuletzt von ${req.user!.name || req.user!.username}.`, link: '/vault' }).catch(() => undefined);
     }
     return view(req, after);
   });
@@ -124,5 +159,40 @@ export async function vaultUnsealRoutes(app: FastifyInstance, opts: UnsealOption
     await writeAudit(pool, req, { action: 'vault.unseal.reset', entityType: 'vault', entityId: 'openbao',
       details: { nonce: shortNonce(before.nonce), progress: before.progress, threshold: before.t } });
     return view(req, st);
+  });
+
+  /** OpenBao sofort versiegeln – nur Admin mit 2FA-Pflicht und frischem Vault-Code */
+  app.post('/api/vault/seal/now', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    if (!unsealer || !opts.crypto) throw new HttpError(409, 'OpenBao ist nicht eingerichtet.', 'vault_no_openbao');
+    if (!(opts.sealEnabled ?? true)) throw new HttpError(403, 'Versiegeln über die Oberfläche ist abgeschaltet (VAULT_WEB_SEAL=0).', 'seal_disabled');
+    if (!opts.requireMfa) throw new HttpError(403, 'Versiegeln über die Oberfläche geht nur mit Pflicht zum zweiten Faktor (REQUIRE_MFA=1).', 'seal_needs_mfa');
+    const body = SealBody.safeParse(req.body);
+    if (!body.success) throw new HttpError(400, body.error.issues[0]?.message ?? 'Eingabe ungültig', 'seal_format');
+    const before = await unsealer.sealStatus();
+    if (before.sealed) return view(req, before);
+    // frische Bestätigung mit dem persönlichen Vault-Code (Fehlversuche zählen wie beim Entsperren)
+    await verifyVaultCode(pool, opts.crypto, req, body.data.code, 'confirm').catch((e: unknown) => {
+      if (e instanceof HttpError && e.code === 'totp_missing') throw new HttpError(409, 'Zum Versiegeln wird dein persönlicher Vault-Code (TOTP) gebraucht. Bitte zuerst im Vault einrichten.', 'totp_missing');
+      throw e;
+    });
+    const active = await activeSessions();
+    const reason = body.data.reason ?? '';
+    try {
+      await unsealer.seal();
+    } catch (e) {
+      await writeAudit(pool, req, { action: 'vault.seal', entityType: 'vault', entityId: 'openbao', outcome: 'failure',
+        details: { reason, error: e instanceof HttpError ? e.code : 'error' } });
+      throw e;
+    }
+    // Alle persönlichen Vault-Entsperrungen beenden: nach dem Entsperren von OpenBao erneut mit TOTP öffnen
+    await pool.query('DELETE FROM vault_unlocks');
+    await writeAudit(pool, req, { action: 'vault.seal', entityType: 'vault', entityId: 'openbao',
+      details: { reason, ssh_active: active.ssh, rdp_active: active.rdp, threshold: before.t, shares: before.n } });
+    const name = req.user!.name || req.user!.username;
+    await notify(pool, { audience: 'admin', kind: 'vault.sealed', severity: 'error', title: `Vault versiegelt von ${name}`,
+      body: `${reason ? `Grund: ${reason}. ` : ''}Vault, SSH/RDP mit Vault-Zugangsdaten, Freigaben und Zertifikats-Ausrollen stehen still, bis ${before.t} von ${before.n} Schlüsselteilen eingegeben sind.`,
+      link: '/vault' });
+    return view(req, await unsealer.sealStatus());
   });
 }

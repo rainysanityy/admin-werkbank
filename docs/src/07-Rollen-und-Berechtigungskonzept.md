@@ -116,6 +116,8 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Wartungsfenster planen, beenden | ✓ | wenn *Uptime: Bearbeiten* | – | – |
 | Patch-Stand ansehen (Übersicht unter *Sicherheit*) | ✓ | nur im Server-Steckbrief, wenn *Server & IPs* freigegeben | – | – |
 | Server-Steckbrief ansehen | ✓ (alle Abschnitte) | wenn *Server & IPs* freigegeben; Uptime, Aufgaben, Doku, Zertifikate nur mit deren Freigabe; Sitzungen nie | – | – |
+| OpenBao versiegeln (Vault-Seite) | ✓ nur mit zweitem Faktor und eigenem Vault-Code; Protokoll und Glocke an alle Admins | – | – | – |
+| OpenBao entsperren (Schlüsselteil eingeben) | ✓ nur mit zweitem Faktor; je Konto ein Teil pro Vorgang | – | – | – |
 | Zertifikats-Ablauf (Vault, TLS-Prüfungen, RDP) | ✓ (ohne Vault-Entsperrung, nur öffentliche Daten) | wenn *Zertifikats-Ablauf: Lesen* (ohne Verweise in den Vault) | – | – |
 | Härtung aller Server, Anmeldungen, Zugriffsüberprüfung | ✓ | – (nicht freigebbar) | – | – |
 | Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |

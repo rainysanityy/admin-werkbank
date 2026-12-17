@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { DEMO } from '../api/client';
+import { api, DEMO } from '../api/client';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
@@ -143,6 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <UserMenu />
           </header>
           <main id="main" ref={mainRef} tabIndex={-1} className="content">
+            <SealedBanner />
             {children}
           </main>
         </div>
@@ -152,5 +153,34 @@ export function AppShell({ children }: { children: ReactNode }) {
         {DEMO ? <span className="chip tone-warning demo-ribbon">Demo-Modus · Beispieldaten</span> : null}
       </div>
     </NotificationsProvider>
+  );
+}
+
+/**
+ * Hinweis für Admins auf allen Seiten, solange OpenBao versiegelt ist (Abfrage jede Minute und bei Seitenwechsel).
+ * Auf der Vault-Seite selbst nicht nötig, dort steht die Karte zum Entsperren.
+ */
+function SealedBanner() {
+  const { me } = useAuth();
+  const location = useLocation();
+  const [sealed, setSealed] = useState(false);
+  const admin = me.role === 'admin';
+  useEffect(() => {
+    if (!admin) return;
+    let alive = true;
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      api.get<{ sealed?: boolean }>('/api/vault/status').then((s) => { if (alive) setSealed(!!s.sealed); }).catch(() => undefined);
+    };
+    load();
+    const t = window.setInterval(load, 60_000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [admin, location.pathname]);
+  if (!admin || !sealed || location.pathname.startsWith('/vault')) return null;
+  return (
+    <div className="banner tone-error app-sealed-banner" role="alert">
+      <Icon name="lock" />
+      <div className="body-m"><strong>Vault versiegelt.</strong> Vault, SSH/RDP mit Vault-Zugangsdaten, Freigaben und Zertifikats-Ausrollen stehen still. <Link to="/vault">Zum Entsperren</Link></div>
+    </div>
   );
 }

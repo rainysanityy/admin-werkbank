@@ -7,6 +7,7 @@
 #    sudo werkbank-ctl docker compose logs --tail 50 backend
 #    sudo werkbank-ctl ./scripts/openbao-init.sh
 #    sudo werkbank-ctl ./scripts/openbao-unseal.sh
+#    sudo werkbank-ctl ./scripts/openbao-seal-recht.sh   # einmalig: Versiegeln über die Vault-Seite erlauben
 #    sudo werkbank-ctl ./scripts/backup.sh
 #    sudo werkbank-ctl            # interaktive Shell als werkbank (exit zum Beenden)
 #
