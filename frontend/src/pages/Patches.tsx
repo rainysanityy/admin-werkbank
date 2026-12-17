@@ -117,7 +117,8 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
         {me.role === 'admin' && data?.token_hint ? <button className="btn text danger-text" onClick={() => void revoke()}><Icon name="plug_off" size={20} /> Token widerrufen</button> : null}
         <span className="grow" />
         {me.role === 'admin' ? <button className="btn tonal" onClick={() => void issue()}><Icon name="key" size={20} /> {data?.token_hint ? 'Token erneuern' : 'Agent einrichten'}</button> : null}
-        {me.role === 'admin' && data && !isWindows(data) ? (
+        {/* nur solange kein Token existiert (nach dem Widerrufen wieder); ein gerade erzeugtes Token hat den Knopf im Token-Kasten */}
+        {me.role === 'admin' && data && !isWindows(data) && !data.token_hint ? (
           <button className="btn filled" onClick={() => void viaSsh()} title="Token erzeugen, per SSH verbinden, Zertifikat vertrauen und Agent installieren – das Token wird automatisch eingegeben">
             <Icon name="terminal" size={20} /> Per SSH einrichten</button>
         ) : null}
