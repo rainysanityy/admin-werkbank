@@ -38,6 +38,13 @@ describe('Mitgelieferte Schnellbefehle (ohne DB)', () => {
     const hc = SNIPPET_BUILTINS.find((b) => b.key === 'hardening-check')!;
     expect(hc.steps.some((s) => isRiskyCommand(s.cmd))).toBe(false);
     expect(hc.steps[0]).toMatchObject({ confirm: true, cmd: expect.stringContaining('/agent/werkbank-security-check.sh') });
+    // CA-Kette: Prüfsumme aus der Werkbank, nur der Einbau in den Zertifikatsspeicher fragt nach; altes selbstsigniertes bleibt als eigener Befehl
+    const ca = SNIPPET_BUILTINS.find((b) => b.key === 'werkbank-ca')!;
+    expect(ca.steps.map((s) => s.cmd).join(' ')).toContain('{{WERKBANK_CA_SHA256}}');
+    expect(ca.steps.filter((s) => s.confirm)).toHaveLength(1);
+    expect(ca.steps.every((s) => s.confirm || !isRiskyCommand(s.cmd))).toBe(true);
+    expect(SNIPPET_BUILTINS.find((b) => b.key === 'agent-cert-switch')!.steps.slice(0, ca.steps.length)).toEqual(ca.steps);
+    expect(SNIPPET_BUILTINS.find((b) => b.key === 'werkbank-selfsigned')!.steps.map((s) => s.cmd).join(' ')).toContain('{{WERKBANK_SHA256}}');
     // Installieren ändert den Server: fragt nach
     expect(SNIPPET_BUILTINS.find((b) => b.key === 'agent-install')!.steps.some((s) => s.confirm)).toBe(true);
     // Frontend-Kopie nur im Repository prüfbar (im Docker-Build des Backends gibt es kein frontend/)

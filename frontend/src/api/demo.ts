@@ -644,7 +644,10 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
       serialNumber: '5F3A19C2D7E04B11', validFrom: ago(1440 * 120), validTo: inDays(245), daysRemaining: 245,
       fingerprint256: 'A1:7C:3E:90:4B:D2:18:6F:0E:55:C9:21:8A:47:B3:F0:62:1D:9E:84:CB:05:73:AF:12:6E:D8:39:40:B7:E5:2C', key: 'ECDSA P-384', selfSigned: false,
       chain: [{ subject: 'CN=Beispiel Issuing CA 02, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', validTo: inDays(1800) }] };
-    return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded' };
+    return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded',
+      caChain: { sha256: '3f1c9a0e5b7d24c86e1f0a9b2d4c6e8f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9d', trusted: true, certs: [
+        { subject: 'CN=Beispiel Issuing CA 02, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', fingerprint256: 'B2:…', validTo: inDays(1800), root: false },
+        { subject: 'CN=Beispiel Root CA, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', fingerprint256: 'C3:…', validTo: inDays(3600), root: true }] } };
   }
   if (path === '/api/admin/users/status') return { enabled: true };
   if (path === '/api/admin/users/registration') return { checked: true, registrationAllowed: true, leaks: [] };

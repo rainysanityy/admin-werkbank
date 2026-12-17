@@ -276,6 +276,16 @@ Eine ältere Werkbank ohne Seite *Sicherheit* beantwortet die zweite Meldung mit
 
 Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.
 
+## Zertifikat der Werkbank gewechselt: Agenten umstellen
+
+Sobald die Werkbank ein Zertifikat aus der PKI hat (*Einstellungen → Zertifikat*), vertrauen die Agenten der **ausstellenden CA** statt dem früheren selbstsignierten Zertifikat. Die Werkbank liefert die CA-Kette ihres aktiven Zertifikats unter `https://WERKBANK_HOSTNAME/api/agent/ca.pem` aus (nur CA-Zertifikate, keine Geheimnisse; erreichbar aus `ALLOW_CIDR` und `AGENT_ALLOW_CIDR`). Die Kette baut das Backend mit seinem Vertrauensspeicher (u. a. Bw-PKI aus `install/ca/`); die Prüfsumme zeigt *Patch-Stand → Agent einrichten*.
+
+**Linux, schon eingerichtete Server:** *SSH → Mehrere Server*, Server wählen (bis 10), Schnellbefehl *Patch-Agent auf neues Werkbank-Zertifikat umstellen*. Er lädt die CA-Kette, prüft die Prüfsumme, entfernt `/etc/pki/ca-trust/source/anchors/werkbank.crt` bzw. `/usr/local/share/ca-certificates/werkbank.crt` (das alte selbstsignierte), nimmt die Kette auf (`update-ca-trust` bzw. `update-ca-certificates`), streicht ein `WERKBANK_CA=…werkbank.crt` aus `agent.conf` und meldet sofort. Von Hand: Befehle unter *Patch-Stand → Server → Agent einrichten → Zertifikatsfehler?*.
+
+**Windows:** Domänen-Server vertrauen der Bw-PKI meist schon per GPO; dann genügt `Start-ScheduledTask 'Werkbank Patch-Agent'`. Sonst den PowerShell-Block unter *Patch-Stand → Server → Agent einrichten → Zertifikatsfehler?* als Administrator ausführen: Er prüft die Prüfsumme, legt die Wurzel unter *Vertrauenswürdige Stammzertifizierungsstellen* und die Zwischen-CAs unter *Zwischenzertifizierungsstellen* (Computer) ab und entfernt ein früher importiertes selbstsigniertes Werkbank-Zertifikat.
+
+Prüfen: `sudo werkbank-patch-agent` meldet ohne Fehler; im Patch-Stand ist *Letzte Meldung* aktuell.
+
 # Optional – Web-SSH-Terminal
 
 Das Gateway (`sshgw`, eigener Container ohne Datenbankzugang) baut die SSH-Verbindungen auf. Voraussetzungen:
