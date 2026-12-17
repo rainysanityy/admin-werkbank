@@ -92,7 +92,7 @@ function LinuxCaTrust({ chain, origin }: { chain: TlsChain; origin: string }) {
   return (
     <details className="ca-trust">
       <summary className="body-m">Zertifikatsfehler (curl 60)? Zuerst der CA-Kette der Werkbank vertrauen ({chain.certs.map((c) => cnOf(c.subject)).join(' → ')})</summary>
-      <pre className="code-block">{`curl -fsSk -o /tmp/werkbank-ca.pem ${origin}/api/agent/ca.pem
+      <pre className="code-block">{`curl --noproxy '*' -fsSk -o /tmp/werkbank-ca.pem ${origin}/api/agent/ca.pem
 [ "$(sha256sum /tmp/werkbank-ca.pem | cut -d' ' -f1)" = '${chain.sha256}' ] || { echo 'ABWEICHUNG'; rm -f /tmp/werkbank-ca.pem; false; } && \\
 sudo rm -f /etc/pki/ca-trust/source/anchors/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt && \\
 if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank-ca.pem /etc/pki/ca-trust/source/anchors/werkbank-ca.pem && sudo update-ca-trust; \\
@@ -109,8 +109,8 @@ function WinCaTrust({ chain, origin }: { chain: TlsChain; origin: string }) {
   return (
     <details className="ca-trust">
       <summary className="body-m">Zertifikatsfehler? Zuerst der CA-Kette der Werkbank vertrauen ({chain.certs.map((c) => cnOf(c.subject)).join(' → ')}) – auf Domänen-Servern meist schon per GPO vorhanden</summary>
-      <pre className="code-block">{`$f = "$env:TEMP\\werkbank-ca.pem"; $k = @{}
-if ($PSVersionTable.PSVersion.Major -ge 6) { $k.SkipCertificateCheck = $true } else { [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true } }
+      <pre className="code-block">{`$f = "$env:TEMP\\werkbank-ca.pem"; $k = @{}; [Net.WebRequest]::DefaultWebProxy = [Net.WebProxy]::new()
+if ($PSVersionTable.PSVersion.Major -ge 6) { $k.SkipCertificateCheck = $true; $k.NoProxy = $true } else { [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true } }
 try { Invoke-WebRequest -UseBasicParsing ${origin}/api/agent/ca.pem -OutFile $f @k } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null }
 if ((Get-FileHash $f -Algorithm SHA256).Hash -ne '${chain.sha256}') { Remove-Item $f; throw 'ABWEICHUNG - CA-Kette wird nicht übernommen' }
 foreach ($m in [regex]::Matches((Get-Content -Raw $f), '-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----')) {

@@ -402,7 +402,7 @@ Mitgelieferte Befehle lassen sich wie eigene anpassen, anheften und **ausblenden
 ![Mitgelieferte Befehle](../screenshots/149-ssh-mitgelieferte-befehle.png)
 
 ::: tip
-Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungsprüfung laden, ausführen und melden* ausführen (oder *Patch-Agent neu laden*). Ab dann meldet er stündlich. Schlägt *Patch-Agent installieren* mit einem Zertifikatsfehler (curl 60) fehl, zuerst *Werkbank-Zertifikat vertrauen* ausführen. Nach einem Zertifikatswechsel der Werkbank auf schon eingerichteten Servern *Patch-Agent auf neues Werkbank-Zertifikat umstellen* ausführen.
+Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungsprüfung laden, ausführen und melden* ausführen (oder *Patch-Agent neu laden*). Ab dann meldet er stündlich. *Patch-Agent installieren*, *neu laden* und die *Härtungsprüfung* richten auf einem frischen Server die CA-Kette der Werkbank selbst ein, wenn er ihr noch nicht vertraut, und verbinden sich ohne Web-Proxy direkt mit der Werkbank. Nach einem Zertifikatswechsel der Werkbank auf schon eingerichteten Servern *Patch-Agent auf neues Werkbank-Zertifikat umstellen* ausführen.
 :::
 
 ![Werkbank-Zertifikat vertrauen](../screenshots/151-ssh-zertifikat-vertrauen.png)

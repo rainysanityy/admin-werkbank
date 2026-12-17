@@ -27,25 +27,35 @@ const NTP = '11.192.113.138 158.32.128.47';
 /** CA-Kette der Werkbank vertrauen (ersetzt das frühere Vertrauen in das selbstsignierte Serverzertifikat) */
 const WERKBANK_CA_STEPS = [
   // ohne Prüfung geladen, deshalb sofort gegen die Prüfsumme aus der Werkbank-Oberfläche verglichen
-  s('curl -fsSk -o /tmp/werkbank-ca.pem {{WERKBANK_URL}}/api/agent/ca.pem'),
+  s(`curl --noproxy '*' -fsSk -o /tmp/werkbank-ca.pem {{WERKBANK_URL}}/api/agent/ca.pem || { echo 'CA-Kette nicht abrufbar (403 = Server-IP nicht in ALLOW_CIDR/AGENT_ALLOW_CIDR der Werkbank, 404 = Werkbank noch selbstsigniert).'; false; }`),
   s(`{ [ "$(sha256sum /tmp/werkbank-ca.pem | cut -d' ' -f1)" = '{{WERKBANK_CA_SHA256}}' ] && echo 'CA-Kette stimmt mit der Werkbank überein.' || { echo 'ABWEICHUNG – CA-Kette wird nicht übernommen.'; rm /tmp/werkbank-ca.pem; false; }; }`),
   s('{ for f in /etc/pki/ca-trust/source/anchors/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt; do sudo test -e "$f" && sudo rm "$f" && echo "Altes selbstsigniertes Zertifikat entfernt: $f"; done; true; }'),
   s(`if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank-ca.pem /etc/pki/ca-trust/source/anchors/werkbank-ca.pem && sudo update-ca-trust; else sudo rm -f /usr/local/share/ca-certificates/werkbank-ca-*.crt && awk '/BEGIN CERT/{n++} {print > ("/tmp/werkbank-ca-" n ".crt")}' /tmp/werkbank-ca.pem && sudo install -m 0644 /tmp/werkbank-ca-*.crt /usr/local/share/ca-certificates/ && rm -f /tmp/werkbank-ca-*.crt && sudo update-ca-certificates; fi`, true),
   s("{ sudo sed -i '/^WERKBANK_CA=.*werkbank\\.crt$/d' /etc/werkbank-agent/agent.conf 2>/dev/null; true; }"),
-  s(`curl -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
+  s(`curl --noproxy '*' -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
   s('rm /tmp/werkbank-ca.pem'),
+];
+
+/**
+ * Vor jedem Download von der Werkbank: vertraut der Server ihr noch nicht (frischer Server, curl 60),
+ * zuerst die CA-Kette einrichten – sonst übersprungen. WB_OK merkt sich das Ergebnis für die folgenden Schritte.
+ */
+const ENSURE_TRUST = [
+  s(`{ curl --noproxy '*' -fsS -o /dev/null ${AGENT_URL} 2>/dev/null && WB_OK=1 && echo 'Werkbank-Zertifikat ist vertrauenswürdig.' || { WB_OK=; echo 'Werkbank-Zertifikat noch nicht vertrauenswürdig – CA-Kette wird eingerichtet.'; }; }`),
+  ...WERKBANK_CA_STEPS.map((x, i, all) => ({ ...x, cmd: i === all.length - 1 ? `{ [ -n "$WB_OK" ] || { ${x.cmd}; }; unset WB_OK; }` : `{ [ -n "$WB_OK" ] || { ${x.cmd}; }; }` })),
 ];
 
 export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
   {
-    key: 'agent-install', rev: 3, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
-    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort – samt Härtungsprüfung. Bei Zertifikatsfehlern (curl 60) zuerst „Werkbank-Zertifikat vertrauen“.',
+    key: 'agent-install', rev: 4, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort – samt Härtungsprüfung. Vertraut der Server der Werkbank noch nicht, wird vorher ihre CA-Kette eingerichtet.',
     steps: [
       s('sudo -v'),
+      ...ENSURE_TRUST,
       s('sudo install -d -m 0700 /etc/werkbank-agent'),
-      s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
+      s(`sudo curl --noproxy '*' -fsSLo ${AGENT} ${AGENT_URL}`, true),
       s(`sudo chmod 0755 ${AGENT}`),
-      s(`sudo curl -fsSLo ${CHECK} ${CHECK_URL}`, true),
+      s(`sudo curl --noproxy '*' -fsSLo ${CHECK} ${CHECK_URL}`, true),
       s(`sudo chmod 0755 ${CHECK}`),
       s(`{ read -rsp "Agent-Token aus Patch-Stand (Eingabe unsichtbar)$(printf '\\072') " WB_TOKEN; echo; case "$WB_TOKEN" in wbp_*) ;; *) echo 'Kein Agent-Token (beginnt mit wbp_).'; unset WB_TOKEN; false ;; esac; }`),
       s(`{ printf '%s\\n' "$WB_TOKEN" | sudo sh -c 'umask 077; cat > /etc/werkbank-agent/token'; r=$?; unset WB_TOKEN; [ $r -eq 0 ]; }`),
@@ -55,12 +65,14 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     ],
   },
   {
-    key: 'agent-update', rev: 2, name: 'Patch-Agent neu laden', category: 'Patch-Agent', chain: 'and', run: true,
-    description: 'Holt die aktuelle Agent-Version und die Härtungsprüfung von der Werkbank (Update), richtet den Timer neu ein und meldet sofort. Token und agent.conf bleiben.',
+    key: 'agent-update', rev: 3, name: 'Patch-Agent neu laden', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Holt die aktuelle Agent-Version und die Härtungsprüfung von der Werkbank (Update), richtet den Timer neu ein und meldet sofort. Token und agent.conf bleiben. Richtet bei Bedarf vorher die CA-Kette der Werkbank ein.',
     steps: [
-      s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
+      s('sudo -v'),
+      ...ENSURE_TRUST,
+      s(`sudo curl --noproxy '*' -fsSLo ${AGENT} ${AGENT_URL}`, true),
       s(`sudo chmod 0755 ${AGENT}`),
-      s(`sudo curl -fsSLo ${CHECK} ${CHECK_URL}`),
+      s(`sudo curl --noproxy '*' -fsSLo ${CHECK} ${CHECK_URL}`),
       s(`sudo chmod 0755 ${CHECK}`),
       s(`sudo ${AGENT} --install-timer`),
       s(`sudo ${AGENT}`),
@@ -107,18 +119,20 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
       s('fp=$(openssl x509 -in /tmp/werkbank.crt -noout -fingerprint -sha256 | cut -d= -f2) && echo "SHA-256 vom Server: $fp"'),
       s(`{ [ "$fp" = '{{WERKBANK_SHA256}}' ] && echo 'Stimmt mit der Werkbank überein.' || { echo 'ABWEICHUNG – Zertifikat wird nicht übernommen.'; false; }; }`),
       s('if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank.crt /etc/pki/ca-trust/source/anchors/werkbank.crt && sudo update-ca-trust; else sudo install -m 0644 /tmp/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt && sudo update-ca-certificates; fi', true),
-      s(`curl -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
+      s(`curl --noproxy '*' -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
       s('rm /tmp/werkbank.crt'),
     ],
   },
   {
-    key: 'hardening-check', rev: 1, name: 'Härtungsprüfung laden, ausführen und melden', category: 'Härtung prüfen', chain: 'and', run: true,
-    description: 'Lädt die Härtungsprüfung der Werkbank (Fedora/RHEL, Ubuntu/Debian; ändert nichts), zeigt das Ergebnis und meldet es über den Patch-Agent an Sicherheit → Härtung. Danach meldet der Server stündlich. Server mit harden.sh melden weiter ihren eigenen Bericht.',
+    key: 'hardening-check', rev: 2, name: 'Härtungsprüfung laden, ausführen und melden', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Lädt die Härtungsprüfung der Werkbank (Fedora/RHEL, Ubuntu/Debian; ändert nichts), zeigt das Ergebnis und meldet es über den Patch-Agent an Sicherheit → Härtung. Danach meldet der Server stündlich. Server mit harden.sh melden weiter ihren eigenen Bericht. Richtet bei Bedarf vorher die CA-Kette der Werkbank ein.',
     steps: [
-      s(`sudo curl -fsSLo ${CHECK} ${CHECK_URL}`, true),
+      s('sudo -v'),
+      ...ENSURE_TRUST,
+      s(`sudo curl --noproxy '*' -fsSLo ${CHECK} ${CHECK_URL}`, true),
       s(`sudo chmod 0755 ${CHECK}`),
       s(`{ sudo ${CHECK}; true; }`),
-      s(`if sudo test -s /etc/werkbank-agent/token; then sudo curl -fsSLo ${AGENT} ${AGENT_URL} && sudo chmod 0755 ${AGENT} && sudo ${AGENT} && echo 'An die Werkbank gemeldet: Sicherheit → Härtung.'; else echo 'Patch-Agent fehlt: zuerst „Patch-Agent installieren“ (Patch-Stand → Per SSH einrichten), dann meldet der Server stündlich.'; fi`),
+      s(`if sudo test -s /etc/werkbank-agent/token; then sudo curl --noproxy '*' -fsSLo ${AGENT} ${AGENT_URL} && sudo chmod 0755 ${AGENT} && sudo ${AGENT} && echo 'An die Werkbank gemeldet: Sicherheit → Härtung.'; else echo 'Patch-Agent fehlt: zuerst „Patch-Agent installieren“ (Patch-Stand → Per SSH einrichten), dann meldet der Server stündlich.'; fi`),
     ],
   },
   {

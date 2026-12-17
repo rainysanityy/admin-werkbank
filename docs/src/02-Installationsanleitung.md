@@ -288,6 +288,8 @@ Sobald die Werkbank ein Zertifikat aus der PKI hat (*Einstellungen → Zertifika
 
 **Windows:** Domänen-Server vertrauen der Bw-PKI meist schon per GPO; dann genügt `Start-ScheduledTask 'Werkbank Patch-Agent'`. Sonst den PowerShell-Block unter *Patch-Stand → Server → Agent einrichten → Zertifikatsfehler?* als Administrator ausführen: Er prüft die Prüfsumme, legt die Wurzel unter *Vertrauenswürdige Stammzertifizierungsstellen* und die Zwischen-CAs unter *Zwischenzertifizierungsstellen* (Computer) ab und entfernt ein früher importiertes selbstsigniertes Werkbank-Zertifikat.
 
+Die Schnellbefehle und der Agent (ab 1.3.1) verbinden sich **ohne Web-Proxy** direkt mit der Werkbank, auch wenn auf dem Server `https_proxy` gesetzt ist (ein TLS-prüfender Proxy zeigt sonst ein fremdes Zertifikat, curl 60, oder sperrt die Anfrage, 403). Muss der Weg doch über den Proxy gehen: `USE_PROXY=1` in `/etc/werkbank-agent/agent.conf`. Ein 403 direkt von der Werkbank heißt: Server-IP liegt nicht in `ALLOW_CIDR`/`AGENT_ALLOW_CIDR`.
+
 Prüfen: `sudo werkbank-patch-agent` meldet ohne Fehler; im Patch-Stand ist *Letzte Meldung* aktuell.
 
 # Optional – Web-SSH-Terminal

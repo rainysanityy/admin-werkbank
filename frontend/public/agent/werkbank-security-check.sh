@@ -219,7 +219,7 @@ if [ "$NTP_WANT" != aus ]; then
     if [ -z "$ntp_miss" ]; then
       add "Betrieb" "Interne Zeitserver (NTP)" pass "$ntp_svc: ${NTP_WANT}${ntp_extra:+ (zusätzlich: ${ntp_extra% })}"
     else
-      add "Betrieb" "Interne Zeitserver (NTP)" warn "$ntp_svc nutzt ${ntp_have:-keine Quelle}; fehlt: ${ntp_miss% } – SSH-Schnellbefehl „Interne Zeitserver eintragen“"
+      add "Betrieb" "Interne Zeitserver (NTP)" warn "$ntp_svc nutzt ${ntp_have:-keine Quelle}; fehlt: ${ntp_miss% } – SSH-Schnellbefehl Interne Zeitserver eintragen"
     fi
   fi
 fi

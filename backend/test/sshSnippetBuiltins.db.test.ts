@@ -36,8 +36,11 @@ describe('Mitgelieferte Schnellbefehle (ohne DB)', () => {
       expect(SNIPPET_BUILTINS.find((b) => b.key === k)!.steps.some((s) => s.confirm || isRiskyCommand(s.cmd)), k).toBe(false);
     // Härtungsprüfung: Download fragt nach, die Prüfung selbst ist nicht riskant
     const hc = SNIPPET_BUILTINS.find((b) => b.key === 'hardening-check')!;
-    expect(hc.steps.some((s) => isRiskyCommand(s.cmd))).toBe(false);
-    expect(hc.steps[0]).toMatchObject({ confirm: true, cmd: expect.stringContaining('/agent/werkbank-security-check.sh') });
+    expect(hc.steps.every((s) => s.confirm || !isRiskyCommand(s.cmd))).toBe(true);
+    expect(hc.steps.find((s) => s.cmd.includes('/agent/werkbank-security-check.sh'))).toMatchObject({ confirm: true });
+    // frischer Server: CA-Kette vorher einrichten (nur wenn curl der Werkbank noch nicht vertraut)
+    for (const k of ['hardening-check', 'agent-install', 'agent-update'])
+      expect(SNIPPET_BUILTINS.find((b) => b.key === k)!.steps.map((s) => s.cmd).join(' '), k).toContain('{{WERKBANK_CA_SHA256}}');
     // CA-Kette: Prüfsumme aus der Werkbank, nur der Einbau in den Zertifikatsspeicher fragt nach; altes selbstsigniertes bleibt als eigener Befehl
     const ca = SNIPPET_BUILTINS.find((b) => b.key === 'werkbank-ca')!;
     expect(ca.steps.map((s) => s.cmd).join(' ')).toContain('{{WERKBANK_CA_SHA256}}');
@@ -124,7 +127,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: mitgelieferte Schnellbefehle', () 
     const mine = (l.body as { builtin: string | null }[]).filter((x) => x.builtin);
     expect(mine).toHaveLength(SNIPPET_BUILTINS.length);
     const inst = l.body.find((x: { builtin: string }) => x.builtin === 'agent-install');
-    expect(inst).toMatchObject({ category: 'Patch-Agent', builtin_rev: 3, host_id: null, pinned: false, confirm: true });
+    expect(inst).toMatchObject({ category: 'Patch-Agent', builtin_rev: 4, host_id: null, pinned: false, confirm: true });
     expect(inst.command).toContain('{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh');
     expect(inst.description).toMatch(/Token/);
     // zweiter Abruf legt nichts doppelt an

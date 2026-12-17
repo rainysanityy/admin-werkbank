@@ -13,6 +13,7 @@
 #   /etc/werkbank-agent/token       Token aus der Werkbank (0600 root)
 #   /etc/werkbank-agent/agent.conf  WERKBANK_URL=https://werkbank.example.local
 #                                   optional: WERKBANK_CA=/etc/pki/tls/certs/interne-ca.pem
+#                                             USE_PROXY=0 (Standard: ohne Web-Proxy direkt zur Werkbank; 1 = Proxy aus der Umgebung)
 #                                             APT_UPDATE=1 (Paketlisten vorher aktualisieren, Standard 1)
 #                                             SECURITY_REPORT=auto|aus|/pfad/report.json (Härtungsbericht, Standard auto:
 #                                               /var/lib/werkbank-security bzw. /var/lib/srp-security; fehlt der,
@@ -28,7 +29,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.3.0"
+VERSION="1.3.1"
 STATE_DIR="${WERKBANK_AGENT_STATE_DIR:-/var/lib/werkbank-agent}"
 MAX_LOGINS=2000
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
@@ -114,13 +115,14 @@ case "${1:-}" in
 esac
 
 # ---------------------------------------------------------------- Konfiguration (nur KEY=VALUE, nicht ausführen)
-WERKBANK_URL=""; WERKBANK_CA=""; APT_UPDATE="1"; SECURITY_REPORT="auto"; LOGINS="1"
+WERKBANK_URL=""; WERKBANK_CA=""; USE_PROXY="0"; APT_UPDATE="1"; SECURITY_REPORT="auto"; LOGINS="1"
 if [ -r "$CONF_DIR/agent.conf" ]; then
   while IFS='=' read -r k v; do
     v="${v%$'\r'}"; v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
     case "$k" in
       WERKBANK_URL) WERKBANK_URL="$v" ;;
       WERKBANK_CA) WERKBANK_CA="$v" ;;
+      USE_PROXY) USE_PROXY="$v" ;;
       APT_UPDATE) APT_UPDATE="$v" ;;
       SECURITY_REPORT) SECURITY_REPORT="$v" ;;
       LOGINS) LOGINS="$v" ;;
@@ -409,11 +411,14 @@ HDR="$(mktemp)"
 printf 'Authorization: Bearer %s\n' "$TOKEN" > "$HDR"
 CA_OPT=()
 [ -n "$WERKBANK_CA" ] && CA_OPT=(--cacert "$WERKBANK_CA")
+# Die Werkbank steht im internen Netz: direkt verbinden, auch wenn (z. B. per sudo/pam_env) ein Web-Proxy gesetzt ist.
+# Ein TLS-prüfender Proxy würde sonst ein fremdes Zertifikat zeigen (curl 60) oder die Anfrage sperren (403).
+[ "$USE_PROXY" = "1" ] || CA_OPT+=(--noproxy '*')
 [ -z "$WERKBANK_CA" ] || [ -r "$WERKBANK_CA" ] || die "WERKBANK_CA=${WERKBANK_CA} nicht lesbar"
 # curl meldet Ursache selbst auf stderr (-sS): Zertifikat, DNS, Proxy, Zeitüberschreitung
 rc=0; code="$(printf '%s' "$BODY" | curl -sS -o /dev/null -w '%{http_code}' --proto '=https' --tlsv1.2 --max-time 30 "${CA_OPT[@]}" \
   -H @"$HDR" -H 'Content-Type: application/json' --data-binary @- "$WERKBANK_URL/api/agent/patch-report")" || rc=$?
-[ "$rc" -eq 0 ] || die "Werkbank ${WERKBANK_URL} nicht erreichbar (curl Exit ${rc}; 60 = Zertifikat nicht vertrauenswürdig → Schnellbefehl „Werkbank-Zertifikat vertrauen“, 6 = DNS, 7 = keine Verbindung, 28 = Zeitüberschreitung, 5/56 = Proxy)"
+[ "$rc" -eq 0 ] || die "Werkbank ${WERKBANK_URL} nicht erreichbar (curl Exit ${rc}; 60 = Zertifikat nicht vertrauenswürdig → Schnellbefehl Werkbank-Zertifikat vertrauen, 6 = DNS, 7 = keine Verbindung, 28 = Zeitüberschreitung, 5/56 = Proxy)"
 case "$code" in
   200) echo "gemeldet: $TOTAL Updates, davon $SECURITY Sicherheit, Neustart nötig: $REBOOT" ;;
   401) die "Token abgelehnt (widerrufen oder falsch) – in der Werkbank neu erzeugen" ;;
