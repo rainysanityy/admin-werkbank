@@ -3,6 +3,7 @@
 #
 # Meldet stündlich offene Updates, Sicherheitsupdates, Neustart-Bedarf und Kernel-Stand an die Werkbank.
 # Ab 1.1 zusätzlich (Seite „Sicherheit“): den Bericht der BSI-Härtung (security-report.sh, falls vorhanden) und
+# Ab 1.2: Server ohne diese Härtung melden das Ergebnis der Härtungsprüfung werkbank-security-check (nur lesend).
 # Anmeldungen aus dem Journal – fehlgeschlagene SSH- und sudo-Anmeldungen, erfolgreiche SSH-Anmeldungen.
 # Übertragen werden nur Zeitpunkt, Art, Benutzername und Quell-IP, nie Kennwörter oder Befehle.
 # Der Agent pusht nur (HTTPS, Token je Server); die Werkbank bekommt keinen Zugang zum Server.
@@ -12,7 +13,8 @@
 #                                   optional: WERKBANK_CA=/etc/pki/tls/certs/interne-ca.pem
 #                                             APT_UPDATE=1 (Paketlisten vorher aktualisieren, Standard 1)
 #                                             SECURITY_REPORT=auto|aus|/pfad/report.json (Härtungsbericht, Standard auto:
-#                                               /var/lib/werkbank-security bzw. /var/lib/srp-security)
+#                                               /var/lib/werkbank-security bzw. /var/lib/srp-security; fehlt der,
+#                                               läuft ab 1.2 die Härtungsprüfung /usr/local/sbin/werkbank-security-check)
 #                                             LOGINS=1 (Anmeldungen aus dem Journal melden, 0 = aus)
 #   /var/lib/werkbank-agent/journal.cursor  bis wohin das Journal schon gemeldet ist
 #
@@ -24,7 +26,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 STATE_DIR="${WERKBANK_AGENT_STATE_DIR:-/var/lib/werkbank-agent}"
 MAX_LOGINS=2000
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
@@ -149,8 +151,8 @@ LAST_UPDATE=""
 declare -a PKGS=()          # name|from|to|security
 TOTAL=0; SECURITY=0
 
-PMERR="$(mktemp)"; HDR=""
-trap 'rm -f "$PMERR" ${HDR:+"$HDR"}' EXIT
+PMERR="$(mktemp)"; HDR=""; CHECK_JSON=""
+trap 'rm -f "$PMERR" ${HDR:+"$HDR"} ${CHECK_JSON:+"$CHECK_JSON"}' EXIT
 # Fehlerausgabe des Paketmanagers zeigen, wenn er wirklich scheitert (dnf: 100 = Updates vorhanden)
 pm_fail() { log "$1 fehlgeschlagen (Exit $2): $(tail -n 5 "$PMERR" | tr '\n' ' ')"; }
 
@@ -242,6 +244,13 @@ if [ "$SECURITY_REPORT" != "aus" ] && [ "$SECURITY_REPORT" != "0" ]; then
   rep=""
   if [ "$SECURITY_REPORT" = "auto" ] || [ -z "$SECURITY_REPORT" ]; then
     for f in /var/lib/werkbank-security/report.json /var/lib/srp-security/report.json; do [ -r "$f" ] && { rep="$f"; break; }; done
+    # ab 1.2: ohne Härtungsbericht die allgemeine Prüfung (nur lesend) ausführen, falls installiert
+    if [ -z "$rep" ] && [ -x /usr/local/sbin/werkbank-security-check ]; then
+      CHECK_JSON="$(mktemp)"
+      if timeout 180 /usr/local/sbin/werkbank-security-check --json "$CHECK_JSON" >/dev/null 2>"$PMERR" || [ -s "$CHECK_JSON" ]; then
+        rep="$CHECK_JSON"
+      else log "werkbank-security-check fehlgeschlagen: $(head -c 200 "$PMERR" | tr -d '\n')"; fi
+    fi
   else
     rep="$SECURITY_REPORT"; [ -r "$rep" ] || log "SECURITY_REPORT=${rep} nicht lesbar – Härtung wird nicht gemeldet"
   fi

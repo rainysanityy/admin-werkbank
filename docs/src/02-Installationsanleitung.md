@@ -251,6 +251,14 @@ sudo werkbank-patch-agent --install-timer
 sudo werkbank-patch-agent --dry-run | tail -n 30   # zeigt Härtung (Zahl der Prüfungen) und Anmeldungen
 ```
 
+**Ab Agent-Version 1.2** meldet der Agent auf Servern ohne `security-report.sh` das Ergebnis der Härtungsprüfung `/usr/local/sbin/werkbank-security-check` (nur lesend, Fedora/RHEL und Ubuntu/Debian), sofern sie installiert ist. Am einfachsten per Web-SSH mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, oder von Hand:
+
+```bash
+sudo curl -fsS --proto '=https' -o /usr/local/sbin/werkbank-security-check https://WERKBANK_HOSTNAME/agent/werkbank-security-check.sh
+sudo chmod 0755 /usr/local/sbin/werkbank-security-check
+sudo werkbank-security-check        # lesbare Ausgabe, ändert nichts
+```
+
 Eine ältere Werkbank ohne Seite *Sicherheit* beantwortet die zweite Meldung mit 404; der Agent meldet dann nur den Patch-Stand. Der Windows-Agent meldet weiterhin nur den Patch-Stand.
 
 Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.

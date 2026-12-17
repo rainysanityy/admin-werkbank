@@ -18,16 +18,21 @@ export interface BuiltinSnippet {
 const s = (cmd: string, confirm = false) => ({ cmd, confirm });
 const AGENT = '/usr/local/sbin/werkbank-patch-agent';
 const AGENT_URL = '{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh';
+/** allgemeine Härtungsprüfung (nur lesend); der Agent ab 1.2 meldet ihr Ergebnis, wenn es keinen harden.sh-Bericht gibt */
+const CHECK = '/usr/local/sbin/werkbank-security-check';
+const CHECK_URL = '{{WERKBANK_URL}}/agent/werkbank-security-check.sh';
 
 export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
   {
-    key: 'agent-install', rev: 2, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
-    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort. Bei „self-signed certificate“ zuerst „Werkbank-Zertifikat vertrauen“.',
+    key: 'agent-install', rev: 3, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort – samt Härtungsprüfung. Bei „self-signed certificate“ zuerst „Werkbank-Zertifikat vertrauen“.',
     steps: [
       s('sudo -v'),
       s('sudo install -d -m 0700 /etc/werkbank-agent'),
       s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
       s(`sudo chmod 0755 ${AGENT}`),
+      s(`sudo curl -fsSLo ${CHECK} ${CHECK_URL}`, true),
+      s(`sudo chmod 0755 ${CHECK}`),
       s(`{ read -rsp "Agent-Token aus Patch-Stand (Eingabe unsichtbar)$(printf '\\072') " WB_TOKEN; echo; case "$WB_TOKEN" in wbp_*) ;; *) echo 'Kein Agent-Token (beginnt mit wbp_).'; unset WB_TOKEN; false ;; esac; }`),
       s(`{ printf '%s\\n' "$WB_TOKEN" | sudo sh -c 'umask 077; cat > /etc/werkbank-agent/token'; r=$?; unset WB_TOKEN; [ $r -eq 0 ]; }`),
       s(`{ sudo grep -qs '^WERKBANK_URL=' /etc/werkbank-agent/agent.conf || echo 'WERKBANK_URL={{WERKBANK_URL}}' | sudo tee -a /etc/werkbank-agent/agent.conf >/dev/null; }`),
@@ -36,11 +41,13 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     ],
   },
   {
-    key: 'agent-update', rev: 1, name: 'Patch-Agent neu laden', category: 'Patch-Agent', chain: 'and', run: true,
-    description: 'Holt die aktuelle Agent-Version von der Werkbank (Update), richtet den Timer neu ein und meldet sofort. Token und agent.conf bleiben.',
+    key: 'agent-update', rev: 2, name: 'Patch-Agent neu laden', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Holt die aktuelle Agent-Version und die Härtungsprüfung von der Werkbank (Update), richtet den Timer neu ein und meldet sofort. Token und agent.conf bleiben.',
     steps: [
       s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
       s(`sudo chmod 0755 ${AGENT}`),
+      s(`sudo curl -fsSLo ${CHECK} ${CHECK_URL}`),
+      s(`sudo chmod 0755 ${CHECK}`),
       s(`sudo ${AGENT} --install-timer`),
       s(`sudo ${AGENT}`),
       s(`echo "Agent $(${AGENT} --version) gemeldet."`),
@@ -52,14 +59,15 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     steps: [s(`sudo ${AGENT}`), s("echo 'Meldung gesendet.'")],
   },
   {
-    key: 'agent-status', rev: 1, name: 'Patch-Agent: Status und Timer', category: 'Patch-Agent', chain: 'seq', run: true,
-    description: 'Version, nächster Lauf des Timers, letzte Ausgabe des Dienstes und woher der Härtungsbericht kommt („kein Bericht“ = keine report.json).',
+    key: 'agent-status', rev: 2, name: 'Patch-Agent: Status und Timer', category: 'Patch-Agent', chain: 'seq', run: true,
+    description: 'Version, nächster Lauf des Timers, letzte Ausgabe des Dienstes und woher der Härtungsbericht kommt (harden.sh-Bericht oder Härtungsprüfung).',
     steps: [
       s(`echo "Agent $(${AGENT} --version 2>/dev/null || echo 'nicht installiert')"`),
       s("systemctl list-timers 'werkbank-patch-agent*' --no-pager"),
       s('systemctl status werkbank-patch-agent.service --no-pager -n 15'),
       s(`for f in /var/lib/werkbank-security/report.json /var/lib/srp-security/report.json; do sudo test -s "$f" && echo "Härtungsbericht: $f ($(sudo stat -c %y "$f" | cut -d. -f1))"; done`),
       s("sudo grep -hs '^SECURITY_REPORT=' /etc/werkbank-agent/agent.conf || echo 'SECURITY_REPORT=auto (Standard)'"),
+      s(`if [ -x ${CHECK} ]; then echo "Härtungsprüfung $(${CHECK} --version) installiert (wird gemeldet, wenn es keinen Härtungsbericht gibt)"; else echo 'Härtungsprüfung nicht installiert'; fi`),
     ],
   },
   {
@@ -77,6 +85,16 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
       s('if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank.crt /etc/pki/ca-trust/source/anchors/werkbank.crt && sudo update-ca-trust; else sudo install -m 0644 /tmp/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt && sudo update-ca-certificates; fi', true),
       s(`curl -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
       s('rm /tmp/werkbank.crt'),
+    ],
+  },
+  {
+    key: 'hardening-check', rev: 1, name: 'Härtungsprüfung laden, ausführen und melden', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Lädt die Härtungsprüfung der Werkbank (Fedora/RHEL, Ubuntu/Debian; ändert nichts), zeigt das Ergebnis und meldet es über den Patch-Agent an Sicherheit → Härtung. Danach meldet der Server stündlich. Server mit harden.sh melden weiter ihren eigenen Bericht.',
+    steps: [
+      s(`sudo curl -fsSLo ${CHECK} ${CHECK_URL}`, true),
+      s(`sudo chmod 0755 ${CHECK}`),
+      s(`{ sudo ${CHECK}; true; }`),
+      s(`if sudo test -s /etc/werkbank-agent/token; then sudo curl -fsSLo ${AGENT} ${AGENT_URL} && sudo chmod 0755 ${AGENT} && sudo ${AGENT} && echo 'An die Werkbank gemeldet: Sicherheit → Härtung.'; else echo 'Patch-Agent fehlt: zuerst „Patch-Agent installieren“ (Patch-Stand → Per SSH einrichten), dann meldet der Server stündlich.'; fi`),
     ],
   },
   {
@@ -103,9 +121,9 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     ],
   },
   {
-    key: 'hardening-verify', rev: 1, name: 'Härtung: Gesamtprüfung (verify.sh)', category: 'Härtung prüfen', chain: 'and', run: true,
+    key: 'hardening-verify', rev: 2, name: 'Härtung: Gesamtprüfung (verify.sh)', category: 'Härtung prüfen', chain: 'and', run: true,
     description: 'Alle Prüfungen der BSI-Härtung (PASS/FAIL/SKIP). Nur auf Servern, die mit harden.sh gehärtet sind (Werkbank, Portal).',
-    steps: [s("if [ -x /usr/local/libexec/werkbank/verify.sh ]; then sudo /usr/local/libexec/werkbank/verify.sh; elif [ -x /usr/local/libexec/srp/verify.sh ]; then sudo /usr/local/libexec/srp/verify.sh; else echo 'verify.sh fehlt: Server ist nicht mit harden.sh gehärtet – „Härtung: Schnellcheck“ nutzen.'; fi")],
+    steps: [s("if [ -x /usr/local/libexec/werkbank/verify.sh ]; then sudo /usr/local/libexec/werkbank/verify.sh; elif [ -x /usr/local/libexec/srp/verify.sh ]; then sudo /usr/local/libexec/srp/verify.sh; else echo 'verify.sh fehlt: Server ist nicht mit harden.sh gehärtet – „Härtungsprüfung laden, ausführen und melden“ nutzen.'; fi")],
   },
   {
     key: 'hardening-sshd', rev: 1, name: 'SSH-Konfiguration anzeigen', category: 'Härtung prüfen', chain: 'and', run: true,

@@ -34,6 +34,10 @@ describe('Mitgelieferte Schnellbefehle (ohne DB)', () => {
     // nur lesende Prüfungen: ohne Rückfrage ausführbar
     for (const k of ['hardening-quick', 'hardening-verify', 'hardening-sshd', 'hardening-firewall', 'hardening-ports', 'agent-status'])
       expect(SNIPPET_BUILTINS.find((b) => b.key === k)!.steps.some((s) => s.confirm || isRiskyCommand(s.cmd)), k).toBe(false);
+    // Härtungsprüfung: Download fragt nach, die Prüfung selbst ist nicht riskant
+    const hc = SNIPPET_BUILTINS.find((b) => b.key === 'hardening-check')!;
+    expect(hc.steps.some((s) => isRiskyCommand(s.cmd))).toBe(false);
+    expect(hc.steps[0]).toMatchObject({ confirm: true, cmd: expect.stringContaining('/agent/werkbank-security-check.sh') });
     // Installieren ändert den Server: fragt nach
     expect(SNIPPET_BUILTINS.find((b) => b.key === 'agent-install')!.steps.some((s) => s.confirm)).toBe(true);
     // Frontend-Kopie nur im Repository prüfbar (im Docker-Build des Backends gibt es kein frontend/)
@@ -113,7 +117,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: mitgelieferte Schnellbefehle', () 
     const mine = (l.body as { builtin: string | null }[]).filter((x) => x.builtin);
     expect(mine).toHaveLength(SNIPPET_BUILTINS.length);
     const inst = l.body.find((x: { builtin: string }) => x.builtin === 'agent-install');
-    expect(inst).toMatchObject({ category: 'Patch-Agent', builtin_rev: 2, host_id: null, pinned: false, confirm: true });
+    expect(inst).toMatchObject({ category: 'Patch-Agent', builtin_rev: 3, host_id: null, pinned: false, confirm: true });
     expect(inst.command).toContain('{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh');
     expect(inst.description).toMatch(/Token/);
     // zweiter Abruf legt nichts doppelt an
@@ -146,7 +150,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: mitgelieferte Schnellbefehle', () 
     const newer = SNIPPET_BUILTINS.map((b) => ({ ...b, rev: b.rev + 1, name: `${b.name} v2` }));
     await ensureBuiltins(pool, `sub-admin-${tag}`, newer);
     const after = (await pool.query('SELECT id, name, builtin_rev FROM ssh_snippets WHERE id = ANY($1::uuid[])', [[run.id, status.id]])).rows;
-    expect(after.find((r) => r.id === status.id)).toMatchObject({ name: 'Patch-Agent: Status und Timer v2', builtin_rev: 2 });
+    expect(after.find((r) => r.id === status.id)).toMatchObject({ name: 'Patch-Agent: Status und Timer v2', builtin_rev: status.builtin_rev! + 1 });
     expect(after.find((r) => r.id === run.id)).toMatchObject({ name: 'Patch-Agent jetzt melden', builtin_rev: null });
     // Original: Inhalt zurück, angeheftet bleibt
     expect((await call('admin', 'POST', '/api/ssh/snippet-builtins/restore', { key: 'agent-run' })).status).toBe(200);

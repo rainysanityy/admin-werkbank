@@ -365,11 +365,12 @@ Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
 | Befehl | Was er tut |
 |---|---|
 | Patch-Agent installieren | lädt den Agent von der Werkbank, fragt das Token aus *Patch-Stand → Agent einrichten* im Terminal **unsichtbar** ab (es steht weder im Befehl noch in der Shell-History), legt es mit Rechten 0600 ab, richtet den stündlichen Timer ein und meldet sofort |
-| Patch-Agent neu laden | holt die aktuelle Agent-Version, richtet den Timer neu ein und meldet sofort (Token bleibt) |
+| Patch-Agent neu laden | holt die aktuelle Agent-Version und die Härtungsprüfung, richtet den Timer neu ein und meldet sofort (Token bleibt) |
 | Patch-Agent jetzt melden | meldet sofort, ohne auf den Timer zu warten |
 | Patch-Agent: Status und Timer | Version, nächster Lauf, letzte Ausgabe, Quelle des Härtungsberichts |
 | Patch-Agent: Probelauf | zeigt, was gemeldet würde, ohne zu senden |
 | Werkbank-Zertifikat vertrauen | nur für das vorläufige selbstsignierte Zertifikat: holt es vom Server, vergleicht den SHA-256-Fingerabdruck mit dem der Werkbank und übernimmt es nur bei Übereinstimmung (Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`) |
+| Härtungsprüfung laden, ausführen und melden | lädt die Härtungsprüfung der Werkbank auf den Server (Fedora/RHEL, Ubuntu/Debian; **ändert nichts**), zeigt das Ergebnis im Terminal und meldet es über den Patch-Agent an *Sicherheit → Härtung aller Server*; danach stündlich automatisch |
 | Härtung: Schnellcheck | nur lesend, auf Fedora und Ubuntu: SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart – je Zeile *OK* oder *OFFEN* |
 | Härtung: Gesamtprüfung (verify.sh) | alle Prüfungen der BSI-Härtung; nur auf Servern, die mit `harden.sh` gehärtet sind |
 | SSH-Konfiguration, Firewall, Offene Ports, Fehlgeschlagene SSH-Anmeldungen | nur lesend |
@@ -383,7 +384,7 @@ Mitgelieferte Befehle lassen sich wie eigene anpassen, anheften und **ausblenden
 ![Mitgelieferte Befehle](../screenshots/149-ssh-mitgelieferte-befehle.png)
 
 ::: tip
-Meldet ein Ubuntu-Server unter *Sicherheit* „kein Bericht“, fehlt dort nur die `report.json` der BSI-Härtung (die gibt es nur auf Servern mit `harden.sh`). *Härtung: Schnellcheck* prüft die wichtigsten Punkte trotzdem. Schlägt *Patch-Agent installieren* mit „self-signed certificate“ fehl, zuerst *Werkbank-Zertifikat vertrauen* ausführen.
+Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungsprüfung laden, ausführen und melden* ausführen (oder *Patch-Agent neu laden*). Ab dann meldet er stündlich. Schlägt *Patch-Agent installieren* mit „self-signed certificate“ fehl, zuerst *Werkbank-Zertifikat vertrauen* ausführen.
 :::
 
 ![Werkbank-Zertifikat vertrauen](../screenshots/151-ssh-zertifikat-vertrauen.png)
@@ -640,7 +641,11 @@ Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konte
 
 ## Server-Härtung aller Server
 
-Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Server ohne Härtungsskript stehen dort als *ohne Bericht*.
+Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Ab **Version 1.2** melden auch Server ohne `harden.sh` (z. B. Ubuntu): Der Agent führt dort die **Härtungsprüfung** `werkbank-security-check` aus (nur lesend, angelehnt an SYS.1.3 und TR-02102-4: SSH-Vorgaben und -Algorithmen, Paketfilter, Netz-Kernelparameter, automatische Updates, Neustart, auditd, Journal, Konten und sudo, SELinux/AppArmor, Kernel-Schutz, `/tmp`, Zeit, Plattenplatz, Fehlanmeldungen). Eingerichtet wird sie mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, mit *Patch-Agent neu laden* oder automatisch bei *Patch-Agent installieren*. Gibt es einen Bericht von `harden.sh`, hat dieser Vorrang. Server ohne beides stehen als *ohne Bericht*.
+
+::: note
+Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit `harden.sh` ist auf Werkbank- und Portal-Server zugeschnitten (rootless Docker, eigene Firewall-Zone, Portweiterleitung) und wird deshalb nicht per Schnellbefehl auf beliebige Server verteilt.
+:::
 
 ![Härtung aller Server](../screenshots/133-sicherheit-haertung-alle.png)
 
