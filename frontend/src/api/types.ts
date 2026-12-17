@@ -93,15 +93,17 @@ export interface PublicShareInfo { state: ShareState; fileName: string; expiresA
 export type StockCategory = 'laptop' | 'desktop' | 'monitor' | 'dock' | 'keyboard' | 'mouse' | 'headset' | 'phone' | 'tablet' | 'cable' | 'printer' | 'other';
 export interface StockArticle {
   id: string; category: StockCategory; name: string; manufacturer: string; serialized: boolean;
-  quantity: number; min_quantity: number; location: string; notes: string;
+  quantity: number; min_quantity: number; location: string; room: string; shelf: string; bin: string; notes: string;
   in_stock: number; issued: number; repair: number; devices: number;
   updated_by: string; updated_at: string;
 }
 export type DeviceStatus = 'stock' | 'issued' | 'repair' | 'retired';
 export interface StockDevice {
   id: string; article_id: string; article_name: string; category: StockCategory; manufacturer: string;
-  serial_no: string; asset_tag: string; status: DeviceStatus; assigned_to: string; assigned_at: string | null;
-  location: string; purchase_date: string | null; warranty_until: string | null; notes: string; updated_by: string; updated_at: string;
+  serial_no: string; status: DeviceStatus; assigned_to: string; assigned_at: string | null;
+  location: string; room: string; shelf: string; bin: string; notes: string; updated_by: string; updated_at: string;
+  /** Lagerort des Artikels (gilt, wenn am Gerät nichts eingetragen ist) */
+  a_location: string; a_room: string; a_shelf: string; a_bin: string;
 }
 export interface StockMovement {
   id: number; article_id: string | null; device_id: string | null; article_name: string; serial_no: string;
@@ -253,7 +255,8 @@ export interface RdpSession {
 }
 
 /* ---------------------------------------------------------------- Dokumentation */
-export type DocClass = 'offen' | 'intern' | 'vertraulich';
+/** Einstufung: Freitext (Standard: offen, intern, vertraulich) */
+export type DocClass = string;
 export type DocStatus = 'entwurf' | 'freigegeben' | 'veraltet';
 export interface DocFolder { id: string; parent_id: string | null; name: string; sort_order: number }
 export interface DocItem {

@@ -159,7 +159,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/31-lager-bestand.png" alt="Lager"><br><sub><b>Lager</b> – Bestand, Mindestbestand, Nachbestellen</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/32-lager-geraete.png" alt="Geräte"><br><sub><b>Geräte</b> – Seriennummer, Inventarnummer, bei wem</sub></td>
+    <td width="50%"><img src="docs/screenshots/32-lager-geraete.png" alt="Geräte"><br><sub><b>Geräte</b> – Seriennummer, bei wem oder wo (Raum, Regal, Fach)</sub></td>
     <td width="50%"><img src="docs/screenshots/33-lager-geraet.png" alt="Gerät"><br><sub><b>Gerät</b> – Ausgeben, Zurücknehmen, Reparatur, Verlauf</sub></td>
   </tr>
   <tr>

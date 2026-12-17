@@ -231,32 +231,37 @@ async function demoSealed(): Promise<{ iv: string; data: string }> {
 void b64u;
 
 // ---------------------------------------------------------------- Lager (Demo)
-const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, location: string): StockArticle =>
-  ({ id, category, manufacturer, name, serialized, quantity, min_quantity: min, location, notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
+const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, place: [string, string, string, string]): StockArticle =>
+  ({ id, category, manufacturer, name, serialized, quantity, min_quantity: min, location: place[0], room: place[1], shelf: place[2], bin: place[3], notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
 const ARTICLES: StockArticle[] = [
-  art('a1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 3, 'Raum 0.12, Regal 1'),
-  art('a2', 'laptop', 'Dell', 'Latitude 7450', true, 0, 2, 'Raum 0.12, Regal 1'),
-  art('a3', 'monitor', 'Dell', 'P2425H 24"', true, 0, 4, 'Raum 0.12, Regal 2'),
-  art('a4', 'dock', 'Lenovo', 'ThinkPad Universal USB-C Dock', true, 0, 2, 'Raum 0.12, Regal 2'),
-  art('a5', 'keyboard', 'Cherry', 'KC 1000 (DE)', false, 14, 10, 'Raum 0.12, Regal 3'),
-  art('a6', 'mouse', 'Logitech', 'M100', false, 6, 10, 'Raum 0.12, Regal 3'),
-  art('a7', 'headset', 'Jabra', 'Evolve2 40 USB-C', false, 4, 3, 'Raum 0.12, Regal 3'),
-  art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, 'Raum 0.12, Kiste K4'),
-  art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, 'Schrank IT-Büro'),
+  art('a1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 3, ['IT-Lager Haus B', '0.12', 'R1', 'Ebene 2']),
+  art('a2', 'laptop', 'Dell', 'Latitude 7450', true, 0, 2, ['IT-Lager Haus B', '0.12', 'R1', 'Ebene 2']),
+  art('a3', 'monitor', 'Dell', 'P2425H 24"', true, 0, 4, ['IT-Lager Haus B', '0.12', 'R2', 'Ebene 1']),
+  art('a4', 'dock', 'Lenovo', 'ThinkPad Universal USB-C Dock', true, 0, 2, ['IT-Lager Haus B', '0.12', 'R2', 'Ebene 1']),
+  art('a5', 'keyboard', 'Cherry', 'KC 1000 (DE)', false, 14, 10, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
+  art('a6', 'mouse', 'Logitech', 'M100', false, 6, 10, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
+  art('a7', 'headset', 'Jabra', 'Evolve2 40 USB-C', false, 4, 3, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
+  art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, ['IT-Lager Haus B', '0.12', 'R3', 'Kiste K4']),
+  art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, ['IT-Büro Haus A', '1.04', 'Schrank 2', '']),
 ];
-const dev = (id: string, article_id: string, serial_no: string, asset_tag: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0, warrantyDays = 700): StockDevice => {
+const dev = (id: string, article_id: string, serial_no: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0): StockDevice => {
   const a = ARTICLES.find((x) => x.id === article_id)!;
-  return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, asset_tag, status, assigned_to,
-    assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', purchase_date: inDays(warrantyDays - 1095).slice(0, 10), warranty_until: inDays(warrantyDays).slice(0, 10),
-    notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
+  return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, status, assigned_to,
+    assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', room: '', shelf: '', bin: '',
+    a_location: '', a_room: '', a_shelf: '', a_bin: '', notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
+};
+/** Geräte mit dem aktuellen Lagerort ihres Artikels */
+const withArticlePlace = (d: StockDevice): StockDevice => {
+  const a = ARTICLES.find((x) => x.id === d.article_id);
+  return { ...d, a_location: a?.location ?? '', a_room: a?.room ?? '', a_shelf: a?.shelf ?? '', a_bin: a?.bin ?? '' };
 };
 const DEVICES: StockDevice[] = [
-  dev('d1', 'a1', 'PF4XK2M1', 'INV-2026-0101', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'INV-2026-0102', 'issued', 'Erika Muster (Personal)', 12),
-  dev('d3', 'a1', 'PF4XK2N3', 'INV-2026-0103', 'issued', 'Jonas Beispiel (Logistik)', 40), dev('d4', 'a1', 'PF3ZZ9A0', 'INV-2025-0877', 'repair', '', 0, 60),
-  dev('d5', 'a2', '7HX2KD3', 'INV-2025-0611', 'stock', '', 0, 300), dev('d6', 'a2', '9KQ1LM8', 'INV-2025-0612', 'issued', 'Leitstelle Platz 3', 120, 300),
-  dev('d7', 'a3', 'CN-0F4R2-001', 'INV-2026-0140', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'INV-2026-0141', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'INV-2026-0142', 'issued', 'Erika Muster (Personal)', 12),
-  dev('d10', 'a4', 'S1D4X99', 'INV-2026-0155', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'INV-2026-0201', 'issued', 'Bereitschaft IT', 90),
-  dev('d12', 'a1', 'PF1OLD00', 'INV-2021-0033', 'retired', '', 0, -400),
+  dev('d1', 'a1', 'PF4XK2M1', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d3', 'a1', 'PF4XK2N3', 'issued', 'Jonas Beispiel (Logistik)', 40), { ...dev('d4', 'a1', 'PF3ZZ9A0', 'repair'), location: 'Werkstatt Haus A', room: '0.03', shelf: 'Reparaturregal', bin: '' },
+  dev('d5', 'a2', '7HX2KD3', 'stock'), dev('d6', 'a2', '9KQ1LM8', 'issued', 'Leitstelle Platz 3', 120),
+  dev('d7', 'a3', 'CN-0F4R2-001', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d10', 'a4', 'S1D4X99', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'issued', 'Bereitschaft IT', 90),
+  dev('d12', 'a1', 'PF1OLD00', 'retired'),
 ];
 let mvId = 100;
 const MOVES: StockMovement[] = [
@@ -326,7 +331,8 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   if (hm) { const h = HANDOVERS.get(hm[1]!); if (!h) throw new Error('Nicht gefunden'); return h; }
   if (path === '/api/stock/articles' && method === 'GET') return stockArticles();
   if (path === '/api/stock/articles' && method === 'POST') {
-    const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0), String(b['location'] ?? ''));
+    const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0),
+      [String(b['location'] ?? ''), String(b['room'] ?? ''), String(b['shelf'] ?? ''), String(b['bin'] ?? '')]);
     ARTICLES.push(a); return a;
   }
   let m = /^\/api\/stock\/articles\/([^/]+)$/.exec(path);
@@ -348,12 +354,12 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   }
   m = /^\/api\/stock\/articles\/([^/]+)\/devices$/.exec(path);
   if (m) {
-    const d = { ...dev(`d${Date.now()}`, m[1]!, String(b['serial_no']), String(b['asset_tag'] ?? ''), 'stock'), purchase_date: (b['purchase_date'] as string) ?? null, warranty_until: (b['warranty_until'] as string) ?? null, updated_by: user, updated_at: new Date().toISOString() };
+    const d = { ...dev(`d${Date.now()}`, m[1]!, String(b['serial_no']), 'stock'), location: String(b['location'] ?? ''), room: String(b['room'] ?? ''), shelf: String(b['shelf'] ?? ''), bin: String(b['bin'] ?? ''), notes: String(b['notes'] ?? ''), updated_by: user, updated_at: new Date().toISOString() };
     DEVICES.push(d);
     MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'in', quantity: 1, person: '', ticket: '', note: '', created_by: user, created_at: new Date().toISOString() });
     return d;
   }
-  if (path === '/api/stock/devices') return DEVICES;
+  if (path === '/api/stock/devices') return DEVICES.map(withArticlePlace);
   m = /^\/api\/stock\/devices\/([^/]+)(\/move)?$/.exec(path);
   if (m) {
     const d = DEVICES.find((x) => x.id === m![1])!;

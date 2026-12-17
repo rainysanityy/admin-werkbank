@@ -72,7 +72,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Vault-Einträge | Postfachinhabende |
 | Vault-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
-| Lager | Artikel, Seriennummern, Inventarnummern; **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
+| Lager | Artikel, Seriennummern, Lagerort (Raum, Regal, Fach); **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
 | Übernahmeprotokolle (Lager) | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
 | Eigene Startseite, entfernte Meldungen | Anordnung der Karten je Konto; welche Meldungen ein Konto ausgeblendet hat | Admins, UHD, Abteilungsleitung |
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
