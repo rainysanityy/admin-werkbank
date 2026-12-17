@@ -12,6 +12,7 @@ import { ErrorBanner, PageLoader, StatusChip, StatusDot, useApi } from '../compo
 import { ENV_LABEL, fmtDate, fmtDateTime, fmtPct, fmtRelative, HOST_KIND_LABEL, KIND_LABEL } from '../util/format';
 import { DueChip, TASK_STATUS } from './Tasks';
 import { HostForm } from './Inventory';
+import { docClass } from '../util/docClass';
 
 const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
 const RdpConnectDialog = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpConnectDialog })));
@@ -163,7 +164,7 @@ export default function HostProfile() {
                     <Link key={d.id} to={`/doku/${d.id}`} className="list-item">
                       <Icon name={d.kind === 'file' ? 'file' : 'book'} />
                       <div><div className="body-m">{d.title}</div><div className="meta">{d.folder ? <span>{d.folder}</span> : null}<span>{DOC_STATUS[d.status]}</span><span>geändert {fmtRelative(d.updated_at)}</span></div></div>
-                      <span className={`chip ${d.classification === 'vertraulich' ? 'tone-error' : 'tone-neutral'}`}>{d.classification}</span>
+                      <span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span>
                     </Link>
                   ))}
                 </div>

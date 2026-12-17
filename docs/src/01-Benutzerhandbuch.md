@@ -65,7 +65,7 @@ Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der 
 
 ## Suche (Strg+K)
 
-Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Inventarnummer), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Vault-Einträge, aber nur deren Namen, nie Geheimnisse.
+Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Person, Lagerort/Raum/Regal/Fach), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Vault-Einträge, aber nur deren Namen, nie Geheimnisse.
 
 Mit den Pfeiltasten auswählen, mit **Enter** öffnen. Treffer erscheinen nur aus Bereichen, die die eigene Rolle sehen darf.
 
@@ -797,8 +797,12 @@ Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headse
 
 **Artikel** gibt es in zwei Arten:
 
-* **Mit Seriennummer** (Laptops, Monitore, Docks, Smartphones): jedes Gerät einzeln mit Seriennummer, Inventarnummer, Kaufdatum und Garantie.
+* **Mit Seriennummer** (Laptops, Monitore, Docks, Smartphones): jedes Gerät einzeln mit Seriennummer.
 * **Nur Menge** (Tastaturen, Mäuse, Kabel): nur die Stückzahl.
+
+Der **Lagerort** wird genau erfasst, in vier Feldern: *Lagerort / Gebäude* (z. B. „IT-Lager Haus B“), *Raum*, *Regal / Schrank* und *Fach / Ebene / Kiste*. Alle Felder sind optional; die Liste zeigt sie zusammen an („IT-Lager Haus B · Raum 0.12 · Regal R1 · Fach Ebene 2“), und die Suche findet jedes davon. Ein Gerät liegt automatisch am Lagerort seines Artikels; nur wenn es woanders liegt (z. B. in der Werkstatt), trägt man beim Gerät einen eigenen Lagerort ein.
+
+![Lagerort mit Raum, Regal und Fach](../screenshots/162-lager-lagerort.png)
 
 Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein Klick auf die rote Kachel *Nachbestellen* filtert die Liste.
 
@@ -811,7 +815,7 @@ Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein 
 
 ## Übernahme digital bestätigen (Unterschrift)
 
-Bei jeder **Ausgabe** (und bei der **Rücknahme** eines Geräts) kann die Person direkt am Bildschirm, Tablet oder mit dem Stift **unterschreiben**. Der Schalter *Digital unterschreiben lassen* ist bei Ausgaben schon an. Die Werkbank zeigt die Erklärung („Ich, …, bestätige, … erhalten zu haben …“) mit Gerät, Seriennummer, Inventarnummer und Vorgang; darunter wird unterschrieben, **Neu** löscht die Unterschrift.
+Bei jeder **Ausgabe** (und bei der **Rücknahme** eines Geräts) kann die Person direkt am Bildschirm, Tablet oder mit dem Stift **unterschreiben**. Der Schalter *Digital unterschreiben lassen* ist bei Ausgaben schon an. Die Werkbank zeigt die Erklärung („Ich, …, bestätige, … erhalten zu haben …“) mit Gerät, Seriennummer und Vorgang; darunter wird unterschrieben, **Neu** löscht die Unterschrift.
 
 Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer ausgehändigt hat – **unveränderlich** und mit einer **Prüfsumme (SHA-256)** über Erklärung und Unterschrift. Im **Journal** steht dann *Unterschrieben*; ein Klick zeigt das **Übernahmeprotokoll** mit Prüfergebnis, **Drucken / PDF** erzeugt den Nachweis zum Ablegen. *Nur mit Unterschrift* filtert das Journal.
 
@@ -821,7 +825,7 @@ Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer
 
 ## Geräte
 
-Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer, Inventarnummer und bei wem sie sind. Ein Klick öffnet das Gerät mit Verlauf.
+Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer und bei wem sie sind bzw. wo sie liegen (Lagerort, Raum, Regal, Fach). Ein Klick öffnet das Gerät mit Verlauf.
 
 ![Geräte](../screenshots/32-lager-geraete.png)
 
@@ -900,7 +904,9 @@ Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssiche
 * **Link** (Strg+K), **Bild** (PNG, JPEG, WebP, GIF; auch per Einfügen aus der Zwischenablage oder Ziehen; wird automatisch verkleinert, Größe *Klein* bis *Volle Breite*), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
 * Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
 
-Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
+Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (Freitext; vorgeschlagen werden *offen*, *intern*, *vertraulich* und alle schon verwendeten Einstufungen, z. B. „nur Admins“), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
+
+![Einstufung als Freitext](../screenshots/163-doku-einstufung-freitext.png)
 
 **Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite. Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
 
@@ -917,7 +923,7 @@ Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; w
 **Drucken / PDF** druckt eine Seite ohne Navigation; **Word** lädt die Seite als Word-Datei (.doc) herunter, die sich in Word oder LibreOffice weiterbearbeiten lässt (ältere Markdown-Seiten bis zur ersten Änderung als **Markdown**). Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
 
 ::: warning
-Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.
+Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten stehen im Protokoll, sobald die Einstufung etwas anderes als *offen* oder *intern* ist (z. B. *vertraulich*). Verschlusssachen gehören weiterhin nicht in die Werkbank.
 :::
 
 # Links

@@ -54,10 +54,17 @@ export function checkFile(name: string, data: Buffer): { ext: string; mime: stri
 const fileName = z.string().max(400).transform((s) => { try { return decodeURIComponent(s); } catch { return s; } })
   .pipe(line(1, 200)).refine((s) => !/[\\/]/.test(s) && !s.startsWith('.'), 'Ungültiger Dateiname');
 
+/** Einstufung ist Freitext. Abrufe werden protokolliert, sobald sie über „offen“/„intern“ hinausgeht
+ *  (z. B. „vertraulich“, „VS-NfD“, „nur Admins“). */
+export function needsDownloadAudit(classification: string): boolean {
+  const c = classification.trim().toLowerCase();
+  return c !== 'offen' && c !== 'öffentlich' && c !== 'intern';
+}
+
 const meta = {
   title: line(1, 160),
   folder_id: uuid.nullable().default(null),
-  classification: z.enum(['offen', 'intern', 'vertraulich']).default('intern'),
+  classification: line(1, 60).default('intern'),
   tags: z.array(line(1, 40)).max(20).default([]),
   owner: line(0, 120).default(''),
   review_due: z.iso.date().nullable().default(null),
@@ -75,7 +82,7 @@ function pageContent(content: string, fmt: 'markdown' | 'richtext'): { content: 
   return { content: r.json, text: r.text };
 }
 const uploadQuery = z.object({
-  title: line(0, 160).default(''), folder_id: uuid.optional(), classification: z.enum(['offen', 'intern', 'vertraulich']).default('intern'),
+  title: line(0, 160).default(''), folder_id: uuid.optional(), classification: line(1, 60).default('intern'),
   base_version: z.coerce.number().int().min(1).optional(), comment: line(0, 300).default(''),
 });
 const folderBody = z.object({ name: line(1, 80), parent_id: uuid.nullable().default(null) }).strict();
@@ -140,7 +147,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
          JOIN doc_versions x ON x.doc_id = d.id AND x.version = coalesce($2, d.version) WHERE d.id = $1`, [id, v ?? null]);
     const r = rows[0];
     if (!r) throw notFound();
-    if (r.classification === 'vertraulich') {
+    if (needsDownloadAudit(r.classification)) {
       await writeAudit(pool, req, { action: 'doc.download', entityType: 'doc', entityId: id, details: { title: r.title, version: r.version } });
     }
     const rich = !r.file_data && r.format === 'richtext';

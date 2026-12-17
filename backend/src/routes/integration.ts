@@ -108,7 +108,7 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
   app.get('/api/integration/stock/:id/devices', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const { rows } = await pool.query(
-      `SELECT id, serial_no, asset_tag, warranty_until FROM stock_devices WHERE article_id = $1 AND status = 'stock' ORDER BY lower(serial_no)`, [id]);
+      `SELECT id, serial_no, ''::text AS asset_tag, NULL::date AS warranty_until FROM stock_devices WHERE article_id = $1 AND status = 'stock' ORDER BY lower(serial_no)`, [id]);
     return rows;
   });
 

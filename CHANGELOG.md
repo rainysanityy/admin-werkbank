@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Lager: Lagerort genau erfassen:** Artikel und Geräte haben statt eines Textfelds vier Felder *Lagerort / Gebäude*, *Raum*, *Regal / Schrank*, *Fach / Ebene / Kiste*. Listen zeigen sie zusammen („IT-Lager Haus B · Raum 0.12 · Regal R1 · Fach Ebene 2“), Seiten- und Strg+K-Suche finden jedes Feld. Ein Gerät ohne eigenen Lagerort liegt am Lagerort seines Artikels. Bisherige Lagerort-Texte bleiben im Feld *Lagerort / Gebäude*. Migration 041.
+- **Lager: Inventarnummer, Kaufdatum und Garantie entfernt** (Formulare, Geräteliste, Gerätedetails, Suche, Übernahmeprotokoll). Die Spalten bleiben in der Datenbank mit ihren alten Werten, werden aber nicht mehr geschrieben; die Portal-Schnittstelle liefert sie leer (gleiches Format, das Portal muss nicht angepasst werden).
+- **Doku: Einstufung als Freitext** statt Auswahlliste (max. 60 Zeichen), mit Vorschlägen *offen*, *intern*, *vertraulich* und allen schon verwendeten Einstufungen. Downloads werden protokolliert, sobald die Einstufung nicht *offen*/*intern* ist. Migration 041.
+
 ### Behoben
 - **Aufgaben:** Der zusätzliche weiße „+“-Knopf unter der ersten Spalte ist weg (war als Handy-Knopf gedacht, erschien aber auch am PC). Neue Aufgaben weiter über „+ Aufgabe“ je Spalte.
 - **502 nach Server-Neustart oder Linux-Update:** Der Proxy hat die internen Adressen von Frontend, Backend, SSH- und RDP-Gateway nur beim eigenen Start aufgelöst. Startete ein Container danach neu (z. B. Backend vor der Datenbank bereit), bekam er eine neue IP und der Proxy lieferte dauerhaft 502. Die Upstreams lösen jetzt laufend über das Docker-DNS neu auf (`resolve`, alle 10 s).

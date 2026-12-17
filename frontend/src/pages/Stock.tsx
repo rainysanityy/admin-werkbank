@@ -7,7 +7,7 @@ import type { DeviceStatus, HandoverInput, StockArticle, StockCategory, StockDev
 import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
-import { daysUntil, fmtDate, fmtDateTime } from '../util/format';
+import { fmtDate, fmtDateTime } from '../util/format';
 
 export const CATEGORY: Record<StockCategory, { label: string; icon: string }> = {
   laptop: { label: 'Laptop', icon: 'laptop' },
@@ -107,9 +107,40 @@ const low = (a: StockArticle) => a.min_quantity > 0 && a.in_stock < a.min_quanti
 const articleTitle = (a: { manufacturer: string; name: string }) => (a.manufacturer ? `${a.manufacturer} ${a.name}` : a.name);
 const deviceTitle = (d: StockDevice) => articleTitle({ manufacturer: d.manufacturer, name: d.article_name });
 
+/* ---------------------------------------------------------------- Lagerort (Lagerort, Raum, Regal, Fach) */
+type Place = { location: string; room: string; shelf: string; bin: string };
+const EMPTY_PLACE: Place = { location: '', room: '', shelf: '', bin: '' };
+const hasPlace = (p: Place) => Boolean(p.location || p.room || p.shelf || p.bin);
+/** z. B. „Lager Keller · Raum 0.12 · Regal 3 · Fach B“ */
+export function fmtPlace(p: Place): string {
+  return [p.location, p.room && `Raum ${p.room}`, p.shelf && `Regal ${p.shelf}`, p.bin && `Fach ${p.bin}`].filter(Boolean).join(' · ');
+}
+/** Gerät: eigener Lagerort, sonst der des Artikels */
+const devicePlace = (d: StockDevice): Place => (hasPlace(d) ? d : { location: d.a_location, room: d.a_room, shelf: d.a_shelf, bin: d.a_bin });
+const placeText = (p: Place) => `${p.location} ${p.room} ${p.shelf} ${p.bin}`;
+
+function PlaceFields({ id, value, set, inherited }: { id: string; value: Place; set: <K extends keyof Place>(k: K, v: string) => void; inherited?: Place }) {
+  const ph = (k: keyof Place, fallback: string) => (inherited?.[k] ? `wie Artikel: ${inherited[k]}` : fallback);
+  return (
+    <fieldset className="field">
+      <legend>Lagerort{inherited ? ' (nur ausfüllen, wenn abweichend vom Artikel)' : ''}</legend>
+      <div className="form-grid two">
+        <div className="field"><label htmlFor={`${id}-loc`}>Lagerort / Gebäude</label>
+          <input id={`${id}-loc`} className="input" maxLength={120} value={value.location} onChange={(e) => set('location', e.target.value)} placeholder={ph('location', 'z. B. IT-Lager Keller, Haus B')} /></div>
+        <div className="field"><label htmlFor={`${id}-room`}>Raum</label>
+          <input id={`${id}-room`} className="input" maxLength={60} value={value.room} onChange={(e) => set('room', e.target.value)} placeholder={ph('room', 'z. B. 0.12')} /></div>
+        <div className="field"><label htmlFor={`${id}-shelf`}>Regal / Schrank</label>
+          <input id={`${id}-shelf`} className="input" maxLength={60} value={value.shelf} onChange={(e) => set('shelf', e.target.value)} placeholder={ph('shelf', 'z. B. R3 oder Schrank 2')} /></div>
+        <div className="field"><label htmlFor={`${id}-bin`}>Fach / Ebene / Kiste</label>
+          <input id={`${id}-bin`} className="input" maxLength={60} value={value.bin} onChange={(e) => set('bin', e.target.value)} placeholder={ph('bin', 'z. B. Ebene 2, Kiste B')} /></div>
+      </div>
+    </fieldset>
+  );
+}
+
 /* ---------------------------------------------------------------- Artikel anlegen/bearbeiten */
-type ArticleInput = Pick<StockArticle, 'category' | 'name' | 'manufacturer' | 'serialized' | 'min_quantity' | 'location' | 'notes'>;
-const EMPTY_ARTICLE: ArticleInput = { category: 'laptop', name: '', manufacturer: '', serialized: true, min_quantity: 0, location: '', notes: '' };
+type ArticleInput = Pick<StockArticle, 'category' | 'name' | 'manufacturer' | 'serialized' | 'min_quantity' | 'notes'> & Place;
+const EMPTY_ARTICLE: ArticleInput = { category: 'laptop', name: '', manufacturer: '', serialized: true, min_quantity: 0, ...EMPTY_PLACE, notes: '' };
 const SERIALIZED_DEFAULT = new Set<StockCategory>(['laptop', 'desktop', 'monitor', 'dock', 'phone', 'tablet', 'printer']);
 
 function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; article: StockArticle | null; onClose: () => void; onSaved: () => void }) {
@@ -117,7 +148,8 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
   const [a, setA] = useState<ArticleInput>(EMPTY_ARTICLE);
   const { busy, error, save, setError } = useSaver();
   const snack = useSnackbar();
-  useEffect(() => { if (open) { setA(article ? { ...article } : EMPTY_ARTICLE); setError(null); } }, [open, article, setError]);
+  useEffect(() => { if (open) { setA(article ? { category: article.category, name: article.name, manufacturer: article.manufacturer, serialized: article.serialized, min_quantity: article.min_quantity,
+    location: article.location, room: article.room, shelf: article.shelf, bin: article.bin, notes: article.notes } : EMPTY_ARTICLE); setError(null); } }, [open, article, setError]);
   const set = <K extends keyof ArticleInput>(k: K, v: ArticleInput[K]) => setA((x) => ({ ...x, [k]: v }));
   const submit = () => save(async () => {
     if (article) { const { serialized: _s, ...rest } = a; await api.put(`/api/stock/articles/${article.id}`, rest); } else await api.post('/api/stock/articles', a);
@@ -146,8 +178,6 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
           <input id="a-man" className="input" value={a.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} placeholder="z. B. Lenovo" /></div>
         <div className="field"><label htmlFor="a-name">Modell / Bezeichnung <span className="req">*</span></label>
           <input id="a-name" className="input" value={a.name} onChange={(e) => set('name', e.target.value)} placeholder="z. B. ThinkPad T14 Gen 5" /></div>
-        <div className="field"><label htmlFor="a-loc">Lagerort</label>
-          <input id="a-loc" className="input" value={a.location} onChange={(e) => set('location', e.target.value)} placeholder="z. B. Raum 0.12, Regal 3" /></div>
         <div className="field"><label htmlFor="a-min">Mindestbestand</label>
           <input id="a-min" className="input" type="number" min={0} value={a.min_quantity} onChange={(e) => set('min_quantity', Math.max(0, Number(e.target.value) || 0))} />
           <span className="supporting">Darunter wird der Artikel als „nachbestellen“ markiert.</span></div>
@@ -156,6 +186,7 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
             options={[{ value: 'ser', label: 'Mit Seriennummer' }, { value: 'qty', label: 'Nur Menge' }]} />
           <span className="supporting">{article ? 'Lässt sich nach dem Anlegen nicht mehr ändern.' : 'Laptops, Monitore: einzeln mit Seriennummer. Tastaturen, Kabel: als Menge.'}</span></div>
       </div>
+      <PlaceFields id="a" value={a} set={(k, v) => set(k, v)} />
       <div className="field"><label htmlFor="a-notes">Notizen</label>
         <textarea id="a-notes" className="textarea" value={a.notes} onChange={(e) => set('notes', e.target.value)} /></div>
     </Dialog>
@@ -203,24 +234,16 @@ function BookDialog({ article, onClose, onSaved }: { article: StockArticle | nul
 }
 
 /* ---------------------------------------------------------------- Gerät einbuchen / Details */
-type DeviceInput = Pick<StockDevice, 'serial_no' | 'asset_tag' | 'location' | 'purchase_date' | 'warranty_until' | 'notes'>;
-const EMPTY_DEVICE: DeviceInput = { serial_no: '', asset_tag: '', location: '', purchase_date: null, warranty_until: null, notes: '' };
+type DeviceInput = Pick<StockDevice, 'serial_no' | 'notes'> & Place;
+const EMPTY_DEVICE: DeviceInput = { serial_no: '', ...EMPTY_PLACE, notes: '' };
+const deviceInput = (d: StockDevice): DeviceInput => ({ serial_no: d.serial_no, location: d.location, room: d.room, shelf: d.shelf, bin: d.bin, notes: d.notes });
 
-function DeviceForm({ d, set }: { d: DeviceInput; set: <K extends keyof DeviceInput>(k: K, v: DeviceInput[K]) => void }) {
+function DeviceForm({ d, set, inherited }: { d: DeviceInput; set: <K extends keyof DeviceInput>(k: K, v: DeviceInput[K]) => void; inherited: Place }) {
   return (
     <>
-      <div className="form-grid two">
-        <div className="field"><label htmlFor="d-sn">Seriennummer <span className="req">*</span></label>
-          <input id="d-sn" className="input mono" value={d.serial_no} onChange={(e) => set('serial_no', e.target.value)} autoFocus /></div>
-        <div className="field"><label htmlFor="d-asset">Inventarnummer</label>
-          <input id="d-asset" className="input mono" value={d.asset_tag} onChange={(e) => set('asset_tag', e.target.value)} placeholder="z. B. INV-2026-0042" /></div>
-        <div className="field"><label htmlFor="d-buy">Kaufdatum</label>
-          <input id="d-buy" className="input" type="date" value={d.purchase_date ?? ''} onChange={(e) => set('purchase_date', e.target.value || null)} /></div>
-        <div className="field"><label htmlFor="d-war">Garantie bis</label>
-          <input id="d-war" className="input" type="date" value={d.warranty_until ?? ''} onChange={(e) => set('warranty_until', e.target.value || null)} /></div>
-      </div>
-      <div className="field"><label htmlFor="d-loc">Lagerort (falls abweichend)</label>
-        <input id="d-loc" className="input" value={d.location} onChange={(e) => set('location', e.target.value)} /></div>
+      <div className="field"><label htmlFor="d-sn">Seriennummer <span className="req">*</span></label>
+        <input id="d-sn" className="input mono" value={d.serial_no} onChange={(e) => set('serial_no', e.target.value)} autoFocus /></div>
+      <PlaceFields id="d" value={d} set={(k, v) => set(k, v)} inherited={inherited} />
       <div className="field"><label htmlFor="d-notes">Notizen</label>
         <textarea id="d-notes" className="textarea" rows={2} value={d.notes} onChange={(e) => set('notes', e.target.value)} placeholder="z. B. Zustand, Zubehör, Akku getauscht" /></div>
     </>
@@ -234,7 +257,7 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
   if (!article) return null;
   const submit = (again: boolean) => save(async () => {
     await api.post(`/api/stock/articles/${article.id}/devices`, d);
-    if (again) setD((x) => ({ ...EMPTY_DEVICE, purchase_date: x.purchase_date, warranty_until: x.warranty_until, location: x.location }));
+    if (again) setD((x) => ({ ...EMPTY_DEVICE, location: x.location, room: x.room, shelf: x.shelf, bin: x.bin }));
     onSaved(again);
   }, `Gerät ${d.serial_no} eingebucht`);
   return (
@@ -243,7 +266,7 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
         <button className="btn outlined" disabled={busy || !d.serial_no} onClick={() => void submit(true)}>Speichern + nächstes</button>
         <button className="btn filled" disabled={busy || !d.serial_no} onClick={() => void submit(false)}>Einbuchen</button></>}>
       <ErrorBanner error={error} />
-      <DeviceForm d={d} set={(k, v) => setD((x) => ({ ...x, [k]: v }))} />
+      <DeviceForm d={d} set={(k, v) => setD((x) => ({ ...x, [k]: v }))} inherited={article} />
     </Dialog>
   );
 }
@@ -259,7 +282,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
   const [note, setNote] = useState('');
   const { busy, error, save, setError } = useSaver();
   const history = useApi(() => (device ? api.get<StockMovement[]>('/api/stock/movements', { device: device.id }) : Promise.resolve([])), [device?.id]);
-  useEffect(() => { setMode('view'); setPerson(''); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD({ ...device }); }, [device, setError]);
+  useEffect(() => { setMode('view'); setPerson(''); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD(deviceInput(device)); }, [device, setError]);
   useEffect(() => { setHo({ on: mode === 'out', name: '', sig: null }); }, [mode]);
   if (!device) return null;
   const st = DEVICE_STATUS[device.status];
@@ -271,7 +294,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
   }, { out: 'Ausgabe gebucht', return: 'Rücknahme gebucht', repair: 'In Reparatur gebucht', retire: 'Ausgemustert' }[kind]);
   const remove = () => save(async () => { await api.del(`/api/stock/devices/${device.id}`, { reason: note }); onSaved(); }, 'Gerät gelöscht');
   const saveEdit = () => save(async () => { await api.put(`/api/stock/devices/${device.id}`, d); onSaved(); }, 'Gerät gespeichert');
-  const w = daysUntil(device.warranty_until);
+  const place = devicePlace(device);
   const moveForm = mode === 'out' || mode === 'return' || mode === 'repair' || mode === 'retire';
   return (
     <Dialog open title={`${deviceTitle(device)} · ${device.serial_no}`} onClose={onClose} closeOnBackdrop={mode === 'view'}
@@ -292,10 +315,9 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
           {{ out: 'Ausgeben', return: 'Zurücknehmen', repair: 'In Reparatur geben', retire: 'Ausmustern' }[mode]}</button> : null}
       </>}>
       <div className="row wrap"><span className={`chip status ${st.tone}`}>{st.label}</span>
-        <span className="chip tone-secondary"><Icon name={CATEGORY[device.category].icon} size={16} /> {CATEGORY[device.category].label}</span>
-        {device.asset_tag ? <span className="tag mono">{device.asset_tag}</span> : null}</div>
+        <span className="chip tone-secondary"><Icon name={CATEGORY[device.category].icon} size={16} /> {CATEGORY[device.category].label}</span></div>
       <ErrorBanner error={error} />
-      {mode === 'edit' ? <DeviceForm d={d} set={(k, v) => setD((x) => ({ ...x, [k]: v }))} /> : null}
+      {mode === 'edit' ? <DeviceForm d={d} set={(k, v) => setD((x) => ({ ...x, [k]: v }))} inherited={{ location: device.a_location, room: device.a_room, shelf: device.a_shelf, bin: device.a_bin }} /> : null}
       {mode === 'delete' ? (
         <div className="stack">
           <div className="banner tone-error"><Icon name="warning" size={20} /><span>Das Gerät verschwindet aus Bestand und Geräteliste. Journal, Protokoll und Übernahmeprotokolle bleiben erhalten. Für reguläre Abgänge lieber „Ausmustern“ nutzen.</span></div>
@@ -307,9 +329,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
         <dl className="kv">
           <dt>Seriennummer</dt><dd className="mono">{device.serial_no}</dd>
           {device.status === 'issued' ? <><dt>Ausgegeben an</dt><dd><strong>{device.assigned_to}</strong> seit {fmtDate(device.assigned_at)}</dd></> : null}
-          <dt>Kaufdatum</dt><dd>{fmtDate(device.purchase_date)}</dd>
-          <dt>Garantie</dt><dd>{device.warranty_until ? <>{fmtDate(device.warranty_until)} {w !== null && w < 0 ? <span className="chip status tone-neutral">abgelaufen</span> : w !== null && w < 90 ? <span className="chip status tone-warning">endet in {w} T.</span> : null}</> : '–'}</dd>
-          {device.location ? <><dt>Lagerort</dt><dd>{device.location}</dd></> : null}
+          <dt>Lagerort</dt><dd>{hasPlace(place) ? <>{fmtPlace(place)}{!hasPlace(device) ? <span className="body-s muted"> (vom Artikel)</span> : null}</> : '–'}</dd>
           {device.notes ? <><dt>Notizen</dt><dd className="pre">{device.notes}</dd></> : null}
           <dt>Geändert</dt><dd>{fmtDateTime(device.updated_at)} von {device.updated_by}</dd>
         </dl>
@@ -328,7 +348,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
           </div>
           {mode === 'out' || (mode === 'return' && device.status === 'issued') ? (
             <HandoverFields direction={mode} person={mode === 'out' ? person : device.assigned_to}
-              item={`${deviceTitle(device)}, SN ${device.serial_no}${device.asset_tag ? `, Inv.-Nr. ${device.asset_tag}` : ''}`} value={ho} onChange={setHo} />
+              item={`${deviceTitle(device)}, SN ${device.serial_no}`} value={ho} onChange={setHo} />
           ) : null}
         </div>
       ) : null}
@@ -430,7 +450,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (data ?? []).filter((a) => (!cat || a.category === cat) && (!onlyLow || low(a))
-      && (!n || [a.name, a.manufacturer, a.location, CATEGORY[a.category].label].some((v) => v.toLowerCase().includes(n))));
+      && (!n || [a.name, a.manufacturer, placeText(a), CATEGORY[a.category].label].some((v) => v.toLowerCase().includes(n))));
   }, [data, q, cat, onlyLow]);
   const done = () => { reload(); onChanged(); };
   const lowCount = (data ?? []).filter(low).length;
@@ -470,7 +490,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
                   <td className="num">{a.serialized ? a.issued : <span className="muted">–</span>}</td>
                   <td className="num">{a.min_quantity || <span className="muted">–</span>}</td>
                   <td><ReachChip f={fcBy.get(a.id)} /></td>
-                  <td>{a.location}</td>
+                  <td>{fmtPlace(a)}</td>
                   <td className="actions" onClick={(e) => e.stopPropagation()}>
                     {!canEdit ? null : a.serialized
                       ? <button className="btn tonal small" onClick={() => setAddDev(a)}><Icon name="package_in" size={18} /> Gerät einbuchen</button>
@@ -498,13 +518,13 @@ function Devices() {
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (data ?? []).filter((d) => (status === 'active' ? d.status !== 'retired' : !status || d.status === status)
-      && (!n || [d.serial_no, d.asset_tag, d.assigned_to, d.article_name, d.manufacturer, d.location].some((v) => v.toLowerCase().includes(n))));
+      && (!n || [d.serial_no, d.assigned_to, d.article_name, d.manufacturer, placeText(devicePlace(d))].some((v) => v.toLowerCase().includes(n))));
   }, [data, q, status]);
   return (
     <>
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Seriennummer, Inventarnummer, Person, Modell …" aria-label="Geräte suchen" /></div>
+          placeholder="Seriennummer, Person, Modell, Lagerort, Regal …" aria-label="Geräte suchen" /></div>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="active">Alle außer ausgemustert</option><option value="">Alle</option>
           {Object.entries(DEVICE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
@@ -515,18 +535,16 @@ function Devices() {
       {list.length ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Status</th><th>Gerät</th><th>Seriennummer</th><th>Inventarnr.</th><th>Bei</th><th>Garantie bis</th></tr></thead>
+            <thead><tr><th>Status</th><th>Gerät</th><th>Seriennummer</th><th>Bei / Lagerort</th></tr></thead>
             <tbody>
               {list.map((d) => {
-                const w = daysUntil(d.warranty_until);
+                const p = devicePlace(d);
                 return (
                   <tr key={d.id} className="clickable" onClick={() => setOpen(d)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(d); }}>
                     <td><span className={`chip status ${DEVICE_STATUS[d.status].tone}`}>{DEVICE_STATUS[d.status].label}</span></td>
                     <td><span className="row nowrap"><Icon name={CATEGORY[d.category].icon} size={20} /> {deviceTitle(d)}</span></td>
                     <td className="mono">{d.serial_no}</td>
-                    <td className="mono">{d.asset_tag || <span className="muted">–</span>}</td>
-                    <td>{d.status === 'issued' ? <>{d.assigned_to}<div className="body-s muted">seit {fmtDate(d.assigned_at)}</div></> : d.location || <span className="muted">–</span>}</td>
-                    <td>{d.warranty_until ? <span className={w !== null && w < 0 ? 'muted' : ''}>{fmtDate(d.warranty_until)}</span> : <span className="muted">–</span>}</td>
+                    <td>{d.status === 'issued' ? <>{d.assigned_to}<div className="body-s muted">seit {fmtDate(d.assigned_at)}</div></> : hasPlace(p) ? fmtPlace(p) : <span className="muted">–</span>}</td>
                   </tr>
                 );
               })}

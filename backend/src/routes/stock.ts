@@ -11,24 +11,27 @@ import { mustUser } from '../auth.js';
 import { conflict, HttpError, line, notFound, text, uuid } from '../util.js';
 
 export const CATEGORIES = ['laptop', 'desktop', 'monitor', 'dock', 'keyboard', 'mouse', 'headset', 'phone', 'tablet', 'cable', 'printer', 'other'] as const;
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').nullable().default(null);
 
+/** Lagerort genau: Lagerort (z. B. Gebäude/Lager), Raum, Regal, Fach */
+const placeFields = {
+  location: line(0, 120).default(''),
+  room: line(0, 60).default(''),
+  shelf: line(0, 60).default(''),
+  bin: line(0, 60).default(''),
+};
 const articleBody = z.object({
   category: z.enum(CATEGORIES),
   name: line(1, 160),
   manufacturer: line(0, 120).default(''),
   serialized: z.boolean().default(false),
   min_quantity: z.number().int().min(0).max(100_000).default(0),
-  location: line(0, 120).default(''),
+  ...placeFields,
   notes: text(0, 2000).default(''),
 });
 
 const deviceBody = z.object({
   serial_no: line(1, 120),
-  asset_tag: line(0, 60).default(''),
-  location: line(0, 120).default(''),
-  purchase_date: isoDate,
-  warranty_until: isoDate,
+  ...placeFields,
   notes: text(0, 2000).default(''),
 });
 
@@ -134,7 +137,9 @@ const ARTICLE_SQL = `SELECT a.*,
     (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status <> 'retired') AS devices
   FROM stock_articles a`;
 
-const DEVICE_SQL = `SELECT d.*, a.name AS article_name, a.category, a.manufacturer FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id`;
+const DEVICE_SQL = `SELECT d.id, d.article_id, d.serial_no, d.status, d.assigned_to, d.assigned_at, d.location, d.room, d.shelf, d.bin, d.notes,
+    d.created_by, d.created_at, d.updated_by, d.updated_at, a.name AS article_name, a.category, a.manufacturer,
+    a.location AS a_location, a.room AS a_room, a.shelf AS a_shelf, a.bin AS a_bin FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id`;
 
 function pgError(e: unknown): never {
   const err = e as { code?: string; constraint?: string };
@@ -156,9 +161,9 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const b = articleBody.parse(req.body);
     try {
       const { rows } = await pool.query(
-        `INSERT INTO stock_articles (category, name, manufacturer, serialized, min_quantity, location, notes, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id`,
-        [b.category, b.name, b.manufacturer, b.serialized, b.min_quantity, b.location, b.notes, u.username]);
+        `INSERT INTO stock_articles (category, name, manufacturer, serialized, min_quantity, location, room, shelf, bin, notes, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id`,
+        [b.category, b.name, b.manufacturer, b.serialized, b.min_quantity, b.location, b.room, b.shelf, b.bin, b.notes, u.username]);
       await writeAudit(pool, req, { action: 'stock.article.create', entityType: 'stock', entityId: rows[0].id, details: { name: b.name, category: b.category } });
       reply.code(201);
       return (await pool.query(`${ARTICLE_SQL} WHERE a.id = $1`, [rows[0].id])).rows[0];
@@ -171,8 +176,8 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const b = articleBody.omit({ serialized: true }).parse(req.body);
     try {
       const r = await pool.query(
-        `UPDATE stock_articles SET category=$2, name=$3, manufacturer=$4, min_quantity=$5, location=$6, notes=$7, updated_by=$8, updated_at=now()
-         WHERE id=$1 RETURNING id`, [id, b.category, b.name, b.manufacturer, b.min_quantity, b.location, b.notes, u.username]);
+        `UPDATE stock_articles SET category=$2, name=$3, manufacturer=$4, min_quantity=$5, location=$6, room=$7, shelf=$8, bin=$9, notes=$10, updated_by=$11, updated_at=now()
+         WHERE id=$1 RETURNING id`, [id, b.category, b.name, b.manufacturer, b.min_quantity, b.location, b.room, b.shelf, b.bin, b.notes, u.username]);
       if (!r.rowCount) throw notFound();
     } catch (e) { pgError(e); }
     await writeAudit(pool, req, { action: 'stock.article.update', entityType: 'stock', entityId: id, details: { name: b.name } });
@@ -249,15 +254,15 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
       if (!a) throw notFound();
       if (!a.serialized) throw new HttpError(400, 'Dieser Artikel wird als Menge geführt', 'stock_not_serialized');
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO stock_devices (article_id, serial_no, asset_tag, location, purchase_date, warranty_until, notes, created_by, updated_by)
+        `INSERT INTO stock_devices (article_id, serial_no, location, room, shelf, bin, notes, created_by, updated_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id`,
-        [articleId, b.serial_no, b.asset_tag, b.location, b.purchase_date, b.warranty_until, b.notes, u.username]);
+        [articleId, b.serial_no, b.location, b.room, b.shelf, b.bin, b.notes, u.username]);
       deviceId = rows[0]!.id;
       await client.query(
         `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, created_by) VALUES ($1,$2,$3,$4,'in',1,$5)`,
         [articleId, deviceId, a.name, b.serial_no, u.username]);
       await client.query('COMMIT');
-      await writeAudit(pool, req, { action: 'stock.device.create', entityType: 'stock', entityId: deviceId, details: { name: a.name, serial: b.serial_no, asset: b.asset_tag } });
+      await writeAudit(pool, req, { action: 'stock.device.create', entityType: 'stock', entityId: deviceId, details: { name: a.name, serial: b.serial_no } });
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
       pgError(e);
@@ -272,8 +277,8 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const b = deviceBody.parse(req.body);
     try {
       const r = await pool.query(
-        `UPDATE stock_devices SET serial_no=$2, asset_tag=$3, location=$4, purchase_date=$5, warranty_until=$6, notes=$7, updated_by=$8, updated_at=now()
-         WHERE id=$1`, [id, b.serial_no, b.asset_tag, b.location, b.purchase_date, b.warranty_until, b.notes, u.username]);
+        `UPDATE stock_devices SET serial_no=$2, location=$3, room=$4, shelf=$5, bin=$6, notes=$7, updated_by=$8, updated_at=now()
+         WHERE id=$1`, [id, b.serial_no, b.location, b.room, b.shelf, b.bin, b.notes, u.username]);
       if (!r.rowCount) throw notFound();
     } catch (e) { pgError(e); }
     await writeAudit(pool, req, { action: 'stock.device.update', entityType: 'stock', entityId: id, details: { serial: b.serial_no } });
@@ -308,7 +313,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
       let handover: string | null = null;
       if (b.handover && (b.kind === 'out' || b.kind === 'return')) {
         handover = await saveHandover(client, { movementId: mv.rows[0]!.id, direction: b.kind, signer: b.handover.signer_name, signature: b.handover.signature, by: u.username,
-          statement: handoverStatement({ direction: b.kind, signer: b.handover.signer_name, item: d.name, serial: d.serial_no, asset: d.asset_tag, quantity: 1, ticket: b.ticket, at: new Date() }) });
+          statement: handoverStatement({ direction: b.kind, signer: b.handover.signer_name, item: d.name, serial: d.serial_no, quantity: 1, ticket: b.ticket, at: new Date() }) });
       }
       await client.query('COMMIT');
       await writeAudit(pool, req, { action: `stock.device.${b.kind}`, entityType: 'stock', entityId: id,

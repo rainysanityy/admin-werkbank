@@ -457,4 +457,29 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('konverter');
     expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: keep })).status).toBe(200);
   });
+  it('Lager: Lagerort mit Raum/Regal/Fach, Gerät erbt Artikel-Lagerort, Suche findet Regal; Doku-Einstufung als Freitext', async () => {
+    const a = await call('admin', 'POST', '/api/stock/articles', { category: 'laptop', name: `Lagerort ${tag}`, serialized: true, location: 'IT-Lager Haus B', room: '0.12', shelf: `R9${tag}`, bin: 'Ebene 2' });
+    expect(a.status).toBe(201);
+    expect(a.body).toMatchObject({ location: 'IT-Lager Haus B', room: '0.12', bin: 'Ebene 2' });
+    const d = await call('admin', 'POST', `/api/stock/articles/${a.body.id}/devices`, { serial_no: `SN-${tag}`, asset_tag: 'INV-ALT', purchase_date: '2026-01-01' });
+    expect(d.status).toBe(201);
+    expect(d.body).toMatchObject({ room: '', a_room: '0.12', a_shelf: `R9${tag}` });
+    expect(d.body.asset_tag).toBeUndefined();
+    expect(d.body.warranty_until).toBeUndefined();
+    const e = await call('admin', 'PUT', `/api/stock/devices/${d.body.id}`, { serial_no: `SN-${tag}`, location: 'Werkstatt', room: '0.03', shelf: 'W1', bin: '' });
+    expect(e.body).toMatchObject({ location: 'Werkstatt', shelf: 'W1' });
+    const s = await call('admin', 'GET', `/api/search?q=${encodeURIComponent('W1')}`);
+    expect(JSON.stringify(s.body)).toContain(`SN ${'SN-' + tag}`);
+    // Portal-Kopplung bekommt weiter dieselbe Form (Inventarnummer leer)
+    const { rows } = await pool.query('SELECT asset_tag FROM stock_devices WHERE id = $1', [d.body.id]);
+    expect(rows[0].asset_tag).toBe('');
+    await call('admin', 'DELETE', `/api/stock/devices/${d.body.id}`, { reason: 'Testdaten' });
+    await call('admin', 'DELETE', `/api/stock/articles/${a.body.id}`);
+
+    const doc = await call('admin', 'POST', '/api/docs', { title: `Einstufung ${tag}`, content: 'x', classification: 'VS-NfD' });
+    expect(doc.status).toBe(201);
+    expect((await call('admin', 'GET', `/api/docs/${doc.body.id}`)).body.classification).toBe('VS-NfD');
+    expect((await call('admin', 'POST', '/api/docs', { title: 'leer', content: 'x', classification: '' })).status).toBe(400);
+    expect((await call('admin', 'POST', '/api/docs', { title: 'lang', content: 'x', classification: 'x'.repeat(61) })).status).toBe(400);
+  });
 });
