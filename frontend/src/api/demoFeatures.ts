@@ -2,7 +2,7 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
+import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
 import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
@@ -73,26 +73,40 @@ export function demoPublicMaintenances(publicNames: Map<string, string>): Public
 }
 
 /* ---------------------------------------------------------------- Patch-Stand */
-const P = (name: string, from: string, to: string, security = false): PatchPackage => ({ name, from, to, security });
-type Rep = Partial<PatchHost> & { packages?: PatchPackage[] };
+const P = (name: string, from: string, to: string, security = false, x: Partial<PatchPackage> = {}): PatchPackage => ({ name, from, to, security, ...x });
+const hist = (...counts: number[]) => counts.map((c, i) => ({ date: new Date(Date.now() - (counts.length - i) * 7 * 86400_000).toISOString().slice(0, 10), count: c }));
+type Rep = Partial<PatchHost> & { packages?: PatchPackage[]; details?: PatchHostDetails };
 const REPORTS: Record<string, Rep> = {
   h1: { token_hint: 'Q2x9', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
     reboot_required: true, updates_total: 3, updates_security: 0, last_update_at: ago(60 * 30), uptime_s: 86400 * 12, reported_at: ago(14),
-    packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43'), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43'), P('tzdata', '2025b-1.fc43', '2025c-1.fc43')] },
+    packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-7c1e0a4b2d' }), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-3f9a1d0e55' }),
+      P('tzdata', '2025b-1.fc43', '2025c-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-b08c2e7f19' })],
+    details: { auto_updates: 'dnf5-automatic, security, installiert', reboot_reasons: ['Kernel 6.17.11-300.fc43.x86_64 installiert, läuft noch 6.17.9-300.fc43.x86_64', 'Seit dem Start aktualisiert: kernel-core, glibc, systemd'],
+      services_restart: ['dbus-broker.service', 'chronyd.service'], kernels: ['6.17.8-300.fc43.x86_64', '6.17.9-300.fc43.x86_64', '6.17.11-300.fc43.x86_64'],
+      repos: ['fedora', 'updates', 'docker-ce-stable'], history: hist(14, 3, 22, 41, 7, 18) } },
   h9: { token_hint: 'aW3k', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
     reboot_required: false, updates_total: 0, updates_security: 0, last_update_at: ago(60 * 20), uptime_s: 86400 * 1 + 3600 * 4, reported_at: ago(31), packages: [] },
   h6: { token_hint: 'Zt0p', os_name: 'Rocky Linux', os_version: '10.1 (Red Quartz)', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: false, updates_total: 6, updates_security: 3, security_since: ago(60 * 24 * 9), last_update_at: ago(60 * 24 * 31), uptime_s: 86400 * 47, reported_at: ago(8),
-    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true), P('postgresql17-server', '17.6-1PGDG', '17.7-1PGDG', true), P('glibc', '2.39-37.el10', '2.39-43.el10', true),
-      P('curl', '8.12.1-2.el10', '8.12.1-3.el10'), P('rsyslog', '8.2412.0-1.el10', '8.2412.0-2.el10'), P('tuned', '2.25.1-1.el10', '2.26.0-1.el10')] },
+    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true, { repo: 'baseos', advisory: 'RLSA-2026:10377', severity: 'important', cves: ['CVE-2026-31790', 'CVE-2026-31791', 'CVE-2026-32004'] }),
+      P('postgresql17-server', '17.6-1PGDG', '17.7-1PGDG', true, { repo: 'pgdg17', cves: ['CVE-2026-28112'] }),
+      P('glibc', '2.39-37.el10', '2.39-43.el10', true, { repo: 'baseos', advisory: 'RLSA-2026:10390', severity: 'moderate', cves: ['CVE-2026-0915'] }),
+      P('curl', '8.12.1-2.el10', '8.12.1-3.el10', false, { repo: 'appstream', advisory: 'RLBA-2026:10412' }), P('rsyslog', '8.2412.0-1.el10', '8.2412.0-2.el10', false, { repo: 'appstream', advisory: 'RLBA-2026:10388' }),
+      P('tuned', '2.25.1-1.el10', '2.26.0-1.el10', false, { repo: 'baseos', advisory: 'RLEA-2026:10401' })],
+    details: { auto_updates: '', reboot_reasons: [], services_restart: [], kernels: ['6.12.0-52.el10.x86_64', '6.12.0-55.el10.x86_64'],
+      repos: ['baseos', 'appstream', 'extras', 'pgdg17', 'pgdg-common'], history: hist(31, 12, 0, 54).filter((h) => h.count) } },
   h4: { token_hint: 'Lm7e', os_name: 'Debian GNU/Linux', os_version: '13 (trixie)', pkg_manager: 'apt', kernel_running: '6.12.48+deb13-amd64', kernel_latest: '6.12.57+deb13-amd64',
     reboot_required: true, updates_total: 4, updates_security: 2, security_since: ago(60 * 26), last_update_at: ago(60 * 24 * 6), uptime_s: 86400 * 6, reported_at: ago(22),
-    packages: [P('linux-image-amd64', '6.12.48-1', '6.12.57-1', true), P('nginx', '1.26.3-3', '1.26.3-3+deb13u1', true), P('libc-bin', '2.41-12', '2.41-12+deb13u1'), P('base-files', '13.8', '13.9')] },
+    packages: [P('linux-image-amd64', '6.12.48-1', '6.12.57-1', true, { repo: 'Debian-Security:13/stable-security' }), P('nginx', '1.26.3-3', '1.26.3-3+deb13u1', true, { repo: 'Debian-Security:13/stable-security' }),
+      P('libc-bin', '2.41-12', '2.41-12+deb13u1', false, { repo: 'Debian:13.2/stable' }), P('base-files', '13.8', '13.9', false, { repo: 'Debian:13.2/stable' })],
+    details: { auto_updates: '', reboot_reasons: ['Neustart verlangt von: linux-image-6.12.57+deb13-amd64'], services_restart: ['nginx.service'],
+      kernels: ['6.12.48+deb13-amd64', '6.12.57+deb13-amd64'], repos: ['http://deb.debian.org/debian trixie/main', 'http://security.debian.org/debian-security trixie-security/main'], history: hist(9, 0, 17).filter((h) => h.count) } },
   h5: { token_hint: 'Rb4c', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.9-300.fc43.x86_64',
-    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), packages: [P('borgbackup', '1.4.1-1.fc43', '1.4.2-1.fc43', true)] },
+    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), agent_version: '1.1.0', packages: [P('borgbackup', '1.4.1-1.fc43', '1.4.2-1.fc43', true)] },
   h3: { token_hint: 'Wn5x', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.6899', pkg_manager: 'windows', reboot_required: false, updates_total: 1, updates_security: 1,
     security_since: ago(60 * 5), last_update_at: ago(60 * 24 * 13), uptime_s: 86400 * 13, reported_at: ago(40),
-    packages: [P('KB5070773', '', '2025-12', true)] },
+    packages: [P('KB5070773', '', '2025-12', true, { title: '2025-12 Kumulatives Update für Microsoft Server Operating System, Version 24H2 für x64-basierte Systeme (KB5070773)', severity: 'critical', repo: 'Sicherheitsupdates', cves: ['CVE-2025-62221', 'CVE-2025-54100', 'CVE-2025-62554', 'CVE-2025-62562'] })],
+    details: { auto_updates: 'herunterladen, Installation manuell', reboot_reasons: [], services_restart: [], kernels: [], repos: ['WSUS https://wsus.example.local:8531'], history: hist(3, 2, 4) } },
   h10: { token_hint: 'Vv8q', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.7019', pkg_manager: 'windows', reboot_required: false, updates_total: 0, updates_security: 0,
     last_update_at: ago(60 * 24 * 2), uptime_s: 86400 * 2, reported_at: ago(12), packages: [] },
   h11: { token_hint: 'Xy1z', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
@@ -106,7 +120,7 @@ function patchHost(h: HostItem): PatchHost {
     reported_at: r.reported_at ?? null, os_name: r.os_name ?? null, os_version: r.os_version ?? null, pkg_manager: r.pkg_manager ?? null,
     kernel_running: r.kernel_running ?? null, kernel_latest: r.kernel_latest ?? null, reboot_required: r.reboot_required ?? null,
     updates_total: r.updates_total ?? null, updates_security: r.updates_security ?? null, last_update_at: r.last_update_at ?? null, uptime_s: r.uptime_s ?? null,
-    agent_version: r.token_hint ? (r.pkg_manager === 'windows' ? '1.0.0-win' : '1.0.0') : null, security_since: r.security_since ?? null,
+    agent_version: r.agent_version ?? (r.token_hint ? (r.pkg_manager === 'windows' ? '1.3.0-win' : '1.3.0') : null), security_since: r.security_since ?? null,
   };
 }
 
@@ -300,7 +314,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
       return { token, hint: token.slice(-4) };
     }
     if (m[2] && method === 'DELETE') { if (REPORTS[h.id]) REPORTS[h.id]!.token_hint = undefined; return { ok: true }; }
-    return { ...patchHost(h), packages: REPORTS[h.id]?.packages ?? [], staleHours: 48, securityDays: 7 };
+    return { ...patchHost(h), packages: REPORTS[h.id]?.packages ?? [], details: REPORTS[h.id]?.details ?? {}, staleHours: 48, securityDays: 7 };
   }
   // Suche
   if (path === '/api/search') {

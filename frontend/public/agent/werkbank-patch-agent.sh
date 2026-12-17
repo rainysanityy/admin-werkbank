@@ -5,6 +5,8 @@
 # Ab 1.1 zusätzlich (Seite „Sicherheit“): den Bericht der BSI-Härtung (security-report.sh, falls vorhanden) und
 # Ab 1.2: Server ohne diese Härtung melden das Ergebnis der Härtungsprüfung werkbank-security-check (nur lesend).
 # Anmeldungen aus dem Journal – fehlgeschlagene SSH- und sudo-Anmeldungen, erfolgreiche SSH-Anmeldungen.
+# Ab 1.3 ausführlicher: je Paket Quelle, Hinweis (Advisory), Schweregrad und CVEs (dnf; apt: Quelle), je Server
+# automatische Updates, Gründe für den Neustart, neu zu startende Dienste, installierte Kernel, Paketquellen, Update-Verlauf.
 # Übertragen werden nur Zeitpunkt, Art, Benutzername und Quell-IP, nie Kennwörter oder Befehle.
 # Der Agent pusht nur (HTTPS, Token je Server); die Werkbank bekommt keinen Zugang zum Server.
 #
@@ -26,7 +28,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 STATE_DIR="${WERKBANK_AGENT_STATE_DIR:-/var/lib/werkbank-agent}"
 MAX_LOGINS=2000
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
@@ -148,13 +150,46 @@ UPTIME_S="$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)"
 REBOOT=false
 KERNEL_LATEST=""
 LAST_UPDATE=""
-declare -a PKGS=()          # name|from|to|security
+declare -a PKGS=()          # name|from|to|security|repo
+declare -A ADV=() SEVR=() CVES=()   # je Paketname: Hinweis-ID, Schweregrad, CVEs (Leerzeichen-getrennt)
 TOTAL=0; SECURITY=0
+AUTO_UPD=""; declare -a REASONS=() SERVICES=() KERNELS=() REPOS=()
+HISTORY=""                 # Zeilen "JJJJ-MM-TT Anzahl"
 
 PMERR="$(mktemp)"; HDR=""; CHECK_JSON=""
 trap 'rm -f "$PMERR" ${HDR:+"$HDR"} ${CHECK_JSON:+"$CHECK_JSON"}' EXIT
 # Fehlerausgabe des Paketmanagers zeigen, wenn er wirklich scheitert (dnf: 100 = Updates vorhanden)
 pm_fail() { log "$1 fehlgeschlagen (Exit $2): $(tail -n 5 "$PMERR" | tr '\n' ' ')"; }
+
+# Update-Verlauf aus der RPM-Datenbank: installierte/aktualisierte Pakete je Tag (letzte 10 Tage mit Änderungen)
+rpm_history() {
+  local off; off="$(date +%z)"; off=$(( (${off:0:1}1) * (10#${off:1:2} * 3600 + 10#${off:3:2} * 60) ))
+  { rpm -qa --qf '%{INSTALLTIME}\n' 2>/dev/null || true; } | awk -v o="$off" '$1 ~ /^[0-9]+$/ {d[int(($1 + o) / 86400)]++} END {for (k in d) print k, d[k]}' \
+    | sort -n | tail -n 10 | while read -r day n; do printf '%s %s\n' "$(date -u -d "@$((day * 86400))" +%F)" "$n"; done
+}
+# dnf-Hinweise (updateinfo/advisory, dnf4 und dnf5): Zeilen mit Hinweis-ID bzw. CVE, Schweregrad und Paket (name-version-release.arch)
+nevra_name() { local n="${1%.*}"; n="${n%-*}"; printf '%s' "${n%-*}"; }
+parse_advisories() { # $1 = advisory|cve
+  local mode="$1" line t id sev nevra nm toks
+  while read -r -a toks; do
+    id=""; sev=""; nevra=""
+    for t in "${toks[@]}"; do
+      if [ "$mode" = advisory ] && [ -z "$id" ] && [[ "$t" =~ ^[A-Z][A-Za-z0-9]+-[0-9]{4}[-:][A-Za-z0-9:.-]+$ ]]; then id="$t"
+      elif [ "$mode" = cve ] && [[ "$t" =~ ^CVE-[0-9]{4}-[0-9]{4,8}$ ]]; then id="$t"
+      elif [ -z "$sev" ] && [[ "${t,,}" =~ ^(critical|important|moderate|low)(/sec\.)?$ ]]; then sev="${BASH_REMATCH[1]}"
+      elif [[ "$t" =~ \.(x86_64|noarch|aarch64|i686|ppc64le|s390x)$ ]]; then nevra="$t"; fi
+    done
+    [ -n "$id" ] && [ -n "$nevra" ] || continue
+    nm="$(nevra_name "$nevra")"; [ -n "$nm" ] || continue
+    if [ "$mode" = advisory ]; then
+      [ -z "${ADV[$nm]:-}" ] && ADV[$nm]="$id"
+      [ -n "$sev" ] && [ -z "${SEVR[$nm]:-}" ] && SEVR[$nm]="$sev"
+    else
+      case " ${CVES[$nm]:-} " in *" $id "*) ;; *) [ "$(wc -w <<<"${CVES[$nm]:-}")" -lt 20 ] && CVES[$nm]="${CVES[$nm]:-}${CVES[$nm]:+ }$id" ;; esac
+    fi
+  done
+  return 0
+}
 
 latest_vmlinuz() { ls -1 /boot/vmlinuz-* 2>/dev/null | sed 's#^/boot/vmlinuz-##' | { grep -v rescue || true; } | sort -V | tail -n1 || true; }
 
@@ -167,15 +202,36 @@ if command -v dnf >/dev/null 2>&1; then
   while read -r name _rest; do [ -n "$name" ] && SEC["${name%.*}"]=1; done < <(awk 'NF>=3 && $1 ~ /\./ {print $1}' <<<"$sec_out" || true)
   rc=0; all_out="$(dnf -q check-update 2>"$PMERR")" || rc=$?
   [ "$rc" -eq 0 ] || [ "$rc" -eq 100 ] || { pm_fail "dnf check-update" "$rc"; die "Update-Stand nicht ermittelbar – nichts gemeldet"; }
-  while read -r na ver _repo; do
+  while read -r na ver repo; do
     name="${na%.*}"
     from="$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' "$name" 2>/dev/null | tail -n1 || true)"
     s=false; [ -n "${SEC[$name]:-}" ] && s=true
-    PKGS+=("$(clean "$name" 120)|$(clean "$from")|$(clean "$ver")|$s")
+    PKGS+=("$(clean "$name" 120)|$(clean "$from")|$(clean "$ver")|$s|$(clean "$repo")")
   done < <(awk 'NF==3 && $1 ~ /\./ && $1 !~ /^(Obsoleting|Security:)/ {print $1, $2, $3}' <<<"$all_out" || true)
-  if command -v needs-restarting >/dev/null 2>&1; then needs-restarting -r >/dev/null 2>&1 || REBOOT=true
-  elif dnf needs-restarting --help >/dev/null 2>&1; then dnf -q needs-restarting -r >/dev/null 2>&1 || REBOOT=true
+  NR=(); if command -v needs-restarting >/dev/null 2>&1; then NR=(needs-restarting); elif dnf needs-restarting --help >/dev/null 2>&1; then NR=(dnf -q needs-restarting); fi
+  if [ "${#NR[@]}" -gt 0 ]; then
+    rc=0; nr_out="$(timeout 120 "${NR[@]}" -r 2>/dev/null)" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      REBOOT=true
+      libs="$({ sed -nE 's/^ *\* ([A-Za-z0-9._+-]+).*/\1/p' <<<"$nr_out" || true; } | head -n 15 | paste -sd, - | sed 's/,/, /g')"
+      [ -n "$libs" ] && REASONS+=("Seit dem Start aktualisiert: $libs")
+    fi
+    while read -r svc; do [[ "$svc" =~ ^[A-Za-z0-9@._:-]+$ ]] && SERVICES+=("$svc"); done < <(timeout 120 "${NR[@]}" -s 2>/dev/null | head -n 50 || true)
   fi
+  # Hinweise und CVEs zu den offenen Updates (optional, ältere dnf-Versionen ohne --updates liefern nichts)
+  parse_advisories advisory < <(timeout 120 dnf -q updateinfo list --updates 2>/dev/null || timeout 120 dnf -q advisory list --updates 2>/dev/null || true)
+  parse_advisories cve < <(timeout 120 dnf -q updateinfo list --updates --with-cve 2>/dev/null || timeout 120 dnf -q advisory list --updates --with-cve 2>/dev/null || true)
+  for t in dnf5-automatic.timer dnf-automatic-install.timer dnf-automatic.timer; do
+    if systemctl is-enabled -q "$t" 2>/dev/null; then
+      ut="$(sed -nE 's/^\s*upgrade_type\s*=\s*([a-z]+).*/\1/p' /etc/dnf/automatic.conf 2>/dev/null | head -n1 || true)"
+      ap="$(sed -nE 's/^\s*apply_updates\s*=\s*([a-z]+).*/\1/p' /etc/dnf/automatic.conf 2>/dev/null | head -n1 || true)"
+      mode="nur herunterladen"; { [ "$ap" = yes ] || [ "$t" = dnf-automatic-install.timer ]; } && mode="installiert"
+      AUTO_UPD="${t%.timer}${ut:+, $ut}, $mode"; break
+    fi
+  done
+  while read -r k; do [ -n "$k" ] && KERNELS+=("$k"); done < <(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | grep -v 'not installed' | sort -V | tail -n 10 || true)
+  while read -r r; do [ -n "$r" ] && REPOS+=("$r"); done < <(timeout 60 dnf -q repolist --enabled 2>/dev/null | awk '{print $1}' | grep -vx 'repo' | head -n 50 || true)
+  HISTORY="$(rpm_history || true)"
   # "|| true": head schließt die Pipe (rpm Exit 141), "kernel" kann fehlen (rpm Exit 1) – beides kein Fehler
   KERNEL_LATEST="$(rpm -q --last kernel-core kernel 2>/dev/null | head -n1 | awk '{print $1}' | sed -E 's/^kernel(-core)?-//' || true)"
   LAST_UPDATE="$(rpm -qa --last 2>/dev/null | head -n1 | sed -E 's/^[^ ]+ +//' || true)"
@@ -191,22 +247,39 @@ elif command -v apt-get >/dev/null 2>&1; then
     from="$(sed -nE 's/^Inst [^ ]+ \[([^]]+)\].*/\1/p' <<<"$line")"
     to="$(sed -nE 's/^Inst [^ ]+ (\[[^]]+\] )?\(([^ ]+) .*/\2/p' <<<"$line")"
     s=false; grep -qiE -- '-security|/security' <<<"$line" && s=true
-    PKGS+=("$(clean "$name" 120)|$(clean "$from")|$(clean "$to")|$s")
+    repo="$({ sed -nE 's/^Inst [^ ]+ (\[[^]]+\] )?\([^ ]+ ([^[]+) \[.*/\2/p' <<<"$line" || true; } | cut -d, -f1)"
+    PKGS+=("$(clean "$name" 120)|$(clean "$from")|$(clean "$to")|$s|$(printf '%s' "$repo" | tr -cd 'A-Za-z0-9._+:@/~ -' | cut -c1-80)")
   done < <(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep '^Inst ' || true)
   [ -f /var/run/reboot-required ] && REBOOT=true
+  if [ -r /var/run/reboot-required.pkgs ]; then
+    p="$(sort -u /var/run/reboot-required.pkgs | head -n 15 | paste -sd, - | sed 's/,/, /g')"; [ -n "$p" ] && REASONS+=("Neustart verlangt von: $p")
+  fi
+  if command -v needrestart >/dev/null 2>&1; then
+    while read -r svc; do [[ "$svc" =~ ^[A-Za-z0-9@._:-]+$ ]] && SERVICES+=("$svc"); done < <(timeout 120 needrestart -b -r l 2>/dev/null | sed -n 's/^NEEDRESTART-SVC: //p' | head -n 50 || true)
+  fi
+  if [ -r /etc/apt/apt.conf.d/20auto-upgrades ] && grep -qE 'Unattended-Upgrade\s+"1"' /etc/apt/apt.conf.d/20auto-upgrades && dpkg -s unattended-upgrades >/dev/null 2>&1; then
+    AUTO_UPD="unattended-upgrades"
+  fi
+  while read -r k; do [ -n "$k" ] && KERNELS+=("$k"); done < <(dpkg-query -W -f='${Package} ${Status}\n' 'linux-image-[0-9]*' 2>/dev/null | awk '$NF=="installed" {sub(/^linux-image-/, "", $1); print $1}' | sort -V | tail -n 10 || true)
+  while read -r r; do [ -n "$r" ] && REPOS+=("$r"); done < <(apt-cache policy 2>/dev/null | awk '$1 ~ /^[0-9-]+$/ && $2 ~ /^(https?|file|cdrom):/ {print $2" "$3}' | sort -u | head -n 50 || true)
+  HISTORY="$(cat /var/log/dpkg.log /var/log/dpkg.log.1 2>/dev/null | awk '$3 == "upgrade" || $3 == "install" {d[$1]++} END {for (k in d) print k, d[k]}' | sort | tail -n 10 || true)"
   KERNEL_LATEST="$(latest_vmlinuz)"
   [ -f /var/log/dpkg.log ] && LAST_UPDATE="$({ grep -E ' (upgrade|install) ' /var/log/dpkg.log || true; } | tail -n1 | awk '{print $1" "$2}')"
 elif command -v zypper >/dev/null 2>&1; then
   PM="zypper"
   declare -A SEC=()
   while read -r p; do [ -n "$p" ] && SEC["$p"]=1; done < <(zypper -q --non-interactive lp -g security 2>/dev/null | awk -F'|' 'NR>2 {gsub(/ /,"",$2); print $2}' || true)
-  while IFS='|' read -r _s _repo name from to _arch; do
+  while IFS='|' read -r _s repo name from to _arch; do
     name="$(xargs <<<"$name")"; [ -z "$name" ] && continue
     s=false; [ -n "${SEC[$name]:-}" ] && s=true
-    PKGS+=("$(clean "$name" 120)|$(clean "$(xargs <<<"$from")")|$(clean "$(xargs <<<"$to")")|$s")
+    PKGS+=("$(clean "$name" 120)|$(clean "$(xargs <<<"$from")")|$(clean "$(xargs <<<"$to")")|$s|$(xargs <<<"$repo" | tr -cd 'A-Za-z0-9._+:@/~ -' | cut -c1-80)")
   done < <(zypper -q --non-interactive lu 2>/dev/null | awk 'NR>2' || true)
   rc=0; zypper needs-rebooting >/dev/null 2>&1 || rc=$?
   [ "$rc" -eq 102 ] && REBOOT=true
+  while read -r svc; do [[ "$svc" =~ ^[A-Za-z0-9@._:-]+$ ]] && SERVICES+=("$svc"); done < <(timeout 120 zypper -q ps -sss 2>/dev/null | head -n 50 || true)
+  while read -r k; do [ -n "$k" ] && KERNELS+=("$k"); done < <(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-default 2>/dev/null | grep -v 'not installed' | sort -V | tail -n 10 || true)
+  while read -r r; do [ -n "$r" ] && REPOS+=("$r"); done < <(zypper -q repos -E 2>/dev/null | awk -F'|' 'NR>2 {gsub(/^ +| +$/, "", $3); if ($3 != "") print $3}' | head -n 50 || true)
+  HISTORY="$(rpm_history || true)"
   KERNEL_LATEST="$(latest_vmlinuz)"
   LAST_UPDATE="$(rpm -qa --last 2>/dev/null | head -n1 | sed -E 's/^[^ ]+ +//' || true)"
 else
@@ -216,6 +289,7 @@ fi
 # Laufender Kernel älter als der installierte → Neustart nötig
 if [ -n "$KERNEL_LATEST" ] && [ "$KERNEL_LATEST" != "$KERNEL_RUNNING" ] && [ "$(printf '%s\n%s\n' "$KERNEL_RUNNING" "$KERNEL_LATEST" | sort -V | tail -n1)" = "$KERNEL_LATEST" ]; then
   REBOOT=true
+  REASONS=("Kernel $KERNEL_LATEST installiert, läuft noch $KERNEL_RUNNING" "${REASONS[@]}")
 fi
 
 LAST_ISO="null"
@@ -227,16 +301,26 @@ fi
 # ---------------------------------------------------------------- JSON
 TOTAL=${#PKGS[@]}
 pk=""; n=0
+# Werte → JSON-Array aus Strings (leere weg, je höchstens 200 Zeichen)
+json_arr() { local o="" x; for x in "$@"; do [ -n "$x" ] && o+="${o:+,}$(json_str "${x:0:200}")"; done; printf '[%s]' "$o"; }
 for p in "${PKGS[@]}"; do
-  IFS='|' read -r name from to s <<<"$p"
+  IFS='|' read -r name from to s repo <<<"$p"
   [ -z "$name" ] && continue
   [ "$s" = "true" ] && SECURITY=$((SECURITY + 1))
   [ "$n" -ge "$MAX_PKGS" ] && continue
   [ -n "$pk" ] && pk+=","
-  pk+="{\"name\":$(json_str "$name"),\"from\":$(json_str "$from"),\"to\":$(json_str "$to"),\"security\":$s}"
+  extra=""
+  [ -n "$repo" ] && extra+=",\"repo\":$(json_str "$repo")"
+  [ -n "${ADV[$name]:-}" ] && extra+=",\"advisory\":$(json_str "$(clean "${ADV[$name]}")")"
+  [ -n "${SEVR[$name]:-}" ] && extra+=",\"severity\":\"${SEVR[$name]}\""
+  # shellcheck disable=SC2086
+  [ -n "${CVES[$name]:-}" ] && extra+=",\"cves\":$(json_arr ${CVES[$name]})"
+  pk+="{\"name\":$(json_str "$name"),\"from\":$(json_str "$from"),\"to\":$(json_str "$to"),\"security\":$s${extra}}"
   n=$((n + 1))
 done
-BODY="{\"agent_version\":$(json_str "$VERSION"),\"os_name\":$(json_str "${OS_NAME:0:120}"),\"os_version\":$(json_str "${OS_VERSION:0:60}"),\"pkg_manager\":\"$PM\",\"kernel_running\":$(json_str "$KERNEL_RUNNING"),\"kernel_latest\":$(json_str "$(clean "$KERNEL_LATEST" 120)"),\"reboot_required\":$REBOOT,\"updates_total\":$TOTAL,\"updates_security\":$SECURITY,\"last_update_at\":$LAST_ISO,\"uptime_s\":${UPTIME_S:-0},\"packages\":[${pk}]}"
+hist=""; while read -r d c; do [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$c" =~ ^[0-9]+$ ]] && hist+="${hist:+,}{\"date\":\"$d\",\"count\":$c}"; done <<<"$HISTORY"
+DETAILS="{\"auto_updates\":$(json_str "${AUTO_UPD:0:120}"),\"reboot_reasons\":$(json_arr "${REASONS[@]}"),\"services_restart\":$(json_arr "${SERVICES[@]}"),\"kernels\":$(json_arr "${KERNELS[@]}"),\"repos\":$(json_arr "${REPOS[@]:0:50}"),\"history\":[${hist}]}"
+BODY="{\"agent_version\":$(json_str "$VERSION"),\"os_name\":$(json_str "${OS_NAME:0:120}"),\"os_version\":$(json_str "${OS_VERSION:0:60}"),\"pkg_manager\":\"$PM\",\"kernel_running\":$(json_str "$KERNEL_RUNNING"),\"kernel_latest\":$(json_str "$(clean "$KERNEL_LATEST" 120)"),\"reboot_required\":$REBOOT,\"updates_total\":$TOTAL,\"updates_security\":$SECURITY,\"last_update_at\":$LAST_ISO,\"uptime_s\":${UPTIME_S:-0},\"packages\":[${pk}],\"details\":${DETAILS}}"
 
 # ---------------------------------------------------------------- Sicherheit (ab 1.1): Härtungsbericht + Anmeldungen
 HARD_JSON="null"

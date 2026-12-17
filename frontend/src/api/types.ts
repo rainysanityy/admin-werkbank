@@ -141,7 +141,7 @@ export interface HomeData {
   layout?: { id: string; hidden: boolean; wide: boolean }[] | null;
 }
 export type CheckStatus = 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip';
-export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string }
+export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string; ref?: string; why?: string; fix?: string }
 export interface HardeningData {
   host: { generatedAt: string; hostname: string; stale: boolean } | null;
   checks: HardeningCheck[]; app: HardeningCheck[];
@@ -217,8 +217,14 @@ export interface PatchHost {
   agent_version: string | null; security_since: string | null;
 }
 export interface PatchList { hosts: PatchHost[]; staleHours: number; securityDays: number; strictIp: boolean }
-export interface PatchPackage { name: string; from: string; to: string; security: boolean }
-export interface PatchDetail extends PatchHost { packages: PatchPackage[]; staleHours: number; securityDays: number }
+export type PatchSeverity = '' | 'critical' | 'important' | 'moderate' | 'low';
+/** Ab Agent 1.3 zusätzlich: Quelle, Hinweis (Advisory), Schweregrad, CVEs, Titel (Windows). */
+export interface PatchPackage { name: string; from: string; to: string; security: boolean; repo?: string; advisory?: string; severity?: PatchSeverity; cves?: string[]; title?: string }
+export interface PatchHostDetails {
+  auto_updates?: string; reboot_reasons?: string[]; services_restart?: string[]; kernels?: string[]; repos?: string[];
+  history?: { date: string; count: number }[];
+}
+export interface PatchDetail extends PatchHost { packages: PatchPackage[]; details?: PatchHostDetails; staleHours: number; securityDays: number }
 
 /* ---------------------------------------------------------------- Suche */
 export interface SearchHit { type: string; id: string; title: string; subtitle: string; link: string }

@@ -298,6 +298,22 @@ Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* 
 
 ![Patch-Stand](../screenshots/139-sicherheit-patch-stand.png)
 
+**Ausführliche Details (ab Agent 1.3).** Der Dialog eines Servers zeigt zusätzlich:
+
+| Angabe | Woher (Linux / Windows) |
+|---|---|
+| **Hinweis** je Paket (z. B. `RHSA-2026:1234`, `FEDORA-2026-…`) und **Schweregrad** *Kritisch / Wichtig / Mittel / Niedrig* | `dnf updateinfo` bzw. `dnf advisory` / MSRC-Schweregrad |
+| **CVEs**, die das Update behebt (Zähler oben, je Paket die ersten zwei, alle beim Überfahren) | `dnf … --with-cve` / Windows Update |
+| **Quelle** je Paket (Repository bzw. Update-Kategorie, Windows: Titel des Updates) | dnf, apt, zypper / Windows Update |
+| **Grund für den Neustart** (neuer Kernel, seit dem Start aktualisierte Kernbibliotheken, verlangende Pakete) | `needs-restarting -r`, `/var/run/reboot-required.pkgs` / Registry |
+| **Dienste neu starten**: laufen noch mit alten Bibliotheken, ein Neustart des Dienstes genügt | `needs-restarting -s`, `needrestart`, `zypper ps` |
+| **Automatische Updates** (z. B. *dnf5-automatic, security, installiert*, *unattended-upgrades*, WSUS-Richtlinie) | Timer bzw. Konfiguration / Richtlinie |
+| **Installierte Kernel**, **Paketquellen**, **Update-Verlauf** (Pakete je Tag, letzte 10 Tage mit Änderungen) | RPM-Datenbank, `dpkg.log` / Update-Verlauf |
+
+Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis, CVE) und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Ältere Agenten melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
+
+![Patch-Stand – Details eines Servers](../screenshots/143-patch-stand-details.png)
+
 ![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
 
 **Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Bequemer im SSH-Terminal mit dem Schnellbefehl *Patch-Agent installieren* (siehe *Schnellbefehle*), dann nur das Token einfügen. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
@@ -650,10 +666,13 @@ Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit 
 ![Härtung aller Server](../screenshots/133-sicherheit-haertung-alle.png)
 
 * Ein Klick auf den Servernamen öffnet alle Prüfungen dieses Servers, gefiltert nach *Abweichungen & Hinweise*. Dort gibt es den Export wie unter *Einstellungen → Härtung*: **PDF / Drucken**, **CSV** und **JSON**.
+* **Jede Prüfung lässt sich aufklappen** (auch unter *Einstellungen → Härtung*): **Ist / Befund** (was der Server gemeldet hat, bei SSH der wirksame Wert aus `sshd -T`), **Bezug** (BSI-Baustein bzw. TR-02102, z. B. *SYS.1.3.A8*), **Warum** die Vorgabe wichtig ist und **Behebung** mit dem konkreten Befehl bzw. der Einstellung (Kopieren-Knopf). *Alle aufklappen* öffnet alles, die Suche findet Prüfungen auch nach Bezug oder Befehl. Die Erläuterungen kommen aus der Werkbank, gelten also sofort für alle Server, auch mit älterem Agent. Im **PDF** stehen bei Abweichungen und Hinweisen Befund, Warum und Behebung, bei allen Prüfungen der Bezug; die **CSV** hat die Spalten *Bezug*, *Warum* und *Behebung*.
 * **PDF alle Server** erzeugt einen Bericht mit der Übersichtstabelle und für jeden Server den Abweichungen, Hinweisen und bewusst nicht umgesetzten Maßnahmen samt Begründung, mit Unterschriftszeile.
 * Meldet ein Server Abweichungen, kommt ein Hinweis in die **Glocke** (je Server und Tag einmal, erneut, wenn sich die Zahl ändert).
 
 ![Härtung eines Servers](../screenshots/134-sicherheit-haertung-server.png)
+
+![Härtung – aufgeklappte Prüfung mit Bezug, Warum und Behebung](../screenshots/144-haertung-pruefung-details.png)
 
 ::: tip
 Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Sicherheit → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.

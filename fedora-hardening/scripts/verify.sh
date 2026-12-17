@@ -33,6 +33,8 @@ if ! grep -q '^permitrootlogin ' <<<"$SSHD_T"; then
     | awk 'tolower($1)=="match"{exit} /^[[:space:]]*($|#)/{next} tolower($1)=="include"{next} {k=tolower($1); if(!(k in s)){s[k]=1; $1=k; if(NF==2) $2=tolower($2); print}}')"
 fi
 sshv() { awk -v k="$1" '$1==k{print tolower($2); exit}' <<<"$SSHD_T"; }
+# Ist-Werte für den Bericht (Werkbank zeigt sie je Prüfung): "Ist: schlüssel=wert, …"
+ist() { local k o=""; for k in "$@"; do o+="${o:+, }$k=$(sshv "$k" | tr -d '"')"; [[ -z "$(sshv "$k")" ]] && o+="(nicht gesetzt)"; done; printf 'Ist: %s' "$o"; }
 
 echo "Härtungsprüfung $(hostname -f 2>/dev/null || cat /etc/hostname) – $(date -Is)$([[ $IS_WSL == yes ]] && echo ' – WSL2')"
 sec "SELinux"
@@ -49,26 +51,26 @@ else
 fi
 chk_k "Boolean container_manage_cgroup=off"   '[[ $(getsebool container_manage_cgroup | awk "{print \$3}") == off ]]'
 sec "SSH"
-chk "PermitRootLogin no"                      '[[ $(sshv permitrootlogin) == no ]]'
-chk "PasswordAuthentication no"               '[[ $(sshv passwordauthentication) == no ]]'
-chk "KbdInteractiveAuthentication no"         '[[ $(sshv kbdinteractiveauthentication) == no ]]'
-chk "X11Forwarding no"                        '[[ $(sshv x11forwarding) == no ]]'
-chk "AllowTcpForwarding no"                   '[[ $(sshv allowtcpforwarding) == no ]]'
-chk "MaxAuthTries <= 3"                       '(( $(sshv maxauthtries) <= 3 ))'
-chk "Keine CBC-/SHA1-Algorithmen"             '[[ -n "$SSHD_T" ]] && ! grep -E "^(ciphers|macs) " <<<"$SSHD_T" | grep -qiE "cbc|hmac-sha1|md5"'
-chk "PermitEmptyPasswords no"                 '[[ $(sshv permitemptypasswords) == no ]]'
-chk "AllowAgentForwarding no"                 '[[ $(sshv allowagentforwarding) == no ]]'
-chk "PermitUserEnvironment no"                '[[ $(sshv permituserenvironment) == no ]]'
-chk "MaxSessions <= 4"                        '(( $(sshv maxsessions) <= 4 ))'
-chk "LoginGraceTime <= 60 s"                  '(( $(sshv logingracetime) <= 60 ))'
-chk "Leerlauf-Trennung (ClientAlive)"         '(( $(sshv clientaliveinterval) > 0 && $(sshv clientaliveinterval) <= 300 && $(sshv clientalivecountmax) <= 3 ))'
-chk "Nur Gruppe sshusers darf sich anmelden"  '[[ $(sshv allowgroups) == sshusers ]]'
-chk "LogLevel VERBOSE (Schlüssel-Fingerprint im Log)" '[[ $(sshv loglevel) == verbose ]]'
-chk "Anmeldehinweis (Banner)"                 '[[ $(sshv banner) == /etc/issue.net && -s /etc/issue.net ]]'
-chk "RSA-Schlüssel >= 3072 Bit"               '(( $(sshv requiredrsasize) >= 3072 ))'
-chk "HostbasedAuthentication no, IgnoreRhosts yes" '[[ $(sshv hostbasedauthentication) == no && $(sshv ignorerhosts) == yes ]]'
-chk "Kein Tunnel/GatewayPorts/Kompression"     '[[ $(sshv permittunnel) == no && $(sshv gatewayports) == no && $(sshv compression) == no ]]'
-chk "StrictModes yes"                         '[[ $(sshv strictmodes) == yes ]]'
+chk "PermitRootLogin no"                      '[[ $(sshv permitrootlogin) == no ]]' "$(ist permitrootlogin)"
+chk "PasswordAuthentication no"               '[[ $(sshv passwordauthentication) == no ]]' "$(ist passwordauthentication)"
+chk "KbdInteractiveAuthentication no"         '[[ $(sshv kbdinteractiveauthentication) == no ]]' "$(ist kbdinteractiveauthentication)"
+chk "X11Forwarding no"                        '[[ $(sshv x11forwarding) == no ]]' "$(ist x11forwarding)"
+chk "AllowTcpForwarding no"                   '[[ $(sshv allowtcpforwarding) == no ]]' "$(ist allowtcpforwarding)"
+chk "MaxAuthTries <= 3"                       '(( $(sshv maxauthtries) <= 3 ))' "$(ist maxauthtries)"
+chk "Keine CBC-/SHA1-Algorithmen"             '[[ -n "$SSHD_T" ]] && ! grep -E "^(ciphers|macs) " <<<"$SSHD_T" | grep -qiE "cbc|hmac-sha1|md5"' "$(grep -E '^(ciphers|macs) ' <<<"$SSHD_T" | tr -s ' ' | paste -sd';' - | sed 's/;/; /g' | cut -c1-400)"
+chk "PermitEmptyPasswords no"                 '[[ $(sshv permitemptypasswords) == no ]]' "$(ist permitemptypasswords)"
+chk "AllowAgentForwarding no"                 '[[ $(sshv allowagentforwarding) == no ]]' "$(ist allowagentforwarding)"
+chk "PermitUserEnvironment no"                '[[ $(sshv permituserenvironment) == no ]]' "$(ist permituserenvironment)"
+chk "MaxSessions <= 4"                        '(( $(sshv maxsessions) <= 4 ))' "$(ist maxsessions)"
+chk "LoginGraceTime <= 60 s"                  '(( $(sshv logingracetime) <= 60 ))' "$(ist logingracetime)"
+chk "Leerlauf-Trennung (ClientAlive)"         '(( $(sshv clientaliveinterval) > 0 && $(sshv clientaliveinterval) <= 300 && $(sshv clientalivecountmax) <= 3 ))' "$(ist clientaliveinterval clientalivecountmax)"
+chk "Nur Gruppe sshusers darf sich anmelden"  '[[ $(sshv allowgroups) == sshusers ]]' "$(ist allowgroups)"
+chk "LogLevel VERBOSE (Schlüssel-Fingerprint im Log)" '[[ $(sshv loglevel) == verbose ]]' "$(ist loglevel)"
+chk "Anmeldehinweis (Banner)"                 '[[ $(sshv banner) == /etc/issue.net && -s /etc/issue.net ]]' "$(ist banner)"
+chk "RSA-Schlüssel >= 3072 Bit"               '(( $(sshv requiredrsasize) >= 3072 ))' "$(ist requiredrsasize)"
+chk "HostbasedAuthentication no, IgnoreRhosts yes" '[[ $(sshv hostbasedauthentication) == no && $(sshv ignorerhosts) == yes ]]' "$(ist hostbasedauthentication ignorerhosts)"
+chk "Kein Tunnel/GatewayPorts/Kompression"     '[[ $(sshv permittunnel) == no && $(sshv gatewayports) == no && $(sshv compression) == no ]]' "$(ist permittunnel gatewayports compression)"
+chk "StrictModes yes"                         '[[ $(sshv strictmodes) == yes ]]' "$(ist strictmodes)"
 chk "Private Host-Schlüssel nur für root"     '! find /etc/ssh -maxdepth 1 -name "ssh_host_*_key" -perm /037 | grep -q .'
 chk "sshd_config nur für root (0600)"         '[[ $(stat -c %a /etc/ssh/sshd_config) == 600 ]]'
 # Zweiter Faktor: FIDO2-Hardwareschlüssel (sk-…) sind zugelassen; erfüllt, wenn alle Admin-Schlüssel solche sind

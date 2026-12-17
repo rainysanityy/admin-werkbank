@@ -3,6 +3,7 @@
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
 import { demoWhiteboard } from './demoWhiteboard';
+import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
@@ -408,7 +409,7 @@ const OTHER_USERS: AdminUser[] = [
   { id: 'o1', username: 'emuster', name: 'Erika Muster', email: 'erika.muster@example.org', enabled: true, access: 'none', otp: false, otpPending: false, created: ago(1440 * 400) },
   { id: 'o2', username: 'jbeispiel', name: 'Jonas Beispiel', email: 'jonas.beispiel@example.org', enabled: true, access: 'none', otp: false, otpPending: false, created: ago(1440 * 300) },
 ];
-const H = (section: string, title: string, status: HardeningCheck['status'], detail = ''): HardeningCheck => ({ section, title, status, detail });
+const H = (section: string, title: string, status: HardeningCheck['status'], detail = ''): HardeningCheck => ({ section, title, status, detail, ...(checkInfo({ section, title }) ?? {}) });
 const HOST_CHECKS: HardeningCheck[] = [
   H('SELinux', 'SELinux enforcing', 'pass', 'Enforcing, Richtlinie targeted'),
   H('SELinux', 'SELinux-Konfig persistent enforcing', 'pass', ''),

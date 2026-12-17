@@ -261,6 +261,8 @@ sudo werkbank-security-check        # lesbare Ausgabe, ändert nichts
 
 Eine ältere Werkbank ohne Seite *Sicherheit* beantwortet die zweite Meldung mit 404; der Agent meldet dann nur den Patch-Stand. Der Windows-Agent meldet weiterhin nur den Patch-Stand.
 
+**Ab Agent-Version 1.3** (Linux und Windows) enthält die Meldung ausführlichere Angaben: je Paket Quelle, Hinweis (Advisory), Schweregrad und CVEs (dnf bzw. Windows Update; bei apt nur die Quelle), je Server automatische Updates, Gründe für den Neustart, neu zu startende Dienste (`needs-restarting -s`, `needrestart` falls installiert, `zypper ps`), installierte Kernel, Paketquellen und den Update-Verlauf. Die Meldung wird dadurch größer: der Proxy erlaubt für `/api/agent/patch-report` jetzt 512 KB (vorher 192 KB) – bei eigenem Proxy davor denselben Wert einstellen. Ältere Agenten melden unverändert weiter; Aktualisieren mit dem Schnellbefehl *Patch-Agent neu laden* (Linux) bzw. Skript neu herunterladen (Windows). Die Werkbank braucht dafür Migration 038.
+
 Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.
 
 # Optional – Web-SSH-Terminal

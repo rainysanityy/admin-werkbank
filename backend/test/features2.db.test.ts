@@ -117,6 +117,21 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const t3 = await call('admin', 'POST', `/api/patches/${hostId}/token`);
     expect((await send(t.body.token)).statusCode).toBe(401);
     expect((await send(t3.body.token)).statusCode).toBe(200);
+    // Agent 1.3: Details je Paket und je Server; ungültige CVE/Schweregrade werden abgelehnt
+    const rich = { ...report, agent_version: '1.3.0',
+      packages: [{ name: 'openssl', from: '3.5.1-1', to: '3.5.2-1', security: true, repo: 'updates', advisory: 'RHSA-2026:1234', severity: 'important', cves: ['CVE-2026-1111', 'CVE-2026-22222'] }],
+      details: { auto_updates: 'dnf5-automatic, security, installiert', reboot_reasons: ['Kernel 6.17.4 installiert, läuft noch 6.17.1'], services_restart: ['sshd.service'],
+        kernels: ['6.17.1-300.fc43.x86_64', '6.17.4-300.fc43.x86_64'], repos: ['fedora', 'updates'], history: [{ date: '2026-12-10', count: 31 }] } };
+    expect((await send(t3.body.token, rich)).statusCode).toBe(200);
+    const d2 = await call('admin', 'GET', `/api/patches/${hostId}`);
+    expect(d2.body.packages[0]).toMatchObject({ advisory: 'RHSA-2026:1234', severity: 'important', cves: ['CVE-2026-1111', 'CVE-2026-22222'], repo: 'updates' });
+    expect(d2.body.details).toMatchObject({ services_restart: ['sshd.service'], history: [{ date: '2026-12-10', count: 31 }] });
+    expect((await send(t3.body.token, { ...rich, packages: [{ ...rich.packages[0], cves: ['CVE-x; rm -rf'] }] })).statusCode).toBe(400);
+    expect((await send(t3.body.token, { ...rich, packages: [{ ...rich.packages[0], severity: 'egal' }] })).statusCode).toBe(400);
+    expect((await send(t3.body.token, { ...rich, details: { ...rich.details, services_restart: ['a b'] } })).statusCode).toBe(400);
+    // älterer Agent ohne Details: Details werden geleert
+    expect((await send(t3.body.token)).statusCode).toBe(200);
+    expect((await call('admin', 'GET', `/api/patches/${hostId}`)).body.details.services_restart).toEqual([]);
     // Hinweise: Sicherheitsupdates über Frist
     await pool.query("UPDATE patch_reports SET security_since = now() - interval '10 days' WHERE host_id = $1", [hostId]);
     await runNoticeJob(pool, { patches: { securityDays: 7, staleHours: 48 } });

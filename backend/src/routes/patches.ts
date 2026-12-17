@@ -24,6 +24,23 @@ const pkg = z.object({
   from: z.string().trim().max(80).regex(/^[A-Za-z0-9._+:~-]*$/).default(''),
   to: z.string().trim().max(80).regex(/^[A-Za-z0-9._+:~-]*$/).default(''),
   security: z.boolean().default(false),
+  // ab Agent 1.3 (alle optional): Paketquelle, Hinweis (Advisory), Schweregrad, CVEs, Titel (Windows)
+  repo: z.string().trim().max(80).regex(/^[A-Za-z0-9._+:@/~ -]*$/).default(''),
+  advisory: z.string().trim().max(80).regex(/^[A-Za-z0-9._:-]*$/).default(''),
+  severity: z.enum(['', 'critical', 'important', 'moderate', 'low']).default(''),
+  cves: z.array(z.string().regex(/^CVE-\d{4}-\d{4,8}$/)).max(30).default([]),
+  title: line(0, 200).default(''),
+}).strict();
+
+const shortList = (max: number, len: number) => z.array(line(1, len)).max(max).default([]);
+/** Angaben je Server (ab Agent 1.3) – alles optional, ältere Agenten schicken nichts. */
+export const detailsBody = z.object({
+  auto_updates: line(0, 120).default(''),
+  reboot_reasons: shortList(20, 200),
+  services_restart: z.array(z.string().trim().regex(/^[A-Za-z0-9@._:-]{1,120}$/)).max(50).default([]),
+  kernels: z.array(z.string().trim().max(120).regex(/^[A-Za-z0-9._+:~-]+$/)).max(10).default([]),
+  repos: shortList(50, 120),
+  history: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), count: z.number().int().min(0).max(100000) }).strict()).max(30).default([]),
 }).strict();
 
 export const reportBody = z.object({
@@ -39,6 +56,7 @@ export const reportBody = z.object({
   last_update_at: z.iso.datetime({ offset: true }).nullable().default(null),
   uptime_s: z.number().int().min(0).max(100 * 365 * 86400).nullable().default(null),
   packages: z.array(pkg).max(500).default([]),
+  details: detailsBody.default({ auto_updates: '', reboot_reasons: [], services_restart: [], kernels: [], repos: [], history: [] }),
 }).strict().refine((r) => r.updates_security <= r.updates_total, { message: 'Mehr Sicherheitsupdates als Updates insgesamt', path: ['updates_security'] });
 
 const LIST_SQL = `
@@ -65,8 +83,8 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
     const id = uuid.parse((req.params as { id: string }).id);
     const { rows } = await pool.query(`${LIST_SQL} WHERE h.id = $1`, [id]);
     if (!rows[0]) throw notFound();
-    const p = await pool.query<{ packages: unknown }>('SELECT packages FROM patch_reports WHERE host_id = $1', [id]);
-    return { ...rows[0], packages: p.rows[0]?.packages ?? [], staleHours: opts.staleHours, securityDays: opts.securityDays };
+    const p = await pool.query<{ packages: unknown; details: unknown }>('SELECT packages, details FROM patch_reports WHERE host_id = $1', [id]);
+    return { ...rows[0], packages: p.rows[0]?.packages ?? [], details: p.rows[0]?.details ?? {}, staleHours: opts.staleHours, securityDays: opts.securityDays };
   });
 
   // Token anlegen oder erneuern (alter Token wird sofort ungültig) – nur Admins, einmal angezeigt
@@ -97,20 +115,21 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
   });
 
   // Meldung des Agents (ohne Keycloak; Token je Server). Eigenes Rate-Limit, größere Anfragen erlaubt.
-  app.post('/api/agent/patch-report', { bodyLimit: 192 * 1024, config: { rateLimit: { max: 12, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/api/agent/patch-report', { bodyLimit: 512 * 1024, config: { rateLimit: { max: 12, timeWindow: '1 minute' } } }, async (req) => {
     const a = await authenticateAgent(pool, req, opts.strictIp, 'patch.report');
     const r = reportBody.parse(req.body);
     await pool.query(
       `INSERT INTO patch_reports AS p (host_id, reported_at, os_name, os_version, pkg_manager, kernel_running, kernel_latest, reboot_required,
-              updates_total, updates_security, packages, last_update_at, uptime_s, agent_version, security_since)
-       VALUES ($1, now(), $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, CASE WHEN $9 > 0 THEN now() END)
+              updates_total, updates_security, packages, last_update_at, uptime_s, agent_version, security_since, details)
+       VALUES ($1, now(), $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, CASE WHEN $9 > 0 THEN now() END, $14)
        ON CONFLICT (host_id) DO UPDATE SET reported_at = now(), os_name = EXCLUDED.os_name, os_version = EXCLUDED.os_version,
               pkg_manager = EXCLUDED.pkg_manager, kernel_running = EXCLUDED.kernel_running, kernel_latest = EXCLUDED.kernel_latest,
               reboot_required = EXCLUDED.reboot_required, updates_total = EXCLUDED.updates_total, updates_security = EXCLUDED.updates_security,
               packages = EXCLUDED.packages, last_update_at = EXCLUDED.last_update_at, uptime_s = EXCLUDED.uptime_s, agent_version = EXCLUDED.agent_version,
+              details = EXCLUDED.details,
               security_since = CASE WHEN EXCLUDED.updates_security = 0 THEN NULL ELSE coalesce(p.security_since, now()) END`,
       [a.host_id, r.os_name, r.os_version, r.pkg_manager, r.kernel_running, r.kernel_latest, r.reboot_required, r.updates_total, r.updates_security,
-        JSON.stringify(r.packages), r.last_update_at, r.uptime_s, r.agent_version]);
+        JSON.stringify(r.packages), r.last_update_at, r.uptime_s, r.agent_version, JSON.stringify(r.details)]);
     await pool.query('UPDATE patch_agents SET last_seen_at = now(), last_ip = $2 WHERE host_id = $1', [a.host_id, a.clientIp]);
     // Betriebssystem im Inventar ergänzen, wenn dort noch nichts steht
     if (r.os_name) await pool.query(`UPDATE hosts SET os = $2 WHERE id = $1 AND os = ''`, [a.host_id, `${r.os_name} ${r.os_version}`.trim().slice(0, 120)]);

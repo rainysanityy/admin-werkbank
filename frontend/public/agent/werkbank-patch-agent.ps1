@@ -22,7 +22,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$Version = '1.0.0-win'
+$Version = '1.3.0-win'
 $Dir = Join-Path $env:ProgramData 'WerkbankAgent'
 $TokenFile = Join-Path $Dir 'token'
 $ConfFile = Join-Path $Dir 'agent.conf'
@@ -107,7 +107,13 @@ try {
     if ($isSec) { $security++ }
     $kb = if ($u.KBArticleIDs.Count -gt 0) { "KB$($u.KBArticleIDs.Item(0))" } else { Clean ($u.Title -replace '\s+', '-') 120 }
     if ($packages.Count -lt $MaxPkgs -and $kb) {
-      $packages.Add([ordered]@{ name = (Clean $kb 120); from = ''; to = (Clean ($u.LastDeploymentChangeTime.ToString('yyyy-MM'))); security = $isSec })
+      # ab 1.3: Titel, Schweregrad (MSRC), CVEs und Kategorie als Quelle
+      $sev = ([string]$u.MsrcSeverity).ToLower(); if ($sev -notin @('critical', 'important', 'moderate', 'low')) { $sev = '' }
+      $cves = @($u.CveIDs | Where-Object { $_ -match '^CVE-\d{4}-\d{4,8}$' } | Select-Object -First 20)
+      $cat = ''; foreach ($c in $u.Categories) { if ($c.Type -eq 'UpdateClassification') { $cat = [string]$c.Name } }
+      $title = [string]$u.Title; if ($title.Length -gt 200) { $title = $title.Substring(0, 200) }
+      $packages.Add([ordered]@{ name = (Clean $kb 120); from = ''; to = (Clean ($u.LastDeploymentChangeTime.ToString('yyyy-MM'))); security = $isSec
+        title = $title; severity = $sev; cves = $cves; repo = (($cat -replace '[^A-Za-z0-9._+:@/~ -]', '') | ForEach-Object { if ($_.Length -gt 80) { $_.Substring(0, 80) } else { $_ } }) })
     }
   }
 } catch {
@@ -118,14 +124,34 @@ $reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpd
           (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
 
 $lastUpdate = $null
+$history = @()
 try {
   $hist = $session.CreateUpdateSearcher()
   $count = $hist.GetTotalHistoryCount()
   if ($count -gt 0) {
-    $last = $hist.QueryHistory(0, [Math]::Min($count, 50)) | Where-Object { $_.ResultCode -eq 2 } | Sort-Object Date -Descending | Select-Object -First 1
+    $ok = @($hist.QueryHistory(0, [Math]::Min($count, 200)) | Where-Object { $_.ResultCode -eq 2 })
+    $last = $ok | Sort-Object Date -Descending | Select-Object -First 1
     if ($last) { $lastUpdate = $last.Date.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    # ab 1.3: erfolgreich installierte Updates je Tag (letzte 10 Tage mit Installationen)
+    $history = @($ok | Group-Object { $_.Date.ToLocalTime().ToString('yyyy-MM-dd') } | Sort-Object Name | Select-Object -Last 10 |
+      ForEach-Object { [ordered]@{ date = $_.Name; count = $_.Count } })
   }
 } catch { $lastUpdate = $null }
+
+# ab 1.3: Gründe für den Neustart und automatische Updates
+$reasons = @()
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $reasons += 'Windows Update verlangt einen Neustart' }
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') { $reasons += 'Komponentenwartung (CBS): Neustart ausstehend' }
+$auto = ''
+try {
+  $au = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -ErrorAction Stop
+  $na = $au.PSObject.Properties['NoAutoUpdate']; $ao = $au.PSObject.Properties['AUOptions']
+  if ($na -and [int]$na.Value -eq 1) { $auto = 'aus (Richtlinie)' }
+  elseif ($ao) { $auto = switch ([int]$ao.Value) { 2 { 'nur benachrichtigen' } 3 { 'herunterladen, Installation manuell' } 4 { 'automatisch installieren (geplant)' } default { "AUOptions $($ao.Value)" } } }
+} catch { $auto = '' }
+$wsus = $null
+try { $wu = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -ErrorAction Stop; if ($wu.PSObject.Properties['WUServer']) { $wsus = [string]$wu.WUServer } } catch { $wsus = $null }
+$repos = @(); if ($wsus) { $repos += "WSUS $wsus" } else { $repos += 'Microsoft Update' }
 
 $body = [ordered]@{
   agent_version    = $Version
@@ -140,10 +166,11 @@ $body = [ordered]@{
   last_update_at   = $lastUpdate
   uptime_s         = $uptime
   packages         = @($packages)
+  details          = [ordered]@{ auto_updates = $auto; reboot_reasons = @($reasons); services_restart = @(); kernels = @(); repos = @($repos); history = @($history) }
 }
-$json = $body | ConvertTo-Json -Depth 4 -Compress
+$json = $body | ConvertTo-Json -Depth 6 -Compress
 
-if ($DryRun) { $body | ConvertTo-Json -Depth 4; exit 0 }
+if ($DryRun) { $body | ConvertTo-Json -Depth 6; exit 0 }
 
 # ---------------------------------------------------------------- Senden
 $proto = [Net.SecurityProtocolType]::Tls12

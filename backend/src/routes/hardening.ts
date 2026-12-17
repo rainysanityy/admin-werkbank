@@ -5,6 +5,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { enrichChecks } from '../hardeningCatalog.js';
 
 export interface HardeningCheck { section: string; title: string; status: 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip'; detail: string }
 export interface HardeningReport { generatedAt: string; hostname: string; checks: HardeningCheck[] }
@@ -50,8 +51,8 @@ export async function hardeningRoutes(app: FastifyInstance, opts: { reportFile: 
     const all = [...(report?.checks ?? []), ...appAll];
     return {
       host: report ? { generatedAt: report.generatedAt, hostname: report.hostname, stale: ageH === null || !Number.isFinite(ageH) || ageH > STALE_HOURS } : null,
-      checks: report?.checks ?? [],
-      app: appAll,
+      checks: enrichChecks(report?.checks ?? []),
+      app: enrichChecks(appAll),
       summary: summarize(all),
     };
   });

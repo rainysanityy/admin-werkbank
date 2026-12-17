@@ -39,9 +39,9 @@ export function toCsv(data: HardeningData, exportedBy: string): string {
     ['Exportiert', `${fmtDateTime(new Date().toISOString())} von ${exportedBy}`],
     ['Ergebnis', `${data.summary.score ?? '–'} % erfüllt; ${data.summary.fail} Abweichung(en), ${data.summary.warn} Hinweis(e), ${data.summary.skip} bewusst nicht umgesetzt`],
     [],
-    ['Bereich', 'Abschnitt', 'Prüfung', 'Status', 'Details / Begründung'],
+    ['Bereich', 'Abschnitt', 'Prüfung', 'Status', 'Details / Ist / Begründung', 'Bezug', 'Warum', 'Behebung'],
   ];
-  const body = rows(data).map((r) => [r.area, r.section, r.title, STATUS_LABEL[r.status], r.detail]);
+  const body = rows(data).map((r) => [r.area, r.section, r.title, STATUS_LABEL[r.status], r.detail, r.ref ?? '', r.why ?? '', r.fix ?? '']);
   return '﻿' + [...head, ...body].map((l) => l.map(q).join(';')).join('\r\n') + '\r\n';
 }
 
@@ -61,17 +61,27 @@ export function Summary({ data }: { data: HardeningData }) {
   );
 }
 
-export function Table({ title, checks }: { title: string; checks: HardeningCheck[] }) {
+/** Tabelle für PDF/Druck. detailed: zusätzlich „Warum“ und „Behebung“ je Prüfung (für Abweichungen und Hinweise). */
+export function Table({ title, checks, detailed = false }: { title: string; checks: HardeningCheck[]; detailed?: boolean }) {
   if (!checks.length) return null;
   return (
     <>
       <h2>{title}</h2>
-      <table className="hp-table">
-        <thead><tr><th>Abschnitt</th><th>Prüfung</th><th>Status</th><th>Details / Begründung</th></tr></thead>
+      <table className={`hp-table${detailed ? ' hp-detailed' : ''}`}>
+        <thead><tr><th>Abschnitt</th><th>Prüfung</th><th>Status</th><th>{detailed ? 'Befund, Warum, Behebung' : 'Details / Begründung'}</th></tr></thead>
         <tbody>
           {checks.map((c, i) => (
             <tr key={`${c.section}-${c.title}-${i}`} className={`hp-${c.status}`}>
-              <td>{c.section}</td><td>{c.title}</td><td className="hp-st">{STATUS_LABEL[c.status]}</td><td>{c.detail}</td>
+              <td>{c.section}</td>
+              <td>{c.title}{c.ref ? <span className="hp-ref">{c.ref}</span> : null}</td>
+              <td className="hp-st">{STATUS_LABEL[c.status]}</td>
+              <td>{detailed ? (
+                <>
+                  {c.detail ? <div><b>Befund:</b> {c.detail}</div> : null}
+                  {c.why ? <div><b>Warum:</b> {c.why}</div> : null}
+                  {c.fix ? <div><b>Behebung:</b> <span className="hp-fix">{c.fix}</span></div> : null}
+                </>
+              ) : c.detail}</td>
             </tr>
           ))}
         </tbody>
@@ -92,7 +102,7 @@ function PrintReport({ data, exportedBy }: { data: HardeningData; exportedBy: st
         Exportiert am {fmtDateTime(new Date().toISOString())} von {exportedBy} · Admin-Werkbank · Grundlage: BSI IT-Grundschutz SYS.1.1/SYS.1.3, CIS, NIST SP 800-53
       </p>
       <Summary data={data} />
-      {issues.length ? <Table title="Abweichungen und Hinweise" checks={issues} /> : <p>Keine Abweichungen und keine Hinweise.</p>}
+      {issues.length ? <Table title="Abweichungen und Hinweise – mit Behebung" checks={issues} detailed /> : <p>Keine Abweichungen und keine Hinweise.</p>}
       <Table title="Bewusst nicht umgesetzte Maßnahmen (Begründung und Kompensation)" checks={skips} />
       <Table title="Server – alle Prüfungen" checks={data.checks} />
       <Table title="Anwendung – alle Prüfungen" checks={data.app} />

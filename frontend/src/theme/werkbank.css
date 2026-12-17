@@ -222,6 +222,19 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 .hard-item { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .hard-item:first-child { border-top: 0; }
 .hard-item .chip { justify-self: start; }
+.hard-head { margin-bottom: 4px; align-items: center; }
+.hard-tools { margin-bottom: 12px; align-items: center; }
+.hard-tools .search { flex: 1 1 320px; max-width: 520px; }
+.hard-toggle { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-radius: 6px; }
+.hard-toggle:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.hard-toggle svg { transition: transform .15s; color: var(--md-sys-color-on-surface-variant); }
+.hard-item.open .hard-toggle svg { transform: rotate(180deg); }
+.hard-ref { font-size: 11px; padding: 1px 6px; border-radius: 6px; margin-left: 6px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
+.hard-detail { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 12px; margin: 4px 0 2px; padding: 10px 12px; border-radius: 8px; background: var(--md-sys-color-surface-container-low); }
+.hard-detail dt { color: var(--md-sys-color-on-surface-variant); font-weight: 500; }
+.hard-detail dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hard-fix { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.hard-fix > span { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; }
 
 /* Öffentliche Statusseite */
 .ps { min-height: 100vh; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 40px 16px; }
@@ -456,7 +469,7 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
 }
 
 .hard-filter { margin: 8px 0 4px; }
-@media (max-width: 600px) { .hard-item { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+@media (max-width: 600px) { .hard-item { grid-template-columns: minmax(0, 1fr); gap: 4px; } .hard-detail { grid-template-columns: minmax(0, 1fr); } }
 
 /* Einstellungen → Rollen */
 .role-table td:not(:first-child), .role-table th:not(:first-child) { width: 225px; }
@@ -1135,6 +1148,9 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
   .hardening-print .hp-table td:nth-child(1) { width: 14%; } .hardening-print .hp-table td:nth-child(2) { width: 28%; }
   .hardening-print .hp-table td:nth-child(3) { width: 12%; white-space: nowrap; }
   .hardening-print .hp-st { font-weight: 600; }
+  .hardening-print .hp-ref { display: block; font-size: 8pt; color: #555; margin-top: 2px; }
+  .hardening-print .hp-detailed td div + div { margin-top: 3px; }
+  .hardening-print .hp-fix { font-family: ui-monospace, monospace; font-size: 8pt; }
   .hardening-print .hp-fail .hp-st { color: #b00020; } .hardening-print .hp-warn .hp-st { color: #8a5a00; }
   .hardening-print .hp-pass .hp-st { color: #1b6e20; } .hardening-print .hp-skip .hp-st { color: #4a3d8f; }
   .hardening-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1181,3 +1197,12 @@ tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); 
 .snip-actions .icon-btn.small.on { color: var(--md-ext-color-warning); }
 .ssh-var { margin-left: 4px; }
 @media (max-width: 720px) { .snip-row { flex-wrap: wrap; } .snip-main { flex-basis: calc(100% - 40px); } .snip-actions { margin-left: auto; } }
+
+/* Patch-Stand: Details je Server (Agent ab 1.3) */
+.patch-reasons { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+.patch-history { display: grid; gap: 4px; max-width: 520px; }
+.patch-history .ph-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 48px; gap: 10px; align-items: center; }
+.patch-history .ph-bar { height: 8px; border-radius: 4px; background: var(--md-sys-color-surface-container-high); overflow: hidden; }
+.patch-history .ph-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--md-sys-color-primary); }
+.patch-pkgs td { vertical-align: top; }
+.patch-cves { display: block; color: var(--md-sys-color-on-surface-variant); }

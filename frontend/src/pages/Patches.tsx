@@ -5,8 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { setPendingAgentToken } from '../util/agentSetup';
-import { api } from '../api/client';
-import type { PatchDetail, PatchHost, PatchList } from '../api/types';
+import { api, saveBlob } from '../api/client';
+import type { PatchDetail, PatchHost, PatchList, PatchPackage, PatchSeverity } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSnackbar } from '../components/ui';
@@ -83,6 +83,29 @@ WERKBANK_AGENT`}</pre>
   );
 }
 
+const SEVERITY: Record<Exclude<PatchSeverity, ''>, { label: string; tone: string; rank: number }> = {
+  critical: { label: 'Kritisch', tone: 'tone-error', rank: 0 }, important: { label: 'Wichtig', tone: 'tone-error', rank: 1 },
+  moderate: { label: 'Mittel', tone: 'tone-warning', rank: 2 }, low: { label: 'Niedrig', tone: 'tone-neutral', rank: 3 },
+};
+const pkgRank = (p: PatchPackage) => (p.severity ? SEVERITY[p.severity].rank : p.security ? 4 : 5);
+/** Agent-Version vergleichen (1.3.0, 1.3.0-win) – Details gibt es ab 1.3. */
+export function agentAtLeast(v: string | null | undefined, want: [number, number]): boolean {
+  const m = /^(\d+)\.(\d+)/.exec(v ?? ''); if (!m) return false;
+  return Number(m[1]) > want[0] || (Number(m[1]) === want[0] && Number(m[2]) >= want[1]);
+}
+/** CSV der offenen Pakete (Semikolon, UTF-8 mit BOM) – z. B. für das Change-Ticket. */
+function packagesCsv(d: PatchDetail): string {
+  const q = (v: string) => { const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const head = ['Server', 'Paket', 'Titel', 'Installiert', 'Verfügbar', 'Quelle', 'Art', 'Schweregrad', 'Hinweis', 'CVEs'];
+  const rows = d.packages.map((p) => [d.hostname, p.name, p.title ?? '', p.from, p.to, p.repo ?? '', p.security ? 'Sicherheit' : 'Update',
+    p.severity ? SEVERITY[p.severity].label : '', p.advisory ?? '', (p.cves ?? []).join(' ')]);
+  return '\ufeff' + [head, ...rows].map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
+}
+function Cves({ list }: { list: string[] }) {
+  const shown = list.slice(0, 2);
+  return <span className="mono body-s patch-cves" title={list.join(', ')}>{shown.join(', ')}{list.length > shown.length ? <span className="muted"> +{list.length - shown.length}</span> : null}</span>;
+}
+
 function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: () => void; onChanged: () => void }) {
   const { me } = useAuth();
   const snack = useSnackbar();
@@ -109,7 +132,17 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
     if (!window.confirm('Token widerrufen? Der Agent kann danach nicht mehr melden.')) return;
     try { await api.del(`/api/patches/${hostId}/token`); snack('Token widerrufen'); setToken(null); reload(); onChanged(); } catch (e) { setErr(e); }
   };
-  const pkgs = (data?.packages ?? []).filter((p) => !onlySec || p.security);
+  const [pq, setPq] = useState('');
+  const pkgs = useMemo(() => {
+    const n = pq.trim().toLowerCase();
+    return (data?.packages ?? []).filter((p) => (!onlySec || p.security)
+      && (!n || [p.name, p.title ?? '', p.repo ?? '', p.advisory ?? '', ...(p.cves ?? [])].some((v) => v.toLowerCase().includes(n))))
+      .slice().sort((a, b) => pkgRank(a) - pkgRank(b) || a.name.localeCompare(b.name));
+  }, [data, onlySec, pq]);
+  const det = data?.details ?? {};
+  const allCves = new Set((data?.packages ?? []).flatMap((p) => p.cves ?? []));
+  const sevCount = (s: PatchSeverity) => (data?.packages ?? []).filter((p) => p.severity === s).length;
+  const hasExtra = (data?.packages ?? []).some((p) => p.repo || p.advisory || p.severity || p.cves?.length || p.title);
   const st = data ? patchState(data, data.staleHours) : null;
   return (
     <Dialog open wide title={data ? `Patch-Stand ${data.hostname}` : 'Patch-Stand'} onClose={onClose}
@@ -139,30 +172,63 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
             {st ? <span className={`chip status ${STATE[st].tone}`}><Icon name={STATE[st].icon} size={16} /> {STATE[st].label}</span> : null}
             {data.token_hint ? <span className="chip">Token …{data.token_hint}</span> : null}
             {data.agent_version ? <span className="chip">Agent {data.agent_version}</span> : null}
+            {sevCount('critical') ? <span className="chip status tone-error">{sevCount('critical')} kritisch</span> : null}
+            {sevCount('important') ? <span className="chip status tone-error">{sevCount('important')} wichtig</span> : null}
+            {allCves.size ? <span className="chip status tone-warning" title="Verschiedene CVE-Nummern, die die offenen Updates beheben">{allCves.size} CVE{allCves.size === 1 ? '' : 's'}</span> : null}
           </div>
+          {data.reported_at && !agentAtLeast(data.agent_version, [1, 3]) ? (
+            <div className="banner tone-info"><Icon name="info" /><div>Agent {data.agent_version || 'alt'} meldet nur die Grundangaben. Ab Agent 1.3 kommen je Paket Quelle, Hinweis, Schweregrad und CVEs dazu, je Server der Grund für den Neustart, neu zu startende Dienste, installierte Kernel, Paketquellen und der Update-Verlauf. Aktualisieren: Schnellbefehl „Patch-Agent neu laden“ unter SSH (Linux) bzw. Skript neu laden (Windows).</div></div>
+          ) : null}
           <dl className="kv">
             <dt>Letzte Meldung</dt><dd>{data.reported_at ? `${fmtDateTime(data.reported_at)} (${fmtRelative(data.reported_at)})` : 'noch keine'}{data.last_ip ? ` von ${data.last_ip}` : ''}</dd>
             <dt>Betriebssystem</dt><dd>{[data.os_name, data.os_version].filter(Boolean).join(' ') || data.os || '–'}</dd>
             <dt>Kernel</dt><dd className="mono">{data.kernel_running ?? '–'}{data.kernel_latest && data.kernel_latest !== data.kernel_running ? <span className="muted"> → installiert {data.kernel_latest}</span> : null}</dd>
             <dt>Offene Updates</dt><dd>{data.updates_total ?? '–'}{data.updates_security ? <strong className="err-text"> · davon {data.updates_security} Sicherheit</strong> : null}</dd>
             {data.security_since ? <><dt>Sicherheitsupdates offen seit</dt><dd>{fmtDateTime(data.security_since)} (Frist {data.securityDays} Tage)</dd></> : null}
-            <dt>Neustart nötig</dt><dd>{data.reboot_required == null ? '–' : data.reboot_required ? 'ja' : 'nein'}</dd>
+            <dt>Neustart nötig</dt><dd>{data.reboot_required == null ? '–' : data.reboot_required ? 'ja' : 'nein'}
+              {data.reboot_required && det.reboot_reasons?.length ? <ul className="patch-reasons">{det.reboot_reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}</dd>
+            {det.services_restart?.length ? <><dt>Dienste neu starten</dt><dd><span className="row wrap gap-xs">{det.services_restart.map((x) => <span key={x} className="chip mono">{x}</span>)}</span>
+              <span className="body-s muted">Laufen noch mit alten Bibliotheken – Neustart des Dienstes genügt (sudo systemctl restart …).</span></dd></> : null}
             <dt>Zuletzt aktualisiert</dt><dd>{fmtDateTime(data.last_update_at)}</dd>
+            {det.auto_updates !== undefined ? <><dt>Automatische Updates</dt><dd>{det.auto_updates || <span className="muted">nicht eingerichtet</span>}</dd></> : null}
             <dt>Laufzeit</dt><dd>{fmtUptime(data.uptime_s)}</dd>
+            {det.kernels?.length ? <><dt>Installierte Kernel</dt><dd className="mono body-s">{det.kernels.map((k) => <div key={k}>{k}{k === data.kernel_running ? <span className="chip chip-inline">läuft</span> : null}</div>)}</dd></> : null}
+            {det.repos?.length ? <><dt>Paketquellen</dt><dd className="body-s"><details><summary>{det.repos.length} aktiv</summary><div className="mono">{det.repos.map((r) => <div key={r}>{r}</div>)}</div></details></dd></> : null}
           </dl>
+          {det.history?.length ? (
+            <div>
+              <h3 className="title-s mb-0">Update-Verlauf</h3>
+              <p className="body-s muted mt-0">Installierte oder aktualisierte Pakete je Tag (letzte {det.history.length} Tage mit Änderungen)</p>
+              <div className="patch-history">{(() => { const max = Math.max(...det.history.map((h) => h.count), 1); return det.history.map((h) => (
+                <div key={h.date} className="ph-row"><span className="mono body-s">{h.date.split("-").reverse().join(".")}</span>
+                  <span className="ph-bar"><span style={{ width: `${Math.max(3, (100 * h.count) / max)}%` }} /></span><span className="body-s">{h.count}</span></div>)); })()}</div>
+            </div>
+          ) : null}
           {data.packages.length ? (
             <>
               <div className="row between wrap">
-                <h3 className="title-m mb-0">Offene Pakete ({data.packages.length})</h3>
-                <Segmented value={onlySec ? 'sec' : 'all'} onChange={(v) => setOnlySec(v === 'sec')} label="Filter"
-                  options={[{ value: 'all', label: 'Alle' }, { value: 'sec', label: 'Nur Sicherheit' }]} />
+                <h3 className="title-m mb-0">Offene Pakete ({data.packages.length}{data.updates_total && data.updates_total > data.packages.length ? ` von ${data.updates_total}` : ''})</h3>
+                <div className="row wrap gap-sm">
+                  <Segmented value={onlySec ? 'sec' : 'all'} onChange={(v) => setOnlySec(v === 'sec')} label="Filter"
+                    options={[{ value: 'all', label: 'Alle' }, { value: 'sec', label: 'Nur Sicherheit' }]} />
+                  <button className="btn outlined" onClick={() => saveBlob(new Blob([packagesCsv(data)], { type: 'text/csv;charset=utf-8' }), `Patch-Stand_${data.hostname.replace(/[^A-Za-z0-9.-]+/g, '_')}.csv`)}>
+                    <Icon name="download" size={20} /> CSV</button>
+                </div>
               </div>
+              {data.packages.length > 12 ? <div className="search"><Icon name="search" /><input className="input" type="search" value={pq} onChange={(e) => setPq(e.target.value)}
+                placeholder="Paket, Quelle, Hinweis oder CVE …" aria-label="Pakete durchsuchen" /></div> : null}
               <div className="table-wrap">
-                <table className="data">
-                  <thead><tr><th>Paket</th><th>Installiert</th><th>Verfügbar</th><th>Art</th></tr></thead>
+                <table className="data patch-pkgs">
+                  <thead><tr><th>Paket</th><th>Installiert</th><th>Verfügbar</th>{hasExtra ? <><th>Quelle</th><th>Hinweis / CVEs</th></> : null}<th>Art</th></tr></thead>
                   <tbody>{pkgs.map((p) => (
-                    <tr key={p.name}><td className="mono">{p.name}</td><td className="mono">{p.from || '–'}</td><td className="mono">{p.to || '–'}</td>
-                      <td>{p.security ? <span className="chip tone-error">Sicherheit</span> : <span className="chip">Update</span>}</td></tr>
+                    <tr key={p.name}><td><span className="mono">{p.name}</span>{p.title ? <div className="body-s muted">{p.title}</div> : null}</td>
+                      <td className="mono">{p.from || '–'}</td><td className="mono">{p.to || '–'}</td>
+                      {hasExtra ? <>
+                        <td className="body-s">{p.repo || '–'}</td>
+                        <td className="body-s">{p.advisory ? <div className="mono">{p.advisory}</div> : null}{p.cves?.length ? <Cves list={p.cves} /> : p.advisory ? null : <span className="muted">–</span>}</td>
+                      </> : null}
+                      <td>{p.severity ? <span className={`chip status ${SEVERITY[p.severity].tone}`}>{SEVERITY[p.severity].label}</span>
+                        : p.security ? <span className="chip tone-error">Sicherheit</span> : <span className="chip">Update</span>}</td></tr>
                   ))}</tbody>
                 </table>
               </div>
