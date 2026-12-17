@@ -10,7 +10,7 @@ import { buildApp } from '../src/app.js';
 import { ensureBuiltins } from '../src/routes/sshSnippets.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 import { parseVaultKeys } from '../src/vault.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isRiskyCommand } from '../src/routes/ssh.js';
 import { compileSteps, MAX_STEPS } from '../src/routes/sshSnippets.js';
@@ -36,9 +36,12 @@ describe('Mitgelieferte Schnellbefehle (ohne DB)', () => {
       expect(SNIPPET_BUILTINS.find((b) => b.key === k)!.steps.some((s) => s.confirm || isRiskyCommand(s.cmd)), k).toBe(false);
     // Installieren ändert den Server: fragt nach
     expect(SNIPPET_BUILTINS.find((b) => b.key === 'agent-install')!.steps.some((s) => s.confirm)).toBe(true);
-    const here = readFileSync(fileURLToPath(new URL('../src/sshSnippetBuiltins.ts', import.meta.url)), 'utf8');
-    const front = readFileSync(fileURLToPath(new URL('../../frontend/src/api/sshSnippetBuiltins.ts', import.meta.url)), 'utf8');
-    expect(front).toBe(here);
+    // Frontend-Kopie nur im Repository prüfbar (im Docker-Build des Backends gibt es kein frontend/)
+    const frontPath = fileURLToPath(new URL('../../frontend/src/api/sshSnippetBuiltins.ts', import.meta.url));
+    if (existsSync(frontPath)) {
+      const here = readFileSync(fileURLToPath(new URL('../src/sshSnippetBuiltins.ts', import.meta.url)), 'utf8');
+      expect(readFileSync(frontPath, 'utf8')).toBe(here);
+    }
   });
   it('Riskant-Erkennung: Dateipfade und lesende Firewall-Befehle sind harmlos', () => {
     for (const c of ['grep -qs ENABLED=yes /etc/ufw/ufw.conf', 'ufw status verbose', 'firewall-cmd --list-all', 'nft list ruleset', 'awk -F: x /etc/passwd', '[ -e /var/run/reboot-required ]'])
