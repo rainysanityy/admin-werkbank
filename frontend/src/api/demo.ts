@@ -104,6 +104,7 @@ const VAULT: VaultItem[] = [
   v({ id: 'v1', kind: 'password', name: 'iDRAC srv-backup01', username: 'root', url: 'https://10.20.0.40', host_name: 'srv-backup01', tags: ['notfall', 'bmc'], secret_fields: ['password'], secret_changed_at: ago(60 * 24 * 412) }),
   v({ id: 'v2', kind: 'password', name: 'Keycloak Master-Admin', username: 'kcadmin', url: 'https://portal.example.local/auth/admin/', host_name: 'srv-portal01', tags: ['notfall'], secret_fields: ['password'], description: 'Nur lokal auf dem Server erreichbar' }),
   v({ id: 'v3', kind: 'tls', name: 'intranet.example.local', host_name: 'srv-web02', cert_subject: 'CN=intranet.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:intranet.example.local', cert_not_before: inDays(-356), cert_not_after: inDays(9), cert_sha256: 'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90', secret_fields: ['p12', 'p12Password'], tags: ['web'] }),
+  v({ id: 'v5', kind: 'tls', name: 'werkbank.example.local (2027)', cert_subject: 'CN=werkbank.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:werkbank.example.local', cert_not_before: inDays(-1), cert_not_after: inDays(364), cert_sha256: '5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8:5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8', secret_fields: ['p12', 'p12Password'] }),
   v({ id: 'v4', kind: 'tls', name: 'portal.example.local', host_name: 'srv-portal01', cert_subject: 'CN=portal.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:portal.example.local', cert_not_before: inDays(-153), cert_not_after: inDays(212), cert_sha256: '0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0:0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0', secret_fields: ['p12', 'p12Password'] }),
   v({ id: 'v5', kind: 'smime', name: 'Funktionspostfach IT-Leitstelle', cert_subject: 'CN=IT-Leitstelle, E=it-leitstelle@example.org', cert_issuer: 'CN=Beispiel Mail CA, O=Beispiel', cert_not_before: inDays(-700), cert_not_after: inDays(24), cert_sha256: '55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44', secret_fields: ['p12', 'p12Password'], tags: ['e-mail'] }),
   v({ id: 'v6', kind: 'smime', name: 'Funktionspostfach Servicedesk', cert_subject: 'CN=Servicedesk, E=servicedesk@example.org', cert_issuer: 'CN=Beispiel Mail CA, O=Beispiel', cert_not_before: inDays(-120), cert_not_after: inDays(610), cert_sha256: '12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0', secret_fields: ['p12', 'p12Password'], tags: ['e-mail'] }),
@@ -722,10 +723,71 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
 let demoHomeLayout: unknown[] | null = null;
 let demoLastQuery = '';
 
+/* Zertifikate aus dem Tresor ausrollen (Demo) */
+type DemoRollout = { id: string; target: string; vault_item_id: string | null; item_name: string; sha256: string; prev_sha256: string | null; kind: string; status: string;
+  message: string; started_by: string; started_at: string; finished_at: string | null; can_rollback: boolean };
+const SHA_WB = '5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8:5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8';
+const SHA_PO = '0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0:0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0';
+const demoAssign: Record<string, string> = { werkbank: 'v5', portal: 'v4' };
+const ROLLOUTS: DemoRollout[] = [
+  { id: 'ro5', target: 'werkbank', vault_item_id: 'v5', item_name: 'werkbank.example.local (2027)', sha256: SHA_WB, prev_sha256: 'A1:7C:3E:90:4B:D2:18:6F', kind: 'auto', status: 'ok',
+    message: 'Wird ausgeliefert (geprüft per TLS-Handshake, gültig bis 16.12.2027).', started_by: 'mbeispiel', started_at: ago(12), finished_at: ago(12), can_rollback: true },
+  { id: 'ro4', target: 'portal', vault_item_id: 'v4', item_name: 'portal.example.local', sha256: SHA_PO, prev_sha256: '7E:21:0C:9B', kind: 'retry', status: 'ok',
+    message: 'Portal liefert es aus (geprüft per TLS-Handshake, gültig bis 17.07.2027).', started_by: 'mbeispiel', started_at: ago(60 * 24 * 3), finished_at: ago(60 * 24 * 3), can_rollback: false },
+  { id: 'ro3', target: 'portal', vault_item_id: 'v4', item_name: 'portal.example.local', sha256: SHA_PO, prev_sha256: '7E:21:0C:9B', kind: 'auto', status: 'rolled_back',
+    message: 'Nach 120 s liefert das Ziel noch das alte Zertifikat aus (7E:21:0C:9B:44:A0:13:5C…). Vorheriges Zertifikat wieder ausgerollt.', started_by: 'mbeispiel', started_at: ago(60 * 24 * 3 + 20), finished_at: ago(60 * 24 * 3 + 18), can_rollback: false },
+];
+function demoRollouts() {
+  const name = (id: string) => VAULT.find((x) => x.id === id);
+  const targets = [
+    { name: 'werkbank', label: 'Admin-Werkbank', mode: 'push', hostname: 'werkbank.example.local', address: 'proxy:8443' },
+    { name: 'portal', label: 'Service-Portal', mode: 'push', hostname: 'portal.example.local', address: 'portal.example.local:443' },
+  ].map((t) => {
+    const it = demoAssign[t.name] ? name(demoAssign[t.name]!) : undefined;
+    return { ...t, assignment: it ? { vault_item_id: it.id, name: it.name, cert_not_after: it.cert_not_after, assigned_by: 'mbeispiel', assigned_at: ago(30) } : null,
+      last: ROLLOUTS.find((h) => h.target === t.name) ?? null };
+  });
+  return { targets, history: ROLLOUTS };
+}
+function demoRolloutRequest(method: string, path: string, body: unknown): unknown {
+  if (path === '/api/admin/cert-rollouts' || path === '/api/vault/deploy-targets') {
+    for (const h of ROLLOUTS) if (h.status === 'running' && Date.now() - Date.parse(h.started_at) > 4000) {
+      Object.assign(h, { status: 'ok', finished_at: new Date().toISOString(), message: h.target === 'portal' ? 'Portal liefert es aus (geprüft per TLS-Handshake).' : 'Wird ausgeliefert (geprüft per TLS-Handshake).' });
+    }
+    return demoRollouts();
+  }
+  const start = (target: string, itemId: string, kind: string) => {
+    const it = VAULT.find((x) => x.id === itemId);
+    ROLLOUTS.unshift({ id: `ro${Date.now()}`, target, vault_item_id: itemId, item_name: it?.name ?? '?', sha256: it?.cert_sha256 ?? '', prev_sha256: null, kind, status: 'running',
+      message: '', started_by: 'mbeispiel', started_at: new Date().toISOString(), finished_at: null, can_rollback: false });
+  };
+  let m = /^\/api\/vault\/deploy\/([a-z-]+)\/(retry|rollback)$/.exec(path);
+  if (m && method === 'POST') { start(m[1]!, demoAssign[m[1]!] ?? 'v4', m[2]!); return { id: 'x' }; }
+  m = /^\/api\/vault\/([^/]+)\/deploy$/.exec(path);
+  if (m && method === 'PUT') {
+    const want = (body as { targets: string[] }).targets;
+    for (const t of Object.keys(demoAssign)) if (demoAssign[t] === m[1] && !want.includes(t)) delete demoAssign[t];
+    for (const t of want) if (demoAssign[t] !== m[1]) { demoAssign[t] = m[1]!; start(t, m[1]!, 'manual'); }
+    return { ok: true };
+  }
+  if (path === '/api/vault' && method === 'POST' && (body as { kind?: string }).kind === 'tls') {
+    const b = body as { name: string };
+    const id = `v${Date.now()}`;
+    VAULT.unshift(v({ id, kind: 'tls', name: b.name, cert_subject: `CN=${b.name}`, cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: `DNS:${b.name}`,
+      cert_not_before: inDays(0), cert_not_after: inDays(365), cert_sha256: '9C:41:7B:E2:05:D8:6A:13:F7:2C:B0:58:4E:91:A6:3D:9C:41:7B:E2:05:D8:6A:13:F7:2C:B0:58:4E:91:A6:3D', secret_fields: ['p12', 'p12Password'] }));
+    const target = /portal/.test(b.name) ? 'portal' : /werkbank|tools/.test(b.name) ? 'werkbank' : null;
+    if (target) { demoAssign[target] = id; start(target, id, 'auto'); }
+    return { id, rollout: target ? [target] : [] };
+  }
+  return undefined;
+}
+
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
   const path = url.split('?')[0]!;
   const r = (v: unknown) => delay(v as T);
   demoLastQuery = url.split('?')[1] ?? '';
+  const ro = demoRolloutRequest(method, path, body);
+  if (ro !== undefined) return r(ro);
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
@@ -756,8 +818,6 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     return r({ ...(await demoSealed()), fileName: 'intranet.example.local.crt', remaining: 0 });
   }
   if (path.startsWith('/api/public/shares/')) throw new Error('Diese Freigabe gibt es nicht');
-  if (path === '/api/vault/deploy-targets') return r({ targets: ['portal'], assignments: [{ target: 'portal', vault_item_id: 'v4', name: 'portal.example.local', assigned_by: 'mbeispiel',
-    assigned_at: ago(60 * 24 * 30), last_fetch_at: ago(42), last_fetch_sha256: 'x', cert_sha256: 'x' }] });
   let sm = /^\/api\/vault\/([^/]+)\/shares$/.exec(path);
   if (sm && method === 'GET') return r(SHARES);
   if (sm && method === 'POST') {

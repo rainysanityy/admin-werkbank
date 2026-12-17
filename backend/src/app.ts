@@ -23,7 +23,7 @@ import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
 import { transponderRoutes } from './routes/transponders.js';
 import { onboardingRoutes } from './routes/onboarding.js';
-import { integrationRoutes } from './routes/integration.js';
+import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
 import { userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
 import { notificationRoutes } from './routes/notifications.js';
@@ -43,6 +43,7 @@ import { hostProfileRoutes } from './routes/hostProfile.js';
 import { securityRoutes, DEFAULT_LOGIN_POLICY, type LoginPolicy } from './routes/security.js';
 import { accessReviewRoutes } from './routes/accessReviews.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
+import { CertRollout, type CertRolloutOptions } from './certRollout.js';
 import type { AuditKey } from './auditChain.js';
 
 export interface BuildOptions {
@@ -52,8 +53,10 @@ export interface BuildOptions {
   vaultCrypto: VaultCrypto;
   /** Keycloak-Admin-API für die Nutzerverwaltung (null = aus) */
   kc?: KeycloakAdmin | null;
-  /** Ziele für das automatische Ausrollen von Zertifikaten */
+  /** Ziele, die Zertifikate selbst abholen (Pull); „portal“ wird mit certRollout.portal zum Push-Ziel */
   deployTargets?: string[];
+  /** Zertifikate aus dem Tresor selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
+  certRollout?: Partial<Pick<CertRolloutOptions, 'portal' | 'auto' | 'verifySeconds' | 'probe' | 'fetchImpl'>>;
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
   hardening?: { reportFile: string; appChecks: HardeningCheck[] };
   /** Öffentliche Statusseite (null = aus) */
@@ -167,7 +170,17 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(auditRoutes, { pool: opts.pool, auditKey: opts.auditKey ?? null });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
-  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [], passwordMaxDays: opts.passwordMaxDays });
+  let tlsHost: string | null = null;
+  try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
+  const rollout = new CertRollout({
+    pool: opts.pool, crypto: opts.vaultCrypto, log: app.log,
+    self: { hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' },
+    pullTargets: opts.deployTargets ?? [], portal: opts.certRollout?.portal ?? null, auto: opts.certRollout?.auto ?? true,
+    verifySeconds: opts.certRollout?.verifySeconds ?? 120, probe: opts.certRollout?.probe, fetchImpl: opts.certRollout?.fetchImpl,
+  });
+  await rollout.recover().catch((err) => app.log.warn({ err }, 'cert rollout recover failed'));
+  registerRolloutOverview(app, rollout);
+  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, enabled: opts.vaultUnseal?.enabled ?? true,
     requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
@@ -198,11 +211,9 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     ...(opts.ssh ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '' }) });
   await app.register(rdpRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.rdp ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '', security: 'nla', clipboard: 'both', keyboard: 'de-de-qwertz', recording: true, maxRecordingMb: 2000 }) });
-  let tlsHost: string | null = null;
-  try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
   await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
-  if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });
+  if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [], rollout });
 
   app.setNotFoundHandler((_req, reply) => { reply.code(404).send({ error: 'not_found', message: 'Nicht gefunden' }); });
   return app;

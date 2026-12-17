@@ -46,19 +46,27 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
 
-  const submit = () => save(async () => {
+  const snack = useSnackbar();
+  const LABEL: Record<string, string> = { werkbank: 'Admin-Werkbank', portal: 'Service-Portal' };
+  const submit = async () => {
+    let rolled: string[] = [];
+    const ok = await save(async () => {
     const secret: Record<string, string> = {};
     if (n.kind === 'password') secret['password'] = n.password;
     if (n.kind === 'ssh') secret['privateKey'] = n.keyPem;
     if (n.kind === 'note') secret['text'] = n.text;
     if (isCert && certMode === 'p12' && n.p12File) { secret['p12'] = await readFileB64(n.p12File); secret['p12Password'] = n.p12Password; }
     if (isCert && certMode === 'pem') { if (n.keyPem.trim()) secret['privateKey'] = n.keyPem; }
-    await api.post('/api/vault', {
+    const r = await api.post<{ id: string; rollout?: string[] }>('/api/vault', {
       kind: n.kind, name: n.name, username: n.username, url: n.url, description: n.description, host_id: n.host_id || null,
       tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), rdp_only: n.kind === 'password' && n.rdpOnly, certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
     });
+    rolled = r.rollout ?? [];
     onSaved();
-  }, 'Im Vault gespeichert');
+    }, 'Im Vault gespeichert');
+    // Neues TLS-Zertifikat passt zu einem Ziel → die Werkbank rollt es selbst aus
+    if (ok && rolled.length) snack(`Gespeichert – wird automatisch ausgerollt auf ${rolled.map((t) => LABEL[t] ?? t).join(' und ')}. Ergebnis kommt in die Glocke.`);
+  };
 
   return (
     <Dialog open={open} title="Neuer Vault-Eintrag" onClose={onClose}

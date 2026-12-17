@@ -58,6 +58,10 @@ Das per Oberfläche hochgeladene Zertifikat kommt als PKCS#12 (.p12/.pfx). Akzep
 
 # Vault-Verschlüsselung im Detail
 
+## Zertifikate aus dem Vault ausrollen
+
+TLS-Zertifikate mit privatem Schlüssel liegen versiegelt im Vault (OpenBao Transit). Zum Ausrollen entschlüsselt das Backend den Eintrag nur im Arbeitsspeicher, prüft ihn wie beim Upload (Schlüssel passt, Hostname, Laufzeit, Schlüsselstärke nach TR-02102-1, EKU) und gibt ihn genau an zwei Stellen weiter: an die eigene Ablage `werkbank_tls` (wie oben) oder per HTTPS (TLS 1.2/1.3, Server-Zertifikat gegen den CA-Speicher des Hosts geprüft) an das Service-Portal, angemeldet mit einem kurzlebigen Keycloak-Token des Dienstkontos `werkbank-admin-api`. Der private Schlüssel geht nie an einen Browser und steht nie im Protokoll oder in einer Datenbanktabelle außerhalb des Vaults. Die Prüfung danach vergleicht nur den SHA-256-Fingerabdruck des ausgelieferten Zertifikats.
+
 ## OpenBao Transit
 
 ```
@@ -199,3 +203,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.5 | Dezember 2026 | Web-SSH (Algorithmen nach TR-02102-4, Tickets, Gateway-Token, verschlüsselte Aufzeichnungen), Patch-Agent-Token, Dokumentation und Datei-Konverter |
 | 0.6 | Dezember 2026 | Web-RDP: TLS/NLA zum Server, Zertifikats-Pinning, Umschlagverfahren für Aufzeichnungen |
 | 0.7 | Dezember 2026 | Vault-Hygiene: HMAC-SHA256 je Kennwort mit versiegeltem Schlüssel |
+| 0.8 | Dezember 2026 | Zertifikate aus dem Vault ausrollen (Werkbank selbst, Push an das Portal) |

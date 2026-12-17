@@ -30,6 +30,14 @@ const EnvSchema = z.object({
   INTEGRATION_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-integration'),
   // Ziele, an die Zertifikate automatisch ausgerollt werden dürfen (kommagetrennt)
   CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
+  // Zertifikate aus dem Tresor selbst ausrollen: neues Zertifikat → passendes Ziel (Hostname) → ausrollen (1 = an)
+  CERT_AUTO_ROLLOUT: z.coerce.number().int().min(0).max(1).default(1),
+  // Push an das Service-Portal (1 = an; braucht den Client werkbank-admin-api und im Portal WERKBANK_PUSH_CLIENT_ID)
+  CERT_PORTAL_PUSH: z.coerce.number().int().min(0).max(1).default(1),
+  // Adresse des Portals für den Push (Standard: Ursprung von OIDC_ISSUER, das Portal stellt auch Keycloak bereit)
+  CERT_PORTAL_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().startsWith('https://').optional()),
+  // So lange wird nach dem Ausrollen auf das neue Zertifikat am Ziel gewartet (TLS-Handshake), sonst Zurückrollen
+  CERT_VERIFY_SECONDS: z.coerce.number().int().min(10).max(900).default(120),
   // Bericht der Server-Prüfung (Host-Timer, fedora-hardening/scripts/install-security-report.sh), read-only eingebunden
   SECURITY_REPORT_FILE: z.string().min(1).default('/host-report/report.json'),
   /** Ablage für das per Oberfläche hochgeladene TLS-Zertifikat (Volume „tls“, der Proxy liest mit) */

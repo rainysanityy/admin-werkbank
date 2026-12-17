@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { ShareCreated, ShareItem, ShareState, VaultItem } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime } from '../util/format';
+import { RolloutChip, usePollWhileRunning, type RolloutOverview, type RolloutTarget } from './CertRollouts';
 
 const STATE: Record<ShareState, { label: string; tone: string }> = {
   ready: { label: 'Offen', tone: 'tone-success' },
@@ -127,33 +129,48 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
   );
 }
 
-interface DeployInfo { targets: string[]; assignments: { target: string; vault_item_id: string; name: string; assigned_by: string; assigned_at: string; last_fetch_at: string | null; last_fetch_sha256: string | null; cert_sha256: string | null }[] }
-
-/** Automatisches Ausrollen: Zertifikat einem Ziel (z. B. Service-Portal) zuweisen; das Ziel holt es selbst ab. */
+/** Automatisches Ausrollen: Ziele dieses Zertifikats; die Werkbank liefert es selbst aus und prüft es. */
 export function DeployBox({ item }: { item: VaultItem }) {
   const snack = useSnackbar();
-  const info = useApi(() => api.get<DeployInfo>('/api/vault/deploy-targets'), [item.id]);
+  const info = useApi(() => api.get<RolloutOverview>('/api/vault/deploy-targets'), [item.id]);
+  const [busy, setBusy] = useState(false);
+  usePollWhileRunning(info.data, info.reload);
   if (!info.data || !info.data.targets.length || item.kind !== 'tls') return null;
-  const mine = info.data.assignments.find((a) => a.vault_item_id === item.id);
-  const set = async (target: string | null) => {
-    const taken = target ? info.data!.assignments.find((a) => a.target === target && a.vault_item_id !== item.id) : null;
-    if (taken && !window.confirm(`„${target}“ bekommt bisher „${taken.name}“. Stattdessen dieses Zertifikat ausrollen?`)) return;
-    try { await api.put(`/api/vault/${item.id}/deploy`, { target }); snack(target ? `Wird an „${target}“ ausgerollt` : 'Ausrollen beendet'); info.reload(); }
-    catch (e) { snack((e as Error).message, true); }
+  const hasKey = item.secret_fields.includes('p12') || item.secret_fields.includes('privateKey');
+  const mine = info.data.targets.filter((t) => t.assignment?.vault_item_id === item.id).map((t) => t.name);
+  const toggle = async (t: RolloutTarget, on: boolean) => {
+    if (on && t.assignment && t.assignment.vault_item_id !== item.id
+      && !window.confirm(`${t.label} bekommt bisher „${t.assignment.name}“. Stattdessen dieses Zertifikat ausrollen?`)) return;
+    setBusy(true);
+    try {
+      await api.put(`/api/vault/${item.id}/deploy`, { targets: on ? [...mine, t.name] : mine.filter((x) => x !== t.name) });
+      snack(on ? (t.mode === 'push' ? `Wird auf ${t.label} ausgerollt – Ergebnis in der Glocke` : `${t.label} holt es beim nächsten Abgleich ab`) : `${t.label}: Zuweisung entfernt`);
+      info.reload();
+    } catch (e) { snack((e as Error).message, true); } finally { setBusy(false); }
   };
-  const current = mine && mine.last_fetch_sha256 === mine.cert_sha256;
   return (
     <div className="card filled stack gap-xs">
-      <div className="row between"><strong>Automatisch ausrollen</strong>
-        <select className="select deploy-select" value={mine?.target ?? ''} onChange={(e) => void set(e.target.value || null)} aria-label="Ziel">
-          <option value="">Nicht ausrollen</option>{info.data.targets.map((t) => <option key={t} value={t}>{t === 'portal' ? 'Service-Portal' : t}</option>)}</select></div>
-      {mine ? (
-        <span className="body-s muted">
-          {mine.last_fetch_at
-            ? <>Zuletzt abgeholt {fmtDateTime(mine.last_fetch_at)} {current ? <span className="chip status tone-success">aktuell</span> : <span className="chip status tone-warning">neues noch nicht abgeholt</span>}</>
-            : 'Noch nicht abgeholt. Das Ziel prüft regelmäßig und übernimmt das Zertifikat selbst.'}
-        </span>
-      ) : <span className="body-s muted">Das Ziel holt Zertifikat und Schlüssel selbst ab, sobald hier ein neues hinterlegt ist (Kopplung muss eingeschaltet sein).</span>}
+      <div className="row between"><strong className="row"><Icon name="rocket" size={20} /> Automatisch ausrollen</strong>
+        <Link className="body-s" to="/einstellungen/zertifikat">Übersicht</Link></div>
+      {!hasKey ? <span className="body-s muted">Zum Ausrollen wird der private Schlüssel gebraucht (.p12 oder Schlüssel).</span> : null}
+      {info.data.targets.map((t) => {
+        const on = mine.includes(t.name);
+        const last = info.data!.history.find((h) => h.target === t.name && h.vault_item_id === item.id);
+        return (
+          <div key={t.name} className="deploy-row">
+            <label className="deploy-check">
+              <input type="checkbox" checked={on} disabled={busy || !hasKey || !!t.problem} onChange={(e) => void toggle(t, e.target.checked)} />
+              <span>{t.label} <span className="mono body-s muted">· {t.hostname ?? ''}</span></span>
+            </label>
+            {last ? <span className="deploy-state body-s"><RolloutChip r={last} /> <span className="muted">{fmtDateTime(last.finished_at ?? last.started_at)}</span></span>
+              : t.problem ? <span className="body-s muted">{t.problem}</span>
+              : on ? <span /> : t.assignment ? <span className="deploy-state body-s muted">bisher: {t.assignment.name}</span> : <span />}
+          </div>
+        );
+      })}
+      {info.data.history.find((h) => h.vault_item_id === item.id && h.status !== 'ok' && h.message)
+        ? <span className="body-s">{info.data.history.find((h) => h.vault_item_id === item.id && h.status !== 'ok')!.message}</span> : null}
+      <span className="body-s muted">Ein neues Zertifikat mit passendem Hostnamen wird beim Speichern automatisch zugewiesen. Die Werkbank prüft danach per TLS-Handshake, ob es ankommt, und rollt sonst zurück.</span>
     </div>
   );
 }

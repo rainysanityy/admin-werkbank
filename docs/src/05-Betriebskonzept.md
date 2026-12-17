@@ -71,7 +71,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 **Patch-Agenten:** aus `AGENT_ALLOW_CIDR` (Standard `all`) nur `/agent/` (Skripte zum Herunterladen, nur GET) und `/api/agent/patch-report` (POST mit Agent-Token, Rate-Limit). Schutz über das Token je Server; wer will, schränkt auf ein Servernetz ein. Mit `PATCH_STRICT_IP=1` (Standard `0`) nimmt das Backend Berichte zusätzlich nur von der in der Inventarliste hinterlegten IP an.
 
-**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf, nie umgekehrt.
+**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf. Einzige Gegenrichtung: der **Zertifikats-Push** – die Werkbank (Backend) ruft `POST /api/integration/werkbank/tls` des Portals auf, um ein TLS-Zertifikat aus dem Vault auszurollen, angemeldet mit ihrem Keycloak-Dienstkonto `werkbank-admin-api`; das Portal nimmt das nur von der IP der Werkbank an (`WERKBANK_PUSH_ALLOW_CIDR`). Danach prüft die Werkbank per TLS-Handshake auf Port 443 des Portals.
 
 ## Verzeichnisse auf dem Server
 

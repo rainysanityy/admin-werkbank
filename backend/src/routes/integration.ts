@@ -4,7 +4,8 @@
  *  - Zugang nur mit Dienstkonto-Token (Keycloak Client-Credentials, eigene azp und Realm-Rolle),
  *    nur auf /api/integration/*, im Proxy zusätzlich auf INTEGRATION_ALLOW_CIDR beschränkt.
  *  - Lager: Bestand lesen, Geräte/Mengen mit Ticketnummer ausbuchen (idempotent über "ref").
- *  - Zertifikate: Das Portal holt das ihm zugewiesene Zertifikat ab (Pull). Die Werkbank greift auf keinen Server zu.
+ *  - Zertifikate: Standard ist jetzt der Push durch die Werkbank (certRollout.ts). Die Abholung (Pull) bleibt für Ziele,
+ *    die den Empfang nicht eingeschaltet haben.
  * Jeder Zugriff steht im Protokoll.
  */
 import { createHash, X509Certificate } from 'node:crypto';
@@ -16,48 +17,68 @@ import { mustUser } from '../auth.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { privateKeyPem } from './shares.js';
+import type { CertRollout } from '../certRollout.js';
 
 const targetParam = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
-/** Admin-Seite (im Vault-Plugin registriert, Vault muss entsperrt sein): Zertifikat einem Ziel zuweisen. */
-export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, targets: string[]): void {
-  app.get('/api/vault/deploy-targets', async () => {
-    const { rows } = await pool.query(
-      `SELECT d.target, d.vault_item_id, v.name, v.cert_sha256, v.cert_not_after, d.assigned_by, d.assigned_at, d.last_fetch_at, d.last_fetch_sha256
-         FROM cert_deployments d JOIN vault_items v ON v.id = d.vault_item_id ORDER BY d.target`);
-    return { targets, assignments: rows };
-  });
+/** Admin-Seite (im Vault-Plugin registriert, Vault muss entsperrt sein): Zertifikat Zielen zuweisen, ausrollen, zurückrollen. */
+export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, rollout: CertRollout): void {
+  app.get('/api/vault/deploy-targets', async () => rollout.overview());
 
+  // Ziele eines Zertifikats festlegen; neu zugewiesene Push-Ziele werden sofort ausgerollt
   app.put('/api/vault/:id/deploy', async (req) => {
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
-    const { target } = z.object({ target: targetParam.nullable() }).parse(req.body);
+    const { targets } = z.object({ targets: z.array(targetParam).max(20) }).strict().parse(req.body);
     const { rows } = await pool.query<{ name: string; kind: string; secret_fields: string[] }>('SELECT name, kind, secret_fields FROM vault_items WHERE id = $1', [id]);
     const item = rows[0];
     if (!item) throw notFound();
-    if (target === null) {
-      await pool.query('DELETE FROM cert_deployments WHERE vault_item_id = $1', [id]);
-      await writeAudit(pool, req, { action: 'cert.deploy.unassign', entityType: 'vault', entityId: id, details: { name: item.name } });
-      return { ok: true };
+    const known = (await rollout.targets()).map((t) => t.name);
+    const unknown = targets.find((t) => !known.includes(t));
+    if (unknown) throw new HttpError(400, `Unbekanntes Ziel „${unknown}“`, 'deploy_target');
+    if (targets.length) {
+      if (item.kind !== 'tls') throw new HttpError(400, 'Nur TLS-Zertifikate lassen sich ausrollen', 'deploy_kind');
+      if (!item.secret_fields.includes('p12') && !item.secret_fields.includes('privateKey')) {
+        throw new HttpError(400, 'Zum Ausrollen wird der private Schlüssel gebraucht (.p12 oder Schlüssel)', 'deploy_no_key');
+      }
     }
-    if (!targets.includes(target)) throw new HttpError(400, `Unbekanntes Ziel „${target}“ (CERT_DEPLOY_TARGETS)`, 'deploy_target');
-    if (item.kind !== 'tls') throw new HttpError(400, 'Nur TLS-Zertifikate lassen sich ausrollen', 'deploy_kind');
-    if (!item.secret_fields.includes('p12') && !item.secret_fields.includes('privateKey')) {
-      throw new HttpError(400, 'Zum Ausrollen wird der private Schlüssel gebraucht (.p12 oder Schlüssel)', 'deploy_no_key');
+    const before = (await pool.query<{ target: string }>('SELECT target FROM cert_deployments WHERE vault_item_id = $1', [id])).rows.map((r) => r.target);
+    const removed = before.filter((t) => !targets.includes(t));
+    const added = targets.filter((t) => !before.includes(t));
+    if (removed.length) await pool.query('DELETE FROM cert_deployments WHERE vault_item_id = $1 AND target = ANY($2::text[])', [id, removed]);
+    const started: string[] = [];
+    for (const t of added) {
+      // Ein Ziel hat genau ein Zertifikat: ein bisher zugewiesenes wird ersetzt
+      await rollout.assign(t, id, u.username);
+      started.push(rollout.start(t, id, 'manual', u.username).id);
     }
-    // Ein Ziel hat genau ein Zertifikat; ein Zertifikat genau ein Ziel
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('DELETE FROM cert_deployments WHERE vault_item_id = $1 AND target <> $2', [id, target]);
-      await client.query(
-        `INSERT INTO cert_deployments (target, vault_item_id, assigned_by) VALUES ($1,$2,$3)
-         ON CONFLICT (target) DO UPDATE SET vault_item_id = EXCLUDED.vault_item_id, assigned_by = EXCLUDED.assigned_by, assigned_at = now()`,
-        [target, id, u.username]);
-      await client.query('COMMIT');
-    } catch (e) { await client.query('ROLLBACK').catch(() => undefined); throw e; } finally { client.release(); }
-    await writeAudit(pool, req, { action: 'cert.deploy.assign', entityType: 'vault', entityId: id, details: { name: item.name, target } });
-    return { ok: true };
+    if (removed.length) await writeAudit(pool, req, { action: 'cert.deploy.unassign', entityType: 'vault', entityId: id, details: { name: item.name, targets: removed.join(',') } });
+    if (added.length) await writeAudit(pool, req, { action: 'cert.deploy.assign', entityType: 'vault', entityId: id, details: { name: item.name, targets: added.join(',') } });
+    return { ok: true, started: added, rollouts: started };
+  });
+
+  app.post('/api/vault/deploy/:target/retry', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const target = targetParam.parse((req.params as { target: string }).target);
+    const r = await rollout.retry(target, mustUser(req).username);
+    await writeAudit(pool, req, { action: 'cert.rollout.retry', entityType: 'tls', entityId: target, details: { rollout: r.id } });
+    reply.code(202);
+    return { id: r.id };
+  });
+
+  app.post('/api/vault/deploy/:target/rollback', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const target = targetParam.parse((req.params as { target: string }).target);
+    const r = await rollout.rollback(target, mustUser(req).username);
+    await writeAudit(pool, req, { action: 'cert.rollout.rollback', entityType: 'tls', entityId: target, details: { rollout: r.id, name: r.name } });
+    reply.code(202);
+    return { id: r.id, name: r.name };
+  });
+}
+
+/** Übersicht für Einstellungen → Zertifikat (nur Admins, ohne Geheimnisse; Tresor muss dafür nicht entsperrt sein). */
+export function registerRolloutOverview(app: FastifyInstance, rollout: CertRollout): void {
+  app.get('/api/admin/cert-rollouts', async (req) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    return rollout.overview();
   });
 }
 
@@ -72,7 +93,7 @@ const issueBody = z.object({
   note: line(0, 300).default(''),
 });
 
-export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; targets: string[] }): Promise<void> {
+export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; targets: string[]; rollout?: CertRollout }): Promise<void> {
   const { pool, crypto } = opts;
 
   // ---------------------------------------------------------------- Lager
@@ -163,6 +184,7 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
     const { createPrivateKey } = await import('node:crypto');
     if (!leaf.checkPrivateKey(createPrivateKey(key))) throw new HttpError(409, 'Schlüssel passt nicht zum Zertifikat', 'deploy_mismatch');
     await pool.query('UPDATE cert_deployments SET last_fetch_at = now(), last_fetch_sha256 = $2 WHERE target = $1', [target, leaf.fingerprint256]);
+    await opts.rollout?.markFetched(target, leaf.fingerprint256);
     await writeAudit(pool, req, { action: 'cert.deploy.fetch', entityType: 'vault', entityId: r.vault_item_id,
       details: { name: r.name, target, sha256: leaf.fingerprint256 } });
     return { target, sha256: leaf.fingerprint256, notAfter: new Date(leaf.validTo), certPem: chain, keyPem: key,

@@ -30,7 +30,7 @@ interface Meta { fingerprint256: string; uploadedAt: string; uploadedBy: string;
 export interface TlsOptions { pool: pg.Pool; dir: string; hostname: string | null; proxyAddr: string }
 
 /** Liefert das aktuell vom Proxy ausgelieferte Zertifikat (TLS-Handshake mit SNI). */
-function activeCertificate(addr: string, servername: string): Promise<CertInfo | null> {
+export function activeCertificate(addr: string, servername: string): Promise<CertInfo | null> {
   const [host, port] = addr.split(':');
   return new Promise((resolve) => {
     const sock = connect({ host, port: Number(port ?? 8443), servername, rejectUnauthorized: false, timeout: 3000 });
@@ -46,6 +46,49 @@ function activeCertificate(addr: string, servername: string): Promise<CertInfo |
   });
 }
 
+async function atomicWrite(dir: string, name: string, data: string, mode: number): Promise<void> {
+  const tmp = join(dir, `.${name}.tmp`);
+  await writeFile(tmp, data, { mode });
+  await rename(tmp, join(dir, name));
+}
+
+/**
+ * Zertifikat + Schlüssel in die Ablage schreiben. Reihenfolge: Schlüssel → Zertifikat → meta.json
+ * (der Proxy reagiert auf meta.json). Volume-Verzeichnis ist 0750 (Gruppe 101 = nginx); Dateien darin für den Proxy lesbar.
+ */
+export async function installTlsFiles(dir: string, r: { keyPem: string; certPem: string; info: CertInfo }, by: string): Promise<Meta> {
+  await atomicWrite(dir, 'tls.key', r.keyPem, 0o644);
+  await atomicWrite(dir, 'tls.crt', r.certPem, 0o644);
+  const meta: Meta = { fingerprint256: r.info.fingerprint256, uploadedAt: new Date().toISOString(), uploadedBy: by, info: r.info };
+  await atomicWrite(dir, 'meta.json', JSON.stringify(meta, null, 2), 0o644);
+  return meta;
+}
+
+/** Stand der Ablage (nur im Arbeitsspeicher) – für das automatische Zurückrollen, falls das neue Zertifikat nicht ankommt. */
+export interface TlsSnapshot { key: string; crt: string; meta: string }
+export async function snapshotTls(dir: string): Promise<TlsSnapshot | null> {
+  try {
+    const [key, crt, meta] = await Promise.all(['tls.key', 'tls.crt', 'meta.json'].map((f) => readFile(join(dir, f), 'utf8')));
+    return { key: key!, crt: crt!, meta: meta! };
+  } catch { return null; }
+}
+/** Stellt den Stand wieder her; ohne Stand (vorher Server-Zertifikat) wird die Ablage geleert. */
+export async function restoreTls(dir: string, snap: TlsSnapshot | null): Promise<void> {
+  if (!snap) {
+    await rm(join(dir, 'meta.json'), { force: true });
+    await rm(join(dir, 'tls.crt'), { force: true });
+    await rm(join(dir, 'tls.key'), { force: true });
+    return;
+  }
+  await atomicWrite(dir, 'tls.key', snap.key, 0o644);
+  await atomicWrite(dir, 'tls.crt', snap.crt, 0o644);
+  await atomicWrite(dir, 'meta.json', snap.meta, 0o644);
+}
+
+export async function tlsWritable(dir: string): Promise<boolean> {
+  try { await access(dir, constants.W_OK); return true; } catch { return false; }
+}
+
 export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
   const { pool, dir, hostname, proxyAddr } = opts;
   // Nur Admins: /api/admin/* steht nicht auf der UHD-Positivliste (auth.ts, Default-Deny)
@@ -55,12 +98,7 @@ export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
   const readMeta = async (): Promise<Meta | null> => {
     try { return JSON.parse(await readFile(metaPath, 'utf8')) as Meta; } catch { return null; }
   };
-  const writable = async () => { try { await access(dir, constants.W_OK); return true; } catch { return false; } };
-  const atomic = async (name: string, data: string, mode: number) => {
-    const tmp = join(dir, `.${name}.tmp`);
-    await writeFile(tmp, data, { mode });
-    await rename(tmp, join(dir, name));
-  };
+  const writable = () => tlsWritable(dir);
 
   app.get('/api/admin/tls', { preHandler: admin }, async () => {
     const [meta, canWrite, active] = await Promise.all([
@@ -107,17 +145,7 @@ export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
     }
     if (!(await writable())) throw new HttpError(503, 'Zertifikatsablage ist nicht beschreibbar (Volume „tls“ fehlt)', 'not_configured');
 
-    // Reihenfolge: Schlüssel → Zertifikat → meta.json (der Proxy reagiert auf meta.json)
-    // Volume-Verzeichnis ist 0750 (Gruppe 101 = nginx); Dateien darin für den Proxy lesbar
-    await atomic('tls.key', result.keyPem, 0o644);
-    await atomic('tls.crt', result.certPem, 0o644);
-    const meta: Meta = {
-      fingerprint256: result.info!.fingerprint256,
-      uploadedAt: new Date().toISOString(),
-      uploadedBy: user.name,
-      info: result.info!,
-    };
-    await atomic('meta.json', JSON.stringify(meta, null, 2), 0o644);
+    await installTlsFiles(dir, { keyPem: result.keyPem, certPem: result.certPem, info: result.info! }, user.name);
     await writeAudit(pool, req, {
       action: 'admin.tls.install', entityType: 'tls', entityId: result.info!.fingerprint256.slice(0, 59),
       details: {

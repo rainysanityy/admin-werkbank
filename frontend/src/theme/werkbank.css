@@ -1206,3 +1206,10 @@ tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); 
 .patch-history .ph-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--md-sys-color-primary); }
 .patch-pkgs td { vertical-align: top; }
 .patch-cves { display: block; color: var(--md-sys-color-on-surface-variant); }
+/* Zertifikate ausrollen (Einstellungen → Zertifikat, Tresor-Eintrag) */
+.rollout-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.rollout-target .banner { margin: 0; }
+.deploy-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 4px 0; }
+.deploy-row label.deploy-check { display: flex; flex-wrap: nowrap; gap: 10px; align-items: center; cursor: pointer; margin: 0; font: inherit; }
+.deploy-row input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--md-primary, currentColor); }
+.deploy-row .deploy-state { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }

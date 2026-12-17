@@ -81,6 +81,9 @@ export class KeycloakAdmin {
     return data.access_token;
   }
 
+  /** Token des Dienstkontos (Client-Credentials), z. B. für den Zertifikats-Push an das Portal. */
+  serviceToken(): Promise<string> { return this.accessToken(); }
+
   private async raw(method: string, path: string, body?: unknown): Promise<Response> {
     return this.f(`${this.o.baseUrl}/admin/realms/${encodeURIComponent(this.o.realm)}${path}`, {
       method,

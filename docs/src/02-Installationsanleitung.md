@@ -193,7 +193,7 @@ Standardmäßig **aus**. Die Kopplung erlaubt dem Portal (Pull-Modell, kein Date
 
 * dem UHD in der Support-Übersicht und im Ticket zu zeigen, welche Artikel leer oder unter Mindestbestand sind,
 * aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal mit Ticketnummer und `portal:<Anmeldename>`),
-* optional das im Vault zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
+* das TLS-Zertifikat aus dem Vault der Werkbank zu empfangen: **die Werkbank rollt es selbst aus** (Push an `/api/integration/werkbank/tls` des Portals). Dafür braucht es nur den Empfang im Portal, nicht die übrige Kopplung.
 
 Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht, und nur von der IP des Portal-Servers; Personen können diesen Pfad nicht nutzen.
 
@@ -215,7 +215,16 @@ Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` e
 
    Fragt Adresse der Werkbank, Client-Secret (verdeckt) und CA-Datei, prüft die Verbindung und schaltet die Kopplung ein. Am Ende steht „Backend erreicht die Werkbank: n Lagerartikel gelesen“.
 
-3. Optional TLS: im Vault beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen (im Portal-Skript die Frage nach dem TLS-Zertifikat mit *j* beantworten). Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
+3. TLS-Zertifikat: Die Frage im Portal-Skript „TLS-Zertifikat des Portals von der Werkbank ausrollen lassen?“ mit *J* beantworten (Standard). Nur den Empfang einschalten, ohne die übrige Kopplung: `./scripts/werkbank-kopplung.sh --zertifikat` (fragt Adresse und IP der Werkbank). Danach genügt es, das neue Portal-Zertifikat in der Werkbank in den Vault zu laden (Benutzerhandbuch, „Zertifikat automatisch ausrollen“).
+
+   Voraussetzungen: In der Werkbank ist die Nutzerverwaltung eingerichtet (Client `werkbank-admin-api`, `secrets/werkbank_kc_admin_secret`) – mit dessen Token meldet sich die Werkbank beim Portal an. Das Portal nimmt nur Tokens dieses Clients aus seinem Realm an und nur von `WERKBANK_PUSH_ALLOW_CIDR` (IP der Werkbank). Die Werkbank erreicht das Portal unter dem Ursprung von `OIDC_ISSUER` (anders: `CERT_PORTAL_URL`) und vertraut seinem Zertifikat über den CA-Speicher des Servers.
+
+   | Einstellung (Werkbank `.env`) | Standard | Wirkung |
+   |---|---|---|
+   | `CERT_AUTO_ROLLOUT` | `1` | neues Zertifikat mit passendem Hostnamen automatisch zuweisen und ausrollen |
+   | `CERT_PORTAL_PUSH` | `1` | Push an das Portal (`0` = Portal holt selbst ab, alter Weg) |
+   | `CERT_PORTAL_URL` | Ursprung von `OIDC_ISSUER` | Adresse des Portals |
+   | `CERT_VERIFY_SECONDS` | `120` | so lange auf das neue Zertifikat am Ziel warten, sonst zurückrollen |
 
 | Befehl (Werkbank) | Wirkung |
 |---|---|

@@ -622,7 +622,37 @@ Die **Glocke** warnt **30, 14 und 7 Tage** vor Ablauf und nach dem Ablauf, je Ze
 
 ## Zertifikat automatisch ausrollen
 
-Bei TLS-Einträgen mit privatem Schlüssel gibt es im Eintrag den Bereich **Automatisch ausrollen**. Ist dort *Service-Portal* gewählt und die Kopplung eingeschaltet (Installationsanleitung, „Kopplung mit dem Service-Portal“), holt sich das Portal das Zertifikat selbst ab und tauscht es aus. Daneben steht, wann es zuletzt abgeholt wurde. Für ein neues Zertifikat: neuen Eintrag anlegen und dort das Ziel wählen – das vorherige wird damit abgelöst.
+Die Werkbank rollt TLS-Zertifikate aus dem Vault **selbst** aus: auf sich selbst und auf das Service-Portal.
+
+**So geht's bei der Erneuerung:** neuen Vault-Eintrag **TLS** anlegen und die `.p12`-Datei (mit privatem Schlüssel und Kette) hochladen – fertig. Die Werkbank prüft, für welches Ziel das Zertifikat gilt (Hostname im Zertifikat), und rollt es dort aus, wenn es länger gültig ist als das bisherige. Die Meldung nach dem Speichern nennt die Ziele, das Ergebnis kommt in die **Glocke**.
+
+![Neues Zertifikat wird automatisch ausgerollt](../screenshots/158-zertifikat-hochgeladen-ausrollen.png)
+
+Je Ziel läuft das so ab:
+
+1. Zertifikat und Schlüssel werden im Backend entschlüsselt und wie beim Upload geprüft (Schlüssel passt, Hostname, Laufzeit, Schlüsselstärke, Verwendungszweck *TLS-Server*).
+2. **Werkbank:** Ablage im Volume `tls`, der Proxy übernimmt es nach `nginx -t` in wenigen Sekunden. **Service-Portal:** Übergabe per HTTPS an das Portal (angemeldet mit dem Keycloak-Dienstkonto der Werkbank, nur von ihrer IP); das Portal prüft noch einmal und installiert es.
+3. Die Werkbank baut eine TLS-Verbindung zum Ziel auf und vergleicht den Fingerabdruck. Erst dann gilt es als **ausgerollt**.
+4. Kommt das neue Zertifikat innerhalb von 2 Minuten nicht an, wird **automatisch zurückgerollt** (Werkbank: vorheriger Stand, Portal: vorheriges Zertifikat aus dem Vault).
+
+Im Vault-Eintrag zeigt **Automatisch ausrollen**, auf welche Ziele das Zertifikat geht und mit welchem Ergebnis. Dort lässt sich ein Ziel auch von Hand an- oder abwählen (z. B. ein Wildcard-Zertifikat für beide). Ein Ziel hat immer genau ein Zertifikat; wählt man ein anderes, wird das bisherige abgelöst.
+
+![Ziele im Vault-Eintrag](../screenshots/157-vault-automatisch-ausrollen.png)
+
+Die Übersicht steht unter **Einstellungen → Zertifikat** (ohne Vault-Entsperrung lesbar): je Ziel das zugewiesene Zertifikat, das letzte Ergebnis mit Hinweis, **Erneut ausrollen** und **Zurückrollen** (auf das Zertifikat vor dem letzten Ausrollen, solange es noch im Vault liegt; beides braucht den entsperrten Vault) sowie der **Verlauf**. Jeder Vorgang steht im Protokoll (`cert.rollout.*`), Schlüssel und Kennwörter nie.
+
+![Übersicht Ausrollen](../screenshots/156-zertifikat-ausrollen.png)
+
+![Ausrollen läuft](../screenshots/159-zertifikat-ausrollen-laeuft.png)
+
+| Ergebnis | Bedeutung |
+|---|---|
+| *ausgerollt* | Ziel liefert das neue Zertifikat aus (per TLS-Handshake geprüft). |
+| *zurückgerollt* | Neues Zertifikat kam nicht an; der vorherige Stand ist wieder aktiv. Hinweis lesen (z. B. Proxy-Log des Ziels). |
+| *fehlgeschlagen* | Zertifikat passt nicht (Hostname, Laufzeit …) oder das Ziel war nicht erreichbar. Am Ziel hat sich nichts geändert. |
+| *wartet auf Abholung* | Im Portal ist der Empfang nicht eingeschaltet; ein Portal mit alter Einstellung holt es selbst ab. Abhilfe: im Portal `./scripts/werkbank-kopplung.sh --zertifikat`. |
+
+Ein älteres oder gleich lange gültiges Zertifikat wird nie automatisch ausgerollt (nur von Hand über die Ziele im Eintrag). Abschalten der Automatik: `CERT_AUTO_ROLLOUT=0` in der `.env`.
 
 ## Zertifikat an Personen ohne Konto bereitstellen
 
