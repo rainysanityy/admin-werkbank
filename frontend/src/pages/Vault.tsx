@@ -11,6 +11,7 @@ import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, Vault
 import { useAuth } from '../auth/AuthProvider';
 import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
+import { OpenBaoSetupCard } from './OpenBaoSetup';
 
 type Kind = VaultItem['kind'];
 type Filter = 'all' | Kind;
@@ -347,6 +348,7 @@ export default function Vault() {
             <SealButton status={status.data} onSealed={unsealed} />
           </PageHead>
           <VaultStatusBanner status={status.data} />
+          <BaoSetup status={status.data} onDone={unsealed} />
           <ErrorBanner error={lock.error} />
           {back ? <div className="banner tone-info"><Icon name="info" /><div>Nach dem Entsperren geht es automatisch zurück zu {backLabel(back)}.</div></div> : null}
           {st ? <VaultLockScreen state={st} onUnlocked={relock} /> : <ListSkeleton rows={2} />}
@@ -356,6 +358,13 @@ export default function Vault() {
   );
 }
 
+/** Karte „OpenBao einrichten“ für Admins, solange OpenBao für die Werkbank nicht eingerichtet ist */
+function BaoSetup({ status, onDone }: { status: VaultStatus | null | undefined; onDone: () => void }) {
+  const { me } = useAuth();
+  if (me.role !== 'admin' || !status?.setup) return null;
+  return <OpenBaoSetupCard onDone={onDone} />;
+}
+
 /** Knopf „Versiegeln“ (nur Admins, nur mit OpenBao) – auch vor dem Entsperren mit dem Vault-Code sichtbar */
 function SealButton({ status, onSealed }: { status: VaultStatus | null | undefined; onSealed: () => void }) {
   const { me } = useAuth();
@@ -363,7 +372,7 @@ function SealButton({ status, onSealed }: { status: VaultStatus | null | undefin
   if (me.role !== 'admin' || !status || status.sealed) return null;
   if (status.backend !== 'openbao') {
     // sichtbar lassen, damit klar ist, warum es nicht geht
-    return <button className="btn outlined" disabled title="Versiegeln gibt es nur mit OpenBao (scripts/openbao-init.sh). Derzeit: lokale Schlüsseldatei."><Icon name="shield_lock" size={20} /> Versiegeln</button>;
+    return <button className="btn outlined" disabled title="Versiegeln gibt es nur mit OpenBao. Zuerst unten „OpenBao einrichten“."><Icon name="shield_lock" size={20} /> Versiegeln</button>;
   }
   return (
     <>
@@ -410,6 +419,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       </PageHead>
 
       <VaultStatusBanner status={status} />
+      <BaoSetup status={status} onDone={onSealed} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
         {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}
       {hyg.data && (hyg.data.old.length || hyg.data.duplicates.length) ? (

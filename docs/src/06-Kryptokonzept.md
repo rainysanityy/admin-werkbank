@@ -82,6 +82,10 @@ Werkbank-Backend                         OpenBao
 
 `secrets/werkbank_vault_keys` enthält Zeilen `<id>:<Base64 32 Byte>`. Die erste Zeile ist aktiv, ältere Zeilen bleiben zum Lesen. Diese Datei wird nur genutzt, solange OpenBao nicht eingerichtet ist, und für Einträge aus dieser Zeit.
 
+## Einrichtung über die Oberfläche
+
+Statt `scripts/openbao-init.sh` kann ein Admin (zweiter Faktor, Vault-Code) OpenBao auf der Vault-Seite einrichten. Das Backend ruft `sys/init` auf, entsperrt mit den ersten Teilen, richtet Transit, Policies (`werkbank-tresor`, `werkbank-seal`, `werkbank-backup`) und AppRoles ein und widerruft das Root-Token (auch bei Fehlern). Die Schlüsselteile gehen genau einmal per TLS an den Browser der einrichtenden Person, werden nicht gespeichert, nicht protokolliert und nach dem Schließen der Anzeige verworfen; die Zwischenablage wird geleert. Die Zugangsdaten der Werkbank (role_id, secret_id, Backup-AppRole) liegen im Volume `werkbank_bao_cred` (nur Dienstkonto, 0600); `scripts/backup.sh` übernimmt sie nach `secrets/openbao/`, damit Sicherung und Wiederherstellung unverändert bleiben. Restrisiko gegenüber dem Skript: Die Teile liegen kurz im Speicher von Backend und Browser und sind am Bildschirm sichtbar; Einrichtung deshalb nur am eigenen Arbeitsplatz ohne Bildschirmfreigabe.
+
 ## Schlüssel für Protokoll-Checkpoints
 
 `secrets/werkbank_audit_key` (Zeile `<id>:<Base64 32 Byte>`, erzeugt von `init-secrets.sh`) signiert die Checkpoints der Protokoll-Hashkette mit HMAC-SHA256. Er liegt bewusst nicht in der Datenbank: Wer nur die Datenbank ändern kann, kann keine passenden Checkpoints erzeugen. Er gehört ins Backup (`werkbank_audit_key.age`) und sollte zusätzlich bei der Revision hinterlegt sein, damit sie Exporte unabhängig prüfen kann. Rotation: neue Datei, Backend neu starten; alte Checkpoints bleiben mit dem alten Schlüssel prüfbar, solange er aufbewahrt wird.

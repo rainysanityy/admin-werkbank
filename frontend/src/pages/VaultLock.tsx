@@ -346,7 +346,9 @@ export function VaultSealDialog({ open, onClose, onSealed }: { open: boolean; on
  * Schlüsselteil ein; OpenBao erzeugt daraus ein Root-Token, das nur das Backend sieht, die Policy
  * „werkbank-seal“ setzt und sofort widerruft. Ersetzt scripts/openbao-seal-recht.sh.
  */
-function SealRightSetup({ threshold, onGranted }: { threshold: number; onGranted: () => void }) {
+export function SealRightSetup({ threshold, onGranted, finish = false }: { threshold: number; onGranted: () => void;
+  /** OpenBao ist initialisiert, aber der Werkbank fehlen die Zugangsdaten: Einrichtung mit Schlüsselteilen abschließen */
+  finish?: boolean }) {
   const snack = useSnackbar();
   const [st, setSt] = useState<SealRightState | null>(null);
   const [share, setShare] = useState('');
@@ -368,7 +370,7 @@ function SealRightSetup({ threshold, onGranted }: { threshold: number; onGranted
     try {
       const s = await api.post<SealRightState>(path, body);
       setSt(s);
-      if (s.granted || s.canSeal) { snack('Recht zum Versiegeln eingerichtet'); onGranted(); }
+      if (s.granted || s.canSeal) { snack(finish ? 'OpenBao-Einrichtung abgeschlossen' : 'Recht zum Versiegeln eingerichtet'); onGranted(); }
       return s;
     } catch (e) { setError(e); void load(); return null; } finally { setBusy(false); }
   };
@@ -383,8 +385,13 @@ function SealRightSetup({ threshold, onGranted }: { threshold: number; onGranted
   return (
     <div className="stack seal-right">
       <div className="banner tone-info"><Icon name="info" /><div className="body-m">
-        <strong>Die Werkbank darf OpenBao noch nicht versiegeln.</strong> Das wird einmalig hier eingerichtet: {req} Admins geben nacheinander ihren Schlüsselteil ein.
-        OpenBao erzeugt daraus ein kurzlebiges Root-Token, das nur die Werkbank sieht. Sie gibt sich damit ausschließlich das Recht <em>Versiegeln</em> und widerruft das Token sofort.
+        {finish ? (<>
+          <strong>OpenBao ist initialisiert, aber der Werkbank fehlen die Zugangsdaten.</strong> Zum Abschließen geben {req} Admins nacheinander ihren Schlüsselteil ein.
+          OpenBao erzeugt daraus ein kurzlebiges Root-Token, das nur die Werkbank sieht. Sie richtet damit Transit-Schlüssel, Rechte und ihre Zugangsdaten ein und widerruft das Token sofort.
+        </>) : (<>
+          <strong>Die Werkbank darf OpenBao noch nicht versiegeln.</strong> Das wird einmalig hier eingerichtet: {req} Admins geben nacheinander ihren Schlüsselteil ein.
+          OpenBao erzeugt daraus ein kurzlebiges Root-Token, das nur die Werkbank sieht. Sie gibt sich damit ausschließlich das Recht <em>Versiegeln</em> und widerruft das Token sofort.
+        </>)}
       </div></div>
       {!st ? (error ? null : <ListSkeleton rows={1} />) : !st.started ? (
         <div><button type="button" className="btn tonal" disabled={busy} onClick={() => void act('/api/vault/seal/right/start')}><Icon name="key" size={20} /> Einrichten beginnen</button></div>
@@ -399,7 +406,7 @@ function SealRightSetup({ threshold, onGranted }: { threshold: number; onGranted
             {st.contributors.length ? <span className="body-s muted">Eingegeben von: {st.contributors.join(', ')}</span> : null}
           </div>
           {st.distinct && st.youContributed ? (
-            <div className="banner tone-info"><Icon name="check" /><div className="body-m">Dein Teil ist eingegeben. Die fehlenden {req - st.progress} gibt jeweils ein anderer Admin hier im Dialog ein (Vault → Versiegeln). Die Anzeige aktualisiert sich von selbst.</div></div>
+            <div className="banner tone-info"><Icon name="check" /><div className="body-m">Dein Teil ist eingegeben. Die fehlenden {req - st.progress} gibt jeweils ein anderer Admin {finish ? 'auf der Vault-Seite' : 'hier im Dialog (Vault → Versiegeln)'} ein. Die Anzeige aktualisiert sich von selbst.</div></div>
           ) : (
             <div className="field">
               <label htmlFor="sealright-share">Dein Schlüsselteil</label>
@@ -422,7 +429,7 @@ function SealRightSetup({ threshold, onGranted }: { threshold: number; onGranted
           </div>
         </>
       )}
-      <p className="body-s muted mt-0 mb-0">Die Teile gehen verschlüsselt direkt an OpenBao und werden weder gespeichert noch protokolliert. Alternativ auf dem Server: <code className="mono">sudo werkbank-ctl ./scripts/openbao-seal-recht.sh</code>
+      <p className="body-s muted mt-0 mb-0">Die Teile gehen verschlüsselt direkt an OpenBao und werden weder gespeichert noch protokolliert. Alternativ auf dem Server: <code className="mono">sudo werkbank-ctl ./scripts/openbao-seal-recht.sh</code>{finish ? ' (richtet auch die Zugangsdaten ein, wenn sie fehlen)' : ''}
         {DEMO ? ' Demo: Jede Eingabe zählt als ein Teil.' : ''}</p>
       <ErrorBanner error={error} />
     </div>

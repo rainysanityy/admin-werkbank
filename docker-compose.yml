@@ -154,6 +154,8 @@ services:
       BAO_ROLE_ID_FILE: /run/secrets/openbao_role_id
       BAO_SECRET_ID_FILE: /run/secrets/openbao_secret_id
       BAO_TRANSIT_KEY: ${BAO_TRANSIT_KEY:-werkbank-tresor}
+      BAO_SUBNET: ${BAO_SUBNET:-172.31.250.0/28}
+      BAO_CRED_DIR: /var/lib/werkbank-bao
       MONITOR_CONCURRENCY: ${MONITOR_CONCURRENCY:-10}
       RETENTION_CHECK_DAYS: ${RETENTION_CHECK_DAYS:-90}
       RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-365}
@@ -210,6 +212,8 @@ services:
       - ${SECURITY_REPORT_DIR:-./security-report}:/host-report:ro
       # hochgeladenes TLS-Zertifikat der Werkbank (Backend schreibt, Proxy liest)
       - werkbank_tls:/tls
+      # Zugangsdaten der Werkbank zu OpenBao, wenn OpenBao über die Oberfläche eingerichtet wurde
+      - werkbank_bao_cred:/var/lib/werkbank-bao
     # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets), nur für die Gruppe des Backends (65532).
     # Rootless Docker: beide Grenzen müssen im User-Namespace gemappt sein – "0 2147483647" lehnt der Kernel ab.
     sysctls:
@@ -453,6 +457,7 @@ volumes:
   werkbank_tls:
   werkbank_bao_data:
   werkbank_bao_audit:
+  werkbank_bao_cred:
 
 secrets:
   build_ca:

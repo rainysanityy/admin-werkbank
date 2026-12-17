@@ -47,7 +47,15 @@ export interface HostItem {
   monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string;
 }
 
-export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string }
+export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string;
+  /** OpenBao vorhanden, aber für die Werkbank noch nicht eingerichtet */
+  setup?: 'uninitialized' | 'no_credentials' | 'unreachable' }
+/** Stand der OpenBao-Ersteinrichtung (nur Admins) */
+export interface OpenBaoSetupState {
+  available: boolean; reachable?: boolean; initialized?: boolean; sealed?: boolean | null; credentials?: boolean;
+  allowed?: boolean; needsCode?: boolean; defaults?: { shares: number; threshold: number };
+}
+export interface OpenBaoInitResult { keys: string[]; shares: number; threshold: number; credentialsSaved: boolean; error?: string }
 
 export interface VaultItem {
   id: string; kind: 'password' | 'tls' | 'smime' | 'ssh' | 'note'; name: string; username: string; url: string; host_id: string | null;

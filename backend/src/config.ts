@@ -85,6 +85,9 @@ const EnvSchema = z.object({
   BAO_SECRET_ID_FILE: z.string().min(1).optional(),
   BAO_TRANSIT_MOUNT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('transit'),
   BAO_TRANSIT_KEY: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('werkbank-tresor'),
+  // Zugangsdaten aus der Einrichtung über die Oberfläche (Volume) und internes Netz für die AppRole-Bindung
+  BAO_CRED_DIR: z.string().min(1).default('/var/lib/werkbank-bao'),
+  BAO_SUBNET: z.string().regex(/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/).optional(),
   // Patch-Stand: Meldung nur von der im Inventar hinterlegten IP (1 = Pflicht), Fristen für Hinweise
   PATCH_STRICT_IP: z.coerce.number().int().min(0).max(1).default(0),
   PATCH_STALE_HOURS: z.coerce.number().int().min(2).max(720).default(48),

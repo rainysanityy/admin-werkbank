@@ -265,4 +265,62 @@ export async function vaultUnsealRoutes(app: FastifyInstance, opts: UnsealOption
     }
     return rightView(req, u, after.granted);
   });
+
+  // ---------------------------------------------------------------------------------------------
+  // Ersteinrichtung von OpenBao über die Oberfläche (statt scripts/openbao-init.sh).
+  // Die Schlüsselteile gehen genau einmal an den Browser der einrichtenden Person und werden nirgends gespeichert.
+  let initRunning = false;
+  const InitBody = z.object({
+    shares: z.coerce.number().int().min(1).max(10).default(5),
+    threshold: z.coerce.number().int().min(1).max(10).default(3),
+    code: z.string().trim().regex(/^\d{6}$/).optional(),
+  }).refine((b) => b.threshold <= b.shares, { message: 'Die Schwelle darf nicht größer als die Zahl der Teile sein.' })
+    .refine((b) => b.shares === 1 || b.threshold >= 2, { message: 'Bei mehreren Teilen müssen mindestens 2 zum Entsperren nötig sein.' });
+
+  app.get('/api/vault/openbao', async (req) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    if (!unsealer) return { available: false };
+    const st = await unsealer.sealStatus().catch(() => null);
+    const enrolled = (await pool.query('SELECT 1 FROM vault_totp WHERE sub = $1 AND confirmed_at IS NOT NULL', [req.user!.sub])).rowCount ?? 0;
+    return {
+      available: true, reachable: !!st, initialized: st?.initialized ?? false, sealed: st?.sealed ?? null,
+      credentials: unsealer.hasCredentials(), allowed: opts.requireMfa && (opts.sealEnabled ?? true), needsCode: enrolled > 0,
+      defaults: { shares: 5, threshold: 3 },
+    };
+  });
+
+  app.post('/api/vault/openbao/init', { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async (req) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    if (!unsealer || !opts.crypto) throw new HttpError(409, 'OpenBao ist in dieser Installation nicht vorhanden (BAO_ADDR fehlt).', 'vault_no_openbao');
+    if (!opts.requireMfa) throw new HttpError(403, 'Einrichten über die Oberfläche geht nur mit Pflicht zum zweiten Faktor (REQUIRE_MFA=1). Sonst: scripts/openbao-init.sh.', 'seal_needs_mfa');
+    if (!(opts.sealEnabled ?? true)) throw new HttpError(403, 'Über die Oberfläche abgeschaltet (VAULT_WEB_SEAL=0). Bitte scripts/openbao-init.sh nutzen.', 'seal_disabled');
+    const body = InitBody.safeParse(req.body);
+    if (!body.success) throw new HttpError(400, body.error.issues[0]?.message ?? 'Eingabe ungültig', 'bao_init_format');
+    // Wer einen Vault-Code hat, bestätigt damit (frisch, gegen Wiederverwendung geschützt)
+    const enrolled = (await pool.query('SELECT 1 FROM vault_totp WHERE sub = $1 AND confirmed_at IS NOT NULL', [req.user!.sub])).rowCount ?? 0;
+    if (enrolled) {
+      if (!body.data.code) throw new HttpError(400, 'Bitte deinen Vault-Code (6 Ziffern) eingeben.', 'totp_required');
+      await verifyVaultCode(pool, opts.crypto, req, body.data.code, 'confirm');
+    }
+    if (initRunning) throw new HttpError(409, 'Die Einrichtung läuft bereits.', 'bao_init_running');
+    initRunning = true;
+    try {
+      const r = await unsealer.initialize(body.data.shares, body.data.threshold);
+      await writeAudit(pool, req, { action: 'vault.openbao.init', entityType: 'vault', entityId: 'openbao', outcome: r.error ? 'failure' : 'success',
+        details: { shares: r.shares, threshold: r.threshold, credentials_saved: r.credentialsSaved, ...(r.error ? { error: r.error } : {}) } });
+      const name = req.user!.name || req.user!.username;
+      await notify(pool, { audience: 'admin', kind: 'vault.openbao', severity: r.error ? 'warning' : 'success',
+        title: r.error ? 'OpenBao-Einrichtung unvollständig' : 'OpenBao eingerichtet',
+        body: `${name} hat OpenBao eingerichtet (${r.shares} Schlüsselteile, ${r.threshold} zum Entsperren). ${r.error ? `Fehler: ${r.error}` : 'Neue Vault-Einträge werden jetzt über OpenBao verschlüsselt.'}`,
+        link: '/vault' }).catch(() => undefined);
+      return r;
+    } finally { initRunning = false; }
+  });
+
+  /** Bestätigung „alle Teile verteilt“ – nur fürs Protokoll */
+  app.post('/api/vault/openbao/verteilt', async (req) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    await writeAudit(pool, req, { action: 'vault.openbao.shares_distributed', entityType: 'vault', entityId: 'openbao' });
+    return { ok: true };
+  });
 }

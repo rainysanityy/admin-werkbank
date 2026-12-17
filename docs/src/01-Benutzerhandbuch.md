@@ -554,6 +554,27 @@ Die Standardsequenz `{USERNAME}{TAB}{PASSWORD}{ENTER}` passt hier nicht, weil es
 
 Einrichten, Entsperren, Fehlversuche, Sperren und Zurücksetzen stehen im Protokoll.
 
+## OpenBao einrichten
+
+Solange OpenBao noch nicht eingerichtet ist, verschlüsselt der Vault mit einer lokalen Schlüsseldatei, und es gibt nichts zu versiegeln (der Knopf **Versiegeln** ist ausgegraut). Admins sehen dann auf der Vault-Seite die Karte **OpenBao einrichten**.
+
+1. Mit den Personen absprechen, die die Schlüsselteile verwahren (Standard: 5 Teile, 3 zum Entsperren nötig).
+2. Zahlen prüfen, eigenen **Vault-Code** eingeben (falls eingerichtet) und bestätigen, dass die Teile jetzt sicher weitergegeben werden können.
+3. **OpenBao jetzt einrichten**. Die Werkbank initialisiert und entsperrt OpenBao, legt Transit-Schlüssel, Rechte (auch zum Versiegeln) und ihre Zugangsdaten an und widerruft das Root-Token.
+4. Die Schlüsselteile erscheinen **genau einmal**. Jeden Teil anzeigen oder kopieren, der verwahrenden Person übergeben (z. B. versiegelter Umschlag) und **übergeben** abhaken. Erst wenn alle abgehakt sind, schließt **Alle Teile übergeben – Anzeige schließen** die Anzeige. Die Werkbank speichert die Teile nicht.
+
+![OpenBao einrichten](../screenshots/168-openbao-einrichten.png)
+
+![Schlüsselteile einmal anzeigen](../screenshots/169-openbao-schluesselteile.png)
+
+Danach werden neue Einträge über OpenBao verschlüsselt; bestehende bleiben mit der lokalen Schlüsseldatei lesbar. Ein Neustart ist nicht nötig. **Versiegeln** ist sofort möglich.
+
+![Nach der Einrichtung](../screenshots/170-openbao-eingerichtet.png)
+
+* Nur Admins, nur mit Pflicht zum zweiten Faktor. Im Protokoll stehen `vault.openbao.init` und `vault.openbao.shares_distributed`, nie die Teile.
+* Scheitert ein Schritt nach der Initialisierung, zeigt die Seite die Teile trotzdem (unbedingt verteilen!) und danach die Karte **OpenBao-Einrichtung abschließen**: drei Admins geben dort ihre Teile ein, die Werkbank holt die fehlenden Schritte nach. Dieselbe Karte erscheint, wenn OpenBao mit dem Skript eingerichtet wurde, die Werkbank aber keine Zugangsdaten hat.
+* Alternativ auf dem Server: `sudo werkbank-ctl ./scripts/openbao-init.sh`.
+
 ## Vault nach Neustart entsperren (OpenBao)
 
 Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**. Dann zeigt die Vault-Seite statt der Code-Abfrage die Karte **Vault versiegelt**. Gebraucht werden 3 der 5 Schlüsselteile aus der Ersteinrichtung.

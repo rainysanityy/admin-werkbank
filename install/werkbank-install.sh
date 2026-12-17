@@ -466,6 +466,8 @@ ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 # -----------------------------------------------------------------------------
 bao_ready=no
 [[ -s "${APP_DIR}/secrets/openbao/role_id" ]] && bao_ready=yes
+# oder über die Vault-Seite eingerichtet (Zugangsdaten im Backend-Volume)
+[[ $bao_ready == no ]] && as_wb bash -c "cd '${APP_DIR}' && docker compose exec -T backend test -s /var/lib/werkbank-bao/role_id" >/dev/null 2>&1 && bao_ready=yes
 # Darf die Werkbank OpenBao versiegeln (Knopf „Versiegeln“ auf der Vault-Seite)? Nur prüfen, Einrichten braucht 3 Verwahrende.
 seal_state=""
 if [[ $bao_ready == yes ]]; then
@@ -478,7 +480,7 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
 
   1. Keycloak (Rollen, Clients, Nutzerverwaltung):
        sudo ${APP_DIR}/install/keycloak-setup.sh
-  2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
+  2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden, am einfachsten auf der Vault-Seite (OpenBao einrichten), sonst:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
        sudo werkbank-ctl ./scripts/openbao-init.sh
        sudo werkbank-ctl docker compose up -d --force-recreate backend
      Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende, auch direkt im Dialog Vault → Versiegeln):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')

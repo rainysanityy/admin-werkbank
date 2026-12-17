@@ -165,6 +165,8 @@ let demoUnlockedUntil: string | null = null;
 // ?versiegelt-hand: von Hand versiegelt (mit Grund), noch kein Teil eingegeben; ?ohne-siegelrecht: OpenBao-Recht fehlt noch
 let demoSeal = { sealed: demoSearch.includes('versiegelt'), progress: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? 1 : 0,
   contributors: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? ['lmuster'] : [] as string[] };
+// ?openbao-neu: OpenBao noch nicht eingerichtet (Vault mit lokaler Schlüsseldatei)
+let demoBaoNew = demoSearch.includes('openbao-neu');
 let demoCanSeal = !demoSearch.includes('ohne-siegelrecht');
 // ?siegelrecht-teil: Einrichtung des Rechts läuft, 1 von 3 Teilen eingegeben
 let demoRight = { started: demoSearch.includes('siegelrecht-teil'), progress: demoSearch.includes('siegelrecht-teil') ? 1 : 0,
@@ -921,6 +923,14 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     }
     return r({ subnet: { ...s, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 }, hosts, free });
   }
+  if (path === '/api/vault/openbao') return r({ available: true, reachable: true, initialized: !demoBaoNew, sealed: false, credentials: !demoBaoNew, allowed: true, needsCode: true, defaults: { shares: 5, threshold: 3 } });
+  if (path === '/api/vault/openbao/init') {
+    const b = (body ?? {}) as { shares?: number; threshold?: number };
+    demoBaoNew = false;
+    const keys = Array.from({ length: b.shares ?? 5 }, (_, i) => btoa(String.fromCharCode(...Array.from({ length: 33 }, (_, j) => (i * 37 + j * 11 + 5) % 256))));
+    return r({ keys, shares: b.shares ?? 5, threshold: b.threshold ?? 3, credentialsSaved: true });
+  }
+  if (path === '/api/vault/openbao/verteilt') return r({ ok: true });
   if (path.startsWith('/api/vault/seal/right')) {
     if (path.endsWith('/start')) demoRight = { started: true, progress: 0, contributors: [] };
     if (path.endsWith('/cancel')) demoRight = { started: false, progress: 0, contributors: [] };
@@ -950,6 +960,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
       lastSeal: demoSeal.sealed ? demoLastSeal : null });
   }
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });
+  if (path === '/api/vault/status' && demoBaoNew) return r({ backend: 'local', ready: true, setup: 'uninitialized', message: 'Verschlüsselung mit lokaler Schlüsseldatei (AES-256-GCM). OpenBao ist noch nicht eingerichtet: Admins richten es hier auf der Vault-Seite ein.' });
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });
   if (path === '/api/vault') return r(VAULT);
   m = /^\/api\/vault\/([^/]+)$/.exec(path);

@@ -60,7 +60,8 @@ if [[ "$MODE" == check ]]; then
         (res) => { let x = ""; res.on("data", (c) => x += c); res.on("end", () => { let j = {}; try { j = x ? JSON.parse(x) : {}; } catch {} ok({ status: res.statusCode, data: j }); }); });
       q.on("error", no); if (d) q.write(d); q.end(); });
     (async () => {
-      const l = await req("POST", "auth/approle/login", { role_id: rd(e.BAO_ROLE_ID_FILE), secret_id: rd(e.BAO_SECRET_ID_FILE) });
+      const any = (f, g) => { try { const v = rd(f); if (v) return v; } catch {} try { return rd(g); } catch { return ""; } };
+      const l = await req("POST", "auth/approle/login", { role_id: any(e.BAO_ROLE_ID_FILE, "/var/lib/werkbank-bao/role_id"), secret_id: any(e.BAO_SECRET_ID_FILE, "/var/lib/werkbank-bao/secret_id") });
       const t = l.data.auth && l.data.auth.client_token; if (!t) { console.log("anmeldung-fehlgeschlagen"); return; }
       const c = await req("POST", "sys/capabilities-self", { paths: ["sys/seal"] }, t);
       console.log(c.status === 200 ? (c.data["sys/seal"] || c.data.capabilities || []).join(",") : "keine");

@@ -142,17 +142,21 @@ Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Zeigt der Browser **42
 Diesen Schritt nur mit den fünf Verwahrenden durchführen. Die Schlüsselteile erscheinen **einmalig** auf dem Bildschirm und werden nirgends gespeichert.
 :::
 
+**Über die Oberfläche (empfohlen):** Als Admin anmelden, **Vault** öffnen. Die Karte **OpenBao einrichten** erscheint, solange OpenBao noch nicht eingerichtet ist. Teile und Schwelle prüfen (Standard 5 und 3), eigenen Vault-Code eingeben (falls schon eingerichtet), bestätigen, **OpenBao jetzt einrichten**. Danach zeigt die Seite die Schlüsselteile **einmal** an; jeden Teil der verwahrenden Person übergeben und abhaken, erst dann lässt sich die Anzeige schließen. Kein Neustart nötig; Benutzerhandbuch, Abschnitt „OpenBao einrichten“.
+
+**Auf dem Server (Alternative):**
+
 ```bash
 sudo werkbank-ctl ./scripts/openbao-init.sh
 sudo werkbank-ctl docker compose up -d --force-recreate backend
 ```
 
-Das Skript
+Beide Wege
 
 1. initialisiert OpenBao mit fünf Schlüsselteilen, von denen drei zum Entsperren nötig sind,
 2. entsperrt OpenBao,
 3. legt den Transit-Schlüssel `werkbank-tresor` an (abgeleitet, nicht exportierbar, nicht löschbar, jährliche Rotation),
-4. legt die AppRoles `werkbank` (nur Ver- und Entschlüsseln) und `werkbank-backup` (nur Snapshot) an,
+4. legt die AppRoles `werkbank` (nur Ver- und Entschlüsseln; über die Oberfläche zusätzlich Versiegeln) und `werkbank-backup` (nur Snapshot) an,
 5. widerruft das Root-Token,
 6. zeigt die fünf Schlüsselteile an.
 
