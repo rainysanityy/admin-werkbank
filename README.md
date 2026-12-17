@@ -40,7 +40,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
-    <td width="50%"><img src="docs/screenshots/82-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
+    <td width="50%"><img src="docs/screenshots/139-sicherheit-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> (unter Sicherheit) – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/92-doku-editor.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Texteditor wie Word, Versionen und Freigabe</sub></td>
@@ -75,7 +75,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/114-link-kategorien.png" alt="Kategorien sortieren"><br><sub><b>Kategorien verwalten</b> – sortieren, verschachteln, umbenennen</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
+    <td width="50%"><img src="docs/screenshots/138-rollen-sicherheit-onboarding.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten (auch Sicherheit, Zertifikats-Ablauf, Onboarding)</sub></td>
     <td width="50%"><img src="docs/screenshots/75-abteilungsleiter-uptime-lesen.png" alt="Nur lesen"><br><sub><b>Nur lesend freigegeben</b> – Abteilungsleiter sieht Uptime ohne Bearbeiten</sub></td>
   </tr>
   <tr>

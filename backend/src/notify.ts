@@ -69,17 +69,17 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
       if (h.overdue) {
         await notify(db, { audience: 'admin', kind: 'patch.security', severity: 'error',
           title: `${h.hostname}: ${h.updates_security} Sicherheitsupdate${h.updates_security === 1 ? '' : 's'} seit über ${opts.patches.securityDays} Tagen offen`,
-          link: `/inventar/patches?host=${h.id}`, dedupeKey: `patch:sec:${h.id}:${week}` });
+          link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:sec:${h.id}:${week}` });
         count++;
       }
       if (h.reboot_required) {
         await notify(db, { audience: 'admin', kind: 'patch.reboot', severity: 'warning', title: `${h.hostname}: Neustart nötig (Kernel oder Bibliotheken aktualisiert)`,
-          link: `/inventar/patches?host=${h.id}`, dedupeKey: `patch:reboot:${h.id}:${week}` });
+          link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:reboot:${h.id}:${week}` });
         count++;
       }
       if (h.stale) {
         await notify(db, { audience: 'admin', kind: 'patch.stale', severity: 'warning', title: `${h.hostname}: Patch-Agent meldet sich nicht (über ${opts.patches.staleHours} h)`,
-          link: `/inventar/patches?host=${h.id}`, dedupeKey: `patch:stale:${h.id}:${week}` });
+          link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:stale:${h.id}:${week}` });
         count++;
       }
     }

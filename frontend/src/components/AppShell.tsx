@@ -9,7 +9,8 @@ import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
 import { SearchButton } from './SearchPalette';
 
-interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId }
+/** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders) */
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean }
 
 const NAV: NavEntry[] = [
   { to: '/', label: 'Start', icon: 'home', end: true, all: true },
@@ -19,12 +20,13 @@ const NAV: NavEntry[] = [
   { to: '/ssh', label: 'SSH', icon: 'terminal' },
   { to: '/rdp', label: 'RDP', icon: 'desktop' },
   { to: '/vault', label: 'Vault', icon: 'lock' },
-  { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check' },
+  { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check', page: 'sicherheit', alsoPage: 'server' },
+  { to: '/zertifikate', label: 'Zertifikate', icon: 'certificate', page: 'zertifikate', notAdmin: true },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
   { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
-  { to: '/onboarding', label: 'Onboarding intern', icon: 'rocket' },
+  { to: '/onboarding', label: 'Onboarding intern', icon: 'rocket', page: 'onboarding' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 
@@ -32,7 +34,7 @@ function NavItems() {
   const { me } = useAuth();
   return (
     <>
-      {NAV.filter((i) => me.role === 'admin' || i.all || (i.page && pageLevel(me, i.page))).map((i) => (
+      {NAV.filter((i) => (me.role === 'admin' ? !i.notAdmin : i.all || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>

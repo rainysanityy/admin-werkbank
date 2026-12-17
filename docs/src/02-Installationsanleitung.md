@@ -235,7 +235,7 @@ Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der 
 4. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
    * **Linux** (Fedora/RHEL/Rocky: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Der Block beginnt mit `sudo bash -s <<'WERKBANK_AGENT'` und läuft als Ganzes als root – komplett einfügen, mit einem sudo-berechtigten Konto. Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
    * **Windows Server** (PowerShell 5.1 als Administrator): Skript und Token nach `C:\ProgramData\WerkbankAgent`, `-Install -Url https://WERKBANK_HOSTNAME` setzt die Rechte (nur SYSTEM und Administratoren) und legt eine stündliche Aufgabe als SYSTEM an.
-5. Nach einigen Minuten steht der Server unter *Server & IPs → Patch-Stand* als *Aktuell*, *Updates offen* usw.
+5. Nach einigen Minuten steht der Server unter *Sicherheit → Patch-Stand* als *Aktuell*, *Updates offen* usw.
 
 **Ab Agent-Version 1.1 (Linux)** meldet der Agent zusätzlich an `/api/agent/security-report` (Seite *Sicherheit*):
 

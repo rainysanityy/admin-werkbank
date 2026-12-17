@@ -53,7 +53,7 @@ const serverRoutes = (
     <Route path="/inventar" element={<Inventory />} />
     <Route path="/inventar/netze" element={<Inventory tab="subnets" />} />
     <Route path="/inventar/netze/:id" element={<SubnetDetail />} />
-    <Route path="/inventar/patches" element={<Inventory tab="patches" />} />
+    <Route path="/inventar/patches" element={<MovedTo to="/sicherheit/patches" />} />
     <Route path="/inventar/server/:id" element={<HostProfile />} />
   </>
 );
@@ -69,12 +69,36 @@ const stockRoutes = (
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
   </>
 );
+// Sicherheit: Härtung, Anmeldungen, Zugriffsprüfung mit Freigabe „Sicherheit“; Patch-Stand auch mit „Server & IPs“ (Security.tsx prüft je Tab)
+const securityRoutes = (
+  <>
+    <Route path="/sicherheit" element={<Security />} />
+    <Route path="/sicherheit/patches" element={<Security tab="patches" />} />
+    <Route path="/sicherheit/anmeldungen" element={<Security tab="logins" />} />
+    <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
+    <Route path="/sicherheit/ssh-sitzungen" element={<Security tab="ssh" />} />
+    <Route path="/sicherheit/rdp-sitzungen" element={<Security tab="rdp" />} />
+  </>
+);
+const onboardingRoutes = (
+  <>
+    <Route path="/onboarding" element={<OnboardingList />} />
+    <Route path="/onboarding/vorlagen" element={<OnboardingTemplates />} />
+    <Route path="/onboarding/:id" element={<OnboardingDetail />} />
+  </>
+);
 const docRoutes = (
   <>
     <Route path="/doku" element={<Docs />} />
     <Route path="/doku/:id" element={<Docs />} />
   </>
 );
+
+/** Verschobene Seite (z. B. Patch-Stand unter Sicherheit): Adresse mit ?host=… mitnehmen */
+function MovedTo({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
+}
 
 /** Alte Adresse /tresor (z. B. Links in älteren Benachrichtigungen) → /vault */
 function TresorRedirect() {
@@ -99,6 +123,9 @@ export default function App() {
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}
             {pageLevel(me, 'server') ? serverRoutes : null}
             {pageLevel(me, 'doku') ? docRoutes : null}
+            {pageLevel(me, 'sicherheit') || pageLevel(me, 'server') ? securityRoutes : null}
+            {pageLevel(me, 'onboarding') ? onboardingRoutes : null}
+            {pageLevel(me, 'zertifikate') ? <Route path="/zertifikate" element={<Certificates />} /> : null}
             <Route path="/werkzeuge" element={<Tools />} />
             <Route path="/werkzeuge/:tool" element={<Tools />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -117,26 +144,22 @@ export default function App() {
           {taskRoutes}
           {uptimeRoutes}
           {serverRoutes}
-          <Route path="/inventar/ssh" element={<Inventory tab="ssh" />} />
-          <Route path="/inventar/rdp" element={<Inventory tab="rdp" />} />
+          <Route path="/inventar/ssh" element={<Navigate to="/sicherheit/ssh-sitzungen" replace />} />
+          <Route path="/inventar/rdp" element={<Navigate to="/sicherheit/rdp-sitzungen" replace />} />
           <Route path="/rdp" element={<RdpStart />} />
           <Route path="/rdp/sitzung" element={<RdpSession />} />
           <Route path="/ssh" element={<SshStart />} />
           <Route path="/ssh/terminal" element={<SshTerminal />} />
           <Route path="/ssh/mehrere" element={<SshMulti />} />
           <Route path="/zertifikate" element={<Certificates />} />
-          <Route path="/sicherheit" element={<Security />} />
-          <Route path="/sicherheit/anmeldungen" element={<Security tab="logins" />} />
-          <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
+          {securityRoutes}
           {docRoutes}
           <Route path="/vault" element={<Vault />} />
           <Route path="/tresor" element={<TresorRedirect />} />
           <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
-          <Route path="/onboarding" element={<OnboardingList />} />
-          <Route path="/onboarding/vorlagen" element={<OnboardingTemplates />} />
-          <Route path="/onboarding/:id" element={<OnboardingDetail />} />
+          {onboardingRoutes}
           <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />

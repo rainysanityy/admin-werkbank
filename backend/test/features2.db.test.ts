@@ -120,7 +120,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     // Hinweise: Sicherheitsupdates über Frist
     await pool.query("UPDATE patch_reports SET security_since = now() - interval '10 days' WHERE host_id = $1", [hostId]);
     await runNoticeJob(pool, { patches: { securityDays: 7, staleHours: 48 } });
-    const n = await pool.query("SELECT kind FROM notifications WHERE link = $1", [`/inventar/patches?host=${hostId}`]);
+    const n = await pool.query("SELECT kind FROM notifications WHERE link = $1", [`/sicherheit/patches?host=${hostId}`]);
     expect(n.rows.map((r) => r.kind)).toEqual(expect.arrayContaining(['patch.security', 'patch.reboot']));
     const audit = await pool.query("SELECT details->>'reason' AS r FROM audit_log WHERE action = 'patch.report' AND outcome = 'denied' ORDER BY id DESC LIMIT 2");
     expect(audit.rows.map((r) => r.r)).toEqual(expect.arrayContaining(['ip_mismatch', 'unknown_token']));

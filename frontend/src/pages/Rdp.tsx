@@ -472,7 +472,7 @@ export function RdpStart() {
   return (
     <>
       <PageHead title="RDP" sub="Windows-Server im Browser – Zugangsdaten aus dem Vault, Zertifikat geprüft, jede Sitzung wird verschlüsselt aufgezeichnet.">
-        <Link className="btn outlined" to="/inventar/rdp"><Icon name="history" size={20} /> Alle Sitzungen</Link>
+        <Link className="btn outlined" to="/sicherheit/rdp-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>{OFF_TEXT}</div></div> : null}
       <ErrorBanner error={hosts.error} />

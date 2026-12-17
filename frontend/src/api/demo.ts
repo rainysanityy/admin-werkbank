@@ -176,16 +176,18 @@ let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: str
   { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
-type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
+type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'sicherheit' | 'zertifikate' | 'onboarding';
 let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
   { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
   { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'aufgaben', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'server', role: 'extern', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440) },
+  { page: 'sicherheit', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(60) },
+  { page: 'zertifikate', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(60) },
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
-  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write' }
+  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write', sicherheit: 'write', zertifikate: 'read', onboarding: 'write' }
   : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
@@ -800,11 +802,14 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin' }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
-    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' }],
+    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
+      { id: 'sicherheit', name: 'Sicherheit' }, { id: 'zertifikate', name: 'Zertifikats-Ablauf', readOnly: true }, { id: 'onboarding', name: 'Onboarding intern' }],
     locked: [
       { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
       { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
       { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
+      { id: 'ssh', name: 'SSH (auch Mehrere Server)', reason: 'Anmeldung auf Servern mit eigenem Schlüssel aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
+      { id: 'rdp', name: 'Remote Desktop', reason: 'Anmeldung auf Servern mit eigenen Zugangsdaten aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
     ],
     grants: demoPageGrants,
   });

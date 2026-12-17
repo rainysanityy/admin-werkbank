@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { APP_VERSION } from '../config.js';
-import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES } from '../pageAccess.js';
+import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES, READ_ONLY_PAGES } from '../pageAccess.js';
 import { HttpError } from '../util.js';
 import { requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js';
 
@@ -25,7 +25,7 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       'SELECT page, role, level, granted_by, granted_at FROM page_grants ORDER BY page, role');
     return {
       roles: PAGE_ROLES,
-      pages: PAGE_CATALOG.map(({ id, name }) => ({ id, name })),
+      pages: PAGE_CATALOG.map((p) => ({ id: p.id, name: p.name, readOnly: READ_ONLY_PAGES.includes(p.id) })),
       locked: LOCKED_PAGES,
       grants: rows.filter((r) => (PAGE_IDS as string[]).includes(r.page)),
     };
@@ -41,6 +41,8 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     }).strict().parse(req.body);
     const want = new Map(b.grants.map((g) => [`${g.page}|${g.role}`, g.level]));
     if (want.size !== b.grants.length) throw new HttpError(400, 'Jede Seite darf je Rolle nur einmal vorkommen.', 'duplicate_grant');
+    const ro = b.grants.find((g) => g.level === 'write' && (READ_ONLY_PAGES as string[]).includes(g.page));
+    if (ro) throw new HttpError(400, `„${PAGE_CATALOG.find((p) => p.id === ro.page)?.name ?? ro.page}“ kann nur gelesen werden.`, 'read_only_page');
     const changes: string[] = [];
     const client = await pool.connect();
     try {

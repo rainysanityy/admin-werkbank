@@ -136,7 +136,7 @@ export default function HostProfile() {
             </Section>
           ) : null}
 
-          <Section icon="shield" title="Patch-Stand" link={{ to: `/inventar/patches?host=${h.id}`, label: 'Details' }}>
+          <Section icon="shield" title="Patch-Stand" link={{ to: `/sicherheit/patches?host=${h.id}`, label: 'Details' }}>
             {!p?.agent ? <p className="body-m muted mt-0 mb-0">Kein Patch-Agent eingerichtet.{admin ? ' Unter Patch-Stand → Server → Agent einrichten.' : ''}</p> : !p.reported_at ? (
               <p className="body-m muted mt-0 mb-0">Der Agent ist eingerichtet, hat sich aber noch nicht gemeldet.</p>
             ) : (
@@ -172,7 +172,7 @@ export default function HostProfile() {
           ) : null}
 
           {data.sessions ? (
-            <Section icon="history" title="Letzte Sitzungen" link={{ to: '/inventar/ssh', label: 'Alle Sitzungen' }}>
+            <Section icon="history" title="Letzte Sitzungen" link={{ to: '/sicherheit/ssh-sitzungen', label: 'Alle Sitzungen' }}>
               <div className="title-s">SSH</div>
               <Sessions list={data.sessions.ssh} kind="ssh" />
               <div className="title-s">RDP</div>

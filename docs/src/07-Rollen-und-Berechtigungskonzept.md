@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.0"
+version: "1.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -45,7 +45,10 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 | Server & IPs (mit Patch-Stand) | `/api/hosts`, `/api/subnets`, `/api/patches` | Aus | Aus |
 | Lager | `/api/stock` | Bearbeiten | Aus |
 | Dokumentation | `/api/docs` | Aus | Aus |
-| Web-SSH, SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
+| Sicherheit (Härtung aller Server, Patch-Stand, Anmeldungen, Zugriffsprüfung) | `/api/security`, `/api/access-reviews`, `/api/patches` | Aus | Aus |
+| Zertifikats-Ablauf (nur *Aus* oder *Lesen*) | `/api/certs` | Aus | Aus |
+| Onboarding intern | `/api/onboarding`, `/api/onboarding-templates` | Aus | Aus |
+| Web-SSH (auch Mehrere Server), SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Web-RDP, RDP-Sitzungen, Zertifikate und Aufzeichnungen | `/api/rdp` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Vault, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 
@@ -54,6 +57,13 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 * Die globale Suche (`/api/search`) liefert je Rolle nur Treffer aus freigegebenen Seiten; Vault-Einträge findet sie nur für Admins, Geheimnisse nie.
 * „Zuständig“ in den Aufgaben kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat. Lager-Hinweise der Glocke gehen an Rollen mit Lager-Freigabe.
 * Vault, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
+* **SSH und Remote Desktop** stehen seit Version 1.3 ebenfalls in der Liste, bleiben aber fest bei Admins: Eine Sitzung braucht einen **eigenen** SSH-Schlüssel bzw. eigene RDP-Zugangsdaten im Vault, und der Vault mit persönlicher TOTP-Entsperrung ist nur für Admins vorgesehen (Entscheidung Dezember 2026). Die aufgezeichneten SSH- und RDP-Sitzungen liegen unter *Sicherheit* und sind dort nur für Admins sichtbar.
+* **Sicherheit, Zertifikats-Ablauf, Onboarding intern** sind seit Version 1.3 (Migration 035) freigebbar; Standard bleibt *Aus*, also wie vorher nur Admins. Die Oberfläche markiert die personenbezogenen Seiten:
+  * *Sicherheit* zeigt Anmeldungen mit Konto und Quell-IP, alle Gruppen und Rollen aus Keycloak und die Schwachstellen der Server. Nur an Personen mit Revisions- oder Prüfaufgabe freigeben, bevorzugt *Lesen*. Mit *Bearbeiten* darf die Rolle die Zugriffsüberprüfung anlegen, entscheiden und abschließen, aber **nie über den eigenen Zugriff** (Vier-Augen-Prinzip, Schnittstelle antwortet 403 `review_self`).
+  * *Patch-Stand* steht unter *Sicherheit* und bleibt auch mit *Server & IPs* sichtbar (eine der beiden Freigaben genügt).
+  * *Zertifikats-Ablauf* enthält keine Geheimnisse (Name, Aussteller, Server, Ablaufdatum) und kann nur gelesen werden. Verweise in den Vault erscheinen nur für Admins.
+  * *Onboarding intern* enthält Namen, Startdatum und Notizen neuer Kolleginnen und Kollegen. Löschen bleibt Admins vorbehalten.
+  * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht weiterhin nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
 ## Werkzeug-Freigaben je Rolle
@@ -105,9 +115,12 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Kommentare und Verlauf ändern oder löschen | – (append-only) | – | – | – |
 | Uptime ansehen und pflegen | ✓ | – | – | – |
 | Wartungsfenster planen, beenden | ✓ | wenn *Uptime: Bearbeiten* | – | – |
-| Patch-Stand ansehen | ✓ | wenn *Server & IPs* freigegeben | – | – |
-| Server-Steckbrief ansehen | ✓ (alle Abschnitte) | wenn *Server & IPs* freigegeben; Uptime, Aufgaben, Doku nur mit deren Freigabe; Sitzungen und Zertifikate nie | – | – |
-| Zertifikats-Ablauf (Vault, TLS-Prüfungen, RDP) | ✓ (ohne Vault-Entsperrung, nur öffentliche Daten) | – | – | – |
+| Patch-Stand ansehen (unter *Sicherheit*) | ✓ | wenn *Server & IPs* oder *Sicherheit* freigegeben | – | – |
+| Server-Steckbrief ansehen | ✓ (alle Abschnitte) | wenn *Server & IPs* freigegeben; Uptime, Aufgaben, Doku, Zertifikate nur mit deren Freigabe; Sitzungen nie | – | – |
+| Zertifikats-Ablauf (Vault, TLS-Prüfungen, RDP) | ✓ (ohne Vault-Entsperrung, nur öffentliche Daten) | wenn *Zertifikats-Ablauf: Lesen* (ohne Verweise in den Vault) | – | – |
+| Härtung aller Server, Anmeldungen ansehen | ✓ | wenn *Sicherheit: Lesen* | – | – |
+| Zugriffsüberprüfung ansehen | ✓ | wenn *Sicherheit: Lesen* | – | – |
+| Zugriffsüberprüfung anlegen, entscheiden, abschließen | ✓ | wenn *Sicherheit: Bearbeiten*; nie über den eigenen Zugriff | – | – |
 | Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |
 | Web-SSH-Terminal öffnen (Schlüssel aus dem Vault) | ✓ nur mit **eigenen** SSH-Schlüsseln (selbst hochgeladen; Vault entsperrt, protokolliert, aufgezeichnet) | – | – | – |
 | SSH auf mehreren Servern (bis 10 gleichzeitig) | ✓ wie Web-SSH je Server; Lauf protokolliert (`ssh.batch.run`), riskante Befehle nur mit Bestätigung | – | – | – |
@@ -115,7 +128,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | RDP-Kennwort im Vault anzeigen | ✗ für niemanden (nach erster RDP-Nutzung oder Sperre; nur das RDP-Gateway erhält es) | – | – | – |
 | RDP-Zugang sehen und nutzen | ✓ nur eigene (Besitz wie SSH-Schlüssel; fremde unsichtbar) | – | – | – |
 | Reihenfolge und Favoriten auf SSH-/RDP-Startseite | ✓ nur für das eigene Konto | – | – | – |
-| SSH-Aufzeichnungen abspielen, Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – | – | – |
+| SSH-/RDP-Sitzungen und Aufzeichnungen (unter *Sicherheit*), Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – (nicht freigebbar) | – | – |
 | Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
 | Dokumentation schreiben, hochladen, freigeben | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
 | Doku-Seite löschen | ✓ (protokolliert) | – | – | – |
@@ -140,7 +153,9 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Benachrichtigungen (je Konto entfernen) | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
 | Nutzer: Konto endgültig löschen | ✓ (Bestätigung per Anmeldename; nur Konten mit Werkbank-Zugang oder in der Werkbank angelegte; nie das eigene, nie der letzte Admin; protokolliert `user.delete`) | – | – | – |
-| Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
+| Onboarding: ansehen | ✓ | wenn *Onboarding intern: Lesen* | – | – |
+| Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | wenn *Onboarding intern: Bearbeiten*; sonst eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
+| Onboarding löschen | ✓ (protokolliert) | – | – | – |
 | Seiten und Werkzeuge für Externe | ✓ freigeben | Extern: nur freigegebene Seiten und Werkzeuge | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
@@ -218,3 +233,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.1 | Dezember 2026 | Seite *Sicherheit* nur Admin (nicht freigebbar); quartalsweise Zugriffsüberprüfung für Werkbank, Portal und Keycloak mit PDF-Nachweis |
 | 1.1 | Dezember 2026 | Rolle Extern: Seiten wie bei UHD und Abteilungsleitern freigebbar (Aus/Lesen/Bearbeiten) |
 | 1.2 | Dezember 2026 | Server-Steckbrief (Abschnitte je Freigabe), Zertifikats-Ablauf, SSH auf mehreren Servern, Vault-Hygiene (nur Admins) |
+| 1.3 | Dezember 2026 | Sicherheit, Zertifikats-Ablauf und Onboarding intern freigebbar (Standard Aus, Migration 035); SSH und Remote Desktop in der Rollenliste, fest Admin; Patch-Stand und SSH-/RDP-Sitzungen unter *Sicherheit*; Zugriffsüberprüfung nie über den eigenen Zugriff |

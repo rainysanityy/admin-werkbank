@@ -288,7 +288,7 @@ Die Detailseite eines Netzes zeigt alle Server darin, die Belegung und die **nä
 
 ## Patch-Stand
 
-Unter *Server & IPs → Patch-Stand* steht für jeden Server, wie aktuell er ist. Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
+Unter *Sicherheit → Patch-Stand* steht für jeden Server, wie aktuell er ist. (Bis Dezember 2026 lag der Patch-Stand unter *Server & IPs*; alte Links leiten weiter.) Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
 
 * offene Updates und davon **Sicherheitsupdates** (mit Paketliste: installierte und verfügbare Version),
 * ob ein **Neustart nötig** ist (z. B. neuer Kernel installiert, aber alter läuft),
@@ -296,7 +296,7 @@ Unter *Server & IPs → Patch-Stand* steht für jeden Server, wie aktuell er ist
 
 Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* und *Aktuell*; der Filter *Handlungsbedarf* zeigt nur Server mit offenen Sicherheitsupdates, Neustartbedarf oder ohne Meldung. Ein Klick öffnet die Details mit allen offenen Paketen.
 
-![Patch-Stand](../screenshots/82-patch-stand.png)
+![Patch-Stand](../screenshots/139-sicherheit-patch-stand.png)
 
 ![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
 
@@ -356,9 +356,9 @@ Jeder Server bekommt eine **eigene, normale SSH-Sitzung**: gleicher Schlüssel a
 
 ## SSH-Sitzungen und Aufzeichnungen
 
-*Server & IPs → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
+*Sicherheit → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
 
-![SSH-Sitzungen](../screenshots/88-ssh-sitzungen.png)
+![SSH-Sitzungen](../screenshots/140-sicherheit-ssh-sitzungen.png)
 
 ![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
 
@@ -404,9 +404,9 @@ Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, 180 Tage). Ta
 
 ## RDP-Sitzungen und Aufzeichnungen
 
-*Server & IPs → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
+*Sicherheit → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
 
-![RDP-Sitzungen](../screenshots/118-rdp-sitzungen.png)
+![RDP-Sitzungen](../screenshots/141-sicherheit-rdp-sitzungen.png)
 
 ![RDP-Aufzeichnung abspielen](../screenshots/119-rdp-aufzeichnung.png)
 
@@ -576,9 +576,9 @@ Die empfangende Person öffnet den Link, gibt die PIN ein und bekommt die Datei.
 
 Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *Abgelaufen*, *Zurückgezogen*, *Gesperrt*). **Zurückziehen** macht einen offenen Link sofort unbrauchbar. Nach fünf falschen PINs ist die Bereitstellung gesperrt. Dann eine neue anlegen.
 
-# Sicherheit (nur Admins)
+# Sicherheit
 
-Der Menüpunkt **Sicherheit** bündelt drei Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, auffällige Anmeldungen und die Zugriffsüberprüfung je Quartal.
+Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, den **Patch-Stand**, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und (nur für Admins) die aufgezeichneten **SSH- und RDP-Sitzungen**. Standardmäßig sehen ihn nur Admins; unter *Einstellungen → Rollen* lässt er sich anderen Rollen lesend oder bearbeitend freigeben (siehe *Rollen*). Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
 
 ## Server-Härtung aller Server
 
@@ -593,7 +593,7 @@ Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzli
 ![Härtung eines Servers](../screenshots/134-sicherheit-haertung-server.png)
 
 ::: tip
-Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Server & IPs → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.
+Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Sicherheit → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.
 :::
 
 ## Anmeldungen
@@ -1010,7 +1010,18 @@ Hier legen Admins fest, welche Seiten der **User-Help-Desk**, die **Abteilungsle
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
-Vault, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin** – der Grund steht daneben. Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+Vault, Protokoll, Einstellungen, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+
+Freigeben lassen sich außerdem **Sicherheit**, **Zertifikats-Ablauf** (nur *Lesen*) und **Onboarding intern**. Standard ist *Aus*. Seiten mit personenbezogenen Daten tragen einen orangefarbenen Hinweis: *Sicherheit* zeigt Anmeldungen mit Quell-IP, alle Keycloak-Rollen und die Schwachstellen der Server, *Onboarding intern* Namen und Notizen neuer Kolleginnen und Kollegen.
+
+![Neue freigebbare Seiten](../screenshots/138-rollen-sicherheit-onboarding.png)
+
+* **Sicherheit: Lesen** zeigt Härtung, Patch-Stand, Anmeldungen und Zugriffsprüfung ohne Knöpfe zum Ändern. **Bearbeiten** erlaubt zusätzlich, die Zugriffsüberprüfung anzulegen, zu entscheiden und abzuschließen, aber nie über den eigenen Zugriff (das Kästchen ist gesperrt). Die SSH- und RDP-Sitzungen unter *Sicherheit* sehen nur Admins.
+* **Patch-Stand** ist auch mit *Server & IPs* sichtbar; wer nur *Server & IPs* hat, sieht unter *Sicherheit* nur den Patch-Stand.
+* **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.
+* **Onboarding intern: Bearbeiten** erlaubt starten, abhaken und Vorlagen pflegen, Löschen bleibt Admins.
+
+![Abteilungsleiter: Zugriffsprüfung nur lesen](../screenshots/142-abteilungsleiter-zugriffspruefung-lesen.png)
 
 ### Rolle Extern
 

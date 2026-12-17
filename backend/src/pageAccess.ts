@@ -3,7 +3,7 @@
  * Admins: alles. UHD, Abteilungsleiter und Externe: nur, was ein Admin unter Einstellungen → Rollen freigibt
  * (Tabelle page_grants, Default-Deny). Die Prüfung geschieht im Auth-Hook für jede Anfrage:
  * „Lesen“ erlaubt nur GET/HEAD, „Bearbeiten“ zusätzlich schreibende Methoden.
- * Vault, Protokoll und Einstellungen sind bewusst nicht freigebbar.
+ * Vault, Protokoll, Einstellungen, SSH und Remote Desktop sind bewusst nicht freigebbar (LOCKED_PAGES).
  */
 import type pg from 'pg';
 /** Rollen mit Seiten-Freigaben (Default-Deny). Externe: Vault, Protokoll, Einstellungen und Abteilungs-Links nie. */
@@ -18,27 +18,37 @@ export const PAGE_CATALOG = [
   { id: 'server', name: 'Server & IPs', prefixes: ['/api/hosts', '/api/subnets', '/api/patches'] },
   { id: 'lager', name: 'Lager', prefixes: ['/api/stock'] },
   { id: 'doku', name: 'Dokumentation', prefixes: ['/api/docs'] },
-] as const;
+  // Seit Migration 035 freigebbar (vorher fest nur Admins, Standard bleibt Aus):
+  // Patch-Stand steht seit 035 unter Sicherheit, gehört aber weiter auch zu „Server & IPs“ (Steckbrief): eine der beiden Freigaben genügt
+  { id: 'sicherheit', name: 'Sicherheit', prefixes: ['/api/security', '/api/access-reviews', '/api/patches'] },
+  { id: 'zertifikate', name: 'Zertifikats-Ablauf', prefixes: ['/api/certs'], readOnly: true },
+  { id: 'onboarding', name: 'Onboarding intern', prefixes: ['/api/onboarding', '/api/onboarding-templates'] },
+] as const satisfies readonly { id: string; name: string; prefixes: readonly string[]; readOnly?: boolean }[];
 export type PageId = (typeof PAGE_CATALOG)[number]['id'];
 export const PAGE_IDS = PAGE_CATALOG.map((p) => p.id) as PageId[];
 export type PageLevel = 'read' | 'write';
 export type PageMap = Partial<Record<PageId, PageLevel>>;
+/** Seiten ohne schreibende Funktionen: nur „Aus“ oder „Lesen“ */
+export const READ_ONLY_PAGES: PageId[] = PAGE_CATALOG.filter((p) => 'readOnly' in p && p.readOnly).map((p) => p.id);
 
 /** Fest nur für Admins – mit Begründung (wird in der Oberfläche angezeigt). */
 export const LOCKED_PAGES = [
   { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
   { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
   { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
+  { id: 'ssh', name: 'SSH (auch Mehrere Server)', reason: 'Anmeldung auf Servern mit eigenem Schlüssel aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
+  { id: 'rdp', name: 'Remote Desktop', reason: 'Anmeldung auf Servern mit eigenen Zugangsdaten aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
 ] as const;
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
-export function pageOf(url: string): PageId | null {
+/** Alle Seiten, zu denen der Pfad gehört (ein Bereich kann zu mehreren Seiten gehören, z. B. Patch-Stand). */
+export function pagesOf(url: string): PageId[] {
   const path = url.split('?')[0]!;
-  for (const p of PAGE_CATALOG) {
-    if (p.prefixes.some((x) => path === x || path.startsWith(`${x}/`))) return p.id;
-  }
-  return null;
+  return PAGE_CATALOG.filter((p) => (p.prefixes as readonly string[]).some((x) => path === x || path.startsWith(`${x}/`))).map((p) => p.id);
+}
+export function pageOf(url: string): PageId | null {
+  return pagesOf(url)[0] ?? null;
 }
 
 export class PageAccess {
@@ -71,11 +81,14 @@ export class PageAccess {
 
   /** null = keine Seite dieser Freigabe; sonst erlaubt ja/nein mit Grund. */
   async check(role: string, method: string, url: string): Promise<{ page: PageId; ok: boolean; reason: 'page_not_granted' | 'read_only' } | null> {
-    const page = pageOf(url);
-    if (!page) return null;
-    const level = (await this.grants()).get(role as PageRole)?.[page];
-    if (!level) return { page, ok: false, reason: 'page_not_granted' };
-    if (level === 'read' && !READ_METHODS.has(method.toUpperCase())) return { page, ok: false, reason: 'read_only' };
-    return { page, ok: true, reason: 'page_not_granted' };
+    const candidates = pagesOf(url);
+    if (!candidates.length) return null;
+    const map = (await this.grants()).get(role as PageRole) ?? {};
+    const write = !READ_METHODS.has(method.toUpperCase());
+    // Höchste Stufe über alle passenden Seiten
+    const hit = candidates.find((p) => map[p] === 'write') ?? candidates.find((p) => map[p] === 'read');
+    if (!hit) return { page: candidates[0]!, ok: false, reason: 'page_not_granted' };
+    if (write && map[hit] !== 'write') return { page: hit, ok: false, reason: 'read_only' };
+    return { page: hit, ok: true, reason: 'page_not_granted' };
   }
 }

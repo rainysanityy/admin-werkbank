@@ -464,7 +464,7 @@ export function SshStart() {
     <>
       <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Vault, jede Sitzung wird verschlüsselt aufgezeichnet." >
         <Link className="btn outlined" to="/ssh/mehrere"><Icon name="columns" size={20} /> Mehrere Server</Link>
-        <Link className="btn outlined" to="/inventar/ssh"><Icon name="history" size={20} /> Alle Sitzungen</Link>
+        <Link className="btn outlined" to="/sicherheit/ssh-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
       <ErrorBanner error={hosts.error} />

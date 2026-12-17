@@ -148,11 +148,11 @@ export interface HardeningData {
   summary: { pass: number; fail: number; warn: number; info: number; na: number; skip: number; score: number | null };
 }
 export type Access = 'admin' | 'uhd' | 'lead' | 'extern' | 'none';
-export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
+export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'sicherheit' | 'zertifikate' | 'onboarding';
 export interface RolePageGrant { page: RolePage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by?: string; granted_at?: string }
 export interface RolesAdmin {
   roles: ('uhd' | 'lead' | 'extern')[];
-  pages: { id: RolePage; name: string }[];
+  pages: { id: RolePage; name: string; readOnly?: boolean }[];
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
 }

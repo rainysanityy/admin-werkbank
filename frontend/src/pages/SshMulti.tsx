@@ -181,7 +181,7 @@ export default function SshMulti() {
         <div className="ssh-multi-grid">
           {run.hosts.map((h) => <Pane key={`${run.id}:${h.id}`} run={run} host={h} closeAll={closeAll} onPhase={(id, p) => setPhases((x) => (x[id] === p ? x : { ...x, [id]: p }))} />)}
         </div>
-        <p className="body-s muted">Jede Ausgabe ist eine eigene Sitzung mit Aufzeichnung (<Link to="/inventar/ssh">SSH-Sitzungen</Link>). In ein Fenster klicken, um dort weiterzutippen.</p>
+        <p className="body-s muted">Jede Ausgabe ist eine eigene Sitzung mit Aufzeichnung (<Link to="/sicherheit/ssh-sitzungen">SSH-Sitzungen</Link>). In ein Fenster klicken, um dort weiterzutippen.</p>
       </>
     );
   }

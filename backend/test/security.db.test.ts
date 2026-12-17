@@ -18,9 +18,10 @@ const ORIGIN = 'https://werkbank.test';
 const tag = `s${Date.now().toString(36)}`;
 
 const u = (id: string, first = '', last = '') => ({ id, username: id, firstName: first, lastName: last, email: `${id}@x.test`, enabled: true });
-const snapshot = (): AccessSnapshot => ({
+const snapshot = (extra: ReturnType<typeof u>[] = []): AccessSnapshot => ({
   groups: [
     { path: '/Werkbank-Admins', realmRoles: ['werkbank-admin'], members: [u('11111111-1111-4111-8111-111111111111', 'Anna', 'Admin')] },
+    ...(extra.length ? [{ path: '/Werkbank-Abteilungsleiter', realmRoles: ['werkbank-abteilungsleiter'], members: extra }] : []),
     { path: '/IT-Portal-Bearbeiter', realmRoles: ['agent'], members: [u('11111111-1111-4111-8111-111111111111', 'Anna', 'Admin'), u('22222222-2222-4222-8222-222222222222', 'Bert', 'Bearbeiter')] },
     { path: '/KC-Admins', realmRoles: [], kcAdminRoles: ['manage-users'], members: [u('11111111-1111-4111-8111-111111111111', 'Anna', 'Admin')] },
   ],
@@ -68,12 +69,21 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
       .setIssuedAt().setExpirationTime('5m').sign(key);
-  const call = async (who: keyof typeof roleOf, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => {
+  const call = async (who: keyof typeof roleOf, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => {
     const res = await app.inject({ method, url, payload: payload as object, headers: { authorization: `Bearer ${await token(`${who}-${tag}`, roleOf[who])}`, origin: ORIGIN } });
     let body: unknown = null; try { body = res.body ? JSON.parse(res.body) : null; } catch { body = res.body; }
     return { status: res.statusCode, body: body as any };
   };
-  const kc = { accessSnapshot: async () => snapshot() } as unknown as KeycloakAdmin;
+  let extra: ReturnType<typeof u>[] = [];
+  const kc = { accessSnapshot: async () => snapshot(extra) } as unknown as KeycloakAdmin;
+  // Freigaben über die Rollenverwaltung setzen (leert den 15-s-Cache der Freigaben sofort)
+  const NEW_PAGES = ['sicherheit', 'zertifikate', 'onboarding', 'server'];
+  const setLead = async (want: Record<string, 'read' | 'write'>) => {
+    const cur = (await call('admin', 'GET', '/api/admin/roles')).body.grants as { page: string; role: string; level: string }[];
+    const keep = cur.filter((g) => !(g.role === 'lead' && NEW_PAGES.includes(g.page))).map(({ page, role, level }) => ({ page, role, level }));
+    const res = await call('admin', 'PUT', '/api/admin/roles', { grants: [...keep, ...Object.entries(want).map(([page, level]) => ({ page, role: 'lead', level }))] });
+    expect(res.status).toBe(200);
+  };
 
   beforeAll(async () => {
     const kp = await generateKeyPair('RS256');
@@ -169,5 +179,43 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     // Quartal hat eine Überprüfung → keine Erinnerung
     await accessReviewNotice(pool);
     expect((await pool.query('SELECT 1 FROM notifications WHERE dedupe_key = $1', [`access-review:${quarterOf()}`])).rowCount).toBe(0);
+  });
+
+  it('Rollenfreigaben: Sicherheit, Zertifikats-Ablauf, Onboarding (Standard aus, Lesen, Bearbeiten)', async () => {
+    await setLead({});
+    // nach Migration 035 ist nichts freigegeben: wie bisher nur Admins
+    for (const url of ['/api/security/hosts', '/api/access-reviews', '/api/certs', '/api/onboarding', '/api/onboarding-templates', '/api/patches']) {
+      expect((await call('lead', 'GET', url)).body.error).toBe('page_not_granted');
+    }
+    // Lesen
+    await setLead({ sicherheit: 'read', zertifikate: 'read', onboarding: 'read' });
+    for (const url of ['/api/security/hosts', '/api/security/logins?days=7', '/api/access-reviews', '/api/certs', '/api/onboarding', '/api/onboarding-templates', '/api/patches']) {
+      expect((await call('lead', 'GET', url)).status, url).toBe(200);
+    }
+    expect((await call('lead', 'POST', '/api/access-reviews')).body.error).toBe('read_only');
+    expect((await call('lead', 'POST', '/api/onboarding', { person_name: 'Neu', role: 'uhd', start_date: '2027-01-04' })).body.error).toBe('read_only');
+    // SSH/RDP-Sitzungen und Vault bleiben Admin
+    for (const url of ['/api/ssh/sessions', '/api/rdp/sessions', '/api/vault/lock']) expect((await call('lead', 'GET', url)).status, url).toBe(403);
+
+    // Bearbeiten: Zugriffsprüfung anlegen und entscheiden – nie über den eigenen Zugriff
+    await setLead({ sicherheit: 'write', zertifikate: 'read', onboarding: 'write' });
+    extra = [{ ...u('44444444-4444-4444-8444-444444444444', 'Lea', 'Leitung'), username: `lead-${tag}` }];
+    const c = await call('lead', 'POST', '/api/access-reviews');
+    expect(c.status).toBe(200);
+    const items = (await call('lead', 'GET', `/api/access-reviews/${c.body.id}`)).body.items as { key: string; username: string }[];
+    const own = items.find((i) => i.username === `lead-${tag}`)!;
+    const other = items.find((i) => i.username !== `lead-${tag}`)!;
+    expect((await call('lead', 'PUT', `/api/access-reviews/${c.body.id}/items/${own.key}`, { decision: 'keep' })).body.error).toBe('review_self');
+    expect((await call('lead', 'PUT', `/api/access-reviews/${c.body.id}/items/${other.key}`, { decision: 'keep' })).status).toBe(200);
+    expect((await call('admin', 'PUT', `/api/access-reviews/${c.body.id}/items/${own.key}`, { decision: 'keep' })).status).toBe(200);
+    await pool.query("UPDATE access_reviews SET completed_at = now(), completed_by = 'test' WHERE id = $1", [c.body.id]);
+    extra = [];
+
+    // Onboarding: anlegen ja, löschen bleibt Admin
+    const o = await call('lead', 'POST', '/api/onboarding', { person_name: `Neu ${tag}`, role: 'uhd', start_date: '2027-01-04' });
+    expect(o.status).toBe(201);
+    expect((await call('lead', 'DELETE', `/api/onboarding/${o.body.id}`)).body.error).toBe('admin_only');
+    expect((await call('admin', 'DELETE', `/api/onboarding/${o.body.id}`)).status).toBe(200);
+    await setLead({});
   });
 });

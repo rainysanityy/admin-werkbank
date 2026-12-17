@@ -27,7 +27,7 @@ export const DEFAULT_TEMPLATES: Record<OnboardingRole, TemplateStep[]> = {
     s('week1', 'mentor', 'Einweisung Notfallhandbuch und Eskalation', 'Wer wird wann angerufen, wo liegt das ausgedruckte Notfallhandbuch.', '/doku'),
     s('week1', 'person', 'Informationssicherheitskonzept lesen und bestätigen', 'Bestätigung als Kommentar oder Unterschrift beim ISB.', '/doku'),
     s('week1', 'it', 'SSH-Schlüssel erzeugen und im Vault ablegen', 'Öffentlichen Schlüssel auf den Servern hinterlegen; Web-SSH testen.', '/ssh'),
-    s('week1', 'mentor', 'Patch-Tag, Wartungsfenster und Patch-Stand erklären', '', '/inventar/patches'),
+    s('week1', 'mentor', 'Patch-Tag, Wartungsfenster und Patch-Stand erklären', '', '/sicherheit/patches'),
     s('week1', 'mentor', 'Backup und Restore zeigen', 'Wo liegen Backups, wie wird wiederhergestellt (Betriebskonzept).'),
     s('month1', 'person', 'Erste eigene Aufgaben übernehmen und abschließen', '', '/aufgaben'),
     s('month1', 'mentor', 'Restore-Test gemeinsam durchführen', ''),
