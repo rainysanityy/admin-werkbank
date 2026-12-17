@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, HygieneReport, VaultItem, VaultStatus } from '../api/types';
 import { Icon } from '../components/Icon';
@@ -8,6 +8,7 @@ import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } fr
 import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
 import { isVaultLocked, VaultLockScreen, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
+import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
 
 type Kind = VaultItem['kind'];
@@ -315,6 +316,11 @@ export default function Vault() {
   const unsealed = useCallback(() => { status.reload(); lock.reload(); }, [status.reload, lock.reload]);
   const st = lock.data;
   const unlocked = !!st && (!st.required || !!st.unlockedUntil);
+  // Von SSH/RDP hergeschickt: nach dem Entsperren (oder wenn schon offen) dorthin zurück
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const back = safeBackPath(params.get(VAULT_BACK_PARAM));
+  useEffect(() => { if (back && unlocked) nav(back, { replace: true }); }, [back, unlocked, nav]);
   // Versiegelt: erst OpenBao entsperren (der persönliche TOTP-Code ist selbst über OpenBao verschlüsselt)
   if (status.data?.sealed) {
     return (
@@ -331,6 +337,7 @@ export default function Vault() {
           <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
           <VaultStatusBanner status={status.data} />
           <ErrorBanner error={lock.error} />
+          {back ? <div className="banner tone-info"><Icon name="info" /><div>Nach dem Entsperren geht es automatisch zurück zu {backLabel(back)}.</div></div> : null}
           {st ? <VaultLockScreen state={st} onUnlocked={relock} /> : <ListSkeleton rows={2} />}
         </>
       ) : <VaultContent status={status.data} unlockedUntil={st.unlockedUntil} onLocked={relock} />}

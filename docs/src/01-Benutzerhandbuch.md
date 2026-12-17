@@ -310,7 +310,9 @@ Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adres
 
 Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, ohne lokalen SSH-Client und ohne den privaten Schlüssel auf den eigenen Rechner zu holen.
 
-1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault.
+1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault. Ist er gesperrt, führt der Hinweis im Verbindungsdialog zum Vault; nach dem Entsperren springt die Werkbank automatisch zurück und öffnet den Verbindungsdialog für denselben Server wieder (gilt genauso für Remotedesktop, *Mehrere Server* und Aufzeichnungen).
+
+   ![Nach dem Entsperren zurück zu SSH](../screenshots/152-vault-zurueck.png)
 2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
 

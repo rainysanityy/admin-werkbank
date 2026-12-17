@@ -6,13 +6,14 @@ import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
+import { vaultUnlockPath } from '../util/vaultReturn';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
 import { useSnippetUi } from './SshSnippets';
 import { fontById, loadTermFont, schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_FONTS, TERM_SCHEMES, useTermPrefs } from './sshThemes';
@@ -59,7 +60,7 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
           <Icon name="terminal" size={20} /> Verbinden</button>
       </>}>
       {locked ? (
-        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to="/vault">im Vault mit dem TOTP-Code entsperren</Link>.</div></div>
+        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to={vaultUnlockPath(`/ssh?verbinden=${encodeURIComponent(host.id)}`)}>im Vault mit dem TOTP-Code entsperren</Link> – danach geht es automatisch hierher zurück.</div></div>
       ) : <ErrorBanner error={keys.error ?? error} />}
       <div className="form-grid two">
         <div className="field span-2"><label htmlFor="ssh-key">SSH-Schlüssel aus dem Vault</label>
@@ -311,6 +312,7 @@ export function SshTerminalPage() {
 
 /* ---------------------------------------------------------------- Sitzungen + Aufzeichnung */
 function Player({ id, onClose }: { id: string; onClose: () => void }) {
+  const loc = useLocation();
   const box = useRef<HTMLDivElement>(null);
   const { data, error } = useApi(() => api.get<SshRecording>(`/api/ssh/sessions/${id}/recording`), [id]);
   const term = useXterm(box, { readOnly: true, cols: data?.cols ?? 120, rows: data?.rows ?? 32 });
@@ -350,7 +352,7 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Dialog open title={data ? `Aufzeichnung: ${data.login_user}@${data.hostname} (${data.username})` : 'Aufzeichnung'} onClose={onClose} wide
       actions={<button className="btn text" onClick={onClose}>Schließen</button>}>
-      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to="/vault">den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
+      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to={vaultUnlockPath(loc.pathname + loc.search)}>den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
       <div className="row">
         <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} onClick={() => (state.current.i >= (data?.events.length ?? 0) ? restart() : setPlaying((p) => !p))}><Icon name={playing ? 'player_pause' : 'player_play'} /></button>
         <button className="icon-btn" aria-label="Von vorn" onClick={restart}><Icon name="refresh" /></button>
@@ -433,6 +435,15 @@ export function SshStart() {
   const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<HostItem | null>(null);
+  // Rücksprung aus dem Vault (?verbinden=<Server>): Verbindungsdialog gleich wieder öffnen
+  const [params, setParams] = useSearchParams();
+  const reopen = params.get('verbinden');
+  useEffect(() => {
+    if (!reopen || !hosts.data) return;
+    const h = hosts.data.find((x) => x.id === reopen);
+    if (h) setTarget(h);
+    setParams((p) => { p.delete('verbinden'); return p; }, { replace: true });
+  }, [reopen, hosts.data, setParams]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {

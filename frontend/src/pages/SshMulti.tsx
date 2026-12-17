@@ -13,6 +13,7 @@ import type { HostItem, SshKey, SshSnippet } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi } from '../components/ui';
 import { autoValues, fillVars, placeholders } from '../util/snippetVars';
+import { vaultUnlockPath } from '../util/vaultReturn';
 import { isVaultLocked } from './VaultLock';
 import { useXterm } from './Ssh';
 
@@ -194,7 +195,7 @@ export default function SshMulti() {
         <Link className="btn outlined" to="/ssh"><Icon name="terminal" size={20} /> Einzelnes Terminal</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>).</div></div> : null}
-      {locked ? <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to="/vault">im Vault entsperren</Link>.</div></div>
+      {locked ? <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to={vaultUnlockPath('/ssh/mehrere')}>im Vault entsperren</Link> – danach geht es automatisch hierher zurück.</div></div>
         : <ErrorBanner error={keys.error ?? hosts.error ?? err} />}
       <div className="split">
         <section className="card stack">
