@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Aufgaben:** Der zusätzliche weiße „+“-Knopf unter der ersten Spalte ist weg (war als Handy-Knopf gedacht, erschien aber auch am PC). Neue Aufgaben weiter über „+ Aufgabe“ je Spalte.
 - **502 nach Server-Neustart oder Linux-Update:** Der Proxy hat die internen Adressen von Frontend, Backend, SSH- und RDP-Gateway nur beim eigenen Start aufgelöst. Startete ein Container danach neu (z. B. Backend vor der Datenbank bereit), bekam er eine neue IP und der Proxy lieferte dauerhaft 502. Die Upstreams lösen jetzt laufend über das Docker-DNS neu auf (`resolve`, alle 10 s).
 
 ### Hinzugefügt

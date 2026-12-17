@@ -642,7 +642,6 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
       <NewTaskDialog preset={preset} meta={meta.data} onClose={() => setPreset(null)}
         onSaved={(t) => { setPreset(null); reload(); meta.reload(); setOpen(t.id); }} />
       <TaskDialog id={openId} meta={meta.data} onClose={() => setOpen(null)} onChanged={() => { reload(); meta.reload(); }} />
-      {view === 'board' && canEdit ? <button className="fab-mobile btn filled" onClick={() => setPreset({ assignee_sub: me.sub })} aria-label="Neue Aufgabe"><Icon name="add" /></button> : null}
     </>
   );
 }
