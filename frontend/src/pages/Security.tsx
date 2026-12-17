@@ -1,18 +1,17 @@
 /**
- * Sicherheit über alle Server (Admins; andere Rollen nur mit Freigabe „Sicherheit“ unter Einstellungen → Rollen):
+ * Sicherheit über alle Server (nur Admins, unter Einstellungen → Rollen nicht freigebbar):
  *  - Server-Härtung: Bericht der BSI-Härtung je Server (meldet der Patch-Agent ab 1.1), Übersicht und PDF.
  *  - Anmeldungen: fehlgeschlagene SSH-/sudo-Anmeldungen und SSH-Anmeldungen, Glocke bei Häufungen und außerhalb der Arbeitszeit.
  *  - Zugriffsprüfung: einmal im Quartal je Person „bleibt“ oder „entziehen“ für Werkbank, Service-Portal und Keycloak, PDF mit Unterschrift.
- *  - Patch-Stand (vorher unter Server & IPs; sichtbar mit Freigabe „Sicherheit“ oder „Server & IPs“).
- *  - SSH- und RDP-Sitzungen mit Aufzeichnungen (nur Admins: Aufzeichnungen sind wie Vault-Inhalte geschützt).
+ *  - Patch-Stand (vorher unter Server & IPs) sowie SSH- und RDP-Sitzungen mit Aufzeichnungen.
  */
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { Link, Navigate, NavLink, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type {
   AccessReview, AccessReviewList, HardeningData, HostHardening, LoginKind, LoginList, ReviewItem, ReviewSystem, SecurityHost, SecurityHosts,
 } from '../api/types';
-import { pageLevel, useAuth, useCanEdit } from '../auth/AuthProvider';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
@@ -26,27 +25,20 @@ const Patches = lazy(() => import('./Patches'));
 type Tab = 'hardening' | 'logins' | 'access' | 'patches' | 'ssh' | 'rdp';
 
 export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
-  const { me } = useAuth();
-  const admin = me.role === 'admin';
-  // Freigaben: Härtung, Anmeldungen, Zugriffsprüfung = „Sicherheit“; Patch-Stand = „Sicherheit“ oder „Server & IPs“; Sitzungen nur Admins
-  const sec = !!pageLevel(me, 'sicherheit');
-  const patches = sec || !!pageLevel(me, 'server');
-  const allowed: Record<Tab, boolean> = { hardening: sec, logins: sec, access: sec, patches, ssh: admin, rdp: admin };
-  if (!allowed[tab]) return <Navigate to={patches && !sec ? '/sicherheit/patches' : '/'} replace />;
   const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews />
     : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <SshSessions /> : <RdpSessions />}</Suspense>;
   return (
     <>
-      <PageHead title="Sicherheit" sub={sec ? `Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal${admin ? ' und aufgezeichnete Sitzungen' : ''}` : 'Patch-Stand der Server'}>
-        {pageLevel(me, 'zertifikate') ? <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link> : null}
+      <PageHead title="Sicherheit" sub="Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und aufgezeichnete Sitzungen">
+        <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
       </PageHead>
       <nav className="tabs" aria-label="Bereiche">
-        {sec ? <NavLink to="/sicherheit" end className="tab"><Icon name="shield_check" size={20} /> Server-Härtung</NavLink> : null}
+        <NavLink to="/sicherheit" end className="tab"><Icon name="shield_check" size={20} /> Server-Härtung</NavLink>
         <NavLink to="/sicherheit/patches" className="tab"><Icon name="shield" size={20} /> Patch-Stand</NavLink>
-        {sec ? <NavLink to="/sicherheit/anmeldungen" className="tab"><Icon name="fingerprint" size={20} /> Anmeldungen</NavLink> : null}
-        {sec ? <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink> : null}
-        {admin ? <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink> : null}
-        {admin ? <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink> : null}
+        <NavLink to="/sicherheit/anmeldungen" className="tab"><Icon name="fingerprint" size={20} /> Anmeldungen</NavLink>
+        <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink>
+        <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink>
+        <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink>
       </nav>
       <div className="stack">{body}</div>
     </>
@@ -300,7 +292,6 @@ type ItemFilter = 'all' | 'open' | 'remove';
 function AccessReviews() {
   const [params, setParams] = useSearchParams();
   const list = useApi(() => api.get<AccessReviewList>('/api/access-reviews'), []);
-  const canEdit = useCanEdit('sicherheit');
   const snack = useSnackbar();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
@@ -324,7 +315,7 @@ function AccessReviews() {
           {l.due ? <><span className="chip tone-warning chip-inline">fällig</span> Für {l.current} gibt es noch keine Überprüfung.</> : <>Quartal {l.current}: Überprüfung angelegt.</>}
           {l.lastCompleted ? <span className="muted"> Zuletzt abgeschlossen am {fmtDate(l.lastCompleted)}.</span> : null}
         </p>
-        {!openReview && canEdit ? <button className="btn filled" disabled={busy || !l.enabled} onClick={() => void create()}><Icon name="add" size={20} /> Überprüfung {l.current} starten</button> : null}
+        {!openReview ? <button className="btn filled" disabled={busy || !l.enabled} onClick={() => void create()}><Icon name="add" size={20} /> Überprüfung {l.current} starten</button> : null}
       </div>
       <ErrorBanner error={err} />
       {selected ? <ReviewDetail id={selected} onChanged={list.reload} /> : (
@@ -363,9 +354,6 @@ function ReviewDetail({ id, onChanged }: { id: string; onChanged: () => void }) 
   const [confirm, setConfirm] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [printing, print] = usePrintView();
-  const canEdit = useCanEdit('sicherheit');
-  // Wer nur über die Rollenfreigabe prüft, entscheidet nicht über den eigenen Zugriff (das Backend weist es ebenfalls ab)
-  const locked = (it: ReviewItem) => !canEdit || (me.role !== 'admin' && (it.key === me.sub || it.username.toLowerCase() === me.username.toLowerCase()));
   const items = data?.items ?? [];
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -401,7 +389,7 @@ function ReviewDetail({ id, onChanged }: { id: string; onChanged: () => void }) 
         </div>
         <div className="row gap-sm wrap">
           <button className="btn tonal" onClick={print}><Icon name="print" size={20} /> PDF / Drucken</button>
-          {!done && canEdit ? <button className="btn filled" disabled={decided < items.length} onClick={() => setConfirm(true)}
+          {!done ? <button className="btn filled" disabled={decided < items.length} onClick={() => setConfirm(true)}
             title={decided < items.length ? 'Erst für alle Personen entscheiden' : undefined}><Icon name="done_all" size={20} /> Abschließen</button> : null}
         </div>
       </div>
@@ -424,11 +412,11 @@ function ReviewDetail({ id, onChanged }: { id: string; onChanged: () => void }) 
               <td><div className="stack gap-xs">{it.entries.map((e, i) => (
                 <span key={i} className="row gap-xs body-s"><span className={`chip ${SYS_TONE[e.system]}`}>{e.system}</span><span className="mono" title={e.via}>{e.access}</span></span>
               ))}</div></td>
-              <td><input type="checkbox" checked={it.decision === 'keep'} disabled={done || locked(it)} aria-label={`${it.name || it.username}: bleibt`}
+              <td><input type="checkbox" checked={it.decision === 'keep'} disabled={done} aria-label={`${it.name || it.username}: bleibt`}
                 onChange={(e) => void decide(it, e.target.checked ? 'keep' : null)} /></td>
-              <td><input type="checkbox" checked={it.decision === 'remove'} disabled={done || locked(it)} aria-label={`${it.name || it.username}: entziehen`}
+              <td><input type="checkbox" checked={it.decision === 'remove'} disabled={done} aria-label={`${it.name || it.username}: entziehen`}
                 onChange={(e) => void decide(it, e.target.checked ? 'remove' : null)} /></td>
-              <td>{done || locked(it) ? <span className="body-s">{it.comment || '–'}</span> : (
+              <td>{done ? <span className="body-s">{it.comment || '–'}</span> : (
                 <input className="input small" defaultValue={it.comment} maxLength={500} placeholder={it.decision === 'remove' ? 'Grund, z. B. Wechsel der Abteilung' : 'optional'}
                   aria-label={`Bemerkung zu ${it.name || it.username}`} onBlur={(e) => { if (e.target.value !== it.comment) void decide(it, it.decision, e.target.value); }} />
               )}{it.decided_by ? <div className="body-s muted">{it.decided_by}, {fmtDate(it.decided_at)}</div> : null}</td>

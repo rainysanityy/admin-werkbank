@@ -1,5 +1,5 @@
 /**
- * Zugriffsüberprüfung (Rezertifizierung; Admins und Rollen mit Freigabe „Sicherheit“, Prüfung im Auth-Hook): Momentaufnahme, wer in Werkbank, Service-Portal und Keycloak
+ * Zugriffsüberprüfung (Rezertifizierung, nur Admins): Momentaufnahme, wer in Werkbank, Service-Portal und Keycloak
  * welche Gruppe bzw. Rolle hat (gemeinsamer Realm – die Portal-Rollen stehen dort), dazu die Seiten- und
  * Werkzeug-Freigaben der Werkbank-Rollen. Je Person „bleibt“ oder „entziehen“ mit Bemerkung, Abschluss erst, wenn
  * alle entschieden sind. Die Werkbank ändert dabei nichts in Keycloak – Entzüge setzt der Admin selbst um
@@ -12,6 +12,7 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import type { AccessSnapshot, KcUser, KeycloakAdmin } from '../keycloakAdmin.js';
 import { notify } from '../notify.js';
+import { requireAdmin } from '../toolAccess.js';
 import { HttpError, conflict, notFound, text, uuid } from '../util.js';
 
 export type ReviewSystem = 'Werkbank' | 'Portal' | 'Keycloak';
@@ -62,6 +63,7 @@ const decisionBody = z.object({
 
 export async function accessReviewRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null }) {
   const { pool, kc } = opts;
+  app.addHook('preHandler', async (req) => { if (req.url.startsWith('/api/access-reviews')) await requireAdmin(req); });
 
   app.get('/api/access-reviews', async () => {
     const { rows } = await pool.query(
@@ -114,10 +116,6 @@ export async function accessReviewRoutes(app: FastifyInstance, opts: { pool: pg.
       if (r.completed_at) throw conflict('Die Überprüfung ist abgeschlossen und kann nicht mehr geändert werden.');
       const it = r.items.find((x) => x.key === key);
       if (!it) throw notFound();
-      // Wer nur über die Rollenfreigabe „Sicherheit“ prüft, bestätigt nie den eigenen Zugriff (Vier-Augen-Prinzip)
-      if (u.role !== 'admin' && (it.key === u.sub || it.username.toLowerCase() === u.username.toLowerCase())) {
-        throw new HttpError(403, 'Über den eigenen Zugriff entscheidet eine andere Person.', 'review_self');
-      }
       const before = it.decision;
       it.decision = b.decision; it.comment = b.comment;
       it.decided_by = b.decision ? u.username : null; it.decided_at = b.decision ? new Date().toISOString() : null;

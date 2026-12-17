@@ -1,6 +1,6 @@
 /**
  * Einstellungen → Rollen: Seiten und Werkzeuge je Rolle freigeben (UHD, Abteilungsleiter, Extern).
- * Seiten: Aus / Lesen / Bearbeiten. Vault, Protokoll, Einstellungen, SSH und Remote Desktop bleiben fest bei Admins.
+ * Seiten: Aus / Lesen / Bearbeiten. Vault, Protokoll, Einstellungen, Sicherheit, SSH und Remote Desktop bleiben fest bei Admins.
  * Das Backend prüft jede Anfrage selbst (Default-Deny) – diese Seite verwaltet nur die Freigaben.
  */
 import { useEffect, useState } from 'react';
@@ -15,16 +15,14 @@ const LEVELS: { v: Level; label: string }[] = [{ v: 'none', label: 'Aus' }, { v:
 const PAGE_HINT: Record<RolePage, string> = {
   aufgaben: 'Lesen: Board und Liste ansehen. Bearbeiten: anlegen, ändern, kommentieren, übernehmen (Löschen bleibt Admin).',
   uptime: 'Lesen: Dienste, Verfügbarkeit, Ereignisse. Bearbeiten: Monitore anlegen, ändern, prüfen (Statusseite bleibt Admin).',
-  server: 'Lesen: Server, Netze, freie Adressen, Export, Patch-Stand (unter Sicherheit). Bearbeiten: anlegen und ändern (Vault-Bezüge bleiben unsichtbar).',
+  server: 'Lesen: Server, Netze, freie Adressen, Export, Patch-Stand im Steckbrief. Bearbeiten: anlegen und ändern (Vault-Bezüge bleiben unsichtbar).',
   lager: 'Lesen: Bestand, Geräte, Journal. Bearbeiten: Artikel und Geräte anlegen, ausgeben, zurücknehmen.',
   doku: 'Lesen: Seiten ansehen und herunterladen. Bearbeiten: Seiten anlegen und ändern.',
-  sicherheit: 'Lesen: Härtung, Patch-Stand, Anmeldungen, Zugriffsprüfung. Bearbeiten: Zugriffsprüfung durchführen (nie über den eigenen Zugriff). SSH-/RDP-Sitzungen bleiben Admin.',
   zertifikate: 'Lesen: Ablaufdaten aller Zertifikate (Name, Aussteller, Server – keine Schlüssel oder Kennwörter). Es gibt nichts zu bearbeiten.',
   onboarding: 'Lesen: Onboardings und Vorlagen ansehen. Bearbeiten: starten, Schritte abhaken und ändern, Vorlagen pflegen (Löschen bleibt Admin).',
 };
 /** Hinweis auf personenbezogene oder sicherheitskritische Daten – wird in der Tabelle hervorgehoben */
 const PAGE_RISK: Partial<Record<RolePage, string>> = {
-  sicherheit: 'Personenbezogen (Anmeldungen mit Quell-IP, alle Keycloak-Rollen) und Schwachstellen der Server – nur für Revisionsaufgaben.',
   onboarding: 'Personenbezogen (Namen, Startdatum, Notizen neuer Kolleginnen und Kollegen).',
 };
 

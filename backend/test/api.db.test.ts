@@ -247,7 +247,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     const roles = await call('anna', 'GET', '/api/admin/roles');
     expect(roles.status).toBe(200);
     expect(roles.body.grants).toEqual([expect.objectContaining({ page: 'lager', role: 'uhd', level: 'write' })]); // Migration 013
-    expect(roles.body.locked.map((l: { id: string }) => l.id)).toEqual(['tresor', 'protokoll', 'einstellungen', 'ssh', 'rdp']);
+    expect(roles.body.locked.map((l: { id: string }) => l.id)).toEqual(['tresor', 'protokoll', 'einstellungen', 'sicherheit', 'ssh', 'rdp']);
     expect(roles.body.pages.find((p: { id: string }) => p.id === 'zertifikate')).toMatchObject({ readOnly: true });
     expect((await call('lea', 'GET', '/api/admin/roles', undefined, LEAD)).status).toBe(403);
     expect((await call('udo', 'GET', '/api/stock/articles', undefined, UHD)).status).toBe(200);
@@ -261,6 +261,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     expect((await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'uptime', role: 'admin', level: 'read' }] })).status).toBe(400);
     // SSH/RDP sind nicht freigebbar, Zertifikats-Ablauf nur lesend
     expect((await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'ssh', role: 'lead', level: 'write' }] })).status).toBe(400);
+    expect((await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'sicherheit', role: 'lead', level: 'read' }] })).status).toBe(400);
     expect((await call('anna', 'PUT', '/api/admin/roles', { grants: [{ page: 'zertifikate', role: 'lead', level: 'write' }] })).body.error).toBe('read_only_page');
 
     const me = await call('lea', 'GET', '/api/me', undefined, LEAD);

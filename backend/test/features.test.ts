@@ -70,15 +70,13 @@ describe('Rollenverwaltung: Seiten', () => {
     expect(pageOf('/api/subnets')).toBe('server');
     expect(pageOf('/api/stock/articles')).toBe('lager');
     for (const u of ['/api/vault', '/api/audit', '/api/admin/roles', '/api/tasksx', '/api/stockx', '/api/hostsx']) expect(pageOf(u)).toBeNull();
-    expect(pageOf('/api/security/logins?days=7')).toBe('sicherheit');
-    expect(pageOf('/api/access-reviews/abc/items/x')).toBe('sicherheit');
     expect(pageOf('/api/certs')).toBe('zertifikate');
     expect(pageOf('/api/onboarding/abc/steps')).toBe('onboarding');
     expect(pageOf('/api/onboarding-templates/uhd')).toBe('onboarding');
-    // Patch-Stand: mit „Server & IPs“ oder „Sicherheit“
-    expect(pagesOf('/api/patches/abc')).toEqual(['server', 'sicherheit']);
-    // SSH, RDP und Vault bleiben ohne Freigabe (nur Admins)
-    for (const u of ['/api/ssh/sessions', '/api/rdp/sessions', '/api/vault/lock', '/api/onboardingx']) expect(pagesOf(u)).toEqual([]);
+    // Patch-Stand gehört zu „Server & IPs“ (Steckbrief)
+    expect(pagesOf('/api/patches/abc')).toEqual(['server']);
+    // Sicherheit, SSH, RDP und Vault bleiben ohne Freigabe (nur Admins)
+    for (const u of ['/api/security/logins', '/api/access-reviews', '/api/ssh/sessions', '/api/rdp/sessions', '/api/vault/lock', '/api/onboardingx']) expect(pagesOf(u)).toEqual([]);
   });
 });
 

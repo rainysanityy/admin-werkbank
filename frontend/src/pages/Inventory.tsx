@@ -60,7 +60,7 @@ export function HostForm({ open, host, presetIp, onClose, onSaved, onDeleted }: 
           {me.role === 'admin' ? <button type="button" className={`btn ${/windows/i.test(host.os) ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
           {me.role === 'admin' && !/windows/i.test(host.os) ? <button type="button" className="btn outlined" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> RDP</button> : null}
           {onProfile ? null : <Link className="btn outlined" to={`/inventar/server/${host.id}`}><Icon name="file_text" size={20} /> Steckbrief</Link>}
-          <Link className="btn outlined" to={`/sicherheit/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link>
+          {me.role === 'admin' ? <Link className="btn outlined" to={`/sicherheit/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link> : null}
         </div>
       ) : null}
       <div className="form-grid two">

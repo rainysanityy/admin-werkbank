@@ -1,5 +1,5 @@
 /**
- * Sicherheit über alle Server (Admins und Rollen mit Freigabe „Sicherheit“ – Prüfung im Auth-Hook, pageAccess.ts):
+ * Sicherheit über alle Server (nur Admins):
  *  - Härtung aller Server: der Patch-Agent schickt den Bericht der BSI-Härtung (security-report.sh) mit.
  *  - Anmeldungen: fehlgeschlagene SSH-/sudo-Anmeldungen und erfolgreiche SSH-Anmeldungen aus dem Journal der Server.
  *    Glocke bei Häufungen (LOGIN_FAIL_BURST in LOGIN_FAIL_WINDOW_MIN) und bei Anmeldungen außerhalb der Arbeitszeit.
@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { notify } from '../notify.js';
+import { requireAdmin } from '../toolAccess.js';
 import { notFound, uuid } from '../util.js';
 import { reportSchema, summarize } from './hardening.js';
 import { authenticateAgent } from './patches.js';
@@ -119,7 +120,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
   });
 
   // ---------------------------------------------------------------- Übersicht
-  app.get('/api/security/hosts', async () => {
+  app.get('/api/security/hosts', { preHandler: requireAdmin }, async () => {
     const { rows } = await pool.query(`
       SELECT h.id AS host_id, h.hostname, host(h.ip) AS ip, h.environment, a.last_seen_at,
              hh.received_at, hh.generated_at, hh.pass, hh.fail, hh.warn, hh.skip, hh.na,
@@ -137,7 +138,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
     return { hosts, policy: { failBurst: policy.failBurst, failWindowMin: policy.failWindowMin, hours: policy.hours, days: policy.days, tz: policy.tz, retentionDays: policy.retentionDays } };
   });
 
-  app.get('/api/security/hosts/:id/hardening', async (req) => {
+  app.get('/api/security/hosts/:id/hardening', { preHandler: requireAdmin }, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const { rows } = await pool.query(
       `SELECT h.id AS host_id, h.hostname, hh.received_at, hh.generated_at, hh.hostname AS reported_hostname, hh.checks
@@ -154,7 +155,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
     user: z.string().max(64).regex(/^[A-Za-z0-9._@$-]*$/).optional(),
     limit: z.coerce.number().int().min(1).max(2000).default(500),
   });
-  app.get('/api/security/logins', async (req) => {
+  app.get('/api/security/logins', { preHandler: requireAdmin }, async (req) => {
     const q = loginQuery.parse(req.query);
     const where: string[] = ['e.at > now() - make_interval(days => $1)'];
     const args: unknown[] = [q.days];

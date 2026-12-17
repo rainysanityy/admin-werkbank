@@ -3,7 +3,7 @@
  * Admins: alles. UHD, Abteilungsleiter und Externe: nur, was ein Admin unter Einstellungen → Rollen freigibt
  * (Tabelle page_grants, Default-Deny). Die Prüfung geschieht im Auth-Hook für jede Anfrage:
  * „Lesen“ erlaubt nur GET/HEAD, „Bearbeiten“ zusätzlich schreibende Methoden.
- * Vault, Protokoll, Einstellungen, SSH und Remote Desktop sind bewusst nicht freigebbar (LOCKED_PAGES).
+ * Vault, Protokoll, Einstellungen, Sicherheit, SSH und Remote Desktop sind bewusst nicht freigebbar (LOCKED_PAGES).
  */
 import type pg from 'pg';
 /** Rollen mit Seiten-Freigaben (Default-Deny). Externe: Vault, Protokoll, Einstellungen und Abteilungs-Links nie. */
@@ -18,9 +18,7 @@ export const PAGE_CATALOG = [
   { id: 'server', name: 'Server & IPs', prefixes: ['/api/hosts', '/api/subnets', '/api/patches'] },
   { id: 'lager', name: 'Lager', prefixes: ['/api/stock'] },
   { id: 'doku', name: 'Dokumentation', prefixes: ['/api/docs'] },
-  // Seit Migration 035 freigebbar (vorher fest nur Admins, Standard bleibt Aus):
-  // Patch-Stand steht seit 035 unter Sicherheit, gehört aber weiter auch zu „Server & IPs“ (Steckbrief): eine der beiden Freigaben genügt
-  { id: 'sicherheit', name: 'Sicherheit', prefixes: ['/api/security', '/api/access-reviews', '/api/patches'] },
+  // Seit Migration 035 freigebbar (vorher fest nur Admins, Standard bleibt Aus). „Sicherheit“ ist seit 037 wieder fest Admin.
   { id: 'zertifikate', name: 'Zertifikats-Ablauf', prefixes: ['/api/certs'], readOnly: true },
   { id: 'onboarding', name: 'Onboarding intern', prefixes: ['/api/onboarding', '/api/onboarding-templates'] },
 ] as const satisfies readonly { id: string; name: string; prefixes: readonly string[]; readOnly?: boolean }[];
@@ -36,6 +34,7 @@ export const LOCKED_PAGES = [
   { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
   { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
   { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
+  { id: 'sicherheit', name: 'Sicherheit', reason: 'Härtung, Patch-Stand, Anmeldungen mit Quell-IP, Zugriffsprüfung (alle Keycloak-Rollen) und Sitzungsaufzeichnungen: nur Admins (Entscheidung Dezember 2026).' },
   { id: 'ssh', name: 'SSH (auch Mehrere Server)', reason: 'Anmeldung auf Servern mit eigenem Schlüssel aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
   { id: 'rdp', name: 'Remote Desktop', reason: 'Anmeldung auf Servern mit eigenen Zugangsdaten aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
 ] as const;

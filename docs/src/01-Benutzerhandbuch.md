@@ -626,9 +626,9 @@ Die empfangende Person öffnet den Link, gibt die PIN ein und bekommt die Datei.
 
 Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *Abgelaufen*, *Zurückgezogen*, *Gesperrt*). **Zurückziehen** macht einen offenen Link sofort unbrauchbar. Nach fünf falschen PINs ist die Bereitstellung gesperrt. Dann eine neue anlegen.
 
-# Sicherheit
+# Sicherheit (nur Admins)
 
-Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, den **Patch-Stand**, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und (nur für Admins) die aufgezeichneten **SSH- und RDP-Sitzungen**. Standardmäßig sehen ihn nur Admins; unter *Einstellungen → Rollen* lässt er sich anderen Rollen lesend oder bearbeitend freigeben (siehe *Rollen*). Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
+Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, den **Patch-Stand**, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und die aufgezeichneten **SSH- und RDP-Sitzungen**. Er ist nur für Admins und lässt sich unter *Einstellungen → Rollen* nicht freigeben. Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
 
 ## Server-Härtung aller Server
 
@@ -1060,18 +1060,15 @@ Hier legen Admins fest, welche Seiten der **User-Help-Desk**, die **Abteilungsle
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
-Vault, Protokoll, Einstellungen, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+Vault, Protokoll, Einstellungen, **Sicherheit**, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
 
-Freigeben lassen sich außerdem **Sicherheit**, **Zertifikats-Ablauf** (nur *Lesen*) und **Onboarding intern**. Standard ist *Aus*. Seiten mit personenbezogenen Daten tragen einen orangefarbenen Hinweis: *Sicherheit* zeigt Anmeldungen mit Quell-IP, alle Keycloak-Rollen und die Schwachstellen der Server, *Onboarding intern* Namen und Notizen neuer Kolleginnen und Kollegen.
+Freigeben lassen sich außerdem **Zertifikats-Ablauf** (nur *Lesen*) und **Onboarding intern**. Standard ist *Aus*. *Onboarding intern* trägt einen orangefarbenen Hinweis, weil dort Namen und Notizen neuer Kolleginnen und Kollegen stehen.
 
 ![Neue freigebbare Seiten](../screenshots/138-rollen-sicherheit-onboarding.png)
 
-* **Sicherheit: Lesen** zeigt Härtung, Patch-Stand, Anmeldungen und Zugriffsprüfung ohne Knöpfe zum Ändern. **Bearbeiten** erlaubt zusätzlich, die Zugriffsüberprüfung anzulegen, zu entscheiden und abzuschließen, aber nie über den eigenen Zugriff (das Kästchen ist gesperrt). Die SSH- und RDP-Sitzungen unter *Sicherheit* sehen nur Admins.
-* **Patch-Stand** ist auch mit *Server & IPs* sichtbar; wer nur *Server & IPs* hat, sieht unter *Sicherheit* nur den Patch-Stand.
+* **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
 * **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.
 * **Onboarding intern: Bearbeiten** erlaubt starten, abhaken und Vorlagen pflegen, Löschen bleibt Admins.
-
-![Abteilungsleiter: Zugriffsprüfung nur lesen](../screenshots/142-abteilungsleiter-zugriffspruefung-lesen.png)
 
 ### Rolle Extern
 

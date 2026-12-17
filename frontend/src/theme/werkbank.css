@@ -464,7 +464,7 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
 .role-table tr.locked td { opacity: .8; }
 .role-table tr.locked .body-m .icon { vertical-align: -2px; }
 .role-table .role-risk { color: var(--md-ext-color-warning); margin-top: 6px; display: flex; gap: 6px; align-items: flex-start; }
-.role-table .role-risk .icon { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.role-table .role-risk svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 .row.end { justify-content: flex-end; }
 .sticky-actions { position: sticky; bottom: 12px; padding: 8px 12px; border-radius: 16px; background: var(--md-sys-color-surface-container); z-index: 2; }
 @media (max-width: 840px) { .sticky-actions { bottom: 88px; } }

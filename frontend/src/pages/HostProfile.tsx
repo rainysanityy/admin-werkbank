@@ -136,7 +136,7 @@ export default function HostProfile() {
             </Section>
           ) : null}
 
-          <Section icon="shield" title="Patch-Stand" link={{ to: `/sicherheit/patches?host=${h.id}`, label: 'Details' }}>
+          <Section icon="shield" title="Patch-Stand" link={admin ? { to: `/sicherheit/patches?host=${h.id}`, label: 'Details' } : undefined}>
             {!p?.agent ? <p className="body-m muted mt-0 mb-0">Kein Patch-Agent eingerichtet.{admin ? ' Unter Patch-Stand → Server → Agent einrichten.' : ''}</p> : !p.reported_at ? (
               <p className="body-m muted mt-0 mb-0">Der Agent ist eingerichtet, hat sich aber noch nicht gemeldet.</p>
             ) : (

@@ -70,7 +70,7 @@ const stockRoutes = (
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
   </>
 );
-// Sicherheit: Härtung, Anmeldungen, Zugriffsprüfung mit Freigabe „Sicherheit“; Patch-Stand auch mit „Server & IPs“ (Security.tsx prüft je Tab)
+// Sicherheit (Härtung, Patch-Stand, Anmeldungen, Zugriffsprüfung, Sitzungen): nur Admins, nicht freigebbar
 const securityRoutes = (
   <>
     <Route path="/sicherheit" element={<Security />} />
@@ -124,7 +124,6 @@ export default function App() {
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}
             {pageLevel(me, 'server') ? serverRoutes : null}
             {pageLevel(me, 'doku') ? docRoutes : null}
-            {pageLevel(me, 'sicherheit') || pageLevel(me, 'server') ? securityRoutes : null}
             {pageLevel(me, 'onboarding') ? onboardingRoutes : null}
             {pageLevel(me, 'zertifikate') ? <Route path="/zertifikate" element={<Certificates />} /> : null}
             <Route path="/werkzeuge" element={<Tools />} />
