@@ -83,12 +83,32 @@ RDP_ALLOW_CIDR="${RDP_ALLOW_CIDR:-}" RDP_SECURITY="${RDP_SECURITY:-}"
 cidr_ok() { [[ "$1" == all || "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; }
 cidr_ok "$ADMIN_CIDR" || die "ADMIN_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
 cidr_ok "$ALLOW_CIDR" || die "ALLOW_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
-[[ -z "$BACKUP_AGE_RECIPIENT" || "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] \
-  || die "BACKUP_AGE_RECIPIENT ist kein gültiger age-Schlüssel (age1…)."
+# Nicht kritische Angaben: ungültige oder Beispielwerte werden übergangen (Warnung + Hinweis am Ende),
+# die Installation bzw. das Update läuft weiter.
+HINTS=()
+if [[ -n "$BACKUP_AGE_RECIPIENT" && ! "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]]; then
+  warn "BACKUP_AGE_RECIPIENT ist kein gültiger age-Schlüssel (age1…) – wird ignoriert."
+  HINTS+=("BACKUP_AGE_RECIPIENT in ${CONF} ist ungültig (Beispielwert?) und wurde ignoriert. Echten Schlüssel (age1…) eintragen oder Zeile leeren.")
+  BACKUP_AGE_RECIPIENT=""
+fi
+if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
+  warn "LOG_SERVER '${LOG_SERVER}' ist nicht host:port – wird ignoriert (lokale Protokolle bleiben)."
+  HINTS+=("LOG_SERVER in ${CONF} ist ungültig und wurde ignoriert. Format host:port (z. B. 10.10.0.5:514) oder Zeile leeren.")
+  LOG_SERVER=""
+fi
+NTP_SERVERS_RAW="$NTP_SERVERS" ntp_ok=() ntp_bad=()
 for s in $NTP_SERVERS; do
-  [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]] \
-    || die "NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?). Interne Zeitserver eintragen, z. B. NTP_SERVERS=\"dc01.meine.domain 10.0.0.10\"."
+  if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then ntp_ok+=("$s"); else ntp_bad+=("$s"); fi
 done
+if (( ${#ntp_bad[@]} )); then
+  NTP_SERVERS="${ntp_ok[*]}"
+  if [[ -n "$NTP_SERVERS" ]]; then
+    warn "NTP_SERVERS: ${ntp_bad[*]} übergangen (Beispielwert?), verwendet: ${NTP_SERVERS}"
+  else
+    warn "NTP_SERVERS enthält nur Beispielwerte (${ntp_bad[*]}) – Zeitserver-Einstellung bleibt unverändert."
+  fi
+  HINTS+=("NTP_SERVERS in ${CONF} enthält Beispielwerte (${ntp_bad[*]}). Echte Zeitserver eintragen, z. B. NTP_SERVERS=\"dc01.meine.domain 10.0.0.10\", oder leeren (= öffentliche), dann: sudo ./install.sh --redo-hardening")
+fi
 for f in "$CA_FILE" "$TLS_CERT" "$TLS_KEY"; do [[ -z "$f" || -r "$f" ]] || die "Datei ${f} nicht lesbar."; done
 [[ -n "$TLS_CERT" && -z "$TLS_KEY" || -z "$TLS_CERT" && -n "$TLS_KEY" ]] && die "TLS_CERT und TLS_KEY nur gemeinsam angeben."
 
@@ -219,7 +239,7 @@ elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
       INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
-      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS" LOG_SERVER="$LOG_SERVER" \
+      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" \
       COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" \
       "${SRC}/fedora-hardening/scripts/harden.sh"
   done_mark harden
@@ -443,3 +463,7 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
 
 Protokoll dieser Installation: ${LOG}
 EOF
+if (( ${#HINTS[@]} )); then
+  printf '\n\033[1;33mHinweise zur Konfiguration (nicht kritisch, Installation lief trotzdem durch):\033[0m\n'
+  for h in "${HINTS[@]}"; do printf '   \033[33m!\033[0m %s\n' "$h"; done
+fi

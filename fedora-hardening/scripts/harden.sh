@@ -58,12 +58,16 @@ if [[ "$COCKPIT_CIDR" != all && ! "$COCKPIT_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3
 fi
 LOG_SERVER="${LOG_SERVER:-}"
 SHELL_TIMEOUT="${SHELL_TIMEOUT:-900}"
+# Nicht kritisch: ungültige/Beispielwerte werden übergangen statt abzubrechen
 if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
-  echo "LOG_SERVER muss host:port sein (z. B. 10.10.0.5:514)"; exit 1
+  echo "WARNUNG: LOG_SERVER '${LOG_SERVER}' ist nicht host:port (z. B. 10.10.0.5:514) – wird ignoriert"; LOG_SERVER=""
 fi
+NTP_GIVEN="${NTP_SERVERS:-}" _ntp_ok=()
 for s in ${NTP_SERVERS:-}; do
-  [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]] || { echo "NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?)"; exit 1; }
+  if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then _ntp_ok+=("$s")
+  else echo "WARNUNG: NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?) – wird übergangen"; fi
 done
+NTP_SERVERS="${_ntp_ok[*]}"
 [[ "$SHELL_TIMEOUT" =~ ^[0-9]{2,5}$ ]] || { echo "SHELL_TIMEOUT muss eine Zahl (Sekunden) sein"; exit 1; }
 LOG="/var/log/werkbank-hardening.log"
 
@@ -336,7 +340,13 @@ ok "auditd & journald konfiguriert"
 
 # -----------------------------------------------------------------------------
 step "11. Zeitsynchronisation (chrony)"
-install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
+if [[ -n "$NTP_GIVEN" && -z "$NTP_SERVERS" ]]; then
+  # nur Beispielwerte angegeben: bestehende Zeitserver-Einstellung nicht anfassen
+  warn "NTP_SERVERS enthält nur Beispielwerte – bisherige Zeitquellen bleiben unverändert"
+  [[ -f /etc/chrony.d/90-werkbank-sources.conf ]] || install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
+else
+  install_file "${FILES}/misc/chrony-sources.conf" /etc/chrony.d/90-werkbank-sources.conf
+fi
 # Nicht jede chrony.conf bindet /etc/chrony.d ein – sicherstellen
 grep -qE '^\s*(confdir|include)\s+/etc/chrony\.d' /etc/chrony.conf || printf '\n# Admin-Werkbank: zusätzliche Zeitquellen\nconfdir /etc/chrony.d\n' >> /etc/chrony.conf
 if [[ -n "${NTP_SERVERS:-}" ]]; then
