@@ -1069,6 +1069,7 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
 .hardening-print { display: none; }
 @media print {
   body.print-hardening #root, body.print-hardening > *:not(.hardening-print) { display: none !important; }
+  body.print-hardening { background: #fff !important; }
   body.print-hardening .hardening-print { display: block; position: static; color: #000; background: #fff; font-size: 9.5pt; line-height: 1.35; }
   .hardening-print h1 { font-size: 17pt; margin: 0 0 4px; }
   .hardening-print h2 { font-size: 12pt; margin: 16px 0 6px; break-after: avoid; page-break-after: avoid; }
@@ -1087,4 +1088,20 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
   .hardening-print .hp-pass .hp-st { color: #1b6e20; } .hardening-print .hp-skip .hp-st { color: #4a3d8f; }
   .hardening-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .hardening-print .hp-sign { margin-top: 28px; }
+}
+
+/* Sicherheit über alle Server */
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--md-sys-color-primary); cursor: pointer; text-align: left; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; border-radius: 4px; }
+.review-table input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--md-sys-color-primary); cursor: pointer; }
+.review-table td:nth-child(3), .review-table td:nth-child(4), .review-table th:nth-child(3), .review-table th:nth-child(4) { text-align: center; width: 84px; }
+.review-table tr.review-remove td { background: color-mix(in srgb, var(--md-sys-color-error-container) 40%, transparent); }
+.review-table .input.small { min-width: 200px; }
+.review-progress progress { width: 160px; height: 8px; accent-color: var(--md-sys-color-primary); }
+tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); }
+@media print {
+  .hardening-print .hp-grid th { background: #eee; white-space: nowrap; font-size: 8.5pt; }
+  .hardening-print .hp-grid td { overflow-wrap: normal; word-break: normal; }
+  .hardening-print .hp-box { text-align: center; font-size: 13pt; width: 56px; }
 }

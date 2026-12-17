@@ -54,7 +54,7 @@ services:
       STATUS_ALLOW_CIDR: ${STATUS_ALLOW_CIDR:-${ALLOW_CIDR:-all}}
       # Schnittstelle für das Service-Portal (/api/integration/); Standard: niemand
       INTEGRATION_ALLOW_CIDR: ${INTEGRATION_ALLOW_CIDR:-127.0.0.1/32}
-      # Patch-Agenten der Server (/api/agent/patch-report), z. B. die Servernetze; Standard: niemand
+      # Patch-Agenten der Server (/api/agent/patch-report, /api/agent/security-report), z. B. die Servernetze; Standard: alle (Token je Server)
       AGENT_ALLOW_CIDR: ${AGENT_ALLOW_CIDR:-all}
     volumes:
       - ./proxy/certs/tls.crt:/etc/nginx/certs/tls.crt:ro,Z
@@ -163,6 +163,13 @@ services:
       PATCH_STRICT_IP: ${PATCH_STRICT_IP:-0}
       PATCH_STALE_HOURS: ${PATCH_STALE_HOURS:-48}
       PATCH_SECURITY_DAYS: ${PATCH_SECURITY_DAYS:-7}
+      # Sicherheit → Anmeldungen: Glocke bei Häufung und außerhalb der Arbeitszeit, Aufbewahrung
+      LOGIN_FAIL_BURST: ${LOGIN_FAIL_BURST:-10}
+      LOGIN_FAIL_WINDOW_MIN: ${LOGIN_FAIL_WINDOW_MIN:-15}
+      LOGIN_HOURS: ${LOGIN_HOURS:-06-20}
+      LOGIN_WORKDAYS: ${LOGIN_WORKDAYS:-1-5}
+      LOGIN_TZ: ${LOGIN_TZ:-Europe/Berlin}
+      LOGIN_EVENTS_DAYS: ${LOGIN_EVENTS_DAYS:-180}
       # Web-SSH (leere Token-Datei = aus)
       SSH_GATEWAY_TOKEN_FILE: /run/secrets/werkbank_sshgw_token
       SSH_IDLE_MINUTES: ${SSH_IDLE_MINUTES:-15}

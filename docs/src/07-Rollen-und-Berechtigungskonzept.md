@@ -188,6 +188,8 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 ## Rezertifizierung
 
+**Quartalsweise Zugriffsüberprüfung (ab Dezember 2026):** Unter *Sicherheit → Zugriffsprüfung* legt ein Admin je Quartal eine Überprüfung an. Die Werkbank liest dafür nur lesend aus Keycloak, wer in welcher Gruppe ist und welche Realm-Rolle direkt hat (Werkbank- und Portal-Rollen liegen im gemeinsamen Realm), dazu Keycloak-Adminrechte (`realm-management`), soweit sie über Gruppen vergeben sind. Je Person wird *bleibt* oder *entziehen* mit Bemerkung entschieden; abschließen geht erst, wenn alle entschieden sind, danach ist die Liste unveränderlich. Das PDF mit Ankreuzfeldern, Werkbank-Rollenrechten und Unterschriften ist der Nachweis (ORP.4.A2/A8, NIST AC-2(3), AC-6(7)). Entzüge setzt der Admin in *Einstellungen → Nutzer*, im Portal bzw. in Keycloak um. Die Werkbank bekommt dafür **kein** zusätzliches Recht: `view-clients` wird bewusst nicht vergeben, weil es Client-Secrets lesbar machen würde; direkt (nicht über eine Gruppe) zugewiesene Keycloak-Adminrechte sind deshalb in der Liste als „nicht prüfbar“ vermerkt und werden in der Keycloak-Konsole geprüft.
+
 Halbjährlich prüft die IT-Leitung die Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (Externe: läuft der Auftrag noch?), die Seiten- und Werkzeug-Freigaben je Rolle, die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`), die Liste der TOTP-Zugänge zum Vault (keine fremden oder verwaisten Einträge) und die Liste der Schlüsselverwahrenden. Das Ergebnis wird dokumentiert.
 
 | Datum | Prüfende Person | Mitglieder bestätigt | entzogen | Bemerkung |
@@ -213,5 +215,6 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 0.9 | Dezember 2026 | Türtransponder unter der Freigabe *Lager*, Abteilungs-Links (lesen alle, ändern Admins) |
 | 1.0 | Dezember 2026 | Web-RDP nur Admin (nicht freigebbar) |
 | 1.0 | Dezember 2026 | Rolle Extern (nur einzelne Werkzeuge), Konten löschen, Onboarding je Rolle, Protokoll unter Einstellungen |
+| 1.1 | Dezember 2026 | Seite *Sicherheit* nur Admin (nicht freigebbar); quartalsweise Zugriffsüberprüfung für Werkbank, Portal und Keycloak mit PDF-Nachweis |
 | 1.1 | Dezember 2026 | Rolle Extern: Seiten wie bei UHD und Abteilungsleitern freigebbar (Aus/Lesen/Bearbeiten) |
 | 1.2 | Dezember 2026 | Server-Steckbrief (Abschnitte je Freigabe), Zertifikats-Ablauf, SSH auf mehreren Servern, Vault-Hygiene (nur Admins) |

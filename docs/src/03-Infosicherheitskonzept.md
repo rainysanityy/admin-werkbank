@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.0"
+version: "1.1"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -303,6 +303,12 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **SSH auf mehreren Servern:** keine neue Zugriffsart. Jeder Server bekommt eine normale Web-SSH-Sitzung mit allen Prüfungen (Rolle Admin, Vault entsperrt, nur eigene Schlüssel, Zielnetz, Host-Schlüssel gepinnt, Aufzeichnung). Zusätzlich wird der Lauf vorab als Ganzes protokolliert (`ssh.batch.run`: Befehl, Serverliste, riskant ja/nein). Höchstens 10 Server je Lauf und 15 offene Sitzungen je Person. Befehle, die Dienste unterbrechen, Daten löschen oder Pakete, Benutzer oder Firewall ändern, verlangt das Backend mit ausdrücklicher Bestätigung (HTTP 409 ohne). **Restrisiko:** Ein Fehler wirkt auf mehrere Server gleichzeitig; die Erkennung riskanter Befehle ist eine Bedienhilfe, kein Sicherheitsfilter. Gegenmaßnahmen: Bestätigung mit Serverliste, Vier-Augen-Prinzip für Änderungen über Wartungsfenster und Aufgaben (organisatorisch), Aufzeichnung je Server.
 * **Vault-Hygiene:** findet Kennwörter, die seit `VAULT_PASSWORD_MAX_DAYS` (Standard 180) Tagen nicht geändert wurden oder mehrfach vorkommen (ORP.4.A8 Regelung des Passwortgebrauchs, ORP.4.A22). Vergleich über HMAC-SHA256 mit eigenem, zufälligem Schlüssel, der nur verschlüsselt (wie ein Vault-Eintrag) in der Datenbank liegt; HMAC und Kennwort verlassen das Backend nie, die Antwort enthält nur Namen. Bestand wird beim ersten Prüfen bei entsperrtem Vault nachberechnet. Verglichen wird nur, was die prüfende Person sehen darf: RDP-Zugänge anderer Personen sind ausgenommen, damit sich über „mehrfach“ nicht auf ein fremdes, nicht anzeigbares Kennwort schließen lässt. **Restrisiko:** Wer Datenbank **und** Transit-Zugriff hat, kann gleiche Kennwörter erkennen – das kann er dann ohnehin entschlüsseln.
 
+## Sicherheit über alle Server: Härtung, Anmeldungen, Zugriffsprüfung (ab Dezember 2026)
+
+* **Härtung aller Server:** Der Patch-Agent (ab 1.1) schickt den Bericht von `security-report.sh` mit; die Werkbank speichert je Server den letzten Bericht und warnt bei Abweichungen (SYS.1.1.A6, OPS.1.1.3). Weg und Schutz wie beim Patch-Stand: Push vom Server, Token je Server (SHA-256 gespeichert), `AGENT_ALLOW_CIDR`, eigene nginx-Location mit 1 MB Grenze und Rate-Limit, strenge Schemaprüfung (nur bekannte Felder, Längen begrenzt). Der Bericht ist eine **Selbstauskunft** des Servers: ein übernommener Server kann einen falschen Bericht senden. Deshalb ersetzt er keine stichprobenartige Prüfung vor Ort.
+* **Anmeldungen:** fehlgeschlagene SSH- und sudo-Anmeldungen sowie erfolgreiche SSH-Anmeldungen aus dem Journal (DER.1 Detektion, OPS.1.1.5, NIST SI-4, AC-7). Glocke bei Häufungen (`LOGIN_FAIL_BURST` in `LOGIN_FAIL_WINDOW_MIN`), bei jedem fehlgeschlagenen sudo und bei SSH-Anmeldungen außerhalb der Arbeitszeit. Benutzernamen aus dem Journal sind Angreifereingaben: Agent und Backend lassen nur `A-Za-z0-9._@$-` zu, alles andere wird ersetzt; die Oberfläche gibt sie nur als Text aus. Doppelte Meldungen werden über einen Fingerabdruck je Ereignis verworfen. Die Werkbank-Rolle hat auf `login_events` kein UPDATE (nur anhängen und nach Frist löschen). **Restrisiko:** Mehrere Fehlversuche in derselben Sekunde mit gleichem Konto und gleicher Quelle zählen als einer; ein Angreifer mit root auf dem Server kann das Journal fälschen. Für forensische Zwecke bleibt das Journal bzw. die zentrale Protokollierung führend.
+* **Zugriffsprüfung:** quartalsweise Rezertifizierung aller Konten mit Rechten in Werkbank, Portal und Keycloak (ORP.4.A2, NIST AC-2(3)); nur Admins, jede Entscheidung im Protokoll (`access_review.*`), abgeschlossene Prüfungen unveränderlich. Liest nur, ändert nichts in Keycloak.
+
 # Organisatorische Maßnahmen
 
 * Zugang nur über die Gruppe `/Werkbank-Admins`, Aufnahme auf Antrag mit Freigabe der IT-Leitung, halbjährliche Rezertifizierung (Rollen- und Berechtigungskonzept).
@@ -405,3 +411,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 0.8 | Dezember 2026 | Texteditor für die Dokumentation (JSON-Positivliste), Türtransponder, Abteilungs-Links |
 | 0.9 | Dezember 2026 | Konten löschen, Onboarding, Rolle Extern |
 | 1.0 | Dezember 2026 | Web-RDP: Gateway und guacd (A13), Zertifikats-Pinning, NLA, gesperrte Kanäle, verschlüsselte Aufzeichnung, Restrisiken |
+| 1.1 | Dezember 2026 | Sicherheit über alle Server: Härtungsberichte per Agent, Anmeldeereignisse mit Glocke, quartalsweise Zugriffsprüfung; Restrisiken Selbstauskunft und Journal |

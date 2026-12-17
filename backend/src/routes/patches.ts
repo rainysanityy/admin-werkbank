@@ -8,7 +8,7 @@
  * Ansicht gehört zur Seite „Server & IPs“, Token anlegen/widerrufen nur Admins.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -98,22 +98,7 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
 
   // Meldung des Agents (ohne Keycloak; Token je Server). Eigenes Rate-Limit, größere Anfragen erlaubt.
   app.post('/api/agent/patch-report', { bodyLimit: 192 * 1024, config: { rateLimit: { max: 12, timeWindow: '1 minute' } } }, async (req) => {
-    const h = req.headers.authorization;
-    const token = typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7).trim() : '';
-    if (!TOKEN_RE.test(token)) throw new HttpError(401, 'Token fehlt oder ist ungültig', 'agent_unauthenticated');
-    const agent = await pool.query<{ host_id: string; hostname: string; ip: string }>(
-      `SELECT a.host_id, h.hostname, host(h.ip) AS ip FROM patch_agents a JOIN hosts h ON h.id = a.host_id WHERE a.token_hash = $1`, [hashToken(token)]);
-    const a = agent.rows[0];
-    if (!a) {
-      await writeAudit(pool, req, { action: 'patch.report', entityType: 'host', entityId: 'unbekannt', outcome: 'denied', details: { reason: 'unknown_token' } });
-      throw new HttpError(401, 'Token fehlt oder ist ungültig', 'agent_unauthenticated');
-    }
-    const clientIp = req.ip.replace(/^::ffff:/, '');
-    if (opts.strictIp && clientIp !== a.ip) {
-      await writeAudit(pool, req, { action: 'patch.report', entityType: 'host', entityId: a.host_id, outcome: 'denied',
-        details: { reason: 'ip_mismatch', hostname: a.hostname, expected: a.ip, got: clientIp } });
-      throw new HttpError(403, `Meldung nur von ${a.ip} erlaubt (im Inventar hinterlegte IP).`, 'agent_ip_mismatch');
-    }
+    const a = await authenticateAgent(pool, req, opts.strictIp, 'patch.report');
     const r = reportBody.parse(req.body);
     await pool.query(
       `INSERT INTO patch_reports AS p (host_id, reported_at, os_name, os_version, pkg_manager, kernel_running, kernel_latest, reboot_required,
@@ -126,12 +111,33 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
               security_since = CASE WHEN EXCLUDED.updates_security = 0 THEN NULL ELSE coalesce(p.security_since, now()) END`,
       [a.host_id, r.os_name, r.os_version, r.pkg_manager, r.kernel_running, r.kernel_latest, r.reboot_required, r.updates_total, r.updates_security,
         JSON.stringify(r.packages), r.last_update_at, r.uptime_s, r.agent_version]);
-    await pool.query('UPDATE patch_agents SET last_seen_at = now(), last_ip = $2 WHERE host_id = $1', [a.host_id, clientIp]);
+    await pool.query('UPDATE patch_agents SET last_seen_at = now(), last_ip = $2 WHERE host_id = $1', [a.host_id, a.clientIp]);
     // Betriebssystem im Inventar ergänzen, wenn dort noch nichts steht
     if (r.os_name) await pool.query(`UPDATE hosts SET os = $2 WHERE id = $1 AND os = ''`, [a.host_id, `${r.os_name} ${r.os_version}`.trim().slice(0, 120)]);
     // Bewusst kein Protokolleintrag je Meldung (stündlich × Server); Abweisungen werden protokolliert
     return { ok: true, next: 3600 };
   });
+}
+
+/** Agent-Anmeldung (Token je Server, optional nur von der Inventar-IP). Abweisungen werden protokolliert. */
+export async function authenticateAgent(pool: pg.Pool, req: FastifyRequest, strictIp: boolean, action: string): Promise<{ host_id: string; hostname: string; ip: string; clientIp: string }> {
+  const h = req.headers.authorization;
+  const token = typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  if (!TOKEN_RE.test(token)) throw new HttpError(401, 'Token fehlt oder ist ungültig', 'agent_unauthenticated');
+  const agent = await pool.query<{ host_id: string; hostname: string; ip: string }>(
+    `SELECT a.host_id, h.hostname, host(h.ip) AS ip FROM patch_agents a JOIN hosts h ON h.id = a.host_id WHERE a.token_hash = $1`, [hashToken(token)]);
+  const a = agent.rows[0];
+  if (!a) {
+    await writeAudit(pool, req, { action, entityType: 'host', entityId: 'unbekannt', outcome: 'denied', details: { reason: 'unknown_token' } });
+    throw new HttpError(401, 'Token fehlt oder ist ungültig', 'agent_unauthenticated');
+  }
+  const clientIp = req.ip.replace(/^::ffff:/, '');
+  if (strictIp && clientIp !== a.ip) {
+    await writeAudit(pool, req, { action, entityType: 'host', entityId: a.host_id, outcome: 'denied',
+      details: { reason: 'ip_mismatch', hostname: a.hostname, expected: a.ip, got: clientIp } });
+    throw new HttpError(403, `Meldung nur von ${a.ip} erlaubt (im Inventar hinterlegte IP).`, 'agent_ip_mismatch');
+  }
+  return { ...a, clientIp };
 }
 
 /** Hinweise für die Glocke (stündlicher Job): Sicherheitsupdates über der Frist, Neustart nötig, Agent meldet nicht mehr. */

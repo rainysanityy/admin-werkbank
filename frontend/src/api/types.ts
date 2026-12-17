@@ -339,3 +339,38 @@ export interface HostProfile {
   sessions: { ssh: ProfileSession[]; rdp: ProfileSession[] } | null;
   securityDays: number; staleHours: number;
 }
+
+/* ---------------------------------------------------------------- Sicherheit über alle Server */
+export interface SecurityHost {
+  host_id: string; hostname: string; ip: string; environment: string; last_seen_at: string | null;
+  received_at: string | null; generated_at: string | null;
+  pass: number | null; fail: number | null; warn: number | null; skip: number | null; na: number | null; score: number | null;
+  ssh_fail_24h: number; sudo_fail_24h: number; ssh_ok_24h: number; last_login: string | null;
+}
+export interface LoginPolicyInfo { failBurst: number; failWindowMin: number; hours: [number, number]; days: number[]; tz: string; retentionDays: number }
+export interface SecurityHosts { hosts: SecurityHost[]; policy: LoginPolicyInfo }
+export interface HostHardening {
+  host_id: string; hostname: string; received_at: string | null; generated_at: string | null; reported_hostname: string | null;
+  checks: HardeningCheck[]; summary: HardeningData['summary'];
+}
+export type LoginKind = 'ssh_fail' | 'ssh_ok' | 'sudo_fail';
+export interface LoginEvent { id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
+export interface LoginList { events: LoginEvent[]; top: { src_ip: string | null; users: string[] | null; n: number; last: string }[]; days: number }
+
+export type ReviewSystem = 'Werkbank' | 'Portal' | 'Keycloak';
+export interface ReviewItem {
+  key: string; username: string; name: string; email: string; enabled: boolean;
+  entries: { system: ReviewSystem; access: string; via: string }[];
+  decision: 'keep' | 'remove' | null; comment: string; decided_by: string | null; decided_at: string | null;
+}
+export interface AccessReviewSummary {
+  id: string; period: string; created_at: string; created_by: string; completed_at: string | null; completed_by: string | null;
+  people: number; decided: number; removals: number;
+}
+export interface AccessReviewList { reviews: AccessReviewSummary[]; current: string; enabled: boolean; due: boolean; lastCompleted: string | null }
+export interface AccessReview {
+  id: string; period: string; created_at: string; created_by: string; completed_at: string | null; completed_by: string | null;
+  items: ReviewItem[];
+  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[];
+    groups: { path: string; realmRoles: string[]; members: number }[] };
+}

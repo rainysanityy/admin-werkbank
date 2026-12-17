@@ -2,12 +2,19 @@
 # Admin-Werkbank – Patch-Agent für Linux (dnf, apt, zypper)
 #
 # Meldet stündlich offene Updates, Sicherheitsupdates, Neustart-Bedarf und Kernel-Stand an die Werkbank.
+# Ab 1.1 zusätzlich (Seite „Sicherheit“): den Bericht der BSI-Härtung (security-report.sh, falls vorhanden) und
+# Anmeldungen aus dem Journal – fehlgeschlagene SSH- und sudo-Anmeldungen, erfolgreiche SSH-Anmeldungen.
+# Übertragen werden nur Zeitpunkt, Art, Benutzername und Quell-IP, nie Kennwörter oder Befehle.
 # Der Agent pusht nur (HTTPS, Token je Server); die Werkbank bekommt keinen Zugang zum Server.
 #
 #   /etc/werkbank-agent/token       Token aus der Werkbank (0600 root)
 #   /etc/werkbank-agent/agent.conf  WERKBANK_URL=https://werkbank.example.local
 #                                   optional: WERKBANK_CA=/etc/pki/tls/certs/interne-ca.pem
 #                                             APT_UPDATE=1 (Paketlisten vorher aktualisieren, Standard 1)
+#                                             SECURITY_REPORT=auto|aus|/pfad/report.json (Härtungsbericht, Standard auto:
+#                                               /var/lib/werkbank-security bzw. /var/lib/srp-security)
+#                                             LOGINS=1 (Anmeldungen aus dem Journal melden, 0 = aus)
+#   /var/lib/werkbank-agent/journal.cursor  bis wohin das Journal schon gemeldet ist
 #
 #   werkbank-patch-agent                 einmal melden
 #   werkbank-patch-agent --dry-run       nur anzeigen, was gemeldet würde
@@ -17,7 +24,9 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.0.2"
+VERSION="1.1.0"
+STATE_DIR="${WERKBANK_AGENT_STATE_DIR:-/var/lib/werkbank-agent}"
+MAX_LOGINS=2000
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
 MAX_PKGS=500
 SELF="$(readlink -f "$0")"
@@ -46,6 +55,8 @@ IOSchedulingClass=idle
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
+StateDirectory=werkbank-agent
+StateDirectoryMode=0700
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
@@ -99,7 +110,7 @@ case "${1:-}" in
 esac
 
 # ---------------------------------------------------------------- Konfiguration (nur KEY=VALUE, nicht ausführen)
-WERKBANK_URL=""; WERKBANK_CA=""; APT_UPDATE="1"
+WERKBANK_URL=""; WERKBANK_CA=""; APT_UPDATE="1"; SECURITY_REPORT="auto"; LOGINS="1"
 if [ -r "$CONF_DIR/agent.conf" ]; then
   while IFS='=' read -r k v; do
     v="${v%$'\r'}"; v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
@@ -107,6 +118,8 @@ if [ -r "$CONF_DIR/agent.conf" ]; then
       WERKBANK_URL) WERKBANK_URL="$v" ;;
       WERKBANK_CA) WERKBANK_CA="$v" ;;
       APT_UPDATE) APT_UPDATE="$v" ;;
+      SECURITY_REPORT) SECURITY_REPORT="$v" ;;
+      LOGINS) LOGINS="$v" ;;
     esac
   done < <(grep -E '^[A-Z_]+=' "$CONF_DIR/agent.conf")
 fi
@@ -223,8 +236,78 @@ for p in "${PKGS[@]}"; do
 done
 BODY="{\"agent_version\":$(json_str "$VERSION"),\"os_name\":$(json_str "${OS_NAME:0:120}"),\"os_version\":$(json_str "${OS_VERSION:0:60}"),\"pkg_manager\":\"$PM\",\"kernel_running\":$(json_str "$KERNEL_RUNNING"),\"kernel_latest\":$(json_str "$(clean "$KERNEL_LATEST" 120)"),\"reboot_required\":$REBOOT,\"updates_total\":$TOTAL,\"updates_security\":$SECURITY,\"last_update_at\":$LAST_ISO,\"uptime_s\":${UPTIME_S:-0},\"packages\":[${pk}]}"
 
+# ---------------------------------------------------------------- Sicherheit (ab 1.1): Härtungsbericht + Anmeldungen
+HARD_JSON="null"
+if [ "$SECURITY_REPORT" != "aus" ] && [ "$SECURITY_REPORT" != "0" ]; then
+  rep=""
+  if [ "$SECURITY_REPORT" = "auto" ] || [ -z "$SECURITY_REPORT" ]; then
+    for f in /var/lib/werkbank-security/report.json /var/lib/srp-security/report.json; do [ -r "$f" ] && { rep="$f"; break; }; done
+  else
+    rep="$SECURITY_REPORT"; [ -r "$rep" ] || log "SECURITY_REPORT=${rep} nicht lesbar – Härtung wird nicht gemeldet"
+  fi
+  # nur ein einzeiliges JSON-Objekt bis 900 KB (security-report.sh schreibt genau so eins); das Backend prüft den Inhalt
+  if [ -n "$rep" ] && [ -r "$rep" ] && [ "$(stat -c %s "$rep")" -le 921600 ]; then
+    h="$(tr -d '\r' < "$rep")"
+    if [[ "$h" == \{\"generatedAt\"* ]] && [ "$(printf '%s' "$h" | wc -l)" -le 1 ]; then HARD_JSON="${h%$'\n'}"; else log "$rep hat kein gültiges Format – übersprungen"; fi
+  fi
+fi
+
+# Journal seit dem letzten Lauf: sshd/sshd-session und sudo. Je SSH-Verbindung (PID) zählen die einzelnen
+# „Failed …“-Zeilen; gibt es keine (nur Schlüssel erlaubt), zählt „Invalid user“ bzw. ein Abbruch vor der
+# Anmeldung als ein Fehlversuch. sudo: „incorrect password attempts“ (ein Eintrag je abgebrochenem sudo).
+LOGIN_JSON=""; LOGIN_ERR=""; NEW_CURSOR=""; LOGIN_N=0
+if [ "$LOGINS" = "1" ]; then
+  if ! command -v journalctl >/dev/null 2>&1; then
+    LOGIN_ERR="journalctl nicht vorhanden"
+  else
+    cur=""; [ -r "$STATE_DIR/journal.cursor" ] && cur="$(head -c 400 "$STATE_DIR/journal.cursor" | tr -d '\r\n')"
+    jargs=(--no-pager -q -o short-iso --show-cursor -t sshd -t sshd-session -t sudo)
+    if [ -n "$cur" ]; then jargs+=(--after-cursor "$cur"); else jargs+=(--since "-24h"); fi
+    jout="$(journalctl "${jargs[@]}" 2>"$PMERR")" || { LOGIN_ERR="journalctl: $(head -c 150 "$PMERR" | tr -d '\n"\\')"; jout=""; }
+    NEW_CURSOR="$(sed -n 's/^-- cursor: //p' <<<"$jout" | tail -n1)"
+    LOGIN_JSON="$(awk '
+      function iso(t,  z) { # 2026-12-15T10:11:12+0100 → …+01:00
+        if (t ~ /[+-][0-9][0-9][0-9][0-9]$/) t = substr(t, 1, length(t) - 2) ":" substr(t, length(t) - 1)
+        return t }
+      function u(x) { gsub(/[^A-Za-z0-9._@$-]/, "?", x); return substr(x, 1, 64) }
+      function ip(x) { if (x !~ /^[0-9A-Fa-f:.]+$/) return ""; return substr(x, 1, 45) }
+      function ev(t, k, user, addr) { out[++n] = "{\"at\":\"" iso(t) "\",\"kind\":\"" k "\",\"user\":\"" u(user) "\",\"ip\":\"" ip(addr) "\"}" }
+      /^-- / { next }
+      {
+        ts = $1; ident = $3; pid = ident; sub(/^[^[]*\[/, "", pid); sub(/\]:$/, "", pid)
+        msg = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ /, "", msg)
+        if (ident ~ /^sudo/) {
+          if (msg ~ / incorrect password attempts? ;/) { user = msg; sub(/^ */, "", user); sub(/ .*/, "", user); ev(ts, "sudo_fail", user, "") }
+          next
+        }
+        if (match(msg, /^Accepted [^ ]+ for [^ ]+ from [^ ]+/)) {
+          split(msg, w, " "); ev(ts, "ssh_ok", w[4], w[6]); ok[pid] = 1; next
+        }
+        if (msg ~ /^Failed [^ ]+ for /) {
+          m = msg; sub(/^Failed [^ ]+ for (invalid user )?/, "", m); split(m, w, " ")
+          ev(ts, "ssh_fail", w[1], w[3]); failed[pid] = 1; next
+        }
+        if (msg ~ /^Invalid user /) { m = msg; sub(/^Invalid user /, "", m); split(m, w, " ")
+          if (w[2] == "from") { pu[pid] = w[1]; pi[pid] = w[3] } else { pu[pid] = ""; pi[pid] = w[2] }
+          pt[pid] = ts; pend[pid] = 1; next }
+        if (msg ~ /^(Connection closed|Disconnected) by (authenticating|invalid) user .*\[preauth\]/) {
+          m = msg; sub(/^(Connection closed|Disconnected) by (authenticating|invalid) user /, "", m); split(m, w, " ")
+          if (!(pid in pend)) { pu[pid] = w[1]; pi[pid] = w[2]; pt[pid] = ts; pend[pid] = 1 }
+          next
+        }
+      }
+      END {
+        for (p in pend) if (!(p in failed) && !(p in ok)) ev(pt[p], "ssh_fail", pu[p], pi[p])
+        for (i = 1; i <= n; i++) print out[i]
+      }' <<<"$jout" | sort | tail -n "$MAX_LOGINS" | paste -sd, -)"
+    [ -n "$LOGIN_JSON" ] && LOGIN_N=$(( $(tr -cd '{' <<<"$LOGIN_JSON" | wc -c) ))
+  fi
+fi
+SEC_BODY="{\"agent_version\":$(json_str "$VERSION"),\"hardening\":${HARD_JSON},\"logins\":[${LOGIN_JSON}],\"logins_error\":$(json_str "${LOGIN_ERR:0:200}")}"
+
 if [ "$DRY" -eq 1 ]; then
-  if command -v jq >/dev/null 2>&1; then jq . <<<"$BODY"; else printf '%s\n' "$BODY"; fi
+  if command -v jq >/dev/null 2>&1; then jq . <<<"$BODY"; jq '.hardening |= (if . then {generatedAt, hostname, checks: (.checks | length)} else . end)' <<<"$SEC_BODY"
+  else printf '%s\n%s\n' "$BODY" "$SEC_BODY"; fi
   exit 0
 fi
 
@@ -244,3 +327,16 @@ case "$code" in
   403) die "abgelehnt: Meldung nur von der im Inventar hinterlegten IP-Adresse bzw. aus erlaubten Netzen" ;;
   *) die "Werkbank antwortet mit HTTP $code" ;;
 esac
+
+# Sicherheitsbericht: Fehler hier brechen den Patch-Stand nicht ab; 404 = ältere Werkbank ohne Seite „Sicherheit“
+rc=0; code="$(printf '%s' "$SEC_BODY" | curl -sS -o /dev/null -w '%{http_code}' --proto '=https' --tlsv1.2 --max-time 30 "${CA_OPT[@]}" \
+  -H @"$HDR" -H 'Content-Type: application/json' --data-binary @- "$WERKBANK_URL/api/agent/security-report")" || rc=$?
+if [ "$rc" -ne 0 ]; then log "Sicherheitsbericht nicht gesendet (curl Exit ${rc}) – nächster Lauf versucht es erneut"
+else
+  case "$code" in
+    200) echo "Sicherheit: Härtung $([ "$HARD_JSON" = null ] && echo 'kein Bericht' || echo gemeldet), ${LOGIN_N} Anmeldeereignisse${LOGIN_ERR:+ (Journal: $LOGIN_ERR)}"
+         if [ -n "$NEW_CURSOR" ]; then install -d -m 0700 "$STATE_DIR"; printf '%s\n' "$NEW_CURSOR" > "$STATE_DIR/journal.cursor"; fi ;;
+    404) log "Werkbank kennt den Sicherheitsbericht noch nicht (älter als 1.1) – nur Patch-Stand gemeldet" ;;
+    *) log "Sicherheitsbericht: Werkbank antwortet mit HTTP $code" ;;
+  esac
+fi

@@ -21,6 +21,7 @@ const Docs = lazy(() => import('./pages/Docs'));
 const SshTerminal = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshTerminalPage })));
 const HostProfile = lazy(() => import('./pages/HostProfile'));
 const Certificates = lazy(() => import('./pages/Certificates'));
+const Security = lazy(() => import('./pages/Security'));
 const SshMulti = lazy(() => import('./pages/SshMulti'));
 const SshStart = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshStart })));
 const RdpSession = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpSessionPage })));
@@ -124,6 +125,9 @@ export default function App() {
           <Route path="/ssh/terminal" element={<SshTerminal />} />
           <Route path="/ssh/mehrere" element={<SshMulti />} />
           <Route path="/zertifikate" element={<Certificates />} />
+          <Route path="/sicherheit" element={<Security />} />
+          <Route path="/sicherheit/anmeldungen" element={<Security tab="logins" />} />
+          <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
           {docRoutes}
           <Route path="/vault" element={<Vault />} />
           <Route path="/tresor" element={<TresorRedirect />} />

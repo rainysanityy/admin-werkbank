@@ -3,7 +3,7 @@
  * PDF über die Druckansicht des Browsers (immer alle Prüfungen, unabhängig vom Filter), CSV für Excel, JSON roh.
  * Alles entsteht im Browser aus den bereits geladenen Daten – kein zusätzlicher Serverzugriff.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { saveBlob } from '../../api/client';
 import type { HardeningCheck, HardeningData } from '../../api/types';
@@ -45,7 +45,7 @@ export function toCsv(data: HardeningData, exportedBy: string): string {
   return '﻿' + [...head, ...body].map((l) => l.map(q).join(';')).join('\r\n') + '\r\n';
 }
 
-function Summary({ data }: { data: HardeningData }) {
+export function Summary({ data }: { data: HardeningData }) {
   const s = data.summary;
   return (
     <table className="hp-sum">
@@ -61,7 +61,7 @@ function Summary({ data }: { data: HardeningData }) {
   );
 }
 
-function Table({ title, checks }: { title: string; checks: HardeningCheck[] }) {
+export function Table({ title, checks }: { title: string; checks: HardeningCheck[] }) {
   if (!checks.length) return null;
   return (
     <>
@@ -101,7 +101,8 @@ function PrintReport({ data, exportedBy }: { data: HardeningData; exportedBy: st
   );
 }
 
-export function HardeningExport({ data, exportedBy }: { data: HardeningData; exportedBy: string }) {
+/** Druckansicht für PDF-Nachweise: rendert children nur während des Druckens (body.print-hardening blendet die App aus). */
+export function usePrintView(): [boolean, () => void] {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     if (!printing) return;
@@ -111,11 +112,19 @@ export function HardeningExport({ data, exportedBy }: { data: HardeningData; exp
     const t = window.setTimeout(() => window.print(), 50);   // erst rendern, dann drucken
     return () => { window.clearTimeout(t); window.removeEventListener('afterprint', done); document.body.classList.remove('print-hardening'); };
   }, [printing]);
+  return [printing, () => setPrinting(true)];
+}
+export function PrintSheet({ children }: { children: ReactNode }) {
+  return createPortal(<div className="hardening-print print-area" aria-hidden="true">{children}</div>, document.body);
+}
+
+export function HardeningExport({ data, exportedBy }: { data: HardeningData; exportedBy: string }) {
+  const [printing, print] = usePrintView();
   const base = fileBase(data);
   return (
     <>
       <div className="row gap-sm wrap no-print">
-        <button className="btn tonal" onClick={() => setPrinting(true)}><Icon name="print" size={20} /> PDF / Drucken</button>
+        <button className="btn tonal" onClick={print}><Icon name="print" size={20} /> PDF / Drucken</button>
         <button className="btn outlined" onClick={() => saveBlob(new Blob([toCsv(data, exportedBy)], { type: 'text/csv;charset=utf-8' }), `${base}.csv`)}>
           <Icon name="download" size={20} /> CSV</button>
         <button className="btn outlined" onClick={() => saveBlob(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), exportedBy, ...data }, null, 2)],

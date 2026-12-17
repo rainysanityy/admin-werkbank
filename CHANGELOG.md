@@ -5,6 +5,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheit** (neuer Menüpunkt, nur Admins):
+  - **Härtung aller Server:** Der Linux-Patch-Agent **1.1** schickt den Bericht von `security-report.sh` mit (Werkbank- und Portal-Server automatisch, anderer Pfad mit `SECURITY_REPORT=`). Übersicht mit Ergebnis je Server, Detail je Server mit Export (PDF, CSV, JSON), **PDF alle Server** mit Abweichungen und Begründungen; Glocke bei Abweichungen.
+  - **Anmeldungen:** Agent 1.1 liest sshd/sudo aus dem Journal (nur Zeit, Art, Konto, Quell-IP). Glocke bei Häufungen (`LOGIN_FAIL_BURST` in `LOGIN_FAIL_WINDOW_MIN`, Standard 10 in 15 min), jedem fehlgeschlagenen sudo und SSH-Anmeldungen außerhalb der Arbeitszeit (`LOGIN_HOURS`, `LOGIN_WORKDAYS`, `LOGIN_TZ`). Aufbewahrung `LOGIN_EVENTS_DAYS` (180). Abschaltbar je Server mit `LOGINS=0`.
+  - **Zugriffsprüfung je Quartal:** Momentaufnahme aus Keycloak (Werkbank, Portal, Keycloak-Adminrechte über Gruppen), je Person *bleibt*/*entziehen* mit Bemerkung, Abschluss erst wenn alles entschieden, PDF mit Ankreuzfeldern, Rollenrechten und Unterschriften; Glocke erinnert, solange für das Quartal keine Prüfung angelegt ist. Protokoll `access_review.*`.
+  - Neuer Endpunkt `/api/agent/security-report` (eigene nginx-Location, 1 MB, `AGENT_ALLOW_CIDR`), Migration 033. **Update:** `git pull && sudo ./install.sh --update`, dann auf den Servern das Agent-Skript neu laden und `werkbank-patch-agent --install-timer` (Installationsanleitung).
 - **Härtungsbericht exportieren** (Einstellungen → Härtung): *PDF / Drucken* (vollständiger Bericht mit Ergebnis, Abweichungen, Begründungen der nicht umgesetzten Maßnahmen, Unterschriftszeile), *CSV* (Excel, Semikolon, UTF-8, Schutz vor Formel-Injektion) und *JSON*.
 - **Cockpit freigeben (optional):** `COCKPIT=yes` (optional `COCKPIT_CIDR`) in `/root/werkbank-install.conf` bzw. für `harden.sh` öffnet Port 9090 in der Zone `werkbank`, lässt `cockpit.socket` an, erzwingt TLS und sperrt `root`; Härtung und Server-Prüfung zeigen 9090 dann als gewollt. Standard bleibt aus.
 - **Datensicherung über die VM:** `BACKUP_MODE=vm` (+ `BACKUP_MODE_REASON`) in `.env` – kein App-Backup, *Letzte Datensicherung* erscheint als bewusst nicht umgesetzt (Betriebskonzept 1.1).

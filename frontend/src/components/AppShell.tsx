@@ -19,6 +19,7 @@ const NAV: NavEntry[] = [
   { to: '/ssh', label: 'SSH', icon: 'terminal' },
   { to: '/rdp', label: 'RDP', icon: 'desktop' },
   { to: '/vault', label: 'Vault', icon: 'lock' },
+  { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check' },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
   { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },

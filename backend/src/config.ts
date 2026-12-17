@@ -80,6 +80,13 @@ const EnvSchema = z.object({
   PATCH_STRICT_IP: z.coerce.number().int().min(0).max(1).default(0),
   PATCH_STALE_HOURS: z.coerce.number().int().min(2).max(720).default(48),
   PATCH_SECURITY_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  // Anmeldungen der Server (vom Agent): Glocke ab so vielen Fehlversuchen je Server im Zeitfenster, Arbeitszeit, Aufbewahrung
+  LOGIN_FAIL_BURST: z.coerce.number().int().min(2).max(1000).default(10),
+  LOGIN_FAIL_WINDOW_MIN: z.coerce.number().int().min(1).max(1440).default(15),
+  LOGIN_HOURS: z.string().regex(/^\d{1,2}-\d{1,2}$/).default('06-20'),
+  LOGIN_WORKDAYS: z.string().regex(/^[1-7](-[1-7])?(,[1-7](-[1-7])?)*$/).default('1-5'),
+  LOGIN_TZ: z.string().regex(/^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/).default('Europe/Berlin'),
+  LOGIN_EVENTS_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
   // Web-SSH: Gateway-Token (Docker-Secret, gemeinsam mit dem Container sshgw). Ohne Datei: SSH aus.
   SSH_GATEWAY_TOKEN_FILE: z.string().min(1).default('/run/secrets/werkbank_sshgw_token'),
   SSH_IDLE_MINUTES: z.coerce.number().int().min(1).max(120).default(15),

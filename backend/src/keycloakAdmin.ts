@@ -41,6 +41,15 @@ interface KcGroup {
   path: string;
 }
 
+export interface AccessSnapshot {
+  /** kcAdminRoles: Rollen des Clients realm-management, die die Gruppe vergibt (Adminrechte in Keycloak) */
+  groups: { path: string; realmRoles: string[]; kcAdminRoles?: string[]; members: KcUser[] }[];
+  roles: { name: string; members: KcUser[] }[];
+  keycloakAdmin: { name: string; members: KcUser[] }[];
+  /** Bereiche, die mangels Recht nicht abgefragt werden konnten */
+  missing: string[];
+}
+
 export interface KeycloakAdminOptions {
   baseUrl: string; // z. B. http://keycloak:8080/auth
   realm: string;
@@ -237,6 +246,64 @@ export class KeycloakAdmin {
       this.call<KcGroup[]>('GET', '/default-groups'),
     ]);
     return { registrationAllowed: r.registrationAllowed === true, defaultRoles: roles.map((x) => x.name), defaultGroups: groups.map((g) => g.path) };
+  }
+
+  /** GET mit Seitenweise-Abruf; 403 → null (Recht fehlt), 404 → [] */
+  private async paged<T>(path: string, limit = 10_000): Promise<T[] | null> {
+    const out: T[] = [];
+    const sep = path.includes('?') ? '&' : '?';
+    for (let first = 0; first < limit; first += 200) {
+      const res = await this.raw('GET', `${path}${sep}first=${first}&max=200`);
+      if (res.status === 403) return null;
+      if (res.status === 404) return out;
+      if (!res.ok) throw new HttpError(502, `Benutzerverwaltung antwortet mit Fehler ${res.status}`, 'idp_error');
+      const page = (await res.json()) as T[];
+      out.push(...page);
+      if (page.length < 200) break;
+    }
+    return out;
+  }
+
+  /**
+   * Momentaufnahme für die Zugriffsüberprüfung (nur lesend): alle Gruppen (eine Unterebene) mit Mitgliedern und
+   * Realm-Rollen, direkte Zuweisungen der Realm-Rollen und – wenn erlaubt (view-clients) – Admin-Rechte in Keycloak
+   * (Client realm-management). Fehlende Rechte werden als „nicht prüfbar“ zurückgemeldet, nicht als Fehler.
+   */
+  async accessSnapshot(): Promise<AccessSnapshot> {
+    const missing: string[] = [];
+    type G = KcGroup & { realmRoles?: string[]; clientRoles?: Record<string, string[]>; subGroupCount?: number; subGroups?: G[] };
+    const top = (await this.paged<G>('/groups?briefRepresentation=false')) ?? (missing.push('Gruppen (query-groups)'), []);
+    const groups: G[] = [];
+    for (const g of top) {
+      groups.push(g);
+      const subs = g.subGroups?.length ? g.subGroups
+        : g.subGroupCount ? (await this.paged<G>(`/groups/${encodeURIComponent(g.id)}/children?briefRepresentation=false`)) ?? [] : [];
+      groups.push(...subs);
+    }
+    const groupMembers: AccessSnapshot['groups'] = [];
+    for (const g of groups) {
+      const members = (await this.paged<KcUser>(`/groups/${encodeURIComponent(g.id)}/members?briefRepresentation=true`)) ?? [];
+      groupMembers.push({ path: g.path, realmRoles: g.realmRoles ?? [], kcAdminRoles: g.clientRoles?.['realm-management'] ?? [], members: members.filter((u) => !u.username.startsWith('service-account-')) });
+    }
+    const IGNORE = /^(default-roles-.*|offline_access|uma_authorization)$/;
+    const roles = await this.paged<{ name: string; composite?: boolean }>('/roles');
+    const roleMembers: AccessSnapshot['roles'] = [];
+    if (roles === null) missing.push('Realm-Rollen (view-realm)');
+    for (const r of (roles ?? []).filter((x) => !IGNORE.test(x.name))) {
+      const users = (await this.paged<KcUser>(`/roles/${encodeURIComponent(r.name)}/users?briefRepresentation=true`)) ?? [];
+      roleMembers.push({ name: r.name, members: users.filter((u) => !u.username.startsWith('service-account-')) });
+    }
+    const kcAdmin: AccessSnapshot['keycloakAdmin'] = [];
+    const clients = await this.paged<{ id: string; clientId: string }>('/clients?clientId=realm-management');
+    // view-clients wird bewusst nicht vergeben (macht Client-Secrets lesbar): dann nur Adminrechte über Gruppen sichtbar
+    if (clients === null || !clients[0]) missing.push('direkt zugewiesene Keycloak-Adminrechte (nur über Gruppen sichtbar; view-clients bewusst nicht vergeben)');
+    else {
+      for (const role of ['realm-admin', 'manage-users', 'manage-realm', 'manage-clients', 'manage-authorization']) {
+        const users = (await this.paged<KcUser>(`/clients/${encodeURIComponent(clients[0].id)}/roles/${role}/users?briefRepresentation=true`)) ?? [];
+        kcAdmin.push({ name: role, members: users.filter((u) => !u.username.startsWith('service-account-')) });
+      }
+    }
+    return { groups: groupMembers, roles: roleMembers, keycloakAdmin: kcAdmin, missing };
   }
 
   /** Beendet alle Sitzungen (Rechteentzug wirkt sofort, nicht erst nach Token-Ablauf). */

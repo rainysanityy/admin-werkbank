@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
-import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, HardeningCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
+import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
 import { StatusView } from './PublicStatus';
 import { CertificateAdmin } from './AdminCertificate';
 import { RolesAdminView } from './RolesAdmin';
@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { HardeningExport } from './hardening/HardeningExport';
+import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
 
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
@@ -244,37 +245,6 @@ function Users() {
           <button className="icon-btn" aria-label="Kennwort kopieren" title="Kopieren" onClick={async () => { await navigator.clipboard.writeText(tempPw!.pw); snack('Kennwort kopiert'); }}><Icon name="copy" /></button>
         </div>
       </Dialog>
-    </>
-  );
-}
-
-const CHECK_TONE: Record<HardeningCheck['status'], string> = { pass: 'tone-success', fail: 'tone-error', warn: 'tone-warning', info: 'tone-neutral', na: 'tone-neutral', skip: 'tone-tertiary' };
-const CHECK_LABEL: Record<HardeningCheck['status'], string> = { pass: 'erfüllt', fail: 'Abweichung', warn: 'Hinweis', info: 'Info', na: 'n. a.', skip: 'nicht umgesetzt' };
-type CheckFilter = 'all' | 'issues' | 'skip';
-const CHECK_FILTERS: { v: CheckFilter; label: string }[] = [
-  { v: 'all', label: 'Alle' }, { v: 'issues', label: 'Abweichungen & Hinweise' }, { v: 'skip', label: 'Nicht umgesetzt' },
-];
-
-function CheckTable({ checks, filter }: { checks: HardeningCheck[]; filter: CheckFilter }) {
-  const shown = filter === 'issues' ? checks.filter((c) => c.status === 'fail' || c.status === 'warn')
-    : filter === 'skip' ? checks.filter((c) => c.status === 'skip') : checks;
-  const sections = [...new Set(shown.map((c) => c.section))];
-  return (
-    <>
-      {sections.length === 0 ? <p className="muted body-m">{filter === 'skip' ? 'Alles umgesetzt.' : 'Keine Abweichungen.'}</p> : null}
-      {sections.map((s) => (
-        <div key={s} className="card outlined hard-section">
-          <h3 className="title-s mt-0">{s}</h3>
-          <ul className="hard-list">
-            {shown.filter((c) => c.section === s).map((c, i) => (
-              <li key={`${c.title}-${i}`} className={`hard-item ${c.status}`}>
-                <span className={`chip status ${CHECK_TONE[c.status]}`}>{CHECK_LABEL[c.status]}</span>
-                <span className="stack gap-xs"><span className="body-m">{c.title}</span>{c.detail ? <span className="body-s muted">{c.detail}</span> : null}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
     </>
   );
 }

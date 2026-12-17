@@ -133,6 +133,19 @@ server {
     proxy_pass http://wb_backend;
   }
 
+  # Patch-Agent ab 1.1: Härtungsbericht und Anmeldeereignisse (gleiches Token, gleiche Freigabe)
+  location = /api/agent/security-report {
+    allow ${AGENT_ALLOW_CIDR};
+    deny all;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=agent burst=10 nodelay;
+    client_max_body_size 1m;
+    limit_except POST { deny all; }
+    proxy_read_timeout 30s;
+    proxy_pass http://wb_backend;
+  }
+
   # Agent-Skripte zum Herunterladen auf die Server (statisch, keine Geheimnisse) – auch aus den Servernetzen
   location ^~ /agent/ {
     allow ${ALLOW_CIDR};

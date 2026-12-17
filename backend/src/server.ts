@@ -13,6 +13,8 @@ import { taskDueNotices } from './routes/tasks.js';
 import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
 import { purgeSshSessions } from './routes/ssh.js';
 import { purgeRdpSessions } from './routes/rdp.js';
+import { parseDays, parseHours, purgeLoginEvents } from './routes/security.js';
+import { accessReviewNotice } from './routes/accessReviews.js';
 import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
 import { notify } from './notify.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
@@ -66,6 +68,8 @@ const app = await buildApp({
   auditKey,
   vaultCrypto,
   patches: { strictIp: env.PATCH_STRICT_IP === 1, staleHours: env.PATCH_STALE_HOURS, securityDays: env.PATCH_SECURITY_DAYS },
+  logins: { failBurst: env.LOGIN_FAIL_BURST, failWindowMin: env.LOGIN_FAIL_WINDOW_MIN, hours: parseHours(env.LOGIN_HOURS), days: parseDays(env.LOGIN_WORKDAYS),
+    tz: env.LOGIN_TZ, retentionDays: env.LOGIN_EVENTS_DAYS },
   ssh: { gatewayToken: sshGatewayToken, idleMinutes: env.SSH_IDLE_MINUTES, maxHours: env.SSH_MAX_HOURS, allowCidr: env.SSH_ALLOW_CIDR },
   rdp: { gatewayToken: rdpGatewayToken, idleMinutes: env.RDP_IDLE_MINUTES, maxHours: env.RDP_MAX_HOURS, allowCidr: env.RDP_ALLOW_CIDR, security: env.RDP_SECURITY,
     clipboard: env.RDP_CLIPBOARD, keyboard: env.RDP_KEYBOARD, recording: env.RDP_RECORDING === 1, maxRecordingMb: env.RDP_MAX_RECORDING_MB },
@@ -151,6 +155,8 @@ const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningRepo
   .then(() => purgeSshSessions(pool, env.SSH_RECORDING_DAYS, env.SSH_MAX_HOURS))
   .then(() => purgeRdpSessions(pool, env.RDP_RECORDING_DAYS, env.RDP_MAX_HOURS))
   .then(() => taskDueNotices(pool))
+  .then(() => purgeLoginEvents(pool, env.LOGIN_EVENTS_DAYS))
+  .then(() => accessReviewNotice(pool))
   .catch((err) => app.log.error({ err }, 'notice job failed'));
 const noticeTimer = setInterval(runNotices, 60 * 60 * 1000);
 noticeTimer.unref();

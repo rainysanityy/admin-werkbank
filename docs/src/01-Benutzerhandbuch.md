@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "0.9"
+version: "1.0"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -17,6 +17,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Vault:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
 * **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
+* **Sicherheit:** Härtung aller Server, auffällige Anmeldungen (SSH, sudo) und die Zugriffsüberprüfung je Quartal.
 * **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
 * **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Subnetz-Rechner, chmod-Rechner, Cron-Erklärer, Kennwort-Generator und Zertifikats-Decoder. Welche Rolle welches Werkzeug nutzt, legen Admins fest.
 * **Protokoll:** nachvollziehen, wer wann was getan hat.
@@ -574,6 +575,65 @@ Die empfangende Person öffnet den Link, gibt die PIN ein und bekommt die Datei.
 ![Nach dem Abruf](../screenshots/30-abholseite-fertig.png)
 
 Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *Abgelaufen*, *Zurückgezogen*, *Gesperrt*). **Zurückziehen** macht einen offenen Link sofort unbrauchbar. Nach fünf falschen PINs ist die Bereitstellung gesperrt. Dann eine neue anlegen.
+
+# Sicherheit (nur Admins)
+
+Der Menüpunkt **Sicherheit** bündelt drei Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, auffällige Anmeldungen und die Zugriffsüberprüfung je Quartal.
+
+## Server-Härtung aller Server
+
+Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Server ohne Härtungsskript stehen dort als *ohne Bericht*.
+
+![Härtung aller Server](../screenshots/133-sicherheit-haertung-alle.png)
+
+* Ein Klick auf den Servernamen öffnet alle Prüfungen dieses Servers, gefiltert nach *Abweichungen & Hinweise*. Dort gibt es den Export wie unter *Einstellungen → Härtung*: **PDF / Drucken**, **CSV** und **JSON**.
+* **PDF alle Server** erzeugt einen Bericht mit der Übersichtstabelle und für jeden Server den Abweichungen, Hinweisen und bewusst nicht umgesetzten Maßnahmen samt Begründung, mit Unterschriftszeile.
+* Meldet ein Server Abweichungen, kommt ein Hinweis in die **Glocke** (je Server und Tag einmal, erneut, wenn sich die Zahl ändert).
+
+![Härtung eines Servers](../screenshots/134-sicherheit-haertung-server.png)
+
+::: tip
+Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Server & IPs → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.
+:::
+
+## Anmeldungen
+
+Unter *Sicherheit → Anmeldungen* stehen die Anmeldeereignisse, die der Agent aus dem Journal des Servers liest:
+
+* **SSH fehlgeschlagen:** falsches Kennwort, unbekanntes Konto oder abgebrochene Anmeldung mit falschem Schlüssel,
+* **sudo fehlgeschlagen:** sudo mit falschem Kennwort abgebrochen,
+* **SSH angemeldet:** erfolgreiche Anmeldung, mit Hinweis *außerhalb der Arbeitszeit*.
+
+Gespeichert werden nur Zeitpunkt, Art, Konto und Quell-IP, **nie Kennwörter oder Befehle**. Filter: Server, Art, Zeitraum (24 Stunden bis 90 Tage) und Konto; ein Klick auf Server oder Konto filtert danach. Oben stehen die häufigsten Quellen von Fehlversuchen mit den versuchten Konten.
+
+![Anmeldungen](../screenshots/135-sicherheit-anmeldungen.png)
+
+Die **Glocke** meldet
+
+* eine **Häufung**: 10 oder mehr Fehlversuche in 15 Minuten auf einem Server (je Server und Stunde einmal),
+* jedes fehlgeschlagene **sudo** (je Server, Konto und Tag einmal),
+* eine **SSH-Anmeldung außerhalb der Arbeitszeit** (Standard Mo–Fr 6–20 Uhr; je Server, Konto und Tag einmal).
+
+![Hinweis in der Glocke](../screenshots/137-glocke-anmeldungen.png)
+
+Schwellen, Arbeitszeit und Aufbewahrung (Standard 180 Tage) stellt der Betrieb in der `.env` ein (siehe Installationsanleitung).
+
+## Zugriffsüberprüfung (quartalsweise)
+
+Einmal im Quartal wird geprüft, ob alle Personen ihre Zugänge noch brauchen. Ist für das laufende Quartal noch keine Überprüfung angelegt, erinnert die Glocke daran.
+
+1. *Sicherheit → Zugriffsprüfung* → **Überprüfung starten**. Die Werkbank liest aus Keycloak, wer in welcher Gruppe ist und welche Rolle hat: **Werkbank** (Gruppen und Rollen `werkbank-…`), **Service-Portal** (übrige Gruppen und Rollen im gemeinsamen Realm) und **Keycloak** selbst (Adminrechte wie `realm-admin`, `manage-users`). Je Person steht eine Zeile mit allen Zugängen.
+2. Je Person **bleibt** oder **entziehen** ankreuzen, bei *entziehen* den Grund als Bemerkung eintragen. Gespeichert wird sofort, mit Name und Zeitpunkt. Der Filter *Offen* zeigt, was noch fehlt.
+3. **Abschließen**, sobald alle entschieden sind. Danach ist die Liste nicht mehr änderbar.
+4. **PDF / Drucken** erzeugt den Nachweis mit Ankreuzfeldern, Bemerkungen, den Rechten der Werkbank-Rollen (Seiten und Werkzeuge) und Unterschriftszeilen für Prüfer und Leitung.
+
+![Zugriffsüberprüfung](../screenshots/136-zugriffspruefung.png)
+
+Die Werkbank **ändert dabei nichts selbst**. Entzüge setzt ihr um: Werkbank-Zugänge unter *Einstellungen → Nutzer*, Portal-Rollen im Portal bzw. in Keycloak. Die Liste ist eine Momentaufnahme beim Anlegen; jede Entscheidung steht im Protokoll (`access_review.*`).
+
+::: note
+Die Überprüfung braucht die Nutzerverwaltung (Keycloak-Client `werkbank-admin-api`). Fehlt dem Client ein Recht, z. B. zum Lesen der Keycloak-Adminrollen, steht das als Hinweis über der Liste und im PDF.
+:::
 
 # Lager
 

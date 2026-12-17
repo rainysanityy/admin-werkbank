@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "0.9"
+version: "1.0"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -237,6 +237,22 @@ Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der 
    * **Windows Server** (PowerShell 5.1 als Administrator): Skript und Token nach `C:\ProgramData\WerkbankAgent`, `-Install -Url https://WERKBANK_HOSTNAME` setzt die Rechte (nur SYSTEM und Administratoren) und legt eine stündliche Aufgabe als SYSTEM an.
 5. Nach einigen Minuten steht der Server unter *Server & IPs → Patch-Stand* als *Aktuell*, *Updates offen* usw.
 
+**Ab Agent-Version 1.1 (Linux)** meldet der Agent zusätzlich an `/api/agent/security-report` (Seite *Sicherheit*):
+
+* den **Härtungsbericht**, wenn `security-report.sh` auf dem Server läuft (`/var/lib/werkbank-security/report.json` bzw. `/var/lib/srp-security/report.json` auf dem Portal-Server). Anderer Pfad: `SECURITY_REPORT=/pfad/report.json`, aus: `SECURITY_REPORT=aus` in `agent.conf`.
+* **Anmeldeereignisse** aus dem Journal (sshd/sshd-session und sudo): Zeitpunkt, Art, Konto, Quell-IP. Der Agent merkt sich die Stelle im Journal in `/var/lib/werkbank-agent/journal.cursor`; beim ersten Lauf liest er die letzten 24 Stunden. Aus: `LOGINS=0` in `agent.conf`.
+
+Bestehende Server auf 1.1 bringen: den Einrichtungsbefehl aus *Agent einrichten* mit neuem Token erneut ausführen, oder ohne neues Token nur das Skript ersetzen und den Timer neu anlegen (die Unit bekommt dabei `StateDirectory=werkbank-agent`):
+
+```bash
+sudo curl -fsS --proto '=https' -o /usr/local/sbin/werkbank-patch-agent https://WERKBANK_HOSTNAME/agent/werkbank-patch-agent.sh
+sudo chmod 0755 /usr/local/sbin/werkbank-patch-agent
+sudo werkbank-patch-agent --install-timer
+sudo werkbank-patch-agent --dry-run | tail -n 30   # zeigt Härtung (Zahl der Prüfungen) und Anmeldungen
+```
+
+Eine ältere Werkbank ohne Seite *Sicherheit* beantwortet die zweite Meldung mit 404; der Agent meldet dann nur den Patch-Stand. Der Windows-Agent meldet weiterhin nur den Patch-Stand.
+
 Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.
 
 # Optional – Web-SSH-Terminal
@@ -434,9 +450,12 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
 | `WB_NET_PREFIX` | feste Docker-Netze `<prefix>.0/28` bis `.96/28`, Standard `198.18.0` – ändern, wenn Clients in diesem Bereich liegen (sonst hängt der Aufruf beim TLS-Handshake) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
-| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report` und `/agent/`), ein Netz in CIDR-Schreibweise oder `all`. Standard `all` (Schutz über das Token je Server) |
+| `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report`, `/api/agent/security-report` und `/agent/`), ein Netz in CIDR-Schreibweise oder `all`. Standard `all` (Schutz über das Token je Server) |
 | `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers; Standard `0` (Token genügt) |
 | `PATCH_STALE_HOURS`, `PATCH_SECURITY_DAYS` | Glocke, wenn ein Server so lange nicht meldet (Standard 48 h) bzw. Sicherheitsupdates so lange offen sind (Standard 7 Tage) |
+| `LOGIN_FAIL_BURST`, `LOGIN_FAIL_WINDOW_MIN` | *Sicherheit → Anmeldungen*: Glocke bei so vielen fehlgeschlagenen SSH-/sudo-Anmeldungen je Server im Zeitfenster (Standard 10 in 15 Minuten) |
+| `LOGIN_HOURS`, `LOGIN_WORKDAYS`, `LOGIN_TZ` | Arbeitszeit für den Hinweis „SSH-Anmeldung außerhalb der Arbeitszeit“: Stunden `06-20`, Wochentage `1-5` (1 = Montag), Zeitzone `Europe/Berlin` |
+| `LOGIN_EVENTS_DAYS` | Aufbewahrung der Anmeldeereignisse, Standard 180 Tage |
 | `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
 | `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
 | `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |

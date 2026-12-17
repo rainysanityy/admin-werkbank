@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.0"
+version: "1.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -179,6 +179,11 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Wartungsfenster:** Titel, Zeitraum, Beschreibung und anlegende Person; öffentlich angekündigte Fenster zeigen auf der Statusseite **keine** Namen.
 * **Globale Suche und Datei-Konverter:** keine zusätzliche Speicherung; der Konverter verarbeitet Dateien nur im Browser.
 
+## Anmeldeereignisse und Zugriffsüberprüfung (ab Dezember 2026)
+
+* **Anmeldeereignisse** (*Sicherheit → Anmeldungen*): Der Patch-Agent liest auf den Servern das Journal von sshd und sudo und meldet je Ereignis nur **Zeitpunkt, Art (SSH fehlgeschlagen/erfolgreich, sudo fehlgeschlagen), Benutzername und Quell-IP**. Keine Kennwörter, keine Befehle, keine Sitzungsinhalte. Zweck: Erkennen von Angriffen (Kennwortraten) und missbräuchlicher Nutzung von Administratorkonten (BSI OPS.1.1.5 Protokollierung, DER.1 Detektion). Sichtbar nur für Admins. **Keine Leistungs- oder Verhaltenskontrolle:** Der Hinweis „außerhalb der Arbeitszeit“ dient der Erkennung fremder Nutzung eines Kontos, nicht der Arbeitszeiterfassung; eine Auswertung je Person über die Einzelereignisse hinaus findet nicht statt. Vor Inbetriebnahme Personalvertretung beteiligen (wie bei den SSH-Aufzeichnungen). Abschaltbar je Server (`LOGINS=0`).
+* **Zugriffsüberprüfung** (*Sicherheit → Zugriffsprüfung*): Momentaufnahme aus Keycloak mit Name, Konto, E-Mail, Gruppen und Rollen sowie die Entscheidung mit Bemerkung, prüfender Person und Zeitpunkt. Zweck: Nachweis der regelmäßigen Rechteprüfung (Art. 32 DSGVO, ORP.4). Bemerkungen sachlich halten (z. B. „Wechsel der Abteilung“), keine Gründe aus der Personalakte.
+
 # Speicher- und Löschfristen
 
 | Daten | Frist | Umsetzung |
@@ -205,6 +210,9 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`) | täglicher Löschlauf |
 | Web-RDP: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`RDP_RECORDING_DAYS`) | täglicher Löschlauf |
 | Patch-Stand je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | automatisch |
+| Härtungsbericht je Server | jeweils nur der letzte Bericht; mit dem Server-Eintrag gelöscht | automatisch |
+| Anmeldeereignisse (Konto, Quell-IP, Zeit) | 180 Tage (`LOGIN_EVENTS_DAYS`) | stündlicher Löschlauf; mit dem Server-Eintrag gelöscht |
+| Zugriffsüberprüfungen | bis zur Löschung des Systems (Nachweis für Revision und ISB); jährliche Durchsicht, ältere als 3 Jahre auf Antrag des ISB löschen | manuell (Datenbank) |
 | Dokumentation (alle Versionen) | bis zur Löschung durch Admins; Überprüfungsdatum je Dokument, jährliche Durchsicht | manuell |
 | Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
 | Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
@@ -288,3 +296,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.8 | Dezember 2026 | Türtransponder (Zweck: Nachweis der Zutrittsmittel, Daten, 3 Jahre Verlauf), Abteilungs-Links |
 | 0.9 | Dezember 2026 | Konten löschen (Art. 17), Onboarding (Zweck, Daten, Löschung), Rolle Extern (Empfängerkreis) |
 | 1.0 | Dezember 2026 | Web-RDP-Aufzeichnungen (Zweck, Daten, 180 Tage, abschaltbar) |
+| 1.1 | Dezember 2026 | Anmeldeereignisse der Server (Zweck, Daten, 180 Tage, keine Verhaltenskontrolle), Zugriffsüberprüfung |

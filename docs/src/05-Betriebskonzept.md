@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.1"
+version: "1.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -106,6 +106,9 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen |
 | jährlich | abgeschlossene Onboardings älter als ein Jahr löschen |
 | jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
+| täglich | *Sicherheit → Anmeldungen*: Hinweise der Glocke zu Häufungen, sudo-Fehlern und Anmeldungen außerhalb der Arbeitszeit klären (bekannte Ursache? sonst Störung nach Runbook) |
+| wöchentlich | *Sicherheit → Server-Härtung*: Server mit Abweichungen oder veraltetem Bericht klären |
+| quartalsweise | *Sicherheit → Zugriffsprüfung*: Überprüfung anlegen, je Person entscheiden, abschließen, PDF unterschreiben lassen und ablegen; Entzüge umsetzen (Glocke erinnert) |
 | wöchentlich | *Inventar → Patch-Stand*: Server mit *meldet nicht* (älter als `PATCH_STALE_HOURS`) oder offenen Sicherheitsupdates älter als `PATCH_SECURITY_DAYS` klären |
 | monatlich | *Doku*: Seiten mit überschrittenem Prüfdatum überarbeiten oder neu freigeben; Wartungsfenster für Patch-Tage vorab eintragen |
 | jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
@@ -123,6 +126,8 @@ Während eines aktiven Fensters laufen die Prüfungen der betroffenen Monitore w
 ## Patch-Stand und Agent
 
 Der Agent (`werkbank-patch-agent.sh` für dnf/apt/zypper, `werkbank-patch-agent.ps1` für Windows) **liest nur** den Update-Stand und meldet ihn stündlich; er installiert nichts. Token je Server unter *Inventar → Server → Patch-Stand*; das Token liegt beim Agent nur für root bzw. SYSTEM/Administratoren lesbar. Bei Austausch eines Servers das alte Token **widerrufen**. Läuft ein Agent nicht mehr: unter Linux `systemctl status werkbank-patch-agent.timer`, unter Windows die Aufgabe *Werkbank Patch-Agent* in der Aufgabenplanung prüfen; manueller Test mit `--dry-run` bzw. `-DryRun`.
+
+Ab Agent 1.1 meldet der Linux-Agent zusätzlich Härtungsbericht und Anmeldeereignisse (*Sicherheit*). Fehlen auf einem Server die Anmeldungen: `sudo werkbank-patch-agent --dry-run | tail` zeigt, ob das Journal lesbar ist; der Merker liegt in `/var/lib/werkbank-agent/journal.cursor` (löschen = beim nächsten Lauf die letzten 24 Stunden erneut, doppelte werden verworfen).
 
 ## Web-RDP
 
@@ -407,3 +412,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 0.9 | Dezember 2026 | Ein- und Austritt (Onboarding, Konten löschen), Rolle Extern in der Rezertifizierung; Update: `keycloak-client.mjs` erneut ausführen (Gruppe `/Werkbank-Extern`) |
 | 1.0 | Dezember 2026 | Web-RDP: Container `rdpgw` und `guacd`, Netze, Zertifikatswechsel, Runbooks, Gateway-Token |
 | 1.1 | Dezember 2026 | Datensicherung über die VM (`BACKUP_MODE=vm`) als Alternative zum App-Backup |
+| 1.2 | Dezember 2026 | Seite *Sicherheit*: Härtung aller Server, Anmeldungen (Routinen, Aufbewahrung), quartalsweise Zugriffsprüfung |

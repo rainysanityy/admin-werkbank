@@ -11,6 +11,7 @@ import { demoFeatures, demoProfileParts, demoPublicMaintenances } from './demoFe
 import { demoLinks } from './demoLinks';
 import { demoTransponders } from './demoTransponders';
 import { demoOnboarding } from './demoOnboarding';
+import { demoSecurity } from './demoSecurity';
 
 let seed = 42;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -377,6 +378,8 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
 
 /* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
 const NOTICES: Notice[] = [
+  { id: '12', kind: 'login.burst', severity: 'error', title: 'srv-web02: 14 fehlgeschlagene Anmeldungen in 15 Minuten', body: 'Quellen: 10.20.50.7, 10.20.50.9 · Konten: root, admin, oracle, test, ubuntu', link: '/sicherheit/anmeldungen?host=h4', created_at: ago(95), read: false },
+  { id: '11', kind: 'access_review.due', severity: 'warning', title: 'Zugriffsüberprüfung 2026-Q4 fällig', body: 'Einmal im Quartal prüfen, wer in Werkbank, Service-Portal und Keycloak welche Rolle hat.', link: '/sicherheit/zugriffe', created_at: ago(60 * 26), read: true },
   { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
   { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
   { id: '8', kind: 'share.opened', severity: 'success', title: 'Abgeholt: intranet.example.local', body: 'Webagentur Beispiel hat das Zertifikat abgerufen (1 von 1).', link: '/vault', created_at: ago(95), read: false },
@@ -726,6 +729,10 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
   if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole); if (l !== undefined) return r(l); }
+  if (path.startsWith('/api/security/') || path.startsWith('/api/access-reviews')) {
+    const sx = demoSecurity(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, checks: HOST_CHECKS });
+    if (sx !== undefined) return r(sx);
+  }
   if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body); if (t !== undefined) return r(t); }
   if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });

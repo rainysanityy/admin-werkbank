@@ -12,7 +12,7 @@ export interface HardeningReport { generatedAt: string; hostname: string; checks
 const MAX_BYTES = 2 * 1024 * 1024;
 const STALE_HOURS = 3;
 
-const reportSchema = z.object({
+export const reportSchema = z.object({
   generatedAt: z.string().max(40),
   hostname: z.string().max(255).default(''),
   checks: z.array(z.object({
