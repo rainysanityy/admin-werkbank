@@ -3,7 +3,8 @@
  * Agent-Token anlegen/erneuern (einmal angezeigt) und widerrufen (nur Admins).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { setPendingAgentToken } from '../util/agentSetup';
 import { api } from '../api/client';
 import type { PatchDetail, PatchHost, PatchList } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
@@ -89,6 +90,17 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
   const [token, setToken] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [onlySec, setOnlySec] = useState(false);
+  const nav = useNavigate();
+  // Per SSH einrichten: Token (neu) erzeugen, nur im Speicher des Tabs merken, Verbindungsdialog öffnen; das Terminal erledigt den Rest
+  const viaSsh = async () => {
+    let tk = token;
+    if (!tk) {
+      if (data?.token_hint && !window.confirm('Neues Token erzeugen? Das bisherige Token wird sofort ungültig.')) return;
+      try { tk = (await api.post<{ token: string }>(`/api/patches/${hostId}/token`)).token; onChanged(); } catch (e) { setErr(e); return; }
+    }
+    setPendingAgentToken(hostId, tk);
+    nav(`/ssh?verbinden=${encodeURIComponent(hostId)}&agent=1`);
+  };
   const issue = async () => {
     if (data?.token_hint && !window.confirm('Neues Token erzeugen? Das bisherige Token wird sofort ungültig.')) return;
     try { const r = await api.post<{ token: string }>(`/api/patches/${hostId}/token`); setToken(r.token); reload(); onChanged(); } catch (e) { setErr(e); }
@@ -105,7 +117,11 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
         {me.role === 'admin' && data?.token_hint ? <button className="btn text danger-text" onClick={() => void revoke()}><Icon name="plug_off" size={20} /> Token widerrufen</button> : null}
         <span className="grow" />
         {me.role === 'admin' ? <button className="btn tonal" onClick={() => void issue()}><Icon name="key" size={20} /> {data?.token_hint ? 'Token erneuern' : 'Agent einrichten'}</button> : null}
-        <button className="btn filled" onClick={onClose}>Schließen</button>
+        {me.role === 'admin' && data && !isWindows(data) ? (
+          <button className="btn filled" onClick={() => void viaSsh()} title="Token erzeugen, per SSH verbinden, Zertifikat vertrauen und Agent installieren – das Token wird automatisch eingegeben">
+            <Icon name="terminal" size={20} /> Per SSH einrichten</button>
+        ) : null}
+        <button className="btn text" onClick={onClose}>Schließen</button>
       </>}>
       <ErrorBanner error={error ?? err} />
       {!data ? <ListSkeleton rows={3} /> : (
@@ -114,6 +130,7 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
             <div className="card outlined stack">
               <div className="banner tone-warning"><Icon name="key" /><div>Token wird <strong>nur jetzt</strong> angezeigt. In der Werkbank liegt nur ein Hash.</div></div>
               <div className="field"><label htmlFor="pt">Agent-Token</label><input id="pt" className="input mono" readOnly value={token} onFocus={(e) => e.target.select()} /></div>
+              {!isWindows(data) ? <p className="body-s mb-0">Oder ohne Abtippen: <button className="btn text" onClick={() => void viaSsh()}><Icon name="terminal" size={18} /> Per SSH einrichten</button> – verbindet sich, vertraut dem Werkbank-Zertifikat und installiert den Agent mit diesem Token.</p> : null}
               <InstallHelp token={token} host={data} />
             </div>
           ) : null}

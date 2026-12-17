@@ -6,6 +6,8 @@
  * Platzhalter {{NAME}} füllt der Browser beim Ausführen: WERKBANK_URL, WERKBANK_HOST (Name:Port), WERKBANK_NAME,
  * WERKBANK_SHA256 (Fingerabdruck des aktiven Werkbank-Zertifikats); andere Namen werden abgefragt.
  * Geheimnisse (Agent-Token) nie in einen Befehl schreiben – sie werden im Terminal mit read -s abgefragt.
+ * Der Doppelpunkt der Token-Frage kommt aus printf, damit der Fragetext nur in der Ausgabe steht, nicht in der getippten Zeile
+ * (frontend/src/util/agentSetup.ts erkennt daran, wann es das Token eintippen darf).
  *
  * Diese Datei liegt identisch in frontend/src/api/sshSnippetBuiltins.ts (Demo); ein Test prüft das.
  */
@@ -19,14 +21,14 @@ const AGENT_URL = '{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh';
 
 export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
   {
-    key: 'agent-install', rev: 1, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
+    key: 'agent-install', rev: 2, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
     description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort. Bei „self-signed certificate“ zuerst „Werkbank-Zertifikat vertrauen“.',
     steps: [
       s('sudo -v'),
       s('sudo install -d -m 0700 /etc/werkbank-agent'),
       s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
       s(`sudo chmod 0755 ${AGENT}`),
-      s(`{ read -rsp 'Agent-Token aus Patch-Stand (Eingabe unsichtbar): ' WB_TOKEN; echo; case "$WB_TOKEN" in wbp_*) ;; *) echo 'Kein Agent-Token (beginnt mit wbp_).'; unset WB_TOKEN; false ;; esac; }`),
+      s(`{ read -rsp "Agent-Token aus Patch-Stand (Eingabe unsichtbar)$(printf '\\072') " WB_TOKEN; echo; case "$WB_TOKEN" in wbp_*) ;; *) echo 'Kein Agent-Token (beginnt mit wbp_).'; unset WB_TOKEN; false ;; esac; }`),
       s(`{ printf '%s\\n' "$WB_TOKEN" | sudo sh -c 'umask 077; cat > /etc/werkbank-agent/token'; r=$?; unset WB_TOKEN; [ $r -eq 0 ]; }`),
       s(`{ sudo grep -qs '^WERKBANK_URL=' /etc/werkbank-agent/agent.conf || echo 'WERKBANK_URL={{WERKBANK_URL}}' | sudo tee -a /etc/werkbank-agent/agent.conf >/dev/null; }`),
       s(`sudo ${AGENT} --install-timer`),

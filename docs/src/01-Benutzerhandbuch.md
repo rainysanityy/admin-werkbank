@@ -304,6 +304,14 @@ Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* 
 
 ![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
 
+**Per SSH einrichten (Linux, Admins):** Statt die Befehle abzutippen, im Patch-Dialog **Per SSH einrichten** wählen. Die Werkbank erzeugt ein neues Token (ein vorhandenes wird nach Rückfrage ersetzt), öffnet den SSH-Verbindungsdialog für diesen Server und schlägt nach dem Verbinden die Einrichtung vor: bei vorläufigem selbstsigniertem Werkbank-Zertifikat zuerst *Werkbank-Zertifikat vertrauen* (Fingerabdruck wird automatisch verglichen), dann *Patch-Agent installieren*. Nach **Einrichten** laufen die Befehle in der Sitzung; fragt `sudo` nach dem Kennwort, dieses im Terminal eingeben. Das Token tippt die Werkbank selbst ein, sobald der Server unsichtbar danach fragt – es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung und bleibt nur bis zu 15 Minuten im geöffneten Browser-Tab. Ist der Vault gesperrt, geht es nach dem Entsperren automatisch weiter.
+
+![Per SSH einrichten](../screenshots/153-patch-per-ssh-einrichten.png)
+
+![Einrichtung im Terminal bestätigen](../screenshots/154-ssh-agent-einrichten-dialog.png)
+
+![Agent eingerichtet](../screenshots/155-ssh-agent-eingerichtet.png)
+
 Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adresse** angenommen. Die Glocke meldet Sicherheitsupdates, die länger als 7 Tage offen sind, nötige Neustarts und Server, die seit 48 Stunden nicht gemeldet haben (Werte einstellbar, siehe Installationsanleitung).
 
 ## SSH-Terminal (nur Admins)

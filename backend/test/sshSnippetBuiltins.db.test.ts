@@ -113,7 +113,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: mitgelieferte Schnellbefehle', () 
     const mine = (l.body as { builtin: string | null }[]).filter((x) => x.builtin);
     expect(mine).toHaveLength(SNIPPET_BUILTINS.length);
     const inst = l.body.find((x: { builtin: string }) => x.builtin === 'agent-install');
-    expect(inst).toMatchObject({ category: 'Patch-Agent', builtin_rev: 1, host_id: null, pinned: false, confirm: true });
+    expect(inst).toMatchObject({ category: 'Patch-Agent', builtin_rev: 2, host_id: null, pinned: false, confirm: true });
     expect(inst.command).toContain('{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh');
     expect(inst.description).toMatch(/Token/);
     // zweiter Abruf legt nichts doppelt an
