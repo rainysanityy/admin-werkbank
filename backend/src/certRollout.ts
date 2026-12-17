@@ -290,7 +290,13 @@ export class CertRollout {
     const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string; errors?: string[] };
     if (res.ok) return { status: 'ok', message: '' };
     if (res.status === 404) return { status: 'not_enabled', message: '' };
-    if (res.status === 401 || res.status === 403) return { status: 'rejected', message: 'Anmeldung der Werkbank nicht erlaubt (WERKBANK_PUSH_CLIENT_ID / Freigabe der IP im Portal prüfen)' };
+    if (res.status === 401 || res.status === 403) {
+      // Portal nennt die Ursache (gesehene IP bzw. Grund der Token-Ablehnung); ältere Portale nur allgemein
+      const why = body.message && body.message !== 'Nicht erlaubt' && !/^Ungültiges oder abgelaufenes Token$/.test(body.message) ? ` ${body.message}.` : '';
+      return { status: 'rejected', message: res.status === 403
+        ? `Portal lässt die IP der Werkbank nicht zu (HTTP 403).${why} Im Portal: ./scripts/werkbank-kopplung.sh --zertifikat`
+        : `Portal lehnt die Anmeldung der Werkbank ab (HTTP 401).${why} Im Portal: docker compose logs backend | grep "werkbank push"` };
+    }
     return { status: 'rejected', message: body.errors?.join(' ') || body.message || `HTTP ${res.status}` };
   }
 
