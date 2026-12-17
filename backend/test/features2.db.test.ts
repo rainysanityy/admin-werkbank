@@ -171,11 +171,12 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect(g.body.command).toBe('uptime');
     const h = await call('admin', 'POST', '/api/ssh/snippets', { name: 'Neustart', command: 'sudo systemctl restart nginx', host_id: otherHostId, confirm: true });
     expect(h.status).toBe(201);
-    expect((await call('admin', 'GET', `/api/ssh/snippets?host_id=${hostId}`)).body.map((x: { id: string }) => x.id)).toEqual([g.body.id]);
-    expect((await call('admin', 'GET', `/api/ssh/snippets?host_id=${otherHostId}`)).body.map((x: { id: string }) => x.id)).toEqual([g.body.id, h.body.id]);
+    const own = (r: { body: { id: string; builtin: string | null }[] }) => r.body.filter((x) => !x.builtin).map((x) => x.id);
+    expect(own(await call('admin', 'GET', `/api/ssh/snippets?host_id=${hostId}`))).toEqual([g.body.id]);
+    expect(own(await call('admin', 'GET', `/api/ssh/snippets?host_id=${otherHostId}`))).toEqual([g.body.id, h.body.id]);
     expect((await call('admin', 'PUT', '/api/ssh/snippets-order', { ids: [h.body.id, g.body.id] })).status).toBe(200);
-    expect((await call('admin', 'GET', '/api/ssh/snippets')).body.map((x: { id: string }) => x.id)).toEqual([h.body.id, g.body.id]);
-    expect((await call('admin2', 'GET', '/api/ssh/snippets')).body).toEqual([]);
+    expect(own(await call('admin', 'GET', '/api/ssh/snippets'))).toEqual([h.body.id, g.body.id]);
+    expect(own(await call('admin2', 'GET', '/api/ssh/snippets'))).toEqual([]);
     expect((await call('admin2', 'PUT', `/api/ssh/snippets/${g.body.id}`, { name: 'x', command: 'id' })).status).toBe(404);
     expect((await call('admin2', 'DELETE', `/api/ssh/snippets/${g.body.id}`)).status).toBe(404);
     expect((await call('lead', 'GET', '/api/ssh/snippets')).status).toBe(403);

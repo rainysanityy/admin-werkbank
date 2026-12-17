@@ -1,0 +1,128 @@
+/**
+ * Mitgelieferte SSH-Schnellbefehle (Patch-Agent, Härtung prüfen, Werkbank-Zertifikat).
+ * Jede Person bekommt sie beim ersten Öffnen als eigene Schnellbefehle (änderbar, ausblendbar, wiederherstellbar).
+ * rev erhöhen, wenn sich ein Befehl ändert: unveränderte Kopien werden dann nachgezogen, angepasste bleiben.
+ *
+ * Platzhalter {{NAME}} füllt der Browser beim Ausführen: WERKBANK_URL, WERKBANK_HOST (Name:Port), WERKBANK_NAME,
+ * WERKBANK_SHA256 (Fingerabdruck des aktiven Werkbank-Zertifikats); andere Namen werden abgefragt.
+ * Geheimnisse (Agent-Token) nie in einen Befehl schreiben – sie werden im Terminal mit read -s abgefragt.
+ *
+ * Diese Datei liegt identisch in frontend/src/api/sshSnippetBuiltins.ts (Demo); ein Test prüft das.
+ */
+export interface BuiltinSnippet {
+  key: string; rev: number; name: string; category: string; description: string;
+  chain: 'and' | 'seq'; run: boolean; steps: { cmd: string; confirm: boolean }[];
+}
+const s = (cmd: string, confirm = false) => ({ cmd, confirm });
+const AGENT = '/usr/local/sbin/werkbank-patch-agent';
+const AGENT_URL = '{{WERKBANK_URL}}/agent/werkbank-patch-agent.sh';
+
+export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
+  {
+    key: 'agent-install', rev: 1, name: 'Patch-Agent installieren', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Lädt den Agent von der Werkbank, fragt das Token aus Patch-Stand → Agent einrichten unsichtbar ab, richtet den stündlichen Timer ein und meldet sofort. Bei „self-signed certificate“ zuerst „Werkbank-Zertifikat vertrauen“.',
+    steps: [
+      s('sudo -v'),
+      s('sudo install -d -m 0700 /etc/werkbank-agent'),
+      s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
+      s(`sudo chmod 0755 ${AGENT}`),
+      s(`{ read -rsp 'Agent-Token aus Patch-Stand (Eingabe unsichtbar): ' WB_TOKEN; echo; case "$WB_TOKEN" in wbp_*) ;; *) echo 'Kein Agent-Token (beginnt mit wbp_).'; unset WB_TOKEN; false ;; esac; }`),
+      s(`{ printf '%s\\n' "$WB_TOKEN" | sudo sh -c 'umask 077; cat > /etc/werkbank-agent/token'; r=$?; unset WB_TOKEN; [ $r -eq 0 ]; }`),
+      s(`{ sudo grep -qs '^WERKBANK_URL=' /etc/werkbank-agent/agent.conf || echo 'WERKBANK_URL={{WERKBANK_URL}}' | sudo tee -a /etc/werkbank-agent/agent.conf >/dev/null; }`),
+      s(`sudo ${AGENT} --install-timer`),
+      s(`sudo ${AGENT} && echo 'Patch-Agent eingerichtet, erste Meldung gesendet.'`),
+    ],
+  },
+  {
+    key: 'agent-update', rev: 1, name: 'Patch-Agent neu laden', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Holt die aktuelle Agent-Version von der Werkbank (Update), richtet den Timer neu ein und meldet sofort. Token und agent.conf bleiben.',
+    steps: [
+      s(`sudo curl -fsSLo ${AGENT} ${AGENT_URL}`, true),
+      s(`sudo chmod 0755 ${AGENT}`),
+      s(`sudo ${AGENT} --install-timer`),
+      s(`sudo ${AGENT}`),
+      s(`echo "Agent $(${AGENT} --version) gemeldet."`),
+    ],
+  },
+  {
+    key: 'agent-run', rev: 1, name: 'Patch-Agent jetzt melden', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Meldet Patch-Stand, Härtungsbericht und Anmeldungen sofort, ohne auf den stündlichen Timer zu warten.',
+    steps: [s(`sudo ${AGENT}`), s("echo 'Meldung gesendet.'")],
+  },
+  {
+    key: 'agent-status', rev: 1, name: 'Patch-Agent: Status und Timer', category: 'Patch-Agent', chain: 'seq', run: true,
+    description: 'Version, nächster Lauf des Timers, letzte Ausgabe des Dienstes und woher der Härtungsbericht kommt („kein Bericht“ = keine report.json).',
+    steps: [
+      s(`echo "Agent $(${AGENT} --version 2>/dev/null || echo 'nicht installiert')"`),
+      s("systemctl list-timers 'werkbank-patch-agent*' --no-pager"),
+      s('systemctl status werkbank-patch-agent.service --no-pager -n 15'),
+      s(`for f in /var/lib/werkbank-security/report.json /var/lib/srp-security/report.json; do sudo test -s "$f" && echo "Härtungsbericht: $f ($(sudo stat -c %y "$f" | cut -d. -f1))"; done`),
+      s("sudo grep -hs '^SECURITY_REPORT=' /etc/werkbank-agent/agent.conf || echo 'SECURITY_REPORT=auto (Standard)'"),
+    ],
+  },
+  {
+    key: 'agent-dry-run', rev: 1, name: 'Patch-Agent: Probelauf', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Zeigt, was der Agent melden würde, ohne etwas zu senden.',
+    steps: [s(`sudo ${AGENT} --dry-run`)],
+  },
+  {
+    key: 'werkbank-ca', rev: 1, name: 'Werkbank-Zertifikat vertrauen', category: 'Patch-Agent', chain: 'and', run: true,
+    description: 'Für das vorläufige selbstsignierte Werkbank-Zertifikat: holt es vom Server, vergleicht den SHA-256-Fingerabdruck mit dem der Werkbank und nimmt es nur bei Übereinstimmung in den Zertifikatsspeicher auf (Fedora: update-ca-trust, Debian/Ubuntu: update-ca-certificates).',
+    steps: [
+      s("openssl s_client -connect {{WERKBANK_HOST}} -servername {{WERKBANK_NAME}} </dev/null 2>/dev/null | openssl x509 -out /tmp/werkbank.crt"),
+      s('fp=$(openssl x509 -in /tmp/werkbank.crt -noout -fingerprint -sha256 | cut -d= -f2) && echo "SHA-256 vom Server: $fp"'),
+      s(`{ [ "$fp" = '{{WERKBANK_SHA256}}' ] && echo 'Stimmt mit der Werkbank überein.' || { echo 'ABWEICHUNG – Zertifikat wird nicht übernommen.'; false; }; }`),
+      s('if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank.crt /etc/pki/ca-trust/source/anchors/werkbank.crt && sudo update-ca-trust; else sudo install -m 0644 /tmp/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt && sudo update-ca-certificates; fi', true),
+      s(`curl -fsS -o /dev/null ${AGENT_URL} && echo 'Die Werkbank ist jetzt vertrauenswürdig.'`),
+      s('rm /tmp/werkbank.crt'),
+    ],
+  },
+  {
+    key: 'hardening-quick', rev: 1, name: 'Härtung: Schnellcheck', category: 'Härtung prüfen', chain: 'seq', run: true,
+    description: 'Nur lesend, für Fedora und Ubuntu: wichtigste SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart.',
+    steps: [
+      s(`sudo -v; c(){ if eval "$2" >/dev/null 2>&1; then printf '  \\033[32mOK\\033[0m     %s\\n' "$1"; else printf '  \\033[31mOFFEN\\033[0m  %s\\n' "$1"; fi; }; S=$(sudo sshd -T 2>/dev/null | tr 'A-Z' 'a-z'); echo '--- SSH'`),
+      s(`c 'Root-Anmeldung aus (PermitRootLogin no)' 'grep -qx "permitrootlogin no" <<<"$S"'`),
+      s(`c 'Nur Schlüssel (PasswordAuthentication no)' 'grep -qx "passwordauthentication no" <<<"$S"'`),
+      s(`c 'KbdInteractiveAuthentication no' 'grep -qx "kbdinteractiveauthentication no" <<<"$S"'`),
+      s(`c 'X11Forwarding no' 'grep -qx "x11forwarding no" <<<"$S"'`),
+      s(`c 'MaxAuthTries höchstens 4' '[ "$(grep -Po "^maxauthtries \\K[0-9]+" <<<"$S")" -le 4 ]'`),
+      s(`c 'Keine CBC-/SHA1-Verfahren' '[ -n "$S" ] && ! grep -E "^(ciphers|macs) " <<<"$S" | grep -qiE "cbc|hmac-sha1|md5"'`),
+      s(`echo '--- System'; c 'Firewall aktiv' 'systemctl is-active -q firewalld || grep -qs "^ENABLED=yes" /etc/ufw/ufw.conf || systemctl is-active -q nftables'`),
+      s(`c 'Automatische Updates' 'systemctl is-active -q dnf5-automatic.timer || systemctl is-active -q dnf-automatic.timer || grep -qs "Unattended-Upgrade \\"1\\"" /etc/apt/apt.conf.d/20auto-upgrades'`),
+      s(`c 'auditd läuft' 'systemctl is-active -q auditd'`),
+      s(`c 'SELinux enforcing bzw. AppArmor aktiv' '[ "$(getenforce 2>/dev/null)" = Enforcing ] || sudo aa-status --enabled'`),
+      s(`c 'Uhrzeit synchronisiert' '[ "$(timedatectl show -p NTPSynchronized --value)" = yes ]'`),
+      s(`echo '--- Konten'; c 'Nur root hat UID 0' '[ "$(awk -F: "\\$3==0" /etc/passwd | wc -l)" -eq 1 ]'`),
+      s(`c 'Keine Konten ohne Kennwort' '! sudo awk -F: "\\$2==\\"\\"" /etc/shadow | grep -q .'`),
+      s(`c 'sudo nur mit Kennwort (kein NOPASSWD)' '! sudo grep -rqsE "^[^#]*NOPASSWD" /etc/sudoers /etc/sudoers.d/'`),
+      s(`c 'Kein Neustart ausstehend' '[ ! -e /var/run/reboot-required ] && { ! command -v needs-restarting || needs-restarting -r; }'`),
+      s('unset -f c; unset S'),
+    ],
+  },
+  {
+    key: 'hardening-verify', rev: 1, name: 'Härtung: Gesamtprüfung (verify.sh)', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Alle Prüfungen der BSI-Härtung (PASS/FAIL/SKIP). Nur auf Servern, die mit harden.sh gehärtet sind (Werkbank, Portal).',
+    steps: [s("if [ -x /usr/local/libexec/werkbank/verify.sh ]; then sudo /usr/local/libexec/werkbank/verify.sh; elif [ -x /usr/local/libexec/srp/verify.sh ]; then sudo /usr/local/libexec/srp/verify.sh; else echo 'verify.sh fehlt: Server ist nicht mit harden.sh gehärtet – „Härtung: Schnellcheck“ nutzen.'; fi")],
+  },
+  {
+    key: 'hardening-sshd', rev: 1, name: 'SSH-Konfiguration anzeigen', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Wirksame sshd-Einstellungen (sshd -T), gefiltert auf die sicherheitsrelevanten.',
+    steps: [s("sudo sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|permitemptypasswords|x11forwarding|allowtcpforwarding|allowagentforwarding|maxauthtries|maxsessions|logingracetime|clientaliveinterval|clientalivecountmax|allowgroups|allowusers|loglevel|ciphers|macs|kexalgorithms) '")],
+  },
+  {
+    key: 'hardening-firewall', rev: 1, name: 'Firewall anzeigen', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Regeln von firewalld, ufw oder nftables – je nachdem, was installiert ist. Nur lesend.',
+    steps: [s('if systemctl is-active -q firewalld; then sudo firewall-cmd --list-all; elif [ -e /etc/ufw/ufw.conf ]; then sudo ufw status verbose; else sudo nft list ruleset; fi')],
+  },
+  {
+    key: 'hardening-ports', rev: 1, name: 'Offene Ports', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Alle lauschenden TCP/UDP-Ports mit Prozess.',
+    steps: [s('sudo ss -tulpn')],
+  },
+  {
+    key: 'hardening-logins', rev: 1, name: 'Fehlgeschlagene SSH-Anmeldungen (24 h)', category: 'Härtung prüfen', chain: 'and', run: true,
+    description: 'Die letzten 30 fehlgeschlagenen oder ungültigen SSH-Anmeldungen aus dem Journal.',
+    steps: [s("sudo journalctl -u sshd -u ssh --since -24h --no-pager | grep -Ei 'failed|invalid' | tail -30")],
+  },
+];

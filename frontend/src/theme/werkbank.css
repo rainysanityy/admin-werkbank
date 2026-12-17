@@ -1156,3 +1156,28 @@ tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); 
   .hardening-print .hp-grid td { overflow-wrap: normal; word-break: normal; }
   .hardening-print .hp-box { text-align: center; font-size: 13pt; width: 56px; }
 }
+/* SSH → Schnellbefehle (Verwaltung ohne Verbindung) */
+.snip-toolbar { margin-bottom: 12px; gap: 10px; }
+.snip-scope { width: auto; min-width: 200px; }
+.snip-group { padding: 12px 8px 8px; margin-bottom: 12px; }
+.snip-group-head { padding: 0 8px 6px; gap: 8px; flex-wrap: wrap; }
+.snip-group-head h2 { display: flex; align-items: center; gap: 8px; }
+.snip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.snip-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 12px; }
+.snip-row:hover, .snip-row:focus-within { background: var(--md-sys-color-surface-container-high); }
+.snip-row + .snip-row { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.snip-move { display: flex; flex-direction: column; }
+.snip-move .icon-btn.small { width: 28px; height: 24px; }
+.snip-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; border-radius: 8px; }
+.snip-main.static { cursor: default; padding-left: 8px; }
+.snip-main:focus-visible { outline: 2px solid var(--md-sys-color-primary); }
+.snip-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.snip-name > svg { color: var(--md-ext-color-warning); }
+.snip-desc { color: var(--md-sys-color-on-surface-variant); }
+.snip-cmd { font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snip-builtin { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.snip-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.snip-actions .icon-btn.small { width: 36px; height: 36px; }
+.snip-actions .icon-btn.small.on { color: var(--md-ext-color-warning); }
+.ssh-var { margin-left: 4px; }
+@media (max-width: 720px) { .snip-row { flex-wrap: wrap; } .snip-main { flex-basis: calc(100% - 40px); } .snip-actions { margin-left: auto; } }

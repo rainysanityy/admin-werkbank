@@ -3,6 +3,7 @@
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
 import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
+import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
 const snip = (id: string, sort: number, name: string, category: string, steps: [string, boolean?][], o: Partial<SshSnippet> = {}): SshSnippet => {
@@ -22,7 +23,13 @@ const SNIPPETS: SshSnippet[] = [
   snip('sn8', 8, 'Systemüberblick', 'System', [['uptime'], ['free -h'], ['df -h /']], { chain: 'seq' }),
   snip('sn9', 9, 'nginx neu laden', 'Dienste', [['sudo nginx -t'], ['sudo systemctl reload nginx']]),
   snip('sn10', 10, 'Speicherfresser', 'System', [['ps aux --sort=-%mem | head -8']]),
+  snip('sn11', 11, 'Container-Status', 'Dienste', [["docker ps --format 'table {{.Names}}\t{{.Status}}'"]], { host_id: 'h6', host_name: 'srv-db01' }),
+  snip('sn12', 12, 'Logs eines Dienstes', 'Logs', [['journalctl -u {{Dienst}} -n 50 --no-pager']]),
+  // mitgeliefert (wie beim ersten Öffnen angelegt), „Patch-Agent jetzt melden“ angeheftet
+  ...SNIPPET_BUILTINS.map((b, i) => snip(`sb-${b.key}`, 20 + i, b.name, b.category, b.steps.map((s) => [s.cmd, s.confirm] as [string, boolean]),
+    { chain: b.chain, run: b.run, description: b.description, builtin: b.key, builtin_rev: b.rev, pinned: b.key === 'agent-run' || b.key === 'hardening-quick' })),
 ];
+const BUILTIN_HIDDEN = new Set<string>();
 /** Demo: Reihenfolge und Favoriten je Startseite (nur im Speicher) */
 const HOST_ORDER: Record<'ssh' | 'rdp', HostOrder> = {
   ssh: { host_ids: [], favorites: ['h6', 'h1'] },
@@ -253,6 +260,7 @@ export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
 }
 
 export function demoFeatures(method: string, path: string, q: URLSearchParams, body: unknown, ctx: DemoCtx): unknown {
+  const hostName = (id: string | null | undefined) => (id ? ctx.hosts.find((h) => h.id === id)?.hostname ?? null : null);
   // Mehrere Server: riskante Befehle brauchen Bestätigung (wie im Backend, vereinfacht)
   if (path === '/api/ssh/batch' && method === 'POST') {
     const b = body as { host_ids: string[]; command: string; confirmed?: boolean };
@@ -317,21 +325,47 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   // Schnellbefehle
   if (path === '/api/ssh/snippets' && method === 'GET') {
     const hid = q.get('host_id');
-    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.localeCompare(b.category) || a.sort - b.sort);
+    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.toLowerCase().localeCompare(b.category.toLowerCase()) || a.sort - b.sort);
   }
   if (path === '/api/ssh/snippets' && method === 'POST') {
     const b = body as SshSnippet;
-    const x = snip(`sn${Date.now()}`, SNIPPETS.length + 1, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id });
+    const x = snip(`sn${Date.now()}`, SNIPPETS.length + 1, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id, host_name: hostName(b.host_id), description: b.description ?? '' });
     SNIPPETS.push(x); return x;
+  }
+  if (path === '/api/ssh/snippets-order' && method === 'PUT') {
+    (body as { ids: string[] }).ids.forEach((id, i) => { const x = SNIPPETS.find((y) => y.id === id); if (x) x.sort = i + 1; });
+    return { ok: true };
+  }
+  if (path === '/api/ssh/snippet-builtins') {
+    return SNIPPET_BUILTINS.map((b) => {
+      const r = SNIPPETS.find((x) => x.builtin === b.key);
+      return { ...b, command: b.steps.map((x) => x.cmd).join(b.chain === 'and' ? ' && ' : '; '), snippet_id: r?.id ?? null, state: !r ? 'hidden' : r.builtin_rev == null ? 'changed' : 'active' };
+    });
+  }
+  if (path === '/api/ssh/snippet-builtins/restore') {
+    const key = (body as { key?: string } | undefined)?.key;
+    SNIPPET_BUILTINS.forEach((b, i) => {
+      if (key && b.key !== key) return;
+      const fresh = snip(`sb-${b.key}`, 20 + i, b.name, b.category, b.steps.map((s) => [s.cmd, s.confirm] as [string, boolean]), { chain: b.chain, run: b.run, description: b.description, builtin: b.key, builtin_rev: b.rev });
+      const j = SNIPPETS.findIndex((x) => x.builtin === b.key);
+      if (j < 0) SNIPPETS.push(fresh); else if (key) SNIPPETS[j] = { ...fresh, pinned: SNIPPETS[j]!.pinned, sort: SNIPPETS[j]!.sort };
+      BUILTIN_HIDDEN.delete(b.key);
+    });
+    return { ok: true };
   }
   m = /^\/api\/ssh\/snippets\/([^/]+)\/pin$/.exec(path);
   if (m) { const x = SNIPPETS.find((y) => y.id === m![1]); if (x) x.pinned = (body as { pinned: boolean }).pinned; return { ok: true }; }
   m = /^\/api\/ssh\/snippets\/([^/]+)$/.exec(path);
   if (m) {
     const i = SNIPPETS.findIndex((x) => x.id === m![1]);
-    if (method === 'DELETE') { if (i >= 0) SNIPPETS.splice(i, 1); return { ok: true }; }
+    if (method === 'DELETE') { if (i >= 0) { if (SNIPPETS[i]!.builtin) BUILTIN_HIDDEN.add(SNIPPETS[i]!.builtin!); SNIPPETS.splice(i, 1); } return { ok: true }; }
     const b = body as SshSnippet;
-    if (i >= 0) SNIPPETS[i] = snip(SNIPPETS[i]!.id, SNIPPETS[i]!.sort, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id });
+    const old = SNIPPETS[i];
+    if (old) {
+      const x = snip(old.id, old.sort, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id, host_name: hostName(b.host_id), description: b.description ?? '', builtin: old.builtin });
+      const same = old.name === x.name && old.command === x.command && old.category === x.category && old.run === x.run && (old.description ?? '') === (x.description ?? '');
+      SNIPPETS[i] = { ...x, builtin_rev: old.builtin ? (same ? old.builtin_rev : null) : null };
+    }
     return SNIPPETS[i];
   }
   // SSH

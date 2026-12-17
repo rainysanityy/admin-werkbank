@@ -213,6 +213,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),
               k AS (DELETE FROM vault_items WHERE (kind = 'ssh' OR rdp_only) AND owner_sub = $1 RETURNING 1),
               sn AS (DELETE FROM ssh_snippets WHERE owner_sub = $1 RETURNING 1),
+              sb AS (DELETE FROM ssh_snippet_builtins_seen WHERE owner_sub = $1 RETURNING 1),
               t AS (UPDATE tasks SET assignee_sub = NULL, assignee_username = '', assignee_name = '', version = version + 1, updated_by = $2, updated_at = now()
                     WHERE assignee_sub = $1 AND status <> 'done' RETURNING id),
               a AS (INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) SELECT id, $2, 'assignee', left($3, 300), '' FROM t RETURNING 1)

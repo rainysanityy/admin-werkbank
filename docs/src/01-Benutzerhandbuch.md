@@ -300,7 +300,7 @@ Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* 
 
 ![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
 
-**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
+**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Bequemer im SSH-Terminal mit dem Schnellbefehl *Patch-Agent installieren* (siehe *Schnellbefehle*), dann nur das Token einfügen. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
 
 ![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
 
@@ -330,13 +330,61 @@ Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt s
 Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
 
+### Schnellbefehle
+
+Häufige Befehle liegen als **Schnellbefehle** bereit. Im Terminal öffnet **Schnellbefehle** die Seitenleiste (Suche, Kategorien, mehrere Befehle als Kette); angeheftete Befehle (★) stehen als Knöpfe direkt über dem Terminal. Ein Klick führt den Befehl in der laufenden Sitzung aus, als wäre er getippt; die Ausgabe steht wie immer in der Aufzeichnung.
+
+![Schnellbefehle im Terminal](../screenshots/148-ssh-schnellbefehle-seitenleiste.png)
+
+**Vorab verwalten, ohne Verbindung:** *SSH → Schnellbefehle* (oder das Zahnrad in der Seitenleiste, öffnet einen neuen Tab, die Sitzung bleibt offen). Dort:
+
+* **Neuer Schnellbefehl**: Name, Kategorie, Beschreibung, **Gilt für** (*Alle Server* oder *Nur* ein bestimmter Server), ein oder mehrere Schritte (verbunden mit `&&` = bei Fehler stoppen oder `;` = immer weiter), *vor dem Ausführen nachfragen*, *nur einfügen*.
+* **Sortieren** mit den Pfeilen (innerhalb der Kategorie), **Umbenennen** benennt eine Kategorie für alle ihre Befehle um, ★ heftet an.
+* Suche und Filter *Nur für alle Server* bzw. *Nur* ein Server.
+
+Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
+
+![SSH → Schnellbefehle](../screenshots/145-ssh-schnellbefehle-verwalten.png)
+
+**Platzhalter:** `{{Name}}` in einem Befehl wird vor dem Ausführen abgefragt (z. B. `journalctl -u {{Dienst}} -n 50`). `{{WERKBANK_URL}}`, `{{WERKBANK_HOST}}`, `{{WERKBANK_NAME}}` und `{{WERKBANK_SHA256}}` (Fingerabdruck des aktiven Werkbank-Zertifikats) setzt die Werkbank selbst ein. Platzhalter beginnen mit einem Großbuchstaben; Docker-Vorlagen wie `{{.Names}}` bleiben unverändert.
+
+![Wert für einen Platzhalter](../screenshots/150-ssh-schnellbefehl-platzhalter.png)
+
+**Mitgelieferte Schnellbefehle:** Beim ersten Öffnen bekommt jede Person fertige Befehle in den Kategorien *Patch-Agent* und *Härtung prüfen*:
+
+| Befehl | Was er tut |
+|---|---|
+| Patch-Agent installieren | lädt den Agent von der Werkbank, fragt das Token aus *Patch-Stand → Agent einrichten* im Terminal **unsichtbar** ab (es steht weder im Befehl noch in der Shell-History), legt es mit Rechten 0600 ab, richtet den stündlichen Timer ein und meldet sofort |
+| Patch-Agent neu laden | holt die aktuelle Agent-Version, richtet den Timer neu ein und meldet sofort (Token bleibt) |
+| Patch-Agent jetzt melden | meldet sofort, ohne auf den Timer zu warten |
+| Patch-Agent: Status und Timer | Version, nächster Lauf, letzte Ausgabe, Quelle des Härtungsberichts |
+| Patch-Agent: Probelauf | zeigt, was gemeldet würde, ohne zu senden |
+| Werkbank-Zertifikat vertrauen | nur für das vorläufige selbstsignierte Zertifikat: holt es vom Server, vergleicht den SHA-256-Fingerabdruck mit dem der Werkbank und übernimmt es nur bei Übereinstimmung (Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`) |
+| Härtung: Schnellcheck | nur lesend, auf Fedora und Ubuntu: SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart – je Zeile *OK* oder *OFFEN* |
+| Härtung: Gesamtprüfung (verify.sh) | alle Prüfungen der BSI-Härtung; nur auf Servern, die mit `harden.sh` gehärtet sind |
+| SSH-Konfiguration, Firewall, Offene Ports, Fehlgeschlagene SSH-Anmeldungen | nur lesend |
+
+![Agent installieren: Werkbank-Adresse eingesetzt, ändernde Schritte werden bestätigt](../screenshots/147-ssh-agent-installieren.png)
+
+Mitgelieferte Befehle lassen sich wie eigene anpassen, anheften und **ausblenden**. Angepasste behält die Werkbank so, wie sie sind; unveränderte werden bei Updates der Werkbank automatisch nachgezogen. Unten auf der Seite unter **Mitgeliefert** steht der Stand je Befehl (*aktiv*, *angepasst*, *ausgeblendet*) mit **Wiederherstellen** bzw. **Original**.
+
+![Mitgelieferter Befehl bearbeiten](../screenshots/146-ssh-schnellbefehl-mitgeliefert.png)
+
+![Mitgelieferte Befehle](../screenshots/149-ssh-mitgelieferte-befehle.png)
+
+::: tip
+Meldet ein Ubuntu-Server unter *Sicherheit* „kein Bericht“, fehlt dort nur die `report.json` der BSI-Härtung (die gibt es nur auf Servern mit `harden.sh`). *Härtung: Schnellcheck* prüft die wichtigsten Punkte trotzdem. Schlägt *Patch-Agent installieren* mit „self-signed certificate“ fehl, zuerst *Werkbank-Zertifikat vertrauen* ausführen.
+:::
+
+![Werkbank-Zertifikat vertrauen](../screenshots/151-ssh-zertifikat-vertrauen.png)
+
 ## SSH auf mehreren Servern (nur Admins)
 
 Unter *SSH → Mehrere Server* läuft ein Befehl auf **bis zu 10 Servern gleichzeitig**, die Ausgaben stehen nebeneinander. Typisch: `df -h`, `systemctl --failed`, `dnf check-update`.
 
 1. Vault entsperren (die SSH-Schlüssel liegen im Vault).
 2. **Server wählen**: Kacheln anklicken (mindestens 2, höchstens 10). Die Suche filtert nach Name, IP, System und Schlagwort.
-3. **Befehl**: einen eigenen **Schnellbefehl** „für alle Server“ wählen oder den Befehl eintippen. Mehrere Zeilen laufen nacheinander.
+3. **Befehl**: einen eigenen **Schnellbefehl** „für alle Server“ wählen oder den Befehl eintippen. Mehrere Zeilen laufen nacheinander. Platzhalter wie die Werkbank-Adresse setzt die Werkbank ein; andere `{{Name}}` vor dem Start im Befehl ersetzen.
 4. Eigenen **SSH-Schlüssel** und **Benutzer** wählen. *Nach dem Befehl abmelden* (Standard) schließt jede Sitzung danach; ausgeschaltet bleiben die Sitzungen offen, man kann in jedem Fenster weitertippen.
 5. **Auf N Servern ausführen** zeigt Befehl und Server noch einmal zur Kontrolle.
 

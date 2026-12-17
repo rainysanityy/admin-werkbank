@@ -463,6 +463,7 @@ export function SshStart() {
   return (
     <>
       <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Vault, jede Sitzung wird verschlüsselt aufgezeichnet." >
+        <Link className="btn outlined" to="/ssh/schnellbefehle"><Icon name="bolt" size={20} /> Schnellbefehle</Link>
         <Link className="btn outlined" to="/ssh/mehrere"><Icon name="columns" size={20} /> Mehrere Server</Link>
         <Link className="btn outlined" to="/sicherheit/ssh-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>

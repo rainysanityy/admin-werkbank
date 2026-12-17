@@ -23,6 +23,7 @@ const HostProfile = lazy(() => import('./pages/HostProfile'));
 const Certificates = lazy(() => import('./pages/Certificates'));
 const Security = lazy(() => import('./pages/Security'));
 const SshMulti = lazy(() => import('./pages/SshMulti'));
+const SshSnippetsPage = lazy(() => import('./pages/SshSnippetsPage'));
 const SshStart = lazy(() => import('./pages/Ssh').then((m) => ({ default: m.SshStart })));
 const RdpSession = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpSessionPage })));
 const RdpStart = lazy(() => import('./pages/Rdp').then((m) => ({ default: m.RdpStart })));
@@ -151,6 +152,7 @@ export default function App() {
           <Route path="/ssh" element={<SshStart />} />
           <Route path="/ssh/terminal" element={<SshTerminal />} />
           <Route path="/ssh/mehrere" element={<SshMulti />} />
+          <Route path="/ssh/schnellbefehle" element={<SshSnippetsPage />} />
           <Route path="/zertifikate" element={<Certificates />} />
           {securityRoutes}
           {docRoutes}

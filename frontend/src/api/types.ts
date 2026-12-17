@@ -305,6 +305,13 @@ export interface SshSnippet {
   id: string; host_id: string | null; host_name?: string | null; name: string; category: string;
   /** fertige Zeile (Schritte verbunden mit && bzw. ;) */
   command: string; steps: SshSnippetStep[]; chain: 'and' | 'seq'; run: boolean; pinned: boolean; confirm: boolean; sort: number;
+  description?: string;
+  /** mitgelieferter Befehl (Schlüssel); builtin_rev null = angepasst */
+  builtin?: string | null; builtin_rev?: number | null;
+}
+export interface SshSnippetBuiltin {
+  key: string; rev: number; name: string; category: string; description: string; chain: 'and' | 'seq'; run: boolean;
+  steps: SshSnippetStep[]; command: string; snippet_id: string | null; state: 'active' | 'changed' | 'hidden';
 }
 
 /* ---------------------------------------------------------------- Zertifikats-Ablauf */
