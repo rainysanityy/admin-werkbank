@@ -84,9 +84,23 @@ Nach der Anmeldung öffnet sich die **Startseite**. Sie fasst zusammen, was gera
 
 Die Seite aktualisiert sich jede Minute von selbst.
 
-**Startseite anpassen:** Jede Person stellt ihre Startseite selbst zusammen. **Startseite anpassen** schaltet in den Bearbeitungsmodus: Karten mit der Maus an eine andere Stelle ziehen oder mit den Pfeilen verschieben, zwischen *halber* und *voller Breite* wechseln oder mit **×** ausblenden. Ausgeblendete Karten stehen oben und lassen sich mit einem Klick zurückholen. **Fertig** speichert für das eigene Konto (auf jedem Gerät gleich), **Standard** stellt die Grundeinstellung wieder her. Es gibt nur Karten zu Bereichen, die für die eigene Rolle freigegeben sind.
+**Startseite anpassen:** Jede Person stellt ihre Startseite selbst zusammen. **Startseite anpassen** schaltet in den Bearbeitungsmodus: Karten mit der Maus an eine andere Stelle ziehen oder mit den Pfeilen verschieben, zwischen *halber* und *voller Breite* wechseln oder mit **×** ausblenden. Ausgeblendete Karten stehen oben und lassen sich mit einem Klick zurückholen. **Fertig** speichert für das eigene Konto (auf jedem Gerät gleich), **Standard** stellt die Vorgabe der eigenen Rolle wieder her. Es gibt nur Karten zu Bereichen, die für die eigene Rolle freigegeben sind.
 
 ![Startseite anpassen](../screenshots/100-startseite-anpassen.png)
+
+## Startseite je Rolle
+
+Jede Rolle startet mit einer eigenen Übersicht. Welche Karten erscheinen, hängt außerdem von den Seitenfreigaben ab (ohne *Anwesenheit* z. B. keine Karte *Heute im Team*).
+
+* **Abteilungsleitung:** Kacheln *Offene Aufgaben*, *Überfällig*, *Heute nicht da* und *Dienste online*, dazu **Heute im Team** (Rufbereitschaft, wer abwesend ist und wer vertritt, wer mobil arbeitet), **Aufgaben im Team** (Balken nach Status, laufende Projekte mit Fortschritt, offene Aufgaben je Person, wiederkehrende Aufgaben der nächsten 14 Tage), **Besprechungen** (nächste Termine, offene Aufgaben aus Protokollen) und **Doku überprüfen** (Seiten, deren Prüfdatum in 7 Tagen fällig oder überschritten ist).
+* **User-Help-Desk:** Benachrichtigungen, **Lager knapp**, **Letzte Lagerbuchungen** (Geräte im Lager, ausgegeben, letzte Buchungen mit Person und Ticket), *Heute im Team*, Werkzeuge und Links.
+* **Admins** und **Externe** behalten ihre bisherige Startseite; Admins sehen zusätzlich *Doku überprüfen*.
+
+![Startseite der Abteilungsleitung](../screenshots/211-startseite-abteilungsleitung.png)
+
+![Startseite des User-Help-Desks](../screenshots/212-startseite-uhd.png)
+
+Admins können die Vorgabe jeder Rolle unter **Einstellungen → Rollen → Startseite je Rolle** anpassen (siehe dort). Jede Person kann ihre Startseite danach weiter selbst anpassen; **Standard** führt zur Vorgabe der Rolle zurück.
 
 ## Glocke (Benachrichtigungen)
 
@@ -180,6 +194,25 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 **Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
+
+## Wiederkehrende Aufgaben
+
+Regelmäßige Arbeiten wie die monatliche Zertifikatsprüfung, den Restore-Test oder den Patchday legt man einmal als **wiederkehrende Aufgabe** an; die Werkbank stellt sie dann zum richtigen Zeitpunkt selbst als Karte ins Board. Der Reiter **Wiederkehrend** (`/aufgaben/wiederkehrend`) listet alle Regeln mit Rhythmus, nächster Fälligkeit, zuletzt angelegter Aufgabe und Zähler.
+
+![Wiederkehrende Aufgaben](../screenshots/204-aufgaben-wiederkehrend.png)
+
+**Neue wiederkehrende Aufgabe** bietet Vorlagen (*Zertifikatsprüfung*, *Backup-Restore-Test*, *Patchday* am 2. Dienstag, *Zugriffsprüfung* vierteljährlich, *Härtungsbericht* wöchentlich, *Notfallhandbuch prüfen* jährlich) oder ein leeres Formular:
+
+* **Rhythmus:** täglich, wöchentlich (Wochentag), monatlich (fester Tag, *letzter Tag* oder z. B. *2. Dienstag*), vierteljährlich oder jährlich, jeweils *alle 1–12*. Die Vorschau zeigt die nächsten Termine.
+* **Anlegen … Tage vorher:** die Karte erscheint so viele Tage vor der Fälligkeit (0–60), Fälligkeit ist der Termin.
+* **Überspringen, solange die letzte offen ist:** ist die vorige Aufgabe noch nicht erledigt, entsteht keine zweite; die Regel zählt den Termin als übersprungen.
+* Dazu wie bei jeder Aufgabe: Zuständige, Priorität, Projekt, Server, Monitor, Schlagworte, Beschreibung und Checkliste.
+
+![Regel anlegen](../screenshots/205-wiederkehrend-dialog.png)
+
+Die Werkbank prüft stündlich, ob Aufgaben fällig sind (im Bastion-Cluster legt nur ein Knoten an). Liegt die Werkbank länger still, entsteht nur die jüngste versäumte Aufgabe, nicht eine je verpasstem Termin. **Jetzt anlegen** erzeugt die nächste Aufgabe sofort, **Pausieren** hält die Regel an, **Löschen** dürfen Admins und wer die Regel angelegt hat; schon angelegte Aufgaben bleiben. Im Board tragen solche Karten ein Wiederholungs-Symbol, in der Aufgabe führt *Wiederkehrend* zur Regel. Anlegen, Ändern, Löschen, jede erzeugte und jede übersprungene Aufgabe stehen im Protokoll (`task.recurrence.*`). Wer *Aufgaben* nur lesen darf, sieht die Regeln, ändert aber nichts.
+
+![Karten aus wiederkehrenden Aufgaben](../screenshots/206-aufgaben-wiederkehrend-karte.png)
 
 ## In der Aufgabe arbeiten
 
@@ -1023,7 +1056,21 @@ Unter **Werkzeuge → Dokumentation** liegt die Dokumentation der IT: Konzepte (
 
 ![Dokumentation](../screenshots/90-doku.png)
 
-**Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
+**Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen mit fertiger Gliederung: *Serverdokumentation* (Steckbrief, Dienste, Netz, Zugänge, Datensicherung, Wartung, Wiederanlauf; mit Server-Auswahl werden Name, IP, Betriebssystem und Rolle vorausgefüllt), *Betriebshandbuch* (Aufgaben, Abläufe, Überwachung, Datensicherung, Ansprechpartner), *Störungsbericht* (Zeitleiste, Auswirkung, Ursache, Maßnahmen, Lehren), *Informationssicherheitskonzept* (BSI-Standard 200-2), *Notfallhandbuch* (BSI 200-4) oder leer.
+
+![Vorlagen für neue Seiten](../screenshots/207-doku-vorlagen.png)
+
+**Verantwortlich und Prüfdatum:** Jede Seite hat eine **verantwortliche Person** (Auswahl aus den Konten oder freier Name) und ein **Prüfintervall** (z. B. alle 6 oder 12 Monate, oder keins). Vorlagen schlagen ein Intervall vor (Serverdoku, Betriebshandbuch, ISK jährlich, Notfallhandbuch halbjährlich). Rechts in der Seite stehen Verantwortliche, nächstes Prüfdatum, *Zuletzt geprüft* und die Liste der **Überprüfungen**.
+
+![Serverdokumentation mit Verantwortlichen und Prüfdatum](../screenshots/208-doku-serverdoku.png)
+
+**Überprüfung bestätigen** hält fest, dass die Seite noch stimmt (optional mit Notiz) und setzt das nächste Prüfdatum: nach Intervall oder auf ein gewähltes Datum. Bestätigungen lassen sich nicht ändern oder löschen und stehen im Protokoll (`doc.review`). Sieben Tage vor dem Prüfdatum meldet die Glocke es der verantwortlichen Person (hat die Seite kein Konto als Verantwortliche, allen Admins), danach einmal pro Woche, solange es überschritten ist.
+
+![Überprüfung bestätigen](../screenshots/209-doku-ueberpruefung.png)
+
+Die Liste hat die Filter **Überprüfung in 30 Tagen** und **Ich bin verantwortlich**.
+
+![Seiten mit fälliger Überprüfung](../screenshots/210-doku-pruefung-faellig.png)
 
 Früher abgelegte **Dateien** (PDF, Office usw.) bleiben in der Liste: Sie lassen sich weiter herunterladen (immer als Download, nie im Browser geöffnet), in den Eigenschaften umbenennen und von Admins löschen. Eine neue Version oder neue Dateien lassen sich nicht mehr hochladen; den Inhalt bei Bedarf als Seite neu anlegen.
 
@@ -1387,6 +1434,16 @@ Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) g
 ![Startseite für Externe](../screenshots/104-extern-start.png)
 
 Externe Zugänge möglichst befristen: nach Ende des Auftrags den Zugang entziehen oder das Konto löschen; bei der halbjährlichen Rezertifizierung die Gruppe `/Werkbank-Extern` besonders prüfen.
+
+### Startseite je Rolle
+
+Der Abschnitt **Startseite je Rolle** zeigt für Admin, User-Help-Desk, Abteilungsleitung und Extern, ob die Werkbank-Vorgabe gilt oder eine eigene, wer sie zuletzt geändert hat und wie viele Personen ihre Startseite selbst angepasst haben.
+
+![Startseite je Rolle](../screenshots/213-rollen-startseite.png)
+
+**Gestalten** öffnet die Startseite so, wie die Rolle sie sieht (mit den Daten des eigenen Kontos). Karten wie gewohnt verschieben, verbreitern oder ausblenden, dann **Vorgabe speichern**. Mit **Auch persönliche Anpassungen zurücksetzen** bekommen alle Personen der Rolle die neue Vorgabe, sonst nur die, die nichts selbst angepasst haben. **Werkbank-Standard** verwirft die eigene Vorgabe. Karten zu Seiten, die der Rolle nicht freigegeben sind, erscheinen trotzdem nicht. Änderungen stehen im Protokoll (`home.role_layout`).
+
+![Vorgabe einer Rolle gestalten](../screenshots/214-startseite-rolle-gestalten.png)
 
 ## Härtung
 

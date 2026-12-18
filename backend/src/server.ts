@@ -10,6 +10,8 @@ import { KeycloakAdmin } from './keycloakAdmin.js';
 import { readHardeningReport, type HardeningCheck } from './routes/hardening.js';
 import { runNoticeJob } from './notify.js';
 import { taskDueNotices } from './routes/tasks.js';
+import { runRecurrences } from './routes/taskRecurrences.js';
+import { PageAccess } from './pageAccess.js';
 import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
 import { purgeTeamCalendar } from './routes/teamCalendar.js';
 import { runRecordingRetention } from './routes/recordings.js';
@@ -178,11 +180,16 @@ const shareTimer = setInterval(() => {
 }, 60 * 60 * 1000);
 shareTimer.unref();
 
+const recurrencePages = new PageAccess(pool);
+
 // Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
 const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningReport(env.SECURITY_REPORT_FILE),
   patches: { securityDays: env.PATCH_SECURITY_DAYS, staleHours: env.PATCH_STALE_HOURS } })
   .then(() => runRecordingRetention(pool, recordingDefaults))
   .then((r) => { if (r.ageSsh || r.ageRdp || r.capSsh || r.capRdp) app.log.info({ recordings: r }, 'recording retention finished'); })
+  // wiederkehrende Aufgaben vor den Fälligkeitshinweisen anlegen (heute fällige erscheinen sofort in der Glocke)
+  .then(() => runRecurrences(pool, recurrencePages))
+  .then((r) => { if (r.created || r.skipped) app.log.info({ recurrences: r }, 'recurring tasks created'); })
   .then(() => taskDueNotices(pool))
   .then(() => purgeLoginEvents(pool, env.LOGIN_EVENTS_DAYS))
   .then(() => accessReviewNotice(pool))

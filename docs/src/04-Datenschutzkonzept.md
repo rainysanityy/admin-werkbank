@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -85,6 +85,9 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate/Patin, Notiz; je Schritt erledigt von (Name) und Zeitpunkt | neue Beschäftigte, Admins |
 | Besprechungen | Titel, Reihe, Datum, Ort, Leitung, Protokollführung, Tagesordnung, Notizen; je teilnehmender Person Name, optional Konto-Kennung, Funktion und **Teilnahme** (anwesend, entschuldigt, fehlt); Beschlüsse und Aufgaben mit verantwortlicher Person und Fälligkeit; angelegt/geändert/abgeschlossen von | Teilnehmende, Verantwortliche, Leitung |
 | Anwesenheit & Vertretung | Name (optional Konto-Kennung), Art (persönlich abwesend **ohne Grund**, dienstlich abwesend, mobiles Arbeiten, Rufbereitschaft), Zeitraum, Vertretung, Erreichbarkeit in der Rufbereitschaft (Freitext, gedacht für ein Funktionsgerät), Bemerkung; geändert von. **Keine Gesundheitsdaten:** *persönlich abwesend* nennt keinen Grund, Urlaub und Krankheit sind nicht unterscheidbar (Art. 9 DSGVO); die Oberfläche weist darauf hin | Beschäftigte, Vertretungen |
+| Wiederkehrende Aufgaben | Titel, Beschreibung, Checkliste, Rhythmus, zuständige Person (Konto-Kennung), Bezug zu Server/Monitor/Projekt; angelegt/geändert von | Zuständige |
+| Dokumentation: Verantwortliche und Überprüfungen | verantwortliche Person (Name, optional Konto-Kennung), Prüfintervall und -datum; je Überprüfung wer, wann, Notiz, nächstes Prüfdatum | Verantwortliche, prüfende Personen |
+| Startseite je Rolle | Kartenauswahl und -reihenfolge je Rolle, geändert von (Name), Zeit | Admins |
 | Abteilungs-Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz, geändert von | keiner (nur Funktionsadressen), Admins im Protokoll |
 | Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
 | Nutzerverwaltung | keine eigene Speicherung: Konten (beim Anlegen Vorname, Nachname, Anmeldename, optional E-Mail – direkt in Keycloak), Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
@@ -207,6 +210,8 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Türtransponder: Verlauf | 1095 Tage (`TRANSPONDER_HISTORY_DAYS`, mind. 365) – Nachweis, wer wann Zutritt hatte (Aufklärung von Vorfällen, Rückforderung) | täglicher Löschlauf |
 | Anwesenheit & Vertretung | 400 Tage nach Ende des Eintrags (Urlaubs- und Vertretungsplanung über den Jahreswechsel, Nachweis der Rufbereitschaft) | täglicher Löschlauf |
 | Besprechungen | bis zur Löschung durch die anlegende Person oder Admins; Ergebnisprotokolle sind Unterlagen der Organisation (Aufbewahrung nach Aktenplan); jährliche Durchsicht, Teilnahme-Angaben nicht zur Leistungs- oder Verhaltenskontrolle | manuell |
+| Wiederkehrende Aufgaben | bis zur Löschung der Regel; angelegte Aufgaben wie alle Aufgaben | manuell; jährliche Durchsicht |
+| Dokumentation: Überprüfungen | solange die Seite besteht (Nachweis der Aktualität), mit der Seite gelöscht | automatisch mit der Seite |
 | Onboarding | bis 1 Jahr nach Abschluss; danach löschen (jährliche Durchsicht unter *Onboarding intern → Abgeschlossen*) | manuell |
 | Gelöschte Konten | sofort in Keycloak und in den Werkbank-Daten der Person; Protokoll, Aufgabenverlauf und Lagerjournal bleiben bis zu ihren Fristen (Nachweis) | automatisch beim Löschen |
 | Server, Netze, Vault, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
@@ -307,3 +312,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 1.2 | Dezember 2026 | Keine Datei-Uploads in der Dokumentation, Datei-Konverter entfernt |
 | 1.3 | Dezember 2026 | Lager: Ausgabe mit Keycloak-Konto verknüpft, Personen- und Ticketansicht, Konto-Status, Abruf durch das Portal |
 | 1.4 | Dezember 2026 | Besprechungen (Teilnahme je Person) und Anwesenheit & Vertretung (ohne Gesundheitsdaten, Löschung nach 400 Tagen) |
+| 1.5 | Dezember 2026 | Wiederkehrende Aufgaben, Verantwortliche und Überprüfungen der Doku, Startseite je Rolle; *Heute im Team* auf der Startseite nur mit Freigabe *Anwesenheit* |

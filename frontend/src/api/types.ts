@@ -137,7 +137,7 @@ export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articl
 export interface HomeData {
   role: 'admin' | 'uhd' | 'lead' | 'extern';
   /** UHD/Abteilungsleiter: freigegebene Seiten und Werkzeuge */
-  pages?: Partial<Record<'aufgaben' | 'uptime' | 'server' | 'lager', 'read' | 'write'>>;
+  pages?: Partial<Record<'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'besprechungen' | 'anwesenheit', 'read' | 'write'>>;
   tools?: string[];
   /** fehlt, wenn das Lager für die Rolle nicht freigegeben ist */
   stock?: HomeStock;
@@ -150,9 +150,23 @@ export interface HomeData {
   hardening?: { generatedAt: string | null; pass: number; fail: number; warn: number; info: number; score: number | null };
   audit?: { id: string; ts: string; actor_name: string | null; action: string; entity_type: string; outcome: string }[];
   tasks?: HomeTasks;
-  /** eigene Anordnung der Startseite (null = Standard) */
+  /** eigene Anordnung der Startseite (null = Vorgabe der Rolle) */
   layout?: { id: string; hidden: boolean; wide: boolean }[] | null;
+  /** Vorgabe der Rolle (Einstellungen → Rollen → Startseite; null = Werkbank-Standard) */
+  role_layout?: { id: string; hidden: boolean; wide: boolean }[] | null;
+  /** Admin-Vorschau einer anderen Rolle (?als=) */
+  preview?: boolean;
+  /** Karten für Leitung und Help-Desk, nur mit Freigabe der jeweiligen Seite */
+  team_today?: { id: string; kind: 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft'; person_name: string; deputy_name: string; contact: string; end_date: string }[];
+  meetings?: { items: { id: string; title: string; meeting_date: string; start_time: string | null; location: string; status: 'draft' | 'final'; participants: number }[]; open_tasks: number };
+  team_tasks?: { open: number; progress: number; waiting: number; done_week: number; overdue: number; unassigned: number;
+    projects: { id: string; name: string; color: ProjectColor; end_date: string | null; open: number; done: number }[];
+    people: { name: string; open: number; overdue: number }[];
+    recurring: { id: string; title: string; next_due: string }[] };
+  doc_reviews?: { id: string; title: string; owner: string; mine: boolean | null; review_due: string; overdue: boolean }[];
 }
+export type HomeRole = HomeData['role'];
+export interface RoleHomeLayout { role: HomeRole; layout: HomeData['layout']; updated_by: string | null; updated_at: string | null; personal: number }
 export type CheckStatus = 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip';
 export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string; ref?: string; why?: string; fix?: string }
 export interface HardeningData {
@@ -195,6 +209,20 @@ export interface TaskItem {
   labels: string[]; ticket: string; sort_order: number; version: number;
   created_by: string; created_at: string; updated_by: string; updated_at: string; done_at: string | null;
   comments: number; checklist_total: number; checklist_done: number;
+  /** angelegt von einer wiederkehrenden Aufgabe */
+  recurrence_id?: string | null; recurrence_title?: string | null;
+}
+export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+export interface RecurrenceRule { freq: RecurrenceFreq; every: number; weekday: number | null; month_day: number | null; month_week: number | null; month: number | null }
+export interface RecurrenceInput extends RecurrenceRule {
+  title: string; description: string; priority: TaskPriority; assignee_sub: string | null; host_id: string | null; monitor_id: string | null; project_id: string | null;
+  labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active: boolean; start_from: string | null;
+}
+export interface TaskRecurrence extends Omit<RecurrenceInput, 'start_from'> {
+  id: string; assignee_name: string | null; host_name: string | null; monitor_name: string | null; project_name: string | null; project_color: ProjectColor | null;
+  next_due: string; next_create: string; last_task_id: string | null; last_task_number: number | null; last_task_status: TaskStatus | null; last_run_at: string | null;
+  created_count: number; skipped_count: number; last_skipped_due: string | null; version: number; created_by_sub: string; created_by: string; created_at: string;
+  updated_by: string; updated_at: string; rule_text: string; upcoming: string[];
 }
 export interface TaskChecklistItem { id: string; text: string; done: boolean; done_by: string; sort_order: number }
 export interface TaskComment { id: string; author_name: string; body: string; created_at: string }
@@ -294,6 +322,8 @@ export interface DocFolder {
 export interface DocItem {
   id: string; folder_id: string | null; kind: 'page' | 'file'; title: string; classification: DocClass; status: DocStatus; tags: string[];
   owner: string; review_due: string | null; version: number; approved_by: string | null; approved_at: string | null;
+  /** Konto der verantwortlichen Person, Prüfintervall in Monaten, letzte Überprüfung */
+  owner_sub?: string | null; review_months?: number | null; reviewed_at?: string | null; reviewed_by?: string;
   created_by: string; created_at: string; updated_by: string; updated_at: string;
   file_name: string | null; file_mime: string | null; file_size: number | null; review_overdue: boolean; excerpt?: string | null;
   /** Seiten: richtext = Editor wie Word (JSON), markdown = ältere Seiten */
@@ -302,7 +332,8 @@ export interface DocItem {
   system_key?: string | null;
 }
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
-export interface DocDetail extends DocItem { content: string | null; versions: DocVersion[] }
+export interface DocReview { id: string; version: number; reviewed_by: string; reviewed_at: string; note: string; next_due: string | null }
+export interface DocDetail extends DocItem { content: string | null; versions: DocVersion[]; reviews?: DocReview[] }
 export interface DocTree { folders: DocFolder[]; docs: DocItem[] }
 
 export type TransponderStatus = 'stock' | 'issued' | 'lost' | 'blocked' | 'retired';

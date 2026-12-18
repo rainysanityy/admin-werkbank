@@ -8,13 +8,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import type { DocAccessRole, DocDetail, DocFolder, DocItem, DocStatus, DocTree } from '../api/types';
+import type { DocAccessRole, DocDetail, DocFolder, DocItem, DocStatus, DocTree, HostItem } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { RichEditor, RichView, scrollToHeading, templateToJson, toEditorContent, type RichHeading } from '../components/RichEditor';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { DOC_TEMPLATES } from './docTemplates';
+import { addMonths, isoToday, OwnerField, ReviewDialog, REVIEW_OPTIONS, reviewText, useDocPeople } from './docReview';
 import { classSuggestions, docClass } from '../util/docClass';
 
 const STATUS: Record<DocStatus, { label: string; tone: string; icon: string }> = {
@@ -174,44 +175,65 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
 /* ---------------------------------------------------------------- Neu */
 function NewPageDialog({ open, folders, classes, folder, onClose }: { open: boolean; folders: DocFolder[]; classes: string[]; folder: string | null; onClose: () => void }) {
   const nav = useNavigate();
+  const { me } = useAuth();
+  const people = useDocPeople();
   const [title, setTitle] = useState('');
   const [tpl, setTpl] = useState('leer');
   const [fid, setFid] = useState<string>('');
   const [cls, setCls] = useState('intern');
+  const [owner, setOwner] = useState('');
+  const [months, setMonths] = useState<number | null>(null);
+  const [hostId, setHostId] = useState('');
+  const t = DOC_TEMPLATES.find((x) => x.id === tpl)!;
+  const hosts = useApi(() => (open && t.host ? api.get<HostItem[]>('/api/hosts').catch(() => [] as HostItem[]) : Promise.resolve(null)), [open, t.host]);
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { if (open) { setTitle(''); setTpl('leer'); setFid(folder ?? ''); setCls('intern'); setError(null); } }, [open, folder, setError]);
+  useEffect(() => { if (open) { setTitle(''); setTpl('leer'); setFid(folder ?? ''); setCls('intern'); setOwner(me.name); setMonths(null); setHostId(''); setError(null); } }, [open, folder, setError, me.name]);
+  const pick = (id: string) => { setTpl(id); setMonths(DOC_TEMPLATES.find((x) => x.id === id)?.review ?? null); };
+  const host = (hosts.data ?? []).find((h) => h.id === hostId) ?? null;
   const submit = async () => {
     let id = '';
     const ok = await save(async () => {
-      const t = DOC_TEMPLATES.find((x) => x.id === tpl)!;
-      const json = templateToJson(t.content(title.trim()));
-      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls.trim(), content: JSON.stringify(json), format: 'richtext', comment: `Angelegt (${t.name})` })).id;
+      const json = templateToJson(t.content(title.trim(), { host, owner: owner.trim() }));
+      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls.trim(), content: JSON.stringify(json), format: 'richtext',
+        owner: owner.trim(), review_months: months, tags: host ? [host.hostname] : [], comment: `Angelegt (${t.name})` })).id;
     }, 'Seite angelegt');
     if (ok) { onClose(); nav(`/werkzeuge/doku/${id}`, { state: { edit: true } }); }
   };
   return (
-    <Dialog open={open} title="Neue Seite" onClose={onClose}
+    <Dialog open={open} wide title="Neue Seite" onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || !title.trim() || !cls.trim()} onClick={() => void submit()}>Anlegen und schreiben</button></>}>
       <ErrorBanner error={error} />
+      <fieldset className="field">
+        <legend>Vorlage</legend>
+        <div className="tpl-grid">
+          {DOC_TEMPLATES.map((x) => (
+            <label key={x.id} className={`tpl-card card outlined${tpl === x.id ? ' selected' : ''}`}>
+              <input type="radio" name="tpl" value={x.id} checked={tpl === x.id} onChange={() => pick(x.id)} />
+              <span className="title-s row nowrap gap-xs"><Icon name={x.icon} size={18} /> {x.name}</span><span className="body-s muted">{x.desc}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {t.host ? (
+        <div className="field"><label htmlFor="np-host">Server</label>
+          <select id="np-host" className="select" value={hostId} onChange={(e) => { setHostId(e.target.value); const h = hosts.data?.find((x) => x.id === e.target.value); if (h && !title.trim()) setTitle(`Serverdokumentation ${h.hostname}`); }}>
+            <option value="">– ohne Vorbelegung –</option>
+            {[...(hosts.data ?? [])].sort((a, b) => a.hostname.localeCompare(b.hostname)).map((h) => <option key={h.id} value={h.id}>{h.hostname} · {h.ip}</option>)}</select>
+          <span className="supporting">Name, IP, Netz, Betriebssystem, Standort und Zweck werden aus „Server & IPs“ übernommen.</span></div>
+      ) : null}
       <div className="field"><label htmlFor="np-title">Titel <span className="req">*</span></label>
-        <input id="np-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="z. B. Informationssicherheitskonzept Werkbank" autoFocus /></div>
+        <input id="np-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.id === 'stoerung' ? 'z. B. Störung Backup-Server 18.12.2026' : 'z. B. Betriebshandbuch Service-Portal'} autoFocus /></div>
       <div className="form-grid two">
         <div className="field"><label htmlFor="np-folder">Ordner</label>
           <select id="np-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
             <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
         <ClassField id="np-cls" value={cls} onChange={setCls} options={classes} />
+        <OwnerField id="np-owner" value={owner} onChange={setOwner} people={people} />
+        <div className="field"><label htmlFor="np-review">Überprüfen</label>
+          <select id="np-review" className="select" value={months ?? ''} onChange={(e) => setMonths(e.target.value ? Number(e.target.value) : null)}>
+            {REVIEW_OPTIONS.map((o) => <option key={o.v ?? 0} value={o.v ?? ''}>{o.label}</option>)}</select>
+          <span className="supporting">{months ? `Erste Überprüfung am ${fmtDate(addMonths(isoToday(), months))}. Die verantwortliche Person wird 7 Tage vorher in der Glocke erinnert.` : 'Ohne Wiedervorlage.'}</span></div>
       </div>
-      <fieldset className="field">
-        <legend>Vorlage</legend>
-        <div className="tpl-grid">
-          {DOC_TEMPLATES.map((t) => (
-            <label key={t.id} className={`tpl-card card outlined${tpl === t.id ? ' selected' : ''}`}>
-              <input type="radio" name="tpl" value={t.id} checked={tpl === t.id} onChange={() => setTpl(t.id)} />
-              <span className="title-s">{t.name}</span><span className="body-s muted">{t.desc}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
     </Dialog>
   );
 }
@@ -225,6 +247,9 @@ function DocList() {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<DocItem[] | null>(null);
   const [newPage, setNewPage] = useState(false);
+  const { me } = useAuth();
+  const [only, setOnly] = useState<'' | 'review' | 'mine'>('');
+  const soon = addMonths(isoToday(), 1);
 
   useEffect(() => {
     const term = q.trim();
@@ -236,8 +261,10 @@ function DocList() {
 
   const list = useMemo(() => {
     if (hits) return hits;
-    return (data?.docs ?? []).filter((d) => folder === 'all' || d.folder_id === folder);
-  }, [data, folder, hits]);
+    return (data?.docs ?? []).filter((d) => (folder === 'all' || d.folder_id === folder)
+      && (only !== 'review' || (!!d.review_due && d.review_due.slice(0, 10) <= soon && d.status !== 'veraltet'))
+      && (only !== 'mine' || (!!d.owner_sub && d.owner_sub === me.sub)));
+  }, [data, folder, hits, only, soon, me.sub]);
   const due = (data?.docs ?? []).filter((d) => d.review_overdue).length;
   const curFolder = folder === 'all' ? null : folder;
 
@@ -259,6 +286,10 @@ function DocList() {
           <section className="docs-main stack" aria-label="Dokumente">
             <div className="wb-toolbar">
               <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel, Inhalt, Schlagwort, Dateiname …" aria-label="Dokumente durchsuchen" /></div>
+              <div className="row wrap gap-xs" role="group" aria-label="Filter">
+                <button type="button" className="chip filter" aria-pressed={only === 'review'} onClick={() => setOnly((x) => (x === 'review' ? '' : 'review'))}><Icon name="calendar_time" size={16} /> Überprüfung in 30 Tagen</button>
+                <button type="button" className="chip filter" aria-pressed={only === 'mine'} onClick={() => setOnly((x) => (x === 'mine' ? '' : 'mine'))}><Icon name="person" size={16} /> Ich bin verantwortlich</button>
+              </div>
               {!hits && folder !== 'all' ? <span className="body-m muted">{folder ? folderPath(data.folders, folder) : 'Ohne Ordner'}</span> : null}
               {!hits && folder && folder !== 'all' && (() => { const f = data.folders.find((x) => x.id === folder); return f && restricted(data.folders, f)
                 ? <span className="chip"><Icon name="lock" size={14} /> {accessText(f.effective_roles ?? f.access_roles)}</span> : null; })()}
@@ -277,6 +308,7 @@ function DocList() {
                         <span className="title-s">{d.title}</span>
                         <span className="body-s muted">
                           {d.kind === 'file' ? `${d.file_name} · ${fmtSize(d.file_size)} · ` : ''}Version {d.version} · {fmtRelative(d.updated_at)} von {d.updated_by}
+                          {d.owner ? ` · verantwortlich: ${d.owner}` : ''}{d.review_due && !d.review_overdue ? ` · prüfen bis ${fmtDate(d.review_due)}` : ''}
                           {folder === 'all' || hits ? (d.folder_id ? ` · ${folderPath(data.folders, d.folder_id)}` : '') : ''}
                         </span>
                         {d.excerpt ? <span className="body-s doc-excerpt">… {d.excerpt.replace(/\s+/g, ' ')} …</span> : null}
@@ -306,12 +338,14 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
   const [fid, setFid] = useState(doc.folder_id ?? '');
   const [cls, setCls] = useState(doc.classification);
   const [owner, setOwner] = useState(doc.owner);
-  const [review, setReview] = useState(doc.review_due ?? '');
+  const [review, setReview] = useState(doc.review_due?.slice(0, 10) ?? '');
+  const [months, setMonths] = useState<number | null>(doc.review_months ?? null);
+  const people = useDocPeople();
   const [tags, setTags] = useState(doc.tags.join(', '));
   const [comment, setComment] = useState('');
   const { busy, error, save } = useSaver();
   const dirty = changed || title !== doc.title || fid !== (doc.folder_id ?? '') || cls !== doc.classification
-    || owner !== doc.owner || review !== (doc.review_due ?? '') || tags !== doc.tags.join(', ');
+    || owner !== doc.owner || review !== (doc.review_due?.slice(0, 10) ?? '') || months !== (doc.review_months ?? null) || tags !== doc.tags.join(', ');
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
@@ -320,7 +354,8 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
   }, [dirty]);
   const submit = async () => {
     const ok = await save(() => api.put(`/api/docs/${doc.id}`, {
-      title: title.trim(), folder_id: fid || null, classification: cls.trim(), owner: owner.trim(), review_due: review || null,
+      title: title.trim(), folder_id: fid || null, classification: cls.trim(), owner: owner.trim(), review_due: review || null, review_months: months,
+      owner_sub: owner.trim() === doc.owner && doc.owner_sub ? doc.owner_sub : null,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean), base_version: doc.version, comment: comment.trim(),
       ...(doc.kind === 'page' && changed && json.current ? { content: JSON.stringify(json.current), format: 'richtext' } : {}),
     }), doc.status === 'freigegeben' && changed ? 'Gespeichert – neue Version ist wieder Entwurf' : 'Gespeichert');
@@ -339,7 +374,10 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
             <select id="de-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
               <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
           <ClassField id="de-cls" value={cls} onChange={setCls} options={classes} />
-          <div className="field"><label htmlFor="de-owner">Verantwortlich</label><input id="de-owner" className="input" maxLength={120} value={owner} onChange={(e) => setOwner(e.target.value)} /></div>
+          <OwnerField id="de-owner" value={owner} onChange={setOwner} people={people} />
+          <div className="field"><label htmlFor="de-months">Prüfintervall</label>
+            <select id="de-months" className="select" value={months ?? ''} onChange={(e) => { const m = e.target.value ? Number(e.target.value) : null; setMonths(m); if (m && !review) setReview(addMonths(isoToday(), m)); }}>
+              {REVIEW_OPTIONS.map((o) => <option key={o.v ?? 0} value={o.v ?? ''}>{o.label}</option>)}</select></div>
           <div className="field"><label htmlFor="de-review">Nächste Überprüfung</label><input id="de-review" className="input" type="date" value={review} onChange={(e) => setReview(e.target.value)} /></div>
           <div className="field span-2"><label htmlFor="de-tags">Schlagwörter (mit Komma getrennt)</label><input id="de-tags" className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="BSI, ISMS, Werkbank" /></div>
         </div>
@@ -405,6 +443,7 @@ function DocView({ id }: { id: string }) {
   const [edit, setEdit] = useState(startEdit);
   const [propsOnly, setPropsOnly] = useState(false);
   const [versions, setVersions] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const d = doc.data;
   const [heads, setHeads] = useState<RichHeading[]>([]);
@@ -478,8 +517,10 @@ function DocView({ id }: { id: string }) {
             <div className="card outlined stack-s">
               <dl className="kv body-s">
                 <dt>Einstufung</dt><dd><span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span></dd>
-                <dt>Verantwortlich</dt><dd>{d.owner || '–'}</dd>
-                <dt>Überprüfung</dt><dd className={d.review_overdue ? 'err-text' : undefined}>{d.review_due ? fmtDate(d.review_due) : '–'}</dd>
+                <dt>Verantwortlich</dt><dd>{d.owner || '–'}{d.owner_sub && d.owner_sub === me.sub ? <span className="chip tone-primary ml-8">ich</span> : null}</dd>
+                <dt>Überprüfung</dt><dd className={d.review_overdue ? 'err-text' : undefined}>{d.review_due ? fmtDate(d.review_due) : '–'}
+                  {d.review_months ? <div className="muted">{reviewText(d.review_months)}</div> : null}</dd>
+                {d.reviewed_at ? <><dt>Zuletzt geprüft</dt><dd>{fmtDate(d.reviewed_at)}<br />von {d.reviewed_by}</dd></> : null}
                 <dt>Angelegt</dt><dd>{fmtDate(d.created_at)} von {d.created_by}</dd>
                 {d.tags.length ? <><dt>Schlagwörter</dt><dd>{d.tags.map((t) => <span key={t} className="tag">{t}</span>)}</dd></> : null}
               </dl>
@@ -491,12 +532,23 @@ function DocView({ id }: { id: string }) {
                   {d.status === 'veraltet' ? <button className="btn text" onClick={() => void setStatus('entwurf')}>Wieder aktivieren</button> : null}
                 </div>
               ) : null}
+              {canEdit ? <button className={`btn ${d.review_overdue ? 'filled' : 'tonal'}`} onClick={() => setReviewOpen(true)}><Icon name="clock_check" size={18} /> Überprüfung bestätigen</button> : null}
               {me.role === 'admin' ? <button className="btn text danger-text" onClick={() => void remove()}><Icon name="delete" size={18} /> Löschen</button> : null}
             </div>
+            {d.reviews?.length ? (
+              <details className="card outlined doc-reviews">
+                <summary className="label-l">Überprüfungen ({d.reviews.length})</summary>
+                <ul className="body-s">{d.reviews.map((r) => (
+                  <li key={r.id}><strong>{fmtDate(r.reviewed_at)}</strong> · {r.reviewed_by} · Version {r.version}{r.note ? <div className="muted">{r.note}</div> : null}
+                    {r.next_due ? <div className="muted">nächste: {fmtDate(r.next_due)}</div> : null}</li>
+                ))}</ul>
+              </details>
+            ) : null}
           </aside>
         </div>
       )}
       {versions ? <VersionsDialog doc={d} onClose={() => setVersions(false)} /> : null}
+      {reviewOpen ? <ReviewDialog doc={d} onClose={() => setReviewOpen(false)} onSaved={() => { setReviewOpen(false); doc.reload(); }} /> : null}
     </>
   );
 }

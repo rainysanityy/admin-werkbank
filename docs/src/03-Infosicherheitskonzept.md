@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.3"
+version: "1.4"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -315,6 +315,12 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Eingaben:** alle Felder mit Längengrenzen und Steuerzeichen-Bereinigung, Darstellung nur als Text (kein HTML), Druckansicht ohne Skripte. Das Protokoll speichert Titel, Datum und Anzahlen, keine Notiztexte.
 * **Anwesenheit:** keine Gesundheitsdaten (nur *persönlich abwesend*, kein Grund), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen.
 
+## Wiederkehrende Aufgaben, Doku-Prüfdaten, Startseite je Rolle (ab Dezember 2026)
+
+* **Wiederkehrende Aufgaben:** keine neue Freigabe, es gilt *Aufgaben* (Lesen sieht Regeln, Bearbeiten ändert sie; Löschen nur Admins oder wer die Regel angelegt hat). Der stündliche Lauf legt Aufgaben über denselben Weg wie die Oberfläche an (gleiche Prüfungen für Zuständige, Projekt, Server, Monitor), als Urheber steht *Wiederkehrend* im Verlauf. Im Bastion-Cluster sperrt der Lauf jede fällige Regel (`FOR UPDATE SKIP LOCKED`), so entsteht jede Aufgabe genau einmal. Nach Stillstand wird nur die jüngste versäumte Aufgabe angelegt (keine Flut). Anlegen, Ändern, Löschen, Ausführen und Überspringen stehen im Protokoll (`task.recurrence.*`). Unterstützt OPS.1.1.3 (Patch- und Änderungsmanagement) und CON.3 (Datensicherung: Restore-Tests) durch verlässliche Wiedervorlage.
+* **Prüfdatum und Verantwortliche der Dokumentation:** jede Seite kann eine verantwortliche Person und ein Prüfintervall haben (ISMS.1.A11 Aufrechterhaltung, ORP.1.A1 Verantwortlichkeiten). Bestätigte Überprüfungen sind unveränderlich (Datenbankrechte nur `SELECT`, `INSERT`) und protokolliert (`doc.review`). Die Glocke erinnert die Verantwortlichen; Seiten in Ordnern, die eine Rolle nicht sehen darf, erscheinen auch auf ihrer Startseite nicht.
+* **Startseite je Rolle:** Vorgaben ändern nur Admins (`/api/home/rollen`, Protokoll `home.role_layout`). Die Vorgabe bestimmt nur Reihenfolge und Breite von Karten; welche Daten geliefert werden, entscheidet weiter das Backend nach Seitenfreigaben. Die Vorschau *Gestalten* zeigt die Karten einer Rolle mit den Daten der Admin-Person, nicht mit denen anderer.
+
 ## Sicherheit über alle Server: Härtung, Anmeldungen, Zugriffsprüfung (ab Dezember 2026)
 
 * **Härtung aller Server:** Der Patch-Agent (ab 1.1) schickt den Bericht von `security-report.sh` mit; die Werkbank speichert je Server den letzten Bericht und warnt bei Abweichungen (SYS.1.1.A6, OPS.1.1.3). Weg und Schutz wie beim Patch-Stand: Push vom Server, Token je Server (SHA-256 gespeichert), `AGENT_ALLOW_CIDR`, eigene nginx-Location mit 1 MB Grenze und Rate-Limit, strenge Schemaprüfung (nur bekannte Felder, Längen begrenzt). Der Bericht ist eine **Selbstauskunft** des Servers: ein übernommener Server kann einen falschen Bericht senden. Deshalb ersetzt er keine stichprobenartige Prüfung vor Ort.
@@ -426,3 +432,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.1 | Dezember 2026 | Sicherheit über alle Server: Härtungsberichte per Agent, Anmeldeereignisse mit Glocke, quartalsweise Zugriffsprüfung; Restrisiken Selbstauskunft und Journal |
 | 1.2 | Dezember 2026 | Keine Datei-Uploads mehr (Dokumentation, Editor-Bilder, Werkzeuge), Datei-Konverter entfernt; R18 neu bewertet. Ausnahme Zertifikate (.p12) |
 | 1.3 | Dezember 2026 | Besprechungen (Kanban-Übernahme nur mit *Aufgaben: Bearbeiten*, Abschluss unveränderlich) und Anwesenheit & Vertretung (ohne Gesundheitsdaten) |
+| 1.4 | Dezember 2026 | Wiederkehrende Aufgaben (einmalige Anlage im Cluster), Prüfdatum und Verantwortliche der Doku, Startseite je Rolle (nur Admins) |

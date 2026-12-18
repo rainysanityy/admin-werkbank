@@ -170,11 +170,12 @@ const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.column_id, t.prior
     to_char(t.due_date, 'YYYY-MM-DD') AS due_date, to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
     t.project_id, pr.name AS project_name, pr.color AS project_color, t.host_id, h.hostname AS host_name, t.monitor_id, m.name AS monitor_name,
     t.labels, t.ticket, t.sort_order, t.version, t.created_by, t.created_at, t.updated_by, t.updated_at, t.done_at,
+    t.recurrence_id, rc.title AS recurrence_title,
     (SELECT count(*)::int FROM task_comments c WHERE c.task_id = t.id) AS comments,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id) AS checklist_total,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id AND k.done) AS checklist_done
   FROM tasks t JOIN task_columns col ON col.id = t.column_id LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id
-  LEFT JOIN task_projects pr ON pr.id = t.project_id`;
+  LEFT JOIN task_projects pr ON pr.id = t.project_id LEFT JOIN task_recurrences rc ON rc.id = t.recurrence_id`;
 
 const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
 

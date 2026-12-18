@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.8"
+version: "1.9"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -164,6 +164,11 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Besprechungen: anlegen, mitschreiben, abschließen | ✓ (protokolliert `meeting.*`) | wenn *Besprechungen: Bearbeiten* | – | – |
 | Besprechung wieder öffnen, löschen | ✓ | wer sie angelegt hat (mit *Besprechungen: Bearbeiten*) | – | – |
 | Besprechung: Aufgaben ins Kanban übernehmen | ✓ (protokolliert `task.create`, `meeting.tasks`) | nur mit *Besprechungen: Bearbeiten* **und** *Aufgaben: Bearbeiten* | – | – |
+| Wiederkehrende Aufgaben: ansehen | ✓ | wenn *Aufgaben: Lesen* | – | – |
+| Wiederkehrende Aufgaben: anlegen, ändern, pausieren, jetzt anlegen | ✓ (protokolliert `task.recurrence.*`) | wenn *Aufgaben: Bearbeiten* | – | – |
+| Wiederkehrende Aufgabe löschen | ✓ | wer sie angelegt hat (mit *Aufgaben: Bearbeiten*) | – | – |
+| Doku: Verantwortliche, Prüfintervall, Überprüfung bestätigen | ✓ (protokolliert `doc.review`) | wenn *Dokumentation: Bearbeiten* und der Ordner sichtbar ist | – | – |
+| Startseite je Rolle festlegen | ✓ (protokolliert `home.role_layout`) | – | – | – |
 | Anwesenheit & Vertretung: ansehen | ✓ | wenn *Anwesenheit & Vertretung: Lesen* | – | – |
 | Anwesenheit & Vertretung: Einträge für alle anlegen, ändern, löschen | ✓ (protokolliert `team_calendar.*`) | wenn *Anwesenheit & Vertretung: Bearbeiten* | – | – |
 | Seiten und Werkzeuge für Externe | ✓ freigeben | Extern: nur freigegebene Seiten und Werkzeuge | – | – |
@@ -249,3 +254,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.6 | Dezember 2026 | Lager je Person und Ticket: Keycloak-Suche und Konto-Status über die Freigabe *Lager* (Lesen-Zugriff auf Namen, Anmeldenamen und E-Mail aller Konten des Realms) |
 | 1.7 | Dezember 2026 | Neue Seiten *Besprechungen* und *Anwesenheit & Vertretung* (Standard Aus, Migration 049); Übernahme ins Kanban nur mit *Aufgaben: Bearbeiten* |
 | 1.8 | Dezember 2026 | Ordner der Dokumentation auf Gruppen beschränkbar (nur Admins, Migration 052); Dokumentation und Onboarding unter *Werkzeuge* |
+| 1.9 | Dezember 2026 | Wiederkehrende Aufgaben unter *Aufgaben*, Doku-Überprüfung unter *Dokumentation*, Startseite je Rolle nur Admins (Migration 053) |

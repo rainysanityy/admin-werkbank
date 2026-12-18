@@ -1,4 +1,5 @@
 /** Demo-Modus: Beispielaufgaben (nur im Demo-Build geladen) */
+import { demoRecurrenceOf } from './demoRecurring';
 import type { ProjectColor, TaskActivity, TaskChecklistItem, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskItem, TaskPerson, TaskPriority, TaskStatus } from './types';
 
 const now = Date.now();
@@ -103,11 +104,11 @@ const ME = 'Max Beispiel';
 
 function item(t: (typeof TASKS)[number]): TaskItem {
   const { description: _d, checklist, commentList, activity: _a, ...rest } = t;
-  return { ...rest, comments: commentList.length, checklist_total: checklist.length, checklist_done: checklist.filter((c) => c.done).length };
+  return { ...rest, ...demoRecurrenceOf(t.id), comments: commentList.length, checklist_total: checklist.length, checklist_done: checklist.filter((c) => c.done).length };
 }
 function detail(t: (typeof TASKS)[number]): TaskDetail {
   const { commentList, comments: _c, ...rest } = t;
-  return { ...rest, ...{ checklist_total: t.checklist.length, checklist_done: t.checklist.filter((c) => c.done).length }, created_by_sub: 'demo', comments: commentList };
+  return { ...rest, ...demoRecurrenceOf(t.id), ...{ checklist_total: t.checklist.length, checklist_done: t.checklist.filter((c) => c.done).length }, created_by_sub: 'demo', comments: commentList };
 }
 const touch = (t: (typeof TASKS)[number]) => { t.updated_at = new Date().toISOString(); t.updated_by = ME; t.version++; };
 const log = (t: (typeof TASKS)[number], field: string, old_value: string, new_value: string) =>

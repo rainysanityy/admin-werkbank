@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -97,7 +97,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
 | monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
-| stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
+| stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung, Prüfdatum der Doku), fällige **wiederkehrende Aufgaben** anlegen (*Aufgaben → Wiederkehrend*), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
 | täglich (automatisch) | Löschung von SSH-/RDP-Sitzungen und -Aufzeichnungen nach Frist (Standard 180 Tage, *Sicherheit → SSH-Sitzungen → Aufbewahrung*) und oberhalb der Speichergrenze (Standard 20 GB, älteste zuerst; läuft stündlich), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
@@ -107,6 +107,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | monatlich | *Lager → Personen → Rücknahme klären*: Personen mit gesperrtem oder gelöschtem Konto, die noch Geräte haben; *ohne Konto*: Altbestand mit dem passenden Konto verknüpfen |
 | jährlich | abgeschlossene Onboardings älter als ein Jahr löschen; Besprechungen nach Aktenplan durchsehen (alte Entwürfe abschließen oder löschen) |
 | täglich (automatisch) | Löschung von Einträgen unter *Anwesenheit & Vertretung* 400 Tage nach ihrem Ende |
+| monatlich | *Dokumentation → Überprüfung in 30 Tagen*: fällige Seiten prüfen und *Überprüfung bestätigen*; Seiten ohne Verantwortliche nachtragen |
+| jährlich | *Aufgaben → Wiederkehrend*: Regeln noch nötig, Zuständige aktuell? Viele *übersprungen* deuten auf zu knappen Rhythmus oder liegengebliebene Aufgaben |
 | wöchentlich | *Anwesenheit*: Rufbereitschaft der nächsten Wochen besetzt? Vertretungen für geplante Abwesenheiten eingetragen? |
 | jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
 | täglich | *Sicherheit → Anmeldungen*: Hinweise der Glocke zu Häufungen, sudo-Fehlern und Anmeldungen außerhalb der Arbeitszeit klären (bekannte Ursache? sonst Störung nach Runbook) |
@@ -454,3 +456,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.2 | Dezember 2026 | Seite *Sicherheit*: Härtung aller Server, Anmeldungen (Routinen, Aufbewahrung), quartalsweise Zugriffsprüfung |
 | 1.3 | Dezember 2026 | Lager je Person und Ticket: Routine *Rücknahme klären*, Altbestand mit Konten verknüpfen, `PORTAL_URL`, Abruf `/api/integration/stock/issued` |
 | 1.4 | Dezember 2026 | Besprechungen (jährliche Durchsicht), Anwesenheit & Vertretung (Löschlauf, wöchentliche Prüfung der Rufbereitschaft) |
+| 1.5 | Dezember 2026 | Wiederkehrende Aufgaben (stündlicher Lauf, jährliche Durchsicht), monatliche Doku-Überprüfung |

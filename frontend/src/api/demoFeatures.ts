@@ -4,6 +4,7 @@
  */
 import type { DocAccessRole, DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
 import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
+import { DOC_TEMPLATES } from '../pages/docTemplates';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
 const snip = (id: string, sort: number, name: string, category: string, steps: [string, boolean?][], o: Partial<SshSnippet> = {}): SshSnippet => {
@@ -38,6 +39,16 @@ const HOST_ORDER: Record<'ssh' | 'rdp', HostOrder> = {
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+const inDaysIso = (d: number) => { const x = new Date(now + d * 86_400_000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+/** Konten für „Verantwortlich“ (wie werkbank_people) */
+const DOC_PEOPLE = [{ sub: 'u2', name: 'Lara Muster' }, { sub: 'demo-uhd', name: 'Lena Weber' }, { sub: 'demo', name: 'Max Beispiel' }, { sub: 'demo-lead', name: 'Sabine Hoffmann' }, { sub: 'u3', name: 'Tim Beispiel' }];
+const ownerSub = (name: string) => DOC_PEOPLE.find((p) => p.name.toLowerCase() === name.trim().toLowerCase())?.sub ?? null;
+type DocReviewRow = NonNullable<DocDetail['reviews']>[number];
+const DOC_REVIEWS: Record<string, DocReviewRow[]> = {
+  d1: [{ id: 'rv1', version: 4, reviewed_by: 'Max Beispiel', reviewed_at: ago(60 * 24 * 170), note: 'Schutzbedarf und Bausteine unverändert', next_due: '2027-06-30' },
+    { id: 'rv0', version: 3, reviewed_by: 'Lara Muster', reviewed_at: ago(60 * 24 * 540), note: '', next_due: null }],
+  d5: [{ id: 'rv2', version: 2, reviewed_by: 'Max Beispiel', reviewed_at: ago(60 * 24 * 178), note: 'Telefonnummern geprüft', next_due: null }],
+};
 const RDP_FP = 'a4:71:0e:c2:9b:3d:58:f6:11:e0:7a:4c:d9:62:85:3b:fe:20:c7:91:5a:0d:b4:36:e8:13:9f:6c:27:d5:40:8b';
 const RDP_PINNED = new Set<string>(['h2']);
 const RDP_HOST_ID: Record<string, string> = { dc01: 'h3', dc02: 'h10', 'srv-file01': 'h2' };
@@ -243,16 +254,24 @@ let DOCS: (DocItem & { content: string | null; versions: DocDetail['versions'] }
       60 * 24, 'werkbank'),
     approved_by: 'Werkbank (mitgeliefert)', system_key: key,
   })),
-  mkDoc('d1', 'f2', 'page', 'Informationssicherheitskonzept Admin-Werkbank', 'vertraulich', 'freigegeben', ['BSI', 'ISMS'], 'Max Beispiel', '2027-06-30', 4, ISK, 60 * 24 * 12, 'mbeispiel'),
-  mkDoc('d4', 'f3', 'page', 'Betriebshandbuch Service-Portal', 'intern', 'freigegeben', ['Portal', 'srv-portal01'], 'Tina Admin', null, 3, BH, 60 * 24 * 5, 'tadmin'),
-  { ...mkDoc('d5', 'f4', 'page', 'Notfallhandbuch Rechenzentrum 1', 'vertraulich', 'entwurf', ['Notfall', 'BSI 200-4'], 'Max Beispiel', '2027-01-15', 3, NOTFALL_RICH, 60 * 24 * 2, 'mbeispiel'), format: 'richtext' as const },
+  { ...mkDoc('d1', 'f2', 'page', 'Informationssicherheitskonzept Admin-Werkbank', 'vertraulich', 'freigegeben', ['BSI', 'ISMS'], 'Max Beispiel', '2027-06-30', 4, ISK, 60 * 24 * 12, 'mbeispiel'),
+    review_months: 12, reviewed_at: ago(60 * 24 * 170), reviewed_by: 'Max Beispiel' },
+  { ...mkDoc('d4', 'f3', 'page', 'Betriebshandbuch Service-Portal', 'intern', 'freigegeben', ['Portal', 'srv-portal01'], 'Lara Muster', inDaysIso(-3), 3, BH, 60 * 24 * 5, 'tadmin'), review_months: 12 },
+  { ...mkDoc('d5', 'f4', 'page', 'Notfallhandbuch Rechenzentrum 1', 'vertraulich', 'entwurf', ['Notfall', 'BSI 200-4'], 'Max Beispiel', inDaysIso(5), 3, NOTFALL_RICH, 60 * 24 * 2, 'mbeispiel'), format: 'richtext' as const,
+    review_months: 6, reviewed_at: ago(60 * 24 * 178), reviewed_by: 'Max Beispiel' },
+  { ...mkDoc('d8', 'f3', 'page', 'Serverdokumentation srv-db01', 'intern', 'freigegeben', ['srv-db01', 'Datenbank'], 'Tim Beispiel', inDaysIso(21), 2,
+    DOC_TEMPLATES.find((t) => t.id === 'server')!.content('Serverdokumentation srv-db01', { host: { id: 'h6', hostname: 'srv-db01', ip: '10.20.30.30', mac: null, kind: 'vm', environment: 'prod', os: 'Rocky Linux 10',
+      purpose: 'PostgreSQL für Fachanwendungen', location: 'RZ 1, Cluster 1', responsible: 'Tim Beispiel', tags: [], notes: '', subnet_name: 'Server-Netz', vlan: 30 } }), 60 * 24 * 40, 'tbeispiel'), review_months: 12 },
+  { ...mkDoc('d9', 'f3', 'page', 'Störungsbericht Backup-Server 18.12.2026', 'intern', 'entwurf', ['Störung', 'srv-backup01'], 'Max Beispiel', null, 1,
+    DOC_TEMPLATES.find((t) => t.id === 'stoerung')!.content('Störungsbericht Backup-Server 18.12.2026', { owner: 'Max Beispiel' }), 90, 'mbeispiel') },
   mkDoc('d6', 'f5', 'file', 'Wartungsvertrag Firewall 2026', 'vertraulich', 'freigegeben', ['Vertrag'], 'Einkauf', null, 1, null, 60 * 24 * 90, 'tadmin', ['Wartungsvertrag_Firewall_2026.pdf', 'application/pdf', 482113]),
   mkDoc('d7', 'f3', 'file', 'Netzplan Gebäude A', 'intern', 'veraltet', ['Netz'], 'Tina Admin', null, 2, null, 60 * 24 * 200, 'tadmin', ['Netzplan_Gebaeude_A.vsdx', 'application/vnd.ms-visio.drawing', 1290331]),
 ];
 function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: string, cls: DocItem['classification'], status: DocItem['status'], tags: string[], owner: string,
   review: string | null, version: number, content: string | null, minAgo: number, by: string, file?: [string, string, number]) {
   return {
-    id, folder_id: folder, kind, title, classification: cls, status, tags, owner, review_due: review, version,
+    id, folder_id: folder, kind, title, classification: cls, status, tags, owner, owner_sub: ownerSub(owner), review_due: review, version,
+    review_months: null as number | null, reviewed_at: null as string | null, reviewed_by: '',
     approved_by: status === 'freigegeben' ? 'mbeispiel' : null, approved_at: status === 'freigegeben' ? ago(minAgo - 30) : null,
     created_by: by, created_at: ago(minAgo + 60 * 24 * 30), updated_by: by, updated_at: ago(minAgo),
     file_name: file?.[0] ?? null, file_mime: file?.[1] ?? null, file_size: file?.[2] ?? null,
@@ -453,6 +472,18 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   };
   m = /^\/api\/docs\/folders\/([^/]+)\/access$/.exec(path);
   if (m && method === 'PUT') { const f = FOLDERS.find((x) => x.id === m![1]); if (f) f.access_roles = (body as { roles: DocAccessRole[] | null }).roles; return { ok: true, access_roles: f?.access_roles ?? null }; }
+  if (path === '/api/docs/people') return DOC_PEOPLE;
+  m = /^\/api\/docs\/([^/]+)\/reviewed$/.exec(path);
+  if (m) {
+    const d = DOCS.find((x) => x.id === m![1]);
+    if (!d) throw new Error('Nicht gefunden');
+    const b = body as { note: string; next_due: string | null };
+    const me = ctx.role === 'lead' ? 'Sabine Hoffmann' : ctx.role === 'uhd' ? 'Lena Weber' : 'Max Beispiel';
+    const next = b.next_due ?? (d.review_months ? (() => { const x = new Date(); x.setMonth(x.getMonth() + d.review_months!); return x.toISOString().slice(0, 10); })() : null);
+    Object.assign(d, { reviewed_at: new Date().toISOString(), reviewed_by: me, review_due: next, review_overdue: false });
+    (DOC_REVIEWS[d.id] ??= []).unshift({ id: `rv${Date.now()}`, version: d.version, reviewed_by: me, reviewed_at: new Date().toISOString(), note: b.note, next_due: next });
+    return { ok: true, review_due: next };
+  }
   if (path === '/api/docs/search') {
     const term = (q.get('q') ?? '').toLowerCase();
     return DOCS.filter((d) => seen(d.folder_id)).filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
@@ -461,8 +492,9 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     });
   }
   if (path === '/api/docs' && method === 'POST') {
-    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; format?: 'markdown' | 'richtext'; comment: string };
-    const d = { ...mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', [], '', null, 1, b.content, 0, 'mbeispiel'), format: b.format ?? 'markdown' };
+    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; format?: 'markdown' | 'richtext'; comment: string; owner?: string; review_months?: number | null; tags?: string[] };
+    const due = b.review_months ? (() => { const x = new Date(); x.setMonth(x.getMonth() + b.review_months!); return x.toISOString().slice(0, 10); })() : null;
+    const d = { ...mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', b.tags ?? [], b.owner ?? '', due, 1, b.content, 0, 'mbeispiel'), format: b.format ?? 'markdown', review_months: b.review_months ?? null };
     d.versions[0]!.comment = b.comment;
     DOCS = [...DOCS, d];
     return { id: d.id };
@@ -487,9 +519,10 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     }
     if (method === 'DELETE') { DOCS = DOCS.filter((x) => x !== d); return { ok: true }; }
     if (method === 'PUT') {
-      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; content?: string; format?: 'markdown' | 'richtext'; comment: string };
+      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; review_months?: number | null; content?: string; format?: 'markdown' | 'richtext'; comment: string };
       const changed = b.content !== undefined && b.content !== d.content;
-      Object.assign(d, { title: b.title, folder_id: b.folder_id, classification: b.classification, tags: b.tags, owner: b.owner, review_due: b.review_due, updated_at: new Date().toISOString(), updated_by: 'mbeispiel' });
+      Object.assign(d, { title: b.title, folder_id: b.folder_id, classification: b.classification, tags: b.tags, owner: b.owner, owner_sub: ownerSub(b.owner), review_due: b.review_due,
+        review_months: b.review_months ?? null, review_overdue: !!b.review_due && b.review_due < inDaysIso(0), updated_at: new Date().toISOString(), updated_by: 'mbeispiel' });
       if (changed) {
         d.content = b.content!; d.format = b.format ?? d.format; d.version++;
         d.versions.unshift({ version: d.version, comment: b.comment, created_by: 'mbeispiel', created_at: new Date().toISOString(), file_name: null, file_size: null, file_sha256: null, content_size: b.content!.length });
@@ -497,7 +530,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
       }
       return { version: d.version };
     }
-    return { ...docItem(d), content: d.content, versions: d.versions };
+    return { ...docItem(d), content: d.content, versions: d.versions, reviews: DOC_REVIEWS[d.id] ?? [] };
   }
   return undefined;
 }

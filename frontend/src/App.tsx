@@ -41,6 +41,7 @@ const taskRoutes = (
     <Route path="/aufgaben" element={<Tasks />} />
     <Route path="/aufgaben/liste" element={<Tasks view="list" />} />
     <Route path="/aufgaben/zeitstrahl" element={<Tasks view="timeline" />} />
+    <Route path="/aufgaben/wiederkehrend" element={<Tasks view="recurring" />} />
   </>
 );
 const uptimeRoutes = (
@@ -195,6 +196,7 @@ export default function App() {
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />
           <Route path="/einstellungen/rollen" element={<Settings tab="roles" />} />
+          <Route path="/startseite/rolle/:role" element={<Home />} />
           <Route path="/einstellungen/haertung" element={<Settings tab="hardening" />} />
           <Route path="/einstellungen/statusseite" element={<Settings tab="status" />} />
           <Route path="/einstellungen/zertifikat" element={<Settings tab="certificate" />} />

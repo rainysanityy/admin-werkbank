@@ -2,7 +2,11 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { mustUser } from '../auth.js';
+import { mustUser, type AuthUser } from '../auth.js';
+import { writeAudit } from '../audit.js';
+import { withTx } from '../db.js';
+import { requireAdmin } from '../toolAccess.js';
+import { forbidden } from '../util.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
@@ -24,14 +28,67 @@ const layoutSchema = z.object({
 });
 const loadLayout = async (pool: pg.Pool, sub: string) =>
   (await pool.query<{ layout: unknown }>('SELECT layout FROM user_home_layout WHERE user_sub = $1', [sub])).rows[0]?.layout ?? null;
+/** Vorgabe der Rolle (Einstellungen → Rollen → Startseite); null = Werkbank-Standard */
+const loadRoleLayout = async (pool: pg.Pool, role: string) =>
+  (await pool.query<{ layout: unknown }>('SELECT layout FROM role_home_layout WHERE role = $1', [role])).rows[0]?.layout ?? null;
+
+export const HOME_ROLES = ['admin', 'uhd', 'lead', 'extern'] as const;
+type HomeRole = (typeof HOME_ROLES)[number];
+
+/** Karten für die Leitungsebene und den User-Help-Desk – nur mit Freigabe der jeweiligen Seite */
+async function teamToday(pool: pg.Pool) {
+  const { rows } = await pool.query(
+    `SELECT id, kind, person_name, deputy_name, contact, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
+      WHERE current_date BETWEEN start_date AND end_date
+      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`);
+  return rows;
+}
+async function upcomingMeetings(pool: pg.Pool) {
+  const [list, open] = await Promise.all([
+    pool.query(`SELECT m.id, m.title, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date, to_char(m.start_time, 'HH24:MI') AS start_time, m.location, m.status,
+                       (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants
+                  FROM meetings m WHERE m.meeting_date >= current_date - 1 ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`),
+    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN tasks t ON t.id = i.task_id WHERE t.status <> 'done'`),
+  ]);
+  return { items: list.rows, open_tasks: open.rows[0]?.n ?? 0 };
+}
+async function teamTasks(pool: pg.Pool) {
+  const [status, projects, people, recurring] = await Promise.all([
+    pool.query<{ open: number; progress: number; waiting: number; done_week: number; overdue: number; unassigned: number }>(
+      `SELECT count(*) FILTER (WHERE status = 'open')::int AS open, count(*) FILTER (WHERE status = 'progress')::int AS progress,
+              count(*) FILTER (WHERE status = 'waiting')::int AS waiting, count(*) FILTER (WHERE status = 'done' AND done_at > now() - interval '7 days')::int AS done_week,
+              count(*) FILTER (WHERE status <> 'done' AND due_date < current_date)::int AS overdue,
+              count(*) FILTER (WHERE status <> 'done' AND assignee_sub IS NULL)::int AS unassigned FROM tasks`),
+    pool.query(`SELECT p.id, p.name, p.color, to_char(p.end_date, 'YYYY-MM-DD') AS end_date,
+                       count(t.id) FILTER (WHERE t.status <> 'done')::int AS open, count(t.id) FILTER (WHERE t.status = 'done')::int AS done
+                  FROM task_projects p LEFT JOIN tasks t ON t.project_id = p.id WHERE NOT p.archived
+                 GROUP BY p.id ORDER BY p.end_date NULLS LAST, lower(p.name) LIMIT 6`),
+    pool.query(`SELECT coalesce(nullif(assignee_name, ''), 'Ohne Zuständige') AS name, count(*)::int AS open,
+                       count(*) FILTER (WHERE due_date < current_date)::int AS overdue
+                  FROM tasks WHERE status <> 'done' GROUP BY 1 ORDER BY 2 DESC LIMIT 8`),
+    pool.query(`SELECT id, title, to_char(next_due, 'YYYY-MM-DD') AS next_due FROM task_recurrences
+                 WHERE active AND next_due <= current_date + 14 ORDER BY next_due LIMIT 5`),
+  ]);
+  return { ...status.rows[0]!, projects: projects.rows, people: people.rows, recurring: recurring.rows };
+}
+async function docReviews(pool: pg.Pool, role: string, sub: string) {
+  const { rows } = await pool.query(
+    `SELECT d.id, d.title, d.owner, d.owner_sub = $2 AS mine, to_char(d.review_due, 'YYYY-MM-DD') AS review_due, (d.review_due < current_date) AS overdue
+       FROM docs d WHERE d.review_due IS NOT NULL AND d.review_due <= current_date + 30 AND d.status <> 'veraltet' AND doc_folder_visible(d.folder_id, $1)
+      ORDER BY (d.owner_sub = $2) DESC NULLS LAST, d.review_due LIMIT 8`, [role, sub]);
+  return rows;
+}
+
 
 export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[]; access: ToolAccess; pages: PageAccess }) {
   const { pool } = opts;
 
-  app.get('/api/home', async (req) => {
-    const u = mustUser(req);
-    const pages = await opts.pages.pagesFor(u.role);
-    const aud = audiencesFor(u, pages);
+  /** Daten der Startseite für eine Rolle. Admins können mit ?als=<rolle> die Sicht einer anderen Rolle laden (Vorgabe gestalten). */
+  const build = async (u: AuthUser, role: HomeRole) => {
+    const admin = role === 'admin';
+    const pages = admin ? null : await opts.pages.pagesFor(role);
+    const can = (p: keyof NonNullable<typeof pages>) => admin || !!pages?.[p];
+    const aud = audiencesFor({ ...u, role }, pages ?? {});
     const stockQ = Promise.all([
       pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock ORDER BY available, name LIMIT 10`),
       pool.query(`SELECT id::text, article_name, serial_no, kind, quantity, person, ticket, created_by, created_at
@@ -44,24 +101,33 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
                    WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
-    if (u.role !== 'admin') {
-      const tools = await opts.access.allowedFor(u.role);
-      const [low, moves, counts, unread] = await stockQ;
+    // Karten für Leitung und Help-Desk (alle Rollen, sofern die Seite freigegeben ist)
+    const extraQ = Promise.all([
+      can('anwesenheit') ? teamToday(pool) : undefined,
+      can('besprechungen') ? upcomingMeetings(pool) : undefined,
+      can('aufgaben') ? teamTasks(pool) : undefined,
+      can('doku') ? docReviews(pool, role, u.sub) : undefined,
+      loadRoleLayout(pool, role),
+    ]);
+    if (!admin) {
+      const tools = await opts.access.allowedFor(role);
+      const [[low, moves, counts, unread], [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([stockQ, extraQ]);
       const [tasks, monitors] = await Promise.all([
-        pages.aufgaben ? homeTasks(pool, u.sub) : null,
-        pages.uptime ? Promise.all([
+        pages!.aufgaben ? homeTasks(pool, u.sub) : null,
+        pages!.uptime ? Promise.all([
           pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
           pool.query(PROBLEMS_SQL),
         ]) : null,
       ]);
       return {
-        role: u.role, pages, tools, notifications: unread.rows, layout: await loadLayout(pool, u.sub),
-        stock: pages.lager ? { low: low.rows, movements: moves.rows, ...counts.rows[0] } : undefined,
+        role, pages, tools, notifications: unread.rows, layout: u.role === role ? await loadLayout(pool, u.sub) : null, role_layout: roleLayout,
+        stock: pages!.lager ? { low: low.rows, movements: moves.rows, ...counts.rows[0] } : undefined,
         tasks: tasks ?? undefined,
         monitors: monitors ? monitorSummary(monitors[0].rows, monitors[1].rows) : undefined,
+        team_today: team, meetings, team_tasks: teamT, doc_reviews: reviews,
       };
     }
-    const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout] = await Promise.all([
+    const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout, [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([
       stockQ,
       pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
       pool.query(PROBLEMS_SQL),
@@ -78,10 +144,11 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       readHardeningReport(opts.reportFile),
       homeTasks(pool, u.sub),
       loadLayout(pool, u.sub),
+      extraQ,
     ]);
     const all = [...(report?.checks ?? []), ...opts.appChecks];
     return {
-      role: u.role,
+      role,
       monitors: monitorSummary(monitors.rows, problems.rows),
       certs: certs.rows,
       inventory: inv.rows[0],
@@ -92,10 +159,21 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       notifications: unread.rows,
       tasks,
       layout,
+      role_layout: roleLayout,
+      team_today: team, meetings, team_tasks: teamT, doc_reviews: reviews,
     };
+  };
+
+  app.get('/api/home', async (req) => {
+    const u = mustUser(req);
+    const { als } = z.object({ als: z.enum(HOME_ROLES).optional() }).parse(req.query);
+    if (als && u.role !== 'admin') throw forbidden();
+    const role = (als ?? u.role) as HomeRole;
+    if (!HOME_ROLES.includes(role)) throw forbidden();
+    return { ...(await build(u, role)), preview: als ? true : undefined };
   });
 
-  /** Eigene Startseite speichern (jede Rolle, nur für das eigene Konto); leeres Layout = Standard. */
+  /** Eigene Startseite speichern (jede Rolle, nur für das eigene Konto); leeres Layout = Vorgabe der Rolle. */
   app.put('/api/home', async (req) => {
     const u = mustUser(req);
     const { layout } = layoutSchema.parse(req.body);
@@ -103,5 +181,32 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
     else await pool.query(`INSERT INTO user_home_layout (user_sub, layout) VALUES ($1, $2::jsonb)
                              ON CONFLICT (user_sub) DO UPDATE SET layout = EXCLUDED.layout, updated_at = now()`, [u.sub, JSON.stringify(layout)]);
     return { ok: true };
+  });
+
+  /** Übersicht: welche Rolle hat eine eigene Vorgabe, wie viele Personen haben ihre Startseite selbst angepasst */
+  app.get('/api/home/rollen', { preHandler: requireAdmin }, async () => {
+    const { rows } = await pool.query<{ role: string; layout: unknown; updated_by: string | null; updated_at: string | null; personal: number }>(
+      `SELECT r.role, l.layout, l.updated_by, l.updated_at,
+              (SELECT count(*)::int FROM user_home_layout u JOIN werkbank_people p ON p.sub = u.user_sub WHERE p.role = r.role) AS personal
+         FROM unnest($1::text[]) AS r(role) LEFT JOIN role_home_layout l ON l.role = r.role`, [HOME_ROLES]);
+    return rows;
+  });
+
+  /** Vorgabe einer Rolle speichern (nur Admins); leeres Layout = Werkbank-Standard. Optional persönliche Anpassungen der Rolle verwerfen. */
+  app.put('/api/home/rollen/:role', { preHandler: requireAdmin }, async (req) => {
+    const u = mustUser(req);
+    const role = z.enum(HOME_ROLES).parse((req.params as { role: string }).role);
+    const b = layoutSchema.extend({ reset_personal: z.boolean().default(false) }).parse(req.body);
+    const reset = await withTx(pool, async (c) => {
+      if (b.layout.length === 0) await c.query('DELETE FROM role_home_layout WHERE role = $1', [role]);
+      else await c.query(`INSERT INTO role_home_layout (role, layout, updated_by) VALUES ($1, $2::jsonb, $3)
+                            ON CONFLICT (role) DO UPDATE SET layout = EXCLUDED.layout, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [role, JSON.stringify(b.layout), u.name]);
+      if (!b.reset_personal) return 0;
+      return (await c.query('DELETE FROM user_home_layout WHERE user_sub IN (SELECT sub FROM werkbank_people WHERE role = $1)', [role])).rowCount ?? 0;
+    });
+    await writeAudit(pool, req, { action: 'home.role_layout', entityType: 'role', entityId: role,
+      details: { cards: b.layout.filter((x) => !x.hidden).map((x) => x.id), standard: b.layout.length === 0, reset_personal: reset } });
+    return { ok: true, reset_personal: reset };
   });
 }

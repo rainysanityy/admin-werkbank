@@ -17,6 +17,7 @@ import { requireAdmin } from '../toolAccess.js';
 import { createReadStream } from 'node:fs';
 import { bundledPdfPath } from '../bundledDocs.js';
 import { HttpError, conflict, line, likeEscape, notFound, uuid } from '../util.js';
+import { withTx } from '../db.js';
 
 /** Seiten mit eingebetteten Bildern (im Browser verkleinert) */
 const MAX_PAGE = 10 * 1024 * 1024;
@@ -36,7 +37,11 @@ const meta = {
   classification: line(1, 60).default('intern'),
   tags: z.array(line(1, 40)).max(20).default([]),
   owner: line(0, 120).default(''),
+  /** Konto der verantwortlichen Person (Auswahl); ohne Angabe per eindeutigem Namen ermittelt */
+  owner_sub: z.string().min(1).max(100).nullable().default(null),
   review_due: z.iso.date().nullable().default(null),
+  /** Prüfintervall in Monaten; nach „Geprüft“ wird die nächste Überprüfung daraus berechnet */
+  review_months: z.number().int().min(1).max(60).nullable().default(null),
 };
 const createPage = z.object({ ...meta, content: z.string().max(MAX_PAGE).default(''), format: format.default('markdown'), comment: line(0, 300).default('') }).strict();
 const updateDoc = z.object({
@@ -55,8 +60,22 @@ const ACCESS_ROLES = ['uhd', 'lead', 'extern'] as const;
 /** null = alle mit Doku-Zugriff, [] = nur Admins */
 const accessBody = z.object({ roles: z.array(z.enum(ACCESS_ROLES)).max(3).nullable() }).strict();
 const statusBody = z.object({ status: z.enum(['entwurf', 'freigegeben', 'veraltet']) }).strict();
+const reviewBody = z.object({ note: line(0, 500).default(''), next_due: z.iso.date().nullable().default(null) }).strict();
 
-const DOC_COLS = `d.id, d.folder_id, d.kind, d.title, d.classification, d.status, d.tags, d.owner, d.review_due, d.version,
+/** Verantwortliche Person: ausgewähltes Konto (muss es geben) oder eindeutiger Namenstreffer; sonst nur Freitext */
+async function resolveOwner(db: pg.Pool, owner: string, ownerSub: string | null): Promise<{ owner: string; owner_sub: string | null }> {
+  if (ownerSub) {
+    const { rows } = await db.query<{ name: string }>('SELECT name FROM werkbank_people WHERE sub = $1', [ownerSub]);
+    if (!rows[0]) throw new HttpError(400, 'Diese Person ist nicht (mehr) bekannt.', 'doc_owner');
+    return { owner: owner.trim() || rows[0].name, owner_sub: ownerSub };
+  }
+  if (!owner.trim()) return { owner: '', owner_sub: null };
+  const { rows } = await db.query<{ sub: string }>('SELECT sub FROM werkbank_people WHERE lower(name) = lower($1)', [owner.trim()]);
+  return { owner: owner.trim(), owner_sub: rows.length === 1 ? rows[0]!.sub : null };
+}
+
+const DOC_COLS = `d.id, d.folder_id, d.kind, d.title, d.classification, d.status, d.tags, d.owner, d.owner_sub, d.review_due, d.review_months,
+  d.reviewed_at, d.reviewed_by, d.version,
   d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_by, d.updated_at,
   v.file_name, v.file_mime, v.file_size, v.format, d.system_key, (d.review_due IS NOT NULL AND d.review_due < current_date) AS review_overdue`;
 const DOC_FROM = `FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.version = d.version`;
@@ -93,6 +112,10 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     return { folders: folders.rows, docs: docs.rows };
   });
 
+  /** Auswahl „Verantwortlich“: bekannte Konten (ohne Externe) */
+  app.get('/api/docs/people', async () =>
+    (await pool.query("SELECT sub, name FROM werkbank_people WHERE role IN ('admin','uhd','lead') ORDER BY lower(name)")).rows);
+
   app.get('/api/docs/search', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { q } = z.object({ q: line(2, 100) }).parse(req.query);
     const like = `%${likeEscape(q)}%`;
@@ -108,10 +131,13 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const id = uuid.parse((req.params as { id: string }).id);
     const d = await pool.query(`SELECT ${DOC_COLS}, v.content ${DOC_FROM} WHERE d.id = $1 AND doc_folder_visible(d.folder_id, $2)`, [id, roleOf(req)]);
     if (!d.rows[0]) throw notFound();
-    const versions = await pool.query(
-      `SELECT version, comment, created_by, created_at, file_name, file_size, file_sha256, octet_length(content) AS content_size
-         FROM doc_versions WHERE doc_id = $1 ORDER BY version DESC`, [id]);
-    return { ...d.rows[0], versions: versions.rows };
+    const [versions, reviews] = await Promise.all([
+      pool.query(`SELECT version, comment, created_by, created_at, file_name, file_size, file_sha256, octet_length(content) AS content_size
+         FROM doc_versions WHERE doc_id = $1 ORDER BY version DESC`, [id]),
+      pool.query(`SELECT id, version, reviewed_by, reviewed_at, note, to_char(next_due, 'YYYY-MM-DD') AS next_due
+         FROM doc_reviews WHERE doc_id = $1 ORDER BY reviewed_at DESC LIMIT 50`, [id]),
+    ]);
+    return { ...d.rows[0], versions: versions.rows, reviews: reviews.rows };
   });
 
   app.get('/api/docs/:id/versions/:v', async (req) => {
@@ -169,14 +195,16 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const b = createPage.parse(req.body);
     const pc = pageContent(b.content, b.format);
     await folderExists(b.folder_id, u.role);
+    const own = await resolveOwner(pool, b.owner, b.owner_sub);
     const client = await pool.connect();
     let id = '';
     try {
       await client.query('BEGIN');
       id = (await client.query<{ id: string }>(
-        `INSERT INTO docs (folder_id, kind, title, classification, tags, owner, review_due, created_by, updated_by)
-         VALUES ($1,'page',$2,$3,$4,$5,$6,$7,$7) RETURNING id`,
-        [b.folder_id, b.title, b.classification, b.tags, b.owner, b.review_due, u.username])).rows[0]!.id;
+        `INSERT INTO docs (folder_id, kind, title, classification, tags, owner, owner_sub, review_due, review_months, created_by, updated_by)
+         VALUES ($1,'page',$2,$3,$4,$5,$8,
+                 coalesce($6::date, CASE WHEN $9::int IS NOT NULL THEN (current_date + make_interval(months => $9::int))::date END), $9,$7,$7) RETURNING id`,
+        [b.folder_id, b.title, b.classification, b.tags, own.owner, b.review_due, u.username, own.owner_sub, b.review_months])).rows[0]!.id;
       await client.query('INSERT INTO doc_versions (doc_id, version, content, format, content_text, comment, created_by) VALUES ($1, 1, $2, $3, $4, $5, $6)',
         [id, pc.content, b.format, pc.text, b.comment || 'Erstellt', u.username]);
       await client.query('COMMIT');
@@ -195,6 +223,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     await docVisible(id, u.role);
     await folderExists(b.folder_id, u.role);
     await noWidening((await pool.query<{ folder_id: string | null }>('SELECT folder_id FROM docs WHERE id = $1', [id])).rows[0]?.folder_id ?? null, b.folder_id, u.role);
+    const own = await resolveOwner(pool, b.owner, b.owner_sub);
     const client = await pool.connect();
     let version = b.base_version;
     let newVersion = false;
@@ -213,10 +242,11 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
       // Inhaltliche Änderung an einem freigegebenen Dokument → wieder Entwurf (Freigabe gilt für eine Version)
       await client.query(
         `UPDATE docs SET title=$2, folder_id=$3, classification=$4, tags=$5, owner=$6, review_due=$7, version=$8, updated_by=$9, updated_at=now(),
+                owner_sub=$11, review_months=$12,
                 status = CASE WHEN $10 AND status = 'freigegeben' THEN 'entwurf' ELSE status END,
                 approved_by = CASE WHEN $10 THEN NULL ELSE approved_by END, approved_at = CASE WHEN $10 THEN NULL ELSE approved_at END
           WHERE id = $1`,
-        [id, b.title, b.folder_id, b.classification, b.tags, b.owner, b.review_due, version, u.username, newVersion]);
+        [id, b.title, b.folder_id, b.classification, b.tags, own.owner, b.review_due, version, u.username, newVersion, own.owner_sub, b.review_months]);
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK').catch(() => undefined); throw e; } finally { client.release(); }
     await writeAudit(pool, req, { action: 'doc.update', entityType: 'doc', entityId: id, details: { title: b.title, version, newVersion, comment: b.comment } });
@@ -238,6 +268,26 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     if (!rows[0]) throw notFound();
     await writeAudit(pool, req, { action: 'doc.status', entityType: 'doc', entityId: id, details: { title: rows[0].title, status: b.status, version: rows[0].version } });
     return { ok: true };
+  });
+
+  // Überprüfung bestätigen (Nachweis): wer, wann, welche Version, Notiz; nächste Überprüfung aus dem Intervall oder angegeben
+  app.post('/api/docs/:id/reviewed', async (req) => {
+    const u = mustUser(req);
+    const id = uuid.parse((req.params as { id: string }).id);
+    const b = reviewBody.parse(req.body);
+    if (b.next_due && b.next_due < new Date().toISOString().slice(0, 10)) throw new HttpError(400, 'Die nächste Überprüfung muss in der Zukunft liegen.', 'doc_review_date');
+    await docVisible(id, u.role);
+    const r = await withTx(pool, async (c) => {
+      const { rows } = await c.query<{ title: string; version: number; next: string | null }>(
+        `UPDATE docs SET reviewed_at = now(), reviewed_by = $2,
+                review_due = coalesce($3::date, CASE WHEN review_months IS NOT NULL THEN (current_date + make_interval(months => review_months))::date END)
+          WHERE id = $1 RETURNING title, version, to_char(review_due, 'YYYY-MM-DD') AS next`, [id, u.name, b.next_due]);
+      if (!rows[0]) throw notFound();
+      await c.query('INSERT INTO doc_reviews (doc_id, version, reviewed_by, note, next_due) VALUES ($1,$2,$3,$4,$5)', [id, rows[0].version, u.name, b.note, rows[0].next]);
+      return rows[0];
+    });
+    await writeAudit(pool, req, { action: 'doc.review', entityType: 'doc', entityId: id, details: { title: r.title, version: r.version, next_due: r.next } });
+    return { ok: true, review_due: r.next };
   });
 
   app.delete('/api/docs/:id', { preHandler: requireAdmin }, async (req) => {
@@ -317,5 +367,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
   });
 }
 
-/** Hinweis: Überprüfung fällig (Wiedervorlage), höchstens einmal pro Woche je Dokument. */
-export const DOC_REVIEW_SQL = `SELECT id, title, review_due FROM docs WHERE review_due IS NOT NULL AND review_due <= current_date AND status <> 'veraltet'`;
+/** Hinweis: Überprüfung in 7 Tagen oder fällig (Wiedervorlage) – mit dem Konto der verantwortlichen Person, falls bekannt. */
+export const DOC_REVIEW_SQL = `SELECT d.id, d.title, to_char(d.review_due, 'YYYY-MM-DD') AS due, (d.review_due - current_date)::int AS days, p.username AS owner_username
+  FROM docs d LEFT JOIN werkbank_people p ON p.sub = d.owner_sub
+ WHERE d.review_due IS NOT NULL AND d.review_due <= current_date + 7 AND d.status <> 'veraltet'`;

@@ -5,7 +5,10 @@
  */
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { RolePage, RolesAdmin, ToolPermissions } from '../api/types';
+import { Link } from 'react-router-dom';
+import type { HomeRole, RoleHomeLayout, RolePage, RolesAdmin, ToolPermissions } from '../api/types';
+import { fmtRelative } from '../util/format';
+import { HOME_ROLE_LABEL } from './homeLabels';
 import { Icon } from '../components/Icon';
 import { ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
 import { ROLE_LABEL } from './Tools';
@@ -131,9 +134,44 @@ export function RolesAdminView() {
         </div>
       </div>
 
+      <RoleHomes />
+
       <div className={`row end ${dirty ? "sticky-actions" : ""}`}>
         {dirty ? <span className="body-s muted">Ungespeicherte Änderungen</span> : null}
         <button className="btn filled" disabled={busy || !dirty} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button>
+      </div>
+    </div>
+  );
+}
+
+/** Startseite je Rolle: Vorgabe gestalten (Personen passen danach selbst weiter an) */
+const HOME_ROLES: HomeRole[] = ['lead', 'uhd', 'extern', 'admin'];
+const HOME_ROLE_HINT: Record<HomeRole, string> = {
+  lead: 'Werkbank-Standard: Team heute, Aufgaben im Team, Besprechungen, Doku-Überprüfungen',
+  uhd: 'Werkbank-Standard: Lager knapp, letzte Buchungen, eigene Aufgaben, Team heute',
+  extern: 'Werkbank-Standard: Benachrichtigungen, Aufgaben, Werkzeuge, Links',
+  admin: 'Werkbank-Standard: Störungen, Zertifikate, Lager, Bestand, Aktivität',
+};
+function RoleHomes() {
+  const { data, error } = useApi(() => api.get<RoleHomeLayout[]>('/api/home/rollen'), []);
+  return (
+    <div className="card outlined stack">
+      <div><h2 className="title-m mt-0 mb-0">Startseite je Rolle</h2>
+        <p className="body-s muted mb-0">Welche Karten eine Rolle beim ersten Öffnen sieht und in welcher Reihenfolge. Karten zu Seiten, die nicht freigegeben sind, erscheinen nie. Jede Person kann ihre Startseite danach selbst anpassen.</p></div>
+      <ErrorBanner error={error} />
+      <div className="home-roles">
+        {HOME_ROLES.map((r) => {
+          const row = data?.find((x) => x.role === r);
+          return (
+            <div key={r} className="card outlined home-role-card">
+              <div className="title-s">{HOME_ROLE_LABEL[r]}</div>
+              <div className="body-s">{row?.layout ? <span className="chip tone-primary">eigene Vorgabe</span> : <span className="chip tone-neutral">Werkbank-Standard</span>}</div>
+              <div className="body-s muted">{row?.layout ? `geändert ${fmtRelative(row.updated_at)} von ${row.updated_by}` : HOME_ROLE_HINT[r]}</div>
+              {row?.personal ? <div className="body-s muted">{row.personal} Person{row.personal === 1 ? ' hat' : 'en haben'} die Startseite selbst angepasst</div> : null}
+              <div><Link to={`/startseite/rolle/${r}`} className="btn tonal"><Icon name="edit" size={18} /> Gestalten</Link></div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -7,6 +7,8 @@ import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
+import { demoRecurrences, demoRecurringSoon } from './demoRecurring';
+import type { CalEntry, DocItem, MeetingSummary } from './types';
 import type { AccountState, CertEntry, HygieneItem, HygieneReport, StockHistoryItem, StockPerson, StockPersonDetail, StockTicket, TaskItem } from './types';
 import { demoFeatures, demoProfileParts, demoPublicMaintenances } from './demoFeatures';
 import { demoLinks } from './demoLinks';
@@ -734,20 +736,34 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/certs') return { items: demoCerts(), steps: [30, 14, 7] };
   if (path === '/api/vault/hygiene') return demoHygiene();
   if (path === '/api/home' && method === 'PUT') { const l = (body as { layout: unknown[] }).layout; demoHomeLayout = l.length ? l : null; return { ok: true }; }
+  if (path === '/api/home/rollen' && method === 'GET') return (['admin', 'uhd', 'lead', 'extern'] as const).map((r) => ({ role: r, layout: demoRoleLayouts[r]?.layout ?? null,
+    updated_by: demoRoleLayouts[r]?.by ?? null, updated_at: demoRoleLayouts[r]?.at ?? null, personal: r === 'admin' ? 2 : r === 'lead' ? 1 : 0 }));
+  const rl = /^\/api\/home\/rollen\/(admin|uhd|lead|extern)$/.exec(path);
+  if (rl && method === 'PUT') {
+    const b = body as { layout: unknown[]; reset_personal?: boolean };
+    demoRoleLayouts[rl[1]!] = b.layout.length ? { layout: b.layout, by: 'Max Beispiel', at: new Date().toISOString() } : undefined;
+    if (b.reset_personal && rl[1] === demoRole) demoHomeLayout = null;
+    return { ok: true, reset_personal: b.reset_personal ? (rl[1] === 'lead' ? 1 : rl[1] === 'admin' ? 2 : 0) : 0 };
+  }
   if (path === '/api/home') {
-    const layout = demoHomeLayout;
+    const als = new URLSearchParams(demoLastQuery).get('als');
+    const role = (demoRole === 'admin' && als ? als : demoRole) as typeof demoRole;
+    const layout = role === demoRole ? demoHomeLayout : null;
     const s = stockArticles();
     const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
     const unread = myNotices().filter((n) => !n.read).slice(0, 5);
     const c = (st: string) => MONITORS.filter((m) => m.status === st).length;
     const monitors = { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
       problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) };
-    if (demoRole !== 'admin') {
-      const p = demoPages();
-      return { role: demoRole, pages: p, tools: demoTools(), notifications: isUhd ? unread : [], layout,
-        stock: p.lager ? stock : undefined, monitors: p.uptime ? monitors : undefined, tasks: p.aufgaben ? demoHomeTasks() : undefined };
+    const p = role === 'admin' ? demoPages() : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === role).map((g) => [g.page, g.level])) as ReturnType<typeof demoPages>;
+    const extra = demoHomeExtras(role, p);
+    const role_layout = demoRoleLayouts[role]?.layout ?? null;
+    if (role !== 'admin') {
+      const tools = DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === role));
+      return { role, pages: p, tools, notifications: role === 'uhd' ? unread : [], layout, role_layout, preview: als && demoRole === 'admin' ? true : undefined,
+        stock: p.lager ? stock : undefined, monitors: p.uptime ? monitors : undefined, tasks: p.aufgaben ? demoHomeTasks() : undefined, ...extra };
     }
-    return { layout,
+    return { layout, role_layout, ...extra,
       role: 'admin', stock, notifications: unread,
       monitors: { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
         problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) },
@@ -860,6 +876,41 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
     maintenances: demoPublicMaintenances(new Map(mons.filter((x) => x.public_name?.trim()).map((x) => [x.id, x.public_name!.trim()]))) };
 }
 let demoHomeLayout: unknown[] | null = null;
+const demoRoleLayouts: Record<string, { layout: unknown[]; by: string; at: string } | undefined> = {};
+/** Karten für Leitung und Help-Desk (wie im Backend nur mit Freigabe der Seite) */
+function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'write'>>) {
+  const admin = role === 'admin';
+  const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const team = admin || p.anwesenheit ? (demoTeamCalendar('GET', '/api/team-calendar', new URLSearchParams({ from: iso, to: iso }), undefined, role) as CalEntry[])
+    .map((x) => ({ id: x.id, kind: x.kind, person_name: x.person_name, deputy_name: x.deputy_name, contact: x.contact, end_date: x.end_date })) : undefined;
+  const meetings = admin || p.besprechungen ? (() => {
+    const all = demoMeetings('GET', '/api/meetings', new URLSearchParams(), undefined, role) as MeetingSummary[];
+    return { items: all.filter((m) => m.meeting_date >= iso).sort((a, b) => a.meeting_date.localeCompare(b.meeting_date)).slice(0, 5)
+      .map((m) => ({ id: m.id, title: m.title, meeting_date: m.meeting_date, start_time: m.start_time, location: m.location, status: m.status, participants: m.participants })),
+      open_tasks: all.reduce((n, m) => n + m.tasks_open, 0) };
+  })() : undefined;
+  const team_tasks = admin || p.aufgaben ? (() => {
+    const all = demoTasks('GET', '/api/tasks', new URLSearchParams({ done: 'all' }), undefined) as TaskItem[];
+    const act = all.filter((t) => t.status !== 'done');
+    const byPerson = new Map<string, { name: string; open: number; overdue: number }>();
+    for (const t of act) { const k = t.assignee_name || 'Ohne Zuständige'; const e = byPerson.get(k) ?? { name: k, open: 0, overdue: 0 }; e.open++; if (t.due_date && t.due_date < iso) e.overdue++; byPerson.set(k, e); }
+    const projects = (demoTasks('GET', '/api/tasks/projects', new URLSearchParams(), undefined) as { id: string; name: string; color: string; end_date: string | null; tasks_total: number; tasks_done: number }[])
+      .map((x) => ({ id: x.id, name: x.name, color: x.color, end_date: x.end_date, open: x.tasks_total - x.tasks_done, done: x.tasks_done })).slice(0, 6);
+    return { open: act.filter((t) => t.status === 'open').length, progress: act.filter((t) => t.status === 'progress').length, waiting: act.filter((t) => t.status === 'waiting').length,
+      done_week: all.filter((t) => t.status === 'done' && t.done_at && Date.parse(t.done_at) > Date.now() - 7 * 86_400_000).length,
+      overdue: act.filter((t) => t.due_date && t.due_date < iso).length, unassigned: act.filter((t) => !t.assignee_sub).length,
+      projects, people: [...byPerson.values()].sort((a, b) => b.open - a.open).slice(0, 8), recurring: demoRecurringSoon() };
+  })() : undefined;
+  const doc_reviews = admin || p.doku ? (() => {
+    const tree = demoFeatures('GET', '/api/docs', new URLSearchParams(), undefined, { hosts: HOSTS, monitors: MONITORS, role: role as typeof demoRole }) as { docs: DocItem[] };
+    const limit = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const sub = role === 'lead' ? 'demo-lead' : role === 'uhd' ? 'demo-uhd' : 'demo';
+    return tree.docs.filter((d) => d.review_due && d.review_due.slice(0, 10) <= limit && d.status !== 'veraltet')
+      .map((d) => ({ id: d.id, title: d.title, owner: d.owner, mine: d.owner_sub === sub, review_due: d.review_due!.slice(0, 10), overdue: d.review_due!.slice(0, 10) < iso }))
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.review_due.localeCompare(b.review_due)).slice(0, 8);
+  })() : undefined;
+  return { team_today: team, meetings, team_tasks, doc_reviews };
+}
 let demoLastQuery = '';
 
 /* Zertifikate aus dem Tresor ausrollen (Demo) */
@@ -949,6 +1000,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     if (f !== undefined) return r(f);
   }
   if (path.startsWith('/api/whiteboards')) { const w = await demoWhiteboard(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (w !== undefined) return r(w); }
+  if (path.startsWith('/api/tasks/recurrences')) { const rr = demoRecurrences(method, path, body); if (rr !== undefined) return r(rr); }
   if (path.startsWith('/api/tasks')) { const t = demoTasks(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (t !== undefined) return r(t); }
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
   if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {

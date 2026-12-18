@@ -32,6 +32,7 @@ import { homeRoutes } from './routes/home.js';
 import { hardeningRoutes, type HardeningCheck } from './routes/hardening.js';
 import { publicStatusRoutes } from './routes/publicStatus.js';
 import { taskRoutes } from './routes/tasks.js';
+import { taskRecurrenceRoutes } from './routes/taskRecurrences.js';
 import { meetingRoutes } from './routes/meetings.js';
 import { teamCalendarRoutes } from './routes/teamCalendar.js';
 import { tlsRoutes } from './routes/tls.js';
@@ -210,6 +211,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(publicStatusRoutes, { pool: opts.pool, title: opts.publicStatus?.title ?? 'IT-Systemstatus', enabled: !!opts.publicStatus });
   await app.register(notificationRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(taskRoutes, { pool: opts.pool, pages: pageAccess });
+  await app.register(taskRecurrenceRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(meetingRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(teamCalendarRoutes, { pool: opts.pool });
   await app.register(maintenanceRoutes, { pool: opts.pool });

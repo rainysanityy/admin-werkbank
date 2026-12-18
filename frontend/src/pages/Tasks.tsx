@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
 import { ProjectChip, ProjectDialog, Timeline } from './TaskTimeline';
+import { Recurrences } from './TaskRecurrences';
 
 /* ---------------------------------------------------------------- Stammdaten */
 export const TASK_STATUS: Record<TaskStatus, { label: string; tone: string; icon: string }> = {
@@ -59,8 +60,8 @@ function Linkified({ text }: { text: string }) {
     : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
-interface Meta { people: TaskPerson[]; labels: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; columns: TaskColumn[]; projects: TaskProject[] }
-function useMeta() {
+export interface Meta { people: TaskPerson[]; labels: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; columns: TaskColumn[]; projects: TaskProject[] }
+export function useMeta() {
   return useApi<Meta>(async () => {
     const [people, labels, hosts, monitors, columns, projects] = await Promise.all([
       api.get<TaskPerson[]>('/api/tasks/people'), api.get<string[]>('/api/tasks/labels'),
@@ -71,7 +72,7 @@ function useMeta() {
   }, []);
 }
 
-function ProjectSelect({ id, value, projects, onChange }: { id: string; value: string | null; projects: TaskProject[]; onChange: (v: string | null) => void }) {
+export function ProjectSelect({ id, value, projects, onChange }: { id: string; value: string | null; projects: TaskProject[]; onChange: (v: string | null) => void }) {
   return (
     <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">– kein Projekt –</option>
@@ -90,7 +91,7 @@ function ColumnSelect({ id, value, columns, onChange, disabled }: { id: string; 
 }
 
 /* ---------------------------------------------------------------- Schlagworte */
-function LabelInput({ value, onChange, suggestions }: { value: string[]; onChange: (v: string[]) => void; suggestions: string[] }) {
+export function LabelInput({ value, onChange, suggestions }: { value: string[]; onChange: (v: string[]) => void; suggestions: string[] }) {
   const [draft, setDraft] = useState('');
   const add = (raw: string) => {
     const l = raw.trim().replace(/[,;]/g, '').slice(0, 30);
@@ -118,7 +119,7 @@ function LabelInput({ value, onChange, suggestions }: { value: string[]; onChang
 }
 
 /* ---------------------------------------------------------------- Felder (Anlegen und Seitenleiste) */
-function PersonSelect({ id, value, people, onChange, me }: { id: string; value: string | null; people: TaskPerson[]; onChange: (v: string | null) => void; me: string }) {
+export function PersonSelect({ id, value, people, onChange, me }: { id: string; value: string | null; people: TaskPerson[]; onChange: (v: string | null) => void; me: string }) {
   return (
     <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">– niemand –</option>
@@ -126,7 +127,7 @@ function PersonSelect({ id, value, people, onChange, me }: { id: string; value: 
     </select>
   );
 }
-function HostSelect({ id, value, hosts, onChange }: { id: string; value: string | null; hosts: HostItem[]; onChange: (v: string | null) => void }) {
+export function HostSelect({ id, value, hosts, onChange }: { id: string; value: string | null; hosts: HostItem[]; onChange: (v: string | null) => void }) {
   return (
     <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">– kein Server –</option>
@@ -134,7 +135,7 @@ function HostSelect({ id, value, hosts, onChange }: { id: string; value: string 
     </select>
   );
 }
-function MonitorSelect({ id, value, monitors, onChange }: { id: string; value: string | null; monitors: MonitorListItem[]; onChange: (v: string | null) => void }) {
+export function MonitorSelect({ id, value, monitors, onChange }: { id: string; value: string | null; monitors: MonitorListItem[]; onChange: (v: string | null) => void }) {
   return (
     <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">– kein Monitor –</option>
@@ -390,6 +391,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
               <LabelInput value={t.labels} suggestions={meta?.labels ?? []} onChange={(v) => void update({ labels: v })} /></div>
             <dl className="kv body-s task-meta">
               <dt>Angelegt</dt><dd>{fmtDateTime(t.created_at)}<br />von {t.created_by}</dd>
+              {t.recurrence_id ? <><dt>Wiederkehrend</dt><dd><Link to="/aufgaben/wiederkehrend"><Icon name="repeat" size={14} /> {t.recurrence_title}</Link></dd></> : null}
               <dt>Geändert</dt><dd>{fmtRelative(t.updated_at)} von {t.updated_by}</dd>
               {t.done_at ? <><dt>Erledigt</dt><dd>{fmtDateTime(t.done_at)}</dd></> : null}
             </dl>
@@ -410,7 +412,7 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
     <article className={`task-card prio-${t.priority} ${dragging ? 'dragging' : ''} ${dropBefore ? 'drop-before' : ''} ${t.status === 'done' ? 'is-done' : ''}`}
       draggable={canEdit} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); onDragStart(); }} onDragEnd={onDragEnd} onDragOver={onDragOver}>
       <button type="button" className="task-card-btn" onClick={onOpen} aria-label={`#${t.number} ${t.title} öffnen`}>
-        <div className="task-card-top"><span className="task-no">#{t.number}</span><PrioMark p={t.priority} /></div>
+        <div className="task-card-top"><span className="task-no">#{t.number}{t.recurrence_id ? <span className="task-rec" title={`Wiederkehrend: ${t.recurrence_title ?? ''}`}><Icon name="repeat" size={12} /></span> : null}</span><PrioMark p={t.priority} /></div>
         <div className="task-card-title">{t.title}</div>
         {t.labels.length || t.host_name || t.monitor_name || t.project_name ? (
           <div className="task-card-tags">
@@ -771,7 +773,7 @@ type Quick = '' | 'mine' | 'overdue' | 'none';
 
 const LANE_KEY = 'wb.tasks.lanes';
 
-export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 'timeline' }) {
+export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 'timeline' | 'recurring' }) {
   const { me } = useAuth();
   const canEdit = useCanEdit('aufgaben');
   const [params, setParams] = useSearchParams();
@@ -846,13 +848,15 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
   return (
     <>
       <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen, in der Liste sortieren, auf dem Zeitstrahl planen">
-        {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
+        {canEdit && view !== 'recurring' ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
       <nav className="tabs" aria-label="Ansicht">
         <NavLink to={{ pathname: '/aufgaben', search: params.toString() ? `?${params.toString()}` : '' }} end className="tab"><Icon name="category" size={20} /> Board</NavLink>
         <NavLink to={{ pathname: '/aufgaben/liste', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="list" size={20} /> Liste</NavLink>
         <NavLink to={{ pathname: '/aufgaben/zeitstrahl', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="calendar_time" size={20} /> Zeitstrahl</NavLink>
+        <NavLink to="/aufgaben/wiederkehrend" className="tab"><Icon name="repeat" size={20} /> Wiederkehrend</NavLink>
       </nav>
+      {view === 'recurring' ? <Recurrences meta={meta.data} canEdit={canEdit} onOpenTask={setOpen} onCreated={() => { reload(); meta.reload(); }} /> : <>
       <div className="kpi-row task-kpis">
         {kpi('', 'inbox', 'tone-neutral', counts.open, 'offen')}
         {kpi('mine', 'person', 'tone-primary', counts.mine, 'mir zugewiesen')}
@@ -907,6 +911,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
         }} />
         : list.length ? <TaskList tasks={list} columns={meta.data?.columns ?? []} onOpen={setOpen} /> : <EmptyState icon="search" title="Keine Treffer" />) : null}
       {data && all.length && filtered && view === 'board' ? <p className="body-s muted">Gefiltert: {list.length} von {all.length} Aufgaben.</p> : null}
+      </>}
       <NewTaskDialog preset={preset} meta={meta.data} onClose={() => setPreset(null)}
         onSaved={(t) => { setPreset(null); reload(); meta.reload(); setOpen(t.id); }} />
       <ProjectDialog open={!!projectEdit} project={projectEdit?.p ?? null} onClose={() => setProjectEdit(null)}
