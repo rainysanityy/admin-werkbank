@@ -112,7 +112,12 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
     expect(w.sha256).toBe(leaf.fingerprint256);
     expect(pushes.at(-1)!.auth).toBe('Bearer dienstkonto-token');
     expect(pushes.at(-1)!.keyPem).toContain('PRIVATE KEY');
-    const bell = await pool.query(`SELECT title, severity FROM notifications WHERE kind = 'cert.rollout' ORDER BY id DESC LIMIT 2`);
+    // Die Glocke wird nach dem Abschluss des Vorgangs geschrieben – kurz darauf warten
+    let bell = await pool.query(`SELECT title, severity FROM notifications WHERE kind = 'cert.rollout' ORDER BY id DESC LIMIT 2`);
+    for (let i = 0; i < 30 && bell.rows.length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      bell = await pool.query(`SELECT title, severity FROM notifications WHERE kind = 'cert.rollout' ORDER BY id DESC LIMIT 2`);
+    }
     expect(bell.rows.map((r) => r.severity)).toEqual(['success', 'success']);
     const audit = await pool.query(`SELECT details::text AS d FROM audit_log WHERE action LIKE 'cert.%' ORDER BY id DESC LIMIT 10`);
     expect(audit.rows.map((r) => r.d).join()).not.toContain('PRIVATE KEY');
