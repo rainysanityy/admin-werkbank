@@ -1,0 +1,41 @@
+[Unit]
+Description=Patroni – PostgreSQL mit automatischer Umschaltung (Bastion-Cluster der Werkbank)
+After=network-online.target etcd-werkbank.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=postgres
+Group=postgres
+ExecStart=/opt/patroni/bin/patroni /etc/werkbank-ha/patroni.yml
+ExecReload=/bin/kill -HUP $MAINPID
+# Patroni beendet PostgreSQL selbst sauber
+KillMode=process
+TimeoutSec=60
+Restart=on-failure
+RestartSec=5
+# Abschottung (Patroni/PostgreSQL haben in Fedora keine SELinux-Richtlinie in dieser Konstellation)
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pgsql /run/postgresql
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

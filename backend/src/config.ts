@@ -70,6 +70,9 @@ const EnvSchema = z.object({
   TRANSPONDER_HISTORY_DAYS: z.coerce.number().int().min(365).max(3650).default(1095),
   // 0 = Scheduler aus (z. B. für eine zweite Instanz)
   MONITOR_SCHEDULER: z.coerce.number().int().min(0).max(1).default(1),
+  // Bastion-Cluster: hochgeladenes TLS-Zertifikat verschlüsselt in der Datenbank spiegeln (docker-compose.ha.yml)
+  HA_TLS_SPIEGEL: z.coerce.number().int().min(0).max(1).default(0),
+  HA_ROLLE: z.string().max(20).optional(),
   // Vault: Schlüsseldatei (Docker-Secret). Fehlt sie, ist der Vault abgeschaltet.
   VAULT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_vault_keys'),
   AUDIT_KEY_FILE: z.string().min(1).default('/run/secrets/werkbank_audit_key'),

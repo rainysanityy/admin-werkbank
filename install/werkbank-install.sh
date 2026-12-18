@@ -76,6 +76,11 @@ STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
 COCKPIT="${COCKPIT:-no}" COCKPIT_CIDR="${COCKPIT_CIDR:-all}"
 RDP_ALLOW_CIDR="${RDP_ALLOW_CIDR:-}" RDP_SECURITY="${RDP_SECURITY:-}"
+# Bastion-Cluster (ha/werkbank-ha.sh): leer = Einzelserver
+HA_ROLLE="${HA_ROLLE:-}" HA_PAKET="${HA_PAKET:-}"
+[[ -z "$HA_ROLLE" || "$HA_ROLLE" =~ ^(knoten1|knoten2)$ ]] || die "HA_ROLLE muss leer, knoten1 oder knoten2 sein (Zeuge: ha/werkbank-ha.sh)."
+[[ "$HA_ROLLE" != knoten2 || -s /etc/pki/werkbank-ha/knoten.pem || -r "$HA_PAKET" ]] \
+  || die "knoten2 braucht das Paket von knoten1: dort 'sudo werkbank-ha paket knoten2', Datei kopieren, HA_PAKET=/tmp/werkbank-ha-knoten2.tar.gz setzen."
 
 [[ "$WERKBANK_HOSTNAME" =~ ^[A-Za-z0-9.-]+$ && "$WERKBANK_HOSTNAME" != *example* ]] \
   || die "WERKBANK_HOSTNAME ist leer, ungültig oder noch der Beispielwert."
@@ -365,6 +370,10 @@ install -m 0755 -o root -g root "${APP_DIR}/install/werkbank-ctl" /usr/local/sbi
 restorecon -F /usr/local/sbin/werkbank-ctl 2>/dev/null || true
 ok "Dateien kopiert (Version $(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${APP_DIR}/backend/package.json" | head -n1))"
 
+if [[ "$HA_ROLLE" == knoten2 && -n "$HA_PAKET" && -r "$HA_PAKET" ]]; then
+  "${SRC}/ha/werkbank-ha.sh" "$CONF" --nur-paket "$HA_PAKET"
+fi
+
 # -----------------------------------------------------------------------------
 step 6 ".env und Secrets"
 ENVF="${APP_DIR}/.env"
@@ -418,6 +427,10 @@ ok ".env geschrieben"
 as_wb bash -c "cd '${APP_DIR}' && ./scripts/build-ca.sh && ./scripts/init-secrets.sh" | sed 's/^/   /'
 ok "Secrets unter ${APP_DIR}/secrets (Verzeichnis 0700, nur ${WB_USER})"
 
+if [[ -n "$HA_ROLLE" ]]; then
+  "${SRC}/ha/werkbank-ha.sh" "$CONF" || die "Einrichtung des Bastion-Clusters fehlgeschlagen (Ausgabe oben)"
+fi
+
 # -----------------------------------------------------------------------------
 step 7 "TLS-Zertifikat"
 CERTS="${APP_DIR}/proxy/certs"
@@ -462,11 +475,35 @@ if [[ "$net_changed" == yes ]]; then
   as_wb bash -c "cd '${APP_DIR}' && docker compose down --remove-orphans" 2>&1 | sed 's/^/   /'
   ok "Docker-Netze geändert – Container heruntergefahren und werden neu angelegt (Daten bleiben)"
 fi
-as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
+HA_LEADER=yes
+if [[ -n "$HA_ROLLE" ]]; then
+  # Cluster: OpenBao läuft immer, die Werkbank startet der Wächter – nur auf dem Knoten mit der Leader-Datenbank
+  /usr/local/sbin/werkbank-ha ist-leader || HA_LEADER=no
+  if [[ "$HA_LEADER" == yes ]]; then
+    # Leader: alle Container (neue Images nach --update übernehmen), Migrationen laufen dabei
+    as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
+  else
+    as_wb bash -c "cd '${APP_DIR}' && docker compose up -d openbao" 2>&1 | sed 's/^/   /'
+  fi
+  systemctl restart werkbank-ha-waechter
+  if [[ "$HA_LEADER" == no ]]; then
+    if grep -q 'leader running' <<<"$(/usr/local/sbin/werkbank-ha db-kurz 2>/dev/null)"; then
+      ok "Dieser Knoten ist Kopie – die Werkbank läuft auf dem Partner (Zustand: sudo werkbank-ha status)"
+    else
+      warn "Noch keine Leader-Datenbank: etcd braucht 2 von 3 Stimmen. Jetzt den Zeugen einrichten:"
+      warn "  sudo werkbank-ha paket zeuge   → Datei auf den Zeugen kopieren, dort ha/werkbank-ha.sh … --paket …"
+      warn "Danach startet die Werkbank hier von selbst (Wächter). Zustand: sudo werkbank-ha status"
+    fi
+  fi
+else
+  as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
+fi
 
 printf '   warte auf die Dienste'
 healthy=no
+[[ "$HA_LEADER" == no ]] && healthy=yes
 for _ in $(seq 1 60); do
+  [[ "$healthy" == yes ]] && break
   ps_json="$(as_wb bash -c "cd '${APP_DIR}' && docker compose ps --format json" 2>/dev/null || true)"
   # alle laufenden Dienste außer openbao (vor openbao-init.sh absichtlich unhealthy) müssen healthy sein
   pending="$(jq -rs 'flatten | map(select(.Service != "openbao" and .Service != "migrate"))
@@ -513,6 +550,17 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
 
 Protokoll dieser Installation: ${LOG}
 EOF
+if [[ -n "$HA_ROLLE" ]]; then
+  cat <<EOF
+
+$(printf '\033[1;36m')Bastion-Cluster (${HA_ROLLE}):$(printf '\033[0m')
+  Zustand:            sudo werkbank-ha status
+  Zeuge / knoten2:    sudo werkbank-ha paket zeuge | knoten2   (nur auf knoten1)
+  Daten der alten Werkbank übernehmen: dort ha/umzug-export.sh, hier sudo werkbank-ha umzug-import DATEI
+  Nach JEDEM Neustart OpenBao auf diesem Knoten entsperren: sudo werkbank-ha entsperren
+  Wartung (Updates, Neustart) ohne Ausfall: sudo werkbank-ha wartung-start … wartung-ende
+EOF
+fi
 if (( ${#HINTS[@]} )); then
   printf '\n\033[1;33mHinweise zur Konfiguration (nicht kritisch, Installation lief trotzdem durch):\033[0m\n'
   for h in "${HINTS[@]}"; do printf '   \033[33m!\033[0m %s\n' "$h"; done

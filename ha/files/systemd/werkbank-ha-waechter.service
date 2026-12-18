@@ -1,0 +1,19 @@
+# Bastion-Cluster: Werkbank-Oberfläche läuft nur auf dem Knoten mit der Leader-Datenbank.
+# Startet bzw. stoppt die Anwendungs-Container, wenn Patroni die Rolle wechselt (alle 5 s).
+[Unit]
+Description=Werkbank-Bastion – Wächter (Anwendung folgt dem Datenbank-Leader)
+After=network-online.target patroni-werkbank.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/werkbank-ha waechter
+Restart=always
+RestartSec=5
+# braucht root: startet die Container als Dienstkonto werkbank (runuser) und liest die Cluster-Schlüssel
+NoNewPrivileges=no
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

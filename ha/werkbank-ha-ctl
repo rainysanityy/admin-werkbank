@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  werkbank-ha – Betrieb des Bastion-Clusters der Admin-Werkbank (zwei Knoten + Zeuge)
+#
+#  Überblick
+#    status                       etcd, Datenbank (Leader/Kopie), Werkbank-Container, OpenBao, gemeinsame Adresse
+#    db-liste                     Patroni-Übersicht (patronictl list)
+#  Wartung
+#    umschalten [knoten1|knoten2] Leader geplant wechseln (ohne Datenverlust); die Werkbank zieht mit um
+#    wartung-start                diesen Knoten freiräumen (Leader abgeben, Werkbank stoppen) – der andere übernimmt
+#    wartung-ende                 Knoten wieder aufnehmen
+#    entsperren                   OpenBao DIESES Knotens entsperren (3 von 5 Teilen) – nach jedem Neustart, auf BEIDEN Knoten
+#  Aufbau
+#    paket knoten2|zeuge          Nur knoten1: Cluster-Zertifikat + Geheimnisse (knoten2: auch alle Secrets der Werkbank)
+#    umzug-import DATEI           Daten der bisherigen Werkbank (ha/umzug-export.sh) übernehmen – nur auf dem Leader
+#  Intern
+#    waechter                     Dauerschleife (systemd werkbank-ha-waechter): Werkbank nur auf dem Leader
+#    ist-leader | etcd-gesund | db-kurz | knoten-zertifikat ROLLE CERT KEY
+# =============================================================================
+set -euo pipefail
+ENV=/etc/werkbank-ha/cluster.env
+[[ $EUID -eq 0 ]] || { echo "Bitte mit sudo ausführen: sudo $(basename "$0") $*"; exit 1; }
+[[ -f "$ENV" ]] || { echo "${ENV} fehlt – Bastion-Cluster nicht eingerichtet (HA_ROLLE in der Installationskonfiguration)"; exit 1; }
+# shellcheck disable=SC1090
+source "$ENV"
+PKI=/etc/pki/werkbank-ha
+G=/etc/werkbank-ha/geheim
+RUN=/run/werkbank-ha
+PATRONI_CONF=/etc/werkbank-ha/patroni.yml
+IS_NODE=yes; [[ "$ROLLE" == zeuge ]] && IS_NODE=no
+# Anwendungs-Container (laufen nur auf dem Leader). OpenBao läuft immer (aktiv/bereit).
+APP_SVCS=(proxy frontend backend sshgw rdpgw guacd)
+export NO_PROXY="*" no_proxy="*"
+
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+bad()  { printf '  \033[31m✗\033[0m %s\n' "$*"; }
+info() { printf '  • %s\n' "$*"; }
+die()  { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+log()  { logger -t werkbank-ha -p daemon.notice "$*"; echo "$(date -Is) $*"; }
+node_only() { [[ "$IS_NODE" == yes ]] || die "Nur auf knoten1/knoten2 (dieser Server: ${ROLLE})."; }
+ip_of() { case "$1" in knoten1) echo "$KNOTEN1_IP";; knoten2) echo "$KNOTEN2_IP";; zeuge) echo "$ZEUGE_IP";; *) return 1;; esac; }
+bestaetigen() { local a; read -r -p "$1 – zum Fortfahren JA eingeben: " a; [[ "$a" == JA ]] || die "Abgebrochen."; }
+
+etcdctl_() {
+  ETCDCTL_API=3 etcdctl --endpoints="https://${KNOTEN1_IP}:2479,https://${KNOTEN2_IP}:2479,https://${ZEUGE_IP}:2479" \
+    --cacert="${PKI}/ca.pem" --cert="${PKI}/knoten.pem" --key="${PKI}/knoten.key" --dial-timeout=3s --command-timeout=5s "$@"
+}
+patronictl_() { /opt/patroni/bin/patronictl -c "$PATRONI_CONF" "$@"; }
+pcurl() { curl -fsS --max-time 3 --cacert "${PKI}/ca.pem" --cert "${PKI}/knoten.pem" --key "${PKI}/knoten.key" "$@"; }
+patroni_json() { local ip; for ip in "$MY_IP" "$KNOTEN1_IP" "$KNOTEN2_IP"; do pcurl "https://${ip}:8008/cluster" 2>/dev/null && return 0; done; return 1; }
+ist_leader() { pcurl -o /dev/null "https://${MY_IP}:8008/primary" 2>/dev/null; }
+wb() { /usr/local/sbin/werkbank-ctl "$@"; }
+app_laeuft() { grep -qx backend <<<"$(wb docker compose ps --status running --services 2>/dev/null)"; }
+proxy_antwortet() { curl -fsSk --max-time 3 -o /dev/null https://127.0.0.1:8443/healthz 2>/dev/null; }
+bao_status() { wb docker compose exec -T openbao bao status -format=json 2>/dev/null || true; }
+
+cmd="${1:-status}"; shift || true
+case "$cmd" in
+# ----------------------------------------------------------------------------------------------
+etcd-gesund)
+  etcdctl_ endpoint health --cluster >/dev/null 2>&1 || {
+    n=$(etcdctl_ endpoint health 2>&1 | grep -c "is healthy" || true); (( n >= 2 )); } ;;
+db-kurz)
+  node_only
+  j="$(patroni_json)" || { echo "Patroni nicht erreichbar"; exit 1; }
+  jq -r '[.members[] | "\(.name): \(.role) \(.state)\(if .lag then " (Rückstand \(.lag))" else "" end)"] | join(", ")' <<<"$j" ;;
+db-liste) node_only; patronictl_ list ;;
+ist-leader) node_only; ist_leader ;;
+# ----------------------------------------------------------------------------------------------
+status)
+  echo "Werkbank-Bastion – ${ROLLE} (${MY_IP})"
+  echo "etcd (Abstimmung):"
+  if $0 etcd-gesund; then ok "Mehrheit vorhanden"; else bad "keine Mehrheit / nicht erreichbar (Zeuge und Partner laufen?)"; fi
+  etcdctl_ endpoint health 2>&1 | sed 's/^/    /' || true
+  if [[ "$IS_NODE" == yes ]]; then
+    echo "Datenbank (Patroni):"
+    if j="$(patroni_json)"; then
+      leader="$(jq -r '.members[] | select(.role=="leader") | .name' <<<"$j")"
+      [[ -n "$leader" ]] && ok "$($0 db-kurz)" || bad "kein Leader: $($0 db-kurz)"
+      jq -e '[.members[] | select(.role=="sync_standby" or .role=="replica")] | length >= 1' >/dev/null <<<"$j" \
+        || info "keine Kopie – der Partnerknoten fehlt oder läuft nicht (keine Ausfallsicherheit)"
+    else bad "Patroni nicht erreichbar"; fi
+    echo "Werkbank auf diesem Knoten:"
+    r="$(cat "${RUN}/rolle" 2>/dev/null || echo unbekannt)"
+    case "$r" in
+      leader-bereit) ok "läuft (Leader), Proxy antwortet" ;;
+      leader-startet) info "startet gerade (Leader)" ;;
+      kopie) info "angehalten – Kopie, der Partner bedient die Werkbank" ;;
+      pause) info "Wächter pausiert (wartung-start / umzug-import)" ;;
+      *) bad "Wächter meldet nichts (systemctl status werkbank-ha-waechter)" ;;
+    esac
+    for s in etcd-werkbank patroni-werkbank keepalived werkbank-ha-waechter; do
+      if systemctl is-active -q "$s"; then ok "$s aktiv"; else bad "$s $(systemctl is-active "$s" 2>/dev/null || true)"; fi
+    done
+    echo "OpenBao (Tresor):"
+    b="$(bao_status)"
+    if [[ -z "$b" ]]; then bad "nicht erreichbar"
+    elif [[ "$(jq -r .sealed <<<"$b")" == true ]]; then
+      if [[ "$(jq -r .initialized <<<"$b")" == false ]]; then info "noch nicht eingerichtet (Vault-Seite → OpenBao einrichten, oder umzug-import)"
+      else bad "VERSIEGELT – entsperren: sudo werkbank-ha entsperren (sonst kann dieser Knoten den Tresor nicht übernehmen)"; fi
+    else ok "entsperrt, $(jq -r 'if .is_self then "aktiv" else "bereit (aktiv: \(.leader_address // "?"))" end' <<<"$b" 2>/dev/null || echo bereit)"; fi
+    if [[ -n "${VIP:-}" ]] && grep -qw "inet ${VIP}" <<<"$(ip -4 -o addr show)"; then ok "gemeinsame Adresse ${VIP} liegt HIER"
+    else info "gemeinsame Adresse ${VIP:-–} liegt beim Partner"; fi
+  fi
+  if openssl x509 -in "${PKI}/knoten.pem" -noout -checkend 2592000 >/dev/null 2>&1; then ok "Cluster-Zertifikat bis $(openssl x509 -in "${PKI}/knoten.pem" -noout -enddate | cut -d= -f2)"
+  else bad "Cluster-Zertifikat läuft in < 30 Tagen ab – auf knoten1: werkbank-ha paket ${ROLLE}"; fi ;;
+# ----------------------------------------------------------------------------------------------
+waechter)
+  node_only
+  install -d -m 0755 "$RUN"
+  nicht_leader=0 fehler_bis=0
+  log "Wächter gestartet (${ROLLE})"
+  while true; do
+    if [[ -f "${RUN}/pause" ]]; then echo pause > "${RUN}/rolle"; sleep 5; continue; fi
+    if ist_leader; then
+      nicht_leader=0
+      if ! app_laeuft; then
+        echo leader-startet > "${RUN}/rolle"
+        if (( $(date +%s) >= fehler_bis )); then
+          log "Leader – starte die Werkbank"
+          if wb docker compose up -d --remove-orphans >/dev/null 2>&1; then log "Werkbank gestartet"
+          else log "Start fehlgeschlagen – neuer Versuch in 30 s (sudo werkbank-ctl logs)"; fehler_bis=$(( $(date +%s) + 30 )); fi
+        fi
+      elif proxy_antwortet; then echo leader-bereit > "${RUN}/rolle"
+      else echo leader-startet > "${RUN}/rolle"; fi
+    else
+      nicht_leader=$((nicht_leader + 1))
+      echo kopie > "${RUN}/rolle"
+      # zweimal hintereinander (10 s), damit ein kurzer Aussetzer der Patroni-REST nichts stoppt
+      if (( nicht_leader >= 2 )) && app_laeuft; then
+        log "nicht (mehr) Leader – stoppe die Werkbank hier"
+        wb docker compose stop "${APP_SVCS[@]}" >/dev/null 2>&1 || log "Stoppen fehlgeschlagen"
+      fi
+    fi
+    sleep 5
+  done ;;
+# ----------------------------------------------------------------------------------------------
+umschalten)
+  node_only
+  ziel="${1:-}"
+  j="$(patroni_json)" || die "Patroni nicht erreichbar"
+  leader="$(jq -r '.members[] | select(.role=="leader") | .name' <<<"$j")"
+  [[ -n "$leader" ]] || die "Kein Leader – automatische Umschaltung läuft gerade oder etcd hat keine Mehrheit"
+  [[ -n "$ziel" ]] || ziel="$([[ "$leader" == knoten1 ]] && echo knoten2 || echo knoten1)"
+  [[ "$ziel" != "$leader" ]] || die "${ziel} ist bereits Leader"
+  jq -e --arg z "$ziel" '.members[] | select(.name==$z and (.role=="sync_standby" or .role=="replica") and .state=="streaming")' >/dev/null <<<"$j" \
+    || die "${ziel} ist keine aktuelle Kopie – geplanter Wechsel jetzt nicht sicher ($($0 db-kurz))"
+  patronictl_ switchover --leader "$leader" --candidate "$ziel" --force
+  ok "Leader: ${leader} → ${ziel}. Die Werkbank startet dort in ~20 s, die gemeinsame Adresse folgt." ;;
+wartung-start)
+  node_only
+  if ist_leader; then $0 umschalten; fi
+  touch "${RUN}/pause"
+  for _ in $(seq 1 12); do ist_leader || break; sleep 5; done
+  wb docker compose stop "${APP_SVCS[@]}" >/dev/null 2>&1 || true
+  systemctl stop keepalived && ok "gemeinsame Adresse abgegeben, Werkbank hier gestoppt"
+  info "Jetzt z. B.: sudo dnf upgrade && sudo systemctl reboot – danach: sudo werkbank-ha wartung-ende"
+  info "Nach einem Neustart OpenBao hier entsperren: sudo werkbank-ha entsperren" ;;
+wartung-ende)
+  node_only
+  rm -f "${RUN}/pause"
+  systemctl start etcd-werkbank patroni-werkbank keepalived werkbank-ha-waechter
+  wb docker compose up -d openbao >/dev/null 2>&1 || true
+  sleep 5
+  $0 status ;;
+entsperren)
+  node_only
+  wb ./scripts/openbao-unseal.sh ;;
+# ----------------------------------------------------------------------------------------------
+knoten-zertifikat)
+  rolle="${1:?Rolle}" cert="${2:?Zertifikatsdatei}" key="${3:?Schlüsseldatei}"
+  [[ -s "${PKI}/ca.key" ]] || die "Cluster-CA-Schlüssel fehlt (nur auf knoten1)"
+  ip="$(ip_of "$rolle")" || die "Rolle ${rolle} unbekannt"
+  tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+  ( umask 077; openssl ecparam -name secp384r1 -genkey -noout -out "${tmp}/k.key" )
+  openssl req -new -key "${tmp}/k.key" -subj "/CN=werkbank-${rolle}/O=Werkbank-Bastion-Cluster" -out "${tmp}/k.csr"
+  printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=DNS:%s,DNS:localhost,IP:%s,IP:127.0.0.1\n' \
+    "$rolle" "$ip" > "${tmp}/ext"
+  openssl x509 -req -in "${tmp}/k.csr" -CA "${PKI}/ca.pem" -CAkey "${PKI}/ca.key" -CAcreateserial -sha384 -days 825 \
+    -extfile "${tmp}/ext" -out "${tmp}/k.pem" 2>/dev/null
+  install -m 0644 "${tmp}/k.pem" "$cert"; install -m 0600 "${tmp}/k.key" "$key"
+  echo "✓ Cluster-Zertifikat für ${rolle} (${ip}), 825 Tage" ;;
+paket)
+  rolle="${1:-}"; [[ "$rolle" =~ ^(knoten2|zeuge)$ ]] || die "Aufruf: werkbank-ha paket knoten2|zeuge"
+  [[ "$ROLLE" == knoten1 && -s "${PKI}/ca.key" ]] || die "Nur auf knoten1 (dort liegt die Cluster-CA)."
+  tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+  echo "$rolle" > "${tmp}/rolle"; cp "${PKI}/ca.pem" "${tmp}/ca.pem"
+  $0 knoten-zertifikat "$rolle" "${tmp}/knoten.pem" "${tmp}/knoten.key" >/dev/null
+  install -d -m 0700 "${tmp}/geheim"
+  if [[ "$rolle" == knoten2 ]]; then
+    for f in db-postgres db-replikation db-rewind db-openbao patroni-api etcd-token; do cp -p "${G}/${f}" "${tmp}/geheim/"; done
+    # Werkbank: alle Secrets (gleiche Schlüssel für Tresor, Protokoll, Tokens, OpenBao-Zugang) und das Zertifikat
+    install -d -m 0700 "${tmp}/app"
+    tar -C "$APP_DIR" -cf - secrets proxy/certs | tar -C "${tmp}/app" -xf -
+    rm -f "${tmp}/app/secrets/openbao/config-ha.hcl"   # schreibt knoten2 selbst (eigene Adressen)
+    # über die Vault-Seite eingerichteter OpenBao-Zugang liegt im Backend-Volume → als Datei mitgeben
+    if app_laeuft; then
+      for f in role_id secret_id; do
+        v="$(wb docker compose exec -T backend cat "/var/lib/werkbank-bao/${f}" 2>/dev/null || true)"
+        [[ -n "$v" ]] && printf '%s\n' "$v" > "${tmp}/app/secrets/openbao/${f}"
+      done
+    fi
+  else cp -p "${G}/etcd-token" "${tmp}/geheim/"; fi
+  out="/root/werkbank-ha-${rolle}.tar.gz"
+  ( umask 077; tar -czf "$out" -C "$tmp" . )
+  echo "✓ ${out} (enthält $([[ $rolle == knoten2 ]] && echo 'Cluster-Schlüssel und ALLE Geheimnisse der Werkbank' || echo 'den Schlüssel für etcd'))"
+  echo "  Übertragen:  scp ${out} <admin>@$(ip_of "$rolle"):/tmp/   – danach hier löschen: shred -u ${out}"
+  if [[ "$rolle" == knoten2 ]]; then echo "  Dort:        HA_PAKET=/tmp/$(basename "$out") in die Konfiguration, dann sudo ./install/werkbank-install.sh /root/werkbank-install.conf"
+  else echo "  Dort:        sudo ./ha/werkbank-ha.sh /root/werkbank-ha.conf --paket /tmp/$(basename "$out")"; fi ;;
+# ----------------------------------------------------------------------------------------------
+umzug-import)
+  node_only
+  src="${1:?Aufruf: werkbank-ha umzug-import /pfad/werkbank-umzug-….tar}"
+  [[ -r "$src" ]] || die "${src} nicht lesbar"
+  ist_leader || die "Nur auf dem Datenbank-Leader ausführen ($($0 db-kurz 2>/dev/null || echo 'kein Leader'))"
+  tmp="$(mktemp -d /var/lib/pgsql/werkbank/umzug.XXXX)"; trap 'rm -rf "$tmp"' EXIT; chmod 0711 "$tmp"
+  tar -xf "$src" -C "$tmp" --no-same-owner
+  for f in werkbank.dump secrets.tar; do [[ -s "${tmp}/${f}" ]] || die "${f} fehlt im Umzugspaket"; done
+  echo "ACHTUNG: Datenbank und Tresor der Werkbank in diesem Cluster werden durch den Stand aus ${src} ERSETZT."
+  echo "Der Partnerknoten (falls schon eingerichtet) sollte dafür in Wartung sein: dort sudo werkbank-ha wartung-start"
+  bestaetigen "Umzug einspielen"
+  touch "${RUN}/pause"
+  wb docker compose stop "${APP_SVCS[@]}" openbao >/dev/null 2>&1 || true
+  info "Werkbank und OpenBao hier gestoppt"
+  # 1. Secrets: Schlüssel und Tokens der alten Werkbank (Tresor-, Protokoll-Schlüssel, Gateways, Keycloak, OpenBao-Zugang)
+  install -d -m 0700 "${tmp}/sec"; tar -xf "${tmp}/secrets.tar" -C "${tmp}/sec" --no-same-owner
+  S="${APP_DIR}/secrets"
+  for f in werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token werkbank_rdpgw_token werkbank_kc_admin_secret; do
+    [[ -e "${tmp}/sec/secrets/${f}" ]] && install -m 0444 -o "$WB_USER" -g "$WB_USER" "${tmp}/sec/secrets/${f}" "${S}/${f}"
+  done
+  for f in role_id secret_id; do
+    v=""; [[ -s "${tmp}/sec/bao_cred/${f}" ]] && v="$(cat "${tmp}/sec/bao_cred/${f}")"
+    [[ -z "$v" && -s "${tmp}/sec/secrets/openbao/${f}" ]] && v="$(cat "${tmp}/sec/secrets/openbao/${f}")"
+    [[ -n "$v" ]] && { printf '%s\n' "$v" > "${S}/openbao/${f}"; chown "$WB_USER:$WB_USER" "${S}/openbao/${f}"; chmod 0444 "${S}/openbao/${f}"; }
+  done
+  ok "Schlüssel der bisherigen Werkbank übernommen (Datenbank-Kennwörter des Clusters bleiben)"
+  # 2. Datenbank
+  install -m 0600 -o postgres -g postgres "${tmp}/werkbank.dump" "${tmp}/w.dump"
+  runuser -u postgres -- pg_restore -l "${tmp}/w.dump" >/dev/null || die "werkbank.dump ist keine gültige pg_dump-Datei (-Fc)"
+  runuser -u postgres -- psql -h /run/postgresql -v ON_ERROR_STOP=1 -q <<'SQL'
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'werkbank' AND pid <> pg_backend_pid();
+DROP DATABASE IF EXISTS werkbank;
+SQL
+  # legt Datenbank, Schema und Rechte wieder an (idempotent), dann den Stand einspielen
+  runuser -u postgres -- /usr/local/libexec/werkbank-ha/db-einrichten.sh "host=/run/postgresql dbname=postgres" >/dev/null
+  runuser -u postgres -- psql -h /run/postgresql -d werkbank -q -c 'DROP SCHEMA IF EXISTS werkbank CASCADE'
+  runuser -u postgres -- pg_restore -h /run/postgresql -d werkbank --exit-on-error "${tmp}/w.dump" \
+    || die "pg_restore fehlgeschlagen – Datenbank unvollständig. Umzugspaket prüfen und erneut ausführen."
+  ok "Datenbank eingespielt ($(runuser -u postgres -- psql -h /run/postgresql -d werkbank -Atc 'SELECT count(*) FROM werkbank.schema_migrations' 2>/dev/null || echo '?') Migrationen)"
+  # 3. OpenBao: Raft-Daten der alten Werkbank in die Cluster-Datenbank übertragen (bao operator migrate)
+  if [[ -s "${tmp}/bao-raft.tar" ]]; then
+    W="$(getent passwd "$WB_USER" | cut -d: -f6)/umzug-bao"
+    rm -rf "$W"; install -d -m 0700 -o "$WB_USER" -g "$WB_USER" "$W" "${W}/raft"
+    tar -xf "${tmp}/bao-raft.tar" -C "${W}/raft" --no-same-owner; chown -R "$WB_USER:$WB_USER" "$W"
+    runuser -u postgres -- psql -h /run/postgresql -d openbao -q -c 'DROP TABLE IF EXISTS openbao_kv_store, openbao_ha_locks' 2>/dev/null || true
+    conn="$(sed -n 's/^ *connection_url *= *"\(.*\)"$/\1/p' "${S}/openbao/config-ha.hcl")"
+    ( umask 077; cat > "${W}/migrate.hcl" <<EOF
+storage_source "raft" {
+  path    = "/raft"
+  node_id = "werkbank-bao-1"
+}
+storage_destination "postgresql" {
+  connection_url = "${conn}"
+}
+cluster_addr = "https://127.0.0.1:8201"
+EOF
+    ); chown "$WB_USER:$WB_USER" "${W}/migrate.hcl"
+    img="$(wb docker compose config --format json | jq -r '.services.openbao.image')"
+    net="$(wb docker compose config --format json | jq -r '.networks.baodb.name')"
+    wb docker run --rm --user 0:0 --network "$net" --entrypoint bao \
+      -v "${W}/raft:/raft" -v "${W}/migrate.hcl:/migrate.hcl:ro" -v "${S}/werkbank_ha_ca:/run/secrets/werkbank_ha_ca:ro" \
+      "$img" operator migrate -config /migrate.hcl || { rm -rf "$W"; die "OpenBao-Migration fehlgeschlagen (Ausgabe oben)"; }
+    rm -rf "$W"
+    ok "OpenBao-Daten übertragen – Schlüsselteile (3 von 5) bleiben die der bisherigen Werkbank"
+  else info "kein OpenBao im Umzugspaket (bisherige Werkbank nutzte nur die lokale Schlüsseldatei)"; fi
+  # 4. Zertifikat (Einstellungen → Zertifikat): ins Volume, das Backend spiegelt es in die Datenbank (für den Partner)
+  if [[ -s "${tmp}/tls.tar" ]]; then
+    vol="$(wb docker compose config --format json | jq -r '.volumes.werkbank_tls.name')"
+    img="$(wb docker compose config --format json | jq -r '.services.backend.image')"
+    wb docker volume create "$vol" >/dev/null
+    wb docker run --rm -i --user 0:0 --entrypoint sh -v "${vol}:/tls" "$img" -c 'cd /tls && tar -xf - && chown -R 65532:101 . && chmod 0750 . && chmod 0644 ./*' < "${tmp}/tls.tar" \
+      && ok "hochgeladenes Zertifikat übernommen" || bad "Zertifikat konnte nicht übernommen werden – unter Einstellungen → Zertifikat erneut ausrollen"
+  fi
+  rm -f "${RUN}/pause"
+  wb docker compose up -d openbao >/dev/null 2>&1 || true
+  ok "Fertig. Der Wächter startet die Werkbank (Migrationen laufen dabei)."
+  info "Jetzt OpenBao entsperren – auf JEDEM Knoten: sudo werkbank-ha entsperren (oder auf der Vault-Seite)"
+  info "Umzugspaket löschen: shred -u ${src}" ;;
+-h|--help|hilfe) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+*) die "Unbekannter Befehl: ${cmd} (werkbank-ha hilfe)" ;;
+esac

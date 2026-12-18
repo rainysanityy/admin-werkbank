@@ -1,0 +1,60 @@
+# =============================================================================
+#  Admin-Werkbank – Ergänzung für den Bastion-Cluster (zwei Knoten + Zeuge)
+#  Aktiv über .env: COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml (setzt ha/werkbank-ha.sh)
+#
+#  - Keine Datenbank im Container: PostgreSQL läuft auf dem Host unter Patroni (synchrone Kopie auf dem
+#    Partnerknoten). Backend und Migrator erreichen sie über die Adresse des eigenen Hosts (HA_EIGENE_IP).
+#    Der Wächter (werkbank-ha waechter) startet Backend & Co. nur auf dem Knoten mit der Leader-Datenbank.
+#  - OpenBao speichert in der Cluster-Datenbank (aktiv/bereit) statt in Raft; Weiterleitung zwischen den
+#    Knoten über 8200/8201 (Firewall: nur der Partner).
+#  - Das hochgeladene TLS-Zertifikat wird verschlüsselt in der Datenbank gespiegelt (HA_TLS_SPIEGEL), damit
+#    der Partner nach einer Umschaltung dasselbe Zertifikat ausliefert.
+# =============================================================================
+services:
+  db:
+    # im Cluster nicht benutzt (Patroni auf dem Host)
+    profiles: ["einzelserver"]
+
+  migrate:
+    environment:
+      DB_HOST: ${HA_EIGENE_IP:?HA_EIGENE_IP fehlt}
+      DB_SSLMODE: require
+    networks: !override [probe]
+    depends_on: !reset {}
+
+  backend:
+    environment:
+      DB_HOST: ${HA_EIGENE_IP:?HA_EIGENE_IP fehlt}
+      DB_SSLMODE: require
+      HA_TLS_SPIEGEL: "1"
+      HA_ROLLE: ${HA_ROLLE:-}
+    depends_on: !override
+      migrate: { condition: service_completed_successfully }
+      openbao: { condition: service_started }
+
+  openbao:
+    secrets:
+      - openbao_ca
+      - openbao_tls_crt
+      - openbao_tls_key
+      - werkbank_ha_ca
+    volumes: !override
+      - ./secrets/openbao/config-ha.hcl:/openbao/config/config.hcl:ro,Z
+      - werkbank_bao_audit:/openbao/logs
+    # Weiterleitung an das aktive OpenBao des Partners (API und Cluster-Port), nur auf der Cluster-Adresse
+    ports:
+      - "${HA_EIGENE_IP}:8200:8200"
+      - "${HA_EIGENE_IP}:8201:8201"
+    networks: !override [vault, baodb]
+
+networks:
+  # Ausgehend nur für OpenBao: Cluster-Datenbank (PostgreSQL auf den Hosts) und Partner-OpenBao
+  baodb:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${WB_NET_PREFIX:-198.18.0}.112/28
+
+secrets:
+  werkbank_ha_ca:
+    file: ./secrets/werkbank_ha_ca

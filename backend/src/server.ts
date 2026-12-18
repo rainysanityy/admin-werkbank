@@ -18,6 +18,7 @@ import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
 import { notify } from './notify.js';
 import { loadBundledDocs, syncBundledDocs } from './bundledDocs.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
+import { TlsMirror } from './tlsMirror.js';
 
 const cfg = loadConfig();
 const { env } = cfg;
@@ -120,6 +121,12 @@ vaultCrypto.status().then((st) => {
   else app.log.info({ backend: st.backend }, 'vault ready');
 }).catch((err) => app.log.warn({ err }, 'vault status check failed'));
 
+// Bastion-Cluster: hochgeladenes Zertifikat zwischen Volume und Datenbank abgleichen (alle 30 s)
+const tlsMirror = env.HA_TLS_SPIEGEL === 1 ? new TlsMirror({ pool, dir: env.TLS_DIR, vault: vaultCrypto, log: app.log }) : null;
+const tlsMirrorTimer = tlsMirror ? setInterval(() => void tlsMirror.sync(), 30_000) : null;
+tlsMirrorTimer?.unref();
+if (tlsMirror) setTimeout(() => void tlsMirror.sync(), 5_000).unref();
+
 // Uptime-Prüfungen
 const stopScheduler = env.MONITOR_SCHEDULER ? startMonitorScheduler(pool, app.log, env.MONITOR_CONCURRENCY) : () => undefined;
 
@@ -187,6 +194,7 @@ const shutdown = async (signal: string) => {
   clearInterval(retentionTimer);
   clearInterval(shareTimer);
   clearInterval(noticeTimer);
+  if (tlsMirrorTimer) clearInterval(tlsMirrorTimer);
   await app.close();
   await pool.end();
   process.exit(0);

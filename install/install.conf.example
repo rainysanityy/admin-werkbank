@@ -72,3 +72,25 @@ SSH_ALLOW_CIDR=
 # Web-RDP: Zielnetze (leer = alle im Inventar); nla (Standard) oder tls für Server ohne NLA
 RDP_ALLOW_CIDR=
 RDP_SECURITY=
+
+# --- Bastion-Cluster: zwei Werkbank-Knoten + Zeuge (optional) --------------------------------
+# Leer = Einzelserver wie bisher. Sonst auf BEIDEN Knoten dieselben Werte, nur HA_ROLLE (und HA_PAKET) anders.
+# Ablauf und Hintergründe: ha/README.md
+# Rolle dieses Servers: knoten1 | knoten2   (der Zeuge wird mit ha/werkbank-ha.sh eingerichtet, nicht mit diesem Skript)
+HA_ROLLE=
+# Cluster-Adressen (feste IPv4, über die sich die Server erreichen: etcd, Datenbank-Kopie, OpenBao)
+HA_KNOTEN1_IP=
+HA_KNOTEN2_IP=
+# Zeuge: dritte Stimme (nur etcd, Ports 2479/2480) – darf die Zeugen-VM des Keycloak-Clusters sein
+HA_ZEUGE_IP=
+# Gemeinsame Adresse der Werkbank (DNS-Name WERKBANK_HOSTNAME zeigt später hierauf); liegt immer auf dem aktiven Knoten
+HA_VIP=
+# Netzwerkkarte und Präfix der gemeinsamen Adresse (leer = automatisch aus der Route zur HA_VIP)
+HA_VIP_IFACE=
+HA_VIP_PREFIX=
+# VRRP-ID 1–255, im Netz eindeutig (keepalived des Keycloak-Clusters nutzt 51)
+HA_VRRP_ID=61
+# Nur falls die Cluster-Adressen NICHT im Netz der HA_VIP liegen: Adresse des Partners im Netz der HA_VIP
+HA_VRRP_PARTNER_IP=
+# Nur knoten2: Paket von knoten1 (sudo werkbank-ha paket knoten2), z. B. /tmp/werkbank-ha-knoten2.tar.gz
+HA_PAKET=

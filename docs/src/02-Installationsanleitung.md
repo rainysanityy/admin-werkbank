@@ -317,6 +317,28 @@ Einstellungen in `.env` (Standard in Klammern): `RDP_SECURITY` (`nla`; `tls` nur
 
 Ressourcen: Eine RDP-Sitzung braucht in `guacd` etwa 50–150 MB Arbeitsspeicher und spürbar CPU beim Bildaufbau; das Limit des Containers liegt bei 1,5 GB / 2 CPUs. Aufzeichnungen belegen je nach Bildinhalt etwa 1–20 MB je Stunde in der Datenbank.
 
+# Optional – Bastion-Cluster (zwei Knoten + Zeuge)
+
+Statt eines einzelnen Servers kann die Werkbank auf **zwei Knoten** laufen, die sich gegenseitig absichern. Fällt der aktive Knoten aus, übernimmt der andere in etwa 30–60 Sekunden selbsttätig; die Werkbank bleibt unter derselben Adresse erreichbar. Ein dritter kleiner Server (**Zeuge**, nur etcd) gibt die entscheidende Stimme und verhindert, dass beide Knoten gleichzeitig schreiben. Es darf die Zeugen-VM des Keycloak-Clusters sein (eigene etcd-Instanz auf 2479/2480).
+
+| Baustein | Aufgabe |
+|---|---|
+| Patroni + PostgreSQL (Host) | Datenbank von Werkbank und OpenBao, synchrone Kopie auf dem Partner, automatische Umschaltung |
+| etcd auf knoten1, knoten2, Zeuge | Abstimmung (2 von 3 Stimmen) |
+| Wächter `werkbank-ha-waechter` | Werkbank-Container laufen nur auf dem Knoten mit der Leader-Datenbank |
+| keepalived | gemeinsame Adresse `HA_VIP` (DNS-Name der Werkbank) liegt auf dem aktiven Knoten |
+| OpenBao | auf beiden Knoten, Speicher in der Cluster-Datenbank (aktiv/bereit) |
+
+**Einrichtung** (Kurzfassung, ausführlich in `ha/README.md`):
+
+1. In `/root/werkbank-install.conf` den Abschnitt *Bastion-Cluster* ausfüllen (`HA_ROLLE=knoten1`, `HA_KNOTEN1_IP`, `HA_KNOTEN2_IP`, `HA_ZEUGE_IP`, `HA_VIP`) und `install/werkbank-install.sh` wie gewohnt ausführen.
+2. `sudo werkbank-ha paket zeuge` → auf den Zeugen kopieren → dort `sudo ./ha/werkbank-ha.sh /root/werkbank-ha.conf --paket …`. Danach legt Patroni die Datenbank an und die Werkbank startet.
+3. Optional Umzug der bisherigen Werkbank: dort `sudo ./ha/umzug-export.sh`, auf knoten1 `sudo werkbank-ha umzug-import DATEI`, dann OpenBao entsperren. Datenbank, Tresor (mit den bisherigen Schlüsselteilen), Schlüssel, Tokens und Zertifikat ziehen mit um.
+4. `sudo werkbank-ha paket knoten2` → auf knoten2 dieselbe Konfiguration mit `HA_ROLLE=knoten2` und `HA_PAKET=…`, Installation ausführen, OpenBao entsperren.
+5. DNS-Name der Werkbank auf `HA_VIP` umstellen. Prüfen: `sudo werkbank-ha status` auf beiden Knoten.
+
+**Wichtig:** OpenBao muss nach jedem Neustart auf **jedem** Knoten entsperrt werden (`sudo werkbank-ha entsperren` oder Vault-Seite auf dem aktiven Knoten); ein versiegeltes OpenBao auf dem bereiten Knoten fällt erst bei einer Umschaltung auf. Offene Web-SSH-/RDP-Sitzungen brechen bei einer Umschaltung ab.
+
 # Schritt 9 – Abnahme
 
 | Prüfung | Erwartung |

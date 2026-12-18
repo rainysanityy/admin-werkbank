@@ -105,6 +105,18 @@ export async function installTlsFiles(dir: string, r: { keyPem: string; certPem:
   return meta;
 }
 
+/** Bastion-Cluster (tlsMirror.ts): gespiegelten Stand unverändert in die Ablage schreiben bzw. die Ablage leeren. */
+export async function installTlsFilesRaw(dir: string, f: { key: string; crt: string; meta: string }): Promise<void> {
+  await atomicWrite(dir, 'tls.key', f.key, 0o644);
+  await atomicWrite(dir, 'tls.crt', f.crt, 0o644);
+  await atomicWrite(dir, 'meta.json', f.meta, 0o644);
+}
+export async function removeTlsFiles(dir: string): Promise<void> {
+  await rm(join(dir, 'meta.json'), { force: true }); // zuerst meta.json: Proxy schaltet um
+  await rm(join(dir, 'tls.crt'), { force: true });
+  await rm(join(dir, 'tls.key'), { force: true });
+}
+
 /** Stand der Ablage (nur im Arbeitsspeicher) – für das automatische Zurückrollen, falls das neue Zertifikat nicht ankommt. */
 export interface TlsSnapshot { key: string; crt: string; meta: string }
 export async function snapshotTls(dir: string): Promise<TlsSnapshot | null> {

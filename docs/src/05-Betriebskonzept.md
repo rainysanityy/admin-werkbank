@@ -351,6 +351,20 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | Agent-Token je Server | bis Widerruf | bei Verdacht oder Serveraustausch: unter *Patch-Stand* widerrufen und neu ausstellen |
 | Datenbankkennwörter | – | bei Verdacht: `ALTER ROLE … PASSWORD`, Datei in `secrets/` anpassen, Neustart |
 
+## Bastion-Cluster (zwei Knoten)
+
+Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluster*; `ha/README.md`), gilt zusätzlich:
+
+| Aufgabe | Vorgehen |
+|---|---|
+| Zustand prüfen | `sudo werkbank-ha status` – Mehrheit (etcd), Leader/Kopie, Werkbank, OpenBao, Lage der gemeinsamen Adresse |
+| Updates / Neustart eines Knotens | `sudo werkbank-ha wartung-start`, Update/Neustart, `sudo werkbank-ha entsperren`, `sudo werkbank-ha wartung-ende` – der Partner bedient solange |
+| Neue Werkbank-Version | zuerst auf der Kopie `--update`, dann `sudo werkbank-ha umschalten`, dann auf dem anderen Knoten `--update` |
+| Nach jedem Neustart | OpenBao auf diesem Knoten entsperren (3 von 5 Teilen) – sonst kann er den Tresor nicht übernehmen |
+| Ausfall des Zeugen | kein Eingriff nötig (2 von 3 Stimmen); Zeugen zeitnah wiederherstellen, sonst steht die Werkbank beim nächsten Knotenausfall |
+
+Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni-TTL 30 s, Start der Container, VRRP). Datenverlust: keiner, solange die Kopie synchron war (`synchronous_mode`); war der Partner schon vorher weg, schreibt der Leader allein weiter.
+
 # Störungs- und Eskalationsmanagement
 
 ## Prioritäten
