@@ -62,14 +62,17 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der Fedora-Installation):
 
 # Schritt 2 – Repository klonen
 
-Das Repository ist privat. Für den Server einmalig in GitHub ein **Fine-grained Personal Access Token** anlegen (*Settings → Developer settings → Fine-grained tokens*): nur das Repository `admin-werkbank`, Berechtigung *Contents: Read-only*, Ablauf z. B. 30 Tage. Fragt `git` nach dem Kennwort, das Token einfügen.
+Das Repository ist privat. Der Server bekommt einen eigenen **Deploy-Key** (SSH-Schlüssel, in GitHub nur für `admin-werkbank` und nur lesend), die Verbindung läuft über `ssh.github.com:443` und den Proxy. Das Skript `fedora-hardening/scripts/github-zugang.sh` (eine Datei, per `scp` vom Admin-PC oder einem anderen Server kopieren) erzeugt den Schlüssel, richtet `~/.ssh/config` ein, zeigt den Schlüssel zum Eintragen an und klont nach erfolgreichem Test:
 
 ```bash
-sudo dnf -y install git
-git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" \
-    clone https://github.com/<owner>/admin-werkbank.git
-cd admin-werkbank
+sudo dnf -y install git nmap-ncat
+./github-zugang.sh klonen rainysanityy/admin-werkbank ~/admin-werkbank
+#   → angezeigten Schlüssel eintragen: GitHub → admin-werkbank → Settings → Deploy keys → Add deploy key
+#     (Titel = Servername, "Allow write access" NICHT ankreuzen), dann Enter
+cd ~/admin-werkbank
 ```
+
+Das Skript als das Admin-Konto ausführen, das später `git pull` macht (nicht als root). Einzelheiten, Fehlerbilder und der Weg von Hand: `fedora-hardening/GITHUB-ZUGANG.md`. Ausweichweg, falls der Proxy SSH nicht durchlässt: HTTPS mit einem *Fine-grained Personal Access Token* (nur dieses Repository, *Contents: Read-only*, mit Ablauf) – `git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git`, beim Kennwort das Token einfügen.
 
 Der Proxy wird hier nur für diesen einen Befehl aus `/etc/dnf/dnf.conf` übernommen; danach richtet ihn die Installation für git, curl und Docker dauerhaft ein. Ohne GitHub-Zugang vom Server geht es auch mit dem Paket aus `./scripts/make-release.sh` (`scp`, `sha256sum -c`, `tar xzf`, dann wie unten).
 
