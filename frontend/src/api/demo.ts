@@ -196,6 +196,7 @@ let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'r
   { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'server', role: 'extern', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440) },
   { page: 'zertifikate', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(60) },
+  { page: 'doku', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(30) },
   { page: 'besprechungen', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(30) },
   { page: 'anwesenheit', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(30) },
   { page: 'anwesenheit', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(30) },

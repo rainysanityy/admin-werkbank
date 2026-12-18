@@ -1015,7 +1015,7 @@ Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Start
 
 # Dokumentation
 
-Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
+Unter **Werkzeuge → Dokumentation** liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
 
 ::: note
 **Keine Datei-Uploads.** Damit keine infizierten Dateien in die Werkbank gelangen, lassen sich in der Werkbank keine Dateien hochladen: weder in der Dokumentation (Datei ablegen, Bilder) noch in den Werkzeugen. Inhalte entstehen nur im Editor, Skizzen über *Zeichnen*. Einzige Ausnahme sind Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*; sie werden nur geprüft und verschlüsselt abgelegt, nie ausgeführt oder im Browser geöffnet.
@@ -1028,6 +1028,18 @@ Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssiche
 Früher abgelegte **Dateien** (PDF, Office usw.) bleiben in der Liste: Sie lassen sich weiter herunterladen (immer als Download, nie im Browser geöffnet), in den Eigenschaften umbenennen und von Admins löschen. Eine neue Version oder neue Dateien lassen sich nicht mehr hochladen; den Inhalt bei Bedarf als Seite neu anlegen.
 
 ![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
+
+## Ordner für bestimmte Gruppen
+
+Admins können einzelne Ordner auf bestimmte Gruppen beschränken: Ordner anklicken, dann das **Schild** neben dem Ordner (*Wer darf den Ordner sehen?*). Zur Wahl stehen **Alle mit Zugriff auf die Dokumentation** oder **Nur bestimmte Gruppen** mit *User-Help-Desk*, *Abteilungsleitung* und *Extern*; ohne Haken sieht den Ordner nur, wer Admin ist. Admins sehen immer alles.
+
+![Ordner beschränken](../screenshots/202-doku-ordnerrechte.png)
+
+Die Beschränkung gilt für **alle Unterordner und Dokumente** darin. Ein beschränkter Ordner trägt im Baum ein **Schloss**, oben in der Liste steht, wer ihn sieht. Für alle anderen Gruppen gibt es den Ordner nicht: Er fehlt im Baum, in der Suche, im Serverprofil, und ein direkter Link führt ins Leere. Ist ein Unterordner zusätzlich beschränkt, sehen ihn nur Gruppen, die **beide** Ordner sehen dürfen; eine Beschränkung oben lässt sich weiter unten nicht wieder öffnen.
+
+![Beschränkter Ordner](../screenshots/201-doku-ordner-beschraenkt.png)
+
+Wer kein Admin ist, aber die Dokumentation bearbeiten darf, kann Dokumente und Ordner nur dorthin verschieben, wo höchstens dieselben Gruppen Zugriff haben; so wird nichts aus Versehen für mehr Leute sichtbar. Jede Änderung der Ordnerrechte steht im Protokoll (*doc.folder.access*, vorher/nachher).
 
 ## Mitgelieferte Dokumentation
 
@@ -1220,7 +1232,7 @@ Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen,
 
 # Onboarding intern
 
-Unter **Onboarding intern** (nur Admins) laufen die Einarbeitungen neuer Kolleginnen und Kollegen als **Ablauf zum Abhaken**: für **Admins**, den **User-Help-Desk** und die **Abteilungsleitung** je eine eigene Vorlage. Die Schritte sind in vier Phasen gegliedert: *Vor dem ersten Tag*, *Erster Tag*, *Erste Woche*, *Erster Monat*. Jeder Schritt sagt, **wer** zuständig ist (*IT*, *Neue Person*, *Pate/Patin*, *Führungskraft*) und führt bei Bedarf mit **Öffnen** direkt auf die passende Seite der Werkbank (z. B. Transponder ausgeben).
+Unter **Werkzeuge → Onboarding intern** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*) laufen die Einarbeitungen neuer Kolleginnen und Kollegen als **Ablauf zum Abhaken**: für **Admins**, den **User-Help-Desk** und die **Abteilungsleitung** je eine eigene Vorlage. Die Schritte sind in vier Phasen gegliedert: *Vor dem ersten Tag*, *Erster Tag*, *Erste Woche*, *Erster Monat*. Jeder Schritt sagt, **wer** zuständig ist (*IT*, *Neue Person*, *Pate/Patin*, *Führungskraft*) und führt bei Bedarf mit **Öffnen** direkt auf die passende Seite der Werkbank (z. B. Transponder ausgeben).
 
 ![Onboarding-Übersicht](../screenshots/105-onboarding.png)
 

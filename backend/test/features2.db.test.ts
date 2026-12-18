@@ -312,6 +312,31 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     await new Promise((res) => setTimeout(res, 16_000));
     expect((await call('lead', 'GET', `/api/docs/${d.body.id}`)).status).toBe(200);
     expect((await call('lead', 'PUT', `/api/docs/${d.body.id}`, { title: 'x', base_version: 3 })).body.error).toBe('read_only');
+    // Ordnerrechte: Ordner nur für UHD → Abteilungsleitung sieht weder Ordner, Unterordner noch Dokumente (404, nicht in Liste/Suche)
+    const sub = await call('admin', 'POST', '/api/docs/folders', { name: `Intern ${tag}`, parent_id: f.body.id });
+    const d2 = await call('admin', 'POST', '/api/docs', { title: `Unterlage ${tag}`, folder_id: sub.body.id, content: 'Geheimwort Zebrafink' });
+    expect((await call('lead', 'PUT', `/api/docs/folders/${f.body.id}/access`, { roles: ['lead'] })).status).toBe(403);
+    expect((await call('admin', 'PUT', `/api/docs/folders/${f.body.id}/access`, { roles: ['uhd'] })).body.access_roles).toEqual(['uhd']);
+    expect((await call('lead', 'GET', `/api/docs/${d.body.id}`)).status).toBe(404);
+    expect((await call('lead', 'GET', `/api/docs/${d2.body.id}`)).status).toBe(404);
+    expect((await call('lead', 'GET', `/api/docs/${p.body.id}/file`)).status).toBe(404);
+    const leadList = (await call('lead', 'GET', '/api/docs')).body;
+    expect(leadList.folders.some((x: { id: string }) => x.id === f.body.id || x.id === sub.body.id)).toBe(false);
+    expect(leadList.docs.some((x: { id: string }) => x.id === d2.body.id)).toBe(false);
+    expect((await call('lead', 'GET', '/api/search?q=Zebrafink')).body.results.some((r: { id: string }) => r.id === d2.body.id)).toBe(false);
+    expect((await call('admin', 'GET', '/api/docs')).body.folders.find((x: { id: string }) => x.id === sub.body.id).effective_roles).toEqual(['uhd']);
+    // Unterordner zusätzlich beschränken: Schnittmenge (UHD ∩ Leitung = nur Admins)
+    await call('admin', 'PUT', `/api/docs/folders/${f.body.id}/access`, { roles: ['lead', 'uhd'] });
+    await call('admin', 'PUT', `/api/docs/folders/${sub.body.id}/access`, { roles: ['uhd'] });
+    expect((await call('lead', 'GET', `/api/docs/${d.body.id}`)).status).toBe(200);
+    expect((await call('lead', 'GET', `/api/docs/${d2.body.id}`)).status).toBe(404);
+    await call('admin', 'PUT', `/api/docs/folders/${sub.body.id}/access`, { roles: [] });
+    expect((await call('admin', 'GET', '/api/docs')).body.folders.find((x: { id: string }) => x.id === sub.body.id).effective_roles).toEqual([]);
+    expect((await call('admin', 'PUT', `/api/docs/folders/${f.body.id}/access`, { roles: null })).status).toBe(200);
+    const acc = await pool.query("SELECT details FROM audit_log WHERE action = 'doc.folder.access' AND entity_id = $1 ORDER BY id", [f.body.id]);
+    expect(acc.rows.at(-1)!.details).toMatchObject({ before: ['lead', 'uhd'], after: 'alle' });
+    expect((await call('admin', 'DELETE', `/api/docs/${d2.body.id}`)).status).toBe(200);
+    expect((await call('admin', 'DELETE', `/api/docs/folders/${sub.body.id}`)).status).toBe(200);
     expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(409);
     for (const id of [d.body.id, p.body.id]) expect((await call('admin', 'DELETE', `/api/docs/${id}`)).status).toBe(200);
     expect((await call('admin', 'DELETE', `/api/docs/folders/${f.body.id}`)).status).toBe(200);

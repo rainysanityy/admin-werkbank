@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import type { DocDetail, DocFolder, DocItem, DocStatus, DocTree } from '../api/types';
+import type { DocAccessRole, DocDetail, DocFolder, DocItem, DocStatus, DocTree } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -62,11 +62,62 @@ function Chips({ d }: { d: DocItem }) {
   );
 }
 
+/* ---------------------------------------------------------------- Ordnerrechte */
+const ACCESS_ROLES: { id: DocAccessRole; label: string }[] = [
+  { id: 'uhd', label: 'User-Help-Desk' }, { id: 'lead', label: 'Abteilungsleitung' }, { id: 'extern', label: 'Extern' },
+];
+/** „Nur Admins“ / „Nur User-Help-Desk, Abteilungsleitung“ */
+export function accessText(roles: DocAccessRole[] | null | undefined): string {
+  if (!roles) return 'Alle mit Zugriff auf die Dokumentation';
+  if (!roles.length) return 'Nur Admins';
+  return `Nur Admins und ${ACCESS_ROLES.filter((r) => roles.includes(r.id)).map((r) => r.label).join(', ')}`;
+}
+/** Nächste Beschränkung oberhalb eines Ordners (für den Hinweis im Dialog) */
+function parentLimit(folders: DocFolder[], f: DocFolder): DocFolder | null {
+  let cur = folders.find((x) => x.id === f.parent_id);
+  for (let n = 0; cur && n < 10; n++) { if (cur.access_roles) return cur; cur = folders.find((x) => x.id === cur!.parent_id); }
+  return null;
+}
+function restricted(folders: DocFolder[], f: DocFolder): boolean { return !!f.access_roles || !!parentLimit(folders, f); }
+
+function AccessDialog({ folder, folders, onClose, onSaved }: { folder: DocFolder | null; folders: DocFolder[]; onClose: () => void; onSaved: () => void }) {
+  const [limit, setLimit] = useState(false);
+  const [roles, setRoles] = useState<DocAccessRole[]>([]);
+  const { busy, error, save, setError } = useSaver();
+  useEffect(() => { if (folder) { setLimit(!!folder.access_roles); setRoles(folder.access_roles ?? []); setError(null); } }, [folder, setError]);
+  if (!folder) return null;
+  const up = parentLimit(folders, folder);
+  const toggle = (r: DocAccessRole) => setRoles((l) => (l.includes(r) ? l.filter((x) => x !== r) : [...l, r]));
+  const submit = async () => {
+    if (await save(() => api.put(`/api/docs/folders/${folder.id}/access`, { roles: limit ? roles : null }), 'Zugriff gespeichert')) { onClose(); onSaved(); }
+  };
+  return (
+    <Dialog open title={`Wer sieht „${folder.name}“?`} onClose={onClose}
+      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy} onClick={() => void submit()}>Speichern</button></>}>
+      <ErrorBanner error={error} />
+      <div className="stack-s" role="radiogroup" aria-label="Zugriff">
+        <label className="checkbox"><input type="radio" name="fa-mode" checked={!limit} onChange={() => setLimit(false)} /> Alle mit Zugriff auf die Dokumentation</label>
+        <label className="checkbox"><input type="radio" name="fa-mode" checked={limit} onChange={() => setLimit(true)} /> Nur bestimmte Gruppen</label>
+        {limit ? (
+          <div className="stack-s doc-access-roles">
+            <label className="checkbox"><input type="checkbox" checked disabled /> Admin (immer)</label>
+            {ACCESS_ROLES.map((r) => <label key={r.id} className="checkbox"><input type="checkbox" checked={roles.includes(r.id)} onChange={() => toggle(r.id)} /> {r.label}</label>)}
+          </div>
+        ) : null}
+      </div>
+      <p className="body-s muted">Gilt auch für alle Unterordner und Dokumente darin. Andere Gruppen sehen den Ordner nicht, auch nicht in der Suche.</p>
+      {up ? <p className="body-s muted"><Icon name="lock" size={14} /> Der übergeordnete Ordner „{up.name}“ ist schon beschränkt ({accessText(folder.effective_roles ?? up.access_roles)} sehen ihn derzeit). Beschränkungen schneiden sich, sie erweitern nie.</p> : null}
+    </Dialog>
+  );
+}
+
 /* ---------------------------------------------------------------- Ordnerbaum */
 function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
   tree: DocTree; current: string | null | 'all'; onSelect: (id: string | null | 'all') => void; canEdit: boolean; onChanged: () => void;
 }) {
   const [dlg, setDlg] = useState<{ parent: string | null; edit?: DocFolder } | null>(null);
+  const [access, setAccess] = useState<DocFolder | null>(null);
+  const admin = useAuth().me.role === 'admin';
   const [name, setName] = useState('');
   const { busy, error, save, setError } = useSaver();
   const count = (id: string | null) => tree.docs.filter((d) => d.folder_id === id).length;
@@ -83,11 +134,14 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
     <li key={f.id}>
       <div className={`doc-folder${current === f.id ? ' active' : ''}`}>
         <button type="button" className="doc-folder-btn" onClick={() => onSelect(f.id)} aria-current={current === f.id ? 'true' : undefined}>
-          <Icon name={current === f.id ? 'folder_open' : 'folder'} size={18} /><span className="grow">{f.name}</span><span className="body-s muted">{count(f.id) || ''}</span>
+          <Icon name={current === f.id ? 'folder_open' : 'folder'} size={18} /><span className="grow">{f.name}</span>
+          {f.access_roles ? <span className="doc-folder-lock" title={accessText(f.access_roles)} aria-label={accessText(f.access_roles)} role="img"><Icon name="lock" size={14} /></span> : null}
+          <span className="body-s muted">{count(f.id) || ''}</span>
         </button>
         {canEdit && current === f.id ? (
           <span className="doc-folder-acts">
             {depth < 4 ? <button type="button" className="icon-btn small" title="Unterordner" aria-label={`Unterordner in ${f.name}`} onClick={() => setDlg({ parent: f.id })}><Icon name="folder_plus" size={16} /></button> : null}
+            {admin ? <button type="button" className="icon-btn small" title="Wer darf den Ordner sehen?" aria-label={`Zugriff auf ${f.name}`} onClick={() => setAccess(f)}><Icon name="shield_lock" size={16} /></button> : null}
             <button type="button" className="icon-btn small" title="Umbenennen" aria-label={`${f.name} umbenennen`} onClick={() => setDlg({ parent: f.parent_id, edit: f })}><Icon name="edit" size={16} /></button>
             <button type="button" className="icon-btn small" title="Löschen" aria-label={`${f.name} löschen`} onClick={() => void remove(f)}><Icon name="delete" size={16} /></button>
           </span>
@@ -112,6 +166,7 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
         <div className="field"><label htmlFor="fd-name">Name</label><input id="fd-name" className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) void submit(); }} autoFocus /></div>
       </Dialog>
+      <AccessDialog folder={access} folders={tree.folders} onClose={() => setAccess(null)} onSaved={onChanged} />
     </nav>
   );
 }
@@ -205,6 +260,8 @@ function DocList() {
             <div className="wb-toolbar">
               <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel, Inhalt, Schlagwort, Dateiname …" aria-label="Dokumente durchsuchen" /></div>
               {!hits && folder !== 'all' ? <span className="body-m muted">{folder ? folderPath(data.folders, folder) : 'Ohne Ordner'}</span> : null}
+              {!hits && folder && folder !== 'all' && (() => { const f = data.folders.find((x) => x.id === folder); return f && restricted(data.folders, f)
+                ? <span className="chip"><Icon name="lock" size={14} /> {accessText(f.effective_roles ?? f.access_roles)}</span> : null; })()}
             </div>
             {!list.length ? (
               <EmptyState icon="book" title={hits ? 'Keine Treffer' : data.docs.length ? 'In diesem Ordner liegt nichts' : 'Noch keine Dokumentation'}>

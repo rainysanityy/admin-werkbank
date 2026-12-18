@@ -283,7 +283,14 @@ export interface RdpSession {
 /** Einstufung: Freitext (Standard: offen, intern, vertraulich) */
 export type DocClass = string;
 export type DocStatus = 'entwurf' | 'freigegeben' | 'veraltet';
-export interface DocFolder { id: string; parent_id: string | null; name: string; sort_order: number }
+export type DocAccessRole = 'uhd' | 'lead' | 'extern';
+export interface DocFolder {
+  id: string; parent_id: string | null; name: string; sort_order: number;
+  /** null = alle mit Doku-Zugriff, [] = nur Admins */
+  access_roles?: DocAccessRole[] | null;
+  /** wer den Ordner samt übergeordneter Beschränkungen tatsächlich sieht */
+  effective_roles?: DocAccessRole[] | null;
+}
 export interface DocItem {
   id: string; folder_id: string | null; kind: 'page' | 'file'; title: string; classification: DocClass; status: DocStatus; tags: string[];
   owner: string; review_due: string | null; version: number; approved_by: string | null; approved_at: string | null;

@@ -60,9 +60,10 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
     const docs = pages.doku ? (await pool.query(
       `SELECT d.id, d.title, d.kind, d.status, d.classification, d.updated_at, f.name AS folder
          FROM docs d LEFT JOIN doc_folders f ON f.id = d.folder_id
-        WHERE EXISTS (SELECT 1 FROM unnest(d.tags) t WHERE lower(t) IN (lower($1), $2))
-           OR strpos(lower(d.title), lower($1)) > 0 OR strpos(d.title, $2) > 0
-        ORDER BY (d.status = 'veraltet'), d.updated_at DESC LIMIT 20`, [host.hostname, host.ip])).rows : null;
+        WHERE (EXISTS (SELECT 1 FROM unnest(d.tags) t WHERE lower(t) IN (lower($1), $2))
+           OR strpos(lower(d.title), lower($1)) > 0 OR strpos(d.title, $2) > 0)
+          AND doc_folder_visible(d.folder_id, $3)
+        ORDER BY (d.status = 'veraltet'), d.updated_at DESC LIMIT 20`, [host.hostname, host.ip, u.role])).rows : null;
 
     const certs = pages.zertifikate ? (await pool.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string }>(
       `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 ORDER BY x.not_after`, [id]))

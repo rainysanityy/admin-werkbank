@@ -2,7 +2,7 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
+import type { DocAccessRole, DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
 import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
@@ -160,7 +160,7 @@ const FOLDERS: DocFolder[] = [
   { id: 'f2', parent_id: 'f1', name: 'Informationssicherheit', sort_order: 0 },
   { id: 'f3', parent_id: null, name: 'Betriebshandbücher', sort_order: 1 },
   { id: 'f4', parent_id: null, name: 'Notfallvorsorge', sort_order: 2 },
-  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3 },
+  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3, access_roles: ['lead'] },
 ];
 const ISK = `# Informationssicherheitskonzept Admin-Werkbank
 
@@ -438,10 +438,24 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   m = /^\/api\/rdp\/sessions\/([^/]+)\/terminate$/.exec(path);
   if (m) { const s = RDP_SESSIONS.find((x) => x.id === m![1]); if (s) { s.status = 'ended'; s.ended_at = new Date().toISOString(); s.end_reason = 'Von einer Admin-Person beendet'; } return { ok: true }; }
   // Doku
-  if (path === '/api/docs' && method === 'GET') return { folders: FOLDERS, docs: DOCS.map(docItem).sort((a, b) => a.title.localeCompare(b.title)) };
+  // Ordnerrechte wie im Backend: Beschränkungen aller übergeordneten Ordner schneiden sich, Admins sehen alles
+  const effRoles = (id: string | null): DocAccessRole[] => {
+    let roles: DocAccessRole[] = ['extern', 'lead', 'uhd'];
+    for (let f = FOLDERS.find((x) => x.id === id), n = 0; f && n < 10; f = FOLDERS.find((x) => x.id === f!.parent_id), n++) {
+      if (f.access_roles) roles = roles.filter((r) => f!.access_roles!.includes(r));
+    }
+    return roles;
+  };
+  const seen = (id: string | null) => ctx.role === 'admin' || !id || effRoles(id).includes(ctx.role as DocAccessRole);
+  if (path === '/api/docs' && method === 'GET') return {
+    folders: FOLDERS.filter((f) => seen(f.id)).map((f) => ({ ...f, access_roles: f.access_roles ?? null, effective_roles: effRoles(f.id) })),
+    docs: DOCS.filter((d) => seen(d.folder_id)).map(docItem).sort((a, b) => a.title.localeCompare(b.title)),
+  };
+  m = /^\/api\/docs\/folders\/([^/]+)\/access$/.exec(path);
+  if (m && method === 'PUT') { const f = FOLDERS.find((x) => x.id === m![1]); if (f) f.access_roles = (body as { roles: DocAccessRole[] | null }).roles; return { ok: true, access_roles: f?.access_roles ?? null }; }
   if (path === '/api/docs/search') {
     const term = (q.get('q') ?? '').toLowerCase();
-    return DOCS.filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
+    return DOCS.filter((d) => seen(d.folder_id)).filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
       const i = d.content?.toLowerCase().indexOf(term) ?? -1;
       return { ...docItem(d), excerpt: i >= 0 ? d.content!.slice(Math.max(0, i - 60), i + 120) : null };
     });

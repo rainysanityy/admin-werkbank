@@ -1532,3 +1532,10 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .tc-kind-card[aria-checked='true'] { border: 2px solid var(--tk); background: color-mix(in srgb, var(--tk) 12%, var(--md-sys-color-surface)); font-weight: 600; }
 .tc-kind-card:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
 @media print { .tc-grid-wrap { overflow: visible; } .tc-bar { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+.doc-folder-lock { display: inline-flex; color: var(--md-sys-color-on-surface-variant); }
+.doc-access-roles { padding-left: 28px; }
+/* aktiver Ordner: Knöpfe rutschen in eine zweite Zeile, statt den Namen abzuschneiden */
+.doc-folder { flex-wrap: wrap; }
+.doc-folder-btn { flex: 1 1 170px; }
+.doc-folder-btn > svg { flex-shrink: 0; }
+.doc-folder-acts { margin-left: auto; }

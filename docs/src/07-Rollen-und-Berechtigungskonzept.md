@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.7"
+version: "1.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -134,6 +134,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | SSH-/RDP-Sitzungen und Aufzeichnungen (unter *Sicherheit*), Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – (nicht freigebbar) | – | – |
 | Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
 | Dokumentation schreiben, freigeben (Hochladen von Dateien gibt es für keine Rolle) | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
+| Ordner der Dokumentation auf Gruppen beschränken | ✓ | – (sieht beschränkte Ordner nur, wenn freigegeben) | – | – |
 | Doku-Seite löschen | ✓ (protokolliert) | – | – | – |
 | Globale Suche | ✓ | nur freigegebene Seiten | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
@@ -247,3 +248,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.5 | Dezember 2026 | Datei-Konverter entfernt (Freigaben gelöscht, Migration 042); kein Datei-Upload in der Dokumentation |
 | 1.6 | Dezember 2026 | Lager je Person und Ticket: Keycloak-Suche und Konto-Status über die Freigabe *Lager* (Lesen-Zugriff auf Namen, Anmeldenamen und E-Mail aller Konten des Realms) |
 | 1.7 | Dezember 2026 | Neue Seiten *Besprechungen* und *Anwesenheit & Vertretung* (Standard Aus, Migration 049); Übernahme ins Kanban nur mit *Aufgaben: Bearbeiten* |
+| 1.8 | Dezember 2026 | Ordner der Dokumentation auf Gruppen beschränkbar (nur Admins, Migration 052); Dokumentation und Onboarding unter *Werkzeuge* |

@@ -4,8 +4,10 @@
  * Neue Dateien können nicht mehr abgelegt werden (Schutz vor Schadsoftware); früher abgelegte bleiben abrufbar.
  * Jede Änderung ist eine neue, unveränderliche Version.
  * Seite „Dokumentation“ in der Rollenverwaltung (Lesen/Bearbeiten); Löschen nur Admins.
+ * Ordner lassen sich auf Gruppen (UHD, Abteilungsleitung, Extern) beschränken – gilt für alles darin;
+ * nicht freigegebene Ordner und Dokumente existieren für die anderen Gruppen nicht (404). Admins sehen alles.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -49,6 +51,9 @@ function pageContent(content: string, fmt: 'markdown' | 'richtext'): { content: 
   return { content: r.json, text: r.text };
 }
 const folderBody = z.object({ name: line(1, 80), parent_id: uuid.nullable().default(null) }).strict();
+const ACCESS_ROLES = ['uhd', 'lead', 'extern'] as const;
+/** null = alle mit Doku-Zugriff, [] = nur Admins */
+const accessBody = z.object({ roles: z.array(z.enum(ACCESS_ROLES)).max(3).nullable() }).strict();
 const statusBody = z.object({ status: z.enum(['entwurf', 'freigegeben', 'veraltet']) }).strict();
 
 const DOC_COLS = `d.id, d.folder_id, d.kind, d.title, d.classification, d.status, d.tags, d.owner, d.review_due, d.version,
@@ -59,16 +64,31 @@ const DOC_FROM = `FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.versi
 export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bundledDir: string }): Promise<void> {
   const { pool } = opts;
 
-  const folderExists = async (id: string | null) => {
+  const roleOf = (req: FastifyRequest) => mustUser(req).role;
+  /** Zielordner muss existieren und für die Gruppe sichtbar sein */
+  const folderExists = async (id: string | null, role: string) => {
     if (!id) return;
-    const r = await pool.query('SELECT 1 FROM doc_folders WHERE id = $1', [id]);
+    const r = await pool.query('SELECT 1 FROM doc_folders WHERE id = $1 AND doc_folder_visible(id, $2)', [id, role]);
     if (!r.rowCount) throw new HttpError(400, 'Ordner existiert nicht', 'folder_unknown');
   };
+  /** Dokument sichtbar? Sonst 404 – beschränkte Inhalte verraten nicht, dass es sie gibt */
+  const docVisible = async (id: string, role: string) => {
+    const r = await pool.query('SELECT 1 FROM docs WHERE id = $1 AND doc_folder_visible(folder_id, $2)', [id, role]);
+    if (!r.rowCount) throw notFound();
+  };
+  /** Wer nicht Admin ist, darf Inhalte nur in Ordner verschieben, die höchstens so weit freigegeben sind wie bisher */
+  const noWidening = async (from: string | null, to: string | null, role: string) => {
+    if (role === 'admin' || from === to) return;
+    const r = await pool.query<{ ok: boolean }>('SELECT doc_folder_roles($1) <@ doc_folder_roles($2) AS ok', [to, from]);
+    if (!r.rows[0]?.ok) throw new HttpError(403, 'Das Ziel ist für mehr Gruppen freigegeben als der bisherige Ordner. Verschieben kann hier nur eine Admin-Person.', 'folder_widening');
+  };
 
-  app.get('/api/docs', async () => {
+  app.get('/api/docs', async (req) => {
+    const role = roleOf(req);
     const [folders, docs] = await Promise.all([
-      pool.query('SELECT id, parent_id, name, sort_order FROM doc_folders ORDER BY sort_order, lower(name)'),
-      pool.query(`SELECT ${DOC_COLS} ${DOC_FROM} ORDER BY lower(d.title)`),
+      pool.query(`SELECT id, parent_id, name, sort_order, access_roles, doc_folder_roles(id) AS effective_roles
+                    FROM doc_folders WHERE doc_folder_visible(id, $1) ORDER BY sort_order, lower(name)`, [role]),
+      pool.query(`SELECT ${DOC_COLS} ${DOC_FROM} WHERE doc_folder_visible(d.folder_id, $1) ORDER BY lower(d.title)`, [role]),
     ]);
     return { folders: folders.rows, docs: docs.rows };
   });
@@ -78,14 +98,15 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const like = `%${likeEscape(q)}%`;
     const { rows } = await pool.query(
       `SELECT ${DOC_COLS}, CASE WHEN coalesce(v.content_text, v.content) ILIKE $1 THEN substr(coalesce(v.content_text, v.content), greatest(1, strpos(lower(coalesce(v.content_text, v.content)), lower($2)) - 60), 180) END AS excerpt
-         ${DOC_FROM} WHERE d.title ILIKE $1 OR coalesce(v.content_text, v.content) ILIKE $1 OR v.file_name ILIKE $1 OR array_to_string(d.tags, ' ') ILIKE $1
-        ORDER BY (d.title ILIKE $1) DESC, d.updated_at DESC LIMIT 50`, [like, q]);
+         ${DOC_FROM} WHERE (d.title ILIKE $1 OR coalesce(v.content_text, v.content) ILIKE $1 OR v.file_name ILIKE $1 OR array_to_string(d.tags, ' ') ILIKE $1)
+          AND doc_folder_visible(d.folder_id, $3)
+        ORDER BY (d.title ILIKE $1) DESC, d.updated_at DESC LIMIT 50`, [like, q, roleOf(req)]);
     return rows;
   });
 
   app.get('/api/docs/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
-    const d = await pool.query(`SELECT ${DOC_COLS}, v.content ${DOC_FROM} WHERE d.id = $1`, [id]);
+    const d = await pool.query(`SELECT ${DOC_COLS}, v.content ${DOC_FROM} WHERE d.id = $1 AND doc_folder_visible(d.folder_id, $2)`, [id, roleOf(req)]);
     if (!d.rows[0]) throw notFound();
     const versions = await pool.query(
       `SELECT version, comment, created_by, created_at, file_name, file_size, file_sha256, octet_length(content) AS content_size
@@ -95,6 +116,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
 
   app.get('/api/docs/:id/versions/:v', async (req) => {
     const p = z.object({ id: uuid, v: z.coerce.number().int().min(1) }).parse(req.params);
+    await docVisible(p.id, roleOf(req));
     const { rows } = await pool.query('SELECT version, content, format, file_name, file_size, comment, created_by, created_at FROM doc_versions WHERE doc_id = $1 AND version = $2', [p.id, p.v]);
     if (!rows[0]) throw notFound();
     return rows[0];
@@ -104,6 +126,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
   app.get('/api/docs/:id/file', async (req, reply) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const { v } = z.object({ v: z.coerce.number().int().min(1).optional() }).parse(req.query);
+    await docVisible(id, roleOf(req));
     const { rows } = await pool.query<{ title: string; classification: string; status: string; file_name: string | null; file_mime: string | null; file_data: Buffer | null; content: string | null; format: string; version: number }>(
       `SELECT d.title, d.classification, d.status, x.file_name, x.file_mime, x.file_data, x.content, x.format, x.version FROM docs d
          JOIN doc_versions x ON x.doc_id = d.id AND x.version = coalesce($2, d.version) WHERE d.id = $1`, [id, v ?? null]);
@@ -124,6 +147,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
   // Mitgelieferte Dokumente (Konzepte, Handbuch): gebautes PDF aus dem Image, immer die Fassung des installierten Stands
   app.get('/api/docs/:id/pdf', async (req, reply) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await docVisible(id, roleOf(req));
     const { rows } = await pool.query<{ title: string; classification: string; system_key: string | null; version: number }>(
       'SELECT title, classification, system_key, version FROM docs WHERE id = $1', [id]);
     const r = rows[0];
@@ -144,7 +168,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const u = mustUser(req);
     const b = createPage.parse(req.body);
     const pc = pageContent(b.content, b.format);
-    await folderExists(b.folder_id);
+    await folderExists(b.folder_id, u.role);
     const client = await pool.connect();
     let id = '';
     try {
@@ -168,7 +192,9 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const id = uuid.parse((req.params as { id: string }).id);
     const b = updateDoc.parse(req.body);
     const pc = b.content !== undefined ? pageContent(b.content, b.format) : null;
-    await folderExists(b.folder_id);
+    await docVisible(id, u.role);
+    await folderExists(b.folder_id, u.role);
+    await noWidening((await pool.query<{ folder_id: string | null }>('SELECT folder_id FROM docs WHERE id = $1', [id])).rows[0]?.folder_id ?? null, b.folder_id, u.role);
     const client = await pool.connect();
     let version = b.base_version;
     let newVersion = false;
@@ -204,6 +230,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
     const b = statusBody.parse(req.body);
+    await docVisible(id, u.role);
     const { rows } = await pool.query<{ title: string; version: number }>(
       `UPDATE docs SET status = $2, approved_by = CASE WHEN $2 = 'freigegeben' THEN $3 ELSE NULL END,
               approved_at = CASE WHEN $2 = 'freigegeben' THEN now() ELSE NULL END, updated_at = now(), updated_by = $3
@@ -225,7 +252,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
   app.post('/api/docs/folders', async (req, reply) => {
     const u = mustUser(req);
     const b = folderBody.parse(req.body);
-    await folderExists(b.parent_id);
+    await folderExists(b.parent_id, u.role);
     try {
       const { rows } = await pool.query<{ id: string }>('INSERT INTO doc_folders (parent_id, name, created_by) VALUES ($1,$2,$3) RETURNING id', [b.parent_id, b.name, u.username]);
       await writeAudit(pool, req, { action: 'doc.folder.create', entityType: 'doc', entityId: rows[0]!.id, details: { name: b.name } });
@@ -238,9 +265,13 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
   });
 
   app.put('/api/docs/folders/:id', async (req) => {
+    const role = roleOf(req);
     const id = uuid.parse((req.params as { id: string }).id);
     const b = folderBody.parse(req.body);
-    await folderExists(b.parent_id);
+    const cur = (await pool.query<{ parent_id: string | null }>('SELECT parent_id FROM doc_folders WHERE id = $1 AND doc_folder_visible(id, $2)', [id, role])).rows[0];
+    if (!cur) throw notFound();
+    await folderExists(b.parent_id, role);
+    await noWidening(cur.parent_id, b.parent_id, role);
     // keine Schleifen: neuer Elternordner darf nicht unterhalb liegen
     if (b.parent_id) {
       const loop = await pool.query(`WITH RECURSIVE up AS (SELECT id, parent_id FROM doc_folders WHERE id = $1
@@ -259,8 +290,24 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     return { ok: true };
   });
 
+  // Ordner auf Gruppen beschränken (nur Admins). roles null = alle mit Doku-Zugriff, [] = nur Admins.
+  app.put('/api/docs/folders/:id/access', { preHandler: requireAdmin }, async (req) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const b = accessBody.parse(req.body);
+    const roles = b.roles ? [...new Set(b.roles)].sort() : null;
+    const { rows } = await pool.query<{ name: string; before: string[] | null }>(
+      `UPDATE doc_folders f SET access_roles = $2 FROM (SELECT access_roles FROM doc_folders WHERE id = $1) o
+        WHERE f.id = $1 RETURNING f.name, o.access_roles AS before`, [id, roles]);
+    if (!rows[0]) throw notFound();
+    await writeAudit(pool, req, { action: 'doc.folder.access', entityType: 'doc', entityId: id,
+      details: { name: rows[0].name, before: rows[0].before ?? 'alle', after: roles ?? 'alle' } });
+    return { ok: true, access_roles: roles };
+  });
+
   app.delete('/api/docs/folders/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    const vis = await pool.query('SELECT 1 FROM doc_folders WHERE id = $1 AND doc_folder_visible(id, $2)', [id, roleOf(req)]);
+    if (!vis.rowCount) throw notFound();
     const used = await pool.query('SELECT 1 FROM docs WHERE folder_id = $1 UNION ALL SELECT 1 FROM doc_folders WHERE parent_id = $1 LIMIT 1', [id]);
     if (used.rowCount) throw new HttpError(409, 'Der Ordner ist nicht leer', 'folder_not_empty');
     const { rows } = await pool.query<{ name: string }>('DELETE FROM doc_folders WHERE id = $1 RETURNING name', [id]);
