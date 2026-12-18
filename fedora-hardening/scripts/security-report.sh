@@ -58,12 +58,26 @@ if command -v journalctl >/dev/null 2>&1; then
   st=pass; (( ssh_fail > 50 )) && st=warn
   add "SSH" "Fehlgeschlagene SSH-Anmeldungen (24 h)" "$st" "${ssh_fail} Fehlversuch(e)"
 fi
-# Letzter AIDE-Lauf ohne Abweichung
-if systemctl list-unit-files aide-check.service >/dev/null 2>&1; then
+# Letzter AIDE-Lauf ohne Abweichung. aide-abgleich übernimmt Änderungen aus signierten Paketupdates selbst
+# und schreibt sein Ergebnis nach /var/lib/aide-abgleich/status (zeilenweise gelesen, nie als Shell eingelesen).
+AIDE_STATUS=/var/lib/aide-abgleich/status
+aide_st() { sed -n "s/^$1=//p" "$AIDE_STATUS" 2>/dev/null | head -1; }
+if [[ -f "$AIDE_STATUS" ]] && systemctl list-unit-files aide-check.service >/dev/null 2>&1; then
+  a_erg=$(aide_st ERGEBNIS); a_n=$(aide_st GEAENDERT); a_off=$(aide_st OFFEN); a_pk=$(aide_st PAKETE)
+  a_bsp=$(aide_st OFFEN_BEISPIELE); a_prot=$(aide_st PROTOKOLL); a_zeit=$(aide_st ZEIT)
+  a_wann=$(date -d "@${a_zeit:-0}" '+%d.%m.%Y %H:%M' 2>/dev/null)
+  case "$a_erg" in
+    sauber)      add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" pass "keine Veränderungen gefunden (${a_wann})" ;;
+    uebernommen) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" pass "${a_n} Änderung(en) nach Paketupdates geprüft (rpm -V, ${a_pk} signierte Pakete) und am ${a_wann} übernommen – Protokoll: sudo less ${a_prot}" ;;
+    manuell)     add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" pass "Stand am ${a_wann} von Hand übernommen – Protokoll: sudo less ${a_prot}" ;;
+    offen)       add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "${a_off} von ${a_n} Änderung(en) nicht durch Paketupdates erklärbar (${a_bsp}) – prüfen: sudo less ${a_prot}; nach Kontrolle übernehmen: sudo aide-abgleich --uebernehmen" ;;
+    *)           add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "AIDE-Prüfung fehlgeschlagen (${a_wann}) – sudo journalctl -u aide-check" ;;
+  esac
+elif systemctl list-unit-files aide-check.service >/dev/null 2>&1; then
   res=$(systemctl show aide-check.service -p Result --value 2>/dev/null)
   case "$res" in
     success) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" pass "keine Veränderungen gefunden" ;;
-    exit-code) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "Dateien wurden verändert – prüfen mit: sudo journalctl -u aide-check (nach Updates normal; danach Datenbank erneuern: sudo aide --update)" ;;
+    exit-code) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "Dateien wurden verändert – prüfen mit: sudo journalctl -u aide-check (nach Updates normal; Abgleich nach Paketupdates einrichten: sudo fedora-hardening/scripts/install-aide-abgleich.sh)" ;;
     *) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" info "noch nicht gelaufen" ;;
   esac
 fi

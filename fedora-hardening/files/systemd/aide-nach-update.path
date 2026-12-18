@@ -1,0 +1,10 @@
+[Unit]
+Description=AIDE-Prüfung nach Paketupdates (dnf, dnf-automatic, Cockpit/PackageKit, rpm)
+
+[Path]
+# Jede schreibende Paketoperation schließt die Paketdatenbank nach dem Schreiben; reine Abfragen nicht.
+PathChanged=/usr/lib/sysimage/rpm/rpmdb.sqlite
+Unit=aide-nach-update.service
+
+[Install]
+WantedBy=paths.target

@@ -109,6 +109,8 @@ warn() { printf '   \033[33m!\033[0m %s\n' "$*"; }
 install_file() { # src dest mode
   install -D -m "${3:-0644}" -o root -g root "$1" "$2"
   restorecon -F "$2" 2>/dev/null || true
+  # Prüfsumme für den AIDE-Abgleich festhalten: selbst eingespielte Dateien gelten dann nicht als Abweichung
+  [[ -x /usr/local/sbin/aide-abgleich ]] && /usr/local/sbin/aide-abgleich --eigene "$2" 2>/dev/null || true
 }
 
 # -----------------------------------------------------------------------------
@@ -429,9 +431,10 @@ step "13. Dateiintegrität – AIDE (SI-7)"
 if [[ ! -f /var/lib/aide/aide.db.gz ]]; then
   aide --init >/dev/null 2>&1 && mv -f /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz && ok "AIDE-Datenbank initialisiert"
 fi
-install_file "${FILES}/systemd/aide-check.service" /etc/systemd/system/aide-check.service
-install_file "${FILES}/systemd/aide-check.timer" /etc/systemd/system/aide-check.timer
-systemctl daemon-reload && systemctl enable --now aide-check.timer >/dev/null && ok "AIDE-Timer aktiv"
+# Prüfung täglich und nach jedem Paketupdate; Änderungen aus signierten Paketupdates übernimmt aide-abgleich
+# selbst (rpm -V), alles andere bleibt als Warnung in der Härtung stehen.
+"${HERE}/install-aide-abgleich.sh" >/dev/null && ok "AIDE-Timer aktiv, Abgleich nach Paketupdates (aide-nach-update.path)" \
+  || warn "AIDE-Abgleich konnte nicht eingerichtet werden"
 
 # -----------------------------------------------------------------------------
 step "14. Dienstkonto & rootless Docker (SYS.1.6)"

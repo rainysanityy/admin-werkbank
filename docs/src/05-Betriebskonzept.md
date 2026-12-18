@@ -93,7 +93,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 | Intervall | Tätigkeit |
 |---|---|
-| täglich (automatisch) | Backup 02:15, Aufbewahrungslauf, Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Alarm in der Glocke bei Abweichung), Sicherheitsupdates, AIDE-Prüfung |
+| täglich (automatisch) | Backup 02:15, Aufbewahrungslauf, Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Alarm in der Glocke bei Abweichung), Sicherheitsupdates, AIDE-Prüfung (zusätzlich nach jedem Paketupdate; Änderungen aus signierten Paketen gleicht `aide-abgleich` per `rpm -V` selbst ab, alles andere bleibt Warnung in der Härtung) |
 | wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
 | monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
 | vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |

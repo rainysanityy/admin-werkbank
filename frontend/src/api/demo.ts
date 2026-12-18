@@ -643,7 +643,7 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Betrieb', 'Plattenplatz /var', 'warn', '83 % belegt (Hinweis ab 80 %, Abweichung ab 90 %)'),
   H('Betrieb', 'Uhrzeit (NTP)', 'pass', 'Abweichung 0.000213 s (Soll: unter 1 s)'),
   H('SSH', 'Fehlgeschlagene SSH-Anmeldungen (24 h)', 'pass', '3 Fehlversuch(e)'),
-  H('Updates & Integrität', 'Letzte AIDE-Integritätsprüfung', 'pass', 'keine Veränderungen gefunden'),
+  H('Updates & Integrität', 'Letzte AIDE-Integritätsprüfung', 'pass', '214 Änderung(en) nach Paketupdates geprüft (rpm -V, 9 signierte Pakete) und am 18.12.2026 06:41 übernommen – Protokoll: sudo less /var/log/aide-abgleich/20261218-064112-uebernommen.log'),
   H('SSH', 'HostbasedAuthentication no, IgnoreRhosts yes', 'pass'), H('SSH', 'Kein Tunnel/GatewayPorts/Kompression', 'pass'), H('SSH', 'StrictModes yes', 'pass'),
   H('SSH', 'Private Host-Schlüssel nur für root', 'pass'),
   H('SELinux', 'Keine Dienste ohne SELinux-Einschränkung', 'pass'),

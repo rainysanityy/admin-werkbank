@@ -235,13 +235,23 @@
       ansible.builtin.shell: aide --init && mv -f /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
       args: { creates: /var/lib/aide/aide.db.gz }
       tags: [aide]
-    - name: AIDE-Timer
+    - name: AIDE-Abgleich nach Paketupdates (übernimmt nur per rpm -V bestätigte Paketänderungen)
+      ansible.builtin.copy: { src: "{{ playbook_dir }}/../scripts/aide-abgleich.sh", dest: /usr/local/sbin/aide-abgleich, mode: "0755" }
+      tags: [aide]
+    - name: AIDE-Timer und Auslöser nach Paketupdates
       ansible.builtin.copy: { src: "{{ files_dir }}/systemd/{{ item }}", dest: "/etc/systemd/system/{{ item }}", mode: "0644" }
-      loop: [aide-check.service, aide-check.timer]
+      loop: [aide-check.service, aide-check.timer, aide-nach-update.path, aide-nach-update.service]
       notify: daemon reload
       tags: [aide]
-    - name: AIDE-Timer aktiv
-      ansible.builtin.systemd: { name: aide-check.timer, enabled: true, state: started, daemon_reload: true }
+    - name: Prüfsummen der eingespielten AIDE-Dateien festhalten
+      ansible.builtin.command: >-
+        /usr/local/sbin/aide-abgleich --eigene /usr/local/sbin/aide-abgleich /etc/systemd/system/aide-check.service
+        /etc/systemd/system/aide-check.timer /etc/systemd/system/aide-nach-update.path /etc/systemd/system/aide-nach-update.service
+      changed_when: false
+      tags: [aide]
+    - name: AIDE-Timer und Auslöser aktiv
+      ansible.builtin.systemd: { name: "{{ item }}", enabled: true, state: started, daemon_reload: true }
+      loop: [aide-check.timer, aide-nach-update.path]
       tags: [aide]
 
     # ------------------------------------------------------------ Docker rootless

@@ -1,0 +1,8 @@
+[Unit]
+Description=AIDE-Prüfung nach Paketupdate (wartet, bis dnf/rpm fertig sind)
+
+[Service]
+Type=oneshot
+TimeoutStartSec=5h
+ExecStartPre=/usr/local/sbin/aide-abgleich --warten
+ExecStart=/usr/bin/systemctl start aide-check.service

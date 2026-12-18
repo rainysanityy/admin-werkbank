@@ -42,7 +42,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Konten | pwquality, faillock (5 Versuche), UMASK 027, YESCRYPT, sudo-I/O-Logging, Root gesperrt | ORP.4 | AC-2, AC-7, IA-5 |
 | Protokollierung | auditd (Identitäten, Privilegien, Module, Zeit, Container, Werkbank-Secrets, immutable), journald persistent + FSS-Siegel | OPS.1.1.5 | AU-2, AU-9, AU-12 |
 | Updates | dnf(5)-automatic: Sicherheitsupdates automatisch, Neustart bei Bedarf | OPS.1.1.3 | SI-2 |
-| Integrität | AIDE-Datenbank + täglicher Timer | SYS.1.1, SYS.1.3 | SI-7 |
+| Integrität | AIDE-Datenbank, Prüfung täglich und nach jedem Paketupdate; Abgleich übernimmt nur per `rpm -V` bestätigte Änderungen signierter Pakete (`aide-abgleich`, Protokoll `/var/log/aide-abgleich/`) | SYS.1.1, SYS.1.3, DER.1 | SI-7 |
 | Zeit | chrony mit internen Quellen | OPS.1.1.5 | AU-8 |
 | Kryptografie | systemweite Crypto-Policy `BSI` (falls verfügbar) sonst `DEFAULT:NO-SHA1` | CON.1 | SC-13 |
 | Container | Docker CE **rootless** unter Dienstkonto `werkbank` (nologin), rootful Daemon deaktiviert, Host-SELinux enforcing (Container-Labeling rootless aus: Datenverzeichnis liegt in /home), slirp4netns (echte Client-IP) | SYS.1.6 | CM-7, AC-6 |
@@ -117,3 +117,25 @@ davor warnt, in `%UserProfile%\.wslconfig` unter `[wsl2]` die Zeile `kernelComma
 ## Cockpit (optional)
 
 `COCKPIT=yes` gibt die Cockpit-Weboberfläche auf Port 9090 frei (nur TLS, Anmeldung per PAM mit lokalem Konto, `root` gesperrt, faillock). Standard ist aus: `cockpit.socket` wird deaktiviert, der Port bleibt zu. `COCKPIT_CIDR=10.10.0.0/24` beschränkt den Zugriff optional auf ein Netz. `verify.sh` liest die Einstellung aus `hardening.env`.
+
+## AIDE nach Updates (`aide-abgleich`)
+
+Nach Paketupdates meldet AIDE die neuen Programmdateien als verändert. `/usr/local/sbin/aide-abgleich`
+(eingerichtet von `harden.sh` bzw. `scripts/install-aide-abgleich.sh`) läuft täglich und nach jeder
+Paketinstallation (`aide-nach-update.path` beobachtet die rpm-Datenbank, wartet bis dnf/rpm fertig sind) und
+übernimmt den neuen Stand nur, wenn **jede** gemeldete Änderung erklärbar ist:
+
+| Änderung | wird übernommen, wenn … |
+|---|---|
+| Datei geändert/neu | sie zu einem seit dem letzten Stand installierten, **signierten** Paket gehört und `rpm -V` Inhalt, Größe, Rechte und Eigentümer bestätigt (Dateien ohne festen Paketinhalt, z. B. `%config` mit `%verify(not md5)` oder `%ghost`, zählen nicht) |
+| von Paketskripten erzeugt | ld.so.cache, depmod, hwdb, Caches, alternatives, `.rpmnew`; initramfs/Bootloader, CA-Liste, SELinux- und Krypto-Richtlinie nur, wenn das zuständige Paket gerade aktualisiert wurde |
+| Verzeichnis | es zu einem installierten Paket gehört und nicht für alle beschreibbar ist |
+| entfernt | die Datei zu keinem installierten Paket mehr gehört |
+| eigene Skripte | die Werkbank-Installation sie eingespielt und dabei die SHA-256 festgehalten hat (`aide-abgleich --eigene`) |
+
+`/etc/passwd`, `shadow`, `group`, `gshadow` und `sudoers` werden nie automatisch übernommen. Bleibt auch nur
+eine Änderung unerklärt, wird **nichts** übernommen: Die Härtung zeigt eine Warnung mit Beispielen und dem
+Protokollpfad. Nach eigener Kontrolle: `sudo aide-abgleich --uebernehmen` (zeigt die Liste, fragt nach,
+protokolliert wer). Status: `sudo aide-abgleich --status`. Protokolle (180 Tage, nur root) unter
+`/var/log/aide-abgleich/`, Zusammenfassung im Journal (`journalctl -t aide-abgleich`) und damit auch auf dem
+Log-Server.

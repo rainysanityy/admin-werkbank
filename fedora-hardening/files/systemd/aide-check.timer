@@ -4,6 +4,8 @@ Description=Tägliche AIDE-Prüfung
 [Timer]
 OnCalendar=*-*-* 04:30:00
 RandomizedDelaySec=15m
+# Nach einem Neustart (z. B. von dnf-automatic nach Kernel-Updates) ebenfalls prüfen
+OnBootSec=20min
 Persistent=true
 
 [Install]

@@ -1,8 +1,12 @@
 [Unit]
-Description=AIDE Dateiintegritätsprüfung
+Description=AIDE Dateiintegritätsprüfung (mit Abgleich nach Paketupdates)
+Documentation=file:/usr/local/sbin/aide-abgleich
 
 [Service]
 Type=oneshot
-ExecStart=/usr/sbin/aide --check
+# Prüft mit AIDE und übernimmt Änderungen nur, wenn jede einzelne aus einem signierten Paketupdate stammt
+# (rpm -V). Sonst bleibt die alte Datenbank und der Dienst endet mit Fehler (Warnung in der Härtung).
+ExecStart=/usr/local/sbin/aide-abgleich
+TimeoutStartSec=4h
 Nice=19
 IOSchedulingClass=idle

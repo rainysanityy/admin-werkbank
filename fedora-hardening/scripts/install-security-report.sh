@@ -17,6 +17,9 @@ OUT_DIR=/var/lib/werkbank-security
 install -d -m 0755 -o root -g root "$LIBEXEC" "$OUT_DIR"
 install -m 0755 -o root -g root "$HERE/verify.sh" "$LIBEXEC/verify.sh"
 install -m 0755 -o root -g root "$HERE/security-report.sh" "$LIBEXEC/security-report.sh"
+# AIDE-Prüfung mit Abgleich nach Paketupdates (Prüfsummen der eingespielten Skripte festhalten)
+"$HERE/install-aide-abgleich.sh" || echo "WARN: AIDE-Abgleich konnte nicht eingerichtet werden"
+[[ -x /usr/local/sbin/aide-abgleich ]] && /usr/local/sbin/aide-abgleich --eigene "$LIBEXEC/verify.sh" "$LIBEXEC/security-report.sh"
 
 cat > /etc/systemd/system/werkbank-security-report.service <<UNIT
 [Unit]
