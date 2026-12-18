@@ -1,9 +1,10 @@
 /**
  * Anwesenheit & Vertretung: wer ist heute da, wer vertritt wen, wer hat Rufbereitschaft – dazu eine Monatsübersicht
- * (Personen × Tage) und eine Liste. Einträge: Urlaub, Abwesend (ohne Grund), Dienstreise, Fortbildung, Mobiles Arbeiten,
- * Rufbereitschaft (mit Erreichbarkeit). Bewusst ohne „krank“ (Gesundheitsdaten).
+ * (Personen × Tage) und eine Liste. Einträge: persönlich abwesend (ohne Grund), dienstlich abwesend, mobiles Arbeiten,
+ * Rufbereitschaft (mit Erreichbarkeit). Bewusst ohne Grund wie „krank“ (Gesundheitsdaten).
  */
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { CalEntry, CalKind, CalPerson } from '../api/types';
 import { useCanEdit } from '../auth/AuthProvider';
@@ -12,10 +13,8 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, 
 import { fmtDate, initials } from '../util/format';
 
 export const CAL_KIND: Record<CalKind, { label: string; short: string; icon: string; away: boolean }> = {
-  urlaub: { label: 'Urlaub', short: 'U', icon: 'beach', away: true },
-  abwesend: { label: 'Abwesend', short: 'A', icon: 'user_off', away: true },
-  dienstreise: { label: 'Dienstreise', short: 'D', icon: 'plane', away: true },
-  fortbildung: { label: 'Fortbildung', short: 'F', icon: 'school', away: true },
+  persoenlich: { label: 'Persönlich abwesend', short: 'P', icon: 'user_off', away: true },
+  dienstlich: { label: 'Dienstlich abwesend', short: 'D', icon: 'briefcase', away: true },
   mobil: { label: 'Mobiles Arbeiten', short: 'M', icon: 'home_share', away: false },
   rufbereitschaft: { label: 'Rufbereitschaft', short: 'R', icon: 'phone_call', away: false },
 };
@@ -38,7 +37,7 @@ function workdays(e: CalEntry): number {
 }
 
 type Form = { id: string | null; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string; deputy_name: string; deputy_sub: string | null; contact: string; note: string };
-const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'urlaub', person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '' });
+const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'persoenlich', person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '' });
 
 function EntryDialog({ form, onClose, people, onSaved }: { form: Form | null; onClose: () => void; people: CalPerson[]; onSaved: () => void }) {
   const [f, setF] = useState<Form | null>(form);
@@ -93,9 +92,9 @@ function EntryDialog({ form, onClose, people, onSaved }: { form: Form | null; on
             <input id="tc-contact" className="input" maxLength={80} value={f.contact} placeholder="z. B. Bereitschaftshandy 0170 …" onChange={(e) => setF({ ...f, contact: e.target.value })} /></div>
         ) : null}
         <div className="field span-2"><label htmlFor="tc-note">Bemerkung</label>
-          <input id="tc-note" className="input" maxLength={300} value={f.note} placeholder={f.kind === 'abwesend' ? 'ohne Grund – bitte keine Gesundheitsangaben' : ''} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+          <input id="tc-note" className="input" maxLength={300} value={f.note} placeholder={f.kind === 'persoenlich' ? 'ohne Grund – bitte keine Gesundheitsangaben' : f.kind === 'dienstlich' ? 'z. B. Dienstreise, Fortbildung, Außentermin' : ''} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
       </div>
-      {f.kind === 'abwesend' ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> „Abwesend“ nennt bewusst keinen Grund. Krankmeldungen gehören nicht in die Werkbank.</p> : null}
+      {f.kind === 'persoenlich' ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> „Persönlich abwesend“ nennt bewusst keinen Grund (Urlaub, Krankheit …). Gesundheitsangaben gehören nicht in die Werkbank.</p> : null}
     </Dialog>
   );
 }
@@ -233,6 +232,7 @@ export function TeamCalendar() {
   const monthLabel = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(`${first}T12:00:00`));
   return (
     <>
+      <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Anwesenheit &amp; Vertretung</nav>
       <PageHead title="Anwesenheit & Vertretung" sub="Wer ist da, wer vertritt wen, wer hat Rufbereitschaft">
         {canEdit ? <button className="btn filled" onClick={() => setForm(blank(todayIso()))}><Icon name="add" size={20} /> Eintrag</button> : null}
       </PageHead>

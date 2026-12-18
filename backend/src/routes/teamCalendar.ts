@@ -1,9 +1,9 @@
 /**
  * Anwesenheit & Vertretung (Seite „anwesenheit“, Admins und Rollen mit Freigabe – Prüfung im Auth-Hook):
- * wer ist wann nicht da (Urlaub, abwesend, Dienstreise, Fortbildung) und wer vertritt, wer arbeitet mobil,
+ * wer ist wann nicht da (persönlich oder dienstlich abwesend) und wer vertritt, wer arbeitet mobil,
  * wer hat Rufbereitschaft (mit Erreichbarkeit).
  *
- * Datenschutz: bewusst kein Grund „krank“ (Gesundheitsdaten) – „Abwesend“ nennt keinen Grund. Einträge werden
+ * Datenschutz: kein Grund (Urlaub, krank …) – „persönlich abwesend“ nennt keinen Grund (Gesundheitsdaten). Einträge werden
  * 400 Tage nach ihrem Ende gelöscht (purgeTeamCalendar, täglich). Protokoll ohne Bemerkungstext.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -15,10 +15,11 @@ import type { DbClient } from '../db.js';
 import { withTx } from '../db.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 
-export const CAL_KINDS = ['urlaub', 'abwesend', 'dienstreise', 'fortbildung', 'mobil', 'rufbereitschaft'] as const;
+/** persönlich abwesend, dienstlich abwesend, mobiles Arbeiten (Migration 050) und Rufbereitschaft */
+export const CAL_KINDS = ['persoenlich', 'dienstlich', 'mobil', 'rufbereitschaft'] as const;
 export type CalKind = (typeof CAL_KINDS)[number];
 /** Arten, bei denen die Person nicht erreichbar ist (mit Vertretung) */
-export const AWAY_KINDS: CalKind[] = ['urlaub', 'abwesend', 'dienstreise', 'fortbildung'];
+export const AWAY_KINDS: CalKind[] = ['persoenlich', 'dienstlich'];
 export const KEEP_DAYS = 400;
 const MAX_RANGE_DAYS = 400;
 

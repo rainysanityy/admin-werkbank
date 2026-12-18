@@ -19,9 +19,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
 * **Sicherheit:** Härtung aller Server, auffällige Anmeldungen (SSH, sudo) und die Zugriffsüberprüfung je Quartal.
 * **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
-* **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Zertifikats-Decoder und Firewall-Antrag. Welche Rolle welches Werkzeug nutzt, legen Admins fest.
-* **Besprechungen:** Protokolle mit Anwesenheitsliste, Beschlüssen und Aufgaben, die direkt ins Kanban gehen.
-* **Anwesenheit & Vertretung:** wer ist da, wer vertritt wen, wer hat Rufbereitschaft.
+* **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Zertifikats-Decoder und Firewall-Antrag, dazu für die Leitungsebene **Besprechungen** (Protokolle mit Anwesenheitsliste, Aufgaben direkt ins Kanban) und **Anwesenheit & Vertretung** (wer ist da, wer vertritt wen, Rufbereitschaft). Welche Rolle welches Werkzeug nutzt, legen Admins fest.
 * **Protokoll:** nachvollziehen, wer wann was getan hat.
 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
@@ -1242,7 +1240,9 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 # Besprechungen
 
-Unter **Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe; Admins geben die Seite unter *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten).
+Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe; Die Kachel erscheint unter *Werkzeuge*, sobald die Rolle die Seite hat; Admins geben sie unter *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten), nicht unter *Werkzeuge → Berechtigungen*.
+
+![Werkzeuge der Abteilungsleitung: Besprechungen und Anwesenheit als Kacheln](../screenshots/199-werkzeuge-abteilungsleitung.png)
 
 ![Besprechungen: Übersicht nach Monaten, mit Reihe, Anwesenheit und offenen Aufgaben](../screenshots/190-besprechungen.png)
 
@@ -1272,7 +1272,7 @@ Die Suche oben findet Titel, Notizen, Punkte und Teilnehmende; die Chips filtern
 
 # Anwesenheit & Vertretung
 
-Unter **Anwesenheit** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
+Unter **Werkzeuge → Anwesenheit & Vertretung** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
 
 ![Anwesenheit & Vertretung: heute, nächste 14 Tage und Monatsübersicht](../screenshots/196-anwesenheit.png)
 
@@ -1284,14 +1284,14 @@ Oben drei Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 
 | Art | Bedeutung | Zusatzfeld |
 |---|---|---|
-| Urlaub, Dienstreise, Fortbildung | nicht im Haus | Vertretung |
-| Abwesend | nicht da, **ohne Grund** | Vertretung |
+| Persönlich abwesend | nicht da, **ohne Grund** (Urlaub, Krankheit, Gleitzeit …) | Vertretung |
+| Dienstlich abwesend | dienstlich unterwegs (Dienstreise, Fortbildung, Außentermin) | Vertretung |
 | Mobiles Arbeiten | erreichbar, aber nicht vor Ort | – |
 | Rufbereitschaft | zuständig außerhalb der Arbeitszeit | Erreichbar über (z. B. Bereitschaftshandy) |
 
 * Abwesenheiten derselben Person dürfen sich nicht überschneiden (die Werkbank nennt den vorhandenen Eintrag). Rufbereitschaften dürfen parallel laufen (z. B. Linux und Windows).
 * Ist die **Vertretung in der Zeit selbst abwesend**, wird trotzdem gespeichert, aber ein Hinweis erscheint.
-* **Keine Krankmeldungen:** *Abwesend* nennt bewusst keinen Grund. Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung.
+* **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung.
 * Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
 
 ![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)

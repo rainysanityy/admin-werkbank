@@ -163,17 +163,17 @@ let CAL: CalEntry[] = [
   e('rufbereitschaft', 'Tim Beispiel', -2, 4, { contact: 'Bereitschaftshandy 0170 1234567' }),
   e('rufbereitschaft', 'Lara Muster', 5, 11, { contact: 'Bereitschaftshandy 0170 1234567' }),
   e('rufbereitschaft', 'Max Beispiel', 12, 18, { contact: 'Bereitschaftshandy 0170 1234567' }),
-  e('urlaub', 'Lara Muster', 0, 2, { deputy_name: 'Max Beispiel', deputy_sub: 'demo' }),
-  e('urlaub', 'Max Beispiel', 6, 13, { deputy_name: 'Tim Beispiel', deputy_sub: 'u3', note: 'Jahreswechsel' }),
-  e('urlaub', 'Sabine Hoffmann', 7, 16, { deputy_name: 'Dr. Petra Lange' }),
-  e('fortbildung', 'Tim Beispiel', 19, 21, { deputy_name: 'Lara Muster', deputy_sub: 'u2', note: 'Linux-Härtung' }),
-  e('dienstreise', 'Sabine Hoffmann', -6, -5, { deputy_name: 'Max Beispiel', deputy_sub: 'demo' }),
+  e('persoenlich', 'Lara Muster', 0, 2, { deputy_name: 'Max Beispiel', deputy_sub: 'demo' }),
+  e('persoenlich', 'Max Beispiel', 6, 13, { deputy_name: 'Tim Beispiel', deputy_sub: 'u3', note: 'Jahreswechsel' }),
+  e('persoenlich', 'Sabine Hoffmann', 7, 16, { deputy_name: 'Dr. Petra Lange' }),
+  e('dienstlich', 'Tim Beispiel', 19, 21, { deputy_name: 'Lara Muster', deputy_sub: 'u2', note: 'Fortbildung Linux-Härtung' }),
+  e('dienstlich', 'Sabine Hoffmann', -6, -5, { deputy_name: 'Max Beispiel', deputy_sub: 'demo', note: 'Dienstreise Berlin' }),
   e('mobil', 'Lena Weber', 0, 0),
   e('mobil', 'Tim Beispiel', 1, 1),
-  e('abwesend', 'Jonas Klein', 0, 1),
-  e('urlaub', 'Lena Weber', 9, 10, { deputy_name: 'Jonas Klein' }),
+  e('persoenlich', 'Jonas Klein', 0, 1),
+  e('persoenlich', 'Lena Weber', 9, 10, { deputy_name: 'Jonas Klein' }),
 ];
-const AWAY: CalKind[] = ['urlaub', 'abwesend', 'dienstreise', 'fortbildung'];
+const AWAY: CalKind[] = ['persoenlich', 'dienstlich'];
 const same = (a: { person_sub: string | null; person_name: string }, b: { person_sub: string | null; person_name: string }) =>
   (!!a.person_sub && a.person_sub === b.person_sub) || a.person_name.toLowerCase() === b.person_name.toLowerCase();
 const dmy = (s: string) => s.split('-').reverse().join('.');

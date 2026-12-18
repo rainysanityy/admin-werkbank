@@ -313,7 +313,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Kanban-Übernahme:** legt Aufgaben über denselben Weg wie die Seite *Aufgaben* an (gleiche Prüfungen für Zuständige, Projekt und Termine) und verlangt zusätzlich *Aufgaben: Bearbeiten* – die Freigabe *Besprechungen* öffnet keinen Umweg ins Kanban. Zuständig wird nur, wer Aufgaben bearbeiten darf; sonst bleibt die Aufgabe ohne Zuständige.
 * **Integrität:** abgeschlossene Besprechungen sind unveränderlich, bis Admins oder die anlegende Person sie wieder öffnen (`meeting.finalize`, `meeting.reopen` im Protokoll); optimistisches Sperren gegen gleichzeitiges Überschreiben. Konto-Kennungen, die es nicht gibt, werden zu reinen Namen.
 * **Eingaben:** alle Felder mit Längengrenzen und Steuerzeichen-Bereinigung, Darstellung nur als Text (kein HTML), Druckansicht ohne Skripte. Das Protokoll speichert Titel, Datum und Anzahlen, keine Notiztexte.
-* **Anwesenheit:** keine Gesundheitsdaten (kein Grund *krank*), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen.
+* **Anwesenheit:** keine Gesundheitsdaten (nur *persönlich abwesend*, kein Grund), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen.
 
 ## Sicherheit über alle Server: Härtung, Anmeldungen, Zugriffsprüfung (ab Dezember 2026)
 

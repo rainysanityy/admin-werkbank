@@ -71,7 +71,7 @@ function NewMeetingDialog({ open, onClose, meetings, series, preset }: {
   const submit = async () => {
     let id = '';
     const body = { ...f, start_time: f.start_time || null, end_time: f.end_time || null, follow_up_of: follow && last ? last.id : null };
-    if (await save(async () => { id = (await api.post<Meeting>('/api/meetings', body)).id; }, 'Besprechung angelegt')) nav(`/besprechungen/${id}`);
+    if (await save(async () => { id = (await api.post<Meeting>('/api/meetings', body)).id; }, 'Besprechung angelegt')) nav(`/werkzeuge/besprechungen/${id}`);
   };
   return (
     <Dialog open={open} title="Neue Besprechung" onClose={onClose}
@@ -105,7 +105,7 @@ function NewMeetingDialog({ open, onClose, meetings, series, preset }: {
 function MeetingCard({ m }: { m: MeetingSummary }) {
   const [, mm, dd] = m.meeting_date.split('-');
   return (
-    <Link to={`/besprechungen/${m.id}`} className={`mt-card${m.status === 'final' ? ' final' : ''}`}>
+    <Link to={`/werkzeuge/besprechungen/${m.id}`} className={`mt-card${m.status === 'final' ? ' final' : ''}`}>
       <span className="mt-date" aria-hidden="true"><strong>{Number(dd)}</strong><span>{MONTHS[Number(mm) - 1]}</span></span>
       <span className="mt-card-main">
         <span className="row wrap mt-card-title">
@@ -155,6 +155,7 @@ export function MeetingList() {
   const seriesList = [...new Set(all.map((m) => m.series).filter(Boolean))];
   return (
     <>
+      <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Besprechungen</nav>
       <PageHead title="Besprechungen" sub="Notizen mit Anwesenheit, Beschlüssen und Aufgaben – Aufgaben gehen direkt ins Kanban">
         {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="add" size={20} /> Neue Besprechung</button> : null}
       </PageHead>
@@ -452,7 +453,7 @@ export function MeetingDetail() {
   const counts = { decision: draft.items.filter((i) => i.kind === 'decision').length, task: draft.items.filter((i) => i.kind === 'task').length, info: draft.items.filter((i) => i.kind === 'info').length };
   return (
     <>
-      <div className="row no-print"><Link to="/besprechungen" className="btn text small"><Icon name="back" size={18} /> Alle Besprechungen</Link></div>
+      <div className="row no-print"><nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / <Link to="/werkzeuge/besprechungen">Besprechungen</Link></nav></div>
       <div className="mt-head no-print">
         <div className="mt-head-main">
           {editable ? (
@@ -548,7 +549,7 @@ export function MeetingDetail() {
         series={meta.data?.series ?? []} preset={{ series: m.series, title: m.series ? `${m.series}` : `${m.title} (Folgetermin)`, follow: m.id }} />
       <Dialog open={confirmDel} title="Besprechung löschen?" onClose={() => setConfirmDel(false)}
         actions={<><button className="btn text" onClick={() => setConfirmDel(false)}>Abbrechen</button>
-          <button className="btn danger" disabled={busy} onClick={() => void save(() => api.del(`/api/meetings/${m.id}`), 'Besprechung gelöscht', () => nav('/besprechungen'))}>Löschen</button></>}>
+          <button className="btn danger" disabled={busy} onClick={() => void save(() => api.del(`/api/meetings/${m.id}`), 'Besprechung gelöscht', () => nav('/werkzeuge/besprechungen'))}>Löschen</button></>}>
         <p className="body-m mt-0">„{m.title}“ vom {fmtDate(m.meeting_date)} mit Anwesenheitsliste, Notizen und allen Punkten wird gelöscht. Aufgaben, die schon im Kanban sind, bleiben dort.</p>
       </Dialog>
     </>

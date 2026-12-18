@@ -497,7 +497,7 @@ export interface MeetingMeta {
 }
 
 // ---------------------------------------------------------------- Anwesenheit & Vertretung
-export type CalKind = 'urlaub' | 'abwesend' | 'dienstreise' | 'fortbildung' | 'mobil' | 'rufbereitschaft';
+export type CalKind = 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft';
 export interface CalEntry {
   id: string; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string;
   deputy_name: string; deputy_sub: string | null; contact: string; note: string; created_by: string; created_at: string; updated_by: string; updated_at: string;

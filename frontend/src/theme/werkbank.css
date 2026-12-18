@@ -1475,10 +1475,8 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 /* =============================================================================
    Anwesenheit & Vertretung (tc-*)
    ========================================================================== */
-.tc-k-urlaub { --tk: #0f9d8a; } .tc-k-abwesend { --tk: #6b7280; } .tc-k-dienstreise { --tk: #2f7de1; }
-.tc-k-fortbildung { --tk: #8b4fc4; } .tc-k-mobil { --tk: #c99400; } .tc-k-rufbereitschaft { --tk: #d93b40; }
-:root[data-theme='dark'] .tc-k-urlaub { --tk: #2bb8a4; } :root[data-theme='dark'] .tc-k-abwesend { --tk: #9aa1ad; }
-:root[data-theme='dark'] .tc-k-dienstreise { --tk: #5c9ff0; } :root[data-theme='dark'] .tc-k-fortbildung { --tk: #b48ae6; }
+.tc-k-persoenlich { --tk: #0f9d8a; } .tc-k-dienstlich { --tk: #2f7de1; } .tc-k-mobil { --tk: #c99400; } .tc-k-rufbereitschaft { --tk: #d93b40; }
+:root[data-theme='dark'] .tc-k-persoenlich { --tk: #2bb8a4; } :root[data-theme='dark'] .tc-k-dienstlich { --tk: #5c9ff0; }
 :root[data-theme='dark'] .tc-k-mobil { --tk: #e0b030; } :root[data-theme='dark'] .tc-k-rufbereitschaft { --tk: #f07075; }
 .tc-today { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(260px, 1.2fr) minmax(260px, 1.2fr); gap: 16px; align-items: stretch; }
 @media (max-width: 1100px) { .tc-today { grid-template-columns: 1fr; } }
@@ -1526,7 +1524,7 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .tc-k-mobil.tc-bar { background: repeating-linear-gradient(135deg, var(--tk) 0 6px, color-mix(in srgb, var(--tk) 75%, #fff) 6px 12px); color: #1f1600; }
 .tc-empty { position: absolute; inset: 4px 2px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
 .tc-empty:hover, .tc-empty:focus-visible { background: var(--md-sys-color-surface-container-high); outline: none; }
-.tc-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tc-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-width: 560px) { .tc-kinds { grid-template-columns: repeat(2, 1fr); } }
 .tc-kind-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: var(--md-sys-shape-corner-medium);
   border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font: inherit; font-size: 13px; cursor: pointer; }

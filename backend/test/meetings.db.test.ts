@@ -35,12 +35,12 @@ describe('Besprechungen und Anwesenheit: Prüfungen', () => {
   });
   it('Anwesenheit: Vertretung nur bei Abwesenheit, Erreichbarkeit nur bei Rufbereitschaft', () => {
     const base = { person_name: 'Anna', person_sub: null, start_date: '2026-12-20', end_date: '2026-12-24', deputy_name: 'Ben', deputy_sub: null, contact: '0170 1', note: '' };
-    expect(checkEntry({ ...base, kind: 'urlaub' })).toMatchObject({ deputy_name: 'Ben', contact: '' });
+    expect(checkEntry({ ...base, kind: 'persoenlich' })).toMatchObject({ deputy_name: 'Ben', contact: '' });
     expect(checkEntry({ ...base, kind: 'rufbereitschaft' })).toMatchObject({ deputy_name: '', contact: '0170 1' });
     expect(checkEntry({ ...base, kind: 'mobil' })).toMatchObject({ deputy_name: '', contact: '' });
-    expect(() => checkEntry({ ...base, kind: 'urlaub', end_date: '2026-12-19' })).toThrow(/Ende/);
-    expect(() => checkEntry({ ...base, kind: 'urlaub', deputy_name: 'anna' })).toThrow(/selbst/);
-    expect(() => checkEntry({ ...base, kind: 'urlaub', end_date: '2028-01-01' })).toThrow(/Jahr/);
+    expect(() => checkEntry({ ...base, kind: 'persoenlich', end_date: '2026-12-19' })).toThrow(/Ende/);
+    expect(() => checkEntry({ ...base, kind: 'persoenlich', deputy_name: 'anna' })).toThrow(/selbst/);
+    expect(() => checkEntry({ ...base, kind: 'persoenlich', end_date: '2028-01-01' })).toThrow(/Jahr/);
   });
 });
 
@@ -178,7 +178,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
   it('Anwesenheit: Abwesenheit mit Vertretung, Überschneidung, Rufbereitschaft, Aufbewahrung', async () => {
     await setLead({ anwesenheit: 'read' });
     expect((await call('lead', 'GET', '/api/team-calendar?from=2026-12-01&to=2026-12-31')).status).toBe(200);
-    const body = { kind: 'urlaub', person_name: `Anna ${tag}`, start_date: '2026-12-21', end_date: '2026-12-31', deputy_name: `Ben ${tag}` };
+    const body = { kind: 'persoenlich', person_name: `Anna ${tag}`, start_date: '2026-12-21', end_date: '2026-12-31', deputy_name: `Ben ${tag}` };
     expect((await call('lead', 'POST', '/api/team-calendar', body)).status).toBe(403);
     await setLead({ anwesenheit: 'write' });
     const a = await call('lead', 'POST', '/api/team-calendar', body);
@@ -186,7 +186,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
     expect(a.body.warnings).toEqual([]);
     expect((await call('lead', 'POST', '/api/team-calendar', { ...body, kind: 'mobil', start_date: '2026-12-30', end_date: '2027-01-02' })).status).toBe(409);
     // Vertretung selbst abwesend → Hinweis, aber gespeichert
-    const b = await call('lead', 'POST', '/api/team-calendar', { kind: 'fortbildung', person_name: `Ben ${tag}`, start_date: '2026-12-28', end_date: '2026-12-29', deputy_name: `Anna ${tag}` });
+    const b = await call('lead', 'POST', '/api/team-calendar', { kind: 'dienstlich', person_name: `Ben ${tag}`, start_date: '2026-12-28', end_date: '2026-12-29', deputy_name: `Anna ${tag}` });
     expect(b.status).toBe(201);
     expect(b.body.warnings[0]).toMatch(/selbst abwesend/);
     const r = await call('lead', 'POST', '/api/team-calendar', { kind: 'rufbereitschaft', person_name: `Name lead-${tag}`, person_sub: `sub-lead-${tag}`, start_date: '2026-12-21', end_date: '2026-12-27', contact: 'Bereitschaftshandy', deputy_name: 'x' });

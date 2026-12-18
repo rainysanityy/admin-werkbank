@@ -96,8 +96,8 @@ const TeamCalendar = lazy(() => import('./pages/TeamCalendar').then((m) => ({ de
 // Leitungsebene: Besprechungen und Anwesenheit & Vertretung (freigebbar unter Einstellungen → Rollen)
 const meetingRoutes = (
   <>
-    <Route path="/besprechungen" element={<MeetingList />} />
-    <Route path="/besprechungen/:id" element={<MeetingDetail />} />
+    <Route path="/werkzeuge/besprechungen" element={<MeetingList />} />
+    <Route path="/werkzeuge/besprechungen/:id" element={<MeetingDetail />} />
   </>
 );
 const docRoutes = (
@@ -111,6 +111,12 @@ const docRoutes = (
 function MovedTo({ to }: { to: string }) {
   const { search } = useLocation();
   return <Navigate to={`${to}${search}`} replace />;
+}
+
+/** Besprechungen und Anwesenheit liegen seit Dezember 2026 unter Werkzeuge: alte Adressen weiterleiten */
+function MovedPrefix({ from, to }: { from: string; to: string }) {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`${to}${pathname.slice(from.length)}${search}`} replace />;
 }
 
 /** Alte Adresse /tresor (z. B. Links in älteren Benachrichtigungen) → /vault */
@@ -138,8 +144,10 @@ export default function App() {
             {pageLevel(me, 'doku') ? docRoutes : null}
             {pageLevel(me, 'onboarding') ? onboardingRoutes : null}
             {pageLevel(me, 'besprechungen') ? meetingRoutes : null}
-            {pageLevel(me, 'anwesenheit') ? <Route path="/anwesenheit" element={<TeamCalendar />} /> : null}
+            {pageLevel(me, 'anwesenheit') ? <Route path="/werkzeuge/anwesenheit" element={<TeamCalendar />} /> : null}
             {pageLevel(me, 'zertifikate') ? <Route path="/zertifikate" element={<Certificates />} /> : null}
+            <Route path="/besprechungen/*" element={<MovedPrefix from="/besprechungen" to="/werkzeuge/besprechungen" />} />
+            <Route path="/anwesenheit" element={<Navigate to="/werkzeuge/anwesenheit" replace />} />
             <Route path="/werkzeuge" element={<Tools />} />
             <Route path="/werkzeuge/:tool" element={<Tools />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -171,12 +179,14 @@ export default function App() {
           {docRoutes}
           <Route path="/vault" element={<Vault />} />
           <Route path="/tresor" element={<TresorRedirect />} />
-          <Route path="/werkzeuge" element={<Tools />} />
+          <Route path="/besprechungen/*" element={<MovedPrefix from="/besprechungen" to="/werkzeuge/besprechungen" />} />
+            <Route path="/anwesenheit" element={<Navigate to="/werkzeuge/anwesenheit" replace />} />
+            <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
           {onboardingRoutes}
           {meetingRoutes}
-          <Route path="/anwesenheit" element={<TeamCalendar />} />
+          <Route path="/werkzeuge/anwesenheit" element={<TeamCalendar />} />
           <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />

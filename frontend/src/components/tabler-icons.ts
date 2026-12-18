@@ -3,7 +3,8 @@
 // Erzeugt aus @tabler/icons (tabler-nodes-outline.json); Zuordnung Portal-Name → Tabler-Name siehe Kommentar je Eintrag.
 type Node = [string, Record<string, string>];
 export const TABLER: Record<string, Node[]> = {
-  // beach, plane, school, gavel, presentation, calendar-user, home-share, phone-call, clipboard-list, user-pause (Tabler, für Besprechungen und Anwesenheit)
+  // briefcase, beach, plane, school, gavel, presentation, calendar-user, home-share, phone-call, clipboard-list, user-pause (Tabler, für Besprechungen und Anwesenheit)
+  "briefcase": [["path",{"d":"M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -9"}],["path",{"d":"M8 7v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2"}],["path",{"d":"M12 12l0 .01"}],["path",{"d":"M3 13a20 20 0 0 0 18 0"}]],
   "beach": [["path",{"d":"M17.553 16.75a7.5 7.5 0 0 0 -10.606 0"}],["path",{"d":"M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196"}],["path",{"d":"M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196"}],["path",{"d":"M15 9l-3 5.196"}],["path",{"d":"M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25"}]],
   "plane": [["path",{"d":"M16 10h4a2 2 0 0 1 0 4h-4l-4 7h-3l2 -7h-4l-2 2h-3l2 -4l-2 -4h3l2 2h4l-2 -7h3l4 7"}]],
   "school": [["path",{"d":"M22 9l-10 -4l-10 4l10 4l10 -4v6"}],["path",{"d":"M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"}]],

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { ToolPermissions } from '../api/types';
-import { useAuth } from '../auth/AuthProvider';
+import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, PageLoader, useApi, useSaver } from '../components/ui';
 
@@ -17,6 +17,14 @@ export const TOOLS = [
     desc: 'PEM-Zertifikat einfügen: Betreff, Aussteller, Laufzeit, Fingerabdruck.', comp: lazy(() => import('./tools/CertDecoder')) },
   { id: 'firewall-antrag', name: 'Firewall-Antrag', icon: 'firewall', tone: 'tone-primary',
     desc: 'Regelwerksantrag nH-Secure Sicherheits-Gateway (ZSAN) per Formular ausfüllen und als Original-Excelvorlage herunterladen. Nur im Browser.', comp: lazy(() => import('./tools/NhSecureRequest')) },
+];
+
+/** Werkzeuge mit eigener Seite (Leitungsebene): Freigabe über Einstellungen → Rollen (Seiten-Freigabe), nicht über die Werkzeug-Berechtigungen */
+export const PAGE_TOOLS: { page: PageId; to: string; name: string; icon: string; tone: string; desc: string }[] = [
+  { page: 'besprechungen', to: '/werkzeuge/besprechungen', name: 'Besprechungen', icon: 'presentation', tone: 'tone-primary',
+    desc: 'Mitschreiben mit Anwesenheitsliste, Beschlüssen und Aufgaben. Aufgaben gehen per Knopf ins Kanban, Protokoll als PDF.' },
+  { page: 'anwesenheit', to: '/werkzeuge/anwesenheit', name: 'Anwesenheit & Vertretung', icon: 'calendar_user', tone: 'tone-tertiary',
+    desc: 'Wer ist heute da, wer vertritt wen, wer hat Rufbereitschaft. Monatsübersicht je Person.' },
 ];
 
 /** Admins: je Werkzeug festlegen, welche Rollen es nutzen dürfen (Admins dürfen immer alles). */
@@ -53,7 +61,7 @@ function PermissionsDialog({ open, onClose, onSaved }: { open: boolean; onClose:
           </table>
         </div>
       )}
-      <p className="body-s muted mb-0">Standard ist „nicht freigegeben“. Beim CSV-Ersteller sehen andere Rollen die festen Felder nicht und können sie nicht ändern – sie können nur Dateien erzeugen. Jede Änderung steht im Protokoll.</p>
+      <p className="body-s muted mb-0">Standard ist „nicht freigegeben“. Beim CSV-Ersteller sehen andere Rollen die festen Felder nicht und können sie nicht ändern – sie können nur Dateien erzeugen. Jede Änderung steht im Protokoll. <em>Besprechungen</em> und <em>Anwesenheit &amp; Vertretung</em> werden unter Einstellungen → Rollen freigegeben (Lesen oder Bearbeiten).</p>
     </Dialog>
   );
 }
@@ -65,6 +73,7 @@ export default function Tools() {
   const [perm, setPerm] = useState(false);
   if (!access.data) return <><PageHead title="Werkzeuge" /><ErrorBanner error={access.error} />{access.loading ? <ListSkeleton rows={3} /> : null}</>;
   const allowed = TOOLS.filter((x) => access.data!.tools.includes(x.id));
+  const pageTools = PAGE_TOOLS.filter((x) => pageLevel(me, x.page));
   const t = allowed.find((x) => x.id === tool);
   if (tool && !t) return <EmptyState icon="search" title="Werkzeug nicht gefunden oder nicht freigegeben"><Link className="btn tonal" to="/werkzeuge">Alle Werkzeuge</Link></EmptyState>;
   if (t) {
@@ -82,8 +91,17 @@ export default function Tools() {
       <PageHead title="Werkzeuge" sub={me.role === 'admin' ? 'Helfer für den Admin-Alltag' : 'Für Ihre Rolle freigegebene Werkzeuge'}>
         {me.role === 'admin' ? <button className="btn tonal" onClick={() => setPerm(true)}><Icon name="shield_lock" size={20} /> Berechtigungen</button> : null}
       </PageHead>
-      {allowed.length === 0 ? <EmptyState icon="apps" title="Noch keine Werkzeuge freigegeben"><p className="muted">Eine Admin-Person kann unter Werkzeuge → Berechtigungen Werkzeuge für Ihre Rolle freigeben.</p></EmptyState> : null}
+      {allowed.length === 0 && pageTools.length === 0 ? <EmptyState icon="apps" title="Noch keine Werkzeuge freigegeben"><p className="muted">Eine Admin-Person kann unter Werkzeuge → Berechtigungen Werkzeuge für Ihre Rolle freigeben.</p></EmptyState> : null}
       <div className="grid cols-3">
+        {pageTools.map((x) => (
+          <Link key={x.page} to={x.to} className="card outlined interactive category-tile tool-tile">
+            <span className={`tile-icon ${x.tone}`}><Icon name={x.icon} size={28} /></span>
+            <div className="stack gap-xs">
+              <span className="title-l">{x.name}</span>
+              <p className="body-m muted">{x.desc}</p>
+            </div>
+          </Link>
+        ))}
         {allowed.map((x) => (
           <Link key={x.id} to={`/werkzeuge/${x.id}`} className="card outlined interactive category-tile tool-tile">
             <span className={`tile-icon ${x.tone}`}><Icon name={x.icon} size={28} /></span>
