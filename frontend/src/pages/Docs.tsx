@@ -56,6 +56,7 @@ function Chips({ d }: { d: DocItem }) {
     <>
       <span className={`chip ${STATUS[d.status].tone}`}><Icon name={STATUS[d.status].icon} size={14} /> {STATUS[d.status].label}</span>
       <span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span>
+      {d.system_key ? <span className="chip tone-primary" title="Kommt mit jedem Werkbank-Update in der aktuellen Fassung"><Icon name="package" size={14} /> Mitgeliefert</span> : null}
       {d.review_overdue ? <span className="chip tone-error"><Icon name="alert_triangle" size={14} /> Überprüfung fällig</span> : null}
     </>
   );
@@ -287,6 +288,7 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
       </details>
       {doc.kind === 'page' && !propsOnly ? (
         <>
+          {doc.system_key ? <p className="body-s muted mb-0"><Icon name="package" size={16} /> Mitgeliefertes Dokument: Mit dem nächsten Werkbank-Update, das eine neue Fassung enthält, wird es als neue Version überschrieben (Ihre Änderungen bleiben in den Versionen erhalten). Dauerhafte Änderungen gehören in docs/src im Repository.</p> : null}
           {doc.format !== 'richtext' && doc.content?.trim() ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> Diese Seite war in Markdown geschrieben und wird beim Speichern als formatierter Text übernommen (ältere Versionen bleiben erhalten).</p> : null}
           <RichEditor initial={initial} autoFocus onError={setImgErr}
             onChange={(j) => { json.current = j; setChanged(true); }}
@@ -379,6 +381,7 @@ function DocView({ id }: { id: string }) {
           <div className="row wrap doc-actions">
             <button className="btn outlined" onClick={() => setVersions(true)}><Icon name="versions" size={20} /> Versionen ({d.versions.length})</button>
             <button className="btn outlined" onClick={download}><Icon name={d.kind === 'page' && d.format === 'richtext' ? 'file_type_doc' : 'download'} size={20} /> {d.kind === 'page' ? (d.format === 'richtext' ? 'Word' : 'Markdown') : 'Herunterladen'}</button>
+            {d.system_key ? <button className="btn outlined" onClick={() => void api.download(`/api/docs/${id}/pdf`, undefined, `${d.system_key}.pdf`).catch(setErr)}><Icon name="file_type_pdf" size={20} /> PDF</button> : null}
             {d.kind === 'page' ? <button className="btn outlined" onClick={() => window.print()}><Icon name="print" size={20} /> Drucken / PDF</button> : null}
             {canEdit && d.kind === 'page' ? <button className="btn outlined" onClick={() => { setPropsOnly(true); setEdit(true); }}><Icon name="settings" size={20} /> Eigenschaften</button> : null}
             {canEdit ? <button className="btn filled" onClick={() => { setPropsOnly(false); setEdit(true); }}><Icon name="edit" size={20} /> {d.kind === 'page' ? 'Bearbeiten' : 'Eigenschaften'}</button> : null}

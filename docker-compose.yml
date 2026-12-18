@@ -107,6 +107,9 @@ services:
     <<: *hardening
     build:
       context: ./backend
+      # docs/src (Markdown) und docs/pdf werden als mitgelieferte Doku ins Image übernommen
+      additional_contexts:
+        docs: ./docs
       args:
         <<: *build-args
         APK_HTTP: ${APK_HTTP:-0}

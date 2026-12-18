@@ -38,6 +38,10 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
+# Mitgelieferte Doku aus docs/ des Repositorys (Build-Kontext „docs“ in docker-compose.yml): Markdown + gebaute PDFs.
+# Das Backend spielt sie beim Start in den Doku-Ordner „Werkbank-Dokumentation“ ein.
+COPY --from=docs src/ /app/werkbank-docs/
+COPY --from=docs pdf/ /app/werkbank-docs/pdf/
 COPY --from=build --chown=65532:101 /out/tls /tls
 # Volume-Ziel für OpenBao-Zugangsdaten (Einrichtung über die Oberfläche), nur für das Dienstkonto
 RUN mkdir -p /var/lib/werkbank-bao && chown 65532:65532 /var/lib/werkbank-bao && chmod 700 /var/lib/werkbank-bao

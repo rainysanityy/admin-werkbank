@@ -39,6 +39,8 @@ const EnvSchema = z.object({
   // So lange wird nach dem Ausrollen auf das neue Zertifikat am Ziel gewartet (TLS-Handshake), sonst Zurückrollen
   CERT_VERIFY_SECONDS: z.coerce.number().int().min(10).max(900).default(120),
   // Bericht der Server-Prüfung (Host-Timer, fedora-hardening/scripts/install-security-report.sh), read-only eingebunden
+  /** Mitgelieferte Doku (docs/src/*.md, pdf/) im Image; fehlt der Ordner, wird nichts eingespielt */
+  BUNDLED_DOCS_DIR: z.string().min(1).default('/app/werkbank-docs'),
   SECURITY_REPORT_FILE: z.string().min(1).default('/host-report/report.json'),
   /** Ablage für das per Oberfläche hochgeladene TLS-Zertifikat (Volume „tls“, der Proxy liest mit) */
   TLS_DIR: z.string().min(1).default('/tls'),

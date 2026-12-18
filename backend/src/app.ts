@@ -60,6 +60,8 @@ export interface BuildOptions {
   certRollout?: Partial<Pick<CertRolloutOptions, 'portal' | 'auto' | 'verifySeconds' | 'probe' | 'fetchImpl'>>;
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
   hardening?: { reportFile: string; appChecks: HardeningCheck[] };
+  /** Ordner der mitgelieferten Doku (PDF-Abruf) */
+  bundledDocsDir?: string;
   /** Öffentliche Statusseite (null = aus) */
   publicStatus?: { title: string } | null;
   /** Hochgeladenes TLS-Zertifikat (Volume „tls“) und Proxy-Adresse für die Abfrage des aktiven Zertifikats */
@@ -203,7 +205,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(notificationRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(taskRoutes, { pool: opts.pool, pages: pageAccess });
   await app.register(maintenanceRoutes, { pool: opts.pool });
-  await app.register(docRoutes, { pool: opts.pool });
+  await app.register(docRoutes, { pool: opts.pool, bundledDir: opts.bundledDocsDir ?? '/app/werkbank-docs' });
   await app.register(certRoutes, { pool: opts.pool });
   await app.register(hostProfileRoutes, { pool: opts.pool, pages: pageAccess, securityDays: opts.patches?.securityDays ?? 7, staleHours: opts.patches?.staleHours ?? 48 });
   await app.register(patchRoutes, { pool: opts.pool, ...(opts.patches ?? { strictIp: true, staleHours: 48, securityDays: 7 }) });

@@ -288,6 +288,8 @@ export interface DocItem {
   file_name: string | null; file_mime: string | null; file_size: number | null; review_overdue: boolean; excerpt?: string | null;
   /** Seiten: richtext = Editor wie Word (JSON), markdown = ältere Seiten */
   format?: 'markdown' | 'richtext';
+  /** Mitgelieferte Doku (Konzepte, Handbuch aus dem Repository); dazu gibt es ein PDF unter /api/docs/:id/pdf */
+  system_key?: string | null;
 }
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
 export interface DocDetail extends DocItem { content: string | null; versions: DocVersion[] }

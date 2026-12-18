@@ -16,6 +16,7 @@ import { parseDays, parseHours, purgeLoginEvents } from './routes/security.js';
 import { accessReviewNotice } from './routes/accessReviews.js';
 import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
 import { notify } from './notify.js';
+import { loadBundledDocs, syncBundledDocs } from './bundledDocs.js';
 import { baoOptionsFromEnv, createVaultCrypto } from './vaultCrypto.js';
 
 const cfg = loadConfig();
@@ -108,6 +109,7 @@ const app = await buildApp({
     portal: env.CERT_PORTAL_PUSH === 1 && kc && portalUrl ? { url: portalUrl, token: () => kc.serviceToken() } : null,
   },
   hardening,
+  bundledDocsDir: env.BUNDLED_DOCS_DIR,
   publicStatus: env.PUBLIC_STATUS_ENABLED === 1 ? { title: env.PUBLIC_STATUS_TITLE } : null,
 });
 vaultCrypto.status().then((st) => {
@@ -190,5 +192,13 @@ process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
 if (env.REQUIRE_MFA !== 1) app.log.warn('REQUIRE_MFA=0 – Zugriff ohne zweiten Faktor möglich');
+
+// Mitgelieferte Doku (Konzepte, Handbuch, Installationsanleitung) im Ordner „Werkbank-Dokumentation“ aktuell halten
+try {
+  const r = await syncBundledDocs(pool, loadBundledDocs(env.BUNDLED_DOCS_DIR));
+  app.log.info({ created: r.created, updated: r.updated, unchanged: r.unchanged }, 'bundled docs synced');
+} catch (err) {
+  app.log.error({ err }, 'bundled docs sync failed');
+}
 
 await app.listen({ host: '0.0.0.0', port: env.PORT });

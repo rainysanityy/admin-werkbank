@@ -985,6 +985,21 @@ Früher abgelegte **Dateien** (PDF, Office usw.) bleiben in der Liste: Sie lasse
 
 ![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
 
+## Mitgelieferte Dokumentation
+
+Der Ordner **Werkbank-Dokumentation** füllt sich von selbst: Beim Start spielt die Werkbank das **Benutzerhandbuch**, die **Installationsanleitung** und die Konzepte (**Informationssicherheits-**, **Datenschutz-**, **Betriebs-**, **Krypto-** sowie **Rollen- und Berechtigungskonzept**) in der Fassung ein, die zum installierten Stand gehört. Sie tragen den Chip **Mitgeliefert**, sind freigegeben und haben die Einstufung aus ihrem Dokumentkopf (ISK und Kryptokonzept *vertraulich*, die übrigen *intern*).
+
+![Mitgelieferte Dokumentation](../screenshots/181-doku-mitgeliefert.png)
+
+Bringt ein Update eine geänderte Fassung, entsteht automatisch eine **neue Version** (Notiz *Mitgeliefert: Fassung …*); ältere Fassungen bleiben unter **Versionen**. Abbildungen stehen nur im PDF: **PDF** lädt die gesetzte Fassung mit allen Bildern herunter (bei *vertraulich* steht der Abruf im Protokoll).
+
+![Konzept mit PDF-Abruf](../screenshots/182-doku-konzept-pdf.png)
+
+::: note
+Eigene Änderungen an einem mitgelieferten Dokument sind möglich, werden aber mit der nächsten geänderten Fassung als neue Version überschrieben. Dauerhafte Änderungen gehören in `docs/src` im Repository. Ein gelöschtes mitgeliefertes Dokument wird beim nächsten Start wieder angelegt; in einen anderen Ordner verschoben bleibt es dort.
+:::
+
+
 **Schreiben:** **Bearbeiten** öffnet den Editor. Er sieht aus wie eine Seite in Word, was Sie sehen, wird auch so gespeichert. Die Leiste oben bietet:
 
 * **Formatvorlage**: *Standard*, *Überschrift 1–4*, *Hinweis / Zitat*, *Befehl / Code*. Die Überschriften bilden das Inhaltsverzeichnis.

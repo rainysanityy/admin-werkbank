@@ -1,0 +1,6 @@
+# Nur Markdown-Quellen und PDFs gehen ins Backend-Image (mitgelieferte Doku)
+*
+!src
+!src/**
+!pdf
+!pdf/**

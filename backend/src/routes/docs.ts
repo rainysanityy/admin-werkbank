@@ -12,6 +12,8 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { normalizeRich, richToWordHtml } from '../richtext.js';
 import { requireAdmin } from '../toolAccess.js';
+import { createReadStream } from 'node:fs';
+import { bundledPdfPath } from '../bundledDocs.js';
 import { HttpError, conflict, line, likeEscape, notFound, uuid } from '../util.js';
 
 /** Seiten mit eingebetteten Bildern (im Browser verkleinert) */
@@ -51,10 +53,10 @@ const statusBody = z.object({ status: z.enum(['entwurf', 'freigegeben', 'veralte
 
 const DOC_COLS = `d.id, d.folder_id, d.kind, d.title, d.classification, d.status, d.tags, d.owner, d.review_due, d.version,
   d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_by, d.updated_at,
-  v.file_name, v.file_mime, v.file_size, v.format, (d.review_due IS NOT NULL AND d.review_due < current_date) AS review_overdue`;
+  v.file_name, v.file_mime, v.file_size, v.format, d.system_key, (d.review_due IS NOT NULL AND d.review_due < current_date) AS review_overdue`;
 const DOC_FROM = `FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.version = d.version`;
 
-export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
+export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bundledDir: string }): Promise<void> {
   const { pool } = opts;
 
   const folderExists = async (id: string | null) => {
@@ -117,6 +119,25 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
     reply.header('X-Content-Type-Options', 'nosniff');
     if (rich) return richToWordHtml(r.content ?? '{"type":"doc"}', { title: r.title, version: r.version, classification: r.classification, status: r.status });
     return r.file_data ?? r.content ?? '';
+  });
+
+  // Mitgelieferte Dokumente (Konzepte, Handbuch): gebautes PDF aus dem Image, immer die Fassung des installierten Stands
+  app.get('/api/docs/:id/pdf', async (req, reply) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const { rows } = await pool.query<{ title: string; classification: string; system_key: string | null; version: number }>(
+      'SELECT title, classification, system_key, version FROM docs WHERE id = $1', [id]);
+    const r = rows[0];
+    if (!r) throw notFound();
+    const file = bundledPdfPath(opts.bundledDir, r.system_key);
+    if (!file) throw new HttpError(404, 'Zu diesem Dokument gibt es kein mitgeliefertes PDF', 'pdf_missing');
+    if (needsDownloadAudit(r.classification)) {
+      await writeAudit(pool, req, { action: 'doc.download', entityType: 'doc', entityId: id, details: { title: r.title, version: r.version, pdf: true } });
+    }
+    const name = `${r.system_key}.pdf`;
+    reply.header('Content-Type', 'application/pdf');
+    reply.header('Content-Disposition', `attachment; filename="${name}"`);
+    reply.header('X-Content-Type-Options', 'nosniff');
+    return reply.send(createReadStream(file));
   });
 
   app.post('/api/docs', pageOpts, async (req, reply) => {
