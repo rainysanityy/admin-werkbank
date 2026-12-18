@@ -170,14 +170,6 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/14-werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b> – Übersicht</sub></td>
   <tr>
     <td width="50%"><img src="docs/screenshots/15-csv-ersteller.png" alt="CSV-Ersteller"><br><sub><b>CSV-Ersteller</b> – ersetzt das PowerShell-Skript</sub></td>
-    <td width="50%"><img src="docs/screenshots/16-subnetz-rechner.png" alt="Subnetz-Rechner"><br><sub><b>Subnetz-Rechner</b></sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/17-chmod-rechner.png" alt="chmod-Rechner"><br><sub><b>chmod-Rechner</b></sub></td>
-    <td width="50%"><img src="docs/screenshots/18-cron-erklaerer.png" alt="Cron-Erklärer"><br><sub><b>Cron-Erklärer</b> – nächste Ausführungen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/19-kennwort-generator.png" alt="Kennwort-Generator"><br><sub><b>Kennwort-Generator</b> – lokal im Browser</sub></td>
     <td width="50%"><img src="docs/screenshots/20-zertifikat-auslesen.png" alt="Zertifikat auslesen"><br><sub><b>Zertifikat auslesen</b></sub></td>
   </tr>
   <tr>
@@ -220,7 +212,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. **Vault-Hygiene**: alte (180 Tage) und mehrfach verwendete Kennwörter per HMAC erkennen, ohne sie anzuzeigen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Firewall-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
+| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Zertifikats-Decoder, **Firewall-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
 | **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Vault, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 

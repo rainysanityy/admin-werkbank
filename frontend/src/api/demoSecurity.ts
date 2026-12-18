@@ -49,7 +49,7 @@ let REVIEWS: AccessReview[] = [];
 function seedReviews(): AccessReview[] {
   const sources = {
     missing: [], pageGrants: [{ page: 'lager', role: 'uhd', level: 'write' }, { page: 'aufgaben', role: 'uhd', level: 'write' }, { page: 'uptime', role: 'lead', level: 'read' }, { page: 'server', role: 'lead', level: 'read' }],
-    toolGrants: [{ tool: 'csv-ersteller', role: 'uhd' }, { tool: 'kennwort', role: 'extern' }],
+    toolGrants: [{ tool: 'csv-ersteller', role: 'uhd' }, { tool: 'zertifikat', role: 'extern' }],
     groups: [{ path: '/Werkbank-Admins', realmRoles: ['werkbank-admin'], members: 2 }, { path: '/Werkbank-UHD', realmRoles: ['werkbank-uhd'], members: 3 },
       { path: '/IT-Portal-Bearbeiter', realmRoles: ['agent'], members: 4 }, { path: '/IT-Portal-Admins', realmRoles: ['admin'], members: 1 }],
   };

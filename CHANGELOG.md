@@ -9,9 +9,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Personenauswahl bei der Ausgabe** (Geräte, Mengenartikel, Transponder): Suche in Keycloak-Konten und bekannten Namen; mit Konto wird die Ausgabe über die Keycloak-ID verknüpft. Freier Name bleibt möglich.
 - **Ticketansicht:** jede Ticketnummer im Lager ist anklickbar (noch ausgegeben, Verlauf, Personen); Link *Im Service-Portal öffnen* (`PORTAL_URL`, sonst `CERT_PORTAL_URL` bzw. bei Kopplung Ursprung von `OIDC_ISSUER`).
 - **Gerät: Zuordnung ändern** ohne Rücknahme (Konto nachtragen, Name korrigieren, Ticket nachtragen); Ticket der Ausgabe steht am Gerät und in der Geräteliste, Rücknahme übernimmt es ins Journal.
-- **Kopplung mit dem Portal:** Ausbuchen aus dem Ticket übergibt bei der antragstellenden Person deren Keycloak-ID; neuer Abruf `GET /api/integration/stock/issued` (Ticket, Person) für die Karte *Lager* im Portal-Ticket. Migration 046.
+- **Kopplung mit dem Portal:** Ausbuchen aus dem Ticket übergibt bei der antragstellenden Person deren Keycloak-ID; neuer Abruf `GET /api/integration/stock/issued` (Ticket, Person) für die Karte *Lager* im Portal-Ticket. Migration 047.
 
 ### Entfernt
+- **Werkzeuge aufgeräumt:** *Subnetz-Rechner*, *chmod-Rechner*, *Cron-Erklärer* und *Kennwort-Generator* entfallen (Oberfläche, Freigaben, Demo, Handbuch). Vorhandene Freigaben werden gelöscht (Migration 046); alte Links auf diese Werkzeuge zeigen „Werkzeug nicht gefunden“. Der Knopf *Erzeugen* (Kennwort) beim Anlegen oder Ändern eines Vault-Eintrags bleibt.
 - **Keine Datei-Uploads mehr** (Schutz vor Schadsoftware): In der **Dokumentation** gibt es kein *Datei ablegen*, kein Ziehen auf die Liste und keine *Neue Version* für Dateien mehr; die Endpunkte `/api/docs/upload` und `/api/docs/:id/upload` sind entfernt. Früher abgelegte Dateien bleiben herunterladbar, umbenennbar und löschbar. Im **Editor** lassen sich keine Bilder mehr einfügen (Knopf *Bild*, Ziehen, Zwischenablage); eingefügtes HTML aus Word oder Webseiten verliert seine Bilder. Skizzen weiter über *Zeichnen*. In den **Werkzeugen** keine Dateiauswahl mehr: *CSV-Ersteller* (Adressliste nur als Text einfügen), *Zertifikat auslesen* (nur PEM einfügen), *Firewall-Antrag* (*Bestehenden Antrag laden* entfällt). Ausnahme bleiben Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*.
 - **Datei-Konverter** entfernt; vorhandene Freigaben für das Werkzeug werden gelöscht (Migration 042).
 
@@ -122,6 +123,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Whiteboard**: Icons aus dem Symbolsatz der Werkbank einfügen (Server, Netz, Firewall, Cloud …) in drei Größen.
 
 ### Entfernt
+- **Werkzeuge aufgeräumt:** *Subnetz-Rechner*, *chmod-Rechner*, *Cron-Erklärer* und *Kennwort-Generator* entfallen (Oberfläche, Freigaben, Demo, Handbuch). Vorhandene Freigaben werden gelöscht (Migration 046); alte Links auf diese Werkzeuge zeigen „Werkzeug nicht gefunden“. Der Knopf *Erzeugen* (Kennwort) beim Anlegen oder Ändern eines Vault-Eintrags bleibt.
 - Design „Omarchy“ (Farbpaletten und Stil); es gibt nur noch das Werkbank-Design.
 
 ### Neu (davor)

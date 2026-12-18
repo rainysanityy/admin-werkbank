@@ -455,9 +455,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const before = (await call('admin', 'GET', '/api/tools/permissions')).body;
     expect(before.roles).toContain('extern');
     const keep = before.grants.map((g: { tool: string; role: string }) => ({ tool: g.tool, role: g.role }));
-    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'kennwort', role: 'extern' }] })).status).toBe(200);
+    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'zertifikat', role: 'extern' }] })).status).toBe(200);
     await new Promise((r) => setTimeout(r, 10));
-    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('kennwort');
+    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('zertifikat');
     expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: keep })).status).toBe(200);
   });
   it('Lager: Lagerort mit Raum/Regal/Fach, Gerät erbt Artikel-Lagerort, Suche findet Regal; Doku-Einstufung als Freitext', async () => {

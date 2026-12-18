@@ -49,7 +49,7 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | SSH-Aufzeichnungen | wie Vault-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
 | Patch-Agent-Token | 256 Bit aus CSPRNG (`wbp_…`), gespeichert nur als SHA-256, beim Agent nur für root/SYSTEM lesbar; Transport per TLS | je Server | empfohlen |
 | Dokumentation (früher abgelegte Dateien) | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
-| Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
+| Kennwort erzeugen (Vault-Formular) | `crypto.getRandomValues` (Browser), 24 Zeichen aus vier Zeichengruppen, ohne Modulo-Verzerrung | – | geeignet |
 | Server → zentraler Log-Server | TLS 1.3/1.2 (GnuTLS), nur ECDHE mit P-384/P-256/P-521 und AES-256/128-GCM, Signaturen ECDSA bzw. RSA-PSS; gegenseitige Zertifikatsprüfung mit Namensliste | eigene Log-CA (ECDSA P-384, SHA-384, 10 Jahre, nur auf dem Log-Server), Server-Zertifikat 825 Tage, Client-Zertifikate 730 Tage (Schlüssel entsteht auf dem Client) | empfohlen (TR-02102-2) |
 | Siegelkette des Log-Servers | SHA-256 je versiegelter Tagesdatei, verkettet (Vorgänger-Hash, Zeit, Aktion, Pfad, Prüfsumme) | – | empfohlen |
 

@@ -181,10 +181,10 @@ const isLead = demoSearch.includes('lead');
 const isExtern = demoSearch.includes('extern');
 const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
 let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] = [
-  { tool: 'subnetz', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
+  { tool: 'zertifikat', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'csv-ersteller', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
   { tool: 'whiteboard', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
-  { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
+  { tool: 'zertifikat', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
 type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding';
@@ -201,8 +201,6 @@ const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole ==
   : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
-  { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
-  { id: 'cron', name: 'Cron-Erklärer', server: false }, { id: 'kennwort', name: 'Kennwort-Generator', server: false },
   { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'firewall-antrag', name: 'Firewall-Antrag', server: false },
 ];
 const demoTools = () => (demoRole === 'admin' ? DEMO_TOOL_CATALOG.map((t) => t.id) : DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === demoRole)));

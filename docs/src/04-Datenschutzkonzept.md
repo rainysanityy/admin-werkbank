@@ -145,7 +145,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Persönliche Links strikt getrennt | jede Abfrage ist an die eigene Kennung gebunden; Adressen mit Zugangsdaten werden abgelehnt |
 | Nutzerverwaltung ohne Kopie | Kontodaten werden nicht in die Werkbank übernommen; temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
-| Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
+| Kennwort erzeugen (Vault) im Browser | das Kennwort entsteht im Browser und wird nur verschlüsselt im Vault gespeichert |
 | Firewall-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
 | SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
 
