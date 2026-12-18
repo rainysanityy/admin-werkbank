@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.3"
+version: "1.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -105,7 +105,9 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
 | bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen (*Lager → Personen* → Person → *Zurücknehmen …*, eine Unterschrift für alles) |
 | monatlich | *Lager → Personen → Rücknahme klären*: Personen mit gesperrtem oder gelöschtem Konto, die noch Geräte haben; *ohne Konto*: Altbestand mit dem passenden Konto verknüpfen |
-| jährlich | abgeschlossene Onboardings älter als ein Jahr löschen |
+| jährlich | abgeschlossene Onboardings älter als ein Jahr löschen; Besprechungen nach Aktenplan durchsehen (alte Entwürfe abschließen oder löschen) |
+| täglich (automatisch) | Löschung von Einträgen unter *Anwesenheit & Vertretung* 400 Tage nach ihrem Ende |
+| wöchentlich | *Anwesenheit*: Rufbereitschaft der nächsten Wochen besetzt? Vertretungen für geplante Abwesenheiten eingetragen? |
 | jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
 | täglich | *Sicherheit → Anmeldungen*: Hinweise der Glocke zu Häufungen, sudo-Fehlern und Anmeldungen außerhalb der Arbeitszeit klären (bekannte Ursache? sonst Störung nach Runbook) |
 | wöchentlich | *Sicherheit → Server-Härtung*: Server mit Abweichungen oder veraltetem Bericht klären |
@@ -451,3 +453,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.1 | Dezember 2026 | Datensicherung über die VM (`BACKUP_MODE=vm`) als Alternative zum App-Backup |
 | 1.2 | Dezember 2026 | Seite *Sicherheit*: Härtung aller Server, Anmeldungen (Routinen, Aufbewahrung), quartalsweise Zugriffsprüfung |
 | 1.3 | Dezember 2026 | Lager je Person und Ticket: Routine *Rücknahme klären*, Altbestand mit Konten verknüpfen, `PORTAL_URL`, Abruf `/api/integration/stock/issued` |
+| 1.4 | Dezember 2026 | Besprechungen (jährliche Durchsicht), Anwesenheit & Vertretung (Löschlauf, wöchentliche Prüfung der Rufbereitschaft) |

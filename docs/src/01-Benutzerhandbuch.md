@@ -20,6 +20,8 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Sicherheit:** Härtung aller Server, auffällige Anmeldungen (SSH, sudo) und die Zugriffsüberprüfung je Quartal.
 * **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
 * **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Zertifikats-Decoder und Firewall-Antrag. Welche Rolle welches Werkzeug nutzt, legen Admins fest.
+* **Besprechungen:** Protokolle mit Anwesenheitsliste, Beschlüssen und Aufgaben, die direkt ins Kanban gehen.
+* **Anwesenheit & Vertretung:** wer ist da, wer vertritt wen, wer hat Rufbereitschaft.
 * **Protokoll:** nachvollziehen, wer wann was getan hat.
 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
@@ -1237,6 +1239,62 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 **Vorlagen:** Unter *Onboarding intern → Vorlagen* passen Admins die Schritte je Rolle an (hinzufügen, ändern, verschieben, löschen); **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf **neue** Onboardings. Links in Schritten dürfen nur auf Seiten der Werkbank zeigen.
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
+
+# Besprechungen
+
+Unter **Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe; Admins geben die Seite unter *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten).
+
+![Besprechungen: Übersicht nach Monaten, mit Reihe, Anwesenheit und offenen Aufgaben](../screenshots/190-besprechungen.png)
+
+**Neue Besprechung:** Titel, Datum, Uhrzeit, Ort und optional eine **Reihe** (z. B. *Abteilungsrunde IT*). Gibt es in der Reihe schon eine Besprechung, bietet der Dialog den **Folgetermin** an: Er übernimmt Teilnehmende (Teilnahme wieder *offen*), Leitung, Protokollführung, Tagesordnung und **alle noch offenen Aufgaben** der letzten Runde. Übernommene Kanban-Aufgaben zeigen auch im Folgetermin ihren aktuellen Stand. Den Folgetermin gibt es auch als Knopf in jeder Besprechung.
+
+![Folgetermin anlegen](../screenshots/195-besprechung-folgetermin.png)
+
+**Anwesenheitsliste** (rechts): Personen hinzufügen (Vorschläge aus den Werkbank-Konten, freie Namen für Gäste), Funktion oder Bereich eintragen und je Person **anwesend**, **entschuldigt** oder **fehlt** setzen; ein zweiter Klick setzt zurück auf *offen*. **Alle offenen anwesend** spart Klicks. Die Übersicht zeigt die Teilnahme als Balken.
+
+![Besprechung mit Anwesenheitsliste](../screenshots/191-besprechung-anwesenheitsliste.png)
+
+**Ergebnisse:** mit **+ Beschluss**, **+ Aufgabe** und **+ Information** Punkte anlegen, Reihenfolge mit den Pfeilen ändern. Beschlüsse und Aufgaben haben eine **verantwortliche Person**, Aufgaben zusätzlich eine **Fälligkeit**. **Speichern** (oder Strg+S) sichert alles; ungespeicherte Änderungen zeigt ein Hinweis unten rechts.
+
+**Ins Kanban:** Wer Aufgaben bearbeiten darf (Admins oder *Aufgaben: Bearbeiten*), übernimmt eine Aufgabe mit **Ins Kanban** oder alle auf einmal mit **… ins Kanban** oben. Im Dialog: Zuständig (*wie im Protokoll*, *niemand* oder eine Person), Priorität und optional ein Projekt. Die Aufgabe landet in der ersten Spalte *Offen*, mit Schlagwort *Besprechung*, Fälligkeit und einem Hinweis auf die Besprechung in der Beschreibung. Danach zeigt der Punkt Nummer, Spalte und Zuständige der Karte und führt per Klick dorthin.
+
+![Aufgaben ins Kanban übernehmen](../screenshots/192-besprechung-ins-kanban.png)
+
+![Übernommene Aufgaben mit Stand aus dem Kanban](../screenshots/193-besprechung-aufgaben-im-kanban.png)
+
+**Abschließen:** macht die Besprechung unveränderlich (Name und Zeit stehen am Protokoll). Aufgaben lassen sich danach weiter ins Kanban übernehmen. **Wieder öffnen** und **Löschen** dürfen Admins und wer die Besprechung angelegt hat; beim Löschen bleiben Kanban-Aufgaben erhalten.
+
+**Drucken / PDF:** druckt nur das Protokoll (Kopfdaten, Teilnehmende mit Teilnahme, Tagesordnung, Notizen, Beschlüsse, Aufgaben mit Kanban-Stand, Informationen). Im Druckdialog *Als PDF speichern* wählen.
+
+![Druckansicht des Protokolls](../screenshots/194-besprechung-protokoll-druck.png)
+
+Die Suche oben findet Titel, Notizen, Punkte und Teilnehmende; die Chips filtern nach Reihe, rechts nach *Entwurf* und *Abgeschlossen*.
+
+# Anwesenheit & Vertretung
+
+Unter **Anwesenheit** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
+
+![Anwesenheit & Vertretung: heute, nächste 14 Tage und Monatsübersicht](../screenshots/196-anwesenheit.png)
+
+Oben drei Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, wer danach), **Heute nicht da** mit Vertretung sowie *Mobil erreichbar*, und **Nächste 14 Tage** mit geplanten Abwesenheiten. Darunter die **Monatsübersicht**: eine Zeile je Person, oben die Zeile *Rufbereitschaft*, Wochenenden grau, heute markiert. Mit den Pfeilen den Monat wechseln, **Liste** zeigt dieselben Einträge als Tabelle mit Arbeitstagen. Die Chips der Legende filtern nach Art.
+
+**Eintrag anlegen:** **+ Eintrag** oder in der Monatsübersicht auf einen freien Tag einer Person klicken (Person und Datum sind dann vorausgefüllt). Einen bestehenden Balken anklicken zum Ändern oder Löschen.
+
+![Eintrag mit Vertretung](../screenshots/197-anwesenheit-eintrag.png)
+
+| Art | Bedeutung | Zusatzfeld |
+|---|---|---|
+| Urlaub, Dienstreise, Fortbildung | nicht im Haus | Vertretung |
+| Abwesend | nicht da, **ohne Grund** | Vertretung |
+| Mobiles Arbeiten | erreichbar, aber nicht vor Ort | – |
+| Rufbereitschaft | zuständig außerhalb der Arbeitszeit | Erreichbar über (z. B. Bereitschaftshandy) |
+
+* Abwesenheiten derselben Person dürfen sich nicht überschneiden (die Werkbank nennt den vorhandenen Eintrag). Rufbereitschaften dürfen parallel laufen (z. B. Linux und Windows).
+* Ist die **Vertretung in der Zeit selbst abwesend**, wird trotzdem gespeichert, aber ein Hinweis erscheint.
+* **Keine Krankmeldungen:** *Abwesend* nennt bewusst keinen Grund. Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung.
+* Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
+
+![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)
 
 # Einstellungen
 

@@ -1,0 +1,285 @@
+/**
+ * Anwesenheit & Vertretung: wer ist heute da, wer vertritt wen, wer hat Rufbereitschaft – dazu eine Monatsübersicht
+ * (Personen × Tage) und eine Liste. Einträge: Urlaub, Abwesend (ohne Grund), Dienstreise, Fortbildung, Mobiles Arbeiten,
+ * Rufbereitschaft (mit Erreichbarkeit). Bewusst ohne „krank“ (Gesundheitsdaten).
+ */
+import { useMemo, useState } from 'react';
+import { api } from '../api/client';
+import type { CalEntry, CalKind, CalPerson } from '../api/types';
+import { useCanEdit } from '../auth/AuthProvider';
+import { Icon } from '../components/Icon';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
+import { fmtDate, initials } from '../util/format';
+
+export const CAL_KIND: Record<CalKind, { label: string; short: string; icon: string; away: boolean }> = {
+  urlaub: { label: 'Urlaub', short: 'U', icon: 'beach', away: true },
+  abwesend: { label: 'Abwesend', short: 'A', icon: 'user_off', away: true },
+  dienstreise: { label: 'Dienstreise', short: 'D', icon: 'plane', away: true },
+  fortbildung: { label: 'Fortbildung', short: 'F', icon: 'school', away: true },
+  mobil: { label: 'Mobiles Arbeiten', short: 'M', icon: 'home_share', away: false },
+  rufbereitschaft: { label: 'Rufbereitschaft', short: 'R', icon: 'phone_call', away: false },
+};
+const KINDS = Object.keys(CAL_KIND) as CalKind[];
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+const todayIso = () => iso(new Date());
+const covers = (e: CalEntry, day: string) => e.start_date <= day && e.end_date >= day;
+const span = (e: CalEntry) => (e.start_date === e.end_date ? fmtDate(e.start_date) : `${fmtDate(e.start_date)} – ${fmtDate(e.end_date)}`);
+const personKey = (p: { sub: string | null; name: string }) => (p.sub ? `s:${p.sub}` : `n:${p.name.toLowerCase()}`);
+const entryKey = (e: CalEntry) => personKey({ sub: e.person_sub, name: e.person_name });
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+/** Arbeitstage (Mo–Fr) eines Eintrags */
+function workdays(e: CalEntry): number {
+  let n = 0;
+  for (let d = e.start_date; d <= e.end_date; d = addDays(d, 1)) { const w = new Date(`${d}T12:00:00`).getDay(); if (w !== 0 && w !== 6) n++; }
+  return n;
+}
+
+type Form = { id: string | null; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string; deputy_name: string; deputy_sub: string | null; contact: string; note: string };
+const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'urlaub', person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '' });
+
+function EntryDialog({ form, onClose, people, onSaved }: { form: Form | null; onClose: () => void; people: CalPerson[]; onSaved: () => void }) {
+  const [f, setF] = useState<Form | null>(form);
+  const [lastForm, setLastForm] = useState<Form | null>(form);
+  if (form !== lastForm) { setLastForm(form); setF(form); }
+  const snack = useSnackbar();
+  const { busy, error, save, setError } = useSaver();
+  const [confirmDel, setConfirmDel] = useState(false);
+  if (!f) return null;
+  const match = (name: string) => people.find((p) => p.sub && p.name.toLowerCase() === name.trim().toLowerCase())?.sub ?? null;
+  const away = CAL_KIND[f.kind].away;
+  const submit = () => void save(async () => {
+    const body = { ...f, deputy_name: away ? f.deputy_name : '', deputy_sub: away ? f.deputy_sub : null, contact: f.kind === 'rufbereitschaft' ? f.contact : '' };
+    const r = f.id ? await api.put<CalEntry>(`/api/team-calendar/${f.id}`, body) : await api.post<CalEntry>('/api/team-calendar', body);
+    for (const w of r.warnings ?? []) snack(w, true);
+  }, f.id ? 'Eintrag gespeichert' : 'Eintrag angelegt', () => { onSaved(); onClose(); });
+  const close = () => { setError(null); setConfirmDel(false); onClose(); };
+  return (
+    <Dialog open={!!form} title={f.id ? 'Eintrag bearbeiten' : 'Neuer Eintrag'} onClose={close}
+      actions={<>
+        {f.id ? <button className="btn text danger-text" onClick={() => setConfirmDel(true)}><Icon name="delete" size={20} /> Löschen</button> : null}
+        <span className="spacer" />
+        <button className="btn text" onClick={close}>Abbrechen</button>
+        <button className="btn filled" disabled={busy || !f.person_name.trim() || !f.start_date || !f.end_date || f.end_date < f.start_date} onClick={submit}>Speichern</button></>}>
+      <ErrorBanner error={error} />
+      {confirmDel ? (
+        <div className="banner tone-error"><Icon name="warning" /><span>Eintrag wirklich löschen?</span>
+          <button className="btn danger small" disabled={busy} onClick={() => void save(() => api.del(`/api/team-calendar/${f.id}`), 'Eintrag gelöscht', () => { onSaved(); close(); })}>Löschen</button></div>
+      ) : null}
+      <div className="tc-kinds" role="radiogroup" aria-label="Art">
+        {KINDS.map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={f.kind === k} className={`tc-kind-card tc-k-${k}`} onClick={() => setF({ ...f, kind: k })}>
+            <Icon name={CAL_KIND[k].icon} size={22} /><span>{CAL_KIND[k].label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="form-grid two">
+        <div className="field span-2"><label htmlFor="tc-person">Person <span className="req">*</span></label>
+          <input id="tc-person" className="input" list="tc-people" maxLength={160} value={f.person_name} autoFocus={!f.person_name}
+            onChange={(e) => setF({ ...f, person_name: e.target.value, person_sub: match(e.target.value) })} />
+          <datalist id="tc-people">{people.map((p) => <option key={personKey(p)} value={p.name} />)}</datalist></div>
+        <div className="field"><label htmlFor="tc-from">Von <span className="req">*</span></label><input id="tc-from" className="input" type="date" value={f.start_date}
+          onChange={(e) => setF({ ...f, start_date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date })} /></div>
+        <div className="field"><label htmlFor="tc-to">Bis <span className="req">*</span></label><input id="tc-to" className="input" type="date" min={f.start_date} value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></div>
+        {away ? (
+          <div className="field span-2"><label htmlFor="tc-deputy">Vertretung</label>
+            <input id="tc-deputy" className="input" list="tc-people" maxLength={160} value={f.deputy_name} onChange={(e) => setF({ ...f, deputy_name: e.target.value, deputy_sub: match(e.target.value) })} />
+            <span className="supporting">Wer übernimmt in dieser Zeit? Ist die Vertretung selbst abwesend, erscheint ein Hinweis.</span></div>
+        ) : null}
+        {f.kind === 'rufbereitschaft' ? (
+          <div className="field span-2"><label htmlFor="tc-contact">Erreichbar über</label>
+            <input id="tc-contact" className="input" maxLength={80} value={f.contact} placeholder="z. B. Bereitschaftshandy 0170 …" onChange={(e) => setF({ ...f, contact: e.target.value })} /></div>
+        ) : null}
+        <div className="field span-2"><label htmlFor="tc-note">Bemerkung</label>
+          <input id="tc-note" className="input" maxLength={300} value={f.note} placeholder={f.kind === 'abwesend' ? 'ohne Grund – bitte keine Gesundheitsangaben' : ''} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+      </div>
+      {f.kind === 'abwesend' ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> „Abwesend“ nennt bewusst keinen Grund. Krankmeldungen gehören nicht in die Werkbank.</p> : null}
+    </Dialog>
+  );
+}
+
+function Today({ entries, onOpen }: { entries: CalEntry[]; onOpen: (e: CalEntry) => void }) {
+  const day = todayIso();
+  const now = entries.filter((e) => covers(e, day));
+  const oncall = now.filter((e) => e.kind === 'rufbereitschaft');
+  const away = now.filter((e) => CAL_KIND[e.kind].away);
+  const mobile = now.filter((e) => e.kind === 'mobil');
+  const soon = entries.filter((e) => e.start_date > day && e.start_date <= addDays(day, 14) && CAL_KIND[e.kind].away);
+  const nextOncall = entries.filter((e) => e.kind === 'rufbereitschaft' && e.start_date > day).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
+  const Row = ({ e, extra }: { e: CalEntry; extra?: string }) => (
+    <li><button type="button" className="tc-today-row" onClick={() => onOpen(e)}>
+      <span className={`tc-dot tc-k-${e.kind}`} aria-hidden="true"><Icon name={CAL_KIND[e.kind].icon} size={16} /></span>
+      <span className="tc-today-who"><strong>{e.person_name}</strong><span className="body-s muted">{extra ?? `${CAL_KIND[e.kind].label} · bis ${fmtDate(e.end_date)}`}</span></span>
+      {e.deputy_name ? <span className="chip tone-primary tc-deputy" title="Vertretung"><Icon name="arrows_exchange" size={14} /> {e.deputy_name}</span> : null}
+    </button></li>
+  );
+  return (
+    <div className="tc-today">
+      <section className="card tc-oncall">
+        <h2 className="title-s mt-0"><Icon name="phone_call" size={20} /> Rufbereitschaft jetzt</h2>
+        {oncall.length ? oncall.map((e) => (
+          <button key={e.id} type="button" className="tc-oncall-who" onClick={() => onOpen(e)}>
+            <span className="tc-avatar" aria-hidden="true">{initials(e.person_name)}</span>
+            <span><strong className="title-m">{e.person_name}</strong><br /><span className="body-m">{e.contact || 'Erreichbarkeit nicht hinterlegt'}</span><br />
+              <span className="body-s muted">bis {fmtDate(e.end_date)}</span></span>
+          </button>
+        )) : <p className="body-m muted mb-0">Niemand eingetragen.</p>}
+        {nextOncall ? <p className="body-s muted mb-0">Danach: {nextOncall.person_name} ab {fmtDate(nextOncall.start_date)}</p> : null}
+      </section>
+      <section className="card outlined">
+        <h2 className="title-s mt-0"><Icon name="user_off" size={20} /> Heute nicht da <span className="chip tone-neutral">{away.length}</span></h2>
+        {away.length ? <ul className="tc-today-list">{away.map((e) => <Row key={e.id} e={e} />)}</ul> : <p className="body-m muted mb-0">Alle da.</p>}
+        {mobile.length ? <>
+          <h3 className="body-m tc-sub"><Icon name="home_share" size={16} /> Mobil erreichbar</h3>
+          <ul className="tc-today-list">{mobile.map((e) => <Row key={e.id} e={e} />)}</ul>
+        </> : null}
+      </section>
+      <section className="card outlined">
+        <h2 className="title-s mt-0"><Icon name="calendar_time" size={20} /> Nächste 14 Tage</h2>
+        {soon.length ? <ul className="tc-today-list">{soon.map((e) => <Row key={e.id} e={e} extra={`${CAL_KIND[e.kind].label} · ${span(e)}`} />)}</ul> : <p className="body-m muted mb-0">Keine Abwesenheiten geplant.</p>}
+      </section>
+    </div>
+  );
+}
+
+function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
+  month: string; entries: CalEntry[]; people: CalPerson[]; canEdit: boolean; onNew: (day: string, p?: CalPerson) => void; onOpen: (e: CalEntry) => void;
+}) {
+  const first = `${month}-01`;
+  const n = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => addDays(first, i));
+  const today = todayIso();
+  // Zeilen: Personen mit Einträgen im Monat zuerst, dann alle weiteren Konten
+  const rows = useMemo(() => {
+    const m = new Map<string, CalPerson>();
+    for (const e of entries.filter((x) => x.kind !== 'rufbereitschaft')) m.set(entryKey(e), { sub: e.person_sub, name: e.person_name });
+    const withEntries = [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const rest = people.filter((p) => !m.has(personKey(p))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    return [...withEntries, ...rest];
+  }, [entries, people]);
+  const oncall = entries.filter((e) => e.kind === 'rufbereitschaft');
+  const cell = (list: CalEntry[], day: string) => list.find((e) => covers(e, day));
+  const cls = (day: string) => { const w = new Date(`${day}T12:00:00`).getDay(); return `${w === 0 || w === 6 ? ' we' : ''}${day === today ? ' today' : ''}`; };
+  const renderCell = (e: CalEntry | undefined, day: string, who?: CalPerson) => {
+    if (e) {
+      const startHere = e.start_date === day || day === first;
+      return (
+        <td key={day} className={`tc-cell${cls(day)}`}>
+          <button type="button" className={`tc-bar tc-k-${e.kind}${e.start_date === day ? ' s' : ''}${e.end_date === day ? ' e' : ''}`}
+            title={`${e.person_name}: ${CAL_KIND[e.kind].label}, ${span(e)}${e.deputy_name ? ` · Vertretung ${e.deputy_name}` : ''}${e.contact ? ` · ${e.contact}` : ''}`}
+            aria-label={`${e.person_name}, ${CAL_KIND[e.kind].label}, ${span(e)}`} onClick={() => onOpen(e)}>
+            {startHere ? (e.kind === 'rufbereitschaft' ? initials(e.person_name) : CAL_KIND[e.kind].short) : ''}
+          </button>
+        </td>
+      );
+    }
+    return (
+      <td key={day} className={`tc-cell${cls(day)}`}>
+        {canEdit ? <button type="button" className="tc-empty" aria-label={`Eintrag am ${fmtDate(day)}${who ? ` für ${who.name}` : ''}`} onClick={() => onNew(day, who)} /> : null}
+      </td>
+    );
+  };
+  return (
+    <div className="tc-grid-wrap">
+      <table className="tc-grid">
+        <thead><tr>
+          <th className="tc-name" scope="col">Person</th>
+          {days.map((d) => { const dt = new Date(`${d}T12:00:00`); return <th key={d} scope="col" className={`tc-day${cls(d)}`}><span>{WD[dt.getDay()]}</span><strong>{dt.getDate()}</strong></th>; })}
+        </tr></thead>
+        <tbody>
+          <tr className="tc-oncall-row">
+            <th scope="row" className="tc-name"><Icon name="phone_call" size={16} /> Rufbereitschaft</th>
+            {days.map((d) => renderCell(cell(oncall, d), d))}
+          </tr>
+          {rows.map((p) => {
+            const mine = entries.filter((e) => e.kind !== 'rufbereitschaft' && entryKey(e) === personKey(p));
+            return (
+              <tr key={personKey(p)}>
+                <th scope="row" className="tc-name"><span className="tc-avatar small" aria-hidden="true">{initials(p.name)}</span> {p.name}</th>
+                {days.map((d) => renderCell(cell(mine, d), d, p))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {rows.length === 0 ? <p className="body-s muted">Noch keine Personen. Personen mit Werkbank-Konto erscheinen nach ihrer ersten Anmeldung.</p> : null}
+    </div>
+  );
+}
+
+export function TeamCalendar() {
+  const [month, setMonth] = useState(todayIso().slice(0, 7));
+  const [view, setView] = useState<'month' | 'list'>('month');
+  const first = `${month}-01`;
+  const last = addDays(addDays(first, 32).slice(0, 7) + '-01', -1);
+  // Für „Heute“ und „Nächste 14 Tage“ immer ab heute laden, für den Monat dessen Spanne
+  const from = first < todayIso() ? first : todayIso();
+  const to = last > addDays(todayIso(), 31) ? last : addDays(todayIso(), 31);
+  const data = useApi(() => api.get<CalEntry[]>('/api/team-calendar', { from, to }), [from, to]);
+  const people = useApi(() => api.get<CalPerson[]>('/api/team-calendar/people'), []);
+  const canEdit = useCanEdit('anwesenheit');
+  const [form, setForm] = useState<Form | null>(null);
+  const [kindFilter, setKindFilter] = useState<CalKind | ''>('');
+  const all = data.data ?? [];
+  const inMonth = all.filter((e) => e.start_date <= last && e.end_date >= first);
+  const shown = kindFilter ? inMonth.filter((e) => e.kind === kindFilter) : inMonth;
+  const open = (e: CalEntry) => {
+    if (!canEdit) return;
+    setForm({ id: e.id, kind: e.kind, person_name: e.person_name, person_sub: e.person_sub, start_date: e.start_date, end_date: e.end_date, deputy_name: e.deputy_name, deputy_sub: e.deputy_sub, contact: e.contact, note: e.note });
+  };
+  const shift = (n: number) => { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
+  const monthLabel = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(`${first}T12:00:00`));
+  return (
+    <>
+      <PageHead title="Anwesenheit & Vertretung" sub="Wer ist da, wer vertritt wen, wer hat Rufbereitschaft">
+        {canEdit ? <button className="btn filled" onClick={() => setForm(blank(todayIso()))}><Icon name="add" size={20} /> Eintrag</button> : null}
+      </PageHead>
+      {!canEdit ? <ReadOnlyNote /> : null}
+      <ErrorBanner error={data.error} />
+      {data.loading && !data.data ? <ListSkeleton rows={4} /> : <Today entries={all} onOpen={open} />}
+
+      <div className="wb-toolbar tc-toolbar">
+        <div className="row">
+          <button className="icon-btn" aria-label="Vorheriger Monat" title="Vorheriger Monat" onClick={() => shift(-1)}><Icon name="back" size={20} /></button>
+          <h2 className="title-l mt-0 mb-0 tc-month">{monthLabel}</h2>
+          <button className="icon-btn" aria-label="Nächster Monat" title="Nächster Monat" onClick={() => shift(1)}><Icon name="chevron" size={20} /></button>
+          {month !== todayIso().slice(0, 7) ? <button className="btn text small" onClick={() => setMonth(todayIso().slice(0, 7))}>Heute</button> : null}
+        </div>
+        <Segmented label="Ansicht" value={view} onChange={setView} options={[{ value: 'month', label: 'Monat', icon: 'calendar' }, { value: 'list', label: 'Liste', icon: 'list' }]} />
+      </div>
+      <div className="tc-legend" role="group" aria-label="Arten (Filter)">
+        {KINDS.map((k) => (
+          <button key={k} type="button" className={`chip filter tc-legend-chip tc-k-${k}`} aria-pressed={kindFilter === k} onClick={() => setKindFilter(kindFilter === k ? '' : k)}>
+            <span className={`tc-swatch tc-k-${k}`} aria-hidden="true">{CAL_KIND[k].short}</span> {CAL_KIND[k].label}
+          </button>
+        ))}
+      </div>
+      {view === 'month' ? (
+        <MonthGrid month={month} entries={shown} people={kindFilter ? [] : people.data ?? []} canEdit={canEdit} onNew={(d, p) => setForm(blank(d, p))} onOpen={open} />
+      ) : shown.length === 0 ? (
+        <EmptyState icon="calendar" title="Keine Einträge in diesem Monat" />
+      ) : (
+        <div className="table-wrap">
+          <table className="data tc-table">
+            <thead><tr><th>Person</th><th>Art</th><th>Zeitraum</th><th>Arbeitstage</th><th>Vertretung / Erreichbarkeit</th><th>Bemerkung</th></tr></thead>
+            <tbody>
+              {[...shown].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.person_name.localeCompare(b.person_name, 'de')).map((e) => (
+                <tr key={e.id} className={canEdit ? 'clickable' : ''} onClick={() => open(e)}>
+                  <td><strong>{e.person_name}</strong></td>
+                  <td><span className={`tc-dot tc-k-${e.kind}`} aria-hidden="true"><Icon name={CAL_KIND[e.kind].icon} size={14} /></span> {CAL_KIND[e.kind].label}</td>
+                  <td>{span(e)}</td>
+                  <td>{workdays(e)}</td>
+                  <td>{e.deputy_name || e.contact || '–'}</td>
+                  <td className="body-s muted">{e.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <EntryDialog form={form} onClose={() => setForm(null)} people={people.data ?? []} onSaved={data.reload} />
+    </>
+  );
+}

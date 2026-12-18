@@ -3,6 +3,17 @@
 // Erzeugt aus @tabler/icons (tabler-nodes-outline.json); Zuordnung Portal-Name → Tabler-Name siehe Kommentar je Eintrag.
 type Node = [string, Record<string, string>];
 export const TABLER: Record<string, Node[]> = {
+  // beach, plane, school, gavel, presentation, calendar-user, home-share, phone-call, clipboard-list, user-pause (Tabler, für Besprechungen und Anwesenheit)
+  "beach": [["path",{"d":"M17.553 16.75a7.5 7.5 0 0 0 -10.606 0"}],["path",{"d":"M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196"}],["path",{"d":"M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196"}],["path",{"d":"M15 9l-3 5.196"}],["path",{"d":"M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25"}]],
+  "plane": [["path",{"d":"M16 10h4a2 2 0 0 1 0 4h-4l-4 7h-3l2 -7h-4l-2 2h-3l2 -4l-2 -4h3l2 2h4l-2 -7h3l4 7"}]],
+  "school": [["path",{"d":"M22 9l-10 -4l-10 4l10 4l10 -4v6"}],["path",{"d":"M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"}]],
+  "gavel": [["path",{"d":"M13 10l7.383 7.418c.823 .82 .823 2.148 0 2.967a2.11 2.11 0 0 1 -2.976 0l-7.407 -7.385"}],["path",{"d":"M6 9l4 4"}],["path",{"d":"M13 10l-4 -4"}],["path",{"d":"M3 21h7"}],["path",{"d":"M6.793 15.793l-3.586 -3.586a1 1 0 0 1 0 -1.414l2.293 -2.293l.5 .5l3 -3l-.5 -.5l2.293 -2.293a1 1 0 0 1 1.414 0l3.586 3.586a1 1 0 0 1 0 1.414l-2.293 2.293l-.5 -.5l-3 3l.5 .5l-2.293 2.293a1 1 0 0 1 -1.414 0"}]],
+  "presentation": [["path",{"d":"M3 4l18 0"}],["path",{"d":"M4 4v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-10"}],["path",{"d":"M12 16l0 4"}],["path",{"d":"M9 20l6 0"}],["path",{"d":"M8 12l3 -3l2 2l3 -3"}]],
+  "calendar_user": [["path",{"d":"M12 21h-6a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4.5"}],["path",{"d":"M16 3v4"}],["path",{"d":"M8 3v4"}],["path",{"d":"M4 11h16"}],["path",{"d":"M17 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}],["path",{"d":"M22 22a2 2 0 0 0 -2 -2h-2a2 2 0 0 0 -2 2"}]],
+  "home_share": [["path",{"d":"M9 21v-6a2 2 0 0 1 2 -2h2c.247 0 .484 .045 .702 .127"}],["path",{"d":"M19 12h2l-9 -9l-9 9h2v7a2 2 0 0 0 2 2h5"}],["path",{"d":"M16 22l5 -5"}],["path",{"d":"M21 21.5v-4.5h-4.5"}]],
+  "phone_call": [["path",{"d":"M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2"}],["path",{"d":"M15 7a2 2 0 0 1 2 2"}],["path",{"d":"M15 3a6 6 0 0 1 6 6"}]],
+  "clipboard_list": [["path",{"d":"M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"}],["path",{"d":"M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2"}],["path",{"d":"M9 12l.01 0"}],["path",{"d":"M13 12l2 0"}],["path",{"d":"M9 16l.01 0"}],["path",{"d":"M13 16l2 0"}]],
+  "user_pause": [["path",{"d":"M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"}],["path",{"d":"M6 21v-2a4 4 0 0 1 4 -4h3.5"}],["path",{"d":"M17 17v5"}],["path",{"d":"M21 17v5"}]],
   // chevron-down, device-floppy, star (filled) (Tabler, für SSH-Schnellbefehle)
   "expand_more": [["path",{"d":"M6 9l6 6l6 -6"}]],
   "save": [["path",{"d":"M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"}],["path",{"d":"M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}],["path",{"d":"M14 4l0 4l-6 0l0 -4"}]],

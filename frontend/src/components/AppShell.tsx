@@ -27,6 +27,8 @@ const NAV: NavEntry[] = [
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
   { to: '/onboarding', label: 'Onboarding intern', icon: 'rocket', page: 'onboarding' },
+  { to: '/besprechungen', label: 'Besprechungen', icon: 'presentation', page: 'besprechungen' },
+  { to: '/anwesenheit', label: 'Anwesenheit', icon: 'calendar_user', page: 'anwesenheit' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 

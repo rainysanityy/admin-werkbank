@@ -191,44 +191,81 @@ async function resolveColumn(db: DbClient, columnId: string | null | undefined, 
 }
 const columnName = async (db: DbClient, id: string) => (await db.query<{ name: string }>('SELECT name FROM task_columns WHERE id = $1', [id])).rows[0]?.name ?? '';
 
+/** Rollen, die Aufgaben bearbeiten dürfen (Admin immer, sonst laut Rollenverwaltung) */
+const editorRolesOf = async (pages: PageAccess) => ['admin', ...(await pages.rolesWith('aufgaben', 'write'))];
+/** Zuständige: nur Personen, deren Rolle Aufgaben bearbeiten darf und die sich schon angemeldet haben */
+export async function taskPerson(db: DbClient, pages: PageAccess, sub: string | null) {
+  if (!sub) return { sub: null, username: '', name: '' };
+  const { rows } = await db.query<{ sub: string; username: string; name: string }>(
+    'SELECT sub, username, name FROM werkbank_people WHERE sub = $1 AND role = ANY($2)', [sub, await editorRolesOf(pages)]);
+  if (!rows[0]) throw new HttpError(400, 'Diese Person kann keine Aufgaben übernehmen (Rolle darf Aufgaben nicht bearbeiten).', 'task_assignee');
+  return rows[0];
+}
+async function taskNames(db: DbClient, hostId: string | null, monitorId: string | null) {
+  const [h, m] = await Promise.all([
+    hostId ? db.query<{ hostname: string }>('SELECT hostname FROM hosts WHERE id = $1', [hostId]) : null,
+    monitorId ? db.query<{ name: string }>('SELECT name FROM monitors WHERE id = $1', [monitorId]) : null,
+  ]);
+  if (hostId && !h?.rows[0]) throw new HttpError(400, 'Den Server gibt es nicht (mehr).', 'task_host');
+  if (monitorId && !m?.rows[0]) throw new HttpError(400, 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
+  return { host_name: h?.rows[0]?.hostname ?? null, monitor_name: m?.rows[0]?.name ?? null };
+}
+async function taskProjectName(db: DbClient, id: string | null) {
+  if (!id) return null;
+  const { rows } = await db.query<{ name: string }>('SELECT name FROM task_projects WHERE id = $1', [id]);
+  if (!rows[0]) throw new HttpError(400, 'Das Projekt gibt es nicht (mehr).', 'task_project');
+  return rows[0].name;
+}
+async function taskAssignedNotice(db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; assignee_username: string; assignee_sub: string | null; due_date: string | null }) {
+  if (!t.assignee_sub || t.assignee_sub === u.sub) return;
+  await notify(db, {
+    audience: `user:${t.assignee_username}`, kind: 'task.assigned', severity: 'info',
+    title: `Neue Aufgabe für dich: #${t.number} ${t.title}`,
+    body: `Zugewiesen von ${u.name}${t.due_date ? ` · fällig ${t.due_date.split('-').reverse().join('.')}` : ''}`,
+    link: link(t.id),
+  });
+}
+
+export type NewTask = z.input<typeof createBody>;
+/**
+ * Legt eine Aufgabe in einer laufenden Transaktion an (Aufgaben-Seite und Übernahme aus einer Besprechung).
+ * Prüft Zuständige, Server, Monitor, Projekt und Termine; schreibt Verlauf und Glocke, aber nicht das Protokoll.
+ */
+export async function createTaskTx(c: DbClient, pages: PageAccess, u: AuthUser, input: NewTask): Promise<{ id: string; number: number; status: TaskStatus; priority: TaskPriority; title: string; assignee_sub: string | null }> {
+  const b = createBody.parse(input);
+  const labels = normalizeLabels(b.labels);
+  const p = await taskPerson(c, pages, b.assignee_sub);
+  await taskNames(c, b.host_id, b.monitor_id);
+  await taskProjectName(c, b.project_id ?? null);
+  checkDates(b.start_date, b.due_date);
+  const col = await resolveColumn(c, b.column_id, b.status);
+  b.status = col.status;
+  const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col.id]);
+  const { rows } = await c.query<{ id: string; number: number }>(
+    `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
+       labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at, project_id, start_date)
+     VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$18,$19) RETURNING id, number`,
+    [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id,
+      labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id,
+      b.project_id ?? null, b.start_date ?? null]);
+  const t = rows[0]!;
+  for (const [i, item] of b.checklist.entries()) {
+    await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3)', [t.id, item, i]);
+  }
+  await c.query("INSERT INTO task_activity (task_id, actor_name, field, new_value) VALUES ($1,$2,'created',$3)", [t.id, u.name, col.name]);
+  await taskAssignedNotice(c, u, { ...t, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
+  return { ...t, status: b.status, priority: b.priority, title: b.title, assignee_sub: p.sub };
+}
+
 export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }): Promise<void> {
   const { pool } = opts;
   const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
-  /** Rollen, die Aufgaben bearbeiten dürfen (Admin immer, sonst laut Rollenverwaltung) */
-  const editorRoles = async () => ['admin', ...(await opts.pages.rolesWith('aufgaben', 'write'))];
-  /** Zuständige: nur Personen, deren Rolle Aufgaben bearbeiten darf und die sich schon angemeldet haben */
-  const person = async (db: DbClient, sub: string | null) => {
-    if (!sub) return { sub: null, username: '', name: '' };
-    const { rows } = await db.query<{ sub: string; username: string; name: string }>(
-      'SELECT sub, username, name FROM werkbank_people WHERE sub = $1 AND role = ANY($2)', [sub, await editorRoles()]);
-    if (!rows[0]) throw new HttpError(400, 'Diese Person kann keine Aufgaben übernehmen (Rolle darf Aufgaben nicht bearbeiten).', 'task_assignee');
-    return rows[0];
-  };
-  const names = async (db: DbClient, hostId: string | null, monitorId: string | null) => {
-    const [h, m] = await Promise.all([
-      hostId ? db.query<{ hostname: string }>('SELECT hostname FROM hosts WHERE id = $1', [hostId]) : null,
-      monitorId ? db.query<{ name: string }>('SELECT name FROM monitors WHERE id = $1', [monitorId]) : null,
-    ]);
-    if (hostId && !h?.rows[0]) throw new HttpError(400, 'Den Server gibt es nicht (mehr).', 'task_host');
-    if (monitorId && !m?.rows[0]) throw new HttpError(400, 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
-    return { host_name: h?.rows[0]?.hostname ?? null, monitor_name: m?.rows[0]?.name ?? null };
-  };
-  const projectName = async (db: DbClient, id: string | null) => {
-    if (!id) return null;
-    const { rows } = await db.query<{ name: string }>('SELECT name FROM task_projects WHERE id = $1', [id]);
-    if (!rows[0]) throw new HttpError(400, 'Das Projekt gibt es nicht (mehr).', 'task_project');
-    return rows[0].name;
-  };
-  const assignedNotice = async (db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; assignee_username: string; assignee_sub: string | null; due_date: string | null }) => {
-    if (!t.assignee_sub || t.assignee_sub === u.sub) return;
-    await notify(db, {
-      audience: `user:${t.assignee_username}`, kind: 'task.assigned', severity: 'info',
-      title: `Neue Aufgabe für dich: #${t.number} ${t.title}`,
-      body: `Zugewiesen von ${u.name}${t.due_date ? ` · fällig ${t.due_date.split('-').reverse().join('.')}` : ''}`,
-      link: link(t.id),
-    });
-  };
+  const editorRoles = () => editorRolesOf(opts.pages);
+  const person = (db: DbClient, sub: string | null) => taskPerson(db, opts.pages, sub);
+  const names = taskNames;
+  const projectName = taskProjectName;
+  const assignedNotice = taskAssignedNotice;
 
   app.get('/api/tasks', async (req) => {
     const u = mustUser(req);
@@ -409,33 +446,9 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
 
   app.post('/api/tasks', async (req, reply) => {
     const u = mustUser(req);
-    const b = createBody.parse(req.body);
-    const labels = normalizeLabels(b.labels);
-    const created = await withTx(pool, async (c) => {
-      const p = await person(c, b.assignee_sub);
-      await names(c, b.host_id, b.monitor_id);
-      await projectName(c, b.project_id ?? null);
-      checkDates(b.start_date, b.due_date);
-      const col = await resolveColumn(c, b.column_id, b.status);
-      b.status = col.status;
-      const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col.id]);
-      const { rows } = await c.query<{ id: string; number: number }>(
-        `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
-           labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at, project_id, start_date)
-         VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$18,$19) RETURNING id, number`,
-        [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id,
-          labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id,
-          b.project_id ?? null, b.start_date ?? null]);
-      const t = rows[0]!;
-      for (const [i, item] of b.checklist.entries()) {
-        await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3)', [t.id, item, i]);
-      }
-      await c.query("INSERT INTO task_activity (task_id, actor_name, field, new_value) VALUES ($1,$2,'created',$3)", [t.id, u.name, col.name]);
-      await assignedNotice(c, u, { ...t, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
-      return t;
-    });
+    const created = await withTx(pool, (c) => createTaskTx(c, opts.pages, u, req.body as NewTask));
     await writeAudit(pool, req, { action: 'task.create', entityType: 'task', entityId: created.id,
-      details: { number: created.number, title: b.title, status: b.status, priority: b.priority, assignee: b.assignee_sub ? 'gesetzt' : 'keine' } });
+      details: { number: created.number, title: created.title, status: created.status, priority: created.priority, assignee: created.assignee_sub ? 'gesetzt' : 'keine' } });
     reply.code(201);
     return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [created.id])).rows[0];
   });

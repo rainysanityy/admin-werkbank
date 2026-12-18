@@ -1,0 +1,166 @@
+/**
+ * Anwesenheit & Vertretung (Seite „anwesenheit“, Admins und Rollen mit Freigabe – Prüfung im Auth-Hook):
+ * wer ist wann nicht da (Urlaub, abwesend, Dienstreise, Fortbildung) und wer vertritt, wer arbeitet mobil,
+ * wer hat Rufbereitschaft (mit Erreichbarkeit).
+ *
+ * Datenschutz: bewusst kein Grund „krank“ (Gesundheitsdaten) – „Abwesend“ nennt keinen Grund. Einträge werden
+ * 400 Tage nach ihrem Ende gelöscht (purgeTeamCalendar, täglich). Protokoll ohne Bemerkungstext.
+ */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { writeAudit } from '../audit.js';
+import { mustUser } from '../auth.js';
+import type { DbClient } from '../db.js';
+import { withTx } from '../db.js';
+import { HttpError, line, notFound, uuid } from '../util.js';
+
+export const CAL_KINDS = ['urlaub', 'abwesend', 'dienstreise', 'fortbildung', 'mobil', 'rufbereitschaft'] as const;
+export type CalKind = (typeof CAL_KINDS)[number];
+/** Arten, bei denen die Person nicht erreichbar ist (mit Vertretung) */
+export const AWAY_KINDS: CalKind[] = ['urlaub', 'abwesend', 'dienstreise', 'fortbildung'];
+export const KEEP_DAYS = 400;
+const MAX_RANGE_DAYS = 400;
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
+const sub = z.string().min(1).max(100);
+const entryBody = z.object({
+  kind: z.enum(CAL_KINDS),
+  person_name: line(1, 160),
+  person_sub: sub.nullable().default(null),
+  start_date: isoDate,
+  end_date: isoDate,
+  deputy_name: line(0, 160).default(''),
+  deputy_sub: sub.nullable().default(null),
+  contact: line(0, 80).default(''),
+  note: line(0, 300).default(''),
+});
+export type CalEntry = z.infer<typeof entryBody>;
+
+const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+/** Fachliche Prüfung eines Eintrags (ohne Datenbank) */
+export function checkEntry(e: CalEntry): CalEntry {
+  if (e.end_date < e.start_date) throw new HttpError(400, 'Das Ende liegt vor dem Beginn.', 'cal_dates');
+  if (days(e.start_date, e.end_date) > 366) throw new HttpError(400, 'Ein Eintrag umfasst höchstens ein Jahr.', 'cal_dates');
+  const away = AWAY_KINDS.includes(e.kind);
+  const out = { ...e };
+  if (!away) { out.deputy_name = ''; out.deputy_sub = null; }
+  if (e.kind !== 'rufbereitschaft') out.contact = '';
+  if (away && out.deputy_name) {
+    const same = (out.deputy_sub && out.deputy_sub === out.person_sub) || out.deputy_name.toLowerCase() === out.person_name.toLowerCase();
+    if (same) throw new HttpError(400, 'Die Person kann sich nicht selbst vertreten.', 'cal_deputy');
+  }
+  if (!out.deputy_name) out.deputy_sub = null;
+  return out;
+}
+
+const SELECT = `SELECT id, kind, person_name, person_sub, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date,
+  deputy_name, deputy_sub, contact, note, created_by, created_at, updated_by, updated_at FROM team_calendar`;
+/** Gleiche Person: über das Konto, sonst über den Namen */
+const SAME_PERSON = `((person_sub IS NOT NULL AND person_sub = $1) OR lower(person_name) = lower($2))`;
+
+export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
+  const { pool } = opts;
+  const idOf = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
+
+  const known = async (db: DbClient, e: CalEntry) => {
+    const subs = [e.person_sub, e.deputy_sub].filter((s): s is string => !!s);
+    if (!subs.length) return e;
+    const { rows } = await db.query<{ sub: string }>('SELECT sub FROM werkbank_people WHERE sub = ANY($1)', [subs]);
+    const ok = new Set(rows.map((r) => r.sub));
+    return { ...e, person_sub: e.person_sub && ok.has(e.person_sub) ? e.person_sub : null, deputy_sub: e.deputy_sub && ok.has(e.deputy_sub) ? e.deputy_sub : null };
+  };
+  /** Abwesenheiten derselben Person dürfen sich nicht überschneiden; Hinweis, wenn die Vertretung selbst fehlt */
+  const conflicts = async (db: DbClient, e: CalEntry, self: string | null) => {
+    const warnings: string[] = [];
+    if (e.kind !== 'rufbereitschaft') {
+      const { rows } = await db.query<{ kind: string; start_date: string; end_date: string }>(
+        `SELECT kind, to_char(start_date, 'DD.MM.YYYY') AS start_date, to_char(end_date, 'DD.MM.YYYY') AS end_date FROM team_calendar
+          WHERE ${SAME_PERSON} AND kind <> 'rufbereitschaft' AND start_date <= $4 AND end_date >= $3 AND ($5::uuid IS NULL OR id <> $5) LIMIT 1`,
+        [e.person_sub, e.person_name, e.start_date, e.end_date, self]);
+      if (rows[0]) throw new HttpError(409, `Für ${e.person_name} gibt es in dieser Zeit schon einen Eintrag (${rows[0].start_date} – ${rows[0].end_date}).`, 'cal_overlap');
+    }
+    if (e.deputy_name) {
+      const { rows } = await db.query<{ start_date: string; end_date: string }>(
+        `SELECT to_char(start_date, 'DD.MM.YYYY') AS start_date, to_char(end_date, 'DD.MM.YYYY') AS end_date FROM team_calendar
+          WHERE ${SAME_PERSON} AND kind = ANY($5) AND start_date <= $4 AND end_date >= $3 LIMIT 1`,
+        [e.deputy_sub, e.deputy_name, e.start_date, e.end_date, AWAY_KINDS]);
+      if (rows[0]) warnings.push(`Die Vertretung ${e.deputy_name} ist in dieser Zeit selbst abwesend (${rows[0].start_date} – ${rows[0].end_date}).`);
+    }
+    return warnings;
+  };
+
+  app.get('/api/team-calendar', async (req) => {
+    const q = z.object({ from: isoDate, to: isoDate }).parse(req.query);
+    if (q.to < q.from || days(q.from, q.to) > MAX_RANGE_DAYS) throw new HttpError(400, `Zeitraum höchstens ${MAX_RANGE_DAYS} Tage.`, 'cal_range');
+    const { rows } = await pool.query(`${SELECT} WHERE start_date <= $2 AND end_date >= $1 ORDER BY start_date, lower(person_name) LIMIT 2000`, [q.from, q.to]);
+    return rows;
+  });
+
+  /** Personen für die Auswahl: Werkbank-Konten (ohne Externe) und schon verwendete Namen */
+  app.get('/api/team-calendar/people', async () => {
+    const { rows } = await pool.query<{ sub: string | null; name: string }>(
+      `SELECT sub, name FROM werkbank_people WHERE role IN ('admin','uhd','lead')
+       UNION
+       SELECT DISTINCT ON (lower(person_name)) NULL, person_name FROM team_calendar
+        WHERE person_sub IS NULL AND end_date >= current_date - 365
+       ORDER BY 2 LIMIT 600`);
+    const seen = new Set<string>();
+    return rows.filter((r) => { const k = r.name.toLowerCase(); if (!r.sub && seen.has(k)) return false; seen.add(k); return true; });
+  });
+
+  app.post('/api/team-calendar', async (req, reply) => {
+    const u = mustUser(req);
+    const e = checkEntry(entryBody.parse(req.body));
+    const r = await withTx(pool, async (c) => {
+      const x = await known(c, e);
+      const warnings = await conflicts(c, x, null);
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO team_calendar (kind, person_name, person_sub, start_date, end_date, deputy_name, deputy_sub, contact, note, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING id`,
+        [x.kind, x.person_name, x.person_sub, x.start_date, x.end_date, x.deputy_name, x.deputy_sub, x.contact, x.note, u.name]);
+      return { id: rows[0]!.id, warnings };
+    });
+    await writeAudit(pool, req, { action: 'team_calendar.create', entityType: 'team_calendar', entityId: r.id,
+      details: { kind: e.kind, person: e.person_name, from: e.start_date, to: e.end_date, deputy: e.deputy_name || null } });
+    reply.code(201);
+    return { ...(await pool.query(`${SELECT} WHERE id = $1`, [r.id])).rows[0], warnings: r.warnings };
+  });
+
+  app.put('/api/team-calendar/:id', async (req) => {
+    const u = mustUser(req);
+    const id = idOf(req);
+    const e = checkEntry(entryBody.parse(req.body));
+    const warnings = await withTx(pool, async (c) => {
+      const { rowCount } = await c.query('SELECT 1 FROM team_calendar WHERE id = $1 FOR UPDATE', [id]);
+      if (!rowCount) throw notFound();
+      const x = await known(c, e);
+      const w = await conflicts(c, x, id);
+      await c.query(
+        `UPDATE team_calendar SET kind=$2, person_name=$3, person_sub=$4, start_date=$5, end_date=$6, deputy_name=$7, deputy_sub=$8, contact=$9, note=$10,
+           updated_by=$11, updated_at=now() WHERE id=$1`,
+        [id, x.kind, x.person_name, x.person_sub, x.start_date, x.end_date, x.deputy_name, x.deputy_sub, x.contact, x.note, u.name]);
+      return w;
+    });
+    await writeAudit(pool, req, { action: 'team_calendar.update', entityType: 'team_calendar', entityId: id,
+      details: { kind: e.kind, person: e.person_name, from: e.start_date, to: e.end_date, deputy: e.deputy_name || null } });
+    return { ...(await pool.query(`${SELECT} WHERE id = $1`, [id])).rows[0], warnings };
+  });
+
+  app.delete('/api/team-calendar/:id', async (req) => {
+    const id = idOf(req);
+    const { rows } = await pool.query<{ kind: string; person_name: string; start_date: string; end_date: string }>(
+      `DELETE FROM team_calendar WHERE id = $1 RETURNING kind, person_name, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date`, [id]);
+    if (!rows[0]) throw notFound();
+    await writeAudit(pool, req, { action: 'team_calendar.delete', entityType: 'team_calendar', entityId: id,
+      details: { kind: rows[0].kind, person: rows[0].person_name, from: rows[0].start_date, to: rows[0].end_date } });
+    return { ok: true };
+  });
+}
+
+/** Einträge 400 Tage nach ihrem Ende löschen (Datenminimierung, täglich) */
+export async function purgeTeamCalendar(pool: pg.Pool, keepDays = KEEP_DAYS): Promise<number> {
+  const r = await pool.query('DELETE FROM team_calendar WHERE end_date < current_date - $1::int', [keepDays]);
+  return r.rowCount ?? 0;
+}

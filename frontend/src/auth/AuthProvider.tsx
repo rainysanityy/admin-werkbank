@@ -3,7 +3,7 @@ import { api, ApiError, DEMO } from '../api/client';
 import { PageLoader } from '../components/ui';
 import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
-export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding';
+export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit';
 export type PageLevel = 'read' | 'write';
 export interface Me {
   sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' | 'lead' | 'extern';

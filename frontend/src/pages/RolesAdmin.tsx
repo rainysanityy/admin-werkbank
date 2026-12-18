@@ -20,10 +20,14 @@ const PAGE_HINT: Record<RolePage, string> = {
   doku: 'Lesen: Seiten ansehen und herunterladen. Bearbeiten: Seiten anlegen und ändern.',
   zertifikate: 'Lesen: Ablaufdaten aller Zertifikate (Name, Aussteller, Server – keine Schlüssel oder Kennwörter). Es gibt nichts zu bearbeiten.',
   onboarding: 'Lesen: Onboardings und Vorlagen ansehen. Bearbeiten: starten, Schritte abhaken und ändern, Vorlagen pflegen (Löschen bleibt Admin).',
+  besprechungen: 'Lesen: Besprechungen, Anwesenheitslisten und Ergebnisse ansehen und drucken. Bearbeiten: anlegen, mitschreiben, abschließen; eigene wieder öffnen und löschen. Ins Kanban übernehmen nur mit „Aufgaben: Bearbeiten“.',
+  anwesenheit: 'Lesen: wer ist da, Vertretungen, Rufbereitschaft mit Erreichbarkeit. Bearbeiten: Einträge für alle Personen anlegen, ändern, löschen.',
 };
 /** Hinweis auf personenbezogene oder sicherheitskritische Daten – wird in der Tabelle hervorgehoben */
 const PAGE_RISK: Partial<Record<RolePage, string>> = {
   onboarding: 'Personenbezogen (Namen, Startdatum, Notizen neuer Kolleginnen und Kollegen).',
+  besprechungen: 'Personenbezogen (Teilnahme je Person, Notizen).',
+  anwesenheit: 'Personenbezogen (Abwesenheiten, Erreichbarkeit in der Rufbereitschaft).',
 };
 
 export function RolesAdminView() {

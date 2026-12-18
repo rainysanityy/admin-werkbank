@@ -365,6 +365,7 @@ Statt eines einzelnen Servers kann die Werkbank auf **zwei Knoten** laufen, die 
 | Konto (Test-UHD) unter *Einstellungen → Nutzer* löschen | Anmeldung im Werkbank und Portal nicht mehr möglich; `user.delete` im Protokoll; eigenes Konto und letzter Admin nicht löschbar |
 | Testkonto mit Rolle *Extern*, ein Werkzeug und *Server & IPs* (Lesen) freigeben | sieht nur dieses Werkzeug und die Server-Liste ohne Bearbeiten; `/api/team-links` und `/api/stock` antworten 403 |
 | Onboarding mit Anmeldename starten, als diese Person anmelden | Onboarding auf der Startseite, nur eigene Schritte abhakbar |
+| Abteilungsleitung: *Besprechungen* bearbeiten, *Aufgaben* aus; Besprechung mit Aufgabe anlegen, *Ins Kanban* | Besprechung gespeichert; Übernahme abgelehnt (HTTP 403 `tasks_not_granted`); als Admin übernommen, Karte im Kanban mit Schlagwort *Besprechung* |
 | Wartungsfenster für einen Monitor, Dienst stoppen | Monitor zeigt *Wartung*, keine Benachrichtigung |
 | Header-Prüfung (z. B. `curl -I`) | HSTS, CSP, `X-Content-Type-Options`, kein `Server`-Versionsstring |
 

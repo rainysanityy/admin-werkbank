@@ -67,6 +67,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/102-konto-loeschen.png" alt="Konto löschen"><br><sub><b>Konto löschen</b> – mit Bestätigung, eigene Daten werden aufgeräumt</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/191-besprechung-anwesenheitsliste.png" alt="Besprechung"><br><sub><b>Besprechungen</b> – Anwesenheitsliste, Beschlüsse, Aufgaben direkt ins Kanban</sub></td>
+    <td width="50%"><img src="docs/screenshots/196-anwesenheit.png" alt="Anwesenheit"><br><sub><b>Anwesenheit &amp; Vertretung</b> – wer ist da, wer vertritt, Rufbereitschaft</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/99-transponder.png" alt="Türtransponder"><br><sub><b>Türtransponder</b> – wer hat welchen, Rückgabe, Verlust sperren</sub></td>
     <td width="50%"><img src="docs/screenshots/101-links-abteilung.png" alt="Abteilungs-Links"><br><sub><b>Abteilungs-Links</b> – Kategorien mit Unterkategorien (z. B. Admins, UHD)</sub></td>
   </tr>
@@ -209,6 +213,8 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
 | **Links** | **Abteilungs-Links** für alle (nur Admins pflegen, protokolliert) und persönliche **Meine Links**, beide auch auf der Startseite. |
 | **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
+| **Besprechungen** | Protokoll je Termin mit **Anwesenheitsliste** (anwesend, entschuldigt, fehlt), Tagesordnung, Beschlüssen, Aufgaben und Informationen; Aufgaben per Knopf **ins Kanban** (Zuständige, Fälligkeit, Projekt) mit Live-Stand; Reihen und **Folgetermin** mit offenen Aufgaben; Abschließen, Drucken/PDF. Für die Leitungsebene freigebbar. |
+| **Anwesenheit & Vertretung** | Wer ist heute da, wer vertritt wen, wer hat **Rufbereitschaft** (mit Erreichbarkeit); Monatsübersicht je Person, Liste mit Arbeitstagen; Urlaub, Abwesend (ohne Grund), Dienstreise, Fortbildung, Mobiles Arbeiten; Hinweis, wenn die Vertretung selbst fehlt; Löschung nach 400 Tagen. |
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. **Vault-Hygiene**: alte (180 Tage) und mehrfach verwendete Kennwörter per HMAC erkennen, ohne sie anzuzeigen. Jedes Anzeigen und Herunterladen steht im Protokoll. |

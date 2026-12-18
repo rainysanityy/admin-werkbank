@@ -12,6 +12,7 @@ import { demoFeatures, demoProfileParts, demoPublicMaintenances } from './demoFe
 import { demoLinks } from './demoLinks';
 import { demoTransponders, EV as T_EVENTS, T as TRANSPONDERS } from './demoTransponders';
 import { demoOnboarding } from './demoOnboarding';
+import { demoMeetings, demoTeamCalendar } from './demoMeetings';
 import { demoSecurity } from './demoSecurity';
 
 let seed = 42;
@@ -187,7 +188,7 @@ let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: str
   { tool: 'zertifikat', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
-type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding';
+type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit';
 let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
   { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
   { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
@@ -195,9 +196,12 @@ let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'r
   { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'server', role: 'extern', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440) },
   { page: 'zertifikate', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(60) },
+  { page: 'besprechungen', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(30) },
+  { page: 'anwesenheit', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(30) },
+  { page: 'anwesenheit', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(30) },
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
-  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write', zertifikate: 'read', onboarding: 'write' }
+  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write', zertifikate: 'read', onboarding: 'write', besprechungen: 'write', anwesenheit: 'write' }
   : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
@@ -929,6 +933,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (ro !== undefined) return r(ro);
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
+  if (path.startsWith('/api/meetings')) { const o = demoMeetings(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
+  if (path.startsWith('/api/team-calendar')) { const o = demoTeamCalendar(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
   if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole); if (l !== undefined) return r(l); }
@@ -1002,7 +1008,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
-      { id: 'zertifikate', name: 'Zertifikats-Ablauf', readOnly: true }, { id: 'onboarding', name: 'Onboarding intern' }],
+      { id: 'zertifikate', name: 'Zertifikats-Ablauf', readOnly: true }, { id: 'onboarding', name: 'Onboarding intern' },
+      { id: 'besprechungen', name: 'Besprechungen' }, { id: 'anwesenheit', name: 'Anwesenheit & Vertretung' }],
     locked: [
       { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
       { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },

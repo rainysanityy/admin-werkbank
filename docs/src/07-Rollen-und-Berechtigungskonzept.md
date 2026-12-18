@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.6"
+version: "1.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -47,6 +47,8 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 | Dokumentation | `/api/docs` | Aus | Aus |
 | Zertifikats-Ablauf (nur *Aus* oder *Lesen*) | `/api/certs` | Aus | Aus |
 | Onboarding intern | `/api/onboarding`, `/api/onboarding-templates` | Aus | Aus |
+| Besprechungen | `/api/meetings` | Aus | Aus |
+| Anwesenheit & Vertretung | `/api/team-calendar` | Aus | Aus |
 | Sicherheit (Härtung aller Server, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, SSH-/RDP-Sitzungen) | `/api/security`, `/api/access-reviews` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Web-SSH (auch Mehrere Server), SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Web-RDP, RDP-Sitzungen, Zertifikate und Aufzeichnungen | `/api/rdp` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
@@ -62,6 +64,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 * **Zertifikats-Ablauf, Onboarding intern** sind seit Version 1.3 (Migration 035) freigebbar; Standard bleibt *Aus*, also wie vorher nur Admins. Die Oberfläche markiert die personenbezogenen Seiten:
   * *Zertifikats-Ablauf* enthält keine Geheimnisse (Name, Aussteller, Server, Ablaufdatum) und kann nur gelesen werden. Verweise in den Vault erscheinen nur für Admins.
   * *Onboarding intern* enthält Namen, Startdatum und Notizen neuer Kolleginnen und Kollegen. Löschen bleibt Admins vorbehalten.
+  * *Besprechungen* und *Anwesenheit & Vertretung* (seit Version 1.7, Migration 049) sind Werkzeuge für die Leitungsebene; Standard *Aus*. Beide sind personenbezogen (Teilnahme je Person; Abwesenheiten und Erreichbarkeit in der Rufbereitschaft) und werden in der Oberfläche markiert.
   * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
@@ -156,6 +159,12 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Onboarding: ansehen | ✓ | wenn *Onboarding intern: Lesen* | – | – |
 | Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | wenn *Onboarding intern: Bearbeiten*; sonst eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
 | Onboarding löschen | ✓ (protokolliert) | – | – | – |
+| Besprechungen: ansehen, drucken | ✓ | wenn *Besprechungen: Lesen* | – | – |
+| Besprechungen: anlegen, mitschreiben, abschließen | ✓ (protokolliert `meeting.*`) | wenn *Besprechungen: Bearbeiten* | – | – |
+| Besprechung wieder öffnen, löschen | ✓ | wer sie angelegt hat (mit *Besprechungen: Bearbeiten*) | – | – |
+| Besprechung: Aufgaben ins Kanban übernehmen | ✓ (protokolliert `task.create`, `meeting.tasks`) | nur mit *Besprechungen: Bearbeiten* **und** *Aufgaben: Bearbeiten* | – | – |
+| Anwesenheit & Vertretung: ansehen | ✓ | wenn *Anwesenheit & Vertretung: Lesen* | – | – |
+| Anwesenheit & Vertretung: Einträge für alle anlegen, ändern, löschen | ✓ (protokolliert `team_calendar.*`) | wenn *Anwesenheit & Vertretung: Bearbeiten* | – | – |
 | Seiten und Werkzeuge für Externe | ✓ freigeben | Extern: nur freigegebene Seiten und Werkzeuge | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
@@ -237,3 +246,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.4 | Dezember 2026 | *Sicherheit* wieder fest nur Admin (nicht freigebbar, Migration 037); Patch-Stand für andere Rollen nur im Server-Steckbrief |
 | 1.5 | Dezember 2026 | Datei-Konverter entfernt (Freigaben gelöscht, Migration 042); kein Datei-Upload in der Dokumentation |
 | 1.6 | Dezember 2026 | Lager je Person und Ticket: Keycloak-Suche und Konto-Status über die Freigabe *Lager* (Lesen-Zugriff auf Namen, Anmeldenamen und E-Mail aller Konten des Realms) |
+| 1.7 | Dezember 2026 | Neue Seiten *Besprechungen* und *Anwesenheit & Vertretung* (Standard Aus, Migration 049); Übernahme ins Kanban nur mit *Aufgaben: Bearbeiten* |

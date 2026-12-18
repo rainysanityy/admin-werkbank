@@ -90,6 +90,16 @@ const onboardingRoutes = (
     <Route path="/onboarding/:id" element={<OnboardingDetail />} />
   </>
 );
+const MeetingList = lazy(() => import('./pages/Meetings').then((m) => ({ default: m.MeetingList })));
+const MeetingDetail = lazy(() => import('./pages/Meetings').then((m) => ({ default: m.MeetingDetail })));
+const TeamCalendar = lazy(() => import('./pages/TeamCalendar').then((m) => ({ default: m.TeamCalendar })));
+// Leitungsebene: Besprechungen und Anwesenheit & Vertretung (freigebbar unter Einstellungen → Rollen)
+const meetingRoutes = (
+  <>
+    <Route path="/besprechungen" element={<MeetingList />} />
+    <Route path="/besprechungen/:id" element={<MeetingDetail />} />
+  </>
+);
 const docRoutes = (
   <>
     <Route path="/doku" element={<Docs />} />
@@ -127,6 +137,8 @@ export default function App() {
             {pageLevel(me, 'server') ? serverRoutes : null}
             {pageLevel(me, 'doku') ? docRoutes : null}
             {pageLevel(me, 'onboarding') ? onboardingRoutes : null}
+            {pageLevel(me, 'besprechungen') ? meetingRoutes : null}
+            {pageLevel(me, 'anwesenheit') ? <Route path="/anwesenheit" element={<TeamCalendar />} /> : null}
             {pageLevel(me, 'zertifikate') ? <Route path="/zertifikate" element={<Certificates />} /> : null}
             <Route path="/werkzeuge" element={<Tools />} />
             <Route path="/werkzeuge/:tool" element={<Tools />} />
@@ -163,6 +175,8 @@ export default function App() {
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
           {onboardingRoutes}
+          {meetingRoutes}
+          <Route path="/anwesenheit" element={<TeamCalendar />} />
           <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />

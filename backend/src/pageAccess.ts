@@ -21,6 +21,9 @@ export const PAGE_CATALOG = [
   // Seit Migration 035 freigebbar (vorher fest nur Admins, Standard bleibt Aus). „Sicherheit“ ist seit 037 wieder fest Admin.
   { id: 'zertifikate', name: 'Zertifikats-Ablauf', prefixes: ['/api/certs'], readOnly: true },
   { id: 'onboarding', name: 'Onboarding intern', prefixes: ['/api/onboarding', '/api/onboarding-templates'] },
+  // Seit Migration 049: Werkzeuge für die Leitungsebene (Standard Aus)
+  { id: 'besprechungen', name: 'Besprechungen', prefixes: ['/api/meetings'] },
+  { id: 'anwesenheit', name: 'Anwesenheit & Vertretung', prefixes: ['/api/team-calendar'] },
 ] as const satisfies readonly { id: string; name: string; prefixes: readonly string[]; readOnly?: boolean }[];
 export type PageId = (typeof PAGE_CATALOG)[number]['id'];
 export const PAGE_IDS = PAGE_CATALOG.map((p) => p.id) as PageId[];

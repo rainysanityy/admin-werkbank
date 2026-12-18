@@ -1,0 +1,216 @@
+/** Demo-Modus: Besprechungen und Anwesenheit & Vertretung (nur im Demo-Build geladen) */
+import { demoTasks } from './demoTasks';
+import type { CalEntry, CalKind, Meeting, MeetingItem, MeetingParticipant, MeetingSummary, TaskItem } from './types';
+
+const now = Date.now();
+const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+const day = (d: number) => { const x = new Date(now + d * 86_400_000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const ME = { admin: 'Max Beispiel', lead: 'Sabine Hoffmann', uhd: 'Lena Weber', extern: 'Jan Kowalski (NordNetz GmbH)' } as Record<string, string>;
+const SUB = { admin: 'demo', lead: 'demo-lead', uhd: 'demo-uhd', extern: 'demo-extern' } as Record<string, string>;
+
+export const DEMO_MEETING_PEOPLE = [
+  { sub: 'demo-lead', name: 'Sabine Hoffmann', role: 'lead' },
+  { sub: 'demo', name: 'Max Beispiel', role: 'admin' },
+  { sub: 'u2', name: 'Lara Muster', role: 'admin' },
+  { sub: 'u3', name: 'Tim Beispiel', role: 'admin' },
+  { sub: 'demo-uhd', name: 'Lena Weber', role: 'uhd' },
+];
+const TASK_PEOPLE = DEMO_MEETING_PEOPLE.filter((p) => ['demo', 'u2', 'u3'].includes(p.sub));
+
+type Stored = Omit<Meeting, 'present' | 'excused' | 'absent' | 'decisions' | 'tasks' | 'tasks_pending' | 'tasks_open' | 'can_reopen' | 'can_create_tasks'> & { created_by_sub: string };
+let seq = 0;
+const nid = () => `dm${++seq}`;
+const p = (name: string, attendance: MeetingParticipant['attendance'], fn = '', sub: string | null = null): MeetingParticipant =>
+  ({ id: nid(), name, person_sub: sub ?? DEMO_MEETING_PEOPLE.find((x) => x.name === name)?.sub ?? null, function: fn, attendance });
+const it = (kind: MeetingItem['kind'], text: string, owner = '', due: number | null = null, task_id: string | null = null): MeetingItem =>
+  ({ id: nid(), kind, text, owner_name: owner, owner_sub: DEMO_MEETING_PEOPLE.find((x) => x.name === owner)?.sub ?? null, due_date: due === null ? null : day(due), task_id });
+const team = (a: MeetingParticipant['attendance'][]) => [
+  p('Sabine Hoffmann', a[0]!, 'Abteilungsleitung'), p('Max Beispiel', a[1]!, 'Administration'), p('Lara Muster', a[2]!, 'Administration'),
+  p('Tim Beispiel', a[3]!, 'Netzwerk'), p('Lena Weber', a[4]!, 'User-Help-Desk'), p('Jonas Klein', a[5]!, 'Haustechnik'),
+];
+const base = (o: Partial<Stored> & Pick<Stored, 'title' | 'meeting_date'>): Stored => ({
+  id: nid(), series: '', start_time: null, end_time: null, location: '', chair: '', minute_taker: '', agenda: '', notes: '', status: 'draft', finalized_at: null, finalized_by: '',
+  version: 1, created_by: 'Sabine Hoffmann', created_by_sub: 'demo-lead', created_at: ago(60 * 24 * 3), updated_by: 'Sabine Hoffmann', updated_at: ago(30), participants: [], items: [], ...o,
+});
+
+let MEETINGS: Stored[] = [
+  base({ title: 'Abteilungsrunde IT', series: 'Abteilungsrunde IT', meeting_date: day(0), start_time: '09:00', end_time: '10:00', location: 'Besprechungsraum 2.14',
+    chair: 'Sabine Hoffmann', minute_taker: 'Max Beispiel',
+    agenda: '1. Lage: Störungen, Tickets, Patchday\n2. Projekte: Backup-Härtung, Zertifikate\n3. Personal: Urlaubsplanung Jahreswechsel\n4. Verschiedenes',
+    notes: 'Patchday lief ohne Ausfall. Backup-Restore-Test für srv-db01 steht noch aus.\nUrlaub über den Jahreswechsel abgestimmt, Rufbereitschaft siehe Anwesenheit.\nHaustechnik meldet Arbeiten an der USV im Serverraum am kommenden Dienstag.',
+    participants: team(['present', 'present', 'present', 'excused', 'present', 'absent']),
+    items: [
+      it('decision', 'Patchday künftig immer am zweiten Dienstag im Monat, 18:00 Uhr.', 'Sabine Hoffmann'),
+      it('decision', 'Zertifikate mit weniger als 30 Tagen Restlaufzeit werden in der Abteilungsrunde vorgestellt.'),
+      it('task', 'Restore-Test srv-db01 durchführen und dokumentieren', 'Lara Muster', 5, 't1'),
+      it('task', 'USV-Wartung mit Haustechnik abstimmen und Wartungsfenster eintragen', 'Tim Beispiel', 4),
+      it('task', 'Vertretungsregel für die Rufbereitschaft im Wiki aktualisieren', 'Max Beispiel', 10),
+      it('info', 'Neue Kollegin im User-Help-Desk ab 5. Januar.'),
+    ] }),
+  base({ title: 'Abteilungsrunde IT', series: 'Abteilungsrunde IT', meeting_date: day(-7), start_time: '09:00', end_time: '09:45', location: 'Besprechungsraum 2.14',
+    chair: 'Sabine Hoffmann', minute_taker: 'Lara Muster', status: 'final', finalized_at: ago(60 * 24 * 7 - 120), finalized_by: 'Sabine Hoffmann', updated_at: ago(60 * 24 * 7 - 120),
+    agenda: '1. Lage\n2. Patchday Dezember\n3. Verschiedenes', notes: 'Patchday in drei Wellen beschlossen.',
+    participants: team(['present', 'present', 'present', 'present', 'excused', 'present']),
+    items: [it('decision', 'Patchday Dezember in drei Wellen: Test, Fachanwendungen, Portal/Werkbank.', 'Max Beispiel'), it('task', 'Wellenplan für den Patchday erstellen', 'Max Beispiel', -2, 't2')] }),
+  base({ title: 'Jour fixe Leitung', series: 'Jour fixe Leitung', meeting_date: day(-3), start_time: '14:00', end_time: '14:30', location: 'Videokonferenz', chair: 'Sabine Hoffmann',
+    minute_taker: 'Sabine Hoffmann', status: 'final', finalized_at: ago(60 * 24 * 3 - 60), finalized_by: 'Sabine Hoffmann',
+    participants: [p('Sabine Hoffmann', 'present', 'Abteilungsleitung'), p('Dr. Petra Lange', 'present', 'Referatsleitung'), p('Uwe Brandt', 'excused', 'Haushalt')],
+    items: [it('decision', 'Budget für zweiten Bastion-Host freigegeben.', 'Dr. Petra Lange'), it('info', 'Haushaltssperre ab 15.12. beachten.')] }),
+  base({ title: 'Abteilungsrunde IT', series: 'Abteilungsrunde IT', meeting_date: day(-14), start_time: '09:00', end_time: '10:00', location: 'Besprechungsraum 2.14', chair: 'Sabine Hoffmann',
+    status: 'final', finalized_at: ago(60 * 24 * 14), finalized_by: 'Sabine Hoffmann', participants: team(['present', 'present', 'excused', 'present', 'present', 'present']),
+    items: [it('decision', 'Keycloak-Update auf 26.5 im Januar.')] }),
+];
+
+const taskOf = (id: string | null | undefined): TaskItem | null => {
+  if (!id) return null;
+  try { return (demoTasks('GET', `/api/tasks/${id}`, new URLSearchParams(), undefined) as TaskItem | undefined) ?? null; } catch { return null; }
+};
+const withTask = (i: MeetingItem): MeetingItem => {
+  const t = taskOf(i.task_id);
+  return { ...i, task_id: t ? i.task_id : null, task_number: t?.number ?? null, task_title: t?.title ?? null, task_status: t?.status ?? null, task_column: null, task_assignee: t?.assignee_name ?? null };
+};
+const summary = (m: Stored): MeetingSummary => {
+  const items = m.items.map(withTask);
+  return { ...m, participants: m.participants.length, present: m.participants.filter((x) => x.attendance === 'present').length,
+    excused: m.participants.filter((x) => x.attendance === 'excused').length, absent: m.participants.filter((x) => x.attendance === 'absent').length,
+    decisions: items.filter((i) => i.kind === 'decision').length, tasks: items.filter((i) => i.kind === 'task').length,
+    tasks_pending: items.filter((i) => i.kind === 'task' && !i.task_id).length, tasks_open: items.filter((i) => i.kind === 'task' && i.task_id && i.task_status !== 'done').length };
+};
+const detail = (m: Stored, role: string): Meeting => {
+  const { created_by_sub, ...rest } = m;
+  return { ...summary(m), ...rest, items: m.items.map(withTask), participants: m.participants, can_reopen: role === 'admin' || created_by_sub === SUB[role], can_create_tasks: role === 'admin' } as unknown as Meeting;
+};
+const byId = (id: string) => { const m = MEETINGS.find((x) => x.id === id); if (!m) throw new Error('Nicht gefunden'); return m; };
+const sorted = () => [...MEETINGS].sort((a, b) => b.meeting_date.localeCompare(a.meeting_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
+const err = (msg: string) => { throw new Error(msg); };
+
+function toTasks(m: Stored, only: string | null, b: Record<string, unknown>) {
+  const created: { item: string; task_id: string; number: number }[] = [];
+  for (const i of m.items.filter((x) => x.kind === 'task' && !x.task_id && (!only || x.id === only))) {
+    const assignee = b['assignee_sub'] !== undefined ? b['assignee_sub'] : TASK_PEOPLE.some((x) => x.sub === i.owner_sub) ? i.owner_sub : null;
+    const t = demoTasks('POST', '/api/tasks', new URLSearchParams(), {
+      title: i.text.split('\n')[0]!.slice(0, 200), priority: b['priority'] ?? 'normal', due_date: i.due_date, project_id: b['project_id'] ?? null, labels: ['Besprechung'], assignee_sub: assignee,
+      description: `Aus der Besprechung „${m.title}“ vom ${m.meeting_date.split('-').reverse().join('.')}.\n\n${i.text}`,
+    }) as TaskItem;
+    i.task_id = t.id;
+    created.push({ item: i.id!, task_id: t.id, number: t.number });
+  }
+  return created;
+}
+
+export function demoMeetings(method: string, path: string, query: URLSearchParams, body: unknown, role: string): unknown {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (path === '/api/meetings' && method === 'GET') {
+    const q = (query.get('q') ?? '').toLowerCase();
+    return sorted().filter((m) => !q || [m.title, m.series, m.location, m.notes, m.agenda, ...m.items.map((i) => i.text), ...m.participants.map((x) => x.name)].some((s) => s.toLowerCase().includes(q))).map(summary);
+  }
+  if (path === '/api/meetings/meta') {
+    return { series: [...new Set(sorted().map((m) => m.series).filter(Boolean))], people: DEMO_MEETING_PEOPLE, can_create_tasks: role === 'admin', task_people: role === 'admin' ? TASK_PEOPLE : [],
+      projects: role === 'admin' ? [{ id: 'pj-backup', name: 'Backup-Härtung', color: 'blue' }, { id: 'pj-patch', name: 'Patchday Dezember', color: 'teal' }] : [] };
+  }
+  if (path === '/api/meetings' && method === 'POST') {
+    const m = base({ title: String(b['title']), meeting_date: String(b['meeting_date']), series: String(b['series'] ?? ''), start_time: (b['start_time'] as string) || null,
+      end_time: (b['end_time'] as string) || null, location: String(b['location'] ?? ''), created_by: ME[role] ?? 'Max Beispiel', created_by_sub: SUB[role] ?? 'demo', created_at: new Date().toISOString(),
+      updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() });
+    const prev = b['follow_up_of'] ? byId(String(b['follow_up_of'])) : null;
+    if (prev) {
+      m.participants = prev.participants.map((x) => ({ ...x, id: nid(), attendance: 'open' }));
+      m.items = prev.items.filter((i) => i.kind === 'task' && (!i.task_id || taskOf(i.task_id)?.status !== 'done')).map((i) => ({ ...i, id: nid() }));
+      m.chair = prev.chair; m.minute_taker = prev.minute_taker; m.agenda = prev.agenda;
+    }
+    MEETINGS.push(m);
+    return detail(m, role);
+  }
+  let x = /^\/api\/meetings\/([^/]+)$/.exec(path);
+  if (x && method === 'GET') return detail(byId(x[1]!), role);
+  if (x && method === 'PUT') {
+    const m = byId(x[1]!);
+    if (m.status === 'final') err('Die Besprechung ist abgeschlossen. Zum Ändern erst wieder öffnen.');
+    const old = new Map(m.items.map((i) => [i.id, i.task_id]));
+    Object.assign(m, { title: b['title'], series: b['series'] ?? '', meeting_date: b['meeting_date'], start_time: b['start_time'] ?? null, end_time: b['end_time'] ?? null,
+      location: b['location'] ?? '', chair: b['chair'] ?? '', minute_taker: b['minute_taker'] ?? '', agenda: b['agenda'] ?? '', notes: b['notes'] ?? '',
+      participants: ((b['participants'] as MeetingParticipant[]) ?? []).map((q) => ({ ...q, id: nid() })),
+      items: ((b['items'] as MeetingItem[]) ?? []).map((i) => ({ ...i, id: i.id ?? nid(), task_id: i.kind === 'task' && i.id ? old.get(i.id) ?? null : null })),
+      version: m.version + 1, updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() });
+    return detail(m, role);
+  }
+  if (x && method === 'DELETE') { MEETINGS = MEETINGS.filter((m) => m.id !== x![1]); return { ok: true }; }
+  x = /^\/api\/meetings\/([^/]+)\/(finalize|reopen)$/.exec(path);
+  if (x) {
+    const m = byId(x[1]!);
+    if (x[2] === 'finalize') Object.assign(m, { status: 'final', finalized_at: new Date().toISOString(), finalized_by: ME[role] ?? 'Max Beispiel' });
+    else Object.assign(m, { status: 'draft', finalized_at: null, finalized_by: '' });
+    m.version++;
+    return detail(m, role);
+  }
+  x = /^\/api\/meetings\/([^/]+)\/(?:items\/([^/]+)\/task|tasks)$/.exec(path);
+  if (x && method === 'POST') {
+    if (role !== 'admin') err('Aufgaben anlegen ist für Ihre Rolle nicht freigegeben (Seite Aufgaben: Bearbeiten).');
+    const m = byId(x[1]!);
+    const created = toTasks(m, x[2] ?? null, b);
+    return { created, meeting: detail(m, role) };
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------- Anwesenheit & Vertretung
+let calSeq = 0;
+const e = (kind: CalKind, person_name: string, from: number, to: number, o: Partial<CalEntry> = {}): CalEntry => ({
+  id: `cal${++calSeq}`, kind, person_name, person_sub: DEMO_MEETING_PEOPLE.find((x) => x.name === person_name)?.sub ?? null, start_date: day(from), end_date: day(to),
+  deputy_name: '', deputy_sub: null, contact: '', note: '', created_by: 'Sabine Hoffmann', created_at: ago(60 * 24 * 5), updated_by: 'Sabine Hoffmann', updated_at: ago(60 * 24 * 5), ...o,
+});
+let CAL: CalEntry[] = [
+  e('rufbereitschaft', 'Tim Beispiel', -2, 4, { contact: 'Bereitschaftshandy 0170 1234567' }),
+  e('rufbereitschaft', 'Lara Muster', 5, 11, { contact: 'Bereitschaftshandy 0170 1234567' }),
+  e('rufbereitschaft', 'Max Beispiel', 12, 18, { contact: 'Bereitschaftshandy 0170 1234567' }),
+  e('urlaub', 'Lara Muster', 0, 2, { deputy_name: 'Max Beispiel', deputy_sub: 'demo' }),
+  e('urlaub', 'Max Beispiel', 6, 13, { deputy_name: 'Tim Beispiel', deputy_sub: 'u3', note: 'Jahreswechsel' }),
+  e('urlaub', 'Sabine Hoffmann', 7, 16, { deputy_name: 'Dr. Petra Lange' }),
+  e('fortbildung', 'Tim Beispiel', 19, 21, { deputy_name: 'Lara Muster', deputy_sub: 'u2', note: 'Linux-Härtung' }),
+  e('dienstreise', 'Sabine Hoffmann', -6, -5, { deputy_name: 'Max Beispiel', deputy_sub: 'demo' }),
+  e('mobil', 'Lena Weber', 0, 0),
+  e('mobil', 'Tim Beispiel', 1, 1),
+  e('abwesend', 'Jonas Klein', 0, 1),
+  e('urlaub', 'Lena Weber', 9, 10, { deputy_name: 'Jonas Klein' }),
+];
+const AWAY: CalKind[] = ['urlaub', 'abwesend', 'dienstreise', 'fortbildung'];
+const same = (a: { person_sub: string | null; person_name: string }, b: { person_sub: string | null; person_name: string }) =>
+  (!!a.person_sub && a.person_sub === b.person_sub) || a.person_name.toLowerCase() === b.person_name.toLowerCase();
+const dmy = (s: string) => s.split('-').reverse().join('.');
+
+export function demoTeamCalendar(method: string, path: string, query: URLSearchParams, body: unknown, role: string): unknown {
+  const b = (body ?? {}) as CalEntry;
+  if (path === '/api/team-calendar' && method === 'GET') {
+    const from = query.get('from') ?? day(-30); const to = query.get('to') ?? day(60);
+    return CAL.filter((x) => x.start_date <= to && x.end_date >= from).sort((a, c) => a.start_date.localeCompare(c.start_date));
+  }
+  if (path === '/api/team-calendar/people') {
+    const names = new Map<string, { sub: string | null; name: string }>(DEMO_MEETING_PEOPLE.map((x) => [x.name.toLowerCase(), { sub: x.sub, name: x.name }]));
+    for (const x of CAL) if (!names.has(x.person_name.toLowerCase())) names.set(x.person_name.toLowerCase(), { sub: null, name: x.person_name });
+    return [...names.values()].sort((a, c) => a.name.localeCompare(c.name, 'de'));
+  }
+  const save = (id: string | null) => {
+    if (b.end_date < b.start_date) err('Das Ende liegt vor dem Beginn.');
+    const away = AWAY.includes(b.kind);
+    const x: CalEntry = { ...(id ? CAL.find((c) => c.id === id)! : e(b.kind, b.person_name, 0, 0)), ...b, id: id ?? `cal${++calSeq}`,
+      person_sub: DEMO_MEETING_PEOPLE.find((q) => q.name.toLowerCase() === b.person_name.trim().toLowerCase())?.sub ?? null,
+      deputy_name: away ? b.deputy_name ?? '' : '', deputy_sub: away ? b.deputy_sub ?? null : null, contact: b.kind === 'rufbereitschaft' ? b.contact ?? '' : '',
+      updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() };
+    if (x.kind !== 'rufbereitschaft') {
+      const clash = CAL.find((c) => c.id !== id && c.kind !== 'rufbereitschaft' && same(c, x) && c.start_date <= x.end_date && c.end_date >= x.start_date);
+      if (clash) err(`Für ${x.person_name} gibt es in dieser Zeit schon einen Eintrag (${dmy(clash.start_date)} – ${dmy(clash.end_date)}).`);
+    }
+    const warnings: string[] = [];
+    if (x.deputy_name) {
+      const d = CAL.find((c) => AWAY.includes(c.kind) && c.person_name.toLowerCase() === x.deputy_name.toLowerCase() && c.start_date <= x.end_date && c.end_date >= x.start_date);
+      if (d) warnings.push(`Die Vertretung ${x.deputy_name} ist in dieser Zeit selbst abwesend (${dmy(d.start_date)} – ${dmy(d.end_date)}).`);
+    }
+    CAL = [...CAL.filter((c) => c.id !== id), x];
+    return { ...x, warnings };
+  };
+  if (path === '/api/team-calendar' && method === 'POST') return save(null);
+  const x = /^\/api\/team-calendar\/([^/]+)$/.exec(path);
+  if (x && method === 'PUT') return save(x[1]!);
+  if (x && method === 'DELETE') { CAL = CAL.filter((c) => c.id !== x[1]); return { ok: true }; }
+  return undefined;
+}

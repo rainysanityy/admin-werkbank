@@ -11,6 +11,7 @@ import { readHardeningReport, type HardeningCheck } from './routes/hardening.js'
 import { runNoticeJob } from './notify.js';
 import { taskDueNotices } from './routes/tasks.js';
 import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
+import { purgeTeamCalendar } from './routes/teamCalendar.js';
 import { runRecordingRetention } from './routes/recordings.js';
 import { parseDays, parseHours, purgeLoginEvents } from './routes/security.js';
 import { accessReviewNotice } from './routes/accessReviews.js';
@@ -142,6 +143,8 @@ async function runRetention(): Promise<void> {
   }
   await runAuditCheck();
   await purgeWhiteboardTombstones(pool).catch((err) => app.log.error({ err }, 'whiteboard purge failed'));
+  await purgeTeamCalendar(pool).then((n) => { if (n) app.log.info({ teamCalendarDeleted: n }, 'team calendar retention'); })
+    .catch((err) => app.log.error({ err }, 'team calendar retention failed'));
   await pool.query('SELECT purge_transponder_events($1) AS n', [env.TRANSPONDER_HISTORY_DAYS])
     .then((r) => app.log.info({ transponderEventsDeleted: r.rows[0]?.n }, 'transponder history retention'))
     .catch((err) => app.log.error({ err }, 'transponder retention failed'));

@@ -32,7 +32,7 @@ export const ACTION_LABEL: Record<string, string> = {
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
   { value: 'vault', label: 'Vault' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
-  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'system', label: 'System & Protokoll' },
+  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'meeting', label: 'Besprechungen' }, { value: 'team_calendar', label: 'Anwesenheit' }, { value: 'system', label: 'System & Protokoll' },
 ];
 
 const short = (h?: string | null) => (h ? `${h.slice(0, 8)}…${h.slice(-4)}` : '–');
