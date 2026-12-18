@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.5"
+version: "1.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -28,7 +28,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Vault, Protokoll oder Einstellungen |
-| Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
+| Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, zu einem Ticket und zur antragstellenden Person die ausgegebenen Geräte lesen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
 
@@ -103,7 +103,8 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 
 | Funktion | Werkbank-Admin | UHD | Linux-Admin (Host) ohne Rolle | Schlüsselverwahrende/r ohne Rolle |
 |---|---|---|---|---|
-| Lager (Bestand, Geräte, Prognose, Journal) | ✓ | ✓ | – | – |
+| Lager (Bestand, Geräte, Personen, Tickets, Prognose, Journal) | ✓ | ✓ | – | – |
+| Lager: Personen-Suche in Keycloak bei der Ausgabe, Konto-Status je Person, Altbestand mit Konto verknüpfen, Sammelrücknahme | ✓ | ✓ (mit Freigabe *Lager*; Verknüpfen und Rücknahme nur mit *Bearbeiten*) | – | – |
 | Lager: Gerät löschen (mit Grund), Übernahmeprotokoll mit Unterschrift erfassen und ansehen | ✓ | ✓ (mit Freigabe *Lager: Bearbeiten*; *Lesen* = Protokolle nur ansehen) | – | – |
 | Türtransponder ansehen, erfassen, ausgeben, zurücknehmen, Verlust melden | ✓ | ✓ (mit Freigabe *Lager*; *Lesen* = nur ansehen) | Datenbank (technisch) | – |
 | Transponder löschen (nicht ausgegeben/verloren) | ✓ (protokolliert) | – | – | – |
@@ -235,3 +236,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.3 | Dezember 2026 | Sicherheit, Zertifikats-Ablauf und Onboarding intern freigebbar (Standard Aus, Migration 035); SSH und Remote Desktop in der Rollenliste, fest Admin; Patch-Stand und SSH-/RDP-Sitzungen unter *Sicherheit*; Zugriffsüberprüfung nie über den eigenen Zugriff |
 | 1.4 | Dezember 2026 | *Sicherheit* wieder fest nur Admin (nicht freigebbar, Migration 037); Patch-Stand für andere Rollen nur im Server-Steckbrief |
 | 1.5 | Dezember 2026 | Datei-Konverter entfernt (Freigaben gelöscht, Migration 042); kein Datei-Upload in der Dokumentation |
+| 1.6 | Dezember 2026 | Lager je Person und Ticket: Keycloak-Suche und Konto-Status über die Freigabe *Lager* (Lesen-Zugriff auf Namen, Anmeldenamen und E-Mail aller Konten des Realms) |

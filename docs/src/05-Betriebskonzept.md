@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.2"
+version: "1.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -71,7 +71,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 **Patch-Agenten:** aus `AGENT_ALLOW_CIDR` (Standard `all`) nur `/agent/` (Skripte zum Herunterladen, nur GET) und `/api/agent/patch-report` (POST mit Agent-Token, Rate-Limit). Schutz über das Token je Server; wer will, schränkt auf ein Servernetz ein. Mit `PATCH_STRICT_IP=1` (Standard `0`) nimmt das Backend Berichte zusätzlich nur von der in der Inventarliste hinterlegten IP an.
 
-**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf. Einzige Gegenrichtung: der **Zertifikats-Push** – die Werkbank (Backend) ruft `POST /api/integration/werkbank/tls` des Portals auf, um ein TLS-Zertifikat aus dem Vault auszurollen, angemeldet mit ihrem Keycloak-Dienstkonto `werkbank-admin-api`; das Portal nimmt das nur von der IP der Werkbank an (`WERKBANK_PUSH_ALLOW_CIDR`). Danach prüft die Werkbank per TLS-Handshake auf Port 443 des Portals.
+**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf. Einzige Gegenrichtung: der **Zertifikats-Push** – die Werkbank (Backend) ruft `POST /api/integration/werkbank/tls` des Portals auf, um ein TLS-Zertifikat aus dem Vault auszurollen, angemeldet mit ihrem Keycloak-Dienstkonto `werkbank-admin-api`; das Portal nimmt das nur von der IP der Werkbank an (`WERKBANK_PUSH_ALLOW_CIDR`). Danach prüft die Werkbank per TLS-Handshake auf Port 443 des Portals. Für die Ticketansicht im Portal liest das Portal `GET /api/integration/stock/issued` (Ticketnummer, Keycloak-ID der antragstellenden Person; nur lesend).
 
 ## Verzeichnisse auf dem Server
 
@@ -103,7 +103,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | täglich (automatisch) | Löschung von SSH-/RDP-Sitzungen und -Aufzeichnungen nach Frist (Standard 180 Tage, *Sicherheit → SSH-Sitzungen → Aufbewahrung*) und oberhalb der Speichergrenze (Standard 20 GB, älteste zuerst; läuft stündlich), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
 | wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
 | bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
-| bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen |
+| bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen (*Lager → Personen* → Person → *Zurücknehmen …*, eine Unterschrift für alles) |
+| monatlich | *Lager → Personen → Rücknahme klären*: Personen mit gesperrtem oder gelöschtem Konto, die noch Geräte haben; *ohne Konto*: Altbestand mit dem passenden Konto verknüpfen |
 | jährlich | abgeschlossene Onboardings älter als ein Jahr löschen |
 | jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
 | täglich | *Sicherheit → Anmeldungen*: Hinweise der Glocke zu Häufungen, sudo-Fehlern und Anmeldungen außerhalb der Arbeitszeit klären (bekannte Ursache? sonst Störung nach Runbook) |
@@ -435,3 +436,4 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | 1.0 | Dezember 2026 | Web-RDP: Container `rdpgw` und `guacd`, Netze, Zertifikatswechsel, Runbooks, Gateway-Token |
 | 1.1 | Dezember 2026 | Datensicherung über die VM (`BACKUP_MODE=vm`) als Alternative zum App-Backup |
 | 1.2 | Dezember 2026 | Seite *Sicherheit*: Härtung aller Server, Anmeldungen (Routinen, Aufbewahrung), quartalsweise Zugriffsprüfung |
+| 1.3 | Dezember 2026 | Lager je Person und Ticket: Routine *Rücknahme klären*, Altbestand mit Konten verknüpfen, `PORTAL_URL`, Abruf `/api/integration/stock/issued` |

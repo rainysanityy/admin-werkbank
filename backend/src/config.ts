@@ -28,6 +28,8 @@ const EnvSchema = z.object({
   INTEGRATION_ENABLED: z.coerce.number().int().min(0).max(1).default(0),
   INTEGRATION_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('servicerequest-werkbank'),
   INTEGRATION_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-integration'),
+  // Adresse des Service-Portals für Links auf Tickets im Lager (Standard: CERT_PORTAL_URL, sonst bei eingeschalteter Kopplung Ursprung von OIDC_ISSUER)
+  PORTAL_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().startsWith('https://').optional()),
   // Ziele, an die Zertifikate automatisch ausgerollt werden dürfen (kommagetrennt)
   CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
   // Zertifikate aus dem Tresor selbst ausrollen: neues Zertifikat → passendes Ziel (Hostname) → ausrollen (1 = an)

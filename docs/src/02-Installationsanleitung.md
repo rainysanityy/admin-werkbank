@@ -231,6 +231,7 @@ Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` e
    | `CERT_PORTAL_PUSH` | `1` | Push an das Portal (`0` = Portal holt selbst ab, alter Weg) |
    | `CERT_PORTAL_URL` | Ursprung von `OIDC_ISSUER` | Adresse des Portals |
    | `CERT_VERIFY_SECONDS` | `120` | so lange auf das neue Zertifikat am Ziel warten, sonst zurückrollen |
+   | `PORTAL_URL` | `CERT_PORTAL_URL`, sonst bei Kopplung Ursprung von `OIDC_ISSUER` | nur für Links „Im Service-Portal öffnen“ in der Ticketansicht des Lagers (https) |
 
 | Befehl (Werkbank) | Wirkung |
 |---|---|

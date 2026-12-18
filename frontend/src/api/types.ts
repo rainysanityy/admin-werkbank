@@ -109,6 +109,8 @@ export type DeviceStatus = 'stock' | 'issued' | 'repair' | 'retired';
 export interface StockDevice {
   id: string; article_id: string; article_name: string; category: StockCategory; manufacturer: string;
   serial_no: string; status: DeviceStatus; assigned_to: string; assigned_at: string | null;
+  /** Keycloak-Konto (sub) und Anmeldename der Person, Ticket der aktuellen Ausgabe */
+  assigned_sub: string | null; assigned_username: string; assigned_ticket: string;
   location: string; room: string; shelf: string; bin: string; notes: string; updated_by: string; updated_at: string;
   /** Lagerort des Artikels (gilt, wenn am Gerät nichts eingetragen ist) */
   a_location: string; a_room: string; a_shelf: string; a_bin: string;
@@ -116,6 +118,7 @@ export interface StockDevice {
 export interface StockMovement {
   id: number; article_id: string | null; device_id: string | null; article_name: string; serial_no: string;
   kind: 'in' | 'out' | 'return' | 'repair' | 'retire' | 'correct' | 'delete'; quantity: number; person: string; ticket: string; note: string;
+  person_sub?: string | null;
   created_by: string; created_at: string;
   /** Übernahmeprotokoll mit Unterschrift, falls vorhanden */
   handover_id?: string | null;
@@ -299,11 +302,12 @@ export type TransponderStatus = 'stock' | 'issued' | 'lost' | 'blocked' | 'retir
 export interface Transponder {
   id: string; number: string; kind: 'transponder' | 'karte' | 'schluessel'; profile: string; status: TransponderStatus;
   holder: string; department: string; issued_at: string | null; due_back: string | null; lost_at: string | null; ticket: string; notes: string;
+  holder_sub?: string | null; holder_username?: string;
   overdue: boolean; created_by: string; created_at: string; updated_by: string; updated_at: string;
 }
 export interface TransponderEvent {
-  id: string; transponder_id: string | null; number: string; kind: 'create' | 'update' | 'issue' | 'return' | 'lost' | 'block' | 'retire' | 'delete';
-  holder: string; ticket: string; note: string; created_by: string; created_at: string;
+  id: string; transponder_id: string | null; number: string; kind: 'create' | 'update' | 'issue' | 'return' | 'lost' | 'block' | 'retire' | 'delete' | 'link';
+  holder: string; ticket: string; note: string; created_by: string; created_at: string; holder_sub?: string | null;
 }
 
 export interface StockForecast {
@@ -440,4 +444,33 @@ export interface RecordingRetention {
   defaults: { ssh_days: number; rdp_days: number; max_mb: number };
   usage: { ssh: { count: number; mb: number; oldest: string | null }; rdp: { count: number; mb: number; oldest: string | null }; total_mb: number };
   result?: { ageSsh: number; ageRdp: number; capSsh: number; capRdp: number; capMb: number; usedMb: number; maxMb: number };
+}
+
+/* Lager: Personen und Tickets */
+/** Person für eine Ausgabe: Name, optional verknüpft mit dem Keycloak-Konto */
+export interface PersonPick { name: string; sub: string | null; username: string }
+export type AccountState = 'active' | 'disabled' | 'deleted' | 'unknown' | 'none';
+export interface StockMeta { portalUrl: string | null; accounts: boolean }
+export interface StockPerson {
+  key: string; name: string; sub: string | null; username: string; devices: number; transponders: number; lost: number;
+  since: string | null; tickets: string[]; account: AccountState;
+}
+export interface PersonSearch {
+  accounts: { sub: string; username: string; name: string; email: string | null; enabled: boolean }[];
+  known: { key: string; name: string; sub: string | null; username: string }[];
+  error?: string | null;
+}
+/** Verlaufseintrag (Lagerjournal oder Transponder-Verlauf) */
+export interface StockHistoryItem {
+  id: string; source: 'stock' | 'transponder'; created_at: string; kind: string; person: string; ticket: string; note: string; created_by: string;
+  article_name?: string; serial_no?: string; quantity?: number; accessory?: boolean; number?: string; handover_id?: string | null; person_sub?: string | null;
+}
+export interface StockPersonDetail {
+  key: string; sub: string | null; name: string;
+  account: { state: AccountState; username?: string; name?: string; email?: string | null };
+  devices: StockDevice[]; transponders: Transponder[]; history: StockHistoryItem[];
+  suggestions: { sub: string; username: string; name: string; email: string | null; enabled: boolean }[];
+}
+export interface StockTicket {
+  ticket: string; devices: StockDevice[]; transponders: Transponder[]; history: StockHistoryItem[]; people: { key: string; name: string }[];
 }

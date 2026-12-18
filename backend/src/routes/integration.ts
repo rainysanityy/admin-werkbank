@@ -91,6 +91,8 @@ const issueBody = z.object({
   ref: line(1, 120),                    // eindeutig je Ticketposition, z. B. "SR-2026-0142:1"
   ticket: line(1, 60),
   person: line(1, 160),                 // wer das Gerät bekommt
+  personSub: z.string().regex(/^[A-Za-z0-9._:@-]{1,64}$/).optional(),   // Keycloak-ID, wenn es die anfragende Person des Tickets ist
+  personUsername: line(0, 120).default(''),
   actor: line(0, 120).default(''),      // wer im Portal gebucht hat (Anmeldename)
   articleId: uuid,
   deviceId: uuid.optional(),            // bei Geräten mit Seriennummer Pflicht
@@ -139,15 +141,16 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
         if (!d) throw notFound();
         if (d.status !== 'stock') throw new HttpError(409, 'Das Gerät ist nicht mehr auf Lager', 'stock_status');
         serial = d.serial_no;
-        await client.query(`UPDATE stock_devices SET status='issued', assigned_to=$2, assigned_at=now(), updated_by=$3, updated_at=now() WHERE id=$1`, [b.deviceId, b.person, by]);
+        await client.query(`UPDATE stock_devices SET status='issued', assigned_to=$2, assigned_sub=$3, assigned_username=$4, assigned_ticket=$5, assigned_at=now(), updated_by=$6, updated_at=now() WHERE id=$1`,
+          [b.deviceId, b.person, b.personSub ?? null, b.personUsername, b.ticket, by]);
       } else {
         if (a.quantity < b.quantity) throw new HttpError(409, `Nicht genug auf Lager (Bestand ${a.quantity})`, 'stock_insufficient');
         await client.query('UPDATE stock_articles SET quantity = quantity - $2, updated_by = $3, updated_at = now() WHERE id = $1', [b.articleId, b.quantity, by]);
       }
       const { rows: mv } = await client.query(
-        `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, ticket, note, created_by, external_ref)
-         VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,$10) RETURNING id, kind, quantity, serial_no`,
-        [b.articleId, a.serialized ? b.deviceId : null, a.name, serial, a.serialized ? -1 : -b.quantity, b.person, b.ticket, b.note, by, b.ref]);
+        `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, person_sub, ticket, note, created_by, external_ref)
+         VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,$10,$11) RETURNING id, kind, quantity, serial_no`,
+        [b.articleId, a.serialized ? b.deviceId : null, a.name, serial, a.serialized ? -1 : -b.quantity, b.person, b.personSub ?? null, b.ticket, b.note, by, b.ref]);
       await client.query('COMMIT');
       await writeAudit(pool, req, { action: 'stock.integration.out', entityType: 'stock', entityId: b.deviceId ?? b.articleId,
         details: { name: a.name, serial, quantity: a.serialized ? 1 : b.quantity, person: b.person, ticket: b.ticket, actor: b.actor, ref: b.ref } });
@@ -157,6 +160,25 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
       await client.query('ROLLBACK').catch(() => undefined);
       throw e;
     } finally { client.release(); }
+  });
+
+  // Für die Ticketansicht im Portal: was zu diesem Ticket ausgegeben wurde und was die anfragende Person noch hat
+  app.get('/api/integration/stock/issued', async (req) => {
+    const q = z.object({ ticket: line(1, 60), sub: z.string().regex(/^[A-Za-z0-9._:@-]{1,64}$/).optional() }).parse(req.query);
+    const t = q.ticket.toLowerCase();
+    const ticket = (await pool.query(
+      `SELECT m.created_at, m.kind, m.article_name, m.serial_no, abs(m.quantity)::int AS quantity, m.person,
+              CASE WHEN m.device_id IS NULL THEN NULL ELSE d.status END AS status_now,
+              (d.status = 'issued' AND lower(d.assigned_ticket) = $1) AS still_out
+         FROM stock_movements m LEFT JOIN stock_devices d ON d.id = m.device_id
+        WHERE lower(m.ticket) = $1 AND m.kind IN ('out','return') ORDER BY m.created_at DESC, m.id DESC LIMIT 100`, [t])).rows;
+    const person = q.sub ? [
+      ...(await pool.query(`SELECT 'device' AS type, a.name AS article_name, a.manufacturer, d.serial_no, d.assigned_at AS since, d.assigned_ticket AS ticket
+           FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE d.status = 'issued' AND d.assigned_sub = $1 ORDER BY d.assigned_at DESC`, [q.sub])).rows,
+      ...(await pool.query(`SELECT 'transponder' AS type, 'Transponder ' || number AS article_name, '' AS manufacturer, number AS serial_no, issued_at AS since, ticket
+           FROM transponders WHERE status IN ('issued','lost') AND holder_sub = $1 ORDER BY lower(number)`, [q.sub])).rows,
+    ] : [];
+    return { ticket, person };
   });
 
   // ---------------------------------------------------------------- Zertifikate (Pull durch das Ziel)

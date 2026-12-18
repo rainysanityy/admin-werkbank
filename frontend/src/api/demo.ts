@@ -7,10 +7,10 @@ import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
-import type { CertEntry, HygieneItem, HygieneReport, TaskItem } from './types';
+import type { AccountState, CertEntry, HygieneItem, HygieneReport, StockHistoryItem, StockPerson, StockPersonDetail, StockTicket, TaskItem } from './types';
 import { demoFeatures, demoProfileParts, demoPublicMaintenances } from './demoFeatures';
 import { demoLinks } from './demoLinks';
-import { demoTransponders } from './demoTransponders';
+import { demoTransponders, EV as T_EVENTS, T as TRANSPONDERS } from './demoTransponders';
 import { demoOnboarding } from './demoOnboarding';
 import { demoSecurity } from './demoSecurity';
 
@@ -249,9 +249,10 @@ const ARTICLES: StockArticle[] = [
   art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, ['IT-Lager Haus B', '0.12', 'R3', 'Kiste K4']),
   art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, ['IT-Büro Haus A', '1.04', 'Schrank 2', '']),
 ];
-const dev = (id: string, article_id: string, serial_no: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0): StockDevice => {
+const dev = (id: string, article_id: string, serial_no: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0, who: { sub?: string; username?: string; ticket?: string } = {}): StockDevice => {
   const a = ARTICLES.find((x) => x.id === article_id)!;
   return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, status, assigned_to,
+    assigned_sub: who.sub ?? null, assigned_username: who.username ?? '', assigned_ticket: who.ticket ?? '',
     assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', room: '', shelf: '', bin: '',
     a_location: '', a_room: '', a_shelf: '', a_bin: '', notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
 };
@@ -261,18 +262,23 @@ const withArticlePlace = (d: StockDevice): StockDevice => {
   return { ...d, a_location: a?.location ?? '', a_room: a?.room ?? '', a_shelf: a?.shelf ?? '', a_bin: a?.bin ?? '' };
 };
 const DEVICES: StockDevice[] = [
-  dev('d1', 'a1', 'PF4XK2M1', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'issued', 'Erika Muster (Personal)', 12),
-  dev('d3', 'a1', 'PF4XK2N3', 'issued', 'Jonas Beispiel (Logistik)', 40), { ...dev('d4', 'a1', 'PF3ZZ9A0', 'repair'), location: 'Werkstatt Haus A', room: '0.03', shelf: 'Reparaturregal', bin: '' },
+  dev('d1', 'a1', 'PF4XK2M1', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'issued', 'Erika Muster', 12, { sub: 'kc-erika', username: 'emuster', ticket: 'SR-2026-0142' }),
+  dev('d3', 'a1', 'PF4XK2N3', 'issued', 'Jonas Beispiel (Logistik)', 40, { ticket: 'SR-2026-0098' }), { ...dev('d4', 'a1', 'PF3ZZ9A0', 'repair'), location: 'Werkstatt Haus A', room: '0.03', shelf: 'Reparaturregal', bin: '' },
   dev('d5', 'a2', '7HX2KD3', 'stock'), dev('d6', 'a2', '9KQ1LM8', 'issued', 'Leitstelle Platz 3', 120),
-  dev('d7', 'a3', 'CN-0F4R2-001', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d7', 'a3', 'CN-0F4R2-001', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'issued', 'Erika Muster', 12, { sub: 'kc-erika', username: 'emuster', ticket: 'SR-2026-0142' }),
   dev('d10', 'a4', 'S1D4X99', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'issued', 'Bereitschaft IT', 90),
   dev('d12', 'a1', 'PF1OLD00', 'retired'),
+  dev('d13', 'a2', '5TT8PL2', 'issued', 'Lea Schmidt', 45, { sub: 'kc-lea', username: 'lschmidt', ticket: 'SR-2026-0011' }),
+  dev('d14', 'a9', 'R58W30XYZ', 'issued', 'Lea Schmidt', 45, { sub: 'kc-lea', username: 'lschmidt', ticket: 'SR-2026-0011' }),
 ];
 let mvId = 100;
 const MOVES: StockMovement[] = [
-  { id: 9, article_id: 'a1', device_id: 'd2', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF4XK2M7', kind: 'out', quantity: -1, person: 'Erika Muster (Personal)', ticket: 'SR-2026-0142', note: 'Neue Mitarbeiterin', created_by: 'uhd.weber', created_at: ago(12 * 1440) },
-  { id: 8, article_id: 'a3', device_id: 'd9', article_name: 'P2425H 24"', serial_no: 'CN-0F4R2-003', kind: 'out', quantity: -1, person: 'Erika Muster (Personal)', ticket: 'SR-2026-0142', note: '', created_by: 'uhd.weber', created_at: ago(12 * 1440 - 5) },
-  { id: 7, article_id: 'a5', device_id: null, article_name: 'KC 1000 (DE)', serial_no: '', kind: 'out', quantity: -1, person: 'Erika Muster (Personal)', ticket: 'SR-2026-0142', note: '', created_by: 'uhd.weber', created_at: ago(12 * 1440 - 6) },
+  { id: 10, article_id: 'a2', device_id: 'd13', article_name: 'Latitude 7450', serial_no: '5TT8PL2', kind: 'out', quantity: -1, person: 'Lea Schmidt', person_sub: 'kc-lea', ticket: 'SR-2026-0011', note: '', created_by: 'uhd.krause', created_at: ago(45 * 1440) },
+  { id: 11, article_id: 'a9', device_id: 'd14', article_name: 'Galaxy A55', serial_no: 'R58W30XYZ', kind: 'out', quantity: -1, person: 'Lea Schmidt', person_sub: 'kc-lea', ticket: 'SR-2026-0011', note: 'Diensthandy Vertrieb', created_by: 'uhd.krause', created_at: ago(45 * 1440 - 3) },
+  { id: 12, article_id: 'a1', device_id: 'd3', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF4XK2N3', kind: 'out', quantity: -1, person: 'Jonas Beispiel (Logistik)', ticket: 'SR-2026-0098', note: '', created_by: 'uhd.weber', created_at: ago(40 * 1440) },
+  { id: 9, article_id: 'a1', device_id: 'd2', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF4XK2M7', kind: 'out', quantity: -1, person: 'Erika Muster', person_sub: 'kc-erika', ticket: 'SR-2026-0142', note: 'Neue Mitarbeiterin', created_by: 'uhd.weber', created_at: ago(12 * 1440) },
+  { id: 8, article_id: 'a3', device_id: 'd9', article_name: 'P2425H 24"', serial_no: 'CN-0F4R2-003', kind: 'out', quantity: -1, person: 'Erika Muster', person_sub: 'kc-erika', ticket: 'SR-2026-0142', note: '', created_by: 'uhd.weber', created_at: ago(12 * 1440 - 5) },
+  { id: 7, article_id: 'a5', device_id: null, article_name: 'KC 1000 (DE)', serial_no: '', kind: 'out', quantity: -1, person: 'Erika Muster', person_sub: 'kc-erika', ticket: 'SR-2026-0142', note: '', created_by: 'uhd.weber', created_at: ago(12 * 1440 - 6) },
   { id: 6, article_id: 'a1', device_id: 'd4', article_name: 'ThinkPad T14 Gen 5', serial_no: 'PF3ZZ9A0', kind: 'repair', quantity: 0, person: '', ticket: 'SR-2026-0131', note: 'Display defekt, an Hersteller', created_by: 'uhd.weber', created_at: ago(5 * 1440) },
   { id: 5, article_id: 'a6', device_id: null, article_name: 'M100', serial_no: '', kind: 'out', quantity: -4, person: 'Schulungsraum 2', ticket: '', note: '', created_by: 'uhd.krause', created_at: ago(3 * 1440) },
   { id: 4, article_id: 'a8', device_id: null, article_name: 'USB-C auf DisplayPort, 2 m', serial_no: '', kind: 'in', quantity: 20, person: 'Lieferung Bechtle', ticket: '', note: 'Bestellung 4711', created_by: 'uhd.krause', created_at: ago(20 * 1440) },
@@ -326,6 +332,124 @@ function stockArticles(): StockArticle[] {
       repair: ds.filter((d) => d.status === 'repair').length, devices: ds.filter((d) => d.status !== 'retired').length };
   });
 }
+function demoMove(d: StockDevice, b: Record<string, unknown>, user: string) {
+  const kind = b['kind'] as 'out' | 'return' | 'repair' | 'retire';
+  const ho = b['handover'] as { signer_name: string; signature: string } | undefined;
+  const prev = { to: d.assigned_to, sub: d.assigned_sub, ticket: d.assigned_ticket };
+  const out = kind === 'out';
+  d.status = ({ out: 'issued', return: 'stock', repair: 'repair', retire: 'retired' } as const)[kind];
+  d.assigned_to = out ? String(b['person']) : ''; d.assigned_at = out ? new Date().toISOString() : null;
+  d.assigned_sub = out ? (b['person_sub'] as string | undefined) ?? null : null; d.assigned_username = out ? String(b['person_username'] ?? '') : '';
+  d.assigned_ticket = out ? String(b['ticket'] ?? '') : '';
+  d.updated_by = user; d.updated_at = new Date().toISOString();
+  MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind,
+    quantity: out || kind === 'retire' ? -1 : kind === 'return' ? 1 : 0, person: out ? String(b['person']) : String(b['person'] || prev.to),
+    person_sub: out ? d.assigned_sub : prev.sub, ticket: String(b['ticket'] || (kind === 'return' ? prev.ticket : '')), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+  if (ho && (kind === 'out' || kind === 'return')) demoHandover(MOVES[0]!, kind, ho.signer_name, ho.signature, user);
+}
+
+// Demo: Keycloak-Konten (Suche, Konto-Status)
+const KC_USERS = [
+  { sub: 'kc-erika', username: 'emuster', name: 'Erika Muster', email: 'erika.muster@firma.de', enabled: true },
+  { sub: 'kc-jonas', username: 'jbeispiel', name: 'Jonas Beispiel', email: 'jonas.beispiel@firma.de', enabled: true },
+  { sub: 'kc-lea', username: 'lschmidt', name: 'Lea Schmidt', email: 'lea.schmidt@firma.de', enabled: false },
+  { sub: 'kc-max', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@firma.de', enabled: true },
+  { sub: 'kc-tina', username: 'tadmin', name: 'Tina Admin', email: 'tina.admin@firma.de', enabled: true },
+  { sub: 'kc-sven', username: 'srichter', name: 'Sven Richter', email: 'sven.richter@firma.de', enabled: true },
+  { sub: 'kc-jonas2', username: 'jweber', name: 'Jonas Weber', email: 'jonas.weber@firma.de', enabled: true },
+];
+{
+  // Transponder der Demo teilweise mit Konto verknüpfen (Rest: Altbestand nur mit Namen)
+  for (const [num, sub] of [['T-0101', 'kc-erika'], ['T-0102', 'kc-max'], ['T-0103', 'kc-tina'], ['T-0105', 'kc-lea'], ['T-0108', 'kc-sven']] as const) {
+    const t = TRANSPONDERS.find((x) => x.number === num); const u = KC_USERS.find((x) => x.sub === sub)!;
+    if (t) { t.holder_sub = sub; t.holder_username = u.username; t.holder = u.name; for (const e of T_EVENTS) if (e.transponder_id === t.id && e.holder) e.holder_sub = sub; }
+  }
+  const t1 = TRANSPONDERS.find((x) => x.number === 'T-0101');
+  if (t1) { t1.ticket = 'SR-2026-0142'; t1.issued_at = ago(12 * 1440 - 10); for (const e of T_EVENTS) if (e.transponder_id === t1.id && e.kind === 'issue') { e.ticket = 'SR-2026-0142'; e.created_at = t1.issued_at; } }
+}
+const accountOf = (sub: string | null | undefined) => (!sub ? 'none' : KC_USERS.find((u) => u.sub === sub) ? (KC_USERS.find((u) => u.sub === sub)!.enabled ? 'active' : 'disabled') : 'deleted');
+const pKey = (sub: string | null | undefined, name: string) => (sub ? `sub:${sub}` : `name:${name.trim().toLowerCase()}`);
+function holdings() {
+  return [
+    ...DEVICES.filter((d) => d.status === 'issued').map((d) => ({ key: pKey(d.assigned_sub, d.assigned_to), name: d.assigned_to, sub: d.assigned_sub, username: d.assigned_username, type: 'device', since: d.assigned_at, ticket: d.assigned_ticket })),
+    ...TRANSPONDERS.filter((t) => (t.status === 'issued' || t.status === 'lost') && t.holder).map((t) => ({ key: pKey(t.holder_sub, t.holder), name: t.holder, sub: t.holder_sub ?? null, username: t.holder_username ?? '', type: t.status === 'lost' ? 'lost' : 'transponder', since: t.issued_at, ticket: t.ticket })),
+  ];
+}
+function demoPeople(method: string, path: string, query: URLSearchParams, b: Record<string, unknown>, user: string): unknown {
+  if (path === '/api/stock/meta') return { portalUrl: 'https://servicerequest.firma.de', accounts: true };
+  if (path === '/api/stock/people' && method === 'GET') {
+    const by = new Map<string, StockPerson>();
+    for (const h of holdings()) {
+      let p = by.get(h.key);
+      if (!p) { p = { key: h.key, name: h.name, sub: h.sub, username: h.username, devices: 0, transponders: 0, lost: 0, since: h.since, tickets: [], account: accountOf(h.sub) as AccountState }; by.set(h.key, p); }
+      if (h.type === 'device') p.devices++; else if (h.type === 'transponder') p.transponders++; else p.lost++;
+      if (h.since && (!p.since || h.since < p.since)) p.since = h.since;
+      if (h.ticket && !p.tickets.includes(h.ticket)) p.tickets.push(h.ticket);
+    }
+    return [...by.values()].sort((x, y) => x.name.localeCompare(y.name, 'de'));
+  }
+  if (path === '/api/stock/people/search') {
+    const q = (query.get('q') ?? '').toLowerCase();
+    const accounts = KC_USERS.filter((u) => u.name.toLowerCase().includes(q) || u.username.includes(q));
+    const known = [...new Map(holdings().filter((h) => !h.sub && h.name.toLowerCase().includes(q)).map((h) => [h.key, { key: h.key, name: h.name, sub: null, username: '' }])).values()];
+    return { accounts, known };
+  }
+  if (path === '/api/stock/people/detail') {
+    const key = query.get('key') ?? '';
+    const sub = key.startsWith('sub:') ? key.slice(4) : null; const name = key.startsWith('name:') ? key.slice(5) : null;
+    const u = sub ? KC_USERS.find((x) => x.sub === sub) : undefined;
+    const isMine = (s: string | null | undefined, n: string) => (sub ? s === sub : !s && n.trim().toLowerCase() === name);
+    const devices = DEVICES.filter((d) => d.status === 'issued' && isMine(d.assigned_sub, d.assigned_to)).map(withArticlePlace);
+    const transponders = TRANSPONDERS.filter((t) => (t.status === 'issued' || t.status === 'lost') && isMine(t.holder_sub, t.holder));
+    const history: StockHistoryItem[] = [
+      ...MOVES.filter((m) => m.person && isMine(m.person_sub, m.person) && m.kind !== 'in').map((m) => ({ id: String(m.id), source: 'stock' as const, created_at: m.created_at, kind: m.kind, person: m.person, ticket: m.ticket,
+        note: m.note, created_by: m.created_by, article_name: m.article_name, serial_no: m.serial_no, quantity: m.quantity, accessory: !m.device_id, handover_id: m.handover_id ?? null })),
+      ...T_EVENTS.filter((e) => e.holder && ['issue', 'return', 'lost', 'block', 'link'].includes(e.kind) && isMine(e.holder_sub, e.holder)).map((e) => ({ id: e.id, source: 'transponder' as const, created_at: e.created_at,
+        kind: e.kind, person: e.holder, ticket: e.ticket, note: e.note, created_by: e.created_by, number: e.number })),
+    ].sort((x, y) => y.created_at.localeCompare(x.created_at));
+    const display = devices[0]?.assigned_to ?? transponders[0]?.holder ?? u?.name ?? history[0]?.person ?? name ?? '';
+    const first = display.split(/[ (]/)[0]?.toLowerCase() ?? '';
+    return { key, sub, name: display, account: { state: accountOf(sub), username: u?.username, name: u?.name, email: u?.email ?? null }, devices, transponders, history,
+      suggestions: sub ? [] : KC_USERS.filter((x) => first.length > 2 && x.name.toLowerCase().startsWith(first) && display.toLowerCase().includes(x.name.split(' ')[1]!.toLowerCase())) } satisfies StockPersonDetail;
+  }
+  if (path === '/api/stock/people/link') {
+    const name = String(b['key']).slice(5); const sub = String(b['person_sub']); const uname = String(b['person_username'] ?? ''); const person = String(b['person']);
+    for (const d of DEVICES) if (d.status === 'issued' && !d.assigned_sub && d.assigned_to.trim().toLowerCase() === name) {
+      Object.assign(d, { assigned_sub: sub, assigned_username: uname, assigned_to: person });
+      MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'correct', quantity: 0, person, person_sub: sub, ticket: d.assigned_ticket, note: 'Person mit Konto verknüpft', created_by: user, created_at: new Date().toISOString() });
+    }
+    for (const m of MOVES) if (!m.person_sub && m.person.trim().toLowerCase() === name) m.person_sub = sub;
+    for (const t of TRANSPONDERS) if ((t.status === 'issued' || t.status === 'lost') && !t.holder_sub && t.holder.trim().toLowerCase() === name) Object.assign(t, { holder_sub: sub, holder_username: uname, holder: person });
+    return { key: `sub:${sub}`, devices: 1, transponders: 0 };
+  }
+  if (path === '/api/stock/people/return') {
+    const ids = (b['device_ids'] as string[]) ?? []; const tids = (b['transponder_ids'] as string[]) ?? [];
+    for (const id of ids) { const d = DEVICES.find((x) => x.id === id); if (d) demoMove(d, { kind: 'return', person: '', ticket: b['ticket'], note: b['note'], handover: b['handover'] }, user); }
+    for (const id of tids) demoTransponders('POST', `/api/stock/transponders/${id}/action`, { action: 'return', holder: '', department: '', due_back: null, ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? '') });
+    return { devices: ids.length, transponders: tids.length };
+  }
+  const hm = /^\/api\/stock\/devices\/([^/]+)\/holder$/.exec(path);
+  if (hm) {
+    const d = DEVICES.find((x) => x.id === hm[1])!;
+    Object.assign(d, { assigned_to: String(b['person']), assigned_sub: (b['person_sub'] as string | undefined) ?? null, assigned_username: String(b['person_username'] ?? ''), assigned_ticket: String(b['ticket'] ?? '') });
+    MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'correct', quantity: 0, person: d.assigned_to, person_sub: d.assigned_sub, ticket: d.assigned_ticket, note: 'Zuordnung geändert', created_by: user, created_at: new Date().toISOString() });
+    return withArticlePlace(d);
+  }
+  const tm = /^\/api\/stock\/tickets\/(.+)$/.exec(path);
+  if (tm) {
+    const t = decodeURIComponent(tm[1]!).toLowerCase();
+    const history: StockHistoryItem[] = [
+      ...MOVES.filter((m) => m.ticket.toLowerCase() === t).map((m) => ({ id: String(m.id), source: 'stock' as const, created_at: m.created_at, kind: m.kind, person: m.person, person_sub: m.person_sub ?? null, ticket: m.ticket, note: m.note, created_by: m.created_by,
+        article_name: m.article_name, serial_no: m.serial_no, quantity: m.quantity, handover_id: m.handover_id ?? null })),
+      ...T_EVENTS.filter((e) => e.ticket.toLowerCase() === t).map((e) => ({ id: e.id, source: 'transponder' as const, created_at: e.created_at, kind: e.kind, person: e.holder, person_sub: e.holder_sub ?? null, ticket: e.ticket, note: e.note, created_by: e.created_by, number: e.number })),
+    ].sort((x, y) => y.created_at.localeCompare(x.created_at));
+    return { ticket: decodeURIComponent(tm[1]!), devices: DEVICES.filter((d) => d.status === 'issued' && d.assigned_ticket.toLowerCase() === t).map(withArticlePlace),
+      transponders: TRANSPONDERS.filter((x) => (x.status === 'issued' || x.status === 'lost') && x.ticket.toLowerCase() === t), history,
+      people: [...new Map(history.filter((h) => h.person).map((h) => [pKey(h.person_sub, h.person), { key: pKey(h.person_sub, h.person), name: h.person }])).values()] } satisfies StockTicket;
+  }
+  return undefined;
+}
+
 function demoStock(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
   const b = (body ?? {}) as Record<string, unknown>;
   const user = isUhd ? 'uhd.weber' : 'mbeispiel';
@@ -353,7 +477,7 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
     if (a.quantity + delta < 0) throw new Error(`Nicht genug auf Lager (Bestand ${a.quantity})`);
     a.quantity += delta;
     MOVES.unshift({ id: ++mvId, article_id: a.id, device_id: null, article_name: a.name, serial_no: '', kind: b['kind'] as StockMovement['kind'], quantity: delta,
-      person: String(b['person'] ?? ''), ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
+      person: String(b['person'] ?? ''), person_sub: b['kind'] === 'out' ? (b['person_sub'] as string | undefined) ?? null : null, ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
     if (ho && b['kind'] === 'out') demoHandover(MOVES[0]!, 'out', ho.signer_name, ho.signature, user);
     return a;
   }
@@ -365,6 +489,8 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
     return d;
   }
   if (path === '/api/stock/devices') return DEVICES.map(withArticlePlace);
+  const people = demoPeople(method, path, query, b, user);
+  if (people !== undefined) return people;
   m = /^\/api\/stock\/devices\/([^/]+)(\/move)?$/.exec(path);
   if (m) {
     const d = DEVICES.find((x) => x.id === m![1])!;
@@ -375,15 +501,7 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
       DEVICES.splice(DEVICES.indexOf(d), 1); return { ok: true };
     }
     if (!m[2]) { Object.assign(d, b, { updated_by: user, updated_at: new Date().toISOString() }); return d; }
-    const kind = b['kind'] as 'out' | 'return' | 'repair' | 'retire';
-    const prev = d.assigned_to;
-    d.status = ({ out: 'issued', return: 'stock', repair: 'repair', retire: 'retired' } as const)[kind];
-    d.assigned_to = kind === 'out' ? String(b['person']) : ''; d.assigned_at = kind === 'out' ? new Date().toISOString() : null;
-    d.updated_by = user; d.updated_at = new Date().toISOString();
-    MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind,
-      quantity: kind === 'out' || kind === 'retire' ? -1 : kind === 'return' ? 1 : 0, person: kind === 'out' ? String(b['person']) : String(b['person'] || prev),
-      ticket: String(b['ticket'] ?? ''), note: String(b['note'] ?? ''), created_by: user, created_at: new Date().toISOString() });
-    if (ho && (kind === 'out' || kind === 'return')) demoHandover(MOVES[0]!, kind, ho.signer_name, ho.signature, user);
+    demoMove(d, b, user);
     return d;
   }
   if (path === '/api/stock/movements') {

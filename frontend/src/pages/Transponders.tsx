@@ -10,6 +10,8 @@ import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
+import type { PersonPick } from '../api/types';
+import { EMPTY_PERSON, PersonPicker } from './StockPeople';
 
 export const T_STATUS: Record<TransponderStatus, { label: string; tone: string; icon: string }> = {
   issued: { label: 'Ausgegeben', tone: 'tone-primary', icon: 'user_check' },
@@ -24,6 +26,7 @@ const EVENT: Record<TransponderEvent['kind'], { label: string; tone: string }> =
   issue: { label: 'Ausgegeben', tone: 'tone-primary' }, return: { label: 'Zurück', tone: 'tone-success' },
   lost: { label: 'Verloren', tone: 'tone-error' }, block: { label: 'Gesperrt', tone: 'tone-warning' },
   retire: { label: 'Ausgemustert', tone: 'tone-neutral' }, delete: { label: 'Gelöscht', tone: 'tone-neutral' },
+  link: { label: 'Mit Konto verknüpft', tone: 'tone-neutral' },
 };
 type Action = 'issue' | 'return' | 'lost' | 'block' | 'retire';
 const ACTIONS: Record<Action, { label: string; icon: string; from: TransponderStatus[]; tone?: string; hint?: string }> = {
@@ -63,7 +66,8 @@ function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => v
 }
 
 function ActionDialog({ t, action, onClose, onSaved }: { t: Transponder; action: Action; onClose: () => void; onSaved: () => void }) {
-  const [holder, setHolder] = useState('');
+  const [pick, setPick] = useState<PersonPick>(EMPTY_PERSON);
+  const holder = pick.name;
   const [dept, setDept] = useState('');
   const [due, setDue] = useState('');
   const [ticket, setTicket] = useState('');
@@ -75,7 +79,7 @@ function ActionDialog({ t, action, onClose, onSaved }: { t: Transponder; action:
     <Dialog open title={`${a.label}: ${t.number}`} onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className={`btn filled${action === 'lost' ? ' danger' : ''}`} disabled={busy || !ok}
-          onClick={() => void save(() => api.post(`/api/stock/transponders/${t.id}/action`, { action, holder: holder.trim(), department: dept.trim(), due_back: due || null, ticket: ticket.trim(), note: note.trim() }), a.label, onSaved)}>
+          onClick={() => void save(() => api.post(`/api/stock/transponders/${t.id}/action`, { action, holder: holder.trim(), holder_sub: pick.sub ?? undefined, holder_username: pick.sub ? pick.username : '', department: dept.trim(), due_back: due || null, ticket: ticket.trim(), note: note.trim() }), a.label, onSaved)}>
           <Icon name={a.icon} size={20} /> {a.label}</button></>}>
       <ErrorBanner error={error} />
       {a.hint ? <p className="body-m muted mt-0">{a.hint}</p> : null}
@@ -83,8 +87,7 @@ function ActionDialog({ t, action, onClose, onSaved }: { t: Transponder; action:
       {action === 'issue' ? (
         <>
           <div className="form-grid two">
-            <div className="field"><label htmlFor="ta-holder">Person <span className="req">*</span></label>
-              <input id="ta-holder" className="input" maxLength={160} value={holder} onChange={(e) => setHolder(e.target.value)} placeholder="Vorname Nachname" autoFocus /></div>
+            <PersonPicker id="ta-holder" label="Person" required autoFocus value={pick} onChange={setPick} />
             <div className="field"><label htmlFor="ta-dept">Abteilung</label>
               <input id="ta-dept" className="input" maxLength={120} value={dept} onChange={(e) => setDept(e.target.value)} placeholder="z. B. Personal" /></div>
           </div>

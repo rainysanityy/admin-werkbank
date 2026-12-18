@@ -898,6 +898,10 @@ Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein 
 * **Gerät einbuchen**: neues Gerät mit Seriennummer erfassen. *Speichern + nächstes* hilft bei Lieferungen mit vielen Geräten.
 * **Buchen** (Mengenartikel): *Ausgabe* (an wen, Ticket), *Eingang* (Lieferung) oder *Korrektur* (z. B. nach Inventur, mit Grund).
 
+**An wen?** Im Feld *Ausgegeben an* (Geräte, Mengenartikel, Transponder) sucht die Werkbank ab zwei Buchstaben in den **Keycloak-Konten** (Name, Anmeldename, E-Mail) und unter den Namen, die schon im Lager stehen. Mit einem Konto aus der Liste ist die Ausgabe mit der Person verknüpft („Mit Konto *emuster* verknüpft“); sie erscheint dann unter *Personen*, auch wenn sich der Name später ändert. Für Personen ohne Konto (Fremdfirma, Schulungsraum) einfach den Namen eintippen.
+
+![Person bei der Ausgabe suchen](../screenshots/189-lager-ausgabe-person-suchen.png)
+
 ![Menge buchen](../screenshots/34-lager-buchen.png)
 
 ## Übernahme digital bestätigen (Unterschrift)
@@ -912,7 +916,11 @@ Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer
 
 ## Geräte
 
-Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer und bei wem sie sind bzw. wo sie liegen (Lagerort, Raum, Regal, Fach). Ein Klick öffnet das Gerät mit Verlauf.
+Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer und bei wem sie sind (mit Ticket der Ausgabe) bzw. wo sie liegen (Lagerort, Raum, Regal, Fach). Die Suche findet auch Ticketnummern und Anmeldenamen. Ein Klick öffnet das Gerät mit Verlauf.
+
+Bei einem ausgegebenen Gerät führt ein Klick auf die Person zu ihrer Übersicht (*Personen*), ein Klick auf das Ticket zur Ticketansicht. **Zuordnung** ändert nur, bei wem und zu welchem Ticket das Gerät geführt wird, ohne Rücknahme: Konto nachtragen, Tippfehler im Namen, Ticket nachtragen oder Weitergabe an eine Kollegin. Im Journal steht dafür eine *Korrektur* mit altem und neuem Stand.
+
+![Gerät mit Person und Ticket](../screenshots/188-lager-geraet-person-ticket.png)
 
 ![Geräte](../screenshots/32-lager-geraete.png)
 
@@ -927,6 +935,42 @@ Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer und bei wem sie 
 
 **Gerät löschen:** Für Fehlerfassungen (doppelt erfasst, falsche Seriennummer) gibt es im Gerät **Löschen** – mit Pflichtangabe eines Grundes. Ausgegebene Geräte müssen vorher zurückgenommen werden. Das Gerät verschwindet aus Bestand und Liste; Journal (Eintrag *Gelöscht* mit Grund), Protokoll und Übernahmeprotokolle bleiben erhalten. Für reguläre Abgänge ist *Ausmustern* der richtige Weg.
 
+## Personen
+
+Der Reiter **Personen** zeigt, **wer gerade was aus dem Lager hat**: je Person die Zahl der Geräte und Transponder, seit wann und zu welchen Tickets. Personen mit Keycloak-Konto werden über das Konto zusammengefasst, alle anderen über den Namen (Groß-/Kleinschreibung egal).
+
+![Lager – Personen](../screenshots/183-lager-personen.png)
+
+Die Spalte **Konto** fragt Keycloak (über die Nutzerverwaltung, Client `werkbank-admin-api`):
+
+| Anzeige | Bedeutung |
+|---|---|
+| Konto aktiv | Konto vorhanden und aktiv |
+| Konto gesperrt / Konto gelöscht | Person hat noch Geräte, ist aber vermutlich nicht mehr da: **Rücknahme klären** |
+| ohne Konto | nur als Name erfasst (Altbestand, externe Person) |
+
+Die Kachel **Rücknahme klären** filtert auf gesperrte oder gelöschte Konten und auf verlorene Transponder; **ohne Konto** auf Einträge, die nur einen Namen haben. **CSV** lädt die gefilterte Liste, z. B. für die Inventur oder als Liste zum Austritt.
+
+Ein Klick öffnet die Person: was sie gerade hat (Gerät, seit wann, Ticket), Transponder und der **Verlauf** aller Ausgaben und Rücknahmen, auch von Zubehör (Mengenartikel) und mit Übernahmeprotokollen.
+
+![Person mit gesperrtem Konto](../screenshots/184-lager-person-gesperrt.png)
+
+**Zurücknehmen …** nimmt mehrere Geräte und Transponder auf einmal zurück, etwa beim Austritt. Alles ist vorausgewählt; Häkchen entfernen, was (noch) nicht zurückkommt. Ticket leer lassen übernimmt das Ticket der jeweiligen Ausgabe. Mit *Digital unterschreiben lassen* unterschreibt die Person einmal; die Werkbank legt **je Gerät ein eigenes Rückgabeprotokoll** mit dieser Unterschrift an. Ist ein Gerät inzwischen schon zurück, bucht die Werkbank nichts davon und meldet es.
+
+![Sammelrücknahme mit einer Unterschrift](../screenshots/185-lager-sammelruecknahme.png)
+
+**Mit Konto verknüpfen:** Geräte, die vor dieser Funktion oder ohne Konto ausgegeben wurden, stehen nur unter dem Namen. Findet die Werkbank in Keycloak ein passendes Konto, schlägt sie es vor. *Verknüpfen* hängt alles, was unter diesem Namen gerade ausgegeben ist (Geräte und Transponder), an das Konto. Status und Ticket bleiben, im Journal steht eine *Korrektur* („Person mit Konto verknüpft“), im Transponder-Verlauf *Mit Konto verknüpft*. Frühere Buchungen unter dem Namen erscheinen danach weiter im Verlauf der Person.
+
+![Altbestand mit Konto verknüpfen](../screenshots/186-lager-person-verknuepfen.png)
+
+## Tickets
+
+Jede Ticketnummer im Lager (Geräte, Personen, Journal, Transponder) ist anklickbar. Die **Ticketansicht** zeigt, was zu diesem Ticket noch ausgegeben ist und den ganzen Verlauf (Ausgaben, Rücknahmen, Reparatur, Korrekturen, Transponder) mit den Personen. **Im Service-Portal öffnen** springt in die Support-Übersicht des Portals mit der Ticketnummer als Suche; der Knopf erscheint, wenn die Adresse des Portals bekannt ist (`PORTAL_URL`, sonst `CERT_PORTAL_URL` oder bei eingeschalteter Kopplung der Ursprung von `OIDC_ISSUER`).
+
+![Alles zu einem Ticket](../screenshots/187-lager-ticket.png)
+
+Wird im Service-Portal aus einem Ticket ausgebucht und bleibt die antragstellende Person als Empfänger stehen, verknüpft die Werkbank das Gerät automatisch mit deren Konto. Im Ticket zeigt das Portal umgekehrt die Karte *Lager*: was zu diesem Ticket ausgegeben wurde und was die Person gerade aus dem Lager hat.
+
 ## Prognose
 
 Der Reiter **Prognose** rechnet hoch, **wann ein Artikel voraussichtlich leer ist** und wann er unter den Mindestbestand fällt. Grundlage sind Ausgaben minus Rücknahmen der letzten 120 Tage, die letzten 30 Tage zählen doppelt (so wirken sich aktuelle Entwicklungen stärker aus). Ohne mindestens zwei Ausgaben gibt es keine Prognose; die Spalte *Sicherheit* (grob, mittel, gut) zeigt, auf wie vielen Ausgaben sie beruht.
@@ -937,7 +981,7 @@ Die Balken *Reicht noch* sind rot bei ≤ 14 Tagen, gelb bei ≤ 30 Tagen. Diese
 
 ## Journal
 
-Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Person, Ticket, gebucht von). Das Journal lässt sich nicht ändern. Fehler werden mit einer *Korrektur* ausgeglichen.
+Jede Buchung steht im **Journal** (Zeit, Art, Artikel, Seriennummer, Menge, Person, Ticket, gebucht von). Person und Ticket sind anklickbar (Personen- bzw. Ticketansicht). Das Journal lässt sich nicht ändern. Fehler werden mit einer *Korrektur* ausgeglichen.
 
 ![Journal](../screenshots/35-lager-journal.png)
 
@@ -948,7 +992,7 @@ Der Reiter **Transponder** zeigt, welche Türtransponder, Zutrittskarten und Sch
 ![Türtransponder](../screenshots/99-transponder.png)
 
 * **Transponder erfassen**: eine oder mehrere Nummern (eine pro Zeile, z. B. eine ganze Lieferung), Art (*Transponder*, *Karte*, *Schlüssel*) und das **Schließprofil** (welche Türen bzw. Bereiche). Jede Nummer gibt es nur einmal.
-* **Ausgeben**: Person, Abteilung, Ticket und optional *Rückgabe bis* (z. B. bei Praktikum, Fremdfirma, befristetem Vertrag). Ist das Datum überschritten, steht der Transponder rot in der Liste und unter *Handlungsbedarf*.
+* **Ausgeben**: Person (Suche in Keycloak-Konten wie bei Geräten), Abteilung, Ticket und optional *Rückgabe bis* (z. B. bei Praktikum, Fremdfirma, befristetem Vertrag). Ist das Datum überschritten, steht der Transponder rot in der Liste und unter *Handlungsbedarf*.
 * **Zurücknehmen**: der Transponder ist wieder im Lager.
 * **Verlust melden**: Status *Verloren – sperren!*. Den Transponder **sofort im Schließsystem sperren** und danach **Gesperrt bestätigen**. Bis dahin erinnert die Glocke täglich.
 * **Ausmustern** für defekte Transponder. Löschen dürfen nur Admins und nur, solange ein Transponder nicht ausgegeben oder verloren ist.

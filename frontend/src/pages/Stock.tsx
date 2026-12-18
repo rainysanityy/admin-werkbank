@@ -1,13 +1,14 @@
 import { useCanEdit } from '../auth/AuthProvider';
 import Transponders from './Transponders';
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink, useSearchParams } from 'react-router-dom';
+import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { DeviceStatus, HandoverInput, StockArticle, StockCategory, StockDevice, StockForecast, StockHandover, StockMovement } from '../api/types';
+import type { DeviceStatus, HandoverInput, PersonPick, StockArticle, StockCategory, StockDevice, StockForecast, StockHandover, StockMovement } from '../api/types';
 import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
+import People, { AccountChip, EMPTY_PERSON, PersonPicker, personKeyOf, personPayload, TicketDialog, TicketLink } from './StockPeople';
 
 export const CATEGORY: Record<StockCategory, { label: string; icon: string }> = {
   laptop: { label: 'Laptop', icon: 'laptop' },
@@ -74,7 +75,7 @@ const handoverPayload = (h: { on: boolean; name: string; sig: string | null }, p
 const handoverMissing = (h: { on: boolean; name: string; sig: string | null }, person: string) => h.on && (!h.sig || (h.name || person).trim().length < 2);
 
 /** Übernahmeprotokoll ansehen und drucken */
-function HandoverDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function HandoverDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data, error } = useApi(() => (id ? api.get<StockHandover>(`/api/stock/handovers/${id}`) : Promise.resolve(null)), [id]);
   if (!id) return null;
   return (
@@ -197,15 +198,16 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
 function BookDialog({ article, onClose, onSaved }: { article: StockArticle | null; onClose: () => void; onSaved: () => void }) {
   const [kind, setKind] = useState<'in' | 'out' | 'correct'>('out');
   const [qty, setQty] = useState(1);
-  const [person, setPerson] = useState('');
+  const [pick, setPick] = useState<PersonPick>(EMPTY_PERSON);
   const [ticket, setTicket] = useState('');
   const [note, setNote] = useState('');
   const [ho, setHo] = useState({ on: true, name: '', sig: null as string | null });
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { setKind('out'); setQty(1); setPerson(''); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); }, [article, setError]);
+  useEffect(() => { setKind('out'); setQty(1); setPick(EMPTY_PERSON); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); }, [article, setError]);
   if (!article) return null;
+  const person = pick.name.trim();
   const submit = () => save(async () => {
-    await api.post(`/api/stock/articles/${article.id}/book`, { kind, quantity: qty, person, ticket, note, handover: kind === 'out' ? handoverPayload(ho, person) : undefined });
+    await api.post(`/api/stock/articles/${article.id}/book`, { kind, quantity: qty, ...(kind === 'out' ? personPayload(pick) : { person }), ticket, note, handover: kind === 'out' ? handoverPayload(ho, person) : undefined });
     onSaved();
   }, kind === 'in' ? 'Eingang gebucht' : kind === 'out' ? 'Ausgabe gebucht' : 'Bestand korrigiert');
   return (
@@ -222,9 +224,9 @@ function BookDialog({ article, onClose, onSaved }: { article: StockArticle | nul
         <div className="field"><label htmlFor="b-ticket">Ticket / Vorgang</label>
           <input id="b-ticket" className="input mono" value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="z. B. SR-2026-0142" /></div>
       </div>
-      {kind !== 'correct' ? (
-        <div className="field"><label htmlFor="b-person">{kind === 'out' ? 'Ausgegeben an' : 'Lieferant / Herkunft'}{kind === 'out' ? <span className="req"> *</span> : null}</label>
-          <input id="b-person" className="input" value={person} onChange={(e) => setPerson(e.target.value)} placeholder={kind === 'out' ? 'Name, Abteilung' : 'optional'} /></div>
+      {kind === 'out' ? <PersonPicker id="b-person" label="Ausgegeben an" required value={pick} onChange={setPick} /> : kind === 'in' ? (
+        <div className="field"><label htmlFor="b-person">Lieferant / Herkunft</label>
+          <input id="b-person" className="input" value={pick.name} onChange={(e) => setPick({ ...EMPTY_PERSON, name: e.target.value })} placeholder="optional" /></div>
       ) : null}
       <div className="field"><label htmlFor="b-note">Notiz</label>
         <input id="b-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'correct' ? 'Grund der Korrektur, z. B. Inventur' : ''} /></div>
@@ -273,7 +275,10 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
 
 function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null; onClose: () => void; onSaved: () => void }) {
   const canEdit = useCanEdit('lager');
-  const [mode, setMode] = useState<'view' | 'edit' | 'out' | 'return' | 'repair' | 'retire' | 'delete'>('view');
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<'view' | 'edit' | 'holder' | 'out' | 'return' | 'repair' | 'retire' | 'delete'>('view');
+  const [pick, setPick] = useState<PersonPick>(EMPTY_PERSON);
+  const [ticketOpen, setTicketOpen] = useState<string | null>(null);
   const [ho, setHo] = useState({ on: true, name: '', sig: null as string | null });
   const [showHo, setShowHo] = useState<string | null>(null);
   const [d, setD] = useState<DeviceInput>(EMPTY_DEVICE);
@@ -282,24 +287,32 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
   const [note, setNote] = useState('');
   const { busy, error, save, setError } = useSaver();
   const history = useApi(() => (device ? api.get<StockMovement[]>('/api/stock/movements', { device: device.id }) : Promise.resolve([])), [device?.id]);
-  useEffect(() => { setMode('view'); setPerson(''); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD(deviceInput(device)); }, [device, setError]);
-  useEffect(() => { setHo({ on: mode === 'out', name: '', sig: null }); }, [mode]);
+  useEffect(() => { setMode('view'); setPerson(''); setPick(EMPTY_PERSON); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD(deviceInput(device)); }, [device, setError]);
+  useEffect(() => {
+    setHo({ on: mode === 'out', name: '', sig: null });
+    if (mode === 'holder' && device) { setPick({ name: device.assigned_to, sub: device.assigned_sub, username: device.assigned_username }); setTicket(device.assigned_ticket); setNote(''); }
+    if (mode === 'out') { setPick(EMPTY_PERSON); setTicket(''); }
+  }, [mode, device]);
+  useEffect(() => { setPerson(pick.name.trim()); }, [pick]);
   if (!device) return null;
   const st = DEVICE_STATUS[device.status];
   const move = (kind: 'out' | 'return' | 'repair' | 'retire') => save(async () => {
     const who = kind === 'out' ? person : device.assigned_to;
-    await api.post(`/api/stock/devices/${device.id}/move`, { kind, person, ticket, note,
+    await api.post(`/api/stock/devices/${device.id}/move`, { kind, ...(kind === 'out' ? personPayload(pick) : { person: '' }), ticket, note,
       handover: kind === 'out' || kind === 'return' ? handoverPayload(ho, who) : undefined });
     onSaved();
   }, { out: 'Ausgabe gebucht', return: 'Rücknahme gebucht', repair: 'In Reparatur gebucht', retire: 'Ausgemustert' }[kind]);
   const remove = () => save(async () => { await api.del(`/api/stock/devices/${device.id}`, { reason: note }); onSaved(); }, 'Gerät gelöscht');
   const saveEdit = () => save(async () => { await api.put(`/api/stock/devices/${device.id}`, d); onSaved(); }, 'Gerät gespeichert');
+  const saveHolder = () => save(async () => { await api.put(`/api/stock/devices/${device.id}/holder`, { ...personPayload(pick), ticket: ticket.trim(), note: note.trim() }); onSaved(); }, 'Zuordnung gespeichert');
+  const openPerson = () => { onClose(); navigate(`/lager/personen?person=${encodeURIComponent(personKeyOf(device.assigned_sub, device.assigned_to))}`); };
   const place = devicePlace(device);
   const moveForm = mode === 'out' || mode === 'return' || mode === 'repair' || mode === 'retire';
   return (
     <Dialog open title={`${deviceTitle(device)} · ${device.serial_no}`} onClose={onClose} closeOnBackdrop={mode === 'view'}
       actions={mode === 'view' && !canEdit ? <><span className="grow" /><button className="btn text" onClick={onClose}>Schließen</button></> : mode === 'view' ? <>
         <button className="btn text" onClick={() => setMode('edit')}><Icon name="edit" size={20} /> Bearbeiten</button>
+        {device.status === 'issued' ? <button className="btn text" onClick={() => setMode('holder')}><Icon name="user" size={20} /> Zuordnung</button> : null}
         {device.status !== 'issued' ? <button className="btn text danger-text" onClick={() => setMode('delete')}><Icon name="delete" size={20} /> Löschen</button> : null}
         <span className="grow" />
         {device.status === 'stock' || device.status === 'repair' ? <button className="btn text" onClick={() => setMode('retire')}><Icon name="archive" size={20} /> Ausmustern</button> : null}
@@ -310,6 +323,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
         <span className="grow" />
         <button className="btn text" onClick={() => setMode('view')}>Zurück</button>
         {mode === 'edit' ? <button className="btn filled" disabled={busy || !d.serial_no} onClick={() => void saveEdit()}>Speichern</button> : null}
+        {mode === 'holder' ? <button className="btn filled" disabled={busy || pick.name.trim().length < 2} onClick={() => void saveHolder()}>Speichern</button> : null}
         {mode === 'delete' ? <button className="btn filled danger" disabled={busy || note.trim().length < 3} onClick={() => void remove()}><Icon name="delete" size={20} /> Endgültig löschen</button> : null}
         {moveForm ? <button className="btn filled" disabled={busy || (mode === 'out' && !person) || ((mode === 'out' || mode === 'return') && handoverMissing(ho, mode === 'out' ? person : device.assigned_to))} onClick={() => void move(mode)}>
           {{ out: 'Ausgeben', return: 'Zurücknehmen', repair: 'In Reparatur geben', retire: 'Ausmustern' }[mode]}</button> : null}
@@ -317,6 +331,18 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
       <div className="row wrap"><span className={`chip status ${st.tone}`}>{st.label}</span>
         <span className="chip tone-secondary"><Icon name={CATEGORY[device.category].icon} size={16} /> {CATEGORY[device.category].label}</span></div>
       <ErrorBanner error={error} />
+      {mode === 'holder' ? (
+        <div className="stack">
+          <p className="body-m mt-0">Ändert nur, bei wem und zu welchem Ticket das Gerät geführt wird (z. B. Konto nachtragen, Tippfehler, Weitergabe ohne Rücknahme). Im Journal steht eine Korrekturbuchung.</p>
+          <PersonPicker id="h-person" label="Person" required value={pick} onChange={setPick} />
+          <div className="form-grid two">
+            <div className="field"><label htmlFor="h-ticket">Ticket / Vorgang</label>
+              <input id="h-ticket" className="input mono" maxLength={60} value={ticket} onChange={(e) => setTicket(e.target.value)} /></div>
+            <div className="field"><label htmlFor="h-note">Grund</label>
+              <input id="h-note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Konto nachgetragen" /></div>
+          </div>
+        </div>
+      ) : null}
       {mode === 'edit' ? <DeviceForm d={d} set={(k, v) => setD((x) => ({ ...x, [k]: v }))} inherited={{ location: device.a_location, room: device.a_room, shelf: device.a_shelf, bin: device.a_bin }} /> : null}
       {mode === 'delete' ? (
         <div className="stack">
@@ -328,7 +354,10 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
       {mode === 'view' ? (
         <dl className="kv">
           <dt>Seriennummer</dt><dd className="mono">{device.serial_no}</dd>
-          {device.status === 'issued' ? <><dt>Ausgegeben an</dt><dd><strong>{device.assigned_to}</strong> seit {fmtDate(device.assigned_at)}</dd></> : null}
+          {device.status === 'issued' ? <><dt>Ausgegeben an</dt><dd className="row wrap"><button type="button" className="btn text small" onClick={openPerson} title="Alle Geräte dieser Person">
+            <Icon name="user" size={16} /> <strong>{device.assigned_to}</strong></button>
+            {device.assigned_username ? <span className="mono body-s">{device.assigned_username}</span> : <AccountChip state="none" />}<span>seit {fmtDate(device.assigned_at)}</span></dd>
+            <dt>Ticket</dt><dd>{device.assigned_ticket ? <TicketLink ticket={device.assigned_ticket} onOpen={setTicketOpen} /> : <span className="muted">–</span>}</dd></> : null}
           <dt>Lagerort</dt><dd>{hasPlace(place) ? <>{fmtPlace(place)}{!hasPlace(device) ? <span className="body-s muted"> (vom Artikel)</span> : null}</> : '–'}</dd>
           {device.notes ? <><dt>Notizen</dt><dd className="pre">{device.notes}</dd></> : null}
           <dt>Geändert</dt><dd>{fmtDateTime(device.updated_at)} von {device.updated_by}</dd>
@@ -336,8 +365,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
       ) : null}
       {moveForm ? (
         <div className="stack">
-          {mode === 'out' ? <div className="field"><label htmlFor="m-person">Ausgegeben an <span className="req">*</span></label>
-            <input id="m-person" className="input" value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Name, Abteilung" autoFocus /></div> : null}
+          {mode === 'out' ? <PersonPicker id="m-person" label="Ausgegeben an" required autoFocus value={pick} onChange={setPick} /> : null}
           {mode === 'return' && device.assigned_to ? <p className="body-m mt-0">Rücknahme von <strong>{device.assigned_to}</strong>. Danach ist das Gerät wieder auf Lager.</p> : null}
           {mode === 'retire' ? <div className="banner tone-warning"><Icon name="warning" size={20} /><span>Ausgemusterte Geräte zählen nicht mehr zum Bestand. Datenträger vorher nach Vorgabe löschen bzw. vernichten.</span></div> : null}
           <div className="form-grid two">
@@ -357,13 +385,14 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
           <strong>Verlauf</strong>
           {history.data?.length ? history.data.map((m) => (
             <div key={m.id} className="row wrap body-s"><span className={`chip ${MOVE_LABEL[m.kind].tone}`}>{MOVE_LABEL[m.kind].label}</span>
-              <span>{fmtDateTime(m.created_at)}</span>{m.person ? <span>· {m.person}</span> : null}{m.ticket ? <span className="mono">· {m.ticket}</span> : null}
+              <span>{fmtDateTime(m.created_at)}</span>{m.person ? <span>· {m.person}</span> : null}{m.ticket ? <TicketLink ticket={m.ticket} onOpen={setTicketOpen} /> : null}
               {m.note ? <span className="muted">· {m.note}</span> : null}<span className="muted">· {m.created_by}</span>
               {m.handover_id ? <button type="button" className="btn text small" onClick={() => setShowHo(m.handover_id!)}><Icon name="edit" size={16} /> Protokoll</button> : null}</div>
           )) : <span className="body-s muted">Keine Buchungen.</span>}
         </div>
       ) : null}
       <HandoverDialog id={showHo} onClose={() => setShowHo(null)} />
+      <TicketDialog ticket={ticketOpen} onClose={() => setTicketOpen(null)} onPerson={(k) => { setTicketOpen(null); onClose(); navigate(`/lager/personen?person=${encodeURIComponent(k)}`); }} />
     </Dialog>
   );
 }
@@ -515,16 +544,18 @@ function Devices() {
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [status, setStatus] = useState<string>('active');
   const [open, setOpen] = useState<StockDevice | null>(null);
+  const [ticket, setTicket] = useState<string | null>(null);
+  const navigate = useNavigate();
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (data ?? []).filter((d) => (status === 'active' ? d.status !== 'retired' : !status || d.status === status)
-      && (!n || [d.serial_no, d.assigned_to, d.article_name, d.manufacturer, placeText(devicePlace(d))].some((v) => v.toLowerCase().includes(n))));
+      && (!n || [d.serial_no, d.assigned_to, d.assigned_username, d.assigned_ticket, d.article_name, d.manufacturer, placeText(devicePlace(d))].some((v) => v.toLowerCase().includes(n))));
   }, [data, q, status]);
   return (
     <>
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Seriennummer, Person, Modell, Lagerort, Regal …" aria-label="Geräte suchen" /></div>
+          placeholder="Seriennummer, Person, Ticket, Modell, Lagerort …" aria-label="Geräte suchen" /></div>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="active">Alle außer ausgemustert</option><option value="">Alle</option>
           {Object.entries(DEVICE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
@@ -544,7 +575,7 @@ function Devices() {
                     <td><span className={`chip status ${DEVICE_STATUS[d.status].tone}`}>{DEVICE_STATUS[d.status].label}</span></td>
                     <td><span className="row nowrap"><Icon name={CATEGORY[d.category].icon} size={20} /> {deviceTitle(d)}</span></td>
                     <td className="mono">{d.serial_no}</td>
-                    <td>{d.status === 'issued' ? <>{d.assigned_to}<div className="body-s muted">seit {fmtDate(d.assigned_at)}</div></> : hasPlace(p) ? fmtPlace(p) : <span className="muted">–</span>}</td>
+                    <td>{d.status === 'issued' ? <>{d.assigned_to}<div className="body-s muted row nowrap">seit {fmtDate(d.assigned_at)}{d.assigned_ticket ? <TicketLink ticket={d.assigned_ticket} onOpen={setTicket} /> : null}</div></> : hasPlace(p) ? fmtPlace(p) : <span className="muted">–</span>}</td>
                   </tr>
                 );
               })}
@@ -554,6 +585,7 @@ function Devices() {
       ) : null}
       <p className="body-s muted">{list.length} von {data?.length ?? 0} Geräten</p>
       <DeviceDialog device={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />
+      <TicketDialog ticket={ticket} onClose={() => setTicket(null)} onPerson={(k) => navigate(`/lager/personen?person=${encodeURIComponent(k)}`)} />
     </>
   );
 }
@@ -563,6 +595,9 @@ function Journal() {
   const [q, setQ] = useState('');
   const [onlySigned, setOnlySigned] = useState(false);
   const [showHo, setShowHo] = useState<string | null>(null);
+  const [ticket, setTicket] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const toPerson = (k: string) => navigate(`/lager/personen?person=${encodeURIComponent(k)}`);
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (data ?? []).filter((m) => (!onlySigned || m.handover_id) && (!n || [m.article_name, m.serial_no, m.person, m.ticket, m.note, m.created_by].some((v) => v.toLowerCase().includes(n))));
@@ -588,7 +623,9 @@ function Journal() {
                   <td><span className={`chip ${MOVE_LABEL[m.kind].tone}`}>{MOVE_LABEL[m.kind].label}</span></td>
                   <td>{m.article_name}{m.serial_no ? <div className="mono body-s muted">{m.serial_no}</div> : null}</td>
                   <td className="num mono">{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</td>
-                  <td>{m.person}</td><td className="mono">{m.ticket}</td><td>{m.note}</td><td>{m.created_by}</td>
+                  <td>{m.person && (m.kind === 'out' || m.kind === 'return' || m.kind === 'correct' || m.kind === 'repair')
+                    ? <button type="button" className="btn text small" onClick={() => toPerson(personKeyOf(m.person_sub, m.person))}>{m.person}</button> : m.person}</td>
+                  <td>{m.ticket ? <TicketLink ticket={m.ticket} onOpen={setTicket} /> : null}</td><td>{m.note}</td><td>{m.created_by}</td>
                   <td>{m.handover_id ? <button className="btn text small" onClick={() => setShowHo(m.handover_id!)}><Icon name="edit" size={16} /> Unterschrieben</button> : null}</td>
                 </tr>
               ))}
@@ -598,11 +635,12 @@ function Journal() {
       ) : null}
       <p className="body-s muted">Das Journal lässt sich nicht ändern. Korrekturen werden als eigene Buchung erfasst.</p>
       <HandoverDialog id={showHo} onClose={() => setShowHo(null)} />
+      <TicketDialog ticket={ticket} onClose={() => setTicket(null)} onPerson={(k) => { setTicket(null); toPerson(k); }} />
     </>
   );
 }
 
-export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'devices' | 'journal' | 'transponder' | 'forecast' }) {
+export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'devices' | 'people' | 'journal' | 'transponder' | 'forecast' }) {
   const [, setTick] = useState(0);
   return (
     <>
@@ -610,11 +648,12 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/lager" end className="tab"><Icon name="package" size={20} /> Bestand</NavLink>
         <NavLink to="/lager/geraete" className="tab"><Icon name="laptop" size={20} /> Geräte</NavLink>
+        <NavLink to="/lager/personen" className="tab"><Icon name="group" size={20} /> Personen</NavLink>
         <NavLink to="/lager/prognose" className="tab"><Icon name="trending" size={20} /> Prognose</NavLink>
         <NavLink to="/lager/transponder" className="tab"><Icon name="key" size={20} /> Transponder</NavLink>
         <NavLink to="/lager/journal" className="tab"><Icon name="history" size={20} /> Journal</NavLink>
       </nav>
-      {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'transponder' ? <Transponders /> : tab === 'forecast' ? <Forecast /> : <Journal />}
+      {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'people' ? <People /> : tab === 'transponder' ? <Transponders /> : tab === 'forecast' ? <Forecast /> : <Journal />}
     </>
   );
 }

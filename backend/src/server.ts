@@ -35,6 +35,8 @@ const kc = kcSecret.length >= 16 && m
 
 // Service-Portal für den Zertifikats-Push: ausdrücklich gesetzt oder Ursprung des Keycloak-Issuers (Portal stellt Keycloak bereit)
 const portalUrl = (() => { try { return env.CERT_PORTAL_URL ?? (issuer ? new URL(issuer).origin : null); } catch { return null; } })();
+// Links auf Tickets im Portal (Lager → Ticket): nur wenn das Portal bekannt ist
+const portalLinkUrl = env.PORTAL_URL ?? env.CERT_PORTAL_URL ?? (env.INTEGRATION_ENABLED === 1 ? portalUrl : null);
 
 // Web-SSH: Gateway-Token (gemeinsames Docker-Secret mit dem Container sshgw); fehlt es, ist SSH aus
 const sshGatewayToken = (() => { try { const t = readFileSync(env.SSH_GATEWAY_TOKEN_FILE, 'utf8').trim(); return t.length >= 32 ? t : null; } catch { return null; } })();
@@ -101,6 +103,7 @@ const app = await buildApp({
     requireMfa: env.REQUIRE_MFA === 1,
     integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
+  portalUrl: portalLinkUrl,
   deployTargets: env.CERT_DEPLOY_TARGETS.split(',').filter(Boolean),
   certRollout: {
     auto: env.CERT_AUTO_ROLLOUT === 1,

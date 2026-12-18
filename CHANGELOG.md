@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Lager: Geräte je Person und je Ticket.** Neuer Reiter *Lager → Personen*: wer gerade welche Geräte und Transponder hat, seit wann, zu welchen Tickets; Konto-Status aus Keycloak (*aktiv*, *gesperrt*, *gelöscht*, *ohne Konto*), Kachel *Rücknahme klären* für Personen mit gesperrtem/gelöschtem Konto oder verlorenem Transponder, CSV. Je Person: aktuelle Geräte, Transponder, Verlauf inkl. Zubehör und Übernahmeprotokollen, **Sammelrücknahme** (Auswahl, ein Ticket, eine Unterschrift, je Gerät ein Rückgabeprotokoll, alles oder nichts) und **Mit Konto verknüpfen** für Altbestand (Vorschläge aus Keycloak, Korrekturbuchung im Journal).
+- **Personenauswahl bei der Ausgabe** (Geräte, Mengenartikel, Transponder): Suche in Keycloak-Konten und bekannten Namen; mit Konto wird die Ausgabe über die Keycloak-ID verknüpft. Freier Name bleibt möglich.
+- **Ticketansicht:** jede Ticketnummer im Lager ist anklickbar (noch ausgegeben, Verlauf, Personen); Link *Im Service-Portal öffnen* (`PORTAL_URL`, sonst `CERT_PORTAL_URL` bzw. bei Kopplung Ursprung von `OIDC_ISSUER`).
+- **Gerät: Zuordnung ändern** ohne Rücknahme (Konto nachtragen, Name korrigieren, Ticket nachtragen); Ticket der Ausgabe steht am Gerät und in der Geräteliste, Rücknahme übernimmt es ins Journal.
+- **Kopplung mit dem Portal:** Ausbuchen aus dem Ticket übergibt bei der antragstellenden Person deren Keycloak-ID; neuer Abruf `GET /api/integration/stock/issued` (Ticket, Person) für die Karte *Lager* im Portal-Ticket. Migration 046.
+
 ### Entfernt
 - **Keine Datei-Uploads mehr** (Schutz vor Schadsoftware): In der **Dokumentation** gibt es kein *Datei ablegen*, kein Ziehen auf die Liste und keine *Neue Version* für Dateien mehr; die Endpunkte `/api/docs/upload` und `/api/docs/:id/upload` sind entfernt. Früher abgelegte Dateien bleiben herunterladbar, umbenennbar und löschbar. Im **Editor** lassen sich keine Bilder mehr einfügen (Knopf *Bild*, Ziehen, Zwischenablage); eingefügtes HTML aus Word oder Webseiten verliert seine Bilder. Skizzen weiter über *Zeichnen*. In den **Werkzeugen** keine Dateiauswahl mehr: *CSV-Ersteller* (Adressliste nur als Text einfügen), *Zertifikat auslesen* (nur PEM einfügen), *Firewall-Antrag* (*Bestehenden Antrag laden* entfällt). Ausnahme bleiben Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*.
 - **Datei-Konverter** entfernt; vorhandene Freigaben für das Werkzeug werden gelöscht (Migration 042).

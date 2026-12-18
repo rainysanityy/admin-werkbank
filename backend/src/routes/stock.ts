@@ -40,7 +40,13 @@ const handoverSchema = z.object({
   signer_name: line(2, 160),
   signature: z.string().max(280_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, 'Unterschrift fehlt oder ist ungültig'),
 }).optional();
-const bookingMeta = { person: line(0, 160).default(''), ticket: line(0, 60).default(''), note: line(0, 500).default(''), handover: handoverSchema };
+/** Person: Name (Pflicht bei Ausgabe), optional verknüpft mit dem Keycloak-Konto (sub + Anmeldename) */
+export const personFields = {
+  person: line(0, 160).default(''),
+  person_sub: z.string().trim().regex(/^[A-Za-z0-9._:@-]{1,64}$/, 'Ungültige Konto-ID').optional(),
+  person_username: line(0, 120).default(''),
+};
+const bookingMeta = { ...personFields, ticket: line(0, 60).default(''), note: line(0, 500).default(''), handover: handoverSchema };
 
 export function decodeSignature(dataUrl: string): Buffer {
   const png = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
@@ -137,7 +143,7 @@ const ARTICLE_SQL = `SELECT a.*,
     (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status <> 'retired') AS devices
   FROM stock_articles a`;
 
-const DEVICE_SQL = `SELECT d.id, d.article_id, d.serial_no, d.status, d.assigned_to, d.assigned_at, d.location, d.room, d.shelf, d.bin, d.notes,
+export const DEVICE_SQL = `SELECT d.id, d.article_id, d.serial_no, d.status, d.assigned_to, d.assigned_sub, d.assigned_username, d.assigned_ticket, d.assigned_at, d.location, d.room, d.shelf, d.bin, d.notes,
     d.created_by, d.created_at, d.updated_by, d.updated_at, a.name AS article_name, a.category, a.manufacturer,
     a.location AS a_location, a.room AS a_room, a.shelf AS a_shelf, a.bin AS a_bin FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id`;
 
@@ -148,6 +154,42 @@ function pgError(e: unknown): never {
   if (err.code === '23505' && err.constraint === 'stock_devices_asset_uniq') throw conflict('Diese Inventarnummer ist schon vergeben.');
   if (err.code === '23503') throw conflict('Der Artikel hat noch Geräte und kann nicht gelöscht werden.');
   throw e;
+}
+
+export type MoveInput = z.infer<typeof moveBody>;
+
+/**
+ * Eine Gerätebuchung in einer offenen Transaktion: Status prüfen, Gerät ändern, Journal + ggf. Übernahmeprotokoll.
+ * Ausgabe merkt sich Person (Name, Konto) und Ticket am Gerät; jede andere Buchung löst die Zuordnung.
+ * Liefert die Angaben für das Protokoll.
+ */
+export async function moveDevice(c: pg.PoolClient, id: string, b: MoveInput, by: string): Promise<Record<string, unknown>> {
+  if (b.kind === 'out' && !b.person) throw new HttpError(400, 'Bitte angeben, wer das Gerät bekommt', 'stock_person');
+  const { rows } = await c.query<{ status: string; serial_no: string; assigned_to: string; assigned_sub: string | null; assigned_ticket: string; article_id: string; name: string }>(
+    `SELECT d.status, d.serial_no, d.assigned_to, d.assigned_sub, d.assigned_ticket, d.article_id, a.name FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
+      WHERE d.id = $1 FOR UPDATE OF d`, [id]);
+  const d = rows[0];
+  if (!d) throw notFound();
+  const next = nextDeviceStatus(d.status, b.kind);
+  if (!next) throw new HttpError(409, `${d.name} (${d.serial_no}): Diese Buchung passt nicht zum aktuellen Status des Geräts`, 'stock_status');
+  const out = b.kind === 'out';
+  await c.query(
+    `UPDATE stock_devices SET status=$2, assigned_to=$3, assigned_sub=$4, assigned_username=$5, assigned_ticket=$6, assigned_at=$7, updated_by=$8, updated_at=now() WHERE id=$1`,
+    [id, next, out ? b.person : '', out ? b.person_sub ?? null : null, out ? b.person_username : '', out ? b.ticket : '', out ? new Date() : null, by]);
+  const person = out ? b.person : b.person || d.assigned_to;
+  const personSub = out ? b.person_sub ?? null : b.person ? b.person_sub ?? null : d.assigned_sub;
+  // Ticket: bei Rücknahme ohne Angabe das Ticket der Ausgabe weiterführen
+  const ticket = b.ticket || (b.kind === 'return' ? d.assigned_ticket : '');
+  const mv = await c.query<{ id: string }>(
+    `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, person_sub, ticket, note, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    [d.article_id, id, d.name, d.serial_no, b.kind, out || b.kind === 'retire' ? -1 : b.kind === 'return' ? 1 : 0, person, personSub, ticket, b.note, by]);
+  let handover: string | null = null;
+  if (b.handover && (b.kind === 'out' || b.kind === 'return')) {
+    handover = await saveHandover(c, { movementId: mv.rows[0]!.id, direction: b.kind, signer: b.handover.signer_name, signature: b.handover.signature, by,
+      statement: handoverStatement({ direction: b.kind, signer: b.handover.signer_name, item: d.name, serial: d.serial_no, quantity: 1, ticket, at: new Date() }) });
+  }
+  return { name: d.name, serial: d.serial_no, from: d.status, to: next, person, account: personSub ? 'verknüpft' : null, ticket, handover };
 }
 
 export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
@@ -215,8 +257,8 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
       if (a.quantity + delta < 0) throw new HttpError(409, `Nicht genug auf Lager (Bestand ${a.quantity})`, 'stock_insufficient');
       await client.query('UPDATE stock_articles SET quantity = quantity + $2, updated_by = $3, updated_at = now() WHERE id = $1', [id, delta, u.username]);
       const mv = await client.query<{ id: string }>(
-        `INSERT INTO stock_movements (article_id, article_name, kind, quantity, person, ticket, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [id, a.name, b.kind, delta, b.person, b.ticket, b.note, u.username]);
+        `INSERT INTO stock_movements (article_id, article_name, kind, quantity, person, person_sub, ticket, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [id, a.name, b.kind, delta, b.person, b.kind === 'out' ? b.person_sub ?? null : null, b.ticket, b.note, u.username]);
       let handover: string | null = null;
       if (b.handover && b.kind === 'out') {
         handover = await saveHandover(client, { movementId: mv.rows[0]!.id, direction: 'out', signer: b.handover.signer_name, signature: b.handover.signature, by: u.username,
@@ -290,38 +332,17 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const u = mustUser(req);
     const id = idParam(req);
     const b = moveBody.parse(req.body);
-    if (b.kind === 'out' && !b.person) throw new HttpError(400, 'Bitte angeben, wer das Gerät bekommt', 'stock_person');
     const client = await pool.connect();
+    let audit: Record<string, unknown>;
     try {
       await client.query('BEGIN');
-      const { rows } = await client.query<{ status: string; serial_no: string; asset_tag: string; assigned_to: string; article_id: string; name: string }>(
-        `SELECT d.status, d.serial_no, d.asset_tag, d.assigned_to, d.article_id, a.name FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
-          WHERE d.id = $1 FOR UPDATE OF d`, [id]);
-      const d = rows[0];
-      if (!d) throw notFound();
-      const next = nextDeviceStatus(d.status, b.kind);
-      if (!next) throw new HttpError(409, 'Diese Buchung passt nicht zum aktuellen Status des Geräts', 'stock_status');
-      const person = b.kind === 'out' ? b.person : '';
-      await client.query(
-        `UPDATE stock_devices SET status=$2, assigned_to=$3, assigned_at=$4, updated_by=$5, updated_at=now() WHERE id=$1`,
-        [id, next, person, b.kind === 'out' ? new Date() : null, u.username]);
-      const mv = await client.query<{ id: string }>(
-        `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, ticket, note, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-        [d.article_id, id, d.name, d.serial_no, b.kind, b.kind === 'out' || b.kind === 'retire' ? -1 : b.kind === 'return' ? 1 : 0,
-          b.kind === 'out' ? b.person : b.person || d.assigned_to, b.ticket, b.note, u.username]);
-      let handover: string | null = null;
-      if (b.handover && (b.kind === 'out' || b.kind === 'return')) {
-        handover = await saveHandover(client, { movementId: mv.rows[0]!.id, direction: b.kind, signer: b.handover.signer_name, signature: b.handover.signature, by: u.username,
-          statement: handoverStatement({ direction: b.kind, signer: b.handover.signer_name, item: d.name, serial: d.serial_no, quantity: 1, ticket: b.ticket, at: new Date() }) });
-      }
+      audit = await moveDevice(client, id, b, u.username);
       await client.query('COMMIT');
-      await writeAudit(pool, req, { action: `stock.device.${b.kind}`, entityType: 'stock', entityId: id,
-        details: { name: d.name, serial: d.serial_no, from: d.status, to: next, person: b.person || d.assigned_to, ticket: b.ticket, handover } });
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw e;
     } finally { client.release(); }
+    await writeAudit(pool, req, { action: `stock.device.${b.kind}`, entityType: 'stock', entityId: id, details: audit });
     return (await pool.query(`${DEVICE_SQL} WHERE d.id = $1`, [id])).rows[0];
   });
 

@@ -4,7 +4,7 @@ import type { Transponder, TransponderEvent } from './types';
 const ago = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
 const day = (d: number) => new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
 let seq = 1000;
-const EV: TransponderEvent[] = [];
+export const EV: TransponderEvent[] = [];
 const ev = (t: Transponder, kind: TransponderEvent['kind'], daysAgo: number, holder = '', note = '', ticket = '', by = 'uhd.mueller') => {
   EV.push({ id: String(seq++), transponder_id: t.id, number: t.number, kind, holder, ticket, note, created_by: by, created_at: ago(daysAgo) });
 };
@@ -17,7 +17,7 @@ function mk(n: string, status: Transponder['status'], holder = '', dept = '', pr
   if (issuedDays !== null && holder) ev(t, 'issue', issuedDays, holder, '', extra.ticket ?? '');
   return t;
 }
-const T: Transponder[] = [
+export const T: Transponder[] = [
   mk('T-0101', 'issued', 'Erika Muster', 'Personal', 'Haupteingang, Etage 2', 380),
   mk('T-0102', 'issued', 'Max Beispiel', 'IT', 'Haupteingang, Etage 1–3, Serverraum A', 520),
   mk('T-0103', 'issued', 'Tina Admin', 'IT', 'Haupteingang, Etage 1–3, Serverraum A', 300),
@@ -63,16 +63,18 @@ export function demoTransponders(method: string, path: string, body: unknown): u
     if (!t) throw new Error('Nicht gefunden');
     if (m[2] === '/events') return EV.filter((e) => e.transponder_id === t.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
     if (m[2] === '/action') {
-      const b = body as { action: string; holder: string; department: string; due_back: string | null; ticket: string; note: string };
+      const b = body as { action: string; holder: string; holder_sub?: string; holder_username?: string; department: string; due_back: string | null; ticket: string; note: string };
       const next = nextStatus(t.status, b.action);
       if (!next) throw new Error('Diese Aktion passt nicht zum aktuellen Status des Transponders');
       if (b.action === 'issue' && !b.holder) throw new Error('Bitte angeben, wer den Transponder bekommt');
       const holder = b.action === 'issue' ? b.holder : t.holder;
-      if (b.action === 'issue') Object.assign(t, { holder: b.holder, department: b.department, issued_at: new Date().toISOString(), due_back: b.due_back, ticket: b.ticket, lost_at: null });
-      if (b.action === 'return' || b.action === 'retire') Object.assign(t, { holder: '', department: '', issued_at: null, due_back: null, ticket: '', lost_at: null });
+      if (b.action === 'issue') Object.assign(t, { holder: b.holder, holder_sub: b.holder_sub ?? null, holder_username: b.holder_username ?? '', department: b.department, issued_at: new Date().toISOString(), due_back: b.due_back, ticket: b.ticket, lost_at: null });
+      const evTicket = b.ticket || (b.action === 'return' ? t.ticket : '');
+      const evSub = b.action === 'issue' ? b.holder_sub ?? null : t.holder_sub ?? null;
+      if (b.action === 'return' || b.action === 'retire') Object.assign(t, { holder: '', holder_sub: null, holder_username: '', department: '', issued_at: null, due_back: null, ticket: '', lost_at: null });
       if (b.action === 'lost') t.lost_at = new Date().toISOString();
       t.status = next; t.updated_at = new Date().toISOString();
-      EV.push({ id: String(seq++), transponder_id: t.id, number: t.number, kind: b.action as TransponderEvent['kind'], holder, ticket: b.ticket, note: b.note, created_by: 'mbeispiel', created_at: t.updated_at });
+      EV.push({ id: String(seq++), transponder_id: t.id, number: t.number, kind: b.action as TransponderEvent['kind'], holder, holder_sub: evSub, ticket: evTicket, note: b.note, created_by: 'mbeispiel', created_at: t.updated_at });
       return t;
     }
     if (method === 'PUT') { Object.assign(t, body as object, { updated_at: new Date().toISOString() }); return t; }

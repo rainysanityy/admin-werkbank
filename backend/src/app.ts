@@ -23,6 +23,7 @@ import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
 import { transponderRoutes } from './routes/transponders.js';
 import { onboardingRoutes } from './routes/onboarding.js';
+import { stockPeopleRoutes } from './routes/stockPeople.js';
 import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
 import { userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
@@ -56,6 +57,8 @@ export interface BuildOptions {
   kc?: KeycloakAdmin | null;
   /** Ziele, die Zertifikate selbst abholen (Pull); „portal“ wird mit certRollout.portal zum Push-Ziel */
   deployTargets?: string[];
+  /** Service-Portal für Ticket-Links im Lager (null = keine Links) */
+  portalUrl?: string | null;
   /** Zertifikate aus dem Tresor selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
   certRollout?: Partial<Pick<CertRolloutOptions, 'portal' | 'auto' | 'verifySeconds' | 'probe' | 'fetchImpl'>>;
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
@@ -194,6 +197,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
   await app.register(transponderRoutes, { pool: opts.pool });
+  await app.register(stockPeopleRoutes, { pool: opts.pool, kc: opts.kc ?? null, portalUrl: opts.portalUrl ?? null });
   await app.register(onboardingRoutes, { pool: opts.pool });
   await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''] });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };

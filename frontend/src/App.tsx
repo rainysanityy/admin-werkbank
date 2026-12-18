@@ -66,6 +66,7 @@ const stockRoutes = (
   <>
     <Route path="/lager" element={<Stock />} />
     <Route path="/lager/geraete" element={<Stock tab="devices" />} />
+    <Route path="/lager/personen" element={<Stock tab="people" />} />
     <Route path="/lager/transponder" element={<Stock tab="transponder" />} />
     <Route path="/lager/prognose" element={<Stock tab="forecast" />} />
     <Route path="/lager/journal" element={<Stock tab="journal" />} />

@@ -1334,3 +1334,22 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .tl-track.placeable { cursor: copy; }
 .tl-track.placeable:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent); }
 @media (max-width: 840px) { .tl-label { flex-basis: 170px; width: 170px; } .tl-task .tl-label { padding-left: 16px; } .tl-bg { left: 170px !important; } }
+
+/* Lager: Person wählen (Keycloak-Konto oder bekannter Name), Ticket-Links, Verlauf je Person */
+.person-picker { position: relative; }
+.person-input { position: relative; }
+.person-list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none; max-height: 320px; overflow: auto;
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+.person-list li { padding: 6px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.person-list li.active { background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); }
+.person-group { color: var(--md-sys-color-on-surface-variant); padding-top: 4px; }
+.ticket-link {
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--md-sys-color-outline-variant); background: transparent; color: var(--md-sys-color-primary);
+  border-radius: var(--md-sys-shape-corner-small); padding: 1px 6px; font-size: 12px; cursor: pointer; line-height: 18px;
+}
+.ticket-link:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent); }
+.stock-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stock-history li { gap: 6px; }
