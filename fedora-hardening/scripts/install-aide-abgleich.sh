@@ -21,8 +21,14 @@ for u in aide-check.service aide-check.timer aide-nach-update.path aide-nach-upd
   install -m 0644 -o root -g root "$UNITS/$u" "/etc/systemd/system/$u"
 done
 command -v restorecon >/dev/null && restorecon -F "$BIN" /etc/systemd/system/aide-* 2>/dev/null || true
+# sudo-I/O-Mitschnitte (/var/log/sudo-io) entstehen bei jedem sudo neu – nicht in die Integritätsprüfung
+# (nur root lesbar, die Sitzungen stehen zusätzlich im Journal/auf dem Log-Server)
+AIDE_CONF=/etc/aide.conf
+if [[ -f "$AIDE_CONF" ]] && ! grep -qx '!/var/log/sudo-io' "$AIDE_CONF"; then
+  printf '\n# Admin-Werkbank: sudo-I/O-Mitschnitte wachsen bei jedem sudo\n!/var/log/sudo-io\n' >> "$AIDE_CONF"
+fi
 # Selbst eingespielte Dateien mit Prüfsumme festhalten – der Abgleich erkennt sie dann als bekannt
-"$BIN" --eigene "$BIN" /etc/systemd/system/aide-check.service /etc/systemd/system/aide-check.timer \
+"$BIN" --eigene "$BIN" "$AIDE_CONF" /etc/systemd/system/aide-check.service /etc/systemd/system/aide-check.timer \
   /etc/systemd/system/aide-nach-update.path /etc/systemd/system/aide-nach-update.service
 systemctl daemon-reload
 systemctl enable --now aide-check.timer aide-nach-update.path >/dev/null

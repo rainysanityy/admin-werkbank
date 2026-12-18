@@ -71,8 +71,8 @@ write_status() { # ergebnis geaendert uebernommen offen pakete beispiele protoko
 db_stand() { # Zeitpunkt, auf den sich die aktuelle AIDE-Datenbank bezieht
   # db-stand: "<Start des Laufs> <mtime der damit übernommenen Datenbank>". Wurde die Datenbank seitdem
   # anders ersetzt (z. B. von Hand mit aide --init), gilt deren Änderungszeit.
-  local start mt cur
-  read -r start mt < "$STATE_DIR/db-stand" 2>/dev/null
+  local start="" mt="" cur
+  [[ -f "$STATE_DIR/db-stand" ]] && read -r start mt < "$STATE_DIR/db-stand"
   cur=$(stat -c %Y "$AIDE_DB" 2>/dev/null || echo 0)
   if [[ "$start" =~ ^[0-9]+$ && "$mt" == "$cur" ]]; then echo "$start"; else echo "$cur"; fi
 }
@@ -198,6 +198,14 @@ classify() { # entries ref work
     {
       k = $1; t = $2; p = $3
       if (k != "R" && (p in self)) { print "ok", k, t, p, "-", "von Werkbank-Installation eingespielt (SHA-256 bekannt)"; next }
+      # Protokolle: neue Dateien/Verzeichnisse und gewachsene Verzeichnisse sind normal (sudo-I/O-Mitschnitte,
+      # Rotation); weggefallen dürfen nur rotierte Altdateien sein. Inhalte gehen zusätzlich an den Log-Server.
+      if (p ~ /^\/var\/log\//) {
+        if (k == "A")              { print "ok", k, t, p, "-", "neue Protokolldatei"; next }
+        if (k == "C" && t == "d")  { print "ok", k, t, p, "-", "Protokollverzeichnis"; next }
+        if (k == "R" && (p ~ /^\/var\/log\/sudo-io\// || p ~ /(-[0-9]{8}|\.[0-9]+)(\.(gz|xz|zst|bz2))?$/))
+                                   { print "ok", k, t, p, "-", "rotierte Protokolldatei"; next }
+      }
       if (!updated)            { print "offen", k, t, p, "-", "kein Paketupdate seit dem letzten AIDE-Stand"; next }
       if (k == "R") {
         if (p in own)          { print "offen", k, t, p, "-", "fehlt, gehört aber zu einem installierten Paket"; next }
