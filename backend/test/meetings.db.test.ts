@@ -199,6 +199,14 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
     expect((await call('lead', 'GET', '/api/team-calendar?from=2026-01-01&to=2027-12-31')).status).toBe(400);
     const people = await call('lead', 'GET', '/api/team-calendar/people');
     expect(people.body.map((p: { name: string }) => p.name)).toContain(`Anna ${tag}`);
+    // frei eingetragener Name = Kontoname → dem Konto zugeordnet, Person nur einmal in der Liste
+    const own = await call('lead', 'POST', '/api/team-calendar', { kind: 'mobil', person_name: ` name LEAD-${tag}`, start_date: '2027-01-05', end_date: '2027-01-05' });
+    expect(own.status).toBe(201);
+    expect(own.body.person_sub).toBe(`sub-lead-${tag}`);
+    await pool.query(`INSERT INTO team_calendar (kind, person_name, start_date, end_date, created_by, updated_by) VALUES ('mobil', $1, '2027-01-06', '2027-01-06', 'x', 'x')`, [`Name lead-${tag}`]);
+    const people2 = (await call('lead', 'GET', '/api/team-calendar/people')).body.filter((p: { name: string }) => p.name.toLowerCase() === `name lead-${tag}`);
+    expect(people2).toEqual([{ sub: `sub-lead-${tag}`, name: `Name lead-${tag}` }]);
+    await pool.query("DELETE FROM team_calendar WHERE kind = 'mobil' AND lower(trim(person_name)) = lower($1)", [`Name lead-${tag}`]);
 
     // Aufbewahrung: 400 Tage nach dem Ende gelöscht
     await pool.query(`UPDATE team_calendar SET start_date = current_date - 500, end_date = current_date - 450 WHERE id = $1`, [b.body.id]);

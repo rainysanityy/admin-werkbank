@@ -157,11 +157,11 @@ export default function HostProfile() {
           </Section>
 
           {data.docs ? (
-            <Section icon="book" title="Dokumentation" link={{ to: '/doku', label: 'Zur Doku' }}>
+            <Section icon="book" title="Dokumentation" link={{ to: '/werkzeuge/doku', label: 'Zur Doku' }}>
               {data.docs.length ? (
                 <div className="list compact">
                   {data.docs.map((d) => (
-                    <Link key={d.id} to={`/doku/${d.id}`} className="list-item">
+                    <Link key={d.id} to={`/werkzeuge/doku/${d.id}`} className="list-item">
                       <Icon name={d.kind === 'file' ? 'file' : 'book'} />
                       <div><div className="body-m">{d.title}</div><div className="meta">{d.folder ? <span>{d.folder}</span> : null}<span>{DOC_STATUS[d.status]}</span><span>geändert {fmtRelative(d.updated_at)}</span></div></div>
                       <span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span>

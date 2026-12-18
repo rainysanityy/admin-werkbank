@@ -69,8 +69,8 @@ function PhaseBar({ phases }: { phases: { phase: OnbPhase; total: number; done: 
 function Tabs() {
   return (
     <nav className="tabs" aria-label="Bereiche">
-      <NavLink to="/onboarding" end className="tab"><Icon name="rocket" size={20} /> Abläufe</NavLink>
-      <NavLink to="/onboarding/vorlagen" className="tab"><Icon name="list_check" size={20} /> Vorlagen</NavLink>
+      <NavLink to="/werkzeuge/onboarding" end className="tab"><Icon name="rocket" size={20} /> Abläufe</NavLink>
+      <NavLink to="/werkzeuge/onboarding/vorlagen" className="tab"><Icon name="list_check" size={20} /> Vorlagen</NavLink>
     </nav>
   );
 }
@@ -84,7 +84,7 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async () => {
     let id = '';
-    if (await save(async () => { id = (await api.post<{ id: string }>('/api/onboarding', f)).id; }, 'Onboarding gestartet')) nav(`/onboarding/${id}`);
+    if (await save(async () => { id = (await api.post<{ id: string }>('/api/onboarding', f)).id; }, 'Onboarding gestartet')) nav(`/werkzeuge/onboarding/${id}`);
   };
   return (
     <Dialog open={open} title="Onboarding starten" onClose={onClose}
@@ -114,7 +114,7 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
 function OnbCard({ o }: { o: Onboarding }) {
   const p = pct(o);
   return (
-    <Link to={`/onboarding/${o.id}`} className={`onb-card ${ROLE[o.role].cls}${o.status !== 'active' ? ' closed' : ''}`}>
+    <Link to={`/werkzeuge/onboarding/${o.id}`} className={`onb-card ${ROLE[o.role].cls}${o.status !== 'active' ? ' closed' : ''}`}>
       <div className="onb-card-top">
         <span className="onb-avatar" aria-hidden="true">{initials(o.person_name)}</span>
         <div className="onb-card-who">
@@ -150,6 +150,7 @@ export function OnboardingList() {
   }, [items, status]);
   return (
     <>
+      <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Onboarding intern</nav>
       <PageHead title="Onboarding intern" sub="Neue Admins, UHD-Mitarbeitende und Abteilungsleitungen Schritt für Schritt startklar machen">
         {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="user_plus" size={20} /> Onboarding starten</button> : null}
       </PageHead>
@@ -263,7 +264,7 @@ export function OnboardingDetail() {
   const setStatus = (status: Onboarding['status']) => save(() => api.put(`/api/onboarding/${o.id}`, { ...meta, status }), status === 'done' ? 'Onboarding abgeschlossen' : status === 'active' ? 'Wieder geöffnet' : 'Onboarding abgebrochen', d.reload);
   return (
     <>
-      <div className="row"><Link to="/onboarding" className="btn text small"><Icon name="back" size={18} /> Alle Onboardings</Link></div>
+      <div className="row"><Link to="/werkzeuge/onboarding" className="btn text small"><Icon name="back" size={18} /> Alle Onboardings</Link></div>
       <div className={`onb-hero ${ROLE[o.role].cls}`}>
         <span className="onb-avatar large" aria-hidden="true">{initials(o.person_name)}</span>
         <div className="onb-hero-main">
@@ -314,7 +315,7 @@ export function OnboardingDetail() {
       </Dialog>
       <Dialog open={confirmDel} title="Onboarding löschen?" onClose={() => setConfirmDel(false)}
         actions={<><button className="btn text" onClick={() => setConfirmDel(false)}>Abbrechen</button>
-          <button className="btn danger" disabled={busy} onClick={() => void save(() => api.del(`/api/onboarding/${o.id}`), 'Onboarding gelöscht', () => nav('/onboarding'))}>Löschen</button></>}>
+          <button className="btn danger" disabled={busy} onClick={() => void save(() => api.del(`/api/onboarding/${o.id}`), 'Onboarding gelöscht', () => nav('/werkzeuge/onboarding'))}>Löschen</button></>}>
         <p className="body-m mt-0">Das Onboarding von {o.person_name} mit allen Häkchen wird gelöscht. Abgeschlossene Onboardings besser nur abschließen.</p>
       </Dialog>
     </>
@@ -335,6 +336,7 @@ export function OnboardingTemplates() {
   const move = (i: number, dir: -1 | 1) => setSteps((l) => { if (!l) return l; const n = [...l]; const j = i + dir; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j]!, n[i]!]; return n; });
   return (
     <>
+      <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Onboarding intern</nav>
       <PageHead title="Onboarding intern" sub="Vorlagen je Rolle – neue Onboardings übernehmen die Schritte beim Anlegen" />
       <Tabs />
       <div className="row between wrap">

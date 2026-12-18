@@ -85,9 +85,9 @@ const securityRoutes = (
 );
 const onboardingRoutes = (
   <>
-    <Route path="/onboarding" element={<OnboardingList />} />
-    <Route path="/onboarding/vorlagen" element={<OnboardingTemplates />} />
-    <Route path="/onboarding/:id" element={<OnboardingDetail />} />
+    <Route path="/werkzeuge/onboarding" element={<OnboardingList />} />
+    <Route path="/werkzeuge/onboarding/vorlagen" element={<OnboardingTemplates />} />
+    <Route path="/werkzeuge/onboarding/:id" element={<OnboardingDetail />} />
   </>
 );
 const MeetingList = lazy(() => import('./pages/Meetings').then((m) => ({ default: m.MeetingList })));
@@ -102,8 +102,8 @@ const meetingRoutes = (
 );
 const docRoutes = (
   <>
-    <Route path="/doku" element={<Docs />} />
-    <Route path="/doku/:id" element={<Docs />} />
+    <Route path="/werkzeuge/doku" element={<Docs />} />
+    <Route path="/werkzeuge/doku/:id" element={<Docs />} />
   </>
 );
 
@@ -113,7 +113,7 @@ function MovedTo({ to }: { to: string }) {
   return <Navigate to={`${to}${search}`} replace />;
 }
 
-/** Besprechungen und Anwesenheit liegen seit Dezember 2026 unter Werkzeuge: alte Adressen weiterleiten */
+/** Besprechungen, Anwesenheit, Doku und Onboarding liegen seit Dezember 2026 unter Werkzeuge: alte Adressen weiterleiten */
 function MovedPrefix({ from, to }: { from: string; to: string }) {
   const { pathname, search } = useLocation();
   return <Navigate to={`${to}${pathname.slice(from.length)}${search}`} replace />;
@@ -148,6 +148,8 @@ export default function App() {
             {pageLevel(me, 'zertifikate') ? <Route path="/zertifikate" element={<Certificates />} /> : null}
             <Route path="/besprechungen/*" element={<MovedPrefix from="/besprechungen" to="/werkzeuge/besprechungen" />} />
             <Route path="/anwesenheit" element={<Navigate to="/werkzeuge/anwesenheit" replace />} />
+            <Route path="/doku/*" element={<MovedPrefix from="/doku" to="/werkzeuge/doku" />} />
+            <Route path="/onboarding/*" element={<MovedPrefix from="/onboarding" to="/werkzeuge/onboarding" />} />
             <Route path="/werkzeuge" element={<Tools />} />
             <Route path="/werkzeuge/:tool" element={<Tools />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -181,6 +183,8 @@ export default function App() {
           <Route path="/tresor" element={<TresorRedirect />} />
           <Route path="/besprechungen/*" element={<MovedPrefix from="/besprechungen" to="/werkzeuge/besprechungen" />} />
             <Route path="/anwesenheit" element={<Navigate to="/werkzeuge/anwesenheit" replace />} />
+            <Route path="/doku/*" element={<MovedPrefix from="/doku" to="/werkzeuge/doku" />} />
+            <Route path="/onboarding/*" element={<MovedPrefix from="/onboarding" to="/werkzeuge/onboarding" />} />
             <Route path="/werkzeuge" element={<Tools />} />
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}

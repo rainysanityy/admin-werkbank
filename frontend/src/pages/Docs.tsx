@@ -132,7 +132,7 @@ function NewPageDialog({ open, folders, classes, folder, onClose }: { open: bool
       const json = templateToJson(t.content(title.trim()));
       id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls.trim(), content: JSON.stringify(json), format: 'richtext', comment: `Angelegt (${t.name})` })).id;
     }, 'Seite angelegt');
-    if (ok) { onClose(); nav(`/doku/${id}`, { state: { edit: true } }); }
+    if (ok) { onClose(); nav(`/werkzeuge/doku/${id}`, { state: { edit: true } }); }
   };
   return (
     <Dialog open={open} title="Neue Seite" onClose={onClose}
@@ -188,6 +188,7 @@ function DocList() {
 
   return (
     <>
+      <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Dokumentation</nav>
       <PageHead title="Dokumentation" sub="Konzepte, Handbücher und Nachweise – mit Versionen und Freigabe">
         {canEdit ? <>
           <button className="btn filled" onClick={() => setNewPage(true)}><Icon name="add" size={20} /> Neue Seite</button>
@@ -213,7 +214,7 @@ function DocList() {
               <ul className="doc-list">
                 {list.map((d) => (
                   <li key={d.id}>
-                    <Link to={`/doku/${d.id}`} className="doc-row card outlined">
+                    <Link to={`/werkzeuge/doku/${d.id}`} className="doc-row card outlined">
                       <span className={`doc-ico ${d.kind === 'page' ? 'tone-primary' : 'tone-tertiary'}`}><Icon name={fileIcon(d)} size={22} /></span>
                       <span className="doc-row-main">
                         <span className="title-s">{d.title}</span>
@@ -358,17 +359,17 @@ function DocView({ id }: { id: string }) {
   };
   const remove = async () => {
     if (!d || !window.confirm(`„${d.title}“ mit allen ${d.versions.length} Versionen endgültig löschen?`)) return;
-    try { await api.del(`/api/docs/${id}`); snack('Dokument gelöscht'); nav('/doku'); } catch (e) { setErr(e); }
+    try { await api.del(`/api/docs/${id}`); snack('Dokument gelöscht'); nav('/werkzeuge/doku'); } catch (e) { setErr(e); }
   };
   const download = () => void api.download(`/api/docs/${id}/file`, undefined, d?.file_name ?? `${d?.title ?? 'dokument'}.${d?.format === 'richtext' ? 'doc' : 'md'}`).catch(setErr);
 
-  if (doc.error) return <><Link to="/doku" className="btn text"><Icon name="back" size={20} /> Dokumentation</Link><ErrorBanner error={doc.error} /></>;
+  if (doc.error) return <><Link to="/werkzeuge/doku" className="btn text"><Icon name="back" size={20} /> Dokumentation</Link><ErrorBanner error={doc.error} /></>;
   if (!d) return <ListSkeleton />;
   const path = tree.data ? folderPath(tree.data.folders, d.folder_id) : '';
   return (
     <>
       <nav className="crumbs body-m" aria-label="Pfad">
-        <Link to="/doku"><Icon name="book" size={18} /> Dokumentation</Link>{path ? <span className="muted"> / {path}</span> : null}
+        <Link to="/werkzeuge">Werkzeuge</Link> / <Link to="/werkzeuge/doku"><Icon name="book" size={18} /> Dokumentation</Link>{path ? <span className="muted"> / {path}</span> : null}
       </nav>
       <div className="doc-head">
         <div className="stack-s">

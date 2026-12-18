@@ -345,7 +345,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     {
       for (const h of ctx.hosts.filter((x) => has(x.hostname, x.ip, x.purpose, x.os)).slice(0, 6)) hits.push({ type: 'host', id: h.id, title: h.hostname, subtitle: `${h.ip} · ${h.purpose}`, link: `/inventar?host=${h.id}` });
       for (const x of ctx.monitors.filter((y) => has(y.name, y.target)).slice(0, 6)) hits.push({ type: 'monitor', id: x.id, title: x.name, subtitle: `${x.target} · ${x.status}`, link: `/monitore/${x.id}` });
-      for (const d of DOCS.filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/doku/${d.id}` });
+      for (const d of DOCS.filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/werkzeuge/doku/${d.id}` });
       if (has('Notebook Lenovo ThinkPad T14', 'PF4X2K1')) hits.push({ type: 'device', id: 'dv1', title: 'Lenovo ThinkPad T14 Gen 5', subtitle: 'SN PF4X2K1 · im Lager', link: '/lager/geraete?q=PF4X2K1' });
       if (has('Zertifikat Intranet erneuern', 'Patch')) hits.push({ type: 'task', id: 't1', title: '#12 Sicherheitsupdates srv-db01 einspielen', subtitle: 'In Arbeit · Max Beispiel', link: '/aufgaben' });
     }

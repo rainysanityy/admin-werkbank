@@ -23,10 +23,8 @@ const NAV: NavEntry[] = [
   { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check' },
   { to: '/zertifikate', label: 'Zertifikate', icon: 'certificate', page: 'zertifikate', notAdmin: true },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
-  { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
-  { to: '/onboarding', label: 'Onboarding intern', icon: 'rocket', page: 'onboarding' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 

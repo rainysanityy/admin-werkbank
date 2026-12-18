@@ -236,7 +236,7 @@ function Users() {
         onCreated={(u, name) => { setCreating(false); setTempPw({ name, pw: u.temporaryPassword, created: true, warn: u.unexpected, username: u.username, access: u.access }); setQ(u.username); setTerm(u.username); }} />
       <Dialog open={!!tempPw} title={tempPw?.created ? 'Konto angelegt' : 'Temporäres Kennwort'} onClose={() => setTempPw(null)}
         actions={<>
-          {tempPw?.created ? <Link className="btn tonal" to={`/onboarding?neu=${encodeURIComponent(tempPw.username ?? '')}&name=${encodeURIComponent(tempPw.name)}&role=${tempPw.access === 'none' || tempPw.access === 'extern' ? 'uhd' : tempPw.access ?? 'uhd'}`}><Icon name="rocket" size={20} /> Onboarding starten</Link> : null}
+          {tempPw?.created ? <Link className="btn tonal" to={`/werkzeuge/onboarding?neu=${encodeURIComponent(tempPw.username ?? '')}&name=${encodeURIComponent(tempPw.name)}&role=${tempPw.access === 'none' || tempPw.access === 'extern' ? 'uhd' : tempPw.access ?? 'uhd'}`}><Icon name="rocket" size={20} /> Onboarding starten</Link> : null}
           <button className="btn filled" onClick={() => setTempPw(null)}>Fertig</button></>}>
         {tempPw?.warn?.length ? <div className="banner tone-error" role="alert"><Icon name="warning" />Das Konto hat mehr Rechte als vergeben ({tempPw.warn.join(', ')}) – Standardrollen des Realms prüfen.</div> : null}
         <p className="body-m mt-0">{tempPw?.created ? 'Temporäres Kennwort für ' : 'Für '}<strong>{tempPw?.name}</strong>. Es wird nur jetzt angezeigt – bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.</p>

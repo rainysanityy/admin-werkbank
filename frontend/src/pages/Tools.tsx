@@ -21,6 +21,10 @@ export const TOOLS = [
 
 /** Werkzeuge mit eigener Seite (Leitungsebene): Freigabe über Einstellungen → Rollen (Seiten-Freigabe), nicht über die Werkzeug-Berechtigungen */
 export const PAGE_TOOLS: { page: PageId; to: string; name: string; icon: string; tone: string; desc: string }[] = [
+  { page: 'doku', to: '/werkzeuge/doku', name: 'Dokumentation', icon: 'book', tone: 'tone-secondary',
+    desc: 'Betriebs- und Notfalldoku, Konzepte und Benutzerhandbuch der Werkbank. Mit Versionen, Einstufung und Wiedervorlage.' },
+  { page: 'onboarding', to: '/werkzeuge/onboarding', name: 'Onboarding intern', icon: 'rocket', tone: 'tone-secondary',
+    desc: 'Einarbeitung neuer Kolleginnen und Kollegen: Checklisten je Rolle, Mentor, Fortschritt und Vorlagen.' },
   { page: 'besprechungen', to: '/werkzeuge/besprechungen', name: 'Besprechungen', icon: 'presentation', tone: 'tone-primary',
     desc: 'Mitschreiben mit Anwesenheitsliste, Beschlüssen und Aufgaben. Aufgaben gehen per Knopf ins Kanban, Protokoll als PDF.' },
   { page: 'anwesenheit', to: '/werkzeuge/anwesenheit', name: 'Anwesenheit & Vertretung', icon: 'calendar_user', tone: 'tone-tertiary',

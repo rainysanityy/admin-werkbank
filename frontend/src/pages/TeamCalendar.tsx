@@ -27,7 +27,8 @@ const todayIso = () => iso(new Date());
 const covers = (e: CalEntry, day: string) => e.start_date <= day && e.end_date >= day;
 const span = (e: CalEntry) => (e.start_date === e.end_date ? fmtDate(e.start_date) : `${fmtDate(e.start_date)} – ${fmtDate(e.end_date)}`);
 const personKey = (p: { sub: string | null; name: string }) => (p.sub ? `s:${p.sub}` : `n:${p.name.toLowerCase()}`);
-const entryKey = (e: CalEntry) => personKey({ sub: e.person_sub, name: e.person_name });
+/** Eine Zeile je Person: Konto und frei eingetragener Name mit gleichem Namen sind dieselbe Person */
+const rowKey = (name: string) => name.trim().toLowerCase();
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 /** Arbeitstage (Mo–Fr) eines Eintrags */
 function workdays(e: CalEntry): number {
@@ -152,10 +153,15 @@ function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
   const today = todayIso();
   // Zeilen: Personen mit Einträgen im Monat zuerst, dann alle weiteren Konten
   const rows = useMemo(() => {
+    const account = new Map<string, CalPerson>();
+    for (const p of people) { const k = rowKey(p.name); if (!account.get(k)?.sub) account.set(k, p); }
     const m = new Map<string, CalPerson>();
-    for (const e of entries.filter((x) => x.kind !== 'rufbereitschaft')) m.set(entryKey(e), { sub: e.person_sub, name: e.person_name });
+    for (const e of entries.filter((x) => x.kind !== 'rufbereitschaft')) {
+      const k = rowKey(e.person_name);
+      if (!m.has(k)) m.set(k, account.get(k) ?? { sub: e.person_sub, name: e.person_name });
+    }
     const withEntries = [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const rest = people.filter((p) => !m.has(personKey(p))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const rest = [...account.entries()].filter(([k]) => !m.has(k)).map(([, p]) => p).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     return [...withEntries, ...rest];
   }, [entries, people]);
   const oncall = entries.filter((e) => e.kind === 'rufbereitschaft');
@@ -193,9 +199,9 @@ function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
             {days.map((d) => renderCell(cell(oncall, d), d))}
           </tr>
           {rows.map((p) => {
-            const mine = entries.filter((e) => e.kind !== 'rufbereitschaft' && entryKey(e) === personKey(p));
+            const mine = entries.filter((e) => e.kind !== 'rufbereitschaft' && rowKey(e.person_name) === rowKey(p.name));
             return (
-              <tr key={personKey(p)}>
+              <tr key={rowKey(p.name)}>
                 <th scope="row" className="tc-name"><span className="tc-avatar small" aria-hidden="true">{initials(p.name)}</span> {p.name}</th>
                 {days.map((d) => renderCell(cell(mine, d), d, p))}
               </tr>

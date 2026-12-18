@@ -65,12 +65,16 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
   const { pool } = opts;
   const idOf = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
+  /** Konto prüfen; ohne Konto wird es über den exakt gleichen Namen zugeordnet (nur wenn eindeutig) */
   const known = async (db: DbClient, e: CalEntry) => {
-    const subs = [e.person_sub, e.deputy_sub].filter((s): s is string => !!s);
-    if (!subs.length) return e;
-    const { rows } = await db.query<{ sub: string }>('SELECT sub FROM werkbank_people WHERE sub = ANY($1)', [subs]);
-    const ok = new Set(rows.map((r) => r.sub));
-    return { ...e, person_sub: e.person_sub && ok.has(e.person_sub) ? e.person_sub : null, deputy_sub: e.deputy_sub && ok.has(e.deputy_sub) ? e.deputy_sub : null };
+    const one = async (sub: string | null, name: string | null) => {
+      if (sub) { const r = await db.query('SELECT 1 FROM werkbank_people WHERE sub = $1', [sub]); if (r.rowCount) return sub; }
+      if (!name) return null;
+      const { rows } = await db.query<{ sub: string }>(
+        `SELECT sub FROM werkbank_people WHERE lower(trim(name)) = lower(trim($1)) AND role IN ('admin','uhd','lead') LIMIT 2`, [name]);
+      return rows.length === 1 ? rows[0]!.sub : null;
+    };
+    return { ...e, person_sub: await one(e.person_sub, e.person_name), deputy_sub: await one(e.deputy_sub, e.deputy_name || null) };
   };
   /** Abwesenheiten derselben Person dürfen sich nicht überschneiden; Hinweis, wenn die Vertretung selbst fehlt */
   const conflicts = async (db: DbClient, e: CalEntry, self: string | null) => {
@@ -107,8 +111,10 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
        SELECT DISTINCT ON (lower(person_name)) NULL, person_name FROM team_calendar
         WHERE person_sub IS NULL AND end_date >= current_date - 365
        ORDER BY 2 LIMIT 600`);
-    const seen = new Set<string>();
-    return rows.filter((r) => { const k = r.name.toLowerCase(); if (!r.sub && seen.has(k)) return false; seen.add(k); return true; });
+    // eine Person je Name; ein Konto geht einem frei eingetragenen Namen vor
+    const byName = new Map<string, { sub: string | null; name: string }>();
+    for (const r of rows) { const k = r.name.trim().toLowerCase(); if (!byName.get(k)?.sub) byName.set(k, r); }
+    return [...byName.values()];
   });
 
   app.post('/api/team-calendar', async (req, reply) => {

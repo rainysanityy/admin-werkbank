@@ -103,7 +103,7 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
   const reviews = await db.query<{ id: string; title: string }>(DOC_REVIEW_SQL);
   for (const d of reviews.rows) {
     await notify(db, { audience: 'admin', kind: 'doc.review', severity: 'info', title: `Dokument überprüfen: ${d.title}`,
-      body: 'Die Wiedervorlage ist fällig.', link: `/doku/${d.id}`, dedupeKey: `doc:review:${d.id}:${isoWeek(new Date())}` });
+      body: 'Die Wiedervorlage ist fällig.', link: `/werkzeuge/doku/${d.id}`, dedupeKey: `doc:review:${d.id}:${isoWeek(new Date())}` });
     count++;
   }
   const low = await db.query<{ id: string; name: string; available: number; min_stock: number }>(`${LOW_STOCK_SQL}`);
