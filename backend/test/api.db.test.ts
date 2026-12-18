@@ -207,6 +207,51 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     await call('anna', 'DELETE', `/api/tasks/${t.id}`); await call('anna', 'DELETE', `/api/tasks/${t2.id}`);
   });
 
+  it('Projekte und Zeitstrahl: anlegen, Aufgaben zuordnen, Balken verschieben, Bahn „Projekt“', async () => {
+    const pr = await call('anna', 'POST', '/api/tasks/projects', { name: 'Patchday Q1', color: 'teal', start_date: '2027-01-05', end_date: '2027-01-30' });
+    expect(pr.status).toBe(201);
+    expect(pr.body).toMatchObject({ name: 'Patchday Q1', color: 'teal', start_date: '2027-01-05', end_date: '2027-01-30', tasks_total: 0 });
+    expect((await call('anna', 'POST', '/api/tasks/projects', { name: 'patchday q1' })).status).toBe(409);
+    expect((await call('anna', 'POST', '/api/tasks/projects', { name: 'X', start_date: '2027-02-01', end_date: '2027-01-01' })).status).toBe(400);
+    const t = (await call('anna', 'POST', '/api/tasks', { title: 'Test-Server patchen', project_id: pr.body.id, start_date: '2027-01-05', due_date: '2027-01-08' })).body;
+    expect(t).toMatchObject({ project_id: pr.body.id, project_name: 'Patchday Q1', project_color: 'teal', start_date: '2027-01-05', due_date: '2027-01-08' });
+    expect((await call('anna', 'POST', '/api/tasks', { title: 'x', start_date: '2027-01-09', due_date: '2027-01-08' })).status).toBe(400);
+    // Bearbeiten ohne Projekt/Start im Body lässt beides stehen
+    const { project_id: _p, start_date: _s, ...rest } = t;
+    const upd = await call('anna', 'PUT', `/api/tasks/${t.id}`, { ...rest, title: 'Test-Server patchen (alle)', version: t.version });
+    expect(upd.body).toMatchObject({ project_id: pr.body.id, start_date: '2027-01-05' });
+    // Balken verschieben
+    const sch = await call('anna', 'POST', `/api/tasks/${t.id}/schedule`, { start_date: '2027-01-11', due_date: '2027-01-15' });
+    expect(sch.body).toMatchObject({ start_date: '2027-01-11', due_date: '2027-01-15' });
+    expect((await call('anna', 'POST', `/api/tasks/${t.id}/schedule`, { start_date: '2027-01-16', due_date: '2027-01-15' })).status).toBe(400);
+    const act = (await call('anna', 'GET', `/api/tasks/${t.id}`)).body.activity.map((a: { field: string }) => a.field);
+    expect(act).toEqual(expect.arrayContaining(['start_date', 'due_date']));
+    // Projekt samt offenen Aufgaben verschieben
+    const sh = await call('anna', 'POST', `/api/tasks/projects/${pr.body.id}/shift`, { days: 7 });
+    expect(sh.body).toMatchObject({ start_date: '2027-01-12', end_date: '2027-02-06', shifted_tasks: 1 });
+    expect((await call('anna', 'GET', `/api/tasks/${t.id}`)).body).toMatchObject({ start_date: '2027-01-18', due_date: '2027-01-22' });
+    await call('anna', 'POST', `/api/tasks/${t.id}/schedule`, { start_date: '2027-01-11', due_date: '2027-01-15' });
+    // Projektliste mit Zählern und Zeitraum der Aufgaben
+    const list = (await call('anna', 'GET', '/api/tasks/projects')).body;
+    expect(list.find((p: { id: string }) => p.id === pr.body.id)).toMatchObject({ tasks_total: 1, tasks_done: 0, tasks_from: '2027-01-11', tasks_to: '2027-01-15' });
+    expect((await call('anna', 'GET', `/api/tasks?project=${pr.body.id}`)).body).toHaveLength(1);
+    // Projekt per Bahn wechseln
+    const p2 = (await call('anna', 'POST', '/api/tasks/projects', { name: 'Zertifikate 2027' })).body;
+    const mv = await call('anna', 'POST', `/api/tasks/${t.id}/move`, { column_id: t.column_id, before: null, project_id: p2.id });
+    expect(mv.body.project_name).toBe('Zertifikate 2027');
+    // Bearbeiten mit Version, Archivieren; Löschen nur Admin, Aufgabe bleibt
+    const pu = await call('anna', 'PUT', `/api/tasks/projects/${p2.id}`, { ...p2, end_date: '2027-03-31', version: p2.version });
+    expect(pu.body.end_date).toBe('2027-03-31');
+    expect((await call('anna', 'PUT', `/api/tasks/projects/${p2.id}`, { ...p2, version: p2.version })).status).toBe(409);
+    expect((await call('anna', 'DELETE', `/api/tasks/projects/${p2.id}`)).status).toBe(200);
+    expect((await call('anna', 'GET', `/api/tasks/${t.id}`)).body.project_id).toBeNull();
+    await call('anna', 'PUT', `/api/tasks/projects/${pr.body.id}`, { ...pr.body, version: undefined, archived: true });
+    expect((await call('anna', 'GET', '/api/tasks/projects')).body.some((p: { id: string }) => p.id === pr.body.id)).toBe(false);
+    expect((await call('anna', 'GET', '/api/tasks/projects?archived=1')).body.some((p: { id: string }) => p.id === pr.body.id)).toBe(true);
+    await call('anna', 'DELETE', `/api/tasks/${t.id}`);
+    await call('anna', 'DELETE', `/api/tasks/projects/${pr.body.id}`);
+  });
+
   it('TLS-Zertifikat hochladen: prüfen, aktivieren, entfernen (nur Admin)', async () => {
     const p12 = readFileSync(new URL('./fixtures/ec-aes.p12', import.meta.url)).toString('base64');
     expect((await call('uhd', 'GET', '/api/admin/tls', undefined, ['werkbank-uhd'])).status).toBe(403);

@@ -1,7 +1,7 @@
 # Admin-Werkbank
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
-Aufgabenverwaltung für das Admin-Team (Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
+Aufgabenverwaltung für das Admin-Team (Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste, Projekte auf dem Zeitstrahl), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
 kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Firewall-Antrag und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
 Neu: **SSH-Terminal und Remotedesktop (RDP) im Browser** (Schlüssel bzw. Kennwort aus dem Vault, Zertifikat geprüft, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
@@ -87,7 +87,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/57-aufgabe-detail.png" alt="Aufgabe"><br><sub><b>Aufgabe</b> – Checkliste, Kommentare, Verlauf, Bezug zu Server/Monitor</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/59-aufgaben-liste.png" alt="Aufgabenliste"><br><sub><b>Aufgaben als Liste</b> – sortieren und filtern</sub></td>
+    <td width="50%"><img src="docs/screenshots/174-zeitstrahl-monat.png" alt="Zeitstrahl"><br><sub><b>Zeitstrahl</b> – Projekte und Aufgaben auf einer Zeitlinie planen, Balken ziehen</sub></td>
     <td width="50%"><img src="docs/screenshots/62-zertifikat-hochladen.png" alt="Zertifikat hochladen"><br><sub><b>TLS-Zertifikat hochladen</b> – .p12 prüfen und ohne Unterbrechung aktivieren</sub></td>
   </tr>
   <tr>

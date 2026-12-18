@@ -1,5 +1,5 @@
 /** Demo-Modus: Beispielaufgaben (nur im Demo-Build geladen) */
-import type { TaskActivity, TaskChecklistItem, TaskColumn, TaskComment, TaskDetail, TaskItem, TaskPerson, TaskPriority, TaskStatus } from './types';
+import type { ProjectColor, TaskActivity, TaskChecklistItem, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskItem, TaskPerson, TaskPriority, TaskStatus } from './types';
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -25,33 +25,52 @@ let colSeq = 0;
 const firstCol = (status: TaskStatus) => COLS.find((c) => c.status === status)!;
 const colIdx = (id: string) => COLS.findIndex((c) => c.id === id);
 
+let PROJECTS: TaskProject[] = ([
+  ['pj-backup', 'Backup-Härtung', 'blue', -12, 24, 'Restore-Tests, Offsite-Kopie, Überwachung der Borg-Jobs.'],
+  ['pj-patch', 'Patchday Dezember', 'teal', -3, 9, 'Linux-Server in drei Wellen: Test → Fachanwendungen → Portal/Werkbank.'],
+  ['pj-certs', 'Zertifikate erneuern', 'amber', -2, 21, 'Alle Zertifikate, die bis Ende Januar ablaufen.'],
+  ['pj-keycloak', 'Keycloak 26.5', 'violet', null, null, 'Update der Anmeldung für Portal und Werkbank.'],
+] as [string, string, ProjectColor, number | null, number | null, string][]).map(([id, name, color, a, b, description]) => ({
+  id, name, color, description, start_date: a === null ? null : day(a), end_date: b === null ? null : day(b), archived: false, version: 1,
+  created_by: 'Max Beispiel', created_at: ago(60 * 24 * 10), updated_by: 'Max Beispiel', updated_at: ago(60 * 24 * 2),
+  tasks_total: 0, tasks_done: 0, tasks_from: null, tasks_to: null,
+}));
+let pjSeq = 0;
+const pjOf = (id: string | null | undefined) => PROJECTS.find((p) => p.id === id) ?? null;
+
 interface Seed {
+  proj?: string; start?: number;
   col?: string;
   title: string; status: TaskStatus; priority?: TaskPriority; who?: string; due?: number | null; host?: string; mon?: string; labels?: string[]; ticket?: string;
   desc?: string; check?: [string, boolean][]; comments?: [string, string, number][]; created?: number; by?: string; doneAgo?: number;
 }
 const SEEDS: Seed[] = [
-  { title: 'Backup-Server: SSH antwortet nicht – Ursache klären', status: 'progress', priority: 'urgent', who: 'demo', due: 0, host: 'h5', mon: 'm6', labels: ['Backup', 'Störung'],
+  { proj: 'pj-backup', start: -1, title: 'Backup-Server: SSH antwortet nicht – Ursache klären', status: 'progress', priority: 'urgent', who: 'demo', due: 0, host: 'h5', mon: 'm6', labels: ['Backup', 'Störung'],
     desc: 'Seit heute früh meldet die Uptime „Zeitüberschreitung (Port 22)“. Borg-Jobs der Nacht prüfen, ggf. iDRAC-Konsole nutzen.\nRunbook: https://wiki.example.local/backup/runbook',
     check: [['iDRAC-Konsole prüfen', true], ['Borg-Log der Nacht lesen', true], ['sshd neu starten bzw. Ursache beheben', false], ['Offsite-Sync nachholen', false]],
     comments: [['Lara Muster', 'Platte 3 meldet SMART-Fehler, Ersatz ist bestellt (SR-2026-0198).', 50], ['Max Beispiel', 'sshd hing nach dem Kernel-Update, Reboot ist für 12 Uhr angekündigt.', 12]], created: 70, by: 'Lara Muster' },
-  { title: 'Zertifikat intranet.example.local erneuern', status: 'open', priority: 'high', who: 'u3', due: 6, host: 'h4', mon: 'm3', labels: ['Zertifikat'], ticket: 'SR-2026-0187',
+  { proj: 'pj-certs', start: 1, title: 'Zertifikat intranet.example.local erneuern', status: 'open', priority: 'high', who: 'u3', due: 6, host: 'h4', mon: 'm3', labels: ['Zertifikat'], ticket: 'SR-2026-0187',
     desc: 'Läuft in 9 Tagen ab. CSR mit SAN intranet.example.local und intranet erzeugen, bei der Issuing CA 02 einreichen, danach im Vault ablegen.',
     check: [['CSR erzeugen', false], ['Bei der CA einreichen', false], ['Im Vault ablegen und ausrollen', false]], created: 60 * 20, by: 'Max Beispiel' },
-  { title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: 'u2', due: 3, labels: ['Patchday'],
+  { proj: 'pj-patch', start: -2, title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: 'u2', due: 3, labels: ['Patchday'],
     desc: 'Reihenfolge: Test → Fachanwendungen → Portal/Werkbank. Wartungsfenster auf der Statusseite ankündigen.',
     check: [['srv-test01', true], ['srv-db01', false], ['srv-portal01', false], ['srv-werkbank01', false], ['Statusseite: Wartungshinweis', false]], created: 60 * 48, by: 'Lara Muster',
     comments: [['Tim Beispiel', 'Test lief sauber durch, keine Auffälligkeiten.', 60 * 3]] },
-  { title: 'Firewall-Regeln für das neue Drucker-VLAN 40 dokumentieren', status: 'waiting', priority: 'low', who: 'u3', due: 10, host: 'h7', labels: ['Netz', 'Doku'],
+  { start: 4, title: 'Firewall-Regeln für das neue Drucker-VLAN 40 dokumentieren', status: 'waiting', priority: 'low', who: 'u3', due: 10, host: 'h7', labels: ['Netz', 'Doku'],
     desc: 'Warten auf die Freigabe vom Datenschutz.', created: 60 * 24 * 4, by: 'Tim Beispiel', comments: [['Tim Beispiel', 'Anfrage an den Datenschutz ist raus.', 60 * 24 * 2]] },
-  { title: 'Keycloak auf 26.5 aktualisieren', status: 'open', priority: 'normal', due: 14, host: 'h1', labels: ['Update', 'Portal'], created: 60 * 24 * 2, by: 'Max Beispiel' },
-  { title: 'LDAPS-Zertifikat dc01: Kette mit neuer Zwischen-CA prüfen', status: 'waiting', priority: 'normal', who: 'demo', host: 'h3', mon: 'm5', labels: ['Zertifikat', 'AD'],
+  { proj: 'pj-keycloak', start: 8, title: 'Keycloak auf 26.5 aktualisieren', status: 'open', priority: 'normal', due: 14, host: 'h1', labels: ['Update', 'Portal'], created: 60 * 24 * 2, by: 'Max Beispiel' },
+  { proj: 'pj-certs', title: 'LDAPS-Zertifikat dc01: Kette mit neuer Zwischen-CA prüfen', status: 'waiting', priority: 'normal', who: 'demo', host: 'h3', mon: 'm5', labels: ['Zertifikat', 'AD'],
     desc: 'Dienstleister liefert die neue Zwischen-CA bis Freitag.', created: 60 * 24 * 6, by: 'Lara Muster' },
-  { title: 'Restore-Test PostgreSQL (quartalsweise)', status: 'open', priority: 'high', who: 'demo', due: -2, host: 'h6', labels: ['Backup', 'BSI'],
+  { proj: 'pj-backup', start: -7, title: 'Restore-Test PostgreSQL (quartalsweise)', status: 'open', priority: 'high', who: 'demo', due: -2, host: 'h6', labels: ['Backup', 'BSI'],
     check: [['Dump vom Vortag auf srv-test01 einspielen', false], ['Stichprobe Fachanwendung', false], ['Ergebnis im Betriebshandbuch vermerken', false]], created: 60 * 24 * 12, by: 'Lara Muster' },
-  { title: 'Alte VPN-Konten deaktivieren (Austritte Q4)', status: 'progress', col: 'col-review', priority: 'normal', who: 'u2', due: 2, labels: ['Konten'], ticket: 'SR-2026-0171',
+  { start: -3, title: 'Alte VPN-Konten deaktivieren (Austritte Q4)', status: 'progress', col: 'col-review', priority: 'normal', who: 'u2', due: 2, labels: ['Konten'], ticket: 'SR-2026-0171',
     check: [['Liste von der Personalabteilung', true], ['Konten sperren', true], ['Zertifikate widerrufen', false]], created: 60 * 24 * 3, by: 'Lara Muster' },
-  { title: 'Werkbank: Härtungsabweichung „Sicherheitsupdates“ beheben', status: 'done', priority: 'high', who: 'demo', host: 'h9', labels: ['BSI'], created: 60 * 24 * 2, by: 'Max Beispiel', doneAgo: 60 * 20 },
+  { proj: 'pj-backup', start: -10, due: -8, title: 'Werkbank: Härtungsabweichung „Sicherheitsupdates“ beheben', status: 'done', priority: 'high', who: 'demo', host: 'h9', labels: ['BSI'], created: 60 * 24 * 2, by: 'Max Beispiel', doneAgo: 60 * 20 },
+  { proj: 'pj-keycloak', title: 'Testinstanz Keycloak 26.5 aufsetzen', status: 'open', priority: 'normal', who: 'u3', start: 15, due: 19, host: 'h1', labels: ['Update'], created: 60 * 24, by: 'Max Beispiel' },
+  { proj: 'pj-keycloak', title: 'Keycloak 26.5: Produktion umstellen', status: 'open', priority: 'high', who: 'demo', due: 24, labels: ['Update', 'Portal'], created: 60 * 24, by: 'Max Beispiel' },
+  { proj: 'pj-patch', title: 'Patchday: Fachanwendungen (Welle 2)', status: 'open', priority: 'normal', who: 'u2', start: 4, due: 7, labels: ['Patchday'], created: 60 * 30, by: 'Lara Muster' },
+  { proj: 'pj-certs', title: 'S/MIME-Zertifikate der Funktionspostfächer', status: 'open', priority: 'low', who: 'u3', start: 9, due: 18, labels: ['Zertifikat'], created: 60 * 50, by: 'Tim Beispiel' },
+  { proj: 'pj-backup', title: 'Offsite-Kopie auf zweites Rechenzentrum', status: 'waiting', priority: 'normal', who: 'u2', start: 6, due: 20, labels: ['Backup'], created: 60 * 70, by: 'Lara Muster' },
   { title: 'Monitor für den neuen Mailserver anlegen', status: 'done', priority: 'low', who: 'u3', labels: ['Uptime'], created: 60 * 24 * 5, by: 'Tim Beispiel', doneAgo: 60 * 24 * 2 },
 ];
 
@@ -65,7 +84,8 @@ let TASKS: (TaskItem & { description: string; checklist: TaskChecklistItem[]; co
   if (who) activity.push({ id: `${id}a1`, actor_name: s.by ?? 'Max Beispiel', field: 'assignee', old_value: '', new_value: who.name, created_at: ago((s.created ?? 600) - 1) });
   if (s.status !== 'open') activity.push({ id: `${id}a2`, actor_name: who?.name ?? 'Max Beispiel', field: 'status', old_value: 'Offen', new_value: ({ progress: 'In Arbeit', waiting: 'Wartet', done: 'Erledigt', open: 'Offen' })[s.status], created_at: ago(s.doneAgo ?? Math.max(5, (s.created ?? 600) / 2)) });
   return {
-    id, number: 101 + i, title: s.title, status: s.status, column_id: s.col ?? firstCol(s.status).id, priority: s.priority ?? 'normal',
+    id, number: 101 + i, title: s.title, status: s.status, column_id: s.col ?? firstCol(s.status).id, project_id: s.proj ?? null, project_name: pjOf(s.proj)?.name ?? null, project_color: pjOf(s.proj)?.color ?? null,
+    start_date: s.start === undefined ? null : day(s.start), priority: s.priority ?? 'normal',
     assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: s.due === undefined || s.due === null ? null : day(s.due),
     host_id: s.host ?? null, host_name: s.host ? HOSTS[s.host]! : null, monitor_id: s.mon ?? null, monitor_name: s.mon ? MONS[s.mon]! : null,
     labels: s.labels ?? [], ticket: s.ticket ?? '', sort_order: (i + 1) * 1024, version: 1,
@@ -101,6 +121,37 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
       && (done === 'all' || (done === 'none' ? t.status !== 'done' : t.status !== 'done' || Date.parse(t.done_at!) > now - 14 * 86_400_000)))
       .sort((a, b2) => colIdx(a.column_id) - colIdx(b2.column_id) || a.sort_order - b2.sort_order).map(item);
   }
+  if (path === '/api/tasks/projects' && method === 'GET') {
+    return PROJECTS.filter((p) => query.get('archived') === '1' || !p.archived).map((p) => {
+      const list = TASKS.filter((t) => t.project_id === p.id);
+      const dates = list.flatMap((t) => [t.start_date ?? t.due_date, t.due_date ?? t.start_date]).filter((x): x is string => !!x).sort();
+      return { ...p, tasks_total: list.length, tasks_done: list.filter((t) => t.status === 'done').length, tasks_from: dates[0] ?? null, tasks_to: dates.at(-1) ?? null };
+    });
+  }
+  if (path === '/api/tasks/projects' && method === 'POST') {
+    const p: TaskProject = { id: `pj-n${++pjSeq}`, name: String(b['name']).trim(), description: String(b['description'] ?? ''), color: (b['color'] as ProjectColor) ?? 'indigo',
+      start_date: (b['start_date'] as string) ?? null, end_date: (b['end_date'] as string) ?? null, archived: false, version: 1,
+      created_by: ME, created_at: new Date().toISOString(), updated_by: ME, updated_at: new Date().toISOString(), tasks_total: 0, tasks_done: 0, tasks_from: null, tasks_to: null };
+    PROJECTS.push(p); return p;
+  }
+  const pm = /^\/api\/tasks\/projects\/([^/]+)(\/shift)?$/.exec(path);
+  if (pm) {
+    const p = pjOf(pm[1]);
+    if (!p) throw new Error('Nicht gefunden');
+    if (method === 'DELETE') { PROJECTS = PROJECTS.filter((x) => x !== p); TASKS.forEach((t) => { if (t.project_id === p.id) Object.assign(t, { project_id: null, project_name: null, project_color: null }); }); return { ok: true }; }
+    if (pm[2]) {
+      const n = Number(b['days']);
+      const sh = (x: string | null) => (x ? new Date(Date.parse(`${x}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10) : null);
+      p.start_date = sh(p.start_date); p.end_date = sh(p.end_date); p.version++;
+      const moved = TASKS.filter((t) => t.project_id === p.id && t.status !== 'done' && (t.start_date || t.due_date));
+      moved.forEach((t) => { t.start_date = sh(t.start_date); t.due_date = sh(t.due_date); touch(t); });
+      return { ...p, shifted_tasks: moved.length };
+    }
+    Object.assign(p, { name: b['name'], description: b['description'] ?? '', color: b['color'], start_date: b['start_date'] ?? null, end_date: b['end_date'] ?? null, archived: !!b['archived'] });
+    p.version++;
+    TASKS.forEach((t) => { if (t.project_id === p.id) Object.assign(t, { project_name: p.name, project_color: p.color }); });
+    return p;
+  }
   if (path === '/api/tasks/columns' && method === 'GET') return COLS;
   if (path === '/api/tasks/columns' && method === 'PUT') {
     const next = (b['columns'] as { id: string | null; name: string; status: TaskStatus; wip_limit: number | null }[]);
@@ -125,7 +176,9 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     const col = b['column_id'] ? COLS.find((c) => c.id === b['column_id'])! : firstCol((b['status'] as TaskStatus) ?? 'open');
     const status = col.status;
     const t = {
-      id: `t${seq}`, number: 100 + seq, title: String(b['title']).trim(), status, column_id: col.id, priority: (b['priority'] as TaskPriority) ?? 'normal',
+      id: `t${seq}`, number: 100 + seq, title: String(b['title']).trim(), status, column_id: col.id,
+      project_id: pjOf(b['project_id'] as string)?.id ?? null, project_name: pjOf(b['project_id'] as string)?.name ?? null, project_color: pjOf(b['project_id'] as string)?.color ?? null,
+      start_date: (b['start_date'] as string) ?? null, priority: (b['priority'] as TaskPriority) ?? 'normal',
       assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: (b['due_date'] as string) ?? null,
       host_id: (b['host_id'] as string) ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
       monitor_id: (b['monitor_id'] as string) ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null,
@@ -138,7 +191,7 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     TASKS.push(t);
     return item(t);
   }
-  const m = /^\/api\/tasks\/([^/]+)(?:\/(move|comments|checklist)(?:\/([^/]+))?)?$/.exec(path);
+  const m = /^\/api\/tasks\/([^/]+)(?:\/(move|schedule|comments|checklist)(?:\/([^/]+))?)?$/.exec(path);
   const t = m ? TASKS.find((x) => x.id === m[1]) : undefined;
   if (!m) return undefined;
   if (!t) throw new Error('Nicht gefunden');
@@ -153,11 +206,21 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     if ((b['due_date'] ?? null) !== t.due_date) log(t, 'due_date', t.due_date ?? '', (b['due_date'] as string) ?? '');
     if (b['description'] !== t.description) log(t, 'description', '', '');
     if (b['title'] !== t.title) log(t, 'title', t.title, String(b['title']));
+    if ('project_id' in b && (b['project_id'] ?? null) !== t.project_id) {
+      const np = pjOf(b['project_id'] as string); log(t, 'project', t.project_name ?? '', np?.name ?? '');
+      Object.assign(t, { project_id: np?.id ?? null, project_name: np?.name ?? null, project_color: np?.color ?? null });
+    }
+    if ('start_date' in b && (b['start_date'] ?? null) !== t.start_date) { log(t, 'start_date', t.start_date ?? '', (b['start_date'] as string) ?? ''); t.start_date = (b['start_date'] as string) ?? null; }
     Object.assign(t, { title: b['title'], description: b['description'], status: b['status'], priority: b['priority'], due_date: b['due_date'] ?? null,
       host_id: b['host_id'] ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
       monitor_id: b['monitor_id'] ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null, labels: b['labels'], ticket: b['ticket'] });
     t.done_at = t.status === 'done' ? t.done_at ?? new Date().toISOString() : null;
     touch(t); return item(t);
+  }
+  if (m[2] === 'schedule') {
+    if ((b['start_date'] ?? null) !== t.start_date) log(t, 'start_date', t.start_date ?? '', (b['start_date'] as string) ?? '');
+    if ((b['due_date'] ?? null) !== t.due_date) log(t, 'due_date', t.due_date ?? '', (b['due_date'] as string) ?? '');
+    t.start_date = (b['start_date'] as string) ?? null; t.due_date = (b['due_date'] as string) ?? null; touch(t); return item(t);
   }
   if (m[2] === 'move') {
     const target = b['column_id'] ? COLS.find((c) => c.id === b['column_id'])! : firstCol(b['status'] as TaskStatus);
@@ -171,6 +234,7 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     t.status = status; t.column_id = target.id;
     if ('assignee_sub' in b) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
     if (b['priority']) { log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]); t.priority = b['priority'] as TaskPriority; }
+    if ('project_id' in b) { const np = pjOf(b['project_id'] as string); log(t, 'project', t.project_name ?? '', np?.name ?? ''); Object.assign(t, { project_id: np?.id ?? null, project_name: np?.name ?? null, project_color: np?.color ?? null }); }
     if ('host_id' in b) { t.host_id = (b['host_id'] as string) ?? null; t.host_name = t.host_id ? HOSTS[t.host_id] ?? 'Server' : null; }
     touch(t); return item(t);
   }

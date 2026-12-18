@@ -125,7 +125,7 @@ Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Sta
 * **Kanban-Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur in der Aufgabe die **Spalte** wählen. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
 * **WIP-Limit:** Im Spaltenkopf steht die Zahl der Karten, bei einem Limit z. B. *3 / max. 2*. Ist das Limit erreicht, färbt sich die Zahl gelb; darüber wird die Spalte rot. Verschieben bleibt trotzdem möglich – das Limit ist ein Hinweis, keine Sperre. Bei aktiven Filtern zeigt der Kopf *gezeigt/gesamt*.
 * **Spalten einklappen:** Der Pfeil im Spaltenkopf klappt eine Spalte zu einem schmalen Streifen ein (z. B. *Erledigt*). Die Einstellung merkt sich der Browser.
-* **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, die neue Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
+* **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Projekt**, **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, die neue Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
 * **Liste:** alle Aufgaben als Tabelle, sortierbar nach Fälligkeit, Priorität, letzter Änderung oder Nummer.
 * Die farbigen Kacheln oben filtern mit einem Klick: *mir zugewiesen*, *überfällig*, *ohne Zuständige*. Dazu Suche (Titel, `#Nummer`, Server, Ticket, Schlagwort) und Filter für Zuständige, Priorität und Schlagwort.
 * Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die zuständige Person.
@@ -135,6 +135,34 @@ Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Sta
 ![WIP-Limit überschritten, Spalte „Erledigt“ eingeklappt](../screenshots/173-kanban-wip-eingeklappt.png)
 
 ![Aufgaben als Liste](../screenshots/59-aufgaben-liste.png)
+
+## Zeitstrahl: Projekte planen
+
+Der Reiter **Zeitstrahl** zeigt alle **Projekte** und ihre Aufgaben nebeneinander auf einer Zeitlinie – so sieht man, was gleichzeitig läuft, wo es sich staut und was als Nächstes kommt.
+
+![Zeitstrahl in der Monatsansicht](../screenshots/174-zeitstrahl-monat.png)
+
+* **Projekte** bündeln Aufgaben, z. B. *Patchday Dezember* oder *Keycloak-Update*. **Neues Projekt** legt eines an: Name, Farbe, Start, Ende, Beschreibung. Ohne Start oder Ende ergibt sich der Zeitraum aus den Aufgaben des Projekts (gestreifter Balken). Ein Klick auf den Projektnamen öffnet es zum Bearbeiten oder Archivieren; Löschen dürfen nur Admins, die Aufgaben bleiben dann ohne Projekt erhalten.
+* **Aufgaben** liegen unter ihrem Projekt, Aufgaben ohne Projekt unter *Ohne Projekt*. Der Balken reicht vom **Start** bis zur **Fälligkeit**; eine Aufgabe nur mit Fälligkeit erscheint als **Raute** (Meilenstein). Erledigte Aufgaben sind blass und durchgestrichen, überfällige rot umrandet, dringende und hohe Priorität haben einen farbigen Rand links.
+* **Ziehen:** einen Balken verschieben ändert Start und Fälligkeit, an seinem linken oder rechten Rand ziehen ändert nur Start oder Ende. Während des Ziehens steht der neue Zeitraum über dem Balken. Wer einen **Projektbalken** verschiebt, verschiebt alle offenen Aufgaben des Projekts mit; die Ränder ändern nur den Zeitraum des Projekts.
+* **Tastatur:** Balken mit Tab ansteuern, **Alt+←/→** verschiebt um einen Tag, **Alt+Umschalt+←/→** ändert das Ende, Enter öffnet.
+* **Zoom:** *Woche* (Tage), *Monat* (Kalenderwochen) und *Quartal* (Monate). **Heute** springt zur roten Heute-Linie. Wochenenden sind grau hinterlegt.
+* **Ohne Termin:** Die Schaltfläche *+N ohne Termin* am Projekt blendet Aufgaben ohne Start und Fälligkeit ein; ein Klick in ihre Zeile plant sie ab diesem Tag für drei Tage ein.
+* Alle Filter oben (Suche, Zuständige, Priorität, Projekt, Schlagwort) gelten auch hier. Jede Terminänderung steht im Verlauf der Aufgabe und im Protokoll (`task.schedule`, `task.project.*`).
+
+![Balken ziehen](../screenshots/175-zeitstrahl-ziehen.png)
+
+![Quartalsansicht](../screenshots/176-zeitstrahl-quartal.png)
+
+![Neues Projekt](../screenshots/177-projekt-anlegen.png)
+
+In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; beim Anlegen lassen sie sich gleich mit setzen. Auf dem Kanban-Board trägt jede Karte ihr Projekt als farbiges Schild, und die Bahnen lassen sich auch **nach Projekt** bilden (Ziehen in eine andere Bahn ordnet die Aufgabe dem Projekt zu).
+
+![Aufgabe mit Projekt und Start](../screenshots/178-aufgabe-projekt.png)
+
+![Kanban mit Bahnen nach Projekt](../screenshots/179-kanban-bahnen-projekt.png)
+
+![Zeitstrahl im Darkmode](../screenshots/180-zeitstrahl-dunkel.png)
 
 ## Spalten anpassen (nur Admins)
 
@@ -149,7 +177,7 @@ Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Sta
 
 ## Aufgabe anlegen
 
-**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 

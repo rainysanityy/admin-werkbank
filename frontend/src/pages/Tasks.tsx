@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskComment, TaskDetail, TaskInput, TaskItem, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
+import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
+import { ProjectChip, ProjectDialog, Timeline } from './TaskTimeline';
 
 /* ---------------------------------------------------------------- Stammdaten */
 export const TASK_STATUS: Record<TaskStatus, { label: string; tone: string; icon: string }> = {
@@ -23,7 +24,7 @@ export const TASK_PRIORITY: Record<TaskPriority, { label: string; tone: string; 
 };
 const FIELD_LABEL: Record<string, string> = {
   title: 'Titel', description: 'Beschreibung', status: 'Status', priority: 'Priorität', assignee: 'Zuständig', due_date: 'Fälligkeit',
-  host: 'Server', monitor: 'Monitor', labels: 'Schlagworte', ticket: 'Ticket', column: 'Spalte',
+  host: 'Server', monitor: 'Monitor', labels: 'Schlagworte', ticket: 'Ticket', column: 'Spalte', project: 'Projekt', start_date: 'Start',
 };
 
 /** Tage bis zur Fälligkeit (Kalendertage, lokale Zeit) */
@@ -58,15 +59,25 @@ function Linkified({ text }: { text: string }) {
     : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
-interface Meta { people: TaskPerson[]; labels: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; columns: TaskColumn[] }
+interface Meta { people: TaskPerson[]; labels: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; columns: TaskColumn[]; projects: TaskProject[] }
 function useMeta() {
   return useApi<Meta>(async () => {
-    const [people, labels, hosts, monitors, columns] = await Promise.all([
+    const [people, labels, hosts, monitors, columns, projects] = await Promise.all([
       api.get<TaskPerson[]>('/api/tasks/people'), api.get<string[]>('/api/tasks/labels'),
       api.get<HostItem[]>('/api/hosts'), api.get<MonitorListItem[]>('/api/monitors'), api.get<TaskColumn[]>('/api/tasks/columns'),
+      api.get<TaskProject[]>('/api/tasks/projects'),
     ]);
-    return { people, labels, hosts, monitors, columns };
+    return { people, labels, hosts, monitors, columns, projects };
   }, []);
+}
+
+function ProjectSelect({ id, value, projects, onChange }: { id: string; value: string | null; projects: TaskProject[]; onChange: (v: string | null) => void }) {
+  return (
+    <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">– kein Projekt –</option>
+      {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  );
 }
 
 /** Auswahl der Kanban-Spalte (Status folgt der Spalte) */
@@ -133,7 +144,7 @@ function MonitorSelect({ id, value, monitors, onChange }: { id: string; value: s
 }
 
 /* ---------------------------------------------------------------- Anlegen */
-const EMPTY: TaskInput = { title: '', description: '', status: 'open', priority: 'normal', assignee_sub: null, due_date: null, host_id: null, monitor_id: null, labels: [], ticket: '' };
+const EMPTY: TaskInput = { title: '', description: '', status: 'open', priority: 'normal', assignee_sub: null, due_date: null, host_id: null, monitor_id: null, labels: [], ticket: '', project_id: null, start_date: null };
 
 function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<TaskInput> | null; meta: Meta | null; onClose: () => void; onSaved: (t: TaskItem) => void }) {
   const { me } = useAuth();
@@ -160,8 +171,12 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
       <div className="form-grid two">
         <div className="field"><label htmlFor="t-assignee">Zuständig</label>
           <PersonSelect id="t-assignee" value={t.assignee_sub} people={meta?.people ?? []} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
+        <div className="field"><label htmlFor="t-project">Projekt</label>
+          <ProjectSelect id="t-project" value={t.project_id ?? null} projects={meta?.projects ?? []} onChange={(v) => set('project_id', v)} /></div>
+        <div className="field"><label htmlFor="t-start">Start</label>
+          <input id="t-start" className="input" type="date" value={t.start_date ?? ''} max={t.due_date ?? undefined} onChange={(e) => set('start_date', e.target.value || null)} /></div>
         <div className="field"><label htmlFor="t-due">Fällig am</label>
-          <input id="t-due" className="input" type="date" value={t.due_date ?? ''} onChange={(e) => set('due_date', e.target.value || null)} /></div>
+          <input id="t-due" className="input" type="date" value={t.due_date ?? ''} min={t.start_date ?? undefined} onChange={(e) => set('due_date', e.target.value || null)} /></div>
         <div className="field"><label htmlFor="t-status">Spalte</label>
           {meta?.columns.length
             ? <ColumnSelect id="t-status" value={t.column_id ?? meta.columns.find((c) => c.status === t.status)?.id ?? null} columns={meta.columns}
@@ -198,9 +213,10 @@ function activityText(a: TaskActivity): ReactNode {
   if (a.field === 'created') return <>hat die Aufgabe angelegt</>;
   if (a.field === 'description') return <>hat die Beschreibung geändert</>;
   const f = FIELD_LABEL[a.field] ?? a.field;
-  if (!a.old_value) return <>hat {f} auf <strong>{a.field === 'due_date' ? fmtDate(a.new_value) : a.new_value}</strong> gesetzt</>;
-  if (!a.new_value) return <>hat {f} entfernt (<s>{a.field === 'due_date' ? fmtDate(a.old_value) : a.old_value}</s>)</>;
-  return <>hat {f} von <s>{a.field === 'due_date' ? fmtDate(a.old_value) : a.old_value}</s> auf <strong>{a.field === 'due_date' ? fmtDate(a.new_value) : a.new_value}</strong> geändert</>;
+  const v = (x: string) => (a.field === 'due_date' || a.field === 'start_date' ? fmtDate(x) : x);
+  if (!a.old_value) return <>hat {f} auf <strong>{v(a.new_value)}</strong> gesetzt</>;
+  if (!a.new_value) return <>hat {f} entfernt (<s>{v(a.old_value)}</s>)</>;
+  return <>hat {f} von <s>{v(a.old_value)}</s> auf <strong>{v(a.new_value)}</strong> geändert</>;
 }
 
 function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta: Meta | null; onClose: () => void; onChanged: () => void }) {
@@ -221,7 +237,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
 
   const input = (x: TaskDetail): TaskInput & { version: number } => ({
     title: x.title, description: x.description, status: x.status, priority: x.priority, assignee_sub: x.assignee_sub, due_date: x.due_date,
-    host_id: x.host_id, monitor_id: x.monitor_id, labels: x.labels, ticket: x.ticket, column_id: x.column_id, version: x.version,
+    host_id: x.host_id, monitor_id: x.monitor_id, labels: x.labels, ticket: x.ticket, column_id: x.column_id, project_id: x.project_id, start_date: x.start_date, version: x.version,
   });
   const update = (patch: Partial<TaskInput>, msg = 'Gespeichert') => t && save(async () => {
     await api.put(`/api/tasks/${t.id}`, { ...input(t), ...patch });
@@ -353,8 +369,14 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
             <div className="field"><label htmlFor="s-prio">Priorität</label>
               <select id="s-prio" className="select" value={t.priority} disabled={busy} onChange={(e) => void update({ priority: e.target.value as TaskPriority })}>
                 {(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select></div>
-            <div className="field"><label htmlFor="s-due">Fällig am</label>
-              <input id="s-due" className="input" type="date" value={t.due_date ?? ''} disabled={busy} onChange={(e) => void update({ due_date: e.target.value || null })} /></div>
+            <div className="field"><label htmlFor="s-project">Projekt</label>
+              <ProjectSelect id="s-project" value={t.project_id} projects={meta?.projects ?? []} onChange={(v) => void update({ project_id: v }, v ? 'Projekt zugeordnet' : 'Projekt entfernt')} /></div>
+            <div className="form-grid two task-dates">
+              <div className="field"><label htmlFor="s-start">Start</label>
+                <input id="s-start" className="input" type="date" value={t.start_date ?? ''} max={t.due_date ?? undefined} disabled={busy} onChange={(e) => void update({ start_date: e.target.value || null })} /></div>
+              <div className="field"><label htmlFor="s-due">Fällig am</label>
+                <input id="s-due" className="input" type="date" value={t.due_date ?? ''} min={t.start_date ?? undefined} disabled={busy} onChange={(e) => void update({ due_date: e.target.value || null })} /></div>
+            </div>
             <div className="field"><label htmlFor="s-host">Server</label>
               <HostSelect id="s-host" value={t.host_id} hosts={meta?.hosts ?? []} onChange={(v) => void update({ host_id: v })} />
               {t.host_id ? <Link className="body-s" to={`/aufgaben/liste?host=${t.host_id}`} onClick={onClose}>Alle Aufgaben zu {t.host_name}</Link> : null}</div>
@@ -390,8 +412,9 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
       <button type="button" className="task-card-btn" onClick={onOpen} aria-label={`#${t.number} ${t.title} öffnen`}>
         <div className="task-card-top"><span className="task-no">#{t.number}</span><PrioMark p={t.priority} /></div>
         <div className="task-card-title">{t.title}</div>
-        {t.labels.length || t.host_name || t.monitor_name ? (
+        {t.labels.length || t.host_name || t.monitor_name || t.project_name ? (
           <div className="task-card-tags">
+            <ProjectChip name={t.project_name} color={t.project_color} />
             {t.host_name ? <span className="tag task-ref"><Icon name="server" size={12} /> {t.host_name}</span> : null}
             {t.monitor_name ? <span className="tag task-ref"><Icon name="activity" size={12} /> {t.monitor_name}</span> : null}
             {t.labels.map((l) => <span key={l} className="tag task-label">{l}</span>)}
@@ -410,15 +433,21 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
 }
 
 /* ---------------------------------------------------------------- Board (Kanban) */
-export type LaneMode = 'none' | 'assignee' | 'priority' | 'host';
-const LANE_LABEL: Record<LaneMode, string> = { none: 'Keine Bahnen', assignee: 'Bahnen nach Zuständigen', priority: 'Bahnen nach Priorität', host: 'Bahnen nach Server' };
+export type LaneMode = 'none' | 'assignee' | 'priority' | 'host' | 'project';
+const LANE_LABEL: Record<LaneMode, string> = { none: 'Keine Bahnen', project: 'Bahnen nach Projekt', assignee: 'Bahnen nach Zuständigen', priority: 'Bahnen nach Priorität', host: 'Bahnen nach Server' };
 /** Was das Ablegen in einer Bahn an der Aufgabe setzt */
-type LanePatch = { assignee_sub?: string | null; priority?: TaskPriority; host_id?: string | null };
+type LanePatch = { assignee_sub?: string | null; priority?: TaskPriority; host_id?: string | null; project_id?: string | null };
 interface Lane { key: string; label: string; icon: string; patch: LanePatch; match: (t: TaskItem) => boolean }
 
 /** Bahnen (Swimlanes) für die gewählte Gruppierung – leere Bahnen nur, wo sie als Ablageziel sinnvoll sind */
-export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson[], meSub: string, hosts: { id: string; hostname: string }[]): Lane[] {
+export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson[], meSub: string, hosts: { id: string; hostname: string }[], projects: TaskProject[] = []): Lane[] {
   if (mode === 'none') return [{ key: '', label: '', icon: '', patch: {}, match: () => true }];
+  if (mode === 'project') {
+    return [
+      ...projects.map((p): Lane => ({ key: p.id, label: p.name, icon: 'flag', patch: { project_id: p.id }, match: (t) => t.project_id === p.id })),
+      { key: '-', label: 'Ohne Projekt', icon: 'flag', patch: { project_id: null }, match: (t) => !t.project_id },
+    ];
+  }
   if (mode === 'priority') {
     return (['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => ({
       key: p, label: TASK_PRIORITY[p].label, icon: p === 'low' ? 'arrow_down' : p === 'normal' ? 'flag' : 'arrow_up', patch: { priority: p }, match: (t) => t.priority === p }));
@@ -510,6 +539,7 @@ function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
       ...(patch.priority ? { priority: patch.priority } : {}),
       ...(person ? { assignee_sub: patch.assignee_sub ?? null, assignee_name: patch.assignee_sub ? person.label.replace(/ \(ich\)$/, '') : '' } : {}),
       ...('host_id' in patch ? { host_id: patch.host_id ?? null, host_name: patch.host_id ? lane.label : null } : {}),
+      ...('project_id' in patch ? { project_id: patch.project_id ?? null, project_name: patch.project_id ? lane.label : null } : {}),
     };
     const idx = before ? rest.findIndex((t) => t.id === before) : -1;
     // ohne „before“: hinter die letzte Karte der Spalte
@@ -721,10 +751,11 @@ function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: Task
                 <td>{t.priority === 'normal' ? <span className="muted">Normal</span> : <PrioMark p={t.priority} />}</td>
                 <td><span className="row nowrap"><Avatar name={t.assignee_name} small /> {t.assignee_name || <span className="muted">niemand</span>}</span></td>
                 <td>{t.due_date ? <DueChip due={t.due_date} status={t.status} /> : <span className="muted">–</span>}</td>
-                <td className="body-s">{t.host_name ? <div className="row nowrap"><Icon name="server" size={14} /> {t.host_name}</div> : null}
+                <td className="body-s">{t.project_name ? <div><ProjectChip name={t.project_name} color={t.project_color} /></div> : null}
+                  {t.host_name ? <div className="row nowrap"><Icon name="server" size={14} /> {t.host_name}</div> : null}
                   {t.monitor_name ? <div className="row nowrap"><Icon name="activity" size={14} /> {t.monitor_name}</div> : null}
                   {t.ticket ? <div className="mono">{t.ticket}</div> : null}
-                  {!t.host_name && !t.monitor_name && !t.ticket ? <span className="muted">–</span> : null}</td>
+                  {!t.host_name && !t.monitor_name && !t.ticket && !t.project_name ? <span className="muted">–</span> : null}</td>
                 <td className="body-s nowrap" title={fmtDateTime(t.updated_at)}>{fmtRelative(t.updated_at)}</td>
               </tr>
             ))}
@@ -740,13 +771,13 @@ type Quick = '' | 'mine' | 'overdue' | 'none';
 
 const LANE_KEY = 'wb.tasks.lanes';
 
-export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
+export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 'timeline' }) {
   const { me } = useAuth();
   const canEdit = useCanEdit('aufgaben');
   const [params, setParams] = useSearchParams();
   const [showDone, setShowDone] = useState(false);
   const { data, error, loading, reload, setData } = useApi(
-    () => api.get<TaskItem[]>('/api/tasks', { done: view === 'board' ? 'recent' : showDone ? 'all' : 'none' }), [view, showDone]);
+    () => api.get<TaskItem[]>('/api/tasks', { done: view === 'board' ? 'recent' : view === 'timeline' || showDone ? 'all' : 'none' }), [view, showDone]);
   const meta = useMeta();
   const [q, setQ] = useState('');
   const [quick, setQuick] = useState<Quick>('');
@@ -756,6 +787,9 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
   const [preset, setPreset] = useState<Partial<TaskInput> | null>(null);
   const [lane, setLane] = useState<LaneMode>(() => { const v = localStorage.getItem(LANE_KEY); return v && v in LANE_LABEL ? v as LaneMode : 'none'; });
   const [colsOpen, setColsOpen] = useState(false);
+  const [projectEdit, setProjectEdit] = useState<{ p: TaskProject | null } | null>(null);
+  const projectFilter = params.get('project') ?? '';
+  const setProjectFilter = (v: string) => { const p = new URLSearchParams(params); if (v) p.set('project', v); else p.delete('project'); setParams(p, { replace: true }); };
   const openId = params.get('id');
   const hostFilter = params.get('host');
   const monitorFilter = params.get('monitor');
@@ -790,8 +824,9 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
       && (!prio || t.priority === prio)
       && (!label || t.labels.some((l) => l.toLowerCase() === label.toLowerCase()))
       && (!hostFilter || t.host_id === hostFilter) && (!monitorFilter || t.monitor_id === monitorFilter)
+      && (!projectFilter || (projectFilter === '-' ? !t.project_id : t.project_id === projectFilter))
       && (!n || String(t.number) === n || [t.title, t.ticket, t.assignee_name, t.host_name ?? '', t.monitor_name ?? '', ...t.labels].some((v) => v.toLowerCase().includes(n))));
-  }, [all, q, quick, assignee, prio, label, hostFilter, monitorFilter, me.sub]);
+  }, [all, q, quick, assignee, prio, label, hostFilter, monitorFilter, projectFilter, me.sub]);
 
   const setOpen = (id: string | null) => {
     const p = new URLSearchParams(params);
@@ -800,7 +835,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
   };
   const clearRef = () => { const p = new URLSearchParams(params); p.delete('host'); p.delete('monitor'); setParams(p); };
   const refName = hostFilter ? meta.data?.hosts.find((h) => h.id === hostFilter)?.hostname : monitorFilter ? meta.data?.monitors.find((m) => m.id === monitorFilter)?.name : null;
-  const filtered = !!(q || quick || assignee || prio || label || hostFilter || monitorFilter);
+  const filtered = !!(q || quick || assignee || prio || label || hostFilter || monitorFilter || projectFilter);
 
   const kpi = (key: Quick, icon: string, tone: string, value: number, text: string) => (
     <button className={`kpi kpi-btn ${tone}`} aria-pressed={quick === key} onClick={() => setQuick((x) => (x === key ? '' : key))}>
@@ -810,12 +845,13 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
 
   return (
     <>
-      <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen oder in der Liste sortieren">
+      <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen, in der Liste sortieren, auf dem Zeitstrahl planen">
         {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
       <nav className="tabs" aria-label="Ansicht">
         <NavLink to={{ pathname: '/aufgaben', search: params.toString() ? `?${params.toString()}` : '' }} end className="tab"><Icon name="category" size={20} /> Board</NavLink>
         <NavLink to={{ pathname: '/aufgaben/liste', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="list" size={20} /> Liste</NavLink>
+        <NavLink to={{ pathname: '/aufgaben/zeitstrahl', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="calendar_time" size={20} /> Zeitstrahl</NavLink>
       </nav>
       <div className="kpi-row task-kpis">
         {kpi('', 'inbox', 'tone-neutral', counts.open, 'offen')}
@@ -831,6 +867,11 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
           {(meta.data?.people ?? []).map((p) => <option key={p.sub} value={p.sub}>{p.name}{p.sub === me.sub ? ' (ich)' : ''}</option>)}</select>
         <select className="select" value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priorität">
           <option value="">Alle Prioritäten</option>{(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select>
+        {meta.data?.projects.length ? (
+          <select className="select" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} aria-label="Projekt">
+            <option value="">Alle Projekte</option><option value="-">Ohne Projekt</option>
+            {meta.data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        ) : null}
         {meta.data?.labels.length ? (
           <select className="select" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Schlagwort">
             <option value="">Alle Schlagworte</option>{meta.data.labels.map((l) => <option key={l} value={l}>{l}</option>)}</select>
@@ -847,14 +888,18 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
       ) : null}
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
-      {data && !all.length ? (
+      {data && !all.length && view !== 'timeline' ? (
         <EmptyState icon="list_check" title="Noch keine Aufgaben">
           <p className="body-m muted">Lege die erste Aufgabe an – z. B. „Zertifikat erneuern“ oder „Patchday vorbereiten“.</p>
           {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
         </EmptyState>
       ) : null}
-      {data && all.length && (view === 'list' || meta.data) ? (view === 'board'
-        ? <Board tasks={list} all={all} columns={meta.data!.columns} lanes={buildLanes(lane, list, meta.data!.people, me.sub, meta.data!.hosts)}
+      {data && view === 'timeline' && meta.data ? (
+        <Timeline tasks={list} projects={projectFilter && projectFilter !== '-' ? meta.data.projects.filter((p) => p.id === projectFilter) : projectFilter === '-' ? [] : meta.data.projects}
+          onOpenTask={setOpen} onReload={() => { reload(); meta.reload(); }} onEditProject={(p) => setProjectEdit({ p })} />
+      ) : null}
+      {data && all.length && view !== 'timeline' && (view === 'list' || meta.data) ? (view === 'board'
+        ? <Board tasks={list} all={all} columns={meta.data!.columns} lanes={buildLanes(lane, list, meta.data!.people, me.sub, meta.data!.hosts, meta.data!.projects)}
           onOpen={setOpen} onReload={reload} onMoved={(next) => {
           // nur die gefilterten Karten wurden umsortiert – die übrigen bleiben erhalten
           const ids = new Set(next.map((t) => t.id));
@@ -864,6 +909,8 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
       {data && all.length && filtered && view === 'board' ? <p className="body-s muted">Gefiltert: {list.length} von {all.length} Aufgaben.</p> : null}
       <NewTaskDialog preset={preset} meta={meta.data} onClose={() => setPreset(null)}
         onSaved={(t) => { setPreset(null); reload(); meta.reload(); setOpen(t.id); }} />
+      <ProjectDialog open={!!projectEdit} project={projectEdit?.p ?? null} onClose={() => setProjectEdit(null)}
+        onSaved={() => { setProjectEdit(null); meta.reload(); reload(); }} />
       <ColumnsDialog open={colsOpen} columns={meta.data?.columns ?? []} tasks={all} onClose={() => setColsOpen(false)}
         onSaved={() => { setColsOpen(false); meta.reload(); reload(); }} />
       <TaskDialog id={openId} meta={meta.data} onClose={() => setOpen(null)} onChanged={() => { reload(); meta.reload(); }} />

@@ -186,6 +186,7 @@ export type TaskStatus = 'open' | 'progress' | 'waiting' | 'done';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export interface TaskItem {
   id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
+  project_id: string | null; project_name: string | null; project_color: ProjectColor | null; start_date: string | null;
   assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
   host_id: string | null; host_name: string | null; monitor_id: string | null; monitor_name: string | null;
   labels: string[]; ticket: string; sort_order: number; version: number;
@@ -206,7 +207,16 @@ export interface TaskInput {
   host_id: string | null; monitor_id: string | null; labels: string[]; ticket: string;
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
   column_id?: string | null;
+  project_id?: string | null; start_date?: string | null;
 }
+export type ProjectColor = 'indigo' | 'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'red' | 'pink' | 'violet' | 'slate';
+/** Projekt: bündelt Aufgaben, Zeitraum für den Zeitstrahl */
+export interface TaskProject {
+  id: string; name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean; version: number;
+  created_by: string; created_at: string; updated_by: string; updated_at: string;
+  tasks_total: number; tasks_done: number; tasks_from: string | null; tasks_to: string | null;
+}
+export interface TaskProjectInput { name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean }
 /** Kanban-Spalte: gehört zu einem der vier Status, optional mit WIP-Limit */
 export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
 export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }

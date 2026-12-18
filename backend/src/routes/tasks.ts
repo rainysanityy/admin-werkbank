@@ -1,5 +1,5 @@
 /**
- * Aufgaben (nur Admins): Kanban mit eigenen Spalten (WIP-Limit), Bahnen, Liste, Zuständigen, Fälligkeit, Priorität, Checkliste,
+ * Aufgaben (nur Admins): Kanban mit eigenen Spalten (WIP-Limit), Bahnen, Liste, Projekte mit Zeitstrahl, Zuständigen, Fälligkeit, Priorität, Checkliste,
  * Kommentaren und Verlauf. Verknüpfung mit Server (hosts) und Monitor.
  *
  * Sicherheit:
@@ -45,6 +45,9 @@ const taskBody = z.object({
   ticket: line(0, 60).default(''),
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status. Mit Angabe folgt der Status der Spalte. */
   column_id: uuid.nullable().optional(),
+  /** Projekt und Startdatum (Zeitstrahl); fehlt das Feld beim Bearbeiten, bleibt der Wert */
+  project_id: uuid.nullable().optional(),
+  start_date: isoDate.nullable().optional(),
 });
 const createBody = taskBody.extend({ checklist: z.array(line(1, 300)).max(30).default([]) });
 const updateBody = taskBody.extend({ version: z.number().int().min(1) });
@@ -56,7 +59,22 @@ const moveBody = z.object({
   assignee_sub: z.string().min(1).max(100).nullable().optional(),
   priority: z.enum(TASK_PRIORITY).optional(),
   host_id: uuid.nullable().optional(),
+  project_id: uuid.nullable().optional(),
 }).refine((b) => b.column_id || b.status, 'Spalte fehlt');
+export const PROJECT_COLORS = ['indigo', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'violet', 'slate'] as const;
+const projectBody = z.object({
+  name: line(1, 80),
+  description: text(0, 2000).default(''),
+  color: z.enum(PROJECT_COLORS).default('indigo'),
+  start_date: isoDate.nullable().default(null),
+  end_date: isoDate.nullable().default(null),
+  archived: z.boolean().default(false),
+});
+const scheduleBody = z.object({ start_date: isoDate.nullable(), due_date: isoDate.nullable() });
+/** Startdatum darf nicht nach dem Enddatum liegen */
+export function checkDates(start: string | null | undefined, end: string | null | undefined, what = 'Der Start'): void {
+  if (start && end && start > end) throw new HttpError(400, `${what} liegt nach dem Ende.`, 'task_dates');
+}
 const columnsBody = z.object({
   columns: z.array(z.object({
     id: uuid.nullable().default(null),
@@ -94,6 +112,7 @@ const listQuery = z.object({
   label: line(1, 30).optional(),
   host: uuid.optional(),
   monitor: uuid.optional(),
+  project: z.union([z.literal('none'), uuid]).optional(),
   /** Erledigte älter als 14 Tage ausblenden (Board) – „all“ zeigt alles */
   done: z.enum(['recent', 'all', 'none']).default('recent'),
 });
@@ -111,8 +130,8 @@ const short = (v: string) => (v.length > 300 ? `${v.slice(0, 299)}…` : v);
 
 /** Verlaufseinträge für die geänderten Felder (Beschreibung nur als „geändert“, ohne Inhalt) */
 export function diffTask(
-  before: TaskRow & { host_name?: string | null; monitor_name?: string | null },
-  after: TaskRow & { host_name?: string | null; monitor_name?: string | null },
+  before: TaskRow & { host_name?: string | null; monitor_name?: string | null; project_name?: string | null },
+  after: TaskRow & { host_name?: string | null; monitor_name?: string | null; project_name?: string | null },
 ): { field: string; old_value: string; new_value: string }[] {
   const out: { field: string; old_value: string; new_value: string }[] = [];
   const add = (field: string, o: string, n: string) => { if (o !== n) out.push({ field, old_value: short(o), new_value: short(n) }); };
@@ -121,7 +140,9 @@ export function diffTask(
   add('status', STATUS_LABEL[before.status], STATUS_LABEL[after.status]);
   add('priority', PRIORITY_LABEL[before.priority], PRIORITY_LABEL[after.priority]);
   if ((before.assignee_sub ?? '') !== (after.assignee_sub ?? '')) out.push({ field: 'assignee', old_value: short(before.assignee_name), new_value: short(after.assignee_name) });
+  add('start_date', before.start_date ?? '', after.start_date ?? '');
   add('due_date', before.due_date ?? '', after.due_date ?? '');
+  if ((before.project_id ?? '') !== (after.project_id ?? '')) out.push({ field: 'project', old_value: short(before.project_name ?? ''), new_value: short(after.project_name ?? '') });
   if ((before.host_id ?? '') !== (after.host_id ?? '')) out.push({ field: 'host', old_value: short(before.host_name ?? ''), new_value: short(after.host_name ?? '') });
   if ((before.monitor_id ?? '') !== (after.monitor_id ?? '')) out.push({ field: 'monitor', old_value: short(before.monitor_name ?? ''), new_value: short(after.monitor_name ?? '') });
   add('labels', before.labels.join(', '), after.labels.join(', '));
@@ -146,12 +167,14 @@ export function dueStep(days: number): 'overdue' | 'today' | 'tomorrow' | null {
 }
 
 const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
-    to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.host_id, h.hostname AS host_name, t.monitor_id, m.name AS monitor_name,
+    to_char(t.due_date, 'YYYY-MM-DD') AS due_date, to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
+    t.project_id, pr.name AS project_name, pr.color AS project_color, t.host_id, h.hostname AS host_name, t.monitor_id, m.name AS monitor_name,
     t.labels, t.ticket, t.sort_order, t.version, t.created_by, t.created_at, t.updated_by, t.updated_at, t.done_at,
     (SELECT count(*)::int FROM task_comments c WHERE c.task_id = t.id) AS comments,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id) AS checklist_total,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id AND k.done) AS checklist_done
-  FROM tasks t JOIN task_columns col ON col.id = t.column_id LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id`;
+  FROM tasks t JOIN task_columns col ON col.id = t.column_id LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id
+  LEFT JOIN task_projects pr ON pr.id = t.project_id`;
 
 const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
 
@@ -191,6 +214,12 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     if (monitorId && !m?.rows[0]) throw new HttpError(400, 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
     return { host_name: h?.rows[0]?.hostname ?? null, monitor_name: m?.rows[0]?.name ?? null };
   };
+  const projectName = async (db: DbClient, id: string | null) => {
+    if (!id) return null;
+    const { rows } = await db.query<{ name: string }>('SELECT name FROM task_projects WHERE id = $1', [id]);
+    if (!rows[0]) throw new HttpError(400, 'Das Projekt gibt es nicht (mehr).', 'task_project');
+    return rows[0].name;
+  };
   const assignedNotice = async (db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; assignee_username: string; assignee_sub: string | null; due_date: string | null }) => {
     if (!t.assignee_sub || t.assignee_sub === u.sub) return;
     await notify(db, {
@@ -214,6 +243,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     else if (q.assignee) where.push(`t.assignee_sub = ${arg(q.assignee)}`);
     if (q.label) where.push(`lower(${arg(q.label)}) = ANY (SELECT lower(x) FROM unnest(t.labels) x)`);
     if (q.host) where.push(`t.host_id = ${arg(q.host)}`);
+    if (q.project) where.push(q.project === 'none' ? 't.project_id IS NULL' : `t.project_id = ${arg(q.project)}`);
     if (q.monitor) where.push(`t.monitor_id = ${arg(q.monitor)}`);
     if (q.done === 'recent') where.push("(t.status <> 'done' OR t.done_at > now() - interval '14 days')");
     if (q.done === 'none') where.push("t.status <> 'done'");
@@ -234,6 +264,89 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
   app.get('/api/tasks/labels', async () =>
     (await pool.query<{ label: string }>(
       `SELECT min(x) AS label FROM tasks, unnest(labels) x GROUP BY lower(x) ORDER BY count(*) DESC, lower(min(x)) LIMIT 50`)).rows.map((r) => r.label));
+
+  /* ---------------------------------------------------------------- Projekte (Zeitstrahl) */
+  const PROJECT_SQL = `SELECT p.id, p.name, p.description, p.color, to_char(p.start_date, 'YYYY-MM-DD') AS start_date, to_char(p.end_date, 'YYYY-MM-DD') AS end_date,
+      p.archived, p.version, p.created_by, p.created_at, p.updated_by, p.updated_at,
+      count(t.id)::int AS tasks_total, count(t.id) FILTER (WHERE t.status = 'done')::int AS tasks_done,
+      to_char(min(COALESCE(t.start_date, t.due_date)), 'YYYY-MM-DD') AS tasks_from, to_char(max(COALESCE(t.due_date, t.start_date)), 'YYYY-MM-DD') AS tasks_to
+    FROM task_projects p LEFT JOIN tasks t ON t.project_id = p.id`;
+  const projectById = async (id: string) => (await pool.query(`${PROJECT_SQL} WHERE p.id = $1 GROUP BY p.id`, [id])).rows[0];
+  const projectConflict = (e: unknown) => {
+    if ((e as { code?: string }).code === '23505') throw new HttpError(409, 'Ein Projekt mit diesem Namen gibt es schon.', 'task_project_name');
+    throw e;
+  };
+
+  app.get('/api/tasks/projects', async (req) => {
+    const all = z.object({ archived: z.enum(['0', '1']).default('0') }).parse(req.query).archived === '1';
+    return (await pool.query(`${PROJECT_SQL} ${all ? '' : 'WHERE NOT p.archived'} GROUP BY p.id
+      ORDER BY p.archived, p.start_date NULLS LAST, lower(p.name)`)).rows;
+  });
+
+  app.post('/api/tasks/projects', async (req, reply) => {
+    const u = mustUser(req);
+    const b = projectBody.parse(req.body);
+    checkDates(b.start_date, b.end_date);
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO task_projects (name, description, color, start_date, end_date, archived, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id`, [b.name, b.description, b.color, b.start_date, b.end_date, b.archived, u.name]).catch(projectConflict);
+    const id = rows[0]!.id;
+    await writeAudit(pool, req, { action: 'task.project.create', entityType: 'task_project', entityId: id, details: { name: b.name, start: b.start_date, end: b.end_date } });
+    reply.code(201);
+    return projectById(id);
+  });
+
+  app.put('/api/tasks/projects/:id', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = projectBody.extend({ version: z.number().int().min(1).optional() }).parse(req.body);
+    checkDates(b.start_date, b.end_date);
+    const r = await pool.query(
+      `UPDATE task_projects SET name=$2, description=$3, color=$4, start_date=$5, end_date=$6, archived=$7, updated_by=$8, updated_at=now(), version=version+1
+        WHERE id=$1 AND ($9::int IS NULL OR version = $9)`,
+      [id, b.name, b.description, b.color, b.start_date, b.end_date, b.archived, u.name, b.version ?? null]).catch(projectConflict);
+    if (!r.rowCount) {
+      if (!(await projectById(id))) throw notFound();
+      throw conflict('Das Projekt wurde zwischenzeitlich geändert. Bitte neu laden.');
+    }
+    await writeAudit(pool, req, { action: 'task.project.update', entityType: 'task_project', entityId: id,
+      details: { name: b.name, start: b.start_date, end: b.end_date, archived: b.archived } });
+    return projectById(id);
+  });
+
+  // Zeitstrahl: Projekt samt offenen Aufgaben um n Tage verschieben (in einem Schritt)
+  app.post('/api/tasks/projects/:id/shift', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = z.object({ days: z.number().int().min(-3650).max(3650).refine((d) => d !== 0, 'Mindestens ein Tag') }).parse(req.body);
+    const moved = await withTx(pool, async (c) => {
+      const r = await c.query(`UPDATE task_projects SET start_date = start_date + $2::int, end_date = end_date + $2::int, updated_by = $3, updated_at = now(), version = version + 1
+                                WHERE id = $1`, [id, b.days, u.name]);
+      if (!r.rowCount) throw notFound();
+      const { rows } = await c.query<{ id: string; old_s: string | null; old_d: string | null; new_s: string | null; new_d: string | null }>(
+        `UPDATE tasks t SET start_date = t.start_date + $2::int, due_date = t.due_date + $2::int, updated_by = $3, updated_at = now(), version = t.version + 1
+           FROM (SELECT id, start_date AS s, due_date AS d FROM tasks WHERE project_id = $1 AND status <> 'done' AND (start_date IS NOT NULL OR due_date IS NOT NULL) FOR UPDATE) o
+          WHERE t.id = o.id
+          RETURNING t.id, to_char(o.s, 'YYYY-MM-DD') AS old_s, to_char(o.d, 'YYYY-MM-DD') AS old_d, to_char(t.start_date, 'YYYY-MM-DD') AS new_s, to_char(t.due_date, 'YYYY-MM-DD') AS new_d`,
+        [id, b.days, u.name]);
+      for (const t of rows) {
+        if (t.old_s !== t.new_s) await c.query("INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,'start_date',$3,$4)", [t.id, u.name, t.old_s ?? '', t.new_s ?? '']);
+        if (t.old_d !== t.new_d) await c.query("INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,'due_date',$3,$4)", [t.id, u.name, t.old_d ?? '', t.new_d ?? '']);
+      }
+      return rows.length;
+    });
+    await writeAudit(pool, req, { action: 'task.project.shift', entityType: 'task_project', entityId: id, details: { days: b.days, tasks: moved } });
+    return { ...(await projectById(id)), shifted_tasks: moved };
+  });
+
+  // Projekt löschen: nur Admins; die Aufgaben bleiben (ohne Projekt)
+  app.delete('/api/tasks/projects/:id', { preHandler: requireAdmin }, async (req) => {
+    const id = idParam(req);
+    const { rows } = await pool.query<{ name: string }>('DELETE FROM task_projects WHERE id = $1 RETURNING name', [id]);
+    if (!rows[0]) throw notFound();
+    await writeAudit(pool, req, { action: 'task.project.delete', entityType: 'task_project', entityId: id, details: { name: rows[0].name } });
+    return { ok: true };
+  });
 
   /* ---------------------------------------------------------------- Kanban-Spalten */
   app.get('/api/tasks/columns', async () => (await pool.query(COLUMNS_SQL)).rows);
@@ -301,15 +414,18 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const created = await withTx(pool, async (c) => {
       const p = await person(c, b.assignee_sub);
       await names(c, b.host_id, b.monitor_id);
+      await projectName(c, b.project_id ?? null);
+      checkDates(b.start_date, b.due_date);
       const col = await resolveColumn(c, b.column_id, b.status);
       b.status = col.status;
       const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col.id]);
       const { rows } = await c.query<{ id: string; number: number }>(
         `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
-           labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at)
-         VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id, number`,
+           labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at, project_id, start_date)
+         VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$18,$19) RETURNING id, number`,
         [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id,
-          labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id]);
+          labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id,
+          b.project_id ?? null, b.start_date ?? null]);
       const t = rows[0]!;
       for (const [i, item] of b.checklist.entries()) {
         await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3)', [t.id, item, i]);
@@ -331,8 +447,11 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const labels = normalizeLabels(b.labels);
     const changes = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const old = rows[0] as (TaskRow & { number: number; version: number; column_id: string; host_name: string | null; monitor_name: string | null; assignee_username: string }) | undefined;
+      const old = rows[0] as (TaskRow & { number: number; version: number; column_id: string; host_name: string | null; monitor_name: string | null; project_name: string | null; assignee_username: string }) | undefined;
       if (!old) throw notFound();
+      if (b.project_id === undefined) b.project_id = old.project_id ?? null;
+      if (b.start_date === undefined) b.start_date = old.start_date ?? null;
+      checkDates(b.start_date, b.due_date);
       if (old.version !== b.version) throw conflict('Die Aufgabe wurde zwischenzeitlich geändert. Bitte neu laden.');
       // Spalte: ausdrücklich gewählt, sonst bei geändertem Status die erste Spalte des neuen Status, sonst wie bisher
       const col = b.column_id && b.column_id !== old.column_id ? await resolveColumn(c, b.column_id, b.status)
@@ -342,7 +461,8 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const p = (b.assignee_sub ?? null) === (old.assignee_sub ?? null)
         ? { sub: old.assignee_sub, username: old.assignee_username, name: old.assignee_name } : await person(c, b.assignee_sub);
       const n = await names(c, b.host_id, b.monitor_id);
-      const next = { ...b, labels, assignee_sub: p.sub, assignee_name: p.name, ...n };
+      const project_name = (b.project_id ?? null) === (old.project_id ?? null) ? old.project_name : await projectName(c, b.project_id ?? null);
+      const next = { ...b, labels, assignee_sub: p.sub, assignee_name: p.name, ...n, project_name };
       const diff = diffTask(old, next);
       // Spaltenwechsel ohne Statuswechsel (z. B. „Review“ → „In Arbeit“) eigens im Verlauf
       if (columnChanged && old.status === b.status) diff.push({ field: 'column', old_value: short(await columnName(c, old.column_id)), new_value: short(col!.name) });
@@ -355,9 +475,11 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       await c.query(
         `UPDATE tasks SET title=$2, description=$3, status=$4, priority=$5, assignee_sub=$6, assignee_username=$7, assignee_name=$8, due_date=$9,
            host_id=$10, monitor_id=$11, labels=$12, ticket=$13, sort_order=COALESCE($14, sort_order), updated_by=$15, updated_at=now(), version=version+1,
-           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END, column_id = COALESCE($16, column_id)
+           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END, column_id = COALESCE($16, column_id),
+           project_id=$17, start_date=$18
          WHERE id=$1`,
-        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id, labels, b.ticket, sort, u.name, col?.id ?? null]);
+        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id, labels, b.ticket, sort, u.name, col?.id ?? null,
+          b.project_id ?? null, b.start_date ?? null]);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }
@@ -382,7 +504,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     if (b.before === id) throw new HttpError(400, 'Ungültige Position', 'task_position');
     const res = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const t = rows[0] as (TaskRow & { number: number; title: string; column_id: string; assignee_username: string; host_name: string | null; monitor_name: string | null }) | undefined;
+      const t = rows[0] as (TaskRow & { number: number; title: string; column_id: string; assignee_username: string; host_name: string | null; monitor_name: string | null; project_name: string | null }) | undefined;
       if (!t) throw notFound();
       const col = await resolveColumn(c, b.column_id ?? (b.status === t.status ? t.column_id : null), b.status ?? t.status);
       let prev: number | null = null;
@@ -411,14 +533,17 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
         ? await person(c, b.assignee_sub) : { sub: t.assignee_sub, username: t.assignee_username, name: t.assignee_name };
       const hostId = b.host_id !== undefined ? b.host_id : t.host_id;
       const n = hostId !== t.host_id ? await names(c, hostId, null) : { host_name: t.host_name };
-      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignee_sub: p.sub, assignee_name: p.name, host_id: hostId, host_name: n.host_name };
+      const projectId = b.project_id !== undefined ? b.project_id : t.project_id ?? null;
+      const project_name = projectId !== (t.project_id ?? null) ? await projectName(c, projectId) : t.project_name;
+      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignee_sub: p.sub, assignee_name: p.name, host_id: hostId, host_name: n.host_name,
+        project_id: projectId, project_name };
       const diff = diffTask(t, after);
       if (col.id !== t.column_id && col.status === t.status) diff.push({ field: 'column', old_value: short(await columnName(c, t.column_id)), new_value: short(col.name) });
       await c.query(
         `UPDATE tasks SET status = $2, column_id = $3, sort_order = $4, priority = $5, assignee_sub = $6, assignee_username = $7, assignee_name = $8, host_id = $9,
-           updated_by = $10, updated_at = now(), version = version + 1,
+           updated_by = $10, updated_at = now(), version = version + 1, project_id = $11,
            done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END WHERE id = $1`,
-        [id, col.status, col.id, sort, after.priority, p.sub, p.username, p.name, hostId, u.name]);
+        [id, col.status, col.id, sort, after.priority, p.sub, p.username, p.name, hostId, u.name, projectId]);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }
@@ -430,6 +555,34 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     if (res.fields.length) {
       await writeAudit(pool, req, { action: 'task.move', entityType: 'task', entityId: id,
         details: { number: res.number, from: res.from, to: res.to, column: res.column, fields: res.fields } });
+    }
+    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
+  });
+
+  // Zeitstrahl: Balken verschieben oder verlängern (nur Start und Fälligkeit, ohne Versionsprüfung wie beim Ziehen auf dem Board)
+  app.post('/api/tasks/:id/schedule', async (req) => {
+    const u = mustUser(req);
+    const id = idParam(req);
+    const b = scheduleBody.parse(req.body);
+    checkDates(b.start_date, b.due_date);
+    const res = await withTx(pool, async (c) => {
+      const { rows } = await c.query<{ number: number; start_date: string | null; due_date: string | null }>(
+        `SELECT number, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM tasks WHERE id = $1 FOR UPDATE`, [id]);
+      const t = rows[0];
+      if (!t) throw notFound();
+      const diff: { field: string; old_value: string; new_value: string }[] = [];
+      if ((t.start_date ?? '') !== (b.start_date ?? '')) diff.push({ field: 'start_date', old_value: t.start_date ?? '', new_value: b.start_date ?? '' });
+      if ((t.due_date ?? '') !== (b.due_date ?? '')) diff.push({ field: 'due_date', old_value: t.due_date ?? '', new_value: b.due_date ?? '' });
+      if (!diff.length) return { number: t.number, diff };
+      await c.query('UPDATE tasks SET start_date = $2, due_date = $3, updated_by = $4, updated_at = now(), version = version + 1 WHERE id = $1', [id, b.start_date, b.due_date, u.name]);
+      for (const d of diff) {
+        await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
+      }
+      return { number: t.number, diff };
+    });
+    if (res.diff.length) {
+      await writeAudit(pool, req, { action: 'task.schedule', entityType: 'task', entityId: id,
+        details: { number: res.number, start: b.start_date, due: b.due_date } });
     }
     return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
   });

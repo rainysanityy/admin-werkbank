@@ -40,6 +40,7 @@ const taskRoutes = (
   <>
     <Route path="/aufgaben" element={<Tasks />} />
     <Route path="/aufgaben/liste" element={<Tasks view="list" />} />
+    <Route path="/aufgaben/zeitstrahl" element={<Tasks view="timeline" />} />
   </>
 );
 const uptimeRoutes = (
