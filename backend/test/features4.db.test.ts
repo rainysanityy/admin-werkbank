@@ -83,7 +83,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Steckbrief, Zertifikate, Vault-Hyg
     const hostname = `wbp0-${tag}`;
     await pool.query(`INSERT INTO monitors (name, kind, target, port, host_id, cert_expires_at, status) VALUES ($1, 'tls', 'x.example', 443, $2, now() + interval '10 days', 'warn')`,
       [`TLS ${tag}`, h]);
-    await pool.query(`INSERT INTO tasks (title, host_id, created_by_sub, created_by, updated_by) VALUES ($1, $2, 's', 'test', 'test')`, [`Aufgabe ${tag}`, h]);
+    await pool.query(`INSERT INTO tasks (title, host_ids, created_by_sub, created_by, updated_by) VALUES ($1, ARRAY[$2::uuid], 's', 'test', 'test')`, [`Aufgabe ${tag}`, h]);
     await pool.query(`INSERT INTO docs (kind, title, tags, created_by, updated_by) VALUES ('page', $1, $2, 'test', 'test')`, [`Betriebshandbuch ${tag}`, [hostname.toUpperCase()]]);
     const a = await call('admin', 'GET', `/api/hosts/${h}/profile`);
     expect(a.status).toBe(200);

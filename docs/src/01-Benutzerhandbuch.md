@@ -191,7 +191,7 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ## Aufgabe anlegen
 
-**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitore, Schlagworte, Ticket* der Bezug zu **einem oder mehreren Servern und Monitoren** (je bis zu 20, z. B. alle Server eines Patchdays), Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 
@@ -206,7 +206,7 @@ Regelmäßige Arbeiten wie die monatliche Zertifikatsprüfung, den Restore-Test 
 * **Rhythmus:** täglich, wöchentlich (Wochentag), monatlich (fester Tag, *letzter Tag* oder z. B. *2. Dienstag*), vierteljährlich oder jährlich, jeweils *alle 1–12*. Die Vorschau zeigt die nächsten Termine.
 * **Anlegen … Tage vorher:** die Karte erscheint so viele Tage vor der Fälligkeit (0–60), Fälligkeit ist der Termin.
 * **Überspringen, solange die letzte offen ist:** ist die vorige Aufgabe noch nicht erledigt, entsteht keine zweite; die Regel zählt den Termin als übersprungen.
-* Dazu wie bei jeder Aufgabe: Zuständige, Priorität, Projekt, Server, Monitor, Schlagworte, Beschreibung und Checkliste.
+* Dazu wie bei jeder Aufgabe: Zuständige, Priorität, Projekt, ein oder mehrere Server und Monitore, Schlagworte, Beschreibung und Checkliste.
 
 ![Regel anlegen](../screenshots/205-wiederkehrend-dialog.png)
 
@@ -243,7 +243,15 @@ Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben 
 
 ## Aufgaben an Servern und Monitoren
 
-In den **Monitor-Details** und im **Server-Dialog** steht der Kasten *Offene Aufgaben* mit allen offenen Aufgaben zu diesem Server bzw. Monitor. **+ Aufgabe** legt direkt eine neue an, mit dem Bezug schon ausgefüllt. Wird ein Server oder Monitor gelöscht, bleibt die Aufgabe erhalten, nur der Bezug entfällt.
+Eine Aufgabe kann **mehrere Server und mehrere Monitore** haben. Im Formular und rechts in der Aufgabe stehen die gewählten als Schildchen; **+ Server hinzufügen** bzw. **+ weiterer Server** nimmt einen dazu, **×** entfernt ihn. Unter der Auswahl führt je Server ein Link zu *Alle Aufgaben zu …*, je Monitor zu seinen Details. Auf den Karten stehen die ersten zwei, dahinter „+n“ (Name beim Darüberfahren); die Liste zeigt alle. Der Verlauf hält jede Änderung mit allen Namen fest.
+
+![Aufgabe mit mehreren Servern und Monitoren](../screenshots/216-aufgabe-mehrere-server.png)
+
+![Mehrere Server beim Anlegen](../screenshots/217-aufgabe-anlegen-mehrere-server.png)
+
+In den **Monitor-Details**, im **Server-Dialog** und im **Steckbrief** steht der Kasten *Offene Aufgaben* mit allen offenen Aufgaben, die diesen Server bzw. Monitor enthalten – eine Aufgabe für drei Server erscheint also bei allen dreien. Filter und Suche finden sie über jeden ihrer Server. **+ Aufgabe** legt direkt eine neue an, mit dem Bezug schon ausgefüllt. Wird ein Server oder Monitor gelöscht, bleibt die Aufgabe erhalten, nur dieser Eintrag entfällt.
+
+**Bahnen nach Server:** Eine Karte steht in der Bahn ihres **ersten** Servers. Wer sie in die Bahn eines anderen Servers zieht, macht diesen zum ersten; die übrigen bleiben. *Ohne Server* entfernt alle Server der Aufgabe.
 
 ![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
 

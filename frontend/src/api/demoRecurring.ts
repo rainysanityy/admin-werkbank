@@ -1,5 +1,5 @@
 /** Demo-Modus: wiederkehrende Aufgaben (nur im Demo-Build geladen) */
-import { demoTasks, DEMO_PEOPLE } from './demoTasks';
+import { demoLinks, demoTasks, DEMO_PEOPLE } from './demoTasks';
 import type { RecurrenceInput, TaskItem, TaskRecurrence } from './types';
 import { describe, firstDue, nextAfter, upcoming, addDays } from '../util/recurrence';
 
@@ -11,7 +11,7 @@ const name = (sub: string | null) => DEMO_PEOPLE.find((p) => p.sub === sub)?.nam
 
 type Stored = Omit<TaskRecurrence, 'rule_text' | 'upcoming' | 'next_create' | 'assignee_name' | 'last_task_number' | 'last_task_status'>;
 const base = (o: Partial<Stored> & Pick<Stored, 'id' | 'title' | 'freq'>): Stored => ({
-  description: '', priority: 'normal', assignee_sub: 'demo', host_id: null, host_name: null, monitor_id: null, monitor_name: null, project_id: null, project_name: null, project_color: null,
+  description: '', priority: 'normal', assignee_sub: 'demo', host_ids: [], hosts: [], monitor_ids: [], monitors: [], project_id: null, project_name: null, project_color: null,
   labels: [], checklist: [], every: 1, weekday: null, month_day: null, month_week: null, month: null, lead_days: 3, skip_if_open: true, active: true,
   next_due: today, last_task_id: null, last_run_at: null, created_count: 0, skipped_count: 0, last_skipped_due: null, version: 1,
   created_by_sub: 'demo', created_by: 'Max Beispiel', created_at: ago(60 * 24 * 90), updated_by: 'Max Beispiel', updated_at: ago(60 * 24 * 20), ...o,
@@ -22,7 +22,7 @@ let RULES: Stored[] = [
   rec(base({ id: 'rc1', title: 'Zertifikate prüfen (Ablauf in den nächsten 60 Tagen)', freq: 'monthly', month_day: 1, priority: 'high', labels: ['Zertifikate'],
     checklist: ['Zertifikats-Ablauf ansehen (Werkzeuge)', 'Vault-Hygiene prüfen', 'Verlängerungen beantragen', 'Neue Zertifikate im Vault ablegen und ausrollen'],
     created_count: 11, last_run_at: ago(60 * 24 * 20), last_task_id: 't2' })),
-  rec(base({ id: 'rc2', title: 'Restore-Test PostgreSQL', freq: 'quarterly', month_day: 15, lead_days: 7, priority: 'high', labels: ['Backup', 'BSI'], host_id: 'h6', host_name: 'srv-db01',
+  rec(base({ id: 'rc2', title: 'Restore-Test PostgreSQL', freq: 'quarterly', month_day: 15, lead_days: 7, priority: 'high', labels: ['Backup', 'BSI'], host_ids: ['h6', 'h5'], hosts: [{ id: 'h6', name: 'srv-db01' }, { id: 'h5', name: 'srv-backup01' }],
     project_id: 'pj-backup', project_name: 'Backup-Härtung', project_color: 'blue', checklist: ['Dump vom Vortag auf srv-test01 einspielen', 'Stichprobe Fachanwendung', 'Ergebnis im Betriebshandbuch vermerken'],
     created_count: 4, skipped_count: 1, last_skipped_due: day(-95), last_run_at: ago(60 * 24 * 12), last_task_id: 't7' })),
   rec(base({ id: 'rc3', title: 'Patchday vorbereiten und durchführen', freq: 'monthly', month_week: 2, weekday: 2, lead_days: 2, assignee_sub: 'u2', priority: 'high', labels: ['Patchday'],
@@ -39,7 +39,8 @@ const taskOf = (id: string | null) => {
 };
 const view = (r: Stored): TaskRecurrence => {
   const t = taskOf(r.last_task_id);
-  return { ...r, assignee_name: name(r.assignee_sub), rule_text: describe(r), upcoming: upcoming(r, r.next_due, 4), next_create: addDays(r.next_due, -r.lead_days),
+  const l = demoLinks(r.host_ids ?? [], r.monitor_ids ?? []);
+  return { ...r, hosts: l.hosts, monitors: l.monitors, assignee_name: name(r.assignee_sub), rule_text: describe(r), upcoming: upcoming(r, r.next_due, 4), next_create: addDays(r.next_due, -r.lead_days),
     last_task_number: t?.number ?? null, last_task_status: t?.status ?? null };
 };
 /** Für die Aufgaben-Karten: welche Demo-Aufgabe aus welcher Regel stammt */
@@ -63,7 +64,7 @@ export function demoRecurrences(method: string, path: string, body: unknown): un
   if (method === 'DELETE') { RULES = RULES.filter((x) => x !== r); return { ok: true }; }
   if (m[2]) {
     const t = demoTasks('POST', '/api/tasks', new URLSearchParams(), { title: r.title, description: r.description, priority: r.priority, assignee_sub: r.assignee_sub, due_date: r.next_due,
-      host_id: r.host_id, monitor_id: r.monitor_id, project_id: r.project_id, labels: r.labels, checklist: r.checklist, status: 'open' }) as TaskItem;
+      host_ids: r.host_ids, monitor_ids: r.monitor_ids, project_id: r.project_id, labels: r.labels, checklist: r.checklist, status: 'open' }) as TaskItem;
     const due = r.next_due;
     Object.assign(r, { last_task_id: t.id, created_count: r.created_count + 1, last_run_at: new Date().toISOString(), next_due: nextAfter(r, r.next_due), version: r.version + 1 });
     return { task_id: t.id, number: t.number, due };

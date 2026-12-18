@@ -205,21 +205,24 @@ export interface TaskItem {
   id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
   project_id: string | null; project_name: string | null; project_color: ProjectColor | null; start_date: string | null;
   assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
-  host_id: string | null; host_name: string | null; monitor_id: string | null; monitor_name: string | null;
+  /** alle verknüpften Server und Monitore (Reihenfolge wie gewählt); host_id/host_name = erster Server (Bahn auf dem Board) */
+  host_ids: string[]; monitor_ids: string[]; hosts: TaskLink[]; monitors: TaskLink[];
+  host_id: string | null; host_name: string | null;
   labels: string[]; ticket: string; sort_order: number; version: number;
   created_by: string; created_at: string; updated_by: string; updated_at: string; done_at: string | null;
   comments: number; checklist_total: number; checklist_done: number;
   /** angelegt von einer wiederkehrenden Aufgabe */
   recurrence_id?: string | null; recurrence_title?: string | null;
 }
+export interface TaskLink { id: string; name: string }
 export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export interface RecurrenceRule { freq: RecurrenceFreq; every: number; weekday: number | null; month_day: number | null; month_week: number | null; month: number | null }
 export interface RecurrenceInput extends RecurrenceRule {
-  title: string; description: string; priority: TaskPriority; assignee_sub: string | null; host_id: string | null; monitor_id: string | null; project_id: string | null;
+  title: string; description: string; priority: TaskPriority; assignee_sub: string | null; host_ids: string[]; monitor_ids: string[]; project_id: string | null;
   labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active: boolean; start_from: string | null;
 }
 export interface TaskRecurrence extends Omit<RecurrenceInput, 'start_from'> {
-  id: string; assignee_name: string | null; host_name: string | null; monitor_name: string | null; project_name: string | null; project_color: ProjectColor | null;
+  id: string; assignee_name: string | null; hosts: TaskLink[]; monitors: TaskLink[]; project_name: string | null; project_color: ProjectColor | null;
   next_due: string; next_create: string; last_task_id: string | null; last_task_number: number | null; last_task_status: TaskStatus | null; last_run_at: string | null;
   created_count: number; skipped_count: number; last_skipped_due: string | null; version: number; created_by_sub: string; created_by: string; created_at: string;
   updated_by: string; updated_at: string; rule_text: string; upcoming: string[];
@@ -235,7 +238,7 @@ export interface TaskDetail extends Omit<TaskItem, 'comments'> {
 export interface TaskPerson { sub: string; username: string; name: string }
 export interface TaskInput {
   title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
-  host_id: string | null; monitor_id: string | null; labels: string[]; ticket: string;
+  host_ids: string[]; monitor_ids: string[]; labels: string[]; ticket: string;
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
   column_id?: string | null;
   project_id?: string | null; start_date?: string | null;

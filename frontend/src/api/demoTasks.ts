@@ -13,7 +13,14 @@ export const DEMO_PEOPLE: TaskPerson[] = [
 ];
 const P = Object.fromEntries(DEMO_PEOPLE.map((p) => [p.sub, p]));
 const HOSTS: Record<string, string> = { h1: 'srv-portal01', h4: 'srv-web02', h5: 'srv-backup01', h6: 'srv-db01', h9: 'srv-werkbank01', h3: 'dc01', h7: 'sw-core01' };
-const MONS: Record<string, string> = { m3: 'Intranet', m6: 'Backup-Server SSH', m5: 'Domänencontroller LDAPS' };
+const MONS: Record<string, string> = { m3: 'Intranet', m6: 'Backup-Server SSH', m5: 'Domänencontroller LDAPS', m1: 'Service-Portal', m2: 'Keycloak Anmeldung', m7: 'Datenbank PostgreSQL' };
+/** Felder für mehrere Server/Monitore (erster Server = Bahn) */
+export function demoLinks(hostIds: string[], monIds: string[]) {
+  const hosts = [...new Set(hostIds)].map((id) => ({ id, name: HOSTS[id] ?? 'Server' }));
+  const monitors = [...new Set(monIds)].map((id) => ({ id, name: MONS[id] ?? 'Monitor' }));
+  return { host_ids: hosts.map((h) => h.id), monitor_ids: monitors.map((m) => m.id), hosts, monitors, host_id: hosts[0]?.id ?? null, host_name: hosts[0]?.name ?? null };
+}
+const arr = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
 let COLS: TaskColumn[] = [
   { id: 'col-open', name: 'Offen', status: 'open', wip_limit: null, sort_order: 0 },
@@ -42,7 +49,7 @@ const pjOf = (id: string | null | undefined) => PROJECTS.find((p) => p.id === id
 interface Seed {
   proj?: string; start?: number;
   col?: string;
-  title: string; status: TaskStatus; priority?: TaskPriority; who?: string; due?: number | null; host?: string; mon?: string; labels?: string[]; ticket?: string;
+  title: string; status: TaskStatus; priority?: TaskPriority; who?: string; due?: number | null; host?: string | string[]; mon?: string | string[]; labels?: string[]; ticket?: string;
   desc?: string; check?: [string, boolean][]; comments?: [string, string, number][]; created?: number; by?: string; doneAgo?: number;
 }
 const SEEDS: Seed[] = [
@@ -53,7 +60,7 @@ const SEEDS: Seed[] = [
   { proj: 'pj-certs', start: 1, title: 'Zertifikat intranet.example.local erneuern', status: 'open', priority: 'high', who: 'u3', due: 6, host: 'h4', mon: 'm3', labels: ['Zertifikat'], ticket: 'SR-2026-0187',
     desc: 'Läuft in 9 Tagen ab. CSR mit SAN intranet.example.local und intranet erzeugen, bei der Issuing CA 02 einreichen, danach im Vault ablegen.',
     check: [['CSR erzeugen', false], ['Bei der CA einreichen', false], ['Im Vault ablegen und ausrollen', false]], created: 60 * 20, by: 'Max Beispiel' },
-  { proj: 'pj-patch', start: -2, title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: 'u2', due: 3, labels: ['Patchday'],
+  { proj: 'pj-patch', start: -2, title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: 'u2', due: 3, host: ['h6', 'h1', 'h9'], mon: ['m7', 'm1', 'm2'], labels: ['Patchday'],
     desc: 'Reihenfolge: Test → Fachanwendungen → Portal/Werkbank. Wartungsfenster auf der Statusseite ankündigen.',
     check: [['srv-test01', true], ['srv-db01', false], ['srv-portal01', false], ['srv-werkbank01', false], ['Statusseite: Wartungshinweis', false]], created: 60 * 48, by: 'Lara Muster',
     comments: [['Tim Beispiel', 'Test lief sauber durch, keine Auffälligkeiten.', 60 * 3]] },
@@ -88,7 +95,7 @@ let TASKS: (TaskItem & { description: string; checklist: TaskChecklistItem[]; co
     id, number: 101 + i, title: s.title, status: s.status, column_id: s.col ?? firstCol(s.status).id, project_id: s.proj ?? null, project_name: pjOf(s.proj)?.name ?? null, project_color: pjOf(s.proj)?.color ?? null,
     start_date: s.start === undefined ? null : day(s.start), priority: s.priority ?? 'normal',
     assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: s.due === undefined || s.due === null ? null : day(s.due),
-    host_id: s.host ?? null, host_name: s.host ? HOSTS[s.host]! : null, monitor_id: s.mon ?? null, monitor_name: s.mon ? MONS[s.mon]! : null,
+    ...demoLinks(s.host ? [s.host].flat() : [], s.mon ? [s.mon].flat() : []),
     labels: s.labels ?? [], ticket: s.ticket ?? '', sort_order: (i + 1) * 1024, version: 1,
     created_by: s.by ?? 'Max Beispiel', created_at: ago(s.created ?? 600), updated_by: s.by ?? 'Max Beispiel', updated_at: ago(Math.min(s.created ?? 600, (s.comments?.at(-1)?.[2] ?? 99999), s.doneAgo ?? 99999)),
     done_at: s.status === 'done' ? ago(s.doneAgo ?? 60) : null,
@@ -118,7 +125,7 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
   const b = (body ?? {}) as Record<string, unknown>;
   if (path === '/api/tasks' && method === 'GET') {
     const done = query.get('done') ?? 'recent';
-    return TASKS.filter((t) => (!query.get('host') || t.host_id === query.get('host')) && (!query.get('monitor') || t.monitor_id === query.get('monitor'))
+    return TASKS.filter((t) => (!query.get('host') || t.host_ids.includes(query.get('host')!)) && (!query.get('monitor') || t.monitor_ids.includes(query.get('monitor')!))
       && (done === 'all' || (done === 'none' ? t.status !== 'done' : t.status !== 'done' || Date.parse(t.done_at!) > now - 14 * 86_400_000)))
       .sort((a, b2) => colIdx(a.column_id) - colIdx(b2.column_id) || a.sort_order - b2.sort_order).map(item);
   }
@@ -181,8 +188,7 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
       project_id: pjOf(b['project_id'] as string)?.id ?? null, project_name: pjOf(b['project_id'] as string)?.name ?? null, project_color: pjOf(b['project_id'] as string)?.color ?? null,
       start_date: (b['start_date'] as string) ?? null, priority: (b['priority'] as TaskPriority) ?? 'normal',
       assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: (b['due_date'] as string) ?? null,
-      host_id: (b['host_id'] as string) ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
-      monitor_id: (b['monitor_id'] as string) ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null,
+      ...demoLinks(arr(b['host_ids']), arr(b['monitor_ids'])),
       labels: (b['labels'] as string[]) ?? [], ticket: (b['ticket'] as string) ?? '', sort_order: Math.min(0, ...TASKS.filter((x) => x.column_id === col.id).map((x) => x.sort_order)) - 1024, version: 1,
       created_by: ME, created_at: new Date().toISOString(), updated_by: ME, updated_at: new Date().toISOString(), done_at: status === 'done' ? new Date().toISOString() : null,
       comments: 0, checklist_total: 0, checklist_done: 0, description: (b['description'] as string) ?? '',
@@ -212,9 +218,12 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
       Object.assign(t, { project_id: np?.id ?? null, project_name: np?.name ?? null, project_color: np?.color ?? null });
     }
     if ('start_date' in b && (b['start_date'] ?? null) !== t.start_date) { log(t, 'start_date', t.start_date ?? '', (b['start_date'] as string) ?? ''); t.start_date = (b['start_date'] as string) ?? null; }
+    const nl = demoLinks(arr(b['host_ids']), arr(b['monitor_ids']));
+    if (nl.host_ids.join() !== t.host_ids.join()) log(t, 'host', t.hosts.map((h) => h.name).join(', '), nl.hosts.map((h) => h.name).join(', '));
+    if (nl.monitor_ids.join() !== t.monitor_ids.join()) log(t, 'monitor', t.monitors.map((h) => h.name).join(', '), nl.monitors.map((h) => h.name).join(', '));
+    Object.assign(t, nl);
     Object.assign(t, { title: b['title'], description: b['description'], status: b['status'], priority: b['priority'], due_date: b['due_date'] ?? null,
-      host_id: b['host_id'] ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
-      monitor_id: b['monitor_id'] ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null, labels: b['labels'], ticket: b['ticket'] });
+      labels: b['labels'], ticket: b['ticket'] });
     t.done_at = t.status === 'done' ? t.done_at ?? new Date().toISOString() : null;
     touch(t); return item(t);
   }
@@ -236,7 +245,12 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     if ('assignee_sub' in b) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
     if (b['priority']) { log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]); t.priority = b['priority'] as TaskPriority; }
     if ('project_id' in b) { const np = pjOf(b['project_id'] as string); log(t, 'project', t.project_name ?? '', np?.name ?? ''); Object.assign(t, { project_id: np?.id ?? null, project_name: np?.name ?? null, project_color: np?.color ?? null }); }
-    if ('host_id' in b) { t.host_id = (b['host_id'] as string) ?? null; t.host_name = t.host_id ? HOSTS[t.host_id] ?? 'Server' : null; }
+    if ('host_id' in b) {
+      const hid = (b['host_id'] as string) ?? null;
+      const nl = demoLinks(hid ? [hid, ...t.host_ids.filter((x) => x !== hid)] : [], t.monitor_ids);
+      log(t, 'host', t.hosts.map((h) => h.name).join(', '), nl.hosts.map((h) => h.name).join(', '));
+      Object.assign(t, nl);
+    }
     touch(t); return item(t);
   }
   if (m[2] === 'comments') { t.commentList.push({ id: `${t.id}k${t.commentList.length + 10}`, author_name: ME, body: String(b['body']).trim(), created_at: new Date().toISOString() }); touch(t); return { ok: true }; }

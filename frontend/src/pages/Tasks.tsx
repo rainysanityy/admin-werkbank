@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
+import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskLink, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -127,25 +127,49 @@ export function PersonSelect({ id, value, people, onChange, me }: { id: string; 
     </select>
   );
 }
-export function HostSelect({ id, value, hosts, onChange }: { id: string; value: string | null; hosts: HostItem[]; onChange: (v: string | null) => void }) {
+/** Höchstens so viele Server bzw. Monitore je Aufgabe (wie im Backend) */
+export const MAX_LINKS = 20;
+/** Mehrfachauswahl als Chips: gewählte mit ×, darunter eine Auswahl „+ hinzufügen“ mit den übrigen */
+function MultiPick({ id, value, options, icon, what, onChange, disabled, known }: {
+  id: string; value: string[]; options: { id: string; label: string; hint?: string }[]; icon: string; what: [string, string];
+  onChange: (v: string[]) => void; disabled?: boolean; known?: TaskLink[];
+}) {
+  const name = (x: string) => options.find((o) => o.id === x)?.label ?? known?.find((k) => k.id === x)?.name ?? what[0];
+  const rest = options.filter((o) => !value.includes(o.id)).sort((a, b) => a.label.localeCompare(b.label, 'de'));
   return (
-    <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-      <option value="">– kein Server –</option>
-      {[...hosts].sort((a, b) => a.hostname.localeCompare(b.hostname)).map((h) => <option key={h.id} value={h.id}>{h.hostname} · {h.ip}</option>)}
-    </select>
+    <div className="label-input multi-pick">
+      {value.map((x) => (
+        <span key={x} className="tag task-ref"><Icon name={icon} size={12} /> {name(x)}
+          {disabled ? null : <button type="button" className="tag-x" aria-label={`${what[0]} ${name(x)} entfernen`} onClick={() => onChange(value.filter((y) => y !== x))}><Icon name="close" size={12} /></button>}
+        </span>
+      ))}
+      {value.length < MAX_LINKS && rest.length && !disabled ? (
+        <select id={id} className="multi-add" value="" aria-label={`${what[0]} hinzufügen`} onChange={(e) => { if (e.target.value) onChange([...value, e.target.value]); }}>
+          <option value="">{value.length ? `+ weiterer ${what[0]}` : `+ ${what[0]} hinzufügen`}</option>
+          {rest.map((o) => <option key={o.id} value={o.id}>{o.label}{o.hint ? ` · ${o.hint}` : ''}</option>)}
+        </select>
+      ) : !value.length ? <span className="muted body-s">{`kein ${what[0]}`}</span> : null}
+    </div>
   );
 }
-export function MonitorSelect({ id, value, monitors, onChange }: { id: string; value: string | null; monitors: MonitorListItem[]; onChange: (v: string | null) => void }) {
-  return (
-    <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-      <option value="">– kein Monitor –</option>
-      {[...monitors].sort((a, b) => a.name.localeCompare(b.name)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-    </select>
-  );
+export function HostsPicker({ id, value, hosts, onChange, disabled, known }: { id: string; value: string[]; hosts: HostItem[]; onChange: (v: string[]) => void; disabled?: boolean; known?: TaskLink[] }) {
+  return <MultiPick id={id} value={value} options={hosts.map((h) => ({ id: h.id, label: h.hostname, hint: h.ip }))} icon="server" what={['Server', 'Server']}
+    onChange={onChange} disabled={disabled} known={known} />;
+}
+export function MonitorsPicker({ id, value, monitors, onChange, disabled, known }: { id: string; value: string[]; monitors: MonitorListItem[]; onChange: (v: string[]) => void; disabled?: boolean; known?: TaskLink[] }) {
+  return <MultiPick id={id} value={value} options={monitors.map((m) => ({ id: m.id, label: m.name }))} icon="activity" what={['Monitor', 'Monitore']}
+    onChange={onChange} disabled={disabled} known={known} />;
+}
+/** Server- und Monitor-Schildchen auf Karten: die ersten zwei, dann „+n“ */
+function LinkTags({ list, icon }: { list: TaskLink[]; icon: string }) {
+  if (!list.length) return null;
+  const shown = list.slice(0, 2);
+  return <>{shown.map((x) => <span key={x.id} className="tag task-ref"><Icon name={icon} size={12} /> {x.name}</span>)}
+    {list.length > 2 ? <span className="tag task-ref" title={list.slice(2).map((x) => x.name).join(', ')}>+{list.length - 2}</span> : null}</>;
 }
 
 /* ---------------------------------------------------------------- Anlegen */
-const EMPTY: TaskInput = { title: '', description: '', status: 'open', priority: 'normal', assignee_sub: null, due_date: null, host_id: null, monitor_id: null, labels: [], ticket: '', project_id: null, start_date: null };
+const EMPTY: TaskInput = { title: '', description: '', status: 'open', priority: 'normal', assignee_sub: null, due_date: null, host_ids: [], monitor_ids: [], labels: [], ticket: '', project_id: null, start_date: null };
 
 function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<TaskInput> | null; meta: Meta | null; onClose: () => void; onSaved: (t: TaskItem) => void }) {
   const { me } = useAuth();
@@ -193,11 +217,11 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
           placeholder="Hintergrund, Links, was „fertig“ heißt …" /></div>
       <div className="field"><label htmlFor="t-check">Checkliste</label>
         <textarea id="t-check" className="textarea" rows={3} value={checklist} onChange={(e) => setChecklist(e.target.value)} placeholder={'Ein Schritt pro Zeile\nz. B. CSR erzeugen\nZertifikat einspielen'} /></div>
-      <details className="task-more" open={!!(t.host_id || t.monitor_id || t.labels.length || t.ticket)}>
-        <summary>Server, Monitor, Schlagworte, Ticket</summary>
+      <details className="task-more" open={!!(t.host_ids.length || t.monitor_ids.length || t.labels.length || t.ticket)}>
+        <summary>Server, Monitore, Schlagworte, Ticket</summary>
         <div className="form-grid two">
-          <div className="field"><label htmlFor="t-host">Server</label><HostSelect id="t-host" value={t.host_id} hosts={meta?.hosts ?? []} onChange={(v) => set('host_id', v)} /></div>
-          <div className="field"><label htmlFor="t-mon">Monitor</label><MonitorSelect id="t-mon" value={t.monitor_id} monitors={meta?.monitors ?? []} onChange={(v) => set('monitor_id', v)} /></div>
+          <div className="field"><label htmlFor="t-host">Server</label><HostsPicker id="t-host" value={t.host_ids} hosts={meta?.hosts ?? []} onChange={(v) => set('host_ids', v)} /></div>
+          <div className="field"><label htmlFor="t-mon">Monitore</label><MonitorsPicker id="t-mon" value={t.monitor_ids} monitors={meta?.monitors ?? []} onChange={(v) => set('monitor_ids', v)} /></div>
           <div className="field"><label htmlFor="t-ticket">Ticket im Service-Portal</label>
             <input id="t-ticket" className="input mono" value={t.ticket} maxLength={60} onChange={(e) => set('ticket', e.target.value)} placeholder="z. B. SR-2026-0142" /></div>
         </div>
@@ -238,7 +262,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
 
   const input = (x: TaskDetail): TaskInput & { version: number } => ({
     title: x.title, description: x.description, status: x.status, priority: x.priority, assignee_sub: x.assignee_sub, due_date: x.due_date,
-    host_id: x.host_id, monitor_id: x.monitor_id, labels: x.labels, ticket: x.ticket, column_id: x.column_id, project_id: x.project_id, start_date: x.start_date, version: x.version,
+    host_ids: x.host_ids, monitor_ids: x.monitor_ids, labels: x.labels, ticket: x.ticket, column_id: x.column_id, project_id: x.project_id, start_date: x.start_date, version: x.version,
   });
   const update = (patch: Partial<TaskInput>, msg = 'Gespeichert') => t && save(async () => {
     await api.put(`/api/tasks/${t.id}`, { ...input(t), ...patch });
@@ -379,11 +403,13 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                 <input id="s-due" className="input" type="date" value={t.due_date ?? ''} min={t.start_date ?? undefined} disabled={busy} onChange={(e) => void update({ due_date: e.target.value || null })} /></div>
             </div>
             <div className="field"><label htmlFor="s-host">Server</label>
-              <HostSelect id="s-host" value={t.host_id} hosts={meta?.hosts ?? []} onChange={(v) => void update({ host_id: v })} />
-              {t.host_id ? <Link className="body-s" to={`/aufgaben/liste?host=${t.host_id}`} onClick={onClose}>Alle Aufgaben zu {t.host_name}</Link> : null}</div>
-            <div className="field"><label htmlFor="s-mon">Monitor</label>
-              <MonitorSelect id="s-mon" value={t.monitor_id} monitors={meta?.monitors ?? []} onChange={(v) => void update({ monitor_id: v })} />
-              {t.monitor_id ? <Link className="body-s" to={`/monitore/${t.monitor_id}`}>Monitor „{t.monitor_name}“ öffnen</Link> : null}</div>
+              <HostsPicker id="s-host" value={t.host_ids} hosts={meta?.hosts ?? []} known={t.hosts} disabled={busy} onChange={(v) => void update({ host_ids: v })} />
+              {t.hosts.length ? <div className="task-link-list body-s">{t.hosts.map((h) => (
+                <Link key={h.id} to={`/aufgaben/liste?host=${h.id}`} onClick={onClose}>Alle Aufgaben zu {h.name}</Link>))}</div> : null}</div>
+            <div className="field"><label htmlFor="s-mon">Monitore</label>
+              <MonitorsPicker id="s-mon" value={t.monitor_ids} monitors={meta?.monitors ?? []} known={t.monitors} disabled={busy} onChange={(v) => void update({ monitor_ids: v })} />
+              {t.monitors.length ? <div className="task-link-list body-s">{t.monitors.map((m) => (
+                <Link key={m.id} to={`/monitore/${m.id}`}>Monitor „{m.name}“ öffnen</Link>))}</div> : null}</div>
             <div className="field"><label htmlFor="s-ticket">Ticket</label>
               <input id="s-ticket" className="input mono" defaultValue={t.ticket} key={`${t.id}-${t.version}`} maxLength={60} placeholder="SR-…"
                 onBlur={(e) => { if (e.target.value.trim() !== t.ticket) void update({ ticket: e.target.value.trim() }); }} /></div>
@@ -414,11 +440,11 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
       <button type="button" className="task-card-btn" onClick={onOpen} aria-label={`#${t.number} ${t.title} öffnen`}>
         <div className="task-card-top"><span className="task-no">#{t.number}{t.recurrence_id ? <span className="task-rec" title={`Wiederkehrend: ${t.recurrence_title ?? ''}`}><Icon name="repeat" size={12} /></span> : null}</span><PrioMark p={t.priority} /></div>
         <div className="task-card-title">{t.title}</div>
-        {t.labels.length || t.host_name || t.monitor_name || t.project_name ? (
+        {t.labels.length || t.hosts.length || t.monitors.length || t.project_name ? (
           <div className="task-card-tags">
             <ProjectChip name={t.project_name} color={t.project_color} />
-            {t.host_name ? <span className="tag task-ref"><Icon name="server" size={12} /> {t.host_name}</span> : null}
-            {t.monitor_name ? <span className="tag task-ref"><Icon name="activity" size={12} /> {t.monitor_name}</span> : null}
+            <LinkTags list={t.hosts} icon="server" />
+            <LinkTags list={t.monitors} icon="activity" />
             {t.labels.map((l) => <span key={l} className="tag task-label">{l}</span>)}
           </div>
         ) : null}
@@ -540,7 +566,11 @@ function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
       ...moving, column_id: col.id, status: col.status, done_at: col.status === 'done' ? moving.done_at ?? new Date().toISOString() : null,
       ...(patch.priority ? { priority: patch.priority } : {}),
       ...(person ? { assignee_sub: patch.assignee_sub ?? null, assignee_name: patch.assignee_sub ? person.label.replace(/ \(ich\)$/, '') : '' } : {}),
-      ...('host_id' in patch ? { host_id: patch.host_id ?? null, host_name: patch.host_id ? lane.label : null } : {}),
+      ...('host_id' in patch ? (() => {
+        const hid = patch.host_id ?? null;
+        const hosts = hid ? [{ id: hid, name: lane.label }, ...moving.hosts.filter((h) => h.id !== hid)] : [];
+        return { host_id: hid, host_name: hid ? lane.label : null, hosts, host_ids: hosts.map((h) => h.id) };
+      })() : {}),
       ...('project_id' in patch ? { project_id: patch.project_id ?? null, project_name: patch.project_id ? lane.label : null } : {}),
     };
     const idx = before ? rest.findIndex((t) => t.id === before) : -1;
@@ -754,10 +784,10 @@ function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: Task
                 <td><span className="row nowrap"><Avatar name={t.assignee_name} small /> {t.assignee_name || <span className="muted">niemand</span>}</span></td>
                 <td>{t.due_date ? <DueChip due={t.due_date} status={t.status} /> : <span className="muted">–</span>}</td>
                 <td className="body-s">{t.project_name ? <div><ProjectChip name={t.project_name} color={t.project_color} /></div> : null}
-                  {t.host_name ? <div className="row nowrap"><Icon name="server" size={14} /> {t.host_name}</div> : null}
-                  {t.monitor_name ? <div className="row nowrap"><Icon name="activity" size={14} /> {t.monitor_name}</div> : null}
+                  {t.hosts.map((h) => <div key={h.id} className="row nowrap"><Icon name="server" size={14} /> {h.name}</div>)}
+                  {t.monitors.map((m) => <div key={m.id} className="row nowrap"><Icon name="activity" size={14} /> {m.name}</div>)}
                   {t.ticket ? <div className="mono">{t.ticket}</div> : null}
-                  {!t.host_name && !t.monitor_name && !t.ticket && !t.project_name ? <span className="muted">–</span> : null}</td>
+                  {!t.hosts.length && !t.monitors.length && !t.ticket && !t.project_name ? <span className="muted">–</span> : null}</td>
                 <td className="body-s nowrap" title={fmtDateTime(t.updated_at)}>{fmtRelative(t.updated_at)}</td>
               </tr>
             ))}
@@ -801,7 +831,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
   useEffect(() => {
     if (handled.current || params.get('neu') !== '1') return;
     handled.current = true;
-    setPreset({ host_id: hostFilter, monitor_id: monitorFilter, assignee_sub: me.sub });
+    setPreset({ host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [], assignee_sub: me.sub });
     const p = new URLSearchParams(params); p.delete('neu'); setParams(p, { replace: true });
   }, [params, setParams, hostFilter, monitorFilter, me.sub]);
 
@@ -825,9 +855,9 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
       && (!assignee || (assignee === '-' ? !t.assignee_sub : t.assignee_sub === assignee))
       && (!prio || t.priority === prio)
       && (!label || t.labels.some((l) => l.toLowerCase() === label.toLowerCase()))
-      && (!hostFilter || t.host_id === hostFilter) && (!monitorFilter || t.monitor_id === monitorFilter)
+      && (!hostFilter || t.host_ids.includes(hostFilter)) && (!monitorFilter || t.monitor_ids.includes(monitorFilter))
       && (!projectFilter || (projectFilter === '-' ? !t.project_id : t.project_id === projectFilter))
-      && (!n || String(t.number) === n || [t.title, t.ticket, t.assignee_name, t.host_name ?? '', t.monitor_name ?? '', ...t.labels].some((v) => v.toLowerCase().includes(n))));
+      && (!n || String(t.number) === n || [t.title, t.ticket, t.assignee_name, ...t.hosts.map((h) => h.name), ...t.monitors.map((m) => m.name), ...t.labels].some((v) => v.toLowerCase().includes(n))));
   }, [all, q, quick, assignee, prio, label, hostFilter, monitorFilter, projectFilter, me.sub]);
 
   const setOpen = (id: string | null) => {
@@ -848,7 +878,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
   return (
     <>
       <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen, in der Liste sortieren, auf dem Zeitstrahl planen">
-        {canEdit && view !== 'recurring' ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
+        {canEdit && view !== 'recurring' ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [] })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
       <nav className="tabs" aria-label="Ansicht">
         <NavLink to={{ pathname: '/aufgaben', search: params.toString() ? `?${params.toString()}` : '' }} end className="tab"><Icon name="category" size={20} /> Board</NavLink>

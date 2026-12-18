@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtRelative } from '../util/format';
 import { addDays, describe, firstDue, upcoming, type Rule } from '../util/recurrence';
-import { HostSelect, LabelInput, MonitorSelect, PersonSelect, ProjectSelect, TASK_PRIORITY, TASK_STATUS, type Meta } from './Tasks';
+import { HostsPicker, LabelInput, MonitorsPicker, PersonSelect, ProjectSelect, TASK_PRIORITY, TASK_STATUS, type Meta } from './Tasks';
 
 const FREQ_LABEL: Record<RecurrenceFreq, string> = { daily: 'Täglich', weekly: 'Wöchentlich', monthly: 'Monatlich', quarterly: 'Vierteljährlich', yearly: 'Jährlich' };
 const EVERY_UNIT: Record<RecurrenceFreq, [string, string]> = { daily: ['Tag', 'Tage'], weekly: ['Woche', 'Wochen'], monthly: ['Monat', 'Monate'], quarterly: ['Quartal', 'Quartale'], yearly: ['Jahr', 'Jahre'] };
@@ -20,7 +20,7 @@ const NTH = ['ersten', 'zweiten', 'dritten', 'vierten', 'letzten'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const EMPTY: RecurrenceInput = {
-  title: '', description: '', priority: 'normal', assignee_sub: null, host_id: null, monitor_id: null, project_id: null, labels: [], checklist: [],
+  title: '', description: '', priority: 'normal', assignee_sub: null, host_ids: [], monitor_ids: [], project_id: null, labels: [], checklist: [],
   freq: 'monthly', every: 1, weekday: null, month_day: 1, month_week: null, month: null, lead_days: 3, skip_if_open: true, active: true, start_from: null,
 };
 
@@ -154,12 +154,12 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
         <textarea id="rc-desc" className="textarea" rows={3} value={r.description} onChange={(e) => set('description', e.target.value)} placeholder="Was ist zu prüfen, wo steht die Anleitung …" /></div>
       <div className="field"><label htmlFor="rc-check">Checkliste</label>
         <textarea id="rc-check" className="textarea" rows={3} value={checklist} onChange={(e) => setChecklist(e.target.value)} placeholder={'Ein Schritt pro Zeile'} /></div>
-      <details className="task-more" open={!!(r.host_id || r.monitor_id || r.project_id || r.labels.length)}>
-        <summary>Projekt, Server, Monitor, Schlagworte</summary>
+      <details className="task-more" open={!!(r.host_ids.length || r.monitor_ids.length || r.project_id || r.labels.length)}>
+        <summary>Projekt, Server, Monitore, Schlagworte</summary>
         <div className="form-grid two">
           <div className="field"><label htmlFor="rc-project">Projekt</label><ProjectSelect id="rc-project" value={r.project_id} projects={meta?.projects ?? []} onChange={(v) => set('project_id', v)} /></div>
-          <div className="field"><label htmlFor="rc-host">Server</label><HostSelect id="rc-host" value={r.host_id} hosts={meta?.hosts ?? []} onChange={(v) => set('host_id', v)} /></div>
-          <div className="field"><label htmlFor="rc-mon">Monitor</label><MonitorSelect id="rc-mon" value={r.monitor_id} monitors={meta?.monitors ?? []} onChange={(v) => set('monitor_id', v)} /></div>
+          <div className="field"><label htmlFor="rc-host">Server</label><HostsPicker id="rc-host" value={r.host_ids} hosts={meta?.hosts ?? []} onChange={(v) => set('host_ids', v)} /></div>
+          <div className="field"><label htmlFor="rc-mon">Monitore</label><MonitorsPicker id="rc-mon" value={r.monitor_ids} monitors={meta?.monitors ?? []} onChange={(v) => set('monitor_ids', v)} /></div>
         </div>
         <div className="field"><label>Schlagworte</label><LabelInput value={r.labels} onChange={(v) => set('labels', v)} suggestions={meta?.labels ?? []} /></div>
       </details>
@@ -213,7 +213,8 @@ export function Recurrences({ meta, canEdit, onOpenTask, onCreated }: { meta: Me
                 {r.active ? <span><Icon name="alarm" size={14} /> nächste: <strong>{fmtDate(r.next_due)}</strong>{r.lead_days ? ` (Karte ab ${fmtDate(r.next_create)})` : ''}</span> : null}
                 <span><Icon name="person" size={14} /> {r.assignee_name ?? 'ohne Zuständige'}</span>
                 {r.project_name ? <span><Icon name="category" size={14} /> {r.project_name}</span> : null}
-                {r.host_name ? <span><Icon name="server" size={14} /> {r.host_name}</span> : null}
+                {r.hosts.length ? <span><Icon name="server" size={14} /> {r.hosts.map((h) => h.name).join(', ')}</span> : null}
+                {r.monitors.length ? <span><Icon name="activity" size={14} /> {r.monitors.map((m) => m.name).join(', ')}</span> : null}
                 {r.checklist.length ? <span><Icon name="list_check" size={14} /> {r.checklist.length} Schritte</span> : null}
               </div>
               <div className="body-s rec-meta">

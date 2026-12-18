@@ -56,7 +56,7 @@ describe('Nutzerverwaltung', () => {
   });
 });
 
-import { diffTask, dueStep, normalizeLabels, sortBetween, type TaskRow } from '../src/routes/tasks.js';
+import { diffTask, dueStep, normalizeLabels, sortBetween, uniqueIds, type TaskRow } from '../src/routes/tasks.js';
 import { roleAllowed, uhdAllowed } from '../src/auth.js';
 import { pageOf, pagesOf } from '../src/pageAccess.js';
 
@@ -82,7 +82,7 @@ describe('Rollenverwaltung: Seiten', () => {
 
 describe('Aufgaben', () => {
   const base: TaskRow = { title: 'A', description: 'x', status: 'open', priority: 'normal', assignee_sub: null, assignee_name: '', due_date: null,
-    host_id: null, monitor_id: null, labels: [], ticket: '' };
+    host_ids: [], monitor_ids: [], labels: [], ticket: '' };
   it('Verlauf nur für geänderte Felder, Beschreibung ohne Inhalt', () => {
     expect(diffTask(base, { ...base })).toEqual([]);
     const d = diffTask(base, { ...base, status: 'done', description: 'geheim', assignee_sub: 's1', assignee_name: 'Ben' });
@@ -91,6 +91,17 @@ describe('Aufgaben', () => {
       { field: 'status', old_value: 'Offen', new_value: 'Erledigt' },
       { field: 'assignee', old_value: '', new_value: 'Ben' },
     ]);
+  });
+  it('Mehrere Server/Monitore: Verlauf mit allen Namen, Reihenfolge zählt', () => {
+    const a = { ...base, host_ids: ['h1'], hosts: [{ id: 'h1', name: 'web01' }] };
+    const b = { ...base, host_ids: ['h1', 'h2'], hosts: [{ id: 'h1', name: 'web01' }, { id: 'h2', name: 'web02' }],
+      monitor_ids: ['m1'], monitors: [{ id: 'm1', name: 'Intranet' }] };
+    expect(diffTask(a, b)).toEqual([
+      { field: 'host', old_value: 'web01', new_value: 'web01, web02' },
+      { field: 'monitor', old_value: '', new_value: 'Intranet' },
+    ]);
+    expect(diffTask(b, { ...b, host_ids: ['h2', 'h1'], hosts: [...b.hosts].reverse() })[0]!.new_value).toBe('web02, web01');
+    expect(uniqueIds(['A', 'a', 'b'])).toEqual(['a', 'b']);
   });
   it('Sortierwerte und Fälligkeitsstufen', () => {
     expect(sortBetween(null, null)).toBe(1024);

@@ -1585,3 +1585,9 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .tpl-grid .tpl-card { padding: 12px 14px; }
 .tpl-grid .tpl-card.selected { border-color: var(--md-sys-color-primary); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 .tpl-grid .tpl-card.selected .muted { color: inherit; opacity: .85; }
+/* Aufgaben: mehrere Server/Monitore */
+.multi-pick { min-height: 48px; }
+.multi-pick .multi-add { flex: 1 1 160px; min-width: 140px; height: 32px; border: 0; background: transparent; color: var(--md-sys-color-primary);
+  font: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
+.multi-pick .multi-add:focus { outline: none; }
+.task-link-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }

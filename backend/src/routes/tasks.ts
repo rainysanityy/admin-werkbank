@@ -1,6 +1,6 @@
 /**
  * Aufgaben (nur Admins): Kanban mit eigenen Spalten (WIP-Limit), Bahnen, Liste, Projekte mit Zeitstrahl, Zuständigen, Fälligkeit, Priorität, Checkliste,
- * Kommentaren und Verlauf. Verknüpfung mit Server (hosts) und Monitor.
+ * Kommentaren und Verlauf. Verknüpfung mit mehreren Servern (hosts) und Monitoren (erster Server = Bahn auf dem Board).
  *
  * Sicherheit:
  *  - Nur Rolle Admin (UHD-Positivliste in auth.ts enthält /api/tasks nicht → Default-Deny).
@@ -32,6 +32,8 @@ export const PRIORITY_LABEL: Record<TaskPriority, string> = { low: 'Niedrig', no
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
 const label = line(1, 30).refine((s) => !/[,;]/.test(s), 'Schlagworte ohne Komma oder Semikolon');
 
+/** Höchstens so viele Server bzw. Monitore je Aufgabe */
+export const MAX_LINKS = 20;
 const taskBody = z.object({
   title: line(1, 200),
   description: text(0, 10_000).default(''),
@@ -39,8 +41,8 @@ const taskBody = z.object({
   priority: z.enum(TASK_PRIORITY).default('normal'),
   assignee_sub: z.string().min(1).max(100).nullable().default(null),
   due_date: isoDate.nullable().default(null),
-  host_id: uuid.nullable().default(null),
-  monitor_id: uuid.nullable().default(null),
+  host_ids: z.array(uuid).max(MAX_LINKS).default([]),
+  monitor_ids: z.array(uuid).max(MAX_LINKS).default([]),
   labels: z.array(label).max(8).default([]),
   ticket: line(0, 60).default(''),
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status. Mit Angabe folgt der Status der Spalte. */
@@ -118,6 +120,16 @@ const listQuery = z.object({
 });
 
 export type TaskRow = z.infer<typeof taskBody> & { assignee_name: string };
+type Named = { id: string; name: string }[];
+/** Für den Verlauf: Namen der verknüpften Server/Monitore */
+type TaskNames = { hosts?: Named; monitors?: Named; project_name?: string | null };
+const joinNames = (l: Named | undefined) => (l ?? []).map((x) => x.name).join(', ');
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** Doppelte entfernen, Reihenfolge behalten */
+export function uniqueIds(ids: string[]): string[] {
+  return [...new Set(ids.map((x) => x.toLowerCase()))];
+}
 
 /** Eindeutige, sortierte Schlagworte (Groß-/Kleinschreibung zählt nicht doppelt) */
 export function normalizeLabels(labels: string[]): string[] {
@@ -130,8 +142,8 @@ const short = (v: string) => (v.length > 300 ? `${v.slice(0, 299)}…` : v);
 
 /** Verlaufseinträge für die geänderten Felder (Beschreibung nur als „geändert“, ohne Inhalt) */
 export function diffTask(
-  before: TaskRow & { host_name?: string | null; monitor_name?: string | null; project_name?: string | null },
-  after: TaskRow & { host_name?: string | null; monitor_name?: string | null; project_name?: string | null },
+  before: TaskRow & TaskNames,
+  after: TaskRow & TaskNames,
 ): { field: string; old_value: string; new_value: string }[] {
   const out: { field: string; old_value: string; new_value: string }[] = [];
   const add = (field: string, o: string, n: string) => { if (o !== n) out.push({ field, old_value: short(o), new_value: short(n) }); };
@@ -143,8 +155,8 @@ export function diffTask(
   add('start_date', before.start_date ?? '', after.start_date ?? '');
   add('due_date', before.due_date ?? '', after.due_date ?? '');
   if ((before.project_id ?? '') !== (after.project_id ?? '')) out.push({ field: 'project', old_value: short(before.project_name ?? ''), new_value: short(after.project_name ?? '') });
-  if ((before.host_id ?? '') !== (after.host_id ?? '')) out.push({ field: 'host', old_value: short(before.host_name ?? ''), new_value: short(after.host_name ?? '') });
-  if ((before.monitor_id ?? '') !== (after.monitor_id ?? '')) out.push({ field: 'monitor', old_value: short(before.monitor_name ?? ''), new_value: short(after.monitor_name ?? '') });
+  if (!sameIds(before.host_ids, after.host_ids)) out.push({ field: 'host', old_value: short(joinNames(before.hosts)), new_value: short(joinNames(after.hosts)) });
+  if (!sameIds(before.monitor_ids, after.monitor_ids)) out.push({ field: 'monitor', old_value: short(joinNames(before.monitors)), new_value: short(joinNames(after.monitors)) });
   add('labels', before.labels.join(', '), after.labels.join(', '));
   add('ticket', before.ticket, after.ticket);
   return out;
@@ -168,13 +180,18 @@ export function dueStep(days: number): 'overdue' | 'today' | 'tomorrow' | null {
 
 const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
     to_char(t.due_date, 'YYYY-MM-DD') AS due_date, to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
-    t.project_id, pr.name AS project_name, pr.color AS project_color, t.host_id, h.hostname AS host_name, t.monitor_id, m.name AS monitor_name,
+    t.project_id, pr.name AS project_name, pr.color AS project_color, t.host_ids, t.monitor_ids,
+    COALESCE((SELECT json_agg(json_build_object('id', h.id, 'name', h.hostname) ORDER BY x.n)
+                FROM unnest(t.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id), '[]') AS hosts,
+    COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY x.n)
+                FROM unnest(t.monitor_ids) WITH ORDINALITY x(id, n) JOIN monitors m ON m.id = x.id), '[]') AS monitors,
+    t.host_ids[1] AS host_id, (SELECT h.hostname FROM hosts h WHERE h.id = t.host_ids[1]) AS host_name,
     t.labels, t.ticket, t.sort_order, t.version, t.created_by, t.created_at, t.updated_by, t.updated_at, t.done_at,
     t.recurrence_id, rc.title AS recurrence_title,
     (SELECT count(*)::int FROM task_comments c WHERE c.task_id = t.id) AS comments,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id) AS checklist_total,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id AND k.done) AS checklist_done
-  FROM tasks t JOIN task_columns col ON col.id = t.column_id LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id
+  FROM tasks t JOIN task_columns col ON col.id = t.column_id
   LEFT JOIN task_projects pr ON pr.id = t.project_id LEFT JOIN task_recurrences rc ON rc.id = t.recurrence_id`;
 
 const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
@@ -202,14 +219,18 @@ export async function taskPerson(db: DbClient, pages: PageAccess, sub: string | 
   if (!rows[0]) throw new HttpError(400, 'Diese Person kann keine Aufgaben übernehmen (Rolle darf Aufgaben nicht bearbeiten).', 'task_assignee');
   return rows[0];
 }
-async function taskNames(db: DbClient, hostId: string | null, monitorId: string | null) {
+/** Server und Monitore prüfen (es muss jeden geben) und ihre Namen in der gewählten Reihenfolge liefern */
+export async function taskLinks(db: DbClient, hostIds: string[], monitorIds: string[]): Promise<{ hosts: Named; monitors: Named }> {
   const [h, m] = await Promise.all([
-    hostId ? db.query<{ hostname: string }>('SELECT hostname FROM hosts WHERE id = $1', [hostId]) : null,
-    monitorId ? db.query<{ name: string }>('SELECT name FROM monitors WHERE id = $1', [monitorId]) : null,
+    hostIds.length ? db.query<{ id: string; name: string }>('SELECT id, hostname AS name FROM hosts WHERE id = ANY($1::uuid[])', [hostIds]) : null,
+    monitorIds.length ? db.query<{ id: string; name: string }>('SELECT id, name FROM monitors WHERE id = ANY($1::uuid[])', [monitorIds]) : null,
   ]);
-  if (hostId && !h?.rows[0]) throw new HttpError(400, 'Den Server gibt es nicht (mehr).', 'task_host');
-  if (monitorId && !m?.rows[0]) throw new HttpError(400, 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
-  return { host_name: h?.rows[0]?.hostname ?? null, monitor_name: m?.rows[0]?.name ?? null };
+  const pick = (ids: string[], rows: Named | undefined) => ids.map((id) => rows?.find((r) => r.id === id)).filter((x): x is Named[number] => !!x);
+  const hosts = pick(hostIds, h?.rows);
+  const monitors = pick(monitorIds, m?.rows);
+  if (hosts.length !== hostIds.length) throw new HttpError(400, hostIds.length > 1 ? 'Einen der Server gibt es nicht (mehr).' : 'Den Server gibt es nicht (mehr).', 'task_host');
+  if (monitors.length !== monitorIds.length) throw new HttpError(400, monitorIds.length > 1 ? 'Einen der Monitore gibt es nicht (mehr).' : 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
+  return { hosts, monitors };
 }
 async function taskProjectName(db: DbClient, id: string | null) {
   if (!id) return null;
@@ -235,18 +256,20 @@ export type NewTask = z.input<typeof createBody>;
 export async function createTaskTx(c: DbClient, pages: PageAccess, u: AuthUser, input: NewTask): Promise<{ id: string; number: number; status: TaskStatus; priority: TaskPriority; title: string; assignee_sub: string | null }> {
   const b = createBody.parse(input);
   const labels = normalizeLabels(b.labels);
+  b.host_ids = uniqueIds(b.host_ids);
+  b.monitor_ids = uniqueIds(b.monitor_ids);
   const p = await taskPerson(c, pages, b.assignee_sub);
-  await taskNames(c, b.host_id, b.monitor_id);
+  await taskLinks(c, b.host_ids, b.monitor_ids);
   await taskProjectName(c, b.project_id ?? null);
   checkDates(b.start_date, b.due_date);
   const col = await resolveColumn(c, b.column_id, b.status);
   b.status = col.status;
   const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col.id]);
   const { rows } = await c.query<{ id: string; number: number }>(
-    `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
+    `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_ids, monitor_ids,
        labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at, project_id, start_date)
      VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$18,$19) RETURNING id, number`,
-    [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id,
+    [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_ids, b.monitor_ids,
       labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id,
       b.project_id ?? null, b.start_date ?? null]);
   const t = rows[0]!;
@@ -264,7 +287,6 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
 
   const editorRoles = () => editorRolesOf(opts.pages);
   const person = (db: DbClient, sub: string | null) => taskPerson(db, opts.pages, sub);
-  const names = taskNames;
   const projectName = taskProjectName;
   const assignedNotice = taskAssignedNotice;
 
@@ -280,15 +302,16 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     else if (q.assignee === 'none') where.push('t.assignee_sub IS NULL');
     else if (q.assignee) where.push(`t.assignee_sub = ${arg(q.assignee)}`);
     if (q.label) where.push(`lower(${arg(q.label)}) = ANY (SELECT lower(x) FROM unnest(t.labels) x)`);
-    if (q.host) where.push(`t.host_id = ${arg(q.host)}`);
+    if (q.host) where.push(`t.host_ids @> ARRAY[${arg(q.host)}::uuid]`);
     if (q.project) where.push(q.project === 'none' ? 't.project_id IS NULL' : `t.project_id = ${arg(q.project)}`);
-    if (q.monitor) where.push(`t.monitor_id = ${arg(q.monitor)}`);
+    if (q.monitor) where.push(`t.monitor_ids @> ARRAY[${arg(q.monitor)}::uuid]`);
     if (q.done === 'recent') where.push("(t.status <> 'done' OR t.done_at > now() - interval '14 days')");
     if (q.done === 'none') where.push("t.status <> 'done'");
     if (q.q) {
       const n = q.q.replace(/^#/, '');
       const like = arg(`%${likeEscape(q.q)}%`);
-      where.push(`(t.title ILIKE ${like} OR t.ticket ILIKE ${like} OR t.assignee_name ILIKE ${like} OR h.hostname ILIKE ${like}
+      where.push(`(t.title ILIKE ${like} OR t.ticket ILIKE ${like} OR t.assignee_name ILIKE ${like}
+        OR EXISTS (SELECT 1 FROM hosts h WHERE h.id = ANY(t.host_ids) AND h.hostname ILIKE ${like})
         OR array_to_string(t.labels, ' ') ILIKE ${like}${/^\d{1,9}$/.test(n) ? ` OR t.number = ${arg(Number(n))}` : ''})`);
     }
     const { rows } = await pool.query(`${LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
@@ -461,7 +484,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const labels = normalizeLabels(b.labels);
     const changes = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const old = rows[0] as (TaskRow & { number: number; version: number; column_id: string; host_name: string | null; monitor_name: string | null; project_name: string | null; assignee_username: string }) | undefined;
+      const old = rows[0] as (TaskRow & TaskNames & { number: number; version: number; column_id: string; project_name: string | null; assignee_username: string }) | undefined;
       if (!old) throw notFound();
       if (b.project_id === undefined) b.project_id = old.project_id ?? null;
       if (b.start_date === undefined) b.start_date = old.start_date ?? null;
@@ -474,7 +497,9 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const columnChanged = !!col && col.id !== old.column_id;
       const p = (b.assignee_sub ?? null) === (old.assignee_sub ?? null)
         ? { sub: old.assignee_sub, username: old.assignee_username, name: old.assignee_name } : await person(c, b.assignee_sub);
-      const n = await names(c, b.host_id, b.monitor_id);
+      b.host_ids = uniqueIds(b.host_ids);
+      b.monitor_ids = uniqueIds(b.monitor_ids);
+      const n = await taskLinks(c, b.host_ids, b.monitor_ids);
       const project_name = (b.project_id ?? null) === (old.project_id ?? null) ? old.project_name : await projectName(c, b.project_id ?? null);
       const next = { ...b, labels, assignee_sub: p.sub, assignee_name: p.name, ...n, project_name };
       const diff = diffTask(old, next);
@@ -488,11 +513,11 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       }
       await c.query(
         `UPDATE tasks SET title=$2, description=$3, status=$4, priority=$5, assignee_sub=$6, assignee_username=$7, assignee_name=$8, due_date=$9,
-           host_id=$10, monitor_id=$11, labels=$12, ticket=$13, sort_order=COALESCE($14, sort_order), updated_by=$15, updated_at=now(), version=version+1,
+           host_ids=$10, monitor_ids=$11, labels=$12, ticket=$13, sort_order=COALESCE($14, sort_order), updated_by=$15, updated_at=now(), version=version+1,
            done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END, column_id = COALESCE($16, column_id),
            project_id=$17, start_date=$18
          WHERE id=$1`,
-        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id, labels, b.ticket, sort, u.name, col?.id ?? null,
+        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_ids, b.monitor_ids, labels, b.ticket, sort, u.name, col?.id ?? null,
           b.project_id ?? null, b.start_date ?? null]);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
@@ -518,7 +543,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     if (b.before === id) throw new HttpError(400, 'Ungültige Position', 'task_position');
     const res = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const t = rows[0] as (TaskRow & { number: number; title: string; column_id: string; assignee_username: string; host_name: string | null; monitor_name: string | null; project_name: string | null }) | undefined;
+      const t = rows[0] as (TaskRow & TaskNames & { number: number; title: string; column_id: string; assignee_username: string; host_id: string | null; project_name: string | null }) | undefined;
       if (!t) throw notFound();
       const col = await resolveColumn(c, b.column_id ?? (b.status === t.status ? t.column_id : null), b.status ?? t.status);
       let prev: number | null = null;
@@ -545,19 +570,21 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       // Bahn gewechselt: Zuständige, Priorität oder Server mitsetzen
       const p = b.assignee_sub !== undefined && (b.assignee_sub ?? null) !== (t.assignee_sub ?? null)
         ? await person(c, b.assignee_sub) : { sub: t.assignee_sub, username: t.assignee_username, name: t.assignee_name };
-      const hostId = b.host_id !== undefined ? b.host_id : t.host_id;
-      const n = hostId !== t.host_id ? await names(c, hostId, null) : { host_name: t.host_name };
+      // Bahn „Server“: der gewählte Server wird zum ersten, die übrigen bleiben; „ohne Server“ entfernt alle
+      const hostIds = b.host_id === undefined || (b.host_id ?? null) === (t.host_id ?? null) ? t.host_ids
+        : b.host_id ? [b.host_id, ...t.host_ids.filter((x) => x !== b.host_id)] : [];
+      const n = sameIds(hostIds, t.host_ids) ? { hosts: t.hosts } : { hosts: (await taskLinks(c, hostIds, [])).hosts };
       const projectId = b.project_id !== undefined ? b.project_id : t.project_id ?? null;
       const project_name = projectId !== (t.project_id ?? null) ? await projectName(c, projectId) : t.project_name;
-      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignee_sub: p.sub, assignee_name: p.name, host_id: hostId, host_name: n.host_name,
+      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignee_sub: p.sub, assignee_name: p.name, host_ids: hostIds, hosts: n.hosts,
         project_id: projectId, project_name };
       const diff = diffTask(t, after);
       if (col.id !== t.column_id && col.status === t.status) diff.push({ field: 'column', old_value: short(await columnName(c, t.column_id)), new_value: short(col.name) });
       await c.query(
-        `UPDATE tasks SET status = $2, column_id = $3, sort_order = $4, priority = $5, assignee_sub = $6, assignee_username = $7, assignee_name = $8, host_id = $9,
+        `UPDATE tasks SET status = $2, column_id = $3, sort_order = $4, priority = $5, assignee_sub = $6, assignee_username = $7, assignee_name = $8, host_ids = $9,
            updated_by = $10, updated_at = now(), version = version + 1, project_id = $11,
            done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END WHERE id = $1`,
-        [id, col.status, col.id, sort, after.priority, p.sub, p.username, p.name, hostId, u.name, projectId]);
+        [id, col.status, col.id, sort, after.priority, p.sub, p.username, p.name, hostIds, u.name, projectId]);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }

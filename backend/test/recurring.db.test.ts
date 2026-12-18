@@ -126,6 +126,56 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wiederkehrend, Doku-Prüfung, Star
     expect((await pool.query('SELECT count(*)::int AS n FROM tasks WHERE id = $1', [ts[0]!.id])).rows[0].n).toBe(1);
   });
 
+  it('Aufgaben mit mehreren Servern und Monitoren: Filter, Bahn, Verlauf, Löschen eines Servers, Regel', async () => {
+    const h = async (n: string, ip: string) => (await pool.query<{ id: string }>(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, $2, 'vm') RETURNING id`, [`${n}-${tag}`, ip])).rows[0]!.id;
+    const h1 = await h('multi-a', '10.98.0.1'); const h2 = await h('multi-b', '10.98.0.2'); const h3 = await h('multi-c', '10.98.0.3');
+    const m1 = (await pool.query<{ id: string }>(`INSERT INTO monitors (name, kind, target) VALUES ($1, 'ping', '10.98.0.1') RETURNING id`, [`Mon ${tag}`])).rows[0]!.id;
+    try {
+      const c = await call('admin', 'POST', '/api/tasks', { title: `Patch ${tag}`, host_ids: [h1, h2, h1], monitor_ids: [m1] });
+      expect(c.status).toBe(201);
+      expect(c.body.host_ids).toEqual([h1, h2]);
+      expect(c.body.hosts.map((x: { name: string }) => x.name)).toEqual([`multi-a-${tag}`, `multi-b-${tag}`]);
+      expect(c.body.host_id).toBe(h1);
+      expect(c.body.monitors).toEqual([{ id: m1, name: `Mon ${tag}` }]);
+      expect((await call('admin', 'POST', '/api/tasks', { title: 'x', host_ids: [randomUUID()] })).body.error).toBe('task_host');
+      expect((await call('admin', 'POST', '/api/tasks', { title: 'x', host_ids: Array.from({ length: 21 }, () => randomUUID()) })).status).toBe(400);
+      // Filter je Server/Monitor findet die Aufgabe über jeden Eintrag
+      for (const q of [`host=${h2}`, `monitor=${m1}`]) expect((await call('admin', 'GET', `/api/tasks?${q}`)).body.map((t: { id: string }) => t.id)).toContain(c.body.id);
+      expect((await call('admin', 'GET', `/api/tasks?host=${h3}`)).body.map((t: { id: string }) => t.id)).not.toContain(c.body.id);
+      // Ändern: Server dazu, Verlauf mit allen Namen
+      const u = await call('admin', 'PUT', `/api/tasks/${c.body.id}`, { title: c.body.title, host_ids: [h1, h2, h3], monitor_ids: [], version: c.body.version });
+      expect(u.status).toBe(200);
+      expect(u.body.host_ids).toEqual([h1, h2, h3]);
+      expect(u.body.monitor_ids).toEqual([]);
+      const act = (await call('admin', 'GET', `/api/tasks/${c.body.id}`)).body.activity as { field: string; old_value: string; new_value: string }[];
+      expect(act.find((a) => a.field === 'host')).toMatchObject({ old_value: `multi-a-${tag}, multi-b-${tag}`, new_value: `multi-a-${tag}, multi-b-${tag}, multi-c-${tag}` });
+      // Bahn „Server“: gewählter Server wird erster, die anderen bleiben; „ohne Server“ leert
+      const col = u.body.column_id;
+      expect((await call('admin', 'POST', `/api/tasks/${c.body.id}/move`, { column_id: col, host_id: h3 })).body.host_ids).toEqual([h3, h1, h2]);
+      // Server löschen: verschwindet aus der Aufgabe, Aufgabe bleibt
+      await pool.query('DELETE FROM hosts WHERE id = $1', [h1]);
+      expect((await call('admin', 'GET', `/api/tasks/${c.body.id}`)).body.host_ids).toEqual([h3, h2]);
+      // Steckbrief zeigt die Aufgabe bei jedem Server
+      expect((await call('admin', 'GET', `/api/hosts/${h2}/profile`)).body.tasks.map((t: { id: string }) => t.id)).toContain(c.body.id);
+      expect((await call('admin', 'POST', `/api/tasks/${c.body.id}/move`, { column_id: col, host_id: null })).body.host_ids).toEqual([]);
+      // Wiederkehrende Regel mit mehreren Servern gibt sie an die Aufgabe weiter
+      const r = await call('admin', 'POST', '/api/tasks/recurrences', { title: `Multi ${tag}`, freq: 'weekly', weekday: 1, host_ids: [h2, h3], monitor_ids: [m1] });
+      expect(r.status).toBe(201);
+      expect(r.body.hosts.length).toBe(2);
+      const run = await call('admin', 'POST', `/api/tasks/recurrences/${r.body.id}/run`);
+      expect(run.status).toBe(200);
+      const made = (await call('admin', 'GET', `/api/tasks?q=${encodeURIComponent(`Multi ${tag}`)}`)).body[0];
+      expect(made.host_ids).toEqual([h2, h3]);
+      expect(made.monitor_ids).toEqual([m1]);
+      await pool.query('DELETE FROM monitors WHERE id = $1', [m1]);
+      expect((await call('admin', 'GET', '/api/tasks/recurrences')).body.find((x: { id: string }) => x.id === r.body.id).monitor_ids).toEqual([]);
+      await call('admin', 'DELETE', `/api/tasks/recurrences/${r.body.id}`);
+    } finally {
+      await pool.query('DELETE FROM monitors WHERE id = $1', [m1]);
+      await pool.query('DELETE FROM hosts WHERE id = ANY($1::uuid[])', [[h1, h2, h3]]);
+    }
+  });
+
   it('Doku: Verantwortliche per Namen verknüpft, Prüfintervall, Überprüfung mit Nachweis, Erinnerung an die Person', async () => {
     await setLead({ doku: 'write' });
     const people = await call('lead', 'GET', '/api/docs/people');

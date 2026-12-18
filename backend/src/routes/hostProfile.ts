@@ -53,7 +53,7 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
       [id, opts.securityDays, opts.staleHours])).rows[0] ?? null;
 
     const tasks = pages.aufgaben ? (await pool.query(
-      `SELECT id, number, title, status, priority, assignee_name, due_date FROM tasks WHERE host_id = $1 AND status <> 'done'
+      `SELECT id, number, title, status, priority, assignee_name, due_date FROM tasks WHERE host_ids @> ARRAY[$1::uuid] AND status <> 'done'
         ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, due_date NULLS LAST, number LIMIT 20`, [id])).rows : null;
 
     // Doku: Seiten mit dem Hostnamen oder der IP als Schlagwort oder im Titel
