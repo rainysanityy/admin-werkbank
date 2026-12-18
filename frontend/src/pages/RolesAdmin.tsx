@@ -25,12 +25,14 @@ const PAGE_HINT: Record<RolePage, string> = {
   onboarding: 'Lesen: Onboardings und Vorlagen ansehen. Bearbeiten: starten, Schritte abhaken und ändern, Vorlagen pflegen (Löschen bleibt Admin).',
   besprechungen: 'Lesen: Besprechungen, Anwesenheitslisten und Ergebnisse ansehen und drucken. Bearbeiten: anlegen, mitschreiben, abschließen; eigene wieder öffnen und löschen. Ins Kanban übernehmen nur mit „Aufgaben: Bearbeiten“.',
   anwesenheit: 'Lesen: wer ist da, Vertretungen, Rufbereitschaft mit Erreichbarkeit. Bearbeiten: Einträge für alle Personen anlegen, ändern, löschen.',
+  offboarding: 'Lesen: Offboardings, was die Person noch hat, Vorlage. Bearbeiten: starten, abhaken, abschließen, Vorlage pflegen. Übertragen an die Nachfolge nur mit „Aufgaben“ bzw. „Dokumentation: Bearbeiten“; Vault-Namen und Konto sperren nur Admins.',
 };
 /** Hinweis auf personenbezogene oder sicherheitskritische Daten – wird in der Tabelle hervorgehoben */
 const PAGE_RISK: Partial<Record<RolePage, string>> = {
   onboarding: 'Personenbezogen (Namen, Startdatum, Notizen neuer Kolleginnen und Kollegen).',
   besprechungen: 'Personenbezogen (Teilnahme je Person, Notizen).',
   anwesenheit: 'Personenbezogen (Abwesenheiten, Erreichbarkeit in der Rufbereitschaft).',
+  offboarding: 'Personenbezogen (Austritt, letzter Tag, Geräte und Aufgaben der Person).',
 };
 
 export function RolesAdminView() {

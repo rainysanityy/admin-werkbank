@@ -11,7 +11,7 @@ export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; a
   const key = opts.auditKey ?? null;
 
   app.get('/api/audit', async (req) => {
-    const q = pagination.extend({ entity: z.enum(['', 'monitor', 'host', 'subnet', 'vault', 'tool', 'user', 'system', 'stock', 'task', 'onboarding', 'meeting', 'team_calendar']).default('') }).parse(req.query);
+    const q = pagination.extend({ entity: z.enum(['', 'monitor', 'host', 'subnet', 'vault', 'tool', 'user', 'system', 'stock', 'task', 'onboarding', 'offboarding', 'meeting', 'team_calendar']).default('') }).parse(req.query);
     const where = q.entity ? 'WHERE entity_type = $3' : '';
     const params: unknown[] = [q.pageSize, (q.page - 1) * q.pageSize];
     if (q.entity) params.push(q.entity);

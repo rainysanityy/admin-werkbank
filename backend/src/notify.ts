@@ -50,7 +50,7 @@ export function audiencesFor(user: { role: string; username: string }, pages: { 
  * Regelmäßige Hinweise (stündlich): ablaufende Zertifikate, Lagerbestand unter Mindestmenge,
  * fehlgeschlagene Härtungsprüfungen; danach Aufräumen (90 Tage).
  */
-function isoWeek(d: Date): string {
+export function isoWeek(d: Date): string {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   const day = t.getUTCDay() || 7;
   t.setUTCDate(t.getUTCDate() + 4 - day);

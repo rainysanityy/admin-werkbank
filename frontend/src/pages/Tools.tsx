@@ -25,6 +25,8 @@ export const PAGE_TOOLS: { page: PageId; to: string; name: string; icon: string;
     desc: 'Betriebs- und Notfalldoku, Konzepte und Benutzerhandbuch der Werkbank. Mit Versionen, Einstufung und Wiedervorlage.' },
   { page: 'onboarding', to: '/werkzeuge/onboarding', name: 'Onboarding intern', icon: 'rocket', tone: 'tone-secondary',
     desc: 'Einarbeitung neuer Kolleginnen und Kollegen: Checklisten je Rolle, Mentor, Fortschritt und Vorlagen.' },
+  { page: 'offboarding', to: '/werkzeuge/offboarding', name: 'Offboarding', icon: 'user_x', tone: 'tone-warning',
+    desc: 'Austritte abschließen: zeigt, was die Person noch hat (Geräte, Transponder, Aufgaben, Doku, Vault, Konto), Übergabe an die Nachfolge, Checkliste.' },
   { page: 'besprechungen', to: '/werkzeuge/besprechungen', name: 'Besprechungen', icon: 'presentation', tone: 'tone-primary',
     desc: 'Mitschreiben mit Anwesenheitsliste, Beschlüssen und Aufgaben. Aufgaben gehen per Knopf ins Kanban, Protokoll als PDF.' },
   { page: 'anwesenheit', to: '/werkzeuge/anwesenheit', name: 'Anwesenheit & Vertretung', icon: 'calendar_user', tone: 'tone-tertiary',

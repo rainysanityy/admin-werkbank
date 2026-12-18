@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.9"
+version: "2.0"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -49,6 +49,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 | Onboarding intern | `/api/onboarding`, `/api/onboarding-templates` | Aus | Aus |
 | Besprechungen | `/api/meetings` | Aus | Aus |
 | Anwesenheit & Vertretung | `/api/team-calendar` | Aus | Aus |
+| Offboarding | `/api/offboarding`, `/api/offboarding-template` | Aus | Aus |
 | Sicherheit (Härtung aller Server, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, SSH-/RDP-Sitzungen) | `/api/security`, `/api/access-reviews` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Web-SSH (auch Mehrere Server), SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Web-RDP, RDP-Sitzungen, Zertifikate und Aufzeichnungen | `/api/rdp` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
@@ -65,6 +66,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
   * *Zertifikats-Ablauf* enthält keine Geheimnisse (Name, Aussteller, Server, Ablaufdatum) und kann nur gelesen werden. Verweise in den Vault erscheinen nur für Admins.
   * *Onboarding intern* enthält Namen, Startdatum und Notizen neuer Kolleginnen und Kollegen. Löschen bleibt Admins vorbehalten.
   * *Besprechungen* und *Anwesenheit & Vertretung* (seit Version 1.7, Migration 049) sind Werkzeuge für die Leitungsebene; Standard *Aus*. Beide sind personenbezogen (Teilnahme je Person; Abwesenheiten und Erreichbarkeit in der Rufbereitschaft) und werden in der Oberfläche markiert.
+  * *Offboarding* (seit Version 2.0, Migration 055) ist personenbezogen (Austritt, letzter Tag, was die Person noch hat). Wer es lesen darf, sieht Geräte, Transponder, Aufgaben, Doku-Titel (nur aus sichtbaren Ordnern), Vertretungen und den Konto-Status der Person; **Vault-Einträge nur als Anzahl**, Namen sehen nur Admins. **Übertragen** an die Nachfolge braucht zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten* (Prüfung im Backend). **Konto sperren** bleibt Admins vorbehalten (gleiche Schnittstelle wie *Einstellungen → Nutzer*). Die Nachfolge muss ein Konto mit Werkbank-Zugang sein; Aufgaben übernimmt nur, wer Aufgaben bearbeiten darf.
   * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
@@ -160,6 +162,10 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Onboarding: ansehen | ✓ | wenn *Onboarding intern: Lesen* | – | – |
 | Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | wenn *Onboarding intern: Bearbeiten*; sonst eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
 | Onboarding löschen | ✓ (protokolliert) | – | – | – |
+| Offboarding: ansehen (was die Person noch hat, Checkliste) | ✓ (mit Vault-Namen) | wenn *Offboarding: Lesen* (Vault nur Anzahl) | – | – |
+| Offboarding: starten, abhaken, abschließen, Vorlage pflegen | ✓ (protokolliert `offboarding.*`) | wenn *Offboarding: Bearbeiten*; Abschluss mit offenen Punkten nur mit Begründung | – | – |
+| Offboarding: Aufgaben und Doku an die Nachfolge übertragen | ✓ (protokolliert `offboarding.transfer`) | mit *Offboarding: Bearbeiten* **und** *Aufgaben* bzw. *Dokumentation: Bearbeiten* | – | – |
+| Offboarding: Konto sperren, löschen | ✓ (protokolliert `user.disable`, `offboarding.delete`) | – | – | – |
 | Besprechungen: ansehen, drucken | ✓ | wenn *Besprechungen: Lesen* | – | – |
 | Besprechungen: anlegen, mitschreiben, abschließen | ✓ (protokolliert `meeting.*`) | wenn *Besprechungen: Bearbeiten* | – | – |
 | Besprechung wieder öffnen, löschen | ✓ | wer sie angelegt hat (mit *Besprechungen: Bearbeiten*) | – | – |
@@ -213,7 +219,7 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 * Das temporäre Kennwort persönlich oder telefonisch weitergeben, nicht per E-Mail oder Chat.
 * Das eigene Konto kann niemand selbst zurücksetzen; dafür ist immer eine zweite Admin-Person nötig (Vier-Augen-Prinzip).
 * Jede Aktion steht im Protokoll (`user.create`, `user.password_reset`, `user.otp_reset`, `user.disable`, `user.access`, `user.delete`).
-* **Austritt bzw. Auftragsende:** Zugang entziehen oder Konto löschen. Löschen wirkt auch im Service-Portal (gemeinsames Keycloak); bei nur vorübergehender Abwesenheit sperren.
+* **Austritt bzw. Auftragsende:** Unter *Werkzeuge → Offboarding* ein Offboarding starten; es zeigt, was die Person noch hat (Geräte, Transponder, Aufgaben, Doku, Vault, Vertretungen), überträgt Aufgaben und Doku an die Nachfolge und sperrt das Konto. Danach Zugang entziehen oder Konto löschen. Löschen wirkt auch im Service-Portal (gemeinsames Keycloak); bei nur vorübergehender Abwesenheit sperren.
 * **Eintritt:** Nach dem Anlegen das **Onboarding intern** der Rolle starten; es enthält Verpflichtung, 2FA, Einweisung und Feedback als Schritte.
 
 ## Rezertifizierung
@@ -255,3 +261,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.7 | Dezember 2026 | Neue Seiten *Besprechungen* und *Anwesenheit & Vertretung* (Standard Aus, Migration 049); Übernahme ins Kanban nur mit *Aufgaben: Bearbeiten* |
 | 1.8 | Dezember 2026 | Ordner der Dokumentation auf Gruppen beschränkbar (nur Admins, Migration 052); Dokumentation und Onboarding unter *Werkzeuge* |
 | 1.9 | Dezember 2026 | Wiederkehrende Aufgaben unter *Aufgaben*, Doku-Überprüfung unter *Dokumentation*, Startseite je Rolle nur Admins (Migration 053) |
+| 2.0 | Dezember 2026 | Offboarding als freigebbare Seite (Standard Aus, Migration 055): Vault nur Anzahl, Übertragen nur mit Aufgaben- bzw. Doku-Recht, Konto sperren nur Admins |

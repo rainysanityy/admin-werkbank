@@ -14,6 +14,7 @@ import { demoFeatures, demoProfileParts, demoPublicMaintenances } from './demoFe
 import { demoLinks } from './demoLinks';
 import { demoTransponders, EV as T_EVENTS, T as TRANSPONDERS } from './demoTransponders';
 import { demoOnboarding } from './demoOnboarding';
+import { demoOffboarding } from './demoOffboarding';
 import { demoMeetings, demoTeamCalendar } from './demoMeetings';
 import { demoSecurity } from './demoSecurity';
 
@@ -190,7 +191,7 @@ let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: str
   { tool: 'zertifikat', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
-type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit';
+type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit' | 'offboarding';
 let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
   { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
   { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
@@ -202,9 +203,10 @@ let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'r
   { page: 'besprechungen', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(30) },
   { page: 'anwesenheit', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(30) },
   { page: 'anwesenheit', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(30) },
+  { page: 'offboarding', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(1) },
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
-  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write', zertifikate: 'read', onboarding: 'write', besprechungen: 'write', anwesenheit: 'write' }
+  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write', zertifikate: 'read', onboarding: 'write', besprechungen: 'write', anwesenheit: 'write', offboarding: 'write' }
   : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
@@ -983,6 +985,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   demoLastQuery = url.split('?')[1] ?? '';
   const ro = demoRolloutRequest(method, path, body);
   if (ro !== undefined) return r(ro);
+  if (path.startsWith('/api/offboarding') || /^\/api\/admin\/users\/off-[^/]+\/enabled$/.test(path)) { const o = demoOffboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
   if (path.startsWith('/api/meetings')) { const o = demoMeetings(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
@@ -1062,7 +1065,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
       { id: 'zertifikate', name: 'Zertifikats-Ablauf', readOnly: true }, { id: 'onboarding', name: 'Onboarding intern' },
-      { id: 'besprechungen', name: 'Besprechungen' }, { id: 'anwesenheit', name: 'Anwesenheit & Vertretung' }],
+      { id: 'besprechungen', name: 'Besprechungen' }, { id: 'anwesenheit', name: 'Anwesenheit & Vertretung' }, { id: 'offboarding', name: 'Offboarding' }],
     locked: [
       { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
       { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },

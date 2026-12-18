@@ -28,14 +28,14 @@ export const ACTION_LABEL: Record<string, string> = {
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
   'vault.lock': 'Vault gesperrt', 'vault.totp.reset': 'Vault-TOTP zurückgesetzt',
   'vault.unseal.share': 'Vault: Schlüsselteil eingegeben', 'vault.unseal': 'Vault nach Neustart entsperrt', 'vault.unseal.reset': 'Vault: Entsperrvorgang verworfen', 'vault.seal': 'Vault versiegelt (OpenBao)', 'vault.totp.confirm': 'Vault-Code zur Bestätigung', 'vault.sealright.start': 'Recht zum Versiegeln: Einrichtung begonnen', 'vault.sealright.share': 'Recht zum Versiegeln: Schlüsselteil eingegeben', 'vault.sealright.cancel': 'Recht zum Versiegeln: Vorgang verworfen', 'vault.sealright.granted': 'Recht zum Versiegeln eingerichtet',
-  'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'onboarding.create': 'Onboarding gestartet', 'onboarding.update': 'Onboarding geändert', 'onboarding.delete': 'Onboarding gelöscht', 'onboarding.template': 'Onboarding-Vorlage geändert', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
+  'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'offboarding.create': 'Offboarding gestartet', 'offboarding.update': 'Offboarding geändert', 'offboarding.transfer': 'Offboarding: an Nachfolge übertragen', 'offboarding.close': 'Offboarding abgeschlossen', 'offboarding.cancel': 'Offboarding abgebrochen', 'offboarding.reopen': 'Offboarding wieder geöffnet', 'offboarding.delete': 'Offboarding gelöscht', 'offboarding.template': 'Offboarding-Vorlage geändert', 'onboarding.create': 'Onboarding gestartet', 'onboarding.update': 'Onboarding geändert', 'onboarding.delete': 'Onboarding gelöscht', 'onboarding.template': 'Onboarding-Vorlage geändert', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
   { value: 'vault', label: 'Vault' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
-  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'meeting', label: 'Besprechungen' }, { value: 'team_calendar', label: 'Anwesenheit' }, { value: 'system', label: 'System & Protokoll' },
+  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'offboarding', label: 'Offboarding' }, { value: 'meeting', label: 'Besprechungen' }, { value: 'team_calendar', label: 'Anwesenheit' }, { value: 'system', label: 'System & Protokoll' },
 ];
 
 const short = (h?: string | null) => (h ? `${h.slice(0, 8)}…${h.slice(-4)}` : '–');

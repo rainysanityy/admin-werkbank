@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.5"
+version: "1.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -59,6 +59,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 * Inhaberinnen und Inhaber von Funktions- oder Personenpostfächern in der Adressliste des CSV-Erstellers,
 * Personen, deren Benutzerkonten oder Zertifikate im Vault abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail),
 * neue Beschäftigte während ihres Onboardings,
+* ausscheidende Beschäftigte und Externe während ihres Offboardings,
 * Teilnehmende von Besprechungen (auch Gäste ohne Konto),
 * Beschäftigte, deren Abwesenheit, Vertretung oder Rufbereitschaft eingetragen ist,
 * Beschäftigte externer Dienstleister mit der Rolle *Extern*.
@@ -83,6 +84,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Türtransponder | Nummer, Schließprofil, **an wen ausgegeben** (Name und Abteilung als Freitext), Ausgabe- und Rückgabedatum, Ticket, Notiz; Verlauf mit handelnder Person | Beschäftigte, Fremdfirmen, Praktikanten mit Transponder; UHD, Admins |
 | Meine Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
 | Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate/Patin, Notiz; je Schritt erledigt von (Name) und Zeitpunkt | neue Beschäftigte, Admins |
+| Offboarding | Name der ausscheidenden Person, optional Konto-Kennung und Anmeldename, letzter Arbeitstag, Nachfolge (Name, Konto-Kennung), Notiz, Abschluss (wer, wann, Begründung, offener Stand als Zahlen); je Schritt erledigt von (Name) und Zeitpunkt. **Was die Person noch hat** (Geräte, Transponder, Aufgaben, Doku, Vault-Einträge, Vertretungen, Konto-Status) wird **nicht** gespeichert, sondern bei jeder Anzeige aus den übrigen Bereichen gelesen; Vault-Namen nur für Admins | ausscheidende Beschäftigte, Nachfolge, Admins |
 | Besprechungen | Titel, Reihe, Datum, Ort, Leitung, Protokollführung, Tagesordnung, Notizen; je teilnehmender Person Name, optional Konto-Kennung, Funktion und **Teilnahme** (anwesend, entschuldigt, fehlt); Beschlüsse und Aufgaben mit verantwortlicher Person und Fälligkeit; angelegt/geändert/abgeschlossen von | Teilnehmende, Verantwortliche, Leitung |
 | Anwesenheit & Vertretung | Name (optional Konto-Kennung), Art (persönlich abwesend **ohne Grund**, dienstlich abwesend, mobiles Arbeiten, Rufbereitschaft), Zeitraum, Vertretung, Erreichbarkeit in der Rufbereitschaft (Freitext, gedacht für ein Funktionsgerät), Bemerkung; geändert von. **Keine Gesundheitsdaten:** *persönlich abwesend* nennt keinen Grund, Urlaub und Krankheit sind nicht unterscheidbar (Art. 9 DSGVO); die Oberfläche weist darauf hin | Beschäftigte, Vertretungen |
 | Wiederkehrende Aufgaben | Titel, Beschreibung, Checkliste, Rhythmus, zuständige Person (Konto-Kennung), Bezug zu Server/Monitor/Projekt; angelegt/geändert von | Zuständige |
@@ -212,6 +214,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Besprechungen | bis zur Löschung durch die anlegende Person oder Admins; Ergebnisprotokolle sind Unterlagen der Organisation (Aufbewahrung nach Aktenplan); jährliche Durchsicht, Teilnahme-Angaben nicht zur Leistungs- oder Verhaltenskontrolle | manuell |
 | Wiederkehrende Aufgaben | bis zur Löschung der Regel; angelegte Aufgaben wie alle Aufgaben | manuell; jährliche Durchsicht |
 | Dokumentation: Überprüfungen | solange die Seite besteht (Nachweis der Aktualität), mit der Seite gelöscht | automatisch mit der Seite |
+| Offboarding | 400 Tage nach Abschluss oder Abbruch (Nachweis der Rückgabe und Kontosperre über den Jahreswechsel; die Belege selbst liegen im Lagerjournal, Transponder-Verlauf und Protokoll); laufende bis zum Abschluss | täglicher Löschlauf |
 | Onboarding | bis 1 Jahr nach Abschluss; danach löschen (jährliche Durchsicht unter *Onboarding intern → Abgeschlossen*) | manuell |
 | Gelöschte Konten | sofort in Keycloak und in den Werkbank-Daten der Person; Protokoll, Aufgabenverlauf und Lagerjournal bleiben bis zu ihren Fristen (Nachweis) | automatisch beim Löschen |
 | Server, Netze, Vault, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
@@ -313,3 +316,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 1.3 | Dezember 2026 | Lager: Ausgabe mit Keycloak-Konto verknüpft, Personen- und Ticketansicht, Konto-Status, Abruf durch das Portal |
 | 1.4 | Dezember 2026 | Besprechungen (Teilnahme je Person) und Anwesenheit & Vertretung (ohne Gesundheitsdaten, Löschung nach 400 Tagen) |
 | 1.5 | Dezember 2026 | Wiederkehrende Aufgaben, Verantwortliche und Überprüfungen der Doku, Startseite je Rolle; *Heute im Team* auf der Startseite nur mit Freigabe *Anwesenheit* |
+| 1.6 | Dezember 2026 | Offboarding: Daten (Inventar wird nicht gespeichert, nur live gelesen), Betroffene, Löschung 400 Tage nach Abschluss |

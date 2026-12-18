@@ -1267,7 +1267,7 @@ Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhal
 
 ## Berechtigungen je Rolle
 
-Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll. Werkzeuge mit eigener Seite (**Dokumentation**, **Onboarding intern**, **Besprechungen**, **Anwesenheit & Vertretung**) stehen darunter mit *Aus*, *Lesen* oder *Bearbeiten*; das ist dieselbe Freigabe wie unter *Einstellungen → Rollen*.
+Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll. Werkzeuge mit eigener Seite (**Dokumentation**, **Onboarding intern**, **Offboarding**, **Besprechungen**, **Anwesenheit & Vertretung**) stehen darunter mit *Aus*, *Lesen* oder *Bearbeiten*; das ist dieselbe Freigabe wie unter *Einstellungen → Rollen*.
 
 ![Werkzeug-Berechtigungen](../screenshots/203-werkzeuge-berechtigungen.png)
 
@@ -1306,6 +1306,46 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 **Vorlagen:** Unter *Onboarding intern → Vorlagen* passen Admins die Schritte je Rolle an (hinzufügen, ändern, verschieben, löschen); **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf **neue** Onboardings. Links in Schritten dürfen nur auf Seiten der Werkbank zeigen.
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
+
+# Offboarding
+
+Unter **Werkzeuge → Offboarding** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*, Standard *Aus*) wird der **Austritt** einer Person abgearbeitet: das Gegenstück zum Onboarding. Ein Offboarding hat zwei Teile:
+
+* **Was die Person noch hat:** Die Werkbank sucht bei jedem Aufruf **live** alles zusammen, was noch an der Person hängt: ausgegebene **Geräte** und **Transponder** (auch als verloren gemeldete), **offene Aufgaben** und **wiederkehrende Aufgaben**, **Doku**, für die sie verantwortlich ist, eigene **Vault-Einträge** (persönliche SSH-Schlüssel, RDP-Zugänge), **Vertretungen** und **Rufbereitschaft** nach dem letzten Tag, Patenschaften in laufenden **Onboardings** und den Status des **Keycloak-Kontos**. Jeder Bereich zeigt eine Zahl; grün heißt erledigt.
+* **Checkliste** in drei Phasen: *Vor dem letzten Tag*, *Letzter Tag*, *Danach*. Jeder Schritt sagt, wer zuständig ist (*IT*, *User-Help-Desk*, *Führungskraft*), und führt mit **Öffnen** auf die passende Seite.
+
+![Offboarding-Übersicht: laufende Austritte mit offenen Punkten](../screenshots/218-offboarding.png)
+
+**Offboarding starten:** Person suchen (Werkbank-Personen und Keycloak-Konten, auch ohne Werkbank-Zugang), letzten Arbeitstag und optional die **Nachfolge** eintragen. Mit Konto findet die Werkbank Aufgaben, Doku, Vault-Einträge und den Konto-Status; ohne Konto (z. B. Externe) nur Lager und Doku über den Namen. Für ein Konto läuft immer nur ein Offboarding.
+
+![Offboarding starten mit Person und Nachfolge](../screenshots/224-offboarding-starten.png)
+
+Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste und die Punkte, die noch bei der Person sind. Ist der letzte Tag erreicht, wird der Rand der Karte rot.
+
+![Offboarding einer Person: was sie noch hat und Checkliste](../screenshots/219-offboarding-detail.png)
+
+**In der Detailansicht:**
+
+* **Im Lager zurücknehmen** öffnet *Lager → Personen* mit der Person; dort geht die **Sammelrücknahme** mit einer Unterschrift.
+* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
+* **Konto sperren** (nur Admins) sperrt das Keycloak-Konto und beendet alle Sitzungen, für Werkbank und Service-Portal. Entsperren geht unter *Einstellungen → Nutzer*.
+* Vault-Einträge löschen Admins im **Vault**; andere Rollen sehen nur die Anzahl, keine Namen.
+
+![Aufgaben an die Nachfolge übertragen](../screenshots/221-offboarding-uebertragen.png)
+
+![Konto direkt aus dem Offboarding sperren](../screenshots/222-offboarding-konto-sperren.png)
+
+**Abschließen:** Ist nichts mehr offen, schließt **Abschließen** das Offboarding sofort. Ist noch etwas offen (z. B. ein Laptop kommt per Post), geht es nur mit **Begründung**; der offene Stand wird mit dem Abschluss festgehalten und steht im Protokoll. **Abbrechen** ist für Austritte, die doch nicht stattfinden. Beides lässt sich **wieder öffnen**.
+
+![Abschließen mit offenen Punkten nur mit Begründung](../screenshots/223-offboarding-abschliessen.png)
+
+**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an alle Admins und an die Person, die das Offboarding angelegt hat.
+
+**Vorlage:** Unter *Offboarding → Vorlage* passen Admins und Rollen mit *Offboarding: Bearbeiten* die Schritte an; **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf neue Offboardings.
+
+![Offboarding-Vorlage](../screenshots/225-offboarding-vorlage.png)
+
+**Aufbewahrung:** Abgeschlossene und abgebrochene Offboardings löscht die Werkbank **400 Tage** nach dem Abschluss selbst. Löschen von Hand bleibt Admins vorbehalten.
 
 # Besprechungen
 

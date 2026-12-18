@@ -63,6 +63,9 @@ const serverRoutes = (
 const OnboardingList = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingList })));
 const OnboardingDetail = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingDetail })));
 const OnboardingTemplates = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingTemplates })));
+const OffboardingList = lazy(() => import('./pages/Offboarding').then((m) => ({ default: m.OffboardingList })));
+const OffboardingDetail = lazy(() => import('./pages/Offboarding').then((m) => ({ default: m.OffboardingDetail })));
+const OffboardingTemplate = lazy(() => import('./pages/Offboarding').then((m) => ({ default: m.OffboardingTemplate })));
 const stockRoutes = (
   <>
     <Route path="/lager" element={<Stock />} />
@@ -89,6 +92,13 @@ const onboardingRoutes = (
     <Route path="/werkzeuge/onboarding" element={<OnboardingList />} />
     <Route path="/werkzeuge/onboarding/vorlagen" element={<OnboardingTemplates />} />
     <Route path="/werkzeuge/onboarding/:id" element={<OnboardingDetail />} />
+  </>
+);
+const offboardingRoutes = (
+  <>
+    <Route path="/werkzeuge/offboarding" element={<OffboardingList />} />
+    <Route path="/werkzeuge/offboarding/vorlage" element={<OffboardingTemplate />} />
+    <Route path="/werkzeuge/offboarding/:id" element={<OffboardingDetail />} />
   </>
 );
 const MeetingList = lazy(() => import('./pages/Meetings').then((m) => ({ default: m.MeetingList })));
@@ -144,6 +154,7 @@ export default function App() {
             {pageLevel(me, 'server') ? serverRoutes : null}
             {pageLevel(me, 'doku') ? docRoutes : null}
             {pageLevel(me, 'onboarding') ? onboardingRoutes : null}
+            {pageLevel(me, 'offboarding') ? offboardingRoutes : null}
             {pageLevel(me, 'besprechungen') ? meetingRoutes : null}
             {pageLevel(me, 'anwesenheit') ? <Route path="/werkzeuge/anwesenheit" element={<TeamCalendar />} /> : null}
             {pageLevel(me, 'zertifikate') ? <Route path="/zertifikate" element={<Certificates />} /> : null}
@@ -190,6 +201,7 @@ export default function App() {
           <Route path="/werkzeuge/:tool" element={<Tools />} />
           {stockRoutes}
           {onboardingRoutes}
+          {offboardingRoutes}
           {meetingRoutes}
           <Route path="/werkzeuge/anwesenheit" element={<TeamCalendar />} />
           <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />

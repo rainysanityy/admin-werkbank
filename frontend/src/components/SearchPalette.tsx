@@ -33,6 +33,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'Werkzeuge', link: '/werkzeuge', icon: 'apps' },
   { title: 'Meine Links', link: '/links', icon: 'bookmark' },
   { title: 'Onboarding intern', link: '/werkzeuge/onboarding', icon: 'rocket', page: 'onboarding', words: 'einarbeitung neue mitarbeiter checkliste' },
+  { title: 'Offboarding', link: '/werkzeuge/offboarding', icon: 'user_x', page: 'offboarding', words: 'austritt ausscheiden kündigung ruhestand konto sperren rückgabe übergabe nachfolge' },
   { title: 'Besprechungen', link: '/werkzeuge/besprechungen', icon: 'presentation', page: 'besprechungen', words: 'protokoll sitzung jour fixe runde beschluss teilnehmer anwesenheitsliste notizen' },
   { title: 'Anwesenheit & Vertretung', link: '/werkzeuge/anwesenheit', icon: 'calendar_user', page: 'anwesenheit', words: 'urlaub abwesenheit persönlich dienstlich dienstreise vertretung rufbereitschaft bereitschaft wer ist da mobil' },
   { title: 'Protokoll', link: '/einstellungen/protokoll', icon: 'history', admin: true, words: 'audit' },

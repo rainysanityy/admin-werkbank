@@ -24,6 +24,8 @@ export const PAGE_CATALOG = [
   // Seit Migration 049: Werkzeuge für die Leitungsebene (Standard Aus)
   { id: 'besprechungen', name: 'Besprechungen', prefixes: ['/api/meetings'] },
   { id: 'anwesenheit', name: 'Anwesenheit & Vertretung', prefixes: ['/api/team-calendar'] },
+  // Seit Migration 055: Offboarding (Standard Aus)
+  { id: 'offboarding', name: 'Offboarding', prefixes: ['/api/offboarding', '/api/offboarding-template'] },
 ] as const satisfies readonly { id: string; name: string; prefixes: readonly string[]; readOnly?: boolean }[];
 export type PageId = (typeof PAGE_CATALOG)[number]['id'];
 export const PAGE_IDS = PAGE_CATALOG.map((p) => p.id) as PageId[];

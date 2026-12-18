@@ -1591,3 +1591,28 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
   font: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
 .multi-pick .multi-add:focus { outline: none; }
 .task-link-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+/* ---------------------------------------------------------------- Offboarding (nutzt die Onboarding-Bausteine) */
+.off-card, .off-hero { --onb-accent: var(--md-ext-color-warning); --onb-soft: var(--md-ext-color-warning-container); --onb-on-soft: var(--md-ext-color-on-warning-container); }
+.off-card.due { border-top-color: var(--md-sys-color-error); }
+.off-phasebar { grid-template-columns: repeat(3, 1fr); }
+.off-open-chips { gap: 6px; }
+.off-note { white-space: pre-line; color: var(--md-sys-color-on-surface-variant); }
+.off-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.off-layout-inv, .off-layout-steps { min-width: 0; }
+.off-inv-title { margin-bottom: 12px; }
+.off-inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.off-inv { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.off-inv.open { border-left: 4px solid var(--md-ext-color-warning); }
+.off-inv.clear { opacity: .7; }
+.off-inv-head { display: flex; align-items: center; gap: 10px; }
+.off-inv-head h3 { flex: 1 1 auto; min-width: 0; }
+.off-inv-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; flex: none;
+  background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+.off-inv.open .off-inv-icon { background: var(--md-ext-color-warning-container); color: var(--md-ext-color-on-warning-container); }
+.off-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.off-list li { padding: 4px 0; border-top: 1px solid var(--md-sys-color-outline-variant); overflow-wrap: anywhere; }
+.off-list li:first-child { border-top: 0; }
+.off-inv-actions { gap: 6px; }
+.mt-16 { margin-top: 16px; }
+@media (max-width: 1100px) { .off-layout { grid-template-columns: 1fr; } }
+.off-list li > .muted { display: block; }

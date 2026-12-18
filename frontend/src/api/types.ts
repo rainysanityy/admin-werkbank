@@ -175,7 +175,7 @@ export interface HardeningData {
   summary: { pass: number; fail: number; warn: number; info: number; na: number; skip: number; score: number | null };
 }
 export type Access = 'admin' | 'uhd' | 'lead' | 'extern' | 'none';
-export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit';
+export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit' | 'offboarding';
 export interface RolePageGrant { page: RolePage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by?: string; granted_at?: string }
 export interface RolesAdmin {
   roles: ('uhd' | 'lead' | 'extern')[];
@@ -371,6 +371,36 @@ export interface Onboarding { id: string; person_name: string; username: string;
   phases?: { phase: OnbPhase; total: number; done: number }[]; next?: { title: string; owner: OnbOwner } | null; steps?: OnbStep[] }
 export interface OnbTemplateStep { phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string }
 export interface OnbTemplate { steps: OnbTemplateStep[]; custom: boolean; updated_by?: string; updated_at?: string }
+
+/* ---------------------------------------------------------------- Offboarding */
+export type OffPhase = 'before' | 'lastday' | 'after';
+export type OffOwner = 'it' | 'uhd' | 'lead';
+export type OffInventoryKind = 'devices' | 'transponders' | 'tasks' | 'recurrences' | 'docs' | 'vault' | 'deputy' | 'oncall' | 'mentor' | 'account';
+export interface OffStep { id: string; position: number; phase: OffPhase; title: string; description: string; owner: OffOwner; link: string; done_at: string | null; done_by: string }
+export interface OffTemplateStep { phase: OffPhase; title: string; description: string; owner: OffOwner; link: string }
+export interface OffTemplate { steps: OffTemplateStep[]; custom: boolean; updated_by?: string; updated_at?: string }
+export interface OffInventory {
+  account: { state: 'active' | 'disabled' | 'deleted' | 'unknown' | 'none'; username: string | null; werkbank_role: string | null };
+  devices: { id: string; article: string; serial_no: string; ticket: string; since: string | null }[];
+  transponders: { id: string; number: string; kind: string; status: string; since: string | null }[];
+  tasks: { id: string; number: number; title: string; status: string; due_date: string | null }[];
+  recurrences: { id: string; title: string; next_due: string }[];
+  docs: { id: string; title: string; review_due: string | null }[];
+  vault: { count: number; items: { id: string; name: string; kind: string }[] | null };
+  deputy: { id: string; person_name: string; kind: string; start_date: string; end_date: string }[];
+  oncall: { id: string; start_date: string; end_date: string }[];
+  mentor: { id: string; person_name: string }[];
+  open: Partial<Record<OffInventoryKind, number>>;
+  open_total: number;
+}
+export interface Offboarding {
+  id: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
+  note: string; status: 'active' | 'done' | 'cancelled'; close_note: string; open_at_close: Record<string, number> | null;
+  created_by: string; created_at: string; closed_by: string; closed_at: string | null; version: number; total: number; done: number;
+  phases?: { phase: OffPhase; total: number; done: number }[]; open?: Partial<Record<OffInventoryKind | 'steps', number>> | null;
+  steps?: OffStep[]; inventory?: OffInventory | null; can?: { tasks: boolean; docs: boolean; account: boolean };
+}
+export interface OffPerson { sub: string; username: string; name: string; werkbank_role: string | null; enabled: boolean | null }
 
 /** OpenBao-Entsperrung (Unseal) nach Neustart */
 export interface SealState {

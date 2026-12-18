@@ -67,6 +67,10 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/102-konto-loeschen.png" alt="Konto löschen"><br><sub><b>Konto löschen</b> – mit Bestätigung, eigene Daten werden aufgeräumt</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/218-offboarding.png" alt="Offboarding"><br><sub><b>Offboarding</b> – laufende Austritte mit dem, was noch offen ist</sub></td>
+    <td width="50%"><img src="docs/screenshots/219-offboarding-detail.png" alt="Offboarding einer Person"><br><sub><b>Offboarding einer Person</b> – was sie noch hat, Übergabe an die Nachfolge, Checkliste</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/191-besprechung-anwesenheitsliste.png" alt="Besprechung"><br><sub><b>Besprechungen</b> – Anwesenheitsliste, Beschlüsse, Aufgaben direkt ins Kanban</sub></td>
     <td width="50%"><img src="docs/screenshots/196-anwesenheit.png" alt="Anwesenheit"><br><sub><b>Anwesenheit &amp; Vertretung</b> – wer ist da, wer vertritt, Rufbereitschaft</sub></td>
   </tr>
@@ -213,6 +217,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
 | **Links** | **Abteilungs-Links** für alle (nur Admins pflegen, protokolliert) und persönliche **Meine Links**, beide auch auf der Startseite. |
 | **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
+| **Offboarding** | Austritt als Checkliste in drei Phasen; zeigt live, was die Person noch hat (Geräte, Transponder, Aufgaben, Doku, Vault, Vertretungen, Konto), überträgt Aufgaben und Doku an die Nachfolge, sperrt das Konto; Abschluss mit offenen Punkten nur mit Begründung. |
 | **Besprechungen** | Protokoll je Termin mit **Anwesenheitsliste** (anwesend, entschuldigt, fehlt), Tagesordnung, Beschlüssen, Aufgaben und Informationen; Aufgaben per Knopf **ins Kanban** (Zuständige, Fälligkeit, Projekt) mit Live-Stand; Reihen und **Folgetermin** mit offenen Aufgaben; Abschließen, Drucken/PDF. Für die Leitungsebene freigebbar. |
 | **Anwesenheit & Vertretung** | Wer ist heute da, wer vertritt wen, wer hat **Rufbereitschaft** (mit Erreichbarkeit); Monatsübersicht je Person, Liste mit Arbeitstagen; persönlich abwesend (ohne Grund), dienstlich abwesend, mobiles Arbeiten; Hinweis, wenn die Vertretung selbst fehlt; Löschung nach 400 Tagen. |
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |

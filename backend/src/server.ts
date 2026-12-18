@@ -14,6 +14,7 @@ import { runRecurrences } from './routes/taskRecurrences.js';
 import { PageAccess } from './pageAccess.js';
 import { purgeWhiteboardTombstones } from './routes/whiteboard.js';
 import { purgeTeamCalendar } from './routes/teamCalendar.js';
+import { offboardingNotices, purgeOffboardings } from './routes/offboarding.js';
 import { runRecordingRetention } from './routes/recordings.js';
 import { parseDays, parseHours, purgeLoginEvents } from './routes/security.js';
 import { accessReviewNotice } from './routes/accessReviews.js';
@@ -147,6 +148,8 @@ async function runRetention(): Promise<void> {
   await purgeWhiteboardTombstones(pool).catch((err) => app.log.error({ err }, 'whiteboard purge failed'));
   await purgeTeamCalendar(pool).then((n) => { if (n) app.log.info({ teamCalendarDeleted: n }, 'team calendar retention'); })
     .catch((err) => app.log.error({ err }, 'team calendar retention failed'));
+  await purgeOffboardings(pool).then((n) => { if (n) app.log.info({ offboardingsDeleted: n }, 'offboarding retention'); })
+    .catch((err) => app.log.error({ err }, 'offboarding retention failed'));
   await pool.query('SELECT purge_transponder_events($1) AS n', [env.TRANSPONDER_HISTORY_DAYS])
     .then((r) => app.log.info({ transponderEventsDeleted: r.rows[0]?.n }, 'transponder history retention'))
     .catch((err) => app.log.error({ err }, 'transponder retention failed'));
@@ -191,6 +194,7 @@ const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningRepo
   .then(() => runRecurrences(pool, recurrencePages))
   .then((r) => { if (r.created || r.skipped) app.log.info({ recurrences: r }, 'recurring tasks created'); })
   .then(() => taskDueNotices(pool))
+  .then(() => offboardingNotices(pool))
   .then(() => purgeLoginEvents(pool, env.LOGIN_EVENTS_DAYS))
   .then(() => accessReviewNotice(pool))
   .catch((err) => app.log.error({ err }, 'notice job failed'));

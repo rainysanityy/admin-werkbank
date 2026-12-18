@@ -23,6 +23,7 @@ import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
 import { transponderRoutes } from './routes/transponders.js';
 import { onboardingRoutes } from './routes/onboarding.js';
+import { offboardingRoutes } from './routes/offboarding.js';
 import { stockPeopleRoutes } from './routes/stockPeople.js';
 import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
 import { userRoutes } from './routes/users.js';
@@ -202,6 +203,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(transponderRoutes, { pool: opts.pool });
   await app.register(stockPeopleRoutes, { pool: opts.pool, kc: opts.kc ?? null, portalUrl: opts.portalUrl ?? null });
   await app.register(onboardingRoutes, { pool: opts.pool });
+  await app.register(offboardingRoutes, { pool: opts.pool, kc: opts.kc ?? null, pages: pageAccess });
   await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''] });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });

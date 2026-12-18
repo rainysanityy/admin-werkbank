@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -321,6 +321,13 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Prüfdatum und Verantwortliche der Dokumentation:** jede Seite kann eine verantwortliche Person und ein Prüfintervall haben (ISMS.1.A11 Aufrechterhaltung, ORP.1.A1 Verantwortlichkeiten). Bestätigte Überprüfungen sind unveränderlich (Datenbankrechte nur `SELECT`, `INSERT`) und protokolliert (`doc.review`). Die Glocke erinnert die Verantwortlichen; Seiten in Ordnern, die eine Rolle nicht sehen darf, erscheinen auch auf ihrer Startseite nicht.
 * **Startseite je Rolle:** Vorgaben ändern nur Admins (`/api/home/rollen`, Protokoll `home.role_layout`). Die Vorgabe bestimmt nur Reihenfolge und Breite von Karten; welche Daten geliefert werden, entscheidet weiter das Backend nach Seitenfreigaben. Die Vorschau *Gestalten* zeigt die Karten einer Rolle mit den Daten der Admin-Person, nicht mit denen anderer.
 
+## Offboarding (ab Dezember 2026)
+
+* **Ziel (ORP.2.A1, ORP.4.A4):** Beim Austritt werden Betriebsmittel zurückgegeben, Zuständigkeiten übergeben und Zugänge entzogen. Die Werkbank zeigt dafür live, was an der Person noch hängt (Geräte, Transponder, Aufgaben, Doku-Verantwortung, eigene Vault-Einträge, Vertretungen nach dem letzten Tag, Konto-Status in Keycloak), und führt durch eine Checkliste bis zur Kontosperre und zum Ändern von Kennwörtern, die die Person kannte.
+* **Rechte:** Seiten-Freigabe *Offboarding* (Standard *Aus*). Vault-Einträge sehen andere Rollen nur als Anzahl; Doku-Titel nur aus Ordnern, die die Rolle sehen darf. **Übertragen** an die Nachfolge prüft serverseitig zusätzlich *Aufgaben* bzw. *Dokumentation: Bearbeiten*; Aufgaben übernimmt nur ein Konto, das Aufgaben bearbeiten darf. **Konto sperren** nutzt die Admin-Schnittstelle der Nutzerverwaltung (letzter Admin geschützt, Sitzungen werden beendet).
+* **Nachweis:** Abschluss mit offenen Punkten nur mit Begründung; der offene Stand wird als Zahlen festgehalten. Alle Aktionen im Protokoll (`offboarding.*`, `user.disable`). Glocke 3 Tage vor dem letzten Tag und danach wöchentlich, solange Schritte offen sind.
+* **Restrisiko:** Was nicht in der Werkbank steht (Postfach, Dateifreigaben, Gruppen außerhalb Keycloak), deckt nur die Checkliste ab; die Vorlage enthält dafür eigene Schritte.
+
 ## Sicherheit über alle Server: Härtung, Anmeldungen, Zugriffsprüfung (ab Dezember 2026)
 
 * **Härtung aller Server:** Der Patch-Agent (ab 1.1) schickt den Bericht von `security-report.sh` mit; die Werkbank speichert je Server den letzten Bericht und warnt bei Abweichungen (SYS.1.1.A6, OPS.1.1.3). Weg und Schutz wie beim Patch-Stand: Push vom Server, Token je Server (SHA-256 gespeichert), `AGENT_ALLOW_CIDR`, eigene nginx-Location mit 1 MB Grenze und Rate-Limit, strenge Schemaprüfung (nur bekannte Felder, Längen begrenzt). Der Bericht ist eine **Selbstauskunft** des Servers: ein übernommener Server kann einen falschen Bericht senden. Deshalb ersetzt er keine stichprobenartige Prüfung vor Ort.
@@ -433,3 +440,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.2 | Dezember 2026 | Keine Datei-Uploads mehr (Dokumentation, Editor-Bilder, Werkzeuge), Datei-Konverter entfernt; R18 neu bewertet. Ausnahme Zertifikate (.p12) |
 | 1.3 | Dezember 2026 | Besprechungen (Kanban-Übernahme nur mit *Aufgaben: Bearbeiten*, Abschluss unveränderlich) und Anwesenheit & Vertretung (ohne Gesundheitsdaten) |
 | 1.4 | Dezember 2026 | Wiederkehrende Aufgaben (einmalige Anlage im Cluster), Prüfdatum und Verantwortliche der Doku, Startseite je Rolle (nur Admins) |
+| 1.5 | Dezember 2026 | Offboarding (Rechte, Nachweis, Restrisiko) |
