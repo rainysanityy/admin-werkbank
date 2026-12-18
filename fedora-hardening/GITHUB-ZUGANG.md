@@ -1,7 +1,7 @@
 # GitHub-Zugang der Server per Deploy-Key
 
-Die Repositories `servicerequest`, `admin-werkbank`, `logserver` und `keycloak` sind (bzw. werden) **privat**.
-Server holen sich Updates dann nur noch mit einem **Deploy-Key**: ein SSH-Schlüssel, der in GitHub an genau
+`logserver` und `keycloak` sind **privat**; `servicerequest` und `admin-werkbank` bleiben öffentlich (CI-Minuten sind bei
+öffentlichen Repos frei) und lassen sich weiter per HTTPS klonen. Für private Repos holen sich Server Updates nur mit einem **Deploy-Key**: ein SSH-Schlüssel, der in GitHub an genau
 **ein** Repository gebunden ist und dort nur **lesen** darf. Fällt ein Server weg, wird nur sein Schlüssel gelöscht.
 
 Das Skript [`scripts/github-zugang.sh`](scripts/github-zugang.sh) (identische Kopie in allen vier Repos) erledigt

@@ -2,9 +2,9 @@
 # =============================================================================
 #  Admin-Werkbank – Installation in einem Schritt (interaktiv)
 #
-#    sudo dnf -y install git nmap-ncat
-#    ./github-zugang.sh klonen rainysanityy/admin-werkbank ~/admin-werkbank   # Deploy-Key (Repo ist privat),
-#    cd ~/admin-werkbank && sudo ./install.sh                                  # siehe fedora-hardening/GITHUB-ZUGANG.md
+#    sudo dnf -y install git
+#    git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git
+#    cd admin-werkbank && sudo ./install.sh
 #
 #  Fragt die nötigen Angaben ab (mit Vorschlägen), speichert sie in /root/werkbank-install.conf
 #  und startet install/werkbank-install.sh. Danach optional gleich die Keycloak-Einrichtung.

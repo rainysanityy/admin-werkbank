@@ -234,9 +234,9 @@ Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ip
 Für einen frisch installierten Fedora Server, bei dem nur der Proxy für `dnf` eingerichtet ist (Details und Abnahme: [Installationsanleitung](docs/pdf/Installationsanleitung.pdf)):
 
 ```bash
-sudo dnf -y install git nmap-ncat
-./github-zugang.sh klonen rainysanityy/admin-werkbank ~/admin-werkbank   # Deploy-Key, siehe fedora-hardening/GITHUB-ZUGANG.md
-cd ~/admin-werkbank && sudo ./install.sh                    # fragt Hostname, Portal, Admins, Netze ab und installiert
+sudo dnf -y install git
+git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git
+cd admin-werkbank && sudo ./install.sh                    # fragt Hostname, Portal, Admins, Netze ab und installiert
 sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden
 sudo werkbank-ctl docker compose up -d --force-recreate backend
 sudo systemctl reboot
