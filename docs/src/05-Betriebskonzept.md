@@ -71,7 +71,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 
 **Patch-Agenten:** aus `AGENT_ALLOW_CIDR` (Standard `all`) nur `/agent/` (Skripte zum Herunterladen, nur GET) und `/api/agent/patch-report` (POST mit Agent-Token, Rate-Limit). Schutz über das Token je Server; wer will, schränkt auf ein Servernetz ein. Mit `PATCH_STRICT_IP=1` (Standard `0`) nimmt das Backend Berichte zusätzlich nur von der in der Inventarliste hinterlegten IP an.
 
-**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf, nie umgekehrt.
+**Kopplung mit dem Service-Portal** (nur wenn `INTEGRATION_ENABLED=1`): aus `INTEGRATION_ALLOW_CIDR` nur `/api/integration/`. Das Portal ruft die Werkbank auf. Einzige Gegenrichtung: der **Zertifikats-Push** – die Werkbank (Backend) ruft `POST /api/integration/werkbank/tls` des Portals auf, um ein TLS-Zertifikat aus dem Vault auszurollen, angemeldet mit ihrem Keycloak-Dienstkonto `werkbank-admin-api`; das Portal nimmt das nur von der IP der Werkbank an (`WERKBANK_PUSH_ALLOW_CIDR`). Danach prüft die Werkbank per TLS-Handshake auf Port 443 des Portals.
 
 ## Verzeichnisse auf dem Server
 
@@ -100,7 +100,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung), Löschung alter Benachrichtigungen |
 | täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
 | halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
-| täglich (automatisch) | Löschung von SSH-Sitzungen und -Aufzeichnungen nach `SSH_RECORDING_DAYS` (Standard 180 Tage), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
+| täglich (automatisch) | Löschung von SSH-/RDP-Sitzungen und -Aufzeichnungen nach Frist (Standard 180 Tage, *Sicherheit → SSH-Sitzungen → Aufbewahrung*) und oberhalb der Speichergrenze (Standard 20 GB, älteste zuerst; läuft stündlich), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
 | wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
 | bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
 | bei Austritt / Auftragsende | Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen |
@@ -143,9 +143,14 @@ Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gat
 
 Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), hochgeladene Dateien ebenfalls in der Datenbank und damit im normalen Backup. Seiten mit eingebetteten Bildern dürfen bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`); Bilder werden schon im Browser auf höchstens 1600 Pixel verkleinert. Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
 
-## Zentrale Protokollierung (optional)
+## Zentrale Protokollierung
 
-Mit `LOG_SERVER=host:port` bei `harden.sh` leitet rsyslog alle Protokolle per TCP an den Log-Server weiter (1 GB Puffer auf der Platte bei Ausfall). Prüfen: `systemctl status rsyslog`, *Einstellungen → Härtung* zeigt die Weiterleitung als erfüllt.
+Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) eingerichtet (Anleitung, Betrieb und Restrisiken: README im Repo `logserver`). Jeder Server wird mit `werkbank-log-client.sh` angebunden (Zertifikatsantrag → `logserver-ctl client-signieren NAME IP` auf dem Log-Server → Block zurück einfügen; SSH-Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*). Bei der Werkbank zusätzlich `LOG_SERVER=<log-server>` in `/root/werkbank-install.conf`. rsyslog puffert bei Ausfall bis zu 1 GB und sendet nach.
+
+* **Täglich/laufend (automatisch):** Timer `logserver-wartung` versiegelt die Vortage, löscht nach `LOG_RETENTION_DAYS` (Standard 180 Tage) und warnt bei voller Platte (ab 80 %) und bei Servern, die seit 24 h nichts gesendet haben.
+* **Wöchentlich (automatisch):** Vollprüfung der Siegelkette (`logserver-pruefung`). *Sicherheit* zeigt das Ergebnis.
+* **Monatlich:** `sudo logserver-ctl clients` – alle Server angebunden? Zertifikate laufen in 2 Jahren ab (Warnung 30 Tage vorher).
+* **Abweichung in der Siegelkette:** Sicherheitsvorfall – Log-Server nicht neu starten, Befund sichern, ISB informieren (README, Abschnitt Betrieb).
 
 ## Härtung: neue Prüfungen
 
@@ -199,6 +204,23 @@ Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao ve
 `./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe). Oberfläche und Skript arbeiten auf demselben Vorgang: Teile aus beiden Wegen zählen zusammen.
 
 Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL_DISTINCT=0` gesetzt werden. Das hebt das Vier-Augen-Prinzip auf und erscheint in der Härtungsübersicht als Warnung.
+
+## OpenBao versiegeln
+
+**Wann:** Verdacht auf kompromittiertes Admin-Konto oder Server, Verlust eines Schlüsselteils mit Verdacht auf Missbrauch, vor Arbeiten an OpenBao oder auf Anweisung der IT-Sicherheit.
+
+**Über die Oberfläche:** Admin öffnet **Vault → Versiegeln**, trägt den Grund ein und bestätigt mit dem eigenen Vault-Code. Protokoll `vault.seal` (Grund, Zahl laufender SSH-/RDP-Sitzungen), Glocke an alle Admins. Danach wie unter *OpenBao entsperren* drei Verwahrende zusammenrufen, sobald die Ursache geklärt ist. Im Betriebsbuch: wer, wann, Grund, wann wieder entsperrt.
+
+**Voraussetzung (einmalig):** Die AppRole der Werkbank braucht die Policy `werkbank-seal`. Weil das Root-Token widerrufen ist, geht das nur mit drei Verwahrenden. Normalfall: im Dialog **Vault → Versiegeln** geben drei Admins ihre Teile ein (*Einrichten beginnen*), sofort wirksam. Auf dem Server:
+
+```bash
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh            # einrichten (3 Teile, Root-Token wird sofort widerrufen)
+sudo werkbank-ctl docker compose restart backend             # sofort wirksam (sonst nach spätestens 1 h)
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --pruefen  # Stand anzeigen (ohne Teile)
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --entfernen # Recht wieder entziehen (3 Teile)
+```
+
+`install.sh --update` zeigt am Ende, ob das Recht eingerichtet ist. **Auf dem Server** (ohne Oberfläche) bleibt `bao operator seal` mit einem Quorum-Token möglich.
 
 ## Nutzerverwaltung: Secret erneuern
 

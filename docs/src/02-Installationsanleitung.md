@@ -142,17 +142,21 @@ Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Zeigt der Browser **42
 Diesen Schritt nur mit den fünf Verwahrenden durchführen. Die Schlüsselteile erscheinen **einmalig** auf dem Bildschirm und werden nirgends gespeichert.
 :::
 
+**Über die Oberfläche (empfohlen):** Als Admin anmelden, **Vault** öffnen. Die Karte **OpenBao einrichten** erscheint, solange OpenBao noch nicht eingerichtet ist. Teile und Schwelle prüfen (Standard 5 und 3), eigenen Vault-Code eingeben (falls schon eingerichtet), bestätigen, **OpenBao jetzt einrichten**. Danach zeigt die Seite die Schlüsselteile **einmal** an; jeden Teil der verwahrenden Person übergeben und abhaken, erst dann lässt sich die Anzeige schließen. Kein Neustart nötig; Benutzerhandbuch, Abschnitt „OpenBao einrichten“.
+
+**Auf dem Server (Alternative):**
+
 ```bash
 sudo werkbank-ctl ./scripts/openbao-init.sh
 sudo werkbank-ctl docker compose up -d --force-recreate backend
 ```
 
-Das Skript
+Beide Wege
 
 1. initialisiert OpenBao mit fünf Schlüsselteilen, von denen drei zum Entsperren nötig sind,
 2. entsperrt OpenBao,
 3. legt den Transit-Schlüssel `werkbank-tresor` an (abgeleitet, nicht exportierbar, nicht löschbar, jährliche Rotation),
-4. legt die AppRoles `werkbank` (nur Ver- und Entschlüsseln) und `werkbank-backup` (nur Snapshot) an,
+4. legt die AppRoles `werkbank` (nur Ver- und Entschlüsseln; über die Oberfläche zusätzlich Versiegeln) und `werkbank-backup` (nur Snapshot) an,
 5. widerruft das Root-Token,
 6. zeigt die fünf Schlüsselteile an.
 
@@ -181,6 +185,8 @@ sudo systemctl enable --now werkbank-backup.timer
 sudo systemctl reboot                                     # Kernel-Bootparameter der Härtung
 # nach dem Neustart, mit drei Schlüsselverwahrenden:
 sudo werkbank-ctl ./scripts/openbao-unseal.sh
+# einmalig, ebenfalls mit drei Verwahrenden: Versiegeln über die Vault-Seite erlauben
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
 sudo werkbank-ctl docker compose ps                       # alle Dienste healthy
 sudo /srv/werkbank/app/fedora-hardening/scripts/verify.sh # Exit-Code 0, SKIP = bewusst nicht umgesetzt
 ```
@@ -193,7 +199,7 @@ Standardmäßig **aus**. Die Kopplung erlaubt dem Portal (Pull-Modell, kein Date
 
 * dem UHD in der Support-Übersicht und im Ticket zu zeigen, welche Artikel leer oder unter Mindestbestand sind,
 * aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal mit Ticketnummer und `portal:<Anmeldename>`),
-* optional das im Vault zum Ausrollen gewählte TLS-Zertifikat abzuholen und selbst zu installieren (Ziel `portal`).
+* das TLS-Zertifikat aus dem Vault der Werkbank zu empfangen: **die Werkbank rollt es selbst aus** (Push an `/api/integration/werkbank/tls` des Portals). Dafür braucht es nur den Empfang im Portal, nicht die übrige Kopplung.
 
 Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht, und nur von der IP des Portal-Servers; Personen können diesen Pfad nicht nutzen.
 
@@ -215,7 +221,16 @@ Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` e
 
    Fragt Adresse der Werkbank, Client-Secret (verdeckt) und CA-Datei, prüft die Verbindung und schaltet die Kopplung ein. Am Ende steht „Backend erreicht die Werkbank: n Lagerartikel gelesen“.
 
-3. Optional TLS: im Vault beim TLS-Eintrag unter *Automatisch ausrollen* das Ziel **Service-Portal** wählen (im Portal-Skript die Frage nach dem TLS-Zertifikat mit *j* beantworten). Das Portal holt das Zertifikat alle 15 Minuten ab, prüft Schlüssel und Kette und behält bei Fehlern das alte.
+3. TLS-Zertifikat: Die Frage im Portal-Skript „TLS-Zertifikat des Portals von der Werkbank ausrollen lassen?“ mit *J* beantworten (Standard). Nur den Empfang einschalten, ohne die übrige Kopplung: `./scripts/werkbank-kopplung.sh --zertifikat` (fragt Adresse und IP der Werkbank). Danach genügt es, das neue Portal-Zertifikat in der Werkbank in den Vault zu laden (Benutzerhandbuch, „Zertifikat automatisch ausrollen“).
+
+   Voraussetzungen: In der Werkbank ist die Nutzerverwaltung eingerichtet (Client `werkbank-admin-api`, `secrets/werkbank_kc_admin_secret`) – mit dessen Token meldet sich die Werkbank beim Portal an. Das Portal nimmt nur Tokens dieses Clients aus seinem Realm an und nur von `WERKBANK_PUSH_ALLOW_CIDR` (IP der Werkbank). Die Werkbank erreicht das Portal unter dem Ursprung von `OIDC_ISSUER` (anders: `CERT_PORTAL_URL`) und vertraut seinem Zertifikat über den CA-Speicher des Servers.
+
+   | Einstellung (Werkbank `.env`) | Standard | Wirkung |
+   |---|---|---|
+   | `CERT_AUTO_ROLLOUT` | `1` | neues Zertifikat mit passendem Hostnamen automatisch zuweisen und ausrollen |
+   | `CERT_PORTAL_PUSH` | `1` | Push an das Portal (`0` = Portal holt selbst ab, alter Weg) |
+   | `CERT_PORTAL_URL` | Ursprung von `OIDC_ISSUER` | Adresse des Portals |
+   | `CERT_VERIFY_SECONDS` | `120` | so lange auf das neue Zertifikat am Ziel warten, sonst zurückrollen |
 
 | Befehl (Werkbank) | Wirkung |
 |---|---|
@@ -235,7 +250,7 @@ Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der 
 4. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
    * **Linux** (Fedora/RHEL/Rocky: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Der Block beginnt mit `sudo bash -s <<'WERKBANK_AGENT'` und läuft als Ganzes als root – komplett einfügen, mit einem sudo-berechtigten Konto. Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
    * **Windows Server** (PowerShell 5.1 als Administrator): Skript und Token nach `C:\ProgramData\WerkbankAgent`, `-Install -Url https://WERKBANK_HOSTNAME` setzt die Rechte (nur SYSTEM und Administratoren) und legt eine stündliche Aufgabe als SYSTEM an.
-5. Nach einigen Minuten steht der Server unter *Server & IPs → Patch-Stand* als *Aktuell*, *Updates offen* usw.
+5. Nach einigen Minuten steht der Server unter *Sicherheit → Patch-Stand* als *Aktuell*, *Updates offen* usw.
 
 **Ab Agent-Version 1.1 (Linux)** meldet der Agent zusätzlich an `/api/agent/security-report` (Seite *Sicherheit*):
 
@@ -251,9 +266,31 @@ sudo werkbank-patch-agent --install-timer
 sudo werkbank-patch-agent --dry-run | tail -n 30   # zeigt Härtung (Zahl der Prüfungen) und Anmeldungen
 ```
 
+**Ab Agent-Version 1.2** meldet der Agent auf Servern ohne `security-report.sh` das Ergebnis der Härtungsprüfung `/usr/local/sbin/werkbank-security-check` (nur lesend, Fedora/RHEL und Ubuntu/Debian), sofern sie installiert ist. Am einfachsten per Web-SSH mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, oder von Hand:
+
+```bash
+sudo curl -fsS --proto '=https' -o /usr/local/sbin/werkbank-security-check https://WERKBANK_HOSTNAME/agent/werkbank-security-check.sh
+sudo chmod 0755 /usr/local/sbin/werkbank-security-check
+sudo werkbank-security-check        # lesbare Ausgabe, ändert nichts
+```
+
 Eine ältere Werkbank ohne Seite *Sicherheit* beantwortet die zweite Meldung mit 404; der Agent meldet dann nur den Patch-Stand. Der Windows-Agent meldet weiterhin nur den Patch-Stand.
 
+**Ab Agent-Version 1.3** (Linux und Windows) enthält die Meldung ausführlichere Angaben: je Paket Quelle, Hinweis (Advisory), Schweregrad und CVEs (dnf bzw. Windows Update; bei apt nur die Quelle), je Server automatische Updates, Gründe für den Neustart, neu zu startende Dienste (`needs-restarting -s`, `needrestart` falls installiert, `zypper ps`), installierte Kernel, Paketquellen und den Update-Verlauf. Die Meldung wird dadurch größer: der Proxy erlaubt für `/api/agent/patch-report` jetzt 512 KB (vorher 192 KB) – bei eigenem Proxy davor denselben Wert einstellen. Ältere Agenten melden unverändert weiter; Aktualisieren mit dem Schnellbefehl *Patch-Agent neu laden* (Linux) bzw. Skript neu herunterladen (Windows). Die Werkbank braucht dafür Migration 038.
+
 Für viele Server lässt sich der Ablauf per Ansible/GPO verteilen; das Token ist je Server verschieden und wird in der Werkbank erzeugt.
+
+## Zertifikat der Werkbank gewechselt: Agenten umstellen
+
+Sobald die Werkbank ein Zertifikat aus der PKI hat (*Einstellungen → Zertifikat*), vertrauen die Agenten der **ausstellenden CA** statt dem früheren selbstsignierten Zertifikat. Die Werkbank liefert die CA-Kette ihres aktiven Zertifikats unter `https://WERKBANK_HOSTNAME/api/agent/ca.pem` aus (nur CA-Zertifikate, keine Geheimnisse; erreichbar aus `ALLOW_CIDR` und `AGENT_ALLOW_CIDR`). Die Kette baut das Backend mit seinem Vertrauensspeicher (u. a. Bw-PKI aus `install/ca/`); die Prüfsumme zeigt *Patch-Stand → Agent einrichten*.
+
+**Linux, schon eingerichtete Server:** *SSH → Mehrere Server*, Server wählen (bis 10), Schnellbefehl *Patch-Agent auf neues Werkbank-Zertifikat umstellen*. Er lädt die CA-Kette, prüft die Prüfsumme, entfernt `/etc/pki/ca-trust/source/anchors/werkbank.crt` bzw. `/usr/local/share/ca-certificates/werkbank.crt` (das alte selbstsignierte), nimmt die Kette auf (`update-ca-trust` bzw. `update-ca-certificates`), streicht ein `WERKBANK_CA=…werkbank.crt` aus `agent.conf` und meldet sofort. Von Hand: Befehle unter *Patch-Stand → Server → Agent einrichten → Zertifikatsfehler?*.
+
+**Windows:** Domänen-Server vertrauen der Bw-PKI meist schon per GPO; dann genügt `Start-ScheduledTask 'Werkbank Patch-Agent'`. Sonst den PowerShell-Block unter *Patch-Stand → Server → Agent einrichten → Zertifikatsfehler?* als Administrator ausführen: Er prüft die Prüfsumme, legt die Wurzel unter *Vertrauenswürdige Stammzertifizierungsstellen* und die Zwischen-CAs unter *Zwischenzertifizierungsstellen* (Computer) ab und entfernt ein früher importiertes selbstsigniertes Werkbank-Zertifikat.
+
+Die Schnellbefehle und der Agent (ab 1.3.1) verbinden sich **ohne Web-Proxy** direkt mit der Werkbank, auch wenn auf dem Server `https_proxy` gesetzt ist (ein TLS-prüfender Proxy zeigt sonst ein fremdes Zertifikat, curl 60, oder sperrt die Anfrage, 403). Muss der Weg doch über den Proxy gehen: `USE_PROXY=1` in `/etc/werkbank-agent/agent.conf`. Ein 403 direkt von der Werkbank heißt: Server-IP liegt nicht in `ALLOW_CIDR`/`AGENT_ALLOW_CIDR`.
+
+Prüfen: `sudo werkbank-patch-agent` meldet ohne Fehler; im Patch-Stand ist *Letzte Meldung* aktuell.
 
 # Optional – Web-SSH-Terminal
 
@@ -327,8 +364,8 @@ tar xzf admin-werkbank-<version>-<commit>.tar.gz && mv admin-werkbank-<version>-
 cd /tmp/admin-werkbank/fedora-hardening
 sudo PROXY_URL="http://proxy.firma.local:3128" NO_PROXY_EXTRA=".firma.local,10.0.0.0/8" \
      ADMIN_USERS="vorname.nachname" ADMIN_CIDR="10.10.0.0/24" \
-     NTP_SERVERS="ntp1.example.local ntp2.example.local" \
-     LOG_SERVER="10.10.0.5:514" \
+     NTP_SERVERS="11.192.113.138 158.32.128.47" \
+     LOG_SERVER="mchs6-adm-log-01.firma.local" \
      ./scripts/harden.sh
 sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen; SKIP = bewusst nicht umgesetzt
 sudo systemctl reboot
@@ -338,7 +375,7 @@ sudo systemctl reboot
 
 Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh` setzt sie per `grubby`, Liste in `/etc/werkbank/boot-args.env`; eigene Werte über `BOOT_ARGS=…`). Der stündliche Bericht braucht `jq` (installiert `harden.sh`). Für Ansible: `ansible-galaxy collection install -r ansible/requirements.yml` (jetzt mit `community.general`).
 
-`LOG_SERVER` (host:port, TCP) ist optional und leitet alle Protokolle per rsyslog an einen zentralen Log-Server weiter; ohne ihn erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
+`LOG_SERVER` (host oder host:port, Standard-Port 6514) ist optional und leitet alle Protokolle per rsyslog über TLS an den zentralen Log-Server weiter (Einrichtung des Log-Servers und Zertifikatsantrag: README im Repo `logserver`; ohne eingespieltes Zertifikatspaket wird die Weiterleitung übersprungen und als Hinweis gemeldet); ohne `LOG_SERVER` erscheint die Maßnahme in der Härtung als *nicht umgesetzt*. `SHELL_TIMEOUT` (Standard 900 s) meldet inaktive Shells ab. Maßnahmen, die das Skript bewusst nicht umsetzt (GRUB-Passwort, eigene Partitionen, LUKS, Secure Boot, USBGuard u. a.), stehen mit Begründung in `fedora-hardening/README.md` und unter *Einstellungen → Härtung*; nachgerüstete Maßnahmen erkennt die Prüfung automatisch.
 
 **Cockpit (optional):** Mit `COCKPIT=yes` gibt `harden.sh` (bzw. der Installer mit `COCKPIT=yes` in `/root/werkbank-install.conf`) die Cockpit-Weboberfläche auf `https://<server>:9090` frei (nur TLS, Anmeldung mit dem lokalen Konto und Kennwort, `root` gesperrt, faillock). Ohne Angabe bleibt Cockpit aus und Port 9090 zu. Optional nur aus einem Netz: `COCKPIT_CIDR=10.10.0.0/24`. Die Einstellung steht in `/etc/werkbank/hardening.env`; `verify.sh` prüft dann TLS und die Root-Sperre statt „Cockpit nicht erreichbar“.
 
@@ -440,7 +477,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `WERKBANK_UHD_ROLE` | Realm-Rolle des User-Help-Desks (Lager, freigegebene Werkzeuge), Standard `werkbank-uhd`; leer = abgeschaltet |
 | `WERKBANK_LEAD_ROLE` | Realm-Rolle der Abteilungsleiter (nur freigegebene Werkzeuge), Standard `werkbank-abteilungsleiter`; leer = abgeschaltet |
 | `WERKBANK_EXTERN_ROLE` | Realm-Rolle für Externe/Dienstleister (nur einzeln freigegebene Seiten und Werkzeuge), Standard `werkbank-extern`; leer = abgeschaltet. Nach dem Update `scripts/keycloak-client.mjs` erneut ausführen (legt Rolle und Gruppe `/Werkbank-Extern` an) |
-| `VCENTER_URL`, `VCENTER_ROLE`, `VCENTER_GROUP` | Einstieg ins vCenter über den **vCenter-Bastion** (eigenes Repository `vcenter-bastion`), z. B. `https://bastion.mgmt.example.local/`. Leer (Standard) = aus. Gesetzt: Eintrag *vCenter* in der Navigation für Konten mit der Rolle `vcenter-admin` und Spalte *vCenter* unter *Einstellungen → Nutzer*, die die Gruppe `/vCenter-Admins` vergibt und entzieht. Rolle, Gruppe und Anmelde-Flow legt `keycloak/keycloak-setup.sh` im Repo `vcenter-bastion` an; die Nutzerverwaltung der Werkbank braucht dafür keine weiteren Rechte |
+| `BASTION_URL`, `BASTION_GROUP` | Oberflächen hinter dem **vCenter-Bastion** (eigenes Repository `vcenter-bastion`: vCenter, ISP, ISP Plus, Proxy …), z. B. `https://bastion.mgmt.example.local/`. Leer (Standard) = aus. Gesetzt: Die Werkbank liest die Oberflächen aus `BASTION_URL/apps.json`, zeigt unter *Einstellungen → Nutzer* eine Spalte je Oberfläche (vergibt/entzieht die Gruppe `BASTION_GROUP/<name>`, Standard `/Bastion/vcenter`, `/Bastion/isp` …) und in der Navigation je Konto nur die freigegebenen Oberflächen. Gruppen, Rolle und Anmelde-Flow legt `install.sh` im Repo `vcenter-bastion` an; die Nutzerverwaltung der Werkbank braucht dafür keine weiteren Rechte. Der Werkbank-Server muss den Bastion per HTTPS erreichen und dessen Zertifikat vertrauen |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `REQUIRE_MFA` | `1` = zweiter Faktor Pflicht (nicht ändern) |
 | `VAULT_REQUIRE_TOTP` | `1` = Vault zusätzlich mit eigenem TOTP entsperren (nicht ändern) |
@@ -459,7 +496,8 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `LOGIN_EVENTS_DAYS` | Aufbewahrung der Anmeldeereignisse, Standard 180 Tage |
 | `SSH_ALLOW_CIDR` | Zielnetze für das **Web-SSH-Terminal**, z. B. `10.20.30.0/24`; leer = jede im Inventar erfasste IP |
 | `SSH_IDLE_MINUTES`, `SSH_MAX_HOURS` | Leerlauf-Abbruch (Standard 15 min) und Höchstdauer einer Sitzung (Standard 8 h) |
-| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage |
+| `SSH_RECORDING_DAYS` | Aufbewahrung der verschlüsselten Sitzungsaufzeichnungen, Standard 180 Tage (in der Oberfläche überschreibbar: *Sicherheit → SSH-Sitzungen → Aufbewahrung*) |
+| `RECORDING_MAX_MB` | Speichergrenze aller SSH-/RDP-Aufzeichnungen, Standard 20480 MB (20 GB), 0 = keine; darüber werden die ältesten beendeten Sitzungen zuerst gelöscht (überschreibbar wie oben) |
 | `RDP_ALLOW_CIDR` | Zielnetze für **Web-RDP**; leer = jede im Inventar erfasste IP |
 | `RDP_SECURITY` | `nla` (Standard, Anmeldung auf Netzwerkebene + TLS), `tls` (nur TLS, für Altsysteme), `nla-ext` |
 | `RDP_CLIPBOARD`, `RDP_KEYBOARD` | Zwischenablage `both`/`to-server`/`from-server`/`off` (Standard `both`); Tastaturbelegung (Standard `de-de-qwertz`) |

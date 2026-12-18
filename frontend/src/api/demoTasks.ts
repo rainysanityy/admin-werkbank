@@ -1,5 +1,5 @@
 /** Demo-Modus: Beispielaufgaben (nur im Demo-Build geladen) */
-import type { TaskActivity, TaskChecklistItem, TaskComment, TaskDetail, TaskItem, TaskPerson, TaskPriority, TaskStatus } from './types';
+import type { TaskActivity, TaskChecklistItem, TaskColumn, TaskComment, TaskDetail, TaskItem, TaskPerson, TaskPriority, TaskStatus } from './types';
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -14,7 +14,19 @@ const P = Object.fromEntries(DEMO_PEOPLE.map((p) => [p.sub, p]));
 const HOSTS: Record<string, string> = { h1: 'srv-portal01', h4: 'srv-web02', h5: 'srv-backup01', h6: 'srv-db01', h9: 'srv-werkbank01', h3: 'dc01', h7: 'sw-core01' };
 const MONS: Record<string, string> = { m3: 'Intranet', m6: 'Backup-Server SSH', m5: 'Domänencontroller LDAPS' };
 
+let COLS: TaskColumn[] = [
+  { id: 'col-open', name: 'Offen', status: 'open', wip_limit: null, sort_order: 0 },
+  { id: 'col-progress', name: 'In Arbeit', status: 'progress', wip_limit: 3, sort_order: 1 },
+  { id: 'col-review', name: 'Review', status: 'progress', wip_limit: 2, sort_order: 2 },
+  { id: 'col-waiting', name: 'Wartet', status: 'waiting', wip_limit: null, sort_order: 3 },
+  { id: 'col-done', name: 'Erledigt', status: 'done', wip_limit: null, sort_order: 4 },
+];
+let colSeq = 0;
+const firstCol = (status: TaskStatus) => COLS.find((c) => c.status === status)!;
+const colIdx = (id: string) => COLS.findIndex((c) => c.id === id);
+
 interface Seed {
+  col?: string;
   title: string; status: TaskStatus; priority?: TaskPriority; who?: string; due?: number | null; host?: string; mon?: string; labels?: string[]; ticket?: string;
   desc?: string; check?: [string, boolean][]; comments?: [string, string, number][]; created?: number; by?: string; doneAgo?: number;
 }
@@ -37,7 +49,7 @@ const SEEDS: Seed[] = [
     desc: 'Dienstleister liefert die neue Zwischen-CA bis Freitag.', created: 60 * 24 * 6, by: 'Lara Muster' },
   { title: 'Restore-Test PostgreSQL (quartalsweise)', status: 'open', priority: 'high', who: 'demo', due: -2, host: 'h6', labels: ['Backup', 'BSI'],
     check: [['Dump vom Vortag auf srv-test01 einspielen', false], ['Stichprobe Fachanwendung', false], ['Ergebnis im Betriebshandbuch vermerken', false]], created: 60 * 24 * 12, by: 'Lara Muster' },
-  { title: 'Alte VPN-Konten deaktivieren (Austritte Q4)', status: 'progress', priority: 'normal', who: 'u2', due: 2, labels: ['Konten'], ticket: 'SR-2026-0171',
+  { title: 'Alte VPN-Konten deaktivieren (Austritte Q4)', status: 'progress', col: 'col-review', priority: 'normal', who: 'u2', due: 2, labels: ['Konten'], ticket: 'SR-2026-0171',
     check: [['Liste von der Personalabteilung', true], ['Konten sperren', true], ['Zertifikate widerrufen', false]], created: 60 * 24 * 3, by: 'Lara Muster' },
   { title: 'Werkbank: Härtungsabweichung „Sicherheitsupdates“ beheben', status: 'done', priority: 'high', who: 'demo', host: 'h9', labels: ['BSI'], created: 60 * 24 * 2, by: 'Max Beispiel', doneAgo: 60 * 20 },
   { title: 'Monitor für den neuen Mailserver anlegen', status: 'done', priority: 'low', who: 'u3', labels: ['Uptime'], created: 60 * 24 * 5, by: 'Tim Beispiel', doneAgo: 60 * 24 * 2 },
@@ -53,7 +65,7 @@ let TASKS: (TaskItem & { description: string; checklist: TaskChecklistItem[]; co
   if (who) activity.push({ id: `${id}a1`, actor_name: s.by ?? 'Max Beispiel', field: 'assignee', old_value: '', new_value: who.name, created_at: ago((s.created ?? 600) - 1) });
   if (s.status !== 'open') activity.push({ id: `${id}a2`, actor_name: who?.name ?? 'Max Beispiel', field: 'status', old_value: 'Offen', new_value: ({ progress: 'In Arbeit', waiting: 'Wartet', done: 'Erledigt', open: 'Offen' })[s.status], created_at: ago(s.doneAgo ?? Math.max(5, (s.created ?? 600) / 2)) });
   return {
-    id, number: 101 + i, title: s.title, status: s.status, priority: s.priority ?? 'normal',
+    id, number: 101 + i, title: s.title, status: s.status, column_id: s.col ?? firstCol(s.status).id, priority: s.priority ?? 'normal',
     assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: s.due === undefined || s.due === null ? null : day(s.due),
     host_id: s.host ?? null, host_name: s.host ? HOSTS[s.host]! : null, monitor_id: s.mon ?? null, monitor_name: s.mon ? MONS[s.mon]! : null,
     labels: s.labels ?? [], ticket: s.ticket ?? '', sort_order: (i + 1) * 1024, version: 1,
@@ -87,7 +99,19 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     const done = query.get('done') ?? 'recent';
     return TASKS.filter((t) => (!query.get('host') || t.host_id === query.get('host')) && (!query.get('monitor') || t.monitor_id === query.get('monitor'))
       && (done === 'all' || (done === 'none' ? t.status !== 'done' : t.status !== 'done' || Date.parse(t.done_at!) > now - 14 * 86_400_000)))
-      .sort((a, b2) => ['open', 'progress', 'waiting', 'done'].indexOf(a.status) - ['open', 'progress', 'waiting', 'done'].indexOf(b2.status) || a.sort_order - b2.sort_order).map(item);
+      .sort((a, b2) => colIdx(a.column_id) - colIdx(b2.column_id) || a.sort_order - b2.sort_order).map(item);
+  }
+  if (path === '/api/tasks/columns' && method === 'GET') return COLS;
+  if (path === '/api/tasks/columns' && method === 'PUT') {
+    const next = (b['columns'] as { id: string | null; name: string; status: TaskStatus; wip_limit: number | null }[]);
+    const created = next.map((c, i): TaskColumn => ({ id: c.id ?? `col-n${++colSeq}`, name: c.name, status: c.status, wip_limit: c.wip_limit, sort_order: i }));
+    for (const t of TASKS) {
+      const keep = created.find((c) => c.id === t.column_id);
+      const col = keep ?? created.find((c) => c.status === COLS.find((o) => o.id === t.column_id)!.status)!;
+      t.column_id = col.id; t.status = col.status; t.done_at = col.status === 'done' ? t.done_at ?? new Date().toISOString() : null;
+    }
+    COLS = created;
+    return COLS;
   }
   if (path === '/api/tasks/people') return DEMO_PEOPLE;
   if (path === '/api/tasks/labels') {
@@ -98,17 +122,18 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
   if (path === '/api/tasks' && method === 'POST') {
     seq++;
     const who = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null;
-    const status = (b['status'] as TaskStatus) ?? 'open';
+    const col = b['column_id'] ? COLS.find((c) => c.id === b['column_id'])! : firstCol((b['status'] as TaskStatus) ?? 'open');
+    const status = col.status;
     const t = {
-      id: `t${seq}`, number: 100 + seq, title: String(b['title']).trim(), status, priority: (b['priority'] as TaskPriority) ?? 'normal',
+      id: `t${seq}`, number: 100 + seq, title: String(b['title']).trim(), status, column_id: col.id, priority: (b['priority'] as TaskPriority) ?? 'normal',
       assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: (b['due_date'] as string) ?? null,
       host_id: (b['host_id'] as string) ?? null, host_name: b['host_id'] ? HOSTS[String(b['host_id'])] ?? 'Server' : null,
       monitor_id: (b['monitor_id'] as string) ?? null, monitor_name: b['monitor_id'] ? MONS[String(b['monitor_id'])] ?? 'Monitor' : null,
-      labels: (b['labels'] as string[]) ?? [], ticket: (b['ticket'] as string) ?? '', sort_order: Math.min(0, ...TASKS.filter((x) => x.status === status).map((x) => x.sort_order)) - 1024, version: 1,
+      labels: (b['labels'] as string[]) ?? [], ticket: (b['ticket'] as string) ?? '', sort_order: Math.min(0, ...TASKS.filter((x) => x.column_id === col.id).map((x) => x.sort_order)) - 1024, version: 1,
       created_by: ME, created_at: new Date().toISOString(), updated_by: ME, updated_at: new Date().toISOString(), done_at: status === 'done' ? new Date().toISOString() : null,
       comments: 0, checklist_total: 0, checklist_done: 0, description: (b['description'] as string) ?? '',
       checklist: ((b['checklist'] as string[]) ?? []).map((text, k) => ({ id: `t${seq}c${k}`, text, done: false, done_by: '', sort_order: k })),
-      commentList: [], activity: [{ id: `t${seq}a0`, actor_name: ME, field: 'created', old_value: '', new_value: STATUS_DE[status], created_at: new Date().toISOString() }],
+      commentList: [], activity: [{ id: `t${seq}a0`, actor_name: ME, field: 'created', old_value: '', new_value: col.name, created_at: new Date().toISOString() }],
     };
     TASKS.push(t);
     return item(t);
@@ -120,6 +145,8 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
   if (!m[2] && method === 'GET') return detail(t);
   if (!m[2] && method === 'DELETE') { TASKS = TASKS.filter((x) => x !== t); return { ok: true }; }
   if (!m[2] && method === 'PUT') {
+    const col = b['column_id'] && b['column_id'] !== t.column_id ? COLS.find((c) => c.id === b['column_id'])! : b['status'] !== t.status ? firstCol(b['status'] as TaskStatus) : null;
+    if (col) { b['status'] = col.status; if (col.status === t.status) log(t, 'column', COLS.find((c) => c.id === t.column_id)?.name ?? '', col.name); t.column_id = col.id; }
     if (b['status'] !== t.status) log(t, 'status', STATUS_DE[t.status], STATUS_DE[b['status'] as TaskStatus]);
     if (b['priority'] !== t.priority) log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]);
     if ((b['assignee_sub'] ?? null) !== t.assignee_sub) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
@@ -133,12 +160,18 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     touch(t); return item(t);
   }
   if (m[2] === 'move') {
-    const status = b['status'] as TaskStatus;
+    const target = b['column_id'] ? COLS.find((c) => c.id === b['column_id'])! : firstCol(b['status'] as TaskStatus);
+    const status = target.status;
     if (status !== t.status) log(t, 'status', STATUS_DE[t.status], STATUS_DE[status]);
-    const col = TASKS.filter((x) => x.status === status && x !== t).sort((a, c) => a.sort_order - c.sort_order);
+    else if (target.id !== t.column_id) log(t, 'column', COLS.find((c) => c.id === t.column_id)?.name ?? '', target.name);
+    const col = TASKS.filter((x) => x.column_id === target.id && x !== t).sort((a, c) => a.sort_order - c.sort_order);
     const i = b['before'] ? col.findIndex((x) => x.id === b['before']) : -1;
     t.sort_order = i < 0 ? (col.at(-1)?.sort_order ?? 0) + 1024 : ((col[i - 1]?.sort_order ?? col[i]!.sort_order - 2048) + col[i]!.sort_order) / 2;
-    t.status = status; t.done_at = status === 'done' ? new Date().toISOString() : null;
+    if (status !== t.status) t.done_at = status === 'done' ? new Date().toISOString() : null;
+    t.status = status; t.column_id = target.id;
+    if ('assignee_sub' in b) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
+    if (b['priority']) { log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]); t.priority = b['priority'] as TaskPriority; }
+    if ('host_id' in b) { t.host_id = (b['host_id'] as string) ?? null; t.host_name = t.host_id ? HOSTS[t.host_id] ?? 'Server' : null; }
     touch(t); return item(t);
   }
   if (m[2] === 'comments') { t.commentList.push({ id: `${t.id}k${t.commentList.length + 10}`, author_name: ME, body: String(b['body']).trim(), created_at: new Date().toISOString() }); touch(t); return { ok: true }; }

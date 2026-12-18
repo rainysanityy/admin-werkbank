@@ -2,7 +2,8 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
-import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchPackage, PublicMaintenance, RdpSession, SearchHit, SshSession, SshSnippet } from './types';
+import type { DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
+import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 
 /** Demo: Schnellbefehle (nur im Speicher) */
 const snip = (id: string, sort: number, name: string, category: string, steps: [string, boolean?][], o: Partial<SshSnippet> = {}): SshSnippet => {
@@ -22,7 +23,13 @@ const SNIPPETS: SshSnippet[] = [
   snip('sn8', 8, 'Systemüberblick', 'System', [['uptime'], ['free -h'], ['df -h /']], { chain: 'seq' }),
   snip('sn9', 9, 'nginx neu laden', 'Dienste', [['sudo nginx -t'], ['sudo systemctl reload nginx']]),
   snip('sn10', 10, 'Speicherfresser', 'System', [['ps aux --sort=-%mem | head -8']]),
+  snip('sn11', 11, 'Container-Status', 'Dienste', [["docker ps --format 'table {{.Names}}\t{{.Status}}'"]], { host_id: 'h6', host_name: 'srv-db01' }),
+  snip('sn12', 12, 'Logs eines Dienstes', 'Logs', [['journalctl -u {{Dienst}} -n 50 --no-pager']]),
+  // mitgeliefert (wie beim ersten Öffnen angelegt), „Patch-Agent jetzt melden“ angeheftet
+  ...SNIPPET_BUILTINS.map((b, i) => snip(`sb-${b.key}`, 20 + i, b.name, b.category, b.steps.map((s) => [s.cmd, s.confirm] as [string, boolean]),
+    { chain: b.chain, run: b.run, description: b.description, builtin: b.key, builtin_rev: b.rev, pinned: b.key === 'agent-run' || b.key === 'hardening-quick' })),
 ];
+const BUILTIN_HIDDEN = new Set<string>();
 /** Demo: Reihenfolge und Favoriten je Startseite (nur im Speicher) */
 const HOST_ORDER: Record<'ssh' | 'rdp', HostOrder> = {
   ssh: { host_ids: [], favorites: ['h6', 'h1'] },
@@ -66,26 +73,40 @@ export function demoPublicMaintenances(publicNames: Map<string, string>): Public
 }
 
 /* ---------------------------------------------------------------- Patch-Stand */
-const P = (name: string, from: string, to: string, security = false): PatchPackage => ({ name, from, to, security });
-type Rep = Partial<PatchHost> & { packages?: PatchPackage[] };
+const P = (name: string, from: string, to: string, security = false, x: Partial<PatchPackage> = {}): PatchPackage => ({ name, from, to, security, ...x });
+const hist = (...counts: number[]) => counts.map((c, i) => ({ date: new Date(Date.now() - (counts.length - i) * 7 * 86400_000).toISOString().slice(0, 10), count: c }));
+type Rep = Partial<PatchHost> & { packages?: PatchPackage[]; details?: PatchHostDetails };
 const REPORTS: Record<string, Rep> = {
   h1: { token_hint: 'Q2x9', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
     reboot_required: true, updates_total: 3, updates_security: 0, last_update_at: ago(60 * 30), uptime_s: 86400 * 12, reported_at: ago(14),
-    packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43'), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43'), P('tzdata', '2025b-1.fc43', '2025c-1.fc43')] },
+    packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-7c1e0a4b2d' }), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-3f9a1d0e55' }),
+      P('tzdata', '2025b-1.fc43', '2025c-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-b08c2e7f19' })],
+    details: { auto_updates: 'dnf5-automatic, security, installiert', reboot_reasons: ['Kernel 6.17.11-300.fc43.x86_64 installiert, läuft noch 6.17.9-300.fc43.x86_64', 'Seit dem Start aktualisiert: kernel-core, glibc, systemd'],
+      services_restart: ['dbus-broker.service', 'chronyd.service'], kernels: ['6.17.8-300.fc43.x86_64', '6.17.9-300.fc43.x86_64', '6.17.11-300.fc43.x86_64'],
+      repos: ['fedora', 'updates', 'docker-ce-stable'], history: hist(14, 3, 22, 41, 7, 18) } },
   h9: { token_hint: 'aW3k', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
     reboot_required: false, updates_total: 0, updates_security: 0, last_update_at: ago(60 * 20), uptime_s: 86400 * 1 + 3600 * 4, reported_at: ago(31), packages: [] },
   h6: { token_hint: 'Zt0p', os_name: 'Rocky Linux', os_version: '10.1 (Red Quartz)', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: false, updates_total: 6, updates_security: 3, security_since: ago(60 * 24 * 9), last_update_at: ago(60 * 24 * 31), uptime_s: 86400 * 47, reported_at: ago(8),
-    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true), P('postgresql17-server', '17.6-1PGDG', '17.7-1PGDG', true), P('glibc', '2.39-37.el10', '2.39-43.el10', true),
-      P('curl', '8.12.1-2.el10', '8.12.1-3.el10'), P('rsyslog', '8.2412.0-1.el10', '8.2412.0-2.el10'), P('tuned', '2.25.1-1.el10', '2.26.0-1.el10')] },
+    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true, { repo: 'baseos', advisory: 'RLSA-2026:10377', severity: 'important', cves: ['CVE-2026-31790', 'CVE-2026-31791', 'CVE-2026-32004'] }),
+      P('postgresql17-server', '17.6-1PGDG', '17.7-1PGDG', true, { repo: 'pgdg17', cves: ['CVE-2026-28112'] }),
+      P('glibc', '2.39-37.el10', '2.39-43.el10', true, { repo: 'baseos', advisory: 'RLSA-2026:10390', severity: 'moderate', cves: ['CVE-2026-0915'] }),
+      P('curl', '8.12.1-2.el10', '8.12.1-3.el10', false, { repo: 'appstream', advisory: 'RLBA-2026:10412' }), P('rsyslog', '8.2412.0-1.el10', '8.2412.0-2.el10', false, { repo: 'appstream', advisory: 'RLBA-2026:10388' }),
+      P('tuned', '2.25.1-1.el10', '2.26.0-1.el10', false, { repo: 'baseos', advisory: 'RLEA-2026:10401' })],
+    details: { auto_updates: '', reboot_reasons: [], services_restart: [], kernels: ['6.12.0-52.el10.x86_64', '6.12.0-55.el10.x86_64'],
+      repos: ['baseos', 'appstream', 'extras', 'pgdg17', 'pgdg-common'], history: hist(31, 12, 0, 54).filter((h) => h.count) } },
   h4: { token_hint: 'Lm7e', os_name: 'Debian GNU/Linux', os_version: '13 (trixie)', pkg_manager: 'apt', kernel_running: '6.12.48+deb13-amd64', kernel_latest: '6.12.57+deb13-amd64',
     reboot_required: true, updates_total: 4, updates_security: 2, security_since: ago(60 * 26), last_update_at: ago(60 * 24 * 6), uptime_s: 86400 * 6, reported_at: ago(22),
-    packages: [P('linux-image-amd64', '6.12.48-1', '6.12.57-1', true), P('nginx', '1.26.3-3', '1.26.3-3+deb13u1', true), P('libc-bin', '2.41-12', '2.41-12+deb13u1'), P('base-files', '13.8', '13.9')] },
+    packages: [P('linux-image-amd64', '6.12.48-1', '6.12.57-1', true, { repo: 'Debian-Security:13/stable-security' }), P('nginx', '1.26.3-3', '1.26.3-3+deb13u1', true, { repo: 'Debian-Security:13/stable-security' }),
+      P('libc-bin', '2.41-12', '2.41-12+deb13u1', false, { repo: 'Debian:13.2/stable' }), P('base-files', '13.8', '13.9', false, { repo: 'Debian:13.2/stable' })],
+    details: { auto_updates: '', reboot_reasons: ['Neustart verlangt von: linux-image-6.12.57+deb13-amd64'], services_restart: ['nginx.service'],
+      kernels: ['6.12.48+deb13-amd64', '6.12.57+deb13-amd64'], repos: ['http://deb.debian.org/debian trixie/main', 'http://security.debian.org/debian-security trixie-security/main'], history: hist(9, 0, 17).filter((h) => h.count) } },
   h5: { token_hint: 'Rb4c', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.9-300.fc43.x86_64',
-    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), packages: [P('borgbackup', '1.4.1-1.fc43', '1.4.2-1.fc43', true)] },
+    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), agent_version: '1.1.0', packages: [P('borgbackup', '1.4.1-1.fc43', '1.4.2-1.fc43', true)] },
   h3: { token_hint: 'Wn5x', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.6899', pkg_manager: 'windows', reboot_required: false, updates_total: 1, updates_security: 1,
     security_since: ago(60 * 5), last_update_at: ago(60 * 24 * 13), uptime_s: 86400 * 13, reported_at: ago(40),
-    packages: [P('KB5070773', '', '2025-12', true)] },
+    packages: [P('KB5070773', '', '2025-12', true, { title: '2025-12 Kumulatives Update für Microsoft Server Operating System, Version 24H2 für x64-basierte Systeme (KB5070773)', severity: 'critical', repo: 'Sicherheitsupdates', cves: ['CVE-2025-62221', 'CVE-2025-54100', 'CVE-2025-62554', 'CVE-2025-62562'] })],
+    details: { auto_updates: 'herunterladen, Installation manuell', reboot_reasons: [], services_restart: [], kernels: [], repos: ['WSUS https://wsus.example.local:8531'], history: hist(3, 2, 4) } },
   h10: { token_hint: 'Vv8q', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.7019', pkg_manager: 'windows', reboot_required: false, updates_total: 0, updates_security: 0,
     last_update_at: ago(60 * 24 * 2), uptime_s: 86400 * 2, reported_at: ago(12), packages: [] },
   h11: { token_hint: 'Xy1z', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
@@ -99,7 +120,7 @@ function patchHost(h: HostItem): PatchHost {
     reported_at: r.reported_at ?? null, os_name: r.os_name ?? null, os_version: r.os_version ?? null, pkg_manager: r.pkg_manager ?? null,
     kernel_running: r.kernel_running ?? null, kernel_latest: r.kernel_latest ?? null, reboot_required: r.reboot_required ?? null,
     updates_total: r.updates_total ?? null, updates_security: r.updates_security ?? null, last_update_at: r.last_update_at ?? null, uptime_s: r.uptime_s ?? null,
-    agent_version: r.token_hint ? (r.pkg_manager === 'windows' ? '1.0.0-win' : '1.0.0') : null, security_since: r.security_since ?? null,
+    agent_version: r.agent_version ?? (r.token_hint ? (r.pkg_manager === 'windows' ? '1.3.0-win' : '1.3.0') : null), security_since: r.security_since ?? null,
   };
 }
 
@@ -252,7 +273,14 @@ export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
   };
 }
 
+const RETENTION: RecordingRetention = {
+  ssh_days: 180, rdp_days: 90, max_mb: 20480, custom: true, updated_at: '2026-12-17T13:00:00Z', updated_by: 'Demo Admin',
+  defaults: { ssh_days: 180, rdp_days: 180, max_mb: 20480 },
+  usage: { ssh: { count: 14, mb: 12.4, oldest: '2026-07-02T08:10:00Z' }, rdp: { count: 9, mb: 3470.2, oldest: '2026-09-20T09:00:00Z' }, total_mb: 3482.6 },
+};
+
 export function demoFeatures(method: string, path: string, q: URLSearchParams, body: unknown, ctx: DemoCtx): unknown {
+  const hostName = (id: string | null | undefined) => (id ? ctx.hosts.find((h) => h.id === id)?.hostname ?? null : null);
   // Mehrere Server: riskante Befehle brauchen Bestätigung (wie im Backend, vereinfacht)
   if (path === '/api/ssh/batch' && method === 'POST') {
     const b = body as { host_ids: string[]; command: string; confirmed?: boolean };
@@ -292,7 +320,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
       return { token, hint: token.slice(-4) };
     }
     if (m[2] && method === 'DELETE') { if (REPORTS[h.id]) REPORTS[h.id]!.token_hint = undefined; return { ok: true }; }
-    return { ...patchHost(h), packages: REPORTS[h.id]?.packages ?? [], staleHours: 48, securityDays: 7 };
+    return { ...patchHost(h), packages: REPORTS[h.id]?.packages ?? [], details: REPORTS[h.id]?.details ?? {}, staleHours: 48, securityDays: 7 };
   }
   // Suche
   if (path === '/api/search') {
@@ -317,21 +345,52 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   // Schnellbefehle
   if (path === '/api/ssh/snippets' && method === 'GET') {
     const hid = q.get('host_id');
-    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.localeCompare(b.category) || a.sort - b.sort);
+    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.toLowerCase().localeCompare(b.category.toLowerCase()) || a.sort - b.sort);
   }
   if (path === '/api/ssh/snippets' && method === 'POST') {
     const b = body as SshSnippet;
-    const x = snip(`sn${Date.now()}`, SNIPPETS.length + 1, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id });
+    const x = snip(`sn${Date.now()}`, SNIPPETS.length + 1, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id, host_name: hostName(b.host_id), description: b.description ?? '' });
     SNIPPETS.push(x); return x;
+  }
+  if (path === '/api/ssh/snippets-order' && method === 'PUT') {
+    (body as { ids: string[] }).ids.forEach((id, i) => { const x = SNIPPETS.find((y) => y.id === id); if (x) x.sort = i + 1; });
+    return { ok: true };
+  }
+  if (path.startsWith('/api/recordings/retention')) {
+    if (method === 'PUT') Object.assign(RETENTION, body as object, { custom: true, updated_by: 'Demo Admin', updated_at: new Date().toISOString() });
+    if (method === 'DELETE') Object.assign(RETENTION, RETENTION.defaults, { custom: false });
+    return method === 'POST' ? { ...RETENTION, result: { ageSsh: 0, ageRdp: 1, capSsh: 0, capRdp: 0, capMb: 0, usedMb: 3482, maxMb: RETENTION.max_mb } } : RETENTION;
+  }
+  if (path === '/api/ssh/snippet-builtins') {
+    return SNIPPET_BUILTINS.map((b) => {
+      const r = SNIPPETS.find((x) => x.builtin === b.key);
+      return { ...b, command: b.steps.map((x) => x.cmd).join(b.chain === 'and' ? ' && ' : '; '), snippet_id: r?.id ?? null, state: !r ? 'hidden' : r.builtin_rev == null ? 'changed' : 'active' };
+    });
+  }
+  if (path === '/api/ssh/snippet-builtins/restore') {
+    const key = (body as { key?: string } | undefined)?.key;
+    SNIPPET_BUILTINS.forEach((b, i) => {
+      if (key && b.key !== key) return;
+      const fresh = snip(`sb-${b.key}`, 20 + i, b.name, b.category, b.steps.map((s) => [s.cmd, s.confirm] as [string, boolean]), { chain: b.chain, run: b.run, description: b.description, builtin: b.key, builtin_rev: b.rev });
+      const j = SNIPPETS.findIndex((x) => x.builtin === b.key);
+      if (j < 0) SNIPPETS.push(fresh); else if (key) SNIPPETS[j] = { ...fresh, pinned: SNIPPETS[j]!.pinned, sort: SNIPPETS[j]!.sort };
+      BUILTIN_HIDDEN.delete(b.key);
+    });
+    return { ok: true };
   }
   m = /^\/api\/ssh\/snippets\/([^/]+)\/pin$/.exec(path);
   if (m) { const x = SNIPPETS.find((y) => y.id === m![1]); if (x) x.pinned = (body as { pinned: boolean }).pinned; return { ok: true }; }
   m = /^\/api\/ssh\/snippets\/([^/]+)$/.exec(path);
   if (m) {
     const i = SNIPPETS.findIndex((x) => x.id === m![1]);
-    if (method === 'DELETE') { if (i >= 0) SNIPPETS.splice(i, 1); return { ok: true }; }
+    if (method === 'DELETE') { if (i >= 0) { if (SNIPPETS[i]!.builtin) BUILTIN_HIDDEN.add(SNIPPETS[i]!.builtin!); SNIPPETS.splice(i, 1); } return { ok: true }; }
     const b = body as SshSnippet;
-    if (i >= 0) SNIPPETS[i] = snip(SNIPPETS[i]!.id, SNIPPETS[i]!.sort, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id });
+    const old = SNIPPETS[i];
+    if (old) {
+      const x = snip(old.id, old.sort, b.name, b.category ?? '', b.steps.map((st) => [st.cmd, st.confirm]), { chain: b.chain, run: b.run, pinned: b.pinned, host_id: b.host_id, host_name: hostName(b.host_id), description: b.description ?? '', builtin: old.builtin });
+      const same = old.name === x.name && old.command === x.command && old.category === x.category && old.run === x.run && (old.description ?? '') === (x.description ?? '');
+      SNIPPETS[i] = { ...x, builtin_rev: old.builtin ? (same ? old.builtin_rev : null) : null };
+    }
     return SNIPPETS[i];
   }
   // SSH
@@ -379,12 +438,6 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     DOCS = [...DOCS, d];
     return { id: d.id };
   }
-  if (path === '/api/docs/upload') {
-    const b = body as { fileName: string; size: number };
-    const d = mkDoc(`d${Date.now()}`, q.get('folder_id'), 'file', b.fileName.replace(/\.[^.]+$/, ''), (q.get('classification') ?? 'intern') as DocItem['classification'], 'entwurf', [], '', null, 1, null, 0, 'mbeispiel', [b.fileName, 'application/octet-stream', b.size]);
-    DOCS = [...DOCS, d];
-    return { id: d.id, version: 1 };
-  }
   if (path === '/api/docs/folders' && method === 'POST') { const f = { id: `f${Date.now()}`, sort_order: 9, ...(body as { name: string; parent_id: string | null }) }; FOLDERS.push(f); return f; }
   m = /^\/api\/docs\/folders\/([^/]+)$/.exec(path);
   if (m) {
@@ -393,7 +446,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     else Object.assign(FOLDERS[i]!, body);
     return { ok: true };
   }
-  m = /^\/api\/docs\/([^/]+)(?:\/(versions|status|upload)(?:\/(\d+))?)?$/.exec(path);
+  m = /^\/api\/docs\/([^/]+)(?:\/(versions|status)(?:\/(\d+))?)?$/.exec(path);
   if (m) {
     const d = DOCS.find((x) => x.id === m![1]);
     if (!d) throw new Error('Nicht gefunden');
@@ -403,7 +456,6 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
       Object.assign(d, { status: s, approved_by: s === 'freigegeben' ? 'mbeispiel' : null, approved_at: s === 'freigegeben' ? new Date().toISOString() : null });
       return { ok: true };
     }
-    if (m[2] === 'upload') { d.version++; d.versions.unshift({ ...d.versions[0]!, version: d.version, comment: 'Neue Datei', created_at: new Date().toISOString() }); return { id: d.id, version: d.version }; }
     if (method === 'DELETE') { DOCS = DOCS.filter((x) => x !== d); return { ok: true }; }
     if (method === 'PUT') {
       const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; content?: string; format?: 'markdown' | 'richtext'; comment: string };

@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.6"
+version: "0.9"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -48,15 +48,20 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Web-RDP Aufzeichnung | Umschlagverfahren: je Sitzung AES-256-Schlüssel (CSPRNG), verschlüsselt über OpenBao Transit bzw. lokale Schlüsseldatei (Kontext `rdp:<Sitzung>`); Blöcke gzip + AES-256-GCM, 96-Bit-IV zufällig, AAD `werkbank-rdp:<Sitzung>:<Block>`; Klartextschlüssel nur im Arbeitsspeicher des Backends während der Sitzung | Aufzeichnungsschlüssel | empfohlen (TR-02102-1) |
 | SSH-Aufzeichnungen | wie Vault-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
 | Patch-Agent-Token | 256 Bit aus CSPRNG (`wbp_…`), gespeichert nur als SHA-256, beim Agent nur für root/SYSTEM lesbar; Transport per TLS | je Server | empfohlen |
-| Dokumentation und Anhänge | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
-| Datei-Konverter | läuft vollständig im Browser, keine Übertragung an den Server | – | – |
+| Dokumentation (früher abgelegte Dateien) | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
+| Server → zentraler Log-Server | TLS 1.3/1.2 (GnuTLS), nur ECDHE mit P-384/P-256/P-521 und AES-256/128-GCM, Signaturen ECDSA bzw. RSA-PSS; gegenseitige Zertifikatsprüfung mit Namensliste | eigene Log-CA (ECDSA P-384, SHA-384, 10 Jahre, nur auf dem Log-Server), Server-Zertifikat 825 Tage, Client-Zertifikate 730 Tage (Schlüssel entsteht auf dem Client) | empfohlen (TR-02102-2) |
+| Siegelkette des Log-Servers | SHA-256 je versiegelter Tagesdatei, verkettet (Vorgänger-Hash, Zeit, Aktion, Pfad, Prüfsumme) | – | empfohlen |
 
 ## TLS-Zertifikat der Werkbank (Upload)
 
 Das per Oberfläche hochgeladene Zertifikat kommt als PKCS#12 (.p12/.pfx). Akzeptiert werden PBES2 mit AES und 3DES (Altbestand), abgelehnt RC2-40 und Dateien ohne MAC. Vor dem Aktivieren wird geprüft: Schlüssel passt zum Zertifikat, Hostname im SAN, Laufzeit, RSA ≥ 3000 bit bzw. ECDSA P-256/P-384 (BSI TR-02102-1), EKU *serverAuth*. Gespeichert werden Zertifikat (mit Kette, ohne Wurzel) und privater Schlüssel als PEM im Volume `werkbank_tls` (Verzeichnis 0750, nur Backend und Proxy); das Passwort der Datei wird nicht gespeichert. Der Proxy kopiert beides in ein tmpfs und liefert es mit den TLS-Einstellungen aus *Transport* aus.
 
 # Vault-Verschlüsselung im Detail
+
+## Zertifikate aus dem Vault ausrollen
+
+TLS-Zertifikate mit privatem Schlüssel liegen versiegelt im Vault (OpenBao Transit). Zum Ausrollen entschlüsselt das Backend den Eintrag nur im Arbeitsspeicher, prüft ihn wie beim Upload (Schlüssel passt, Hostname, Laufzeit, Schlüsselstärke nach TR-02102-1, EKU) und gibt ihn genau an zwei Stellen weiter: an die eigene Ablage `werkbank_tls` (wie oben) oder per HTTPS (TLS 1.2/1.3, Server-Zertifikat gegen den CA-Speicher des Hosts geprüft) an das Service-Portal, angemeldet mit einem kurzlebigen Keycloak-Token des Dienstkontos `werkbank-admin-api`. Der private Schlüssel geht nie an einen Browser und steht nie im Protokoll oder in einer Datenbanktabelle außerhalb des Vaults. Die Prüfung danach vergleicht nur den SHA-256-Fingerabdruck des ausgelieferten Zertifikats.
 
 ## OpenBao Transit
 
@@ -77,6 +82,10 @@ Werkbank-Backend                         OpenBao
 ## Lokale Schlüsseldatei
 
 `secrets/werkbank_vault_keys` enthält Zeilen `<id>:<Base64 32 Byte>`. Die erste Zeile ist aktiv, ältere Zeilen bleiben zum Lesen. Diese Datei wird nur genutzt, solange OpenBao nicht eingerichtet ist, und für Einträge aus dieser Zeit.
+
+## Einrichtung über die Oberfläche
+
+Statt `scripts/openbao-init.sh` kann ein Admin (zweiter Faktor, Vault-Code) OpenBao auf der Vault-Seite einrichten. Das Backend ruft `sys/init` auf, entsperrt mit den ersten Teilen, richtet Transit, Policies (`werkbank-tresor`, `werkbank-seal`, `werkbank-backup`) und AppRoles ein und widerruft das Root-Token (auch bei Fehlern). Die Schlüsselteile gehen genau einmal per TLS an den Browser der einrichtenden Person, werden nicht gespeichert, nicht protokolliert und nach dem Schließen der Anzeige verworfen; die Zwischenablage wird geleert. Die Zugangsdaten der Werkbank (role_id, secret_id, Backup-AppRole) liegen im Volume `werkbank_bao_cred` (nur Dienstkonto, 0600); `scripts/backup.sh` übernimmt sie nach `secrets/openbao/`, damit Sicherung und Wiederherstellung unverändert bleiben. Restrisiko gegenüber dem Skript: Die Teile liegen kurz im Speicher von Backend und Browser und sind am Bildschirm sichtbar; Einrichtung deshalb nur am eigenen Arbeitsplatz ohne Bildschirmfreigabe.
 
 ## Schlüssel für Protokoll-Checkpoints
 
@@ -126,6 +135,12 @@ Nach jedem Neustart geben drei Verwahrende ihren Teil ein, entweder auf der Vaul
 Weg des Teils bei Eingabe über die Oberfläche: Browser → nginx (TLS 1.2/1.3 nach TR-02102-2) → Backend (internes Docker-Netz `api`) → OpenBao `sys/unseal` (TLS mit eigener CA im Netz `vault`). Das Backend hält den Teil nur für die Dauer der Anfrage im Speicher, schreibt ihn weder in Datenbank, Log noch Protokoll und gibt Fehlermeldungen von OpenBao nicht wörtlich zurück. Requests werden ohne Body geloggt. Restrisiko: JavaScript-Zeichenketten lassen sich nicht gezielt überschreiben, der Teil bleibt bis zur Speicherbereinigung im Prozessspeicher des Backends (Container ohne Swap-Auslagerung, kein Core-Dump). Wer das nicht tragen will, setzt `VAULT_WEB_UNSEAL=0` und nutzt nur das Skript.
 
 Zugelassen sind nur Konten mit Rolle Admin bei Anmeldung mit zweitem Faktor; je Konto und Vorgang ein Teil (`VAULT_UNSEAL_DISTINCT=1`), höchstens 6 Versuche je Minute. Nach der Nutzung wird der Umschlag neu versiegelt und die neue Siegelnummer notiert. Jede Entsperrung steht im Betriebsbuch.
+
+## Versiegeln über die Oberfläche
+
+Die Policy `werkbank-seal` erlaubt der AppRole der Werkbank nur `sys/seal` (update, sudo) und `sys/capabilities-self` (Anzeige, ob das Recht besteht). Entsperren, Policies ändern oder Geheimnisse lesen ist damit nicht möglich. Eingerichtet wird sie über die Oberfläche (Versiegeln-Dialog) oder mit `scripts/openbao-seal-recht.sh`, beide Wege gleich: kurzlebiges Root-Token über `sys/generate-root` (3 Teile, je Konto einer), Policy schreiben, Rolle ergänzen, Token sofort widerrufen (auch bei Fehler). Über die Oberfläche erzeugt OpenBao den Einmalschlüssel (OTP); er bleibt nur im Arbeitsspeicher des Backends und verlässt es nie, das Root-Token wird dort dekodiert (Base64 XOR OTP), nur für diese drei festen Aufrufe benutzt und nirgends gespeichert, protokolliert oder an den Browser gegeben. Startet das Backend mitten im Vorgang neu, ist der Einmalschlüssel weg und der Vorgang muss verworfen werden. Restrisiko wie beim Entsperren über die Oberfläche: Wer das Backend vollständig übernommen hat, könnte ein von drei Verwahrenden erzeugtes Root-Token missbrauchen; wer das nicht tragen will, setzt `VAULT_WEB_SEAL=0` und nutzt nur das Skript.
+
+Das Backend versiegelt nur auf Anfrage eines Admins mit zweitem Faktor und frisch geprüftem Vault-Code (TOTP, Schutz gegen Wiederverwendung, Sperre nach 5 Fehlversuchen). Restrisiko: Ein übernommenes Admin-Konto mit Telefon kann den Vault versiegeln (Verfügbarkeit, keine Vertraulichkeit); jede Versiegelung steht im Protokoll und in der Glocke aller Admins. Abschaltbar mit `VAULT_WEB_SEAL=0` oder `--entfernen`.
 
 ## Rekey (neue Teile)
 
@@ -199,3 +214,5 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.5 | Dezember 2026 | Web-SSH (Algorithmen nach TR-02102-4, Tickets, Gateway-Token, verschlüsselte Aufzeichnungen), Patch-Agent-Token, Dokumentation und Datei-Konverter |
 | 0.6 | Dezember 2026 | Web-RDP: TLS/NLA zum Server, Zertifikats-Pinning, Umschlagverfahren für Aufzeichnungen |
 | 0.7 | Dezember 2026 | Vault-Hygiene: HMAC-SHA256 je Kennwort mit versiegeltem Schlüssel |
+| 0.8 | Dezember 2026 | Zertifikate aus dem Vault ausrollen (Werkbank selbst, Push an das Portal) |
+| 0.9 | Dezember 2026 | Datei-Konverter entfernt; Dokumentation ohne neue Dateien |

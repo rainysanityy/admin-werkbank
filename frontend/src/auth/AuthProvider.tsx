@@ -3,15 +3,15 @@ import { api, ApiError, DEMO } from '../api/client';
 import { PageLoader } from '../components/ui';
 import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
-export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
+export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding';
 export type PageLevel = 'read' | 'write';
 export interface Me {
   sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' | 'lead' | 'extern';
   /** Freigegebene Seiten (Rollenverwaltung); Admins: alle mit „write“ */
   pages?: Partial<Record<PageId, PageLevel>>;
   tools?: string[];
-  /** Einstieg ins vCenter über den vCenter-Bastion (nur mit vCenter-Rolle, sonst null) */
-  vcenterUrl?: string | null;
+  /** Oberflächen hinter dem Bastion, die dieses Konto öffnen darf (sonst null) */
+  bastion?: { url: string; apps: { name: string; title: string; url: string }[] } | null;
 }
 
 const AuthCtx = createContext<{ me: Me } | null>(null);

@@ -1,10 +1,11 @@
 /**
- * Sicherheit über alle Server (nur Admins):
+ * Sicherheit über alle Server (nur Admins, unter Einstellungen → Rollen nicht freigebbar):
  *  - Server-Härtung: Bericht der BSI-Härtung je Server (meldet der Patch-Agent ab 1.1), Übersicht und PDF.
  *  - Anmeldungen: fehlgeschlagene SSH-/sudo-Anmeldungen und SSH-Anmeldungen, Glocke bei Häufungen und außerhalb der Arbeitszeit.
  *  - Zugriffsprüfung: einmal im Quartal je Person „bleibt“ oder „entziehen“ für Werkbank, Service-Portal und Keycloak, PDF mit Unterschrift.
+ *  - Patch-Stand (vorher unter Server & IPs) sowie SSH- und RDP-Sitzungen mit Aufzeichnungen.
  */
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type {
@@ -15,20 +16,32 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
+import { RecordingRetention } from './RecordingRetention';
 import { HardeningExport, PrintSheet, STATUS_LABEL, usePrintView } from './hardening/HardeningExport';
 
-type Tab = 'hardening' | 'logins' | 'access';
+const SshSessions = lazy(() => import('./Ssh').then((m) => ({ default: m.SshSessions })));
+const RdpSessions = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpSessions })));
+const Patches = lazy(() => import('./Patches'));
+
+type Tab = 'hardening' | 'logins' | 'access' | 'patches' | 'ssh' | 'rdp';
 
 export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
+  const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews />
+    : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <><RecordingRetention kind="ssh" /><SshSessions /></> : <><RecordingRetention kind="rdp" /><RdpSessions /></>}</Suspense>;
   return (
     <>
-      <PageHead title="Sicherheit" sub="Härtung aller Server, auffällige Anmeldungen und die Zugriffsüberprüfung je Quartal" />
+      <PageHead title="Sicherheit" sub="Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und aufgezeichnete Sitzungen">
+        <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
+      </PageHead>
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/sicherheit" end className="tab"><Icon name="shield_check" size={20} /> Server-Härtung</NavLink>
+        <NavLink to="/sicherheit/patches" className="tab"><Icon name="shield" size={20} /> Patch-Stand</NavLink>
         <NavLink to="/sicherheit/anmeldungen" className="tab"><Icon name="fingerprint" size={20} /> Anmeldungen</NavLink>
         <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink>
+        <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink>
+        <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink>
       </nav>
-      <div className="stack">{tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : <AccessReviews />}</div>
+      <div className="stack">{body}</div>
     </>
   );
 }
@@ -67,7 +80,7 @@ function HardeningAll() {
       </div>
       {!hosts.length ? (
         <EmptyState icon="shield" title="Noch keine Server mit Agent">
-          <p className="muted">Den Patch-Agenten einrichten unter <Link to="/inventar/patches">Server &amp; IPs → Patch-Stand</Link>. Ab Version 1.1 meldet er auch Härtung und Anmeldungen.</p>
+          <p className="muted">Den Patch-Agenten einrichten unter <Link to="/sicherheit/patches">Sicherheit → Patch-Stand</Link>. Ab Version 1.1 meldet er auch Härtung und Anmeldungen.</p>
         </EmptyState>
       ) : (
         <div className="table-wrap">

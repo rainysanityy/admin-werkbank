@@ -68,12 +68,20 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: who, name: who, realm_access: { roles }, amr: ['pwd', 'otp'], sid: `s-${who}` })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer(iss).setAudience('werkbank-api').setSubject(`sub-${who}`)
       .setIssuedAt().setExpirationTime('5m').sign(key);
-  const call = async (who: keyof typeof roleOf, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => {
+  const call = async (who: keyof typeof roleOf, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => {
     const res = await app.inject({ method, url, payload: payload as object, headers: { authorization: `Bearer ${await token(`${who}-${tag}`, roleOf[who])}`, origin: ORIGIN } });
     let body: unknown = null; try { body = res.body ? JSON.parse(res.body) : null; } catch { body = res.body; }
     return { status: res.statusCode, body: body as any };
   };
   const kc = { accessSnapshot: async () => snapshot() } as unknown as KeycloakAdmin;
+  // Freigaben über die Rollenverwaltung setzen (leert den 15-s-Cache der Freigaben sofort)
+  const NEW_PAGES = ['zertifikate', 'onboarding', 'server'];
+  const setLead = async (want: Record<string, 'read' | 'write'>) => {
+    const cur = (await call('admin', 'GET', '/api/admin/roles')).body.grants as { page: string; role: string; level: string }[];
+    const keep = cur.filter((g) => !(g.role === 'lead' && NEW_PAGES.includes(g.page))).map(({ page, role, level }) => ({ page, role, level }));
+    const res = await call('admin', 'PUT', '/api/admin/roles', { grants: [...keep, ...Object.entries(want).map(([page, level]) => ({ page, role: 'lead', level }))] });
+    expect(res.status).toBe(200);
+  };
 
   beforeAll(async () => {
     const kp = await generateKeyPair('RS256');
@@ -169,5 +177,31 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     // Quartal hat eine Überprüfung → keine Erinnerung
     await accessReviewNotice(pool);
     expect((await pool.query('SELECT 1 FROM notifications WHERE dedupe_key = $1', [`access-review:${quarterOf()}`])).rowCount).toBe(0);
+  });
+
+  it('Rollenfreigaben: Sicherheit bleibt Admin, Zertifikats-Ablauf und Onboarding freigebbar', async () => {
+    await setLead({});
+    for (const url of ['/api/certs', '/api/onboarding', '/api/onboarding-templates', '/api/patches']) {
+      expect((await call('lead', 'GET', url)).body.error).toBe('page_not_granted');
+    }
+    // Sicherheit ist nicht freigebbar (Migration 037)
+    expect((await call('admin', 'PUT', '/api/admin/roles', { grants: [{ page: 'sicherheit', role: 'lead', level: 'read' }] })).status).toBe(400);
+    await setLead({ zertifikate: 'read', onboarding: 'read', server: 'read' });
+    for (const url of ['/api/certs', '/api/onboarding', '/api/onboarding-templates', '/api/patches']) {
+      expect((await call('lead', 'GET', url)).status, url).toBe(200);
+    }
+    expect((await call('lead', 'POST', '/api/onboarding', { person_name: 'Neu', role: 'uhd', start_date: '2027-01-04' })).body.error).toBe('read_only');
+    // Sicherheit, SSH/RDP-Sitzungen und Vault bleiben Admin – auch mit allen anderen Freigaben
+    for (const url of ['/api/security/hosts', '/api/security/logins?days=7', '/api/access-reviews', '/api/ssh/sessions', '/api/rdp/sessions', '/api/vault/lock']) {
+      expect((await call('lead', 'GET', url)).status, url).toBe(403);
+    }
+
+    // Onboarding: anlegen ja, löschen bleibt Admin
+    await setLead({ zertifikate: 'read', onboarding: 'write' });
+    const o = await call('lead', 'POST', '/api/onboarding', { person_name: `Neu ${tag}`, role: 'uhd', start_date: '2027-01-04' });
+    expect(o.status).toBe(201);
+    expect((await call('lead', 'DELETE', `/api/onboarding/${o.body.id}`)).body.error).toBe('admin_only');
+    expect((await call('admin', 'DELETE', `/api/onboarding/${o.body.id}`)).status).toBe(200);
+    await setLead({});
   });
 });

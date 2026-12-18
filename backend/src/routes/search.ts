@@ -54,10 +54,12 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
             ORDER BY (status = 'done'), updated_at DESC LIMIT ${PER_TYPE}`, [like, q]);
     }
     if (pages.lager) {
-      run(`SELECT 'device' AS type, d.id::text, a.name AS title, concat_ws(' · ', 'SN ' || d.serial_no, nullif(d.asset_tag, ''), nullif(d.assigned_to, '')) AS subtitle,
+      run(`SELECT 'device' AS type, d.id::text, a.name AS title, concat_ws(' · ', 'SN ' || d.serial_no, nullif(d.assigned_to, ''),
+                            nullif(concat_ws(', ', nullif(d.location, ''), 'Raum ' || nullif(d.room, ''), 'Regal ' || nullif(d.shelf, ''), 'Fach ' || nullif(d.bin, '')), '')) AS subtitle,
                   '/lager/geraete?q=' || d.serial_no AS link
              FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
-            WHERE d.serial_no ILIKE $1 OR d.asset_tag ILIKE $1 OR d.assigned_to ILIKE $1 OR a.name ILIKE $1 LIMIT ${PER_TYPE}`, [like]);
+            WHERE d.serial_no ILIKE $1 OR d.assigned_to ILIKE $1 OR a.name ILIKE $1
+               OR concat_ws(' ', d.location, d.room, d.shelf, d.bin) ILIKE $1 LIMIT ${PER_TYPE}`, [like]);
       run(`SELECT 'transponder' AS type, id::text, 'Transponder ' || number AS title,
                   concat_ws(' · ', CASE status WHEN 'issued' THEN 'ausgegeben' WHEN 'stock' THEN 'im Lager' WHEN 'lost' THEN 'verloren' WHEN 'blocked' THEN 'gesperrt' ELSE 'ausgemustert' END,
                             nullif(holder, ''), nullif(profile, '')) AS subtitle, '/lager/transponder?q=' || number AS link

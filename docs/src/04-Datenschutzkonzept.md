@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.1"
+version: "1.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -72,7 +72,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Vault-Einträge | Postfachinhabende |
 | Vault-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
-| Lager | Artikel, Seriennummern, Inventarnummern; **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
+| Lager | Artikel, Seriennummern, Lagerort (Raum, Regal, Fach); **an wen ausgegeben** (Name/Abteilung als Freitext), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
 | Übernahmeprotokolle (Lager) | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
 | Eigene Startseite, entfernte Meldungen | Anordnung der Karten je Konto; welche Meldungen ein Konto ausgeblendet hat | Admins, UHD, Abteilungsleitung |
 | Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
@@ -146,7 +146,6 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
 | Firewall-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
-| Datei-Konverter im Browser | Dateien (z. B. Fotos mit Standortdaten) verlassen das Endgerät nicht; beim Umwandeln von Bildern fallen Metadaten weg |
 | SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
 
 ## Whiteboard (ab Dezember 2026)
@@ -162,7 +161,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Login-Benutzer, verwendeter Vault-Eintrag (Name), Beginn, Ende, Grund des Endes, Datenmenge; die **Bildschirmausgabe** der Sitzung (asciicast). Tastatureingaben werden nicht gesondert gespeichert; was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht. Die Ausgabe kann personenbezogene Daten Dritter enthalten (z. B. Konten in `/etc/passwd`, Logzeilen).
 * **Schutz:** Aufzeichnung verschlüsselt (OpenBao Transit), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`ssh.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar im Terminal (Transparenz, Art. 13).
 * **Personalvertretung:** Die Aufzeichnung ist zur Verhaltenskontrolle objektiv geeignet; die Regelungen unter *Beteiligung der Personalvertretung* gelten entsprechend (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
-* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`), täglicher Löschlauf.
+* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`, in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich Speichergrenze (`RECORDING_MAX_MB`, älteste zuerst). Jede Löschung wird protokolliert.
 
 ## Web-RDP-Sitzungen und Aufzeichnungen (ab Dezember 2026)
 
@@ -170,14 +169,14 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Windows-Konto und Domäne, verwendeter Vault-Eintrag (Name), Fingerabdruck des Server-Zertifikats, Beginn, Ende, Grund des Endes, Datenmenge; das **Bild** der Sitzung (Bildschirminhalte und Mauszeiger). Tastatureingaben werden nicht gespeichert. Das Bild kann personenbezogene Daten Dritter zeigen (z. B. Benutzerkonten im Active Directory, Postfächer, Ereignisprotokolle) – deutlich mehr als bei SSH.
 * **Schutz:** Aufzeichnung verschlüsselt (eigener Schlüssel je Sitzung, über OpenBao geschützt), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`rdp.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar (Art. 13). Mit `RDP_RECORDING=0` abschaltbar; dann bleiben nur die Sitzungsdaten.
 * **Personalvertretung:** wie bei Web-SSH (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
-* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`RDP_RECORDING_DAYS`), täglicher Löschlauf.
+* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`RDP_RECORDING_DAYS`, in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich Speichergrenze (`RECORDING_MAX_MB`, älteste zuerst). Jede Löschung wird protokolliert.
 
 ## Patch-Stand, Dokumentation, Wartungsfenster (ab Dezember 2026)
 
 * **Patch-Stand:** Server-Daten (Betriebssystem, Pakete, Kernel, Laufzeit, IP der Meldung). Personenbezug nur mittelbar über die verantwortliche Person im Inventar. Wer einen Agenten eingerichtet hat, steht im Protokoll.
-* **Dokumentation:** Inhalt der Seiten und Dateien; je Version die ändernde Person und Zeit, Freigabe mit Name und Datum, *Verantwortlich* als Freitext. Zweck ist die Nachweisführung (ISMS, Revision). Hinweis in der Oberfläche: keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten o. Ä. gehören nicht in die Werkbank.
+* **Dokumentation:** Inhalt der Seiten (neue Dateien können nicht mehr hochgeladen werden; früher abgelegte bleiben bis zum Löschen); je Version die ändernde Person und Zeit, Freigabe mit Name und Datum, *Verantwortlich* als Freitext. Zweck ist die Nachweisführung (ISMS, Revision). Hinweis in der Oberfläche: keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten o. Ä. gehören nicht in die Werkbank.
 * **Wartungsfenster:** Titel, Zeitraum, Beschreibung und anlegende Person; öffentlich angekündigte Fenster zeigen auf der Statusseite **keine** Namen.
-* **Globale Suche und Datei-Konverter:** keine zusätzliche Speicherung; der Konverter verarbeitet Dateien nur im Browser.
+* **Globale Suche:** keine zusätzliche Speicherung.
 
 ## Anmeldeereignisse und Zugriffsüberprüfung (ab Dezember 2026)
 
@@ -207,11 +206,12 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
 | Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
 | Whiteboard: Anwesenheit (Name, Mauszeiger) | 30 Sekunden, nur im Arbeitsspeicher | automatisch |
-| Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`) | täglicher Löschlauf |
-| Web-RDP: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`RDP_RECORDING_DAYS`) | täglicher Löschlauf |
+| Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`, änderbar) bzw. früher bei Speichergrenze | stündlicher Löschlauf |
+| Web-RDP: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`RDP_RECORDING_DAYS`, änderbar) bzw. früher bei Speichergrenze | stündlicher Löschlauf |
 | Patch-Stand je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | automatisch |
 | Härtungsbericht je Server | jeweils nur der letzte Bericht; mit dem Server-Eintrag gelöscht | automatisch |
 | Anmeldeereignisse (Konto, Quell-IP, Zeit) | 180 Tage (`LOGIN_EVENTS_DAYS`) | stündlicher Löschlauf; mit dem Server-Eintrag gelöscht |
+| Zentraler Log-Server: System-, Audit- und Container-Protokolle aller angebundenen Server (Konten, IP-Adressen, Befehle über sudo) | 180 Tage (`LOG_RETENTION_DAYS`, mind. 7); Zugriff nur für Admins mit SSH-Zugang zum Log-Server, jede Suche wird protokolliert | stündlicher Löschlauf (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
 | Zugriffsüberprüfungen | bis zur Löschung des Systems (Nachweis für Revision und ISB); jährliche Durchsicht, ältere als 3 Jahre auf Antrag des ISB löschen | manuell (Datenbank) |
 | Dokumentation (alle Versionen) | bis zur Löschung durch Admins; Überprüfungsdatum je Dokument, jährliche Durchsicht | manuell |
 | Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
@@ -297,3 +297,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.9 | Dezember 2026 | Konten löschen (Art. 17), Onboarding (Zweck, Daten, Löschung), Rolle Extern (Empfängerkreis) |
 | 1.0 | Dezember 2026 | Web-RDP-Aufzeichnungen (Zweck, Daten, 180 Tage, abschaltbar) |
 | 1.1 | Dezember 2026 | Anmeldeereignisse der Server (Zweck, Daten, 180 Tage, keine Verhaltenskontrolle), Zugriffsüberprüfung |
+| 1.2 | Dezember 2026 | Keine Datei-Uploads in der Dokumentation, Datei-Konverter entfernt |

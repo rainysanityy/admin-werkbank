@@ -64,7 +64,7 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
            OR strpos(lower(d.title), lower($1)) > 0 OR strpos(d.title, $2) > 0
         ORDER BY (d.status = 'veraltet'), d.updated_at DESC LIMIT 20`, [host.hostname, host.ip])).rows : null;
 
-    const certs = admin ? (await pool.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string }>(
+    const certs = pages.zertifikate ? (await pool.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string }>(
       `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 ORDER BY x.not_after`, [id]))
       .rows.map((c) => ({ ...c, link: certLink(c) })) : null;
 

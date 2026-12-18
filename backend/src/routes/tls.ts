@@ -1,6 +1,7 @@
 import { access, constants, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { connect } from 'node:tls';
+import { createHash } from 'node:crypto';
+import { connect, type DetailedPeerCertificate } from 'node:tls';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -30,7 +31,7 @@ interface Meta { fingerprint256: string; uploadedAt: string; uploadedBy: string;
 export interface TlsOptions { pool: pg.Pool; dir: string; hostname: string | null; proxyAddr: string }
 
 /** Liefert das aktuell vom Proxy ausgelieferte Zertifikat (TLS-Handshake mit SNI). */
-function activeCertificate(addr: string, servername: string): Promise<CertInfo | null> {
+export function activeCertificate(addr: string, servername: string): Promise<CertInfo | null> {
   const [host, port] = addr.split(':');
   return new Promise((resolve) => {
     const sock = connect({ host, port: Number(port ?? 8443), servername, rejectUnauthorized: false, timeout: 3000 });
@@ -46,6 +47,89 @@ function activeCertificate(addr: string, servername: string): Promise<CertInfo |
   });
 }
 
+/**
+ * CA-Kette des aktiven Werkbank-Zertifikats (Zwischen-CAs und Wurzel, ohne das Serverzertifikat) für die Agenten.
+ * Node baut die Kette mit dem Vertrauensspeicher des Backends (NODE_EXTRA_CA_CERTS, u. a. Bw-PKI); fehlt die Wurzel
+ * dort, enthält sie nur, was der Proxy mitschickt. Selbstsigniert → null. sha256 = Prüfsumme der PEM-Datei (sha256sum).
+ */
+export interface CaChain {
+  pem: string; sha256: string; trusted: boolean;
+  certs: { subject: string; issuer: string; fingerprint256: string; validTo: string; root: boolean }[];
+}
+const toPem = (der: Buffer) => `-----BEGIN CERTIFICATE-----\n${der.toString('base64').replace(/(.{64})/g, '$1\n').replace(/\n$/, '')}\n-----END CERTIFICATE-----\n`;
+const dn = (x: Record<string, string | string[]> | undefined) => (x ? Object.entries(x).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('+') : v}`).join(', ') : '');
+
+export function activeCaChain(addr: string, servername: string): Promise<CaChain | null> {
+  const [host, port] = addr.split(':');
+  return new Promise((resolve) => {
+    const sock = connect({ host, port: Number(port ?? 8443), servername, rejectUnauthorized: false, timeout: 3000 });
+    const done = (v: CaChain | null) => { sock.destroy(); resolve(v); };
+    sock.once('secureConnect', () => {
+      try {
+        const leaf = sock.getPeerCertificate(true) as DetailedPeerCertificate;
+        const certs: CaChain['certs'] = [];
+        let pem = '';
+        let prev: DetailedPeerCertificate = leaf;
+        let c = leaf?.issuerCertificate;
+        for (let i = 0; c && c !== prev && c.fingerprint256 !== prev.fingerprint256 && i < 8; i++) {
+          const root = !!c.issuerCertificate && (c.issuerCertificate === c || c.issuerCertificate.fingerprint256 === c.fingerprint256);
+          certs.push({ subject: dn(c.subject as never), issuer: dn(c.issuer as never), fingerprint256: c.fingerprint256, validTo: new Date(c.valid_to).toISOString(), root });
+          pem += toPem(c.raw);
+          if (root || !c.issuerCertificate) break;
+          prev = c; c = c.issuerCertificate;
+        }
+        if (!certs.length) return done(null);
+        done({ pem, sha256: createHash('sha256').update(pem).digest('hex'), trusted: sock.authorized, certs });
+      } catch { done(null); }
+    });
+    sock.once('timeout', () => done(null));
+    sock.once('error', () => done(null));
+  });
+}
+
+async function atomicWrite(dir: string, name: string, data: string, mode: number): Promise<void> {
+  const tmp = join(dir, `.${name}.tmp`);
+  await writeFile(tmp, data, { mode });
+  await rename(tmp, join(dir, name));
+}
+
+/**
+ * Zertifikat + Schlüssel in die Ablage schreiben. Reihenfolge: Schlüssel → Zertifikat → meta.json
+ * (der Proxy reagiert auf meta.json). Volume-Verzeichnis ist 0750 (Gruppe 101 = nginx); Dateien darin für den Proxy lesbar.
+ */
+export async function installTlsFiles(dir: string, r: { keyPem: string; certPem: string; info: CertInfo }, by: string): Promise<Meta> {
+  await atomicWrite(dir, 'tls.key', r.keyPem, 0o644);
+  await atomicWrite(dir, 'tls.crt', r.certPem, 0o644);
+  const meta: Meta = { fingerprint256: r.info.fingerprint256, uploadedAt: new Date().toISOString(), uploadedBy: by, info: r.info };
+  await atomicWrite(dir, 'meta.json', JSON.stringify(meta, null, 2), 0o644);
+  return meta;
+}
+
+/** Stand der Ablage (nur im Arbeitsspeicher) – für das automatische Zurückrollen, falls das neue Zertifikat nicht ankommt. */
+export interface TlsSnapshot { key: string; crt: string; meta: string }
+export async function snapshotTls(dir: string): Promise<TlsSnapshot | null> {
+  try {
+    const [key, crt, meta] = await Promise.all(['tls.key', 'tls.crt', 'meta.json'].map((f) => readFile(join(dir, f), 'utf8')));
+    return { key: key!, crt: crt!, meta: meta! };
+  } catch { return null; }
+}
+/** Stellt den Stand wieder her; ohne Stand (vorher Server-Zertifikat) wird die Ablage geleert. */
+export async function restoreTls(dir: string, snap: TlsSnapshot | null): Promise<void> {
+  if (!snap) {
+    await rm(join(dir, 'meta.json'), { force: true });
+    await rm(join(dir, 'tls.crt'), { force: true });
+    await rm(join(dir, 'tls.key'), { force: true });
+    return;
+  }
+  await atomicWrite(dir, 'tls.key', snap.key, 0o644);
+  await atomicWrite(dir, 'tls.crt', snap.crt, 0o644);
+  await atomicWrite(dir, 'meta.json', snap.meta, 0o644);
+}
+
+export async function tlsWritable(dir: string): Promise<boolean> {
+  try { await access(dir, constants.W_OK); return true; } catch { return false; }
+}
+
 export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
   const { pool, dir, hostname, proxyAddr } = opts;
   // Nur Admins: /api/admin/* steht nicht auf der UHD-Positivliste (auth.ts, Default-Deny)
@@ -55,21 +139,37 @@ export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
   const readMeta = async (): Promise<Meta | null> => {
     try { return JSON.parse(await readFile(metaPath, 'utf8')) as Meta; } catch { return null; }
   };
-  const writable = async () => { try { await access(dir, constants.W_OK); return true; } catch { return false; } };
-  const atomic = async (name: string, data: string, mode: number) => {
-    const tmp = join(dir, `.${name}.tmp`);
-    await writeFile(tmp, data, { mode });
-    await rename(tmp, join(dir, name));
+  const writable = () => tlsWritable(dir);
+
+  // CA-Kette kurz zwischenspeichern (Agenten fragen sie beim Einrichten ab)
+  let chainCache: { at: number; v: CaChain | null } | null = null;
+  const caChain = async (): Promise<CaChain | null> => {
+    if (!hostname) return null;
+    if (chainCache && Date.now() - chainCache.at < 60_000) return chainCache.v;
+    const v = await activeCaChain(proxyAddr, hostname);
+    chainCache = { at: Date.now(), v };
+    return v;
   };
+
+  // Öffentlich (nur CA-Zertifikate, keine Geheimnisse): Agenten holen die Kette und prüfen sie mit der Prüfsumme aus der Oberfläche
+  app.get('/api/agent/ca.pem', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    const c = await caChain();
+    if (!c) throw new HttpError(404, 'Keine CA-Kette: Die Werkbank nutzt ein selbstsigniertes Zertifikat.', 'no_ca_chain');
+    reply.type('application/x-pem-file').header('Content-Disposition', 'attachment; filename="werkbank-ca.pem"');
+    return c.pem;
+  });
 
   app.get('/api/admin/tls', { preHandler: admin }, async () => {
     const [meta, canWrite, active] = await Promise.all([
       readMeta(), writable(), hostname ? activeCertificate(proxyAddr, hostname) : Promise.resolve(null),
     ]);
+    const chain = hostname ? await caChain() : null;
     return {
       hostname,
       enabled: Boolean(hostname) && canWrite,
       active,
+      // CA-Kette für die Agenten (/api/agent/ca.pem) – sha256 prüft „Werkbank-Zertifikat vertrauen“ auf dem Server
+      caChain: chain ? { sha256: chain.sha256, trusted: chain.trusted, certs: chain.certs } : null,
       uploaded: meta,
       // aktiv = hochgeladenes Zertifikat, sobald der Proxy es übernommen hat
       activeSource: active && meta && active.fingerprint256 === meta.fingerprint256 ? 'uploaded' : active ? 'server' : null,
@@ -107,17 +207,7 @@ export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
     }
     if (!(await writable())) throw new HttpError(503, 'Zertifikatsablage ist nicht beschreibbar (Volume „tls“ fehlt)', 'not_configured');
 
-    // Reihenfolge: Schlüssel → Zertifikat → meta.json (der Proxy reagiert auf meta.json)
-    // Volume-Verzeichnis ist 0750 (Gruppe 101 = nginx); Dateien darin für den Proxy lesbar
-    await atomic('tls.key', result.keyPem, 0o644);
-    await atomic('tls.crt', result.certPem, 0o644);
-    const meta: Meta = {
-      fingerprint256: result.info!.fingerprint256,
-      uploadedAt: new Date().toISOString(),
-      uploadedBy: user.name,
-      info: result.info!,
-    };
-    await atomic('meta.json', JSON.stringify(meta, null, 2), 0o644);
+    await installTlsFiles(dir, { keyPem: result.keyPem, certPem: result.certPem, info: result.info! }, user.name);
     await writeAudit(pool, req, {
       action: 'admin.tls.install', entityType: 'tls', entityId: result.info!.fingerprint256.slice(0, 59),
       details: {

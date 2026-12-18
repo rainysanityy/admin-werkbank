@@ -1,11 +1,10 @@
 /**
- * Zertifikats-Ablauf: eine Liste aller bekannten Zertifikate, sortiert nach Ablaufdatum (nur Admins).
+ * Zertifikats-Ablauf: eine Liste aller bekannten Zertifikate, sortiert nach Ablaufdatum (Admins und Rollen mit Freigabe „Zertifikats-Ablauf“, nur Lesen).
  * Quellen: Zertifikate im Vault (nur öffentliche Daten), TLS-Prüfungen der Uptime-Monitore, gepinnte RDP-Zertifikate.
  * Keine Geheimnisse – deshalb ohne Vault-Entsperrung. Die Glocke warnt 30, 14 und 7 Tage vorher (notify.ts).
  */
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
-import { requireAdmin } from '../toolAccess.js';
 
 /** Alle Zertifikate mit Ablaufdatum (auch für die Glocke und den Server-Steckbrief) */
 export const CERT_SQL = `
@@ -35,7 +34,7 @@ export const certLink = (c: Pick<CertRow, 'source' | 'id'>): string =>
   c.source === 'vault' ? `/vault?id=${c.id}` : c.source === 'monitor' ? `/monitore/${c.id}` : `/inventar/server/${c.id}`;
 
 export async function certRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
-  app.get('/api/certs', { preHandler: requireAdmin }, async () => {
+  app.get('/api/certs', async () => {
     const { rows } = await opts.pool.query<CertRow>(
       `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x ORDER BY x.not_after, lower(x.name)`);
     return { items: rows.map((r) => ({ ...r, link: certLink(r) })), steps: [30, 14, 7] };

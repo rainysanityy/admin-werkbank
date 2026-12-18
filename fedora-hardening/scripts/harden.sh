@@ -13,7 +13,8 @@
 #     WB_USER         Dienstkonto für rootless Docker (Default: werkbank)
 #     APP_DIR          Installationsverzeichnis Werkbank (Default: /srv/werkbank/app)
 #     INSTALL_DOCKER   yes|no – Docker CE rootless installieren (Default: yes)
-#     NTP_SERVERS      Leerzeichen-getrennt (Default: aus files/misc/chrony-sources.conf)
+#     NTP_SERVERS      Leerzeichen-getrennt (Default: interne Zeitserver 11.192.113.138 158.32.128.47;
+#                      leer oder Beispielwerte = Default, "oeffentlich" = Fedora-Pool behalten)
 #     SKIP_SSH         yes – SSH-Härtung überspringen (z. B. bei fehlenden Keys)
 #     COCKPIT          yes – Cockpit-Weboberfläche auf Port 9090 freigeben (nur TLS; Default: no = aus)
 #     COCKPIT_CIDR     optional: Cockpit nur aus diesem Netz (Default: all)
@@ -22,8 +23,17 @@
 #     NO_PROXY_EXTRA   zusätzliche Ausnahmen, kommagetrennt (z. B. .firma.local,10.0.0.0/8)
 #     CRYPTO_MIN_RSA   2048 = Ausnahme für Proxys mit SSL-Inspection und RSA-2048-Zertifikaten
 #                      (Standard: BSI-Richtlinie, RSA >= 3072)
-#     LOG_SERVER       zentraler Log-Server für rsyslog (host:port, TCP), z. B. 10.10.0.5:514
+#     LOG_SERVER       zentraler Log-Server (host oder host:port, Standard-Port 6514, nur TLS mit
+#                      Client-Zertifikat), z. B. logserver.firma.local – siehe README im Repo logserver.
+#                      Das Zertifikatspaket des Log-Servers vorher einspielen (werkbank-log-client.sh
+#                      --paket …) oder per LOG_CLIENT_PAKET=/pfad/paket.tar.gz übergeben.
 #                      leer = keine Weiterleitung (Härtung → "nicht umgesetzt" mit Begründung)
+#     SERVER_ROLE      werkbank (Standard) | logserver – Rolle "logserver" härtet den zentralen Log-Server
+#                      (ohne Docker/Dienstkonto, Firewall nur SSH + Syslog-TLS); wird von
+#                      logserver-install.sh (Repo "logserver") gesetzt. fedora-hardening/ ist dort eine
+#                      identische Kopie – Änderungen in beiden Repos übernehmen
+#     LOG_CLIENT_CIDR  nur Rolle logserver: Netze, die Protokolle senden dürfen (Leerzeichen/Komma-getrennt,
+#                      "all" = alle Netze; Standard: all)
 #     SHELL_TIMEOUT    Abmeldung inaktiver Shells in Sekunden (Default: 900)
 #
 #  WSL2 (Fedora unter Windows) wird erkannt: alles, was der WSL-Kernel kann, wird
@@ -58,12 +68,34 @@ if [[ "$COCKPIT_CIDR" != all && ! "$COCKPIT_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3
 fi
 LOG_SERVER="${LOG_SERVER:-}"
 SHELL_TIMEOUT="${SHELL_TIMEOUT:-900}"
-if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
-  echo "LOG_SERVER muss host:port sein (z. B. 10.10.0.5:514)"; exit 1
-fi
-for s in ${NTP_SERVERS:-}; do
-  [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]] || { echo "NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?)"; exit 1; }
+SERVER_ROLE="${SERVER_ROLE:-werkbank}"
+[[ "$SERVER_ROLE" =~ ^(werkbank|logserver)$ ]] || { echo "SERVER_ROLE muss werkbank oder logserver sein"; exit 1; }
+LOG_PORT="${LOG_PORT:-6514}"
+[[ "$LOG_PORT" =~ ^[0-9]{2,5}$ ]] || { echo "LOG_PORT muss eine Portnummer sein"; exit 1; }
+LOG_CLIENT_CIDR="$(tr ',' ' ' <<<"${LOG_CLIENT_CIDR:-all}" | xargs)"
+for c in $LOG_CLIENT_CIDR; do
+  [[ "$c" == all || "$c" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || { echo "LOG_CLIENT_CIDR: '${c}' ist kein IPv4-Netz (z. B. 10.10.0.0/24) und nicht 'all'"; exit 1; }
 done
+[[ -n "$LOG_CLIENT_CIDR" ]] || LOG_CLIENT_CIDR=all
+# Nicht kritisch: ungültige/Beispielwerte werden übergangen statt abzubrechen
+if [[ -n "$LOG_SERVER" && ( ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ || "$LOG_SERVER" =~ (deine|firma\.|example|beispiel) ) ]]; then
+  echo "WARNUNG: LOG_SERVER '${LOG_SERVER}' ist kein gültiger Log-Server (host oder host:port) – wird ignoriert"; LOG_SERVER=""
+fi
+[[ "$SERVER_ROLE" == logserver ]] && LOG_SERVER=""   # der Log-Server leitet nicht an sich selbst weiter
+# Interne Zeitserver (Standard für alle Server); leer oder nur Beispielwerte = diese
+DEFAULT_NTP_SERVERS="11.192.113.138 158.32.128.47"
+_ntp_ok=()
+if [[ "${NTP_SERVERS:-}" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[:space:]]*$ ]]; then
+  NTP_SERVERS="" NTP_PUBLIC=yes
+else
+  NTP_PUBLIC=no
+  for s in ${NTP_SERVERS:-}; do
+    if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then _ntp_ok+=("$s")
+    else echo "WARNUNG: NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?) – wird übergangen"; fi
+  done
+  NTP_SERVERS="${_ntp_ok[*]}"
+  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
+fi
 [[ "$SHELL_TIMEOUT" =~ ^[0-9]{2,5}$ ]] || { echo "SHELL_TIMEOUT muss eine Zahl (Sekunden) sein"; exit 1; }
 LOG="/var/log/werkbank-hardening.log"
 
@@ -112,6 +144,8 @@ echo "Start Härtung: $(date -Is) auf $(hostname -f 2>/dev/null || cat /etc/host
 step "1. System aktualisieren & Pakete minimieren (OPS.1.1.3, CM-7)"
 dnf -y upgrade --refresh
 BASE_PKGS="policycoreutils-python-utils audit aide chrony firewalld openssh-server age openssl tar jq libpwquality shadow-utils fuse-overlayfs slirp4netns iproute rsync sudo"
+# Log-Server: keine Container-Laufzeit, dafür rsyslog mit TLS (GnuTLS)
+[[ "$SERVER_ROLE" == logserver ]] && BASE_PKGS="${BASE_PKGS/ fuse-overlayfs slirp4netns/} rsyslog rsyslog-gnutls e2fsprogs"
 # shellcheck disable=SC2086
 dnf -y install $BASE_PKGS setools-console dnf5-plugin-automatic || dnf -y install $BASE_PKGS dnf-automatic
 for p in telnet telnet-server rsh rsh-server ypbind ypserv tftp tftp-server talk xinetd vsftpd; do
@@ -254,9 +288,20 @@ if [[ "$ADMIN_CIDR" == all ]]; then
 else
   SSH_RULE="<rule family=\"ipv4\"><source address=\"${ADMIN_CIDR}\"/><service name=\"ssh\"/><log prefix=\"SSH-ADMIN \" level=\"info\"><limit value=\"10/m\"/></log><accept/></rule>"
 fi
-awk -v r="$SSH_RULE" '{ sub(/@SSH_RULE@/, r); print }' "${FILES}/firewalld/werkbank.xml" > /etc/firewalld/zones/werkbank.xml
+if [[ "$SERVER_ROLE" == logserver ]]; then
+  # Zone heißt auch auf dem Log-Server "werkbank" (gleiche Prüfungen); offen sind nur SSH und Syslog über TLS
+  SYSLOG_RULE=""
+  for c in $LOG_CLIENT_CIDR; do
+    if [[ "$c" == all ]]; then SYSLOG_RULE="<port port=\"${LOG_PORT}\" protocol=\"tcp\"/>"; break; fi
+    SYSLOG_RULE+="<rule family=\"ipv4\"><source address=\"${c}\"/><port port=\"${LOG_PORT}\" protocol=\"tcp\"/><accept/></rule>"
+  done
+  awk -v r="$SSH_RULE" -v s="$SYSLOG_RULE" '{ sub(/@SSH_RULE@/, r); sub(/@SYSLOG_RULE@/, s); print }' "${FILES}/firewalld/logserver.xml" > /etc/firewalld/zones/werkbank.xml
+  [[ "$LOG_CLIENT_CIDR" == all ]] && warn "Syslog-TLS (${LOG_PORT}) aus allen Netzen – nur Clients mit Zertifikat der Log-CA werden angenommen. Enger: LOG_CLIENT_CIDR=…"
+else
+  awk -v r="$SSH_RULE" '{ sub(/@SSH_RULE@/, r); print }' "${FILES}/firewalld/werkbank.xml" > /etc/firewalld/zones/werkbank.xml
+fi
 install -d -m 0755 /etc/werkbank
-printf 'ADMIN_CIDR=%s\nCOCKPIT=%s\nCOCKPIT_CIDR=%s\n' "$ADMIN_CIDR" "$COCKPIT" "$COCKPIT_CIDR" > /etc/werkbank/hardening.env
+printf 'ADMIN_CIDR=%s\nCOCKPIT=%s\nCOCKPIT_CIDR=%s\nSERVER_ROLE=%s\nLOG_CLIENT_CIDR=%s\nLOG_PORT=%s\n' "$ADMIN_CIDR" "$COCKPIT" "$COCKPIT_CIDR" "$SERVER_ROLE" "$LOG_CLIENT_CIDR" "$LOG_PORT" > /etc/werkbank/hardening.env
 restorecon -F /etc/firewalld/zones/werkbank.xml || true
 firewall-cmd --reload >/dev/null
 if command -v nmcli >/dev/null; then
@@ -315,7 +360,18 @@ ok "Mount-Optionen gesetzt (Neustart von tmp.mount beim nächsten Boot)"
 
 # -----------------------------------------------------------------------------
 step "10. Protokollierung: auditd & journald (OPS.1.1.5, AU-2/AU-9/AU-11)"
-install_file "${FILES}/audit/90-bsi.rules" /etc/audit/rules.d/90-bsi.rules 0640
+if [[ "$SERVER_ROLE" == logserver ]]; then
+  # Log-Server: ohne Werkbank-Pfade (auditctl bricht bei fehlenden Verzeichnissen ab), dafür Regeln für die
+  # empfangenen Protokolle, die Zertifikate und die Siegelkette – vor "-e 2" (danach nimmt der Kernel nichts mehr an)
+  { grep -vE '^-w /srv/werkbank/|^-e 2' "${FILES}/audit/90-bsi.rules"
+    # Repo "logserver" (files/) – dieses fedora-hardening/ liegt dort als identische Kopie
+    cat "${HERE}/../../files/audit-logserver.rules"
+    printf '\n## Regeln unveränderlich machen (Änderung nur nach Neustart) – MUSS letzte Zeile sein\n-e 2\n'
+  } > /etc/audit/rules.d/90-bsi.rules
+  chmod 0640 /etc/audit/rules.d/90-bsi.rules; restorecon -F /etc/audit/rules.d/90-bsi.rules 2>/dev/null || true
+else
+  install_file "${FILES}/audit/90-bsi.rules" /etc/audit/rules.d/90-bsi.rules 0640
+fi
 sed -i 's/^max_log_file_action.*/max_log_file_action = keep_logs/; s/^space_left_action.*/space_left_action = email/; s/^admin_space_left_action.*/admin_space_left_action = single/; s/^disk_full_action.*/disk_full_action = halt/; s/^log_group.*/log_group = root/' /etc/audit/auditd.conf
 if [[ "$IS_WSL" == yes ]]; then
   warn "WSL2: Der WSL-Kernel enthält kein Audit-Subsystem – Regeln installiert, auditd nicht aktivierbar (verify: N/A)"
@@ -344,6 +400,12 @@ if [[ -n "${NTP_SERVERS:-}" ]]; then
   for s in $NTP_SERVERS; do echo "server $s iburst" >> /etc/chrony.d/90-werkbank-sources.conf; done
   # Interne Zeitquellen vorgegeben: öffentliche Pools abschalten (in abgeschotteten Netzen ohnehin unerreichbar)
   sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
+  ok "Zeitserver: ${NTP_SERVERS}"
+else
+  # NTP_SERVERS=oeffentlich: eigene Quellen leeren, Fedora-Pool wieder aktivieren
+  : > /etc/chrony.d/90-werkbank-sources.conf
+  sed -i -E 's/^# (pool|server)\s/\1 /' /etc/chrony.conf
+  ok "Zeitserver: öffentliche (Fedora-Pool)"
 fi
 if systemctl enable --now chronyd >/dev/null 2>&1 && systemctl restart chronyd; then ok "chrony aktiv: $(chronyc -n sources 2>/dev/null | grep -c '^\^') Zeitquelle(n)"; else warn "chrony konnte nicht gestartet werden"; fi
 
@@ -373,6 +435,9 @@ systemctl daemon-reload && systemctl enable --now aide-check.timer >/dev/null &&
 
 # -----------------------------------------------------------------------------
 step "14. Dienstkonto & rootless Docker (SYS.1.6)"
+if [[ "$SERVER_ROLE" == logserver ]]; then
+  ok "Rolle logserver: kein Dienstkonto, keine Container-Laufzeit, kein App-Backup (VM-Sicherung)"
+else
 if ! id "$WB_USER" &>/dev/null; then
   useradd --system --create-home --home-dir "/home/${WB_USER}" --shell /sbin/nologin "$WB_USER"
   ok "Dienstkonto $WB_USER angelegt (keine Login-Shell)"
@@ -474,6 +539,7 @@ fi
 sed "s/@WB_UID@/${WB_UID}/g" "${FILES}/systemd/werkbank-backup.service" > /etc/systemd/system/werkbank-backup.service
 install_file "${FILES}/systemd/werkbank-backup.timer" /etc/systemd/system/werkbank-backup.timer
 systemctl daemon-reload && systemctl enable werkbank-backup.timer >/dev/null && ok "Backup-Timer aktiviert (02:15)"
+fi  # SERVER_ROLE werkbank
 
 # -----------------------------------------------------------------------------
 step "14b. Weitere Maßnahmen: Sitzungen, cron/at, Dateirechte, zentrale Protokolle (SYS.1.1, SYS.1.3, OPS.1.1.5)"
@@ -504,22 +570,28 @@ chmod 0644 /etc/passwd /etc/group
 ok "Dateirechte gesetzt (crontab, cron-Verzeichnisse, sshd_config, GRUB, shadow)"
 # Lokaler Anmeldehinweis wie bei SSH
 install_file "${FILES}/misc/issue.net" /etc/issue
-# Zentrale Protokollierung (optional): rsyslog liest das Journal und leitet per TCP weiter
-if [[ -n "$LOG_SERVER" ]]; then
-  dnf -y -q install rsyslog >/dev/null
-  LOG_HOST="${LOG_SERVER%:*}"; LOG_PORT="${LOG_SERVER##*:}"
-  cat > /etc/rsyslog.d/90-werkbank-remote.conf <<REOF
-# Weiterleitung an den zentralen Log-Server (BSI OPS.1.1.5 / NIST AU-4, AU-9(2))
-*.* action(type="omfwd" target="${LOG_HOST}" port="${LOG_PORT}" protocol="tcp"
-          action.resumeRetryCount="-1" queue.type="LinkedList" queue.filename="werkbank_fwd"
-          queue.maxDiskSpace="1g" queue.saveOnShutdown="on")
-REOF
-  chmod 0644 /etc/rsyslog.d/90-werkbank-remote.conf
-  systemctl enable --now rsyslog >/dev/null 2>&1 && systemctl restart rsyslog
-  ok "Protokolle werden an ${LOG_SERVER} weitergeleitet (rsyslog, Puffer 1 GB)"
+# Zentrale Protokollierung (optional): rsyslog leitet Journal, auditd und Container-Protokolle per TLS
+# (gegenseitige Zertifikatsprüfung) an den Log-Server weiter – gemeinsames Skript für alle Server
+# Werkbank-Repo: frontend/public/agent/, Repo "logserver": client/ (identische Kopie)
+LOG_CLIENT="${HERE}/../../frontend/public/agent/werkbank-log-client.sh"
+[[ -f "$LOG_CLIENT" ]] || LOG_CLIENT="${HERE}/../../client/werkbank-log-client.sh"
+if [[ "$SERVER_ROLE" == logserver ]]; then
+  ok "Rolle logserver: Protokolle werden hier empfangen (logserver-install.sh (Repo logserver))"
+elif [[ -n "$LOG_SERVER" ]]; then
+  lc_args=(--server "$LOG_SERVER")
+  [[ -n "${LOG_CLIENT_PAKET:-}" ]] && lc_args+=(--paket "$LOG_CLIENT_PAKET")
+  if bash "$LOG_CLIENT" "${lc_args[@]}"; then ok "Protokolle werden an ${LOG_SERVER} weitergeleitet (TLS, Puffer 1 GB)"
+  else
+    warn "Weiterleitung an ${LOG_SERVER} nicht eingerichtet (Zertifikatspaket fehlt?) – Protokolle bleiben lokal. Anleitung: README im Repo logserver, Abschnitt \"Server anbinden\""
+  fi
 else
-  rm -f /etc/rsyslog.d/90-werkbank-remote.conf
-  warn "Kein LOG_SERVER angegeben – Protokolle bleiben lokal (versiegelt). Härtung zeigt das als 'nicht umgesetzt'."
+  if grep -qs 'StreamDriverMode="1"' /etc/rsyslog.d/90-werkbank-remote.conf; then
+    ok "Log-Weiterleitung (eingerichtet mit werkbank-log-client.sh) bleibt bestehen: $(sed -n 's/.*target="\([^"]*\)" port="\([0-9]*\)".*/\1:\2/p' /etc/rsyslog.d/90-werkbank-remote.conf | head -1)"
+  else
+    # alte, unverschlüsselte Weiterleitung früherer Versionen entfernen
+    if [[ -f /etc/rsyslog.d/90-werkbank-remote.conf ]]; then rm -f /etc/rsyslog.d/90-werkbank-remote.conf; systemctl try-restart rsyslog 2>/dev/null || true; fi
+    warn "Kein LOG_SERVER angegeben – Protokolle bleiben lokal (versiegelt). Härtung zeigt das als 'nicht umgesetzt'."
+  fi
 fi
 printf 'LOG_SERVER=%s\nSHELL_TIMEOUT=%s\n' "$LOG_SERVER" "$SHELL_TIMEOUT" >> /etc/werkbank/hardening.env
 

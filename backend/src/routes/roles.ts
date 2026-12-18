@@ -8,18 +8,41 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { APP_VERSION } from '../config.js';
-import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES } from '../pageAccess.js';
+import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES, READ_ONLY_PAGES } from '../pageAccess.js';
 import { HttpError } from '../util.js';
 import { requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js';
+import type { BastionApps } from '../bastion.js';
+import type { KeycloakAdmin } from '../keycloakAdmin.js';
 
-export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess; vcenterUrl?: string | null }) {
+export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess; bastion?: BastionApps | null; kc?: KeycloakAdmin | null }) {
   const { pool, pages, tools } = opts;
+  const bastion = opts.bastion ?? null;
+  const kc = opts.kc ?? null;
+  // Gruppen je Person kurz zwischenspeichern (Navigation lädt /api/me häufig)
+  const groupCache = new Map<string, { at: number; groups: Set<string> }>();
+  const myGroups = async (sub: string): Promise<Set<string> | null> => {
+    if (!kc) return null;
+    const c = groupCache.get(sub);
+    if (c && Date.now() - c.at < 60_000) return c.groups;
+    try {
+      const groups = new Set(await kc.userGroups(sub));
+      groupCache.set(sub, { at: Date.now(), groups });
+      if (groupCache.size > 500) groupCache.delete(groupCache.keys().next().value!);
+      return groups;
+    } catch { return null; }
+  };
 
   app.get('/api/me', async (req) => {
     const u = mustUser(req);
-    // vCenter-Einstieg nur für Konten mit der vCenter-Rolle (die eigentliche Prüfung macht der Bastion)
-    const vcenterUrl = opts.vcenterUrl && u.vcenter ? opts.vcenterUrl : null;
-    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role), vcenterUrl };
+    // Einstieg in die Oberflächen des Bastions: nur die, für die die Person ein Recht hat (geprüft wird am Bastion).
+    // Ohne Nutzerverwaltung (kein Keycloak-Admin) alle – der Bastion weist dann ab.
+    let bastionInfo: { url: string; apps: { name: string; title: string; url: string }[] } | null = null;
+    if (bastion && u.role !== 'integration') {
+      const groups = await myGroups(u.sub);
+      const apps = (await bastion.list(kc)).filter((a) => a.url && (!groups || groups.has(a.group)));
+      bastionInfo = { url: bastion.url, apps: apps.map((a) => ({ name: a.name, title: a.title, url: a.url! })) };
+    }
+    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role), bastion: bastionInfo };
   });
 
   app.get('/api/admin/roles', { preHandler: requireAdmin }, async () => {
@@ -27,7 +50,7 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       'SELECT page, role, level, granted_by, granted_at FROM page_grants ORDER BY page, role');
     return {
       roles: PAGE_ROLES,
-      pages: PAGE_CATALOG.map(({ id, name }) => ({ id, name })),
+      pages: PAGE_CATALOG.map((p) => ({ id: p.id, name: p.name, readOnly: READ_ONLY_PAGES.includes(p.id) })),
       locked: LOCKED_PAGES,
       grants: rows.filter((r) => (PAGE_IDS as string[]).includes(r.page)),
     };
@@ -43,6 +66,8 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     }).strict().parse(req.body);
     const want = new Map(b.grants.map((g) => [`${g.page}|${g.role}`, g.level]));
     if (want.size !== b.grants.length) throw new HttpError(400, 'Jede Seite darf je Rolle nur einmal vorkommen.', 'duplicate_grant');
+    const ro = b.grants.find((g) => g.level === 'write' && (READ_ONLY_PAGES as string[]).includes(g.page));
+    if (ro) throw new HttpError(400, `„${PAGE_CATALOG.find((p) => p.id === ro.page)?.name ?? ro.page}“ kann nur gelesen werden.`, 'read_only_page');
     const changes: string[] = [];
     const client = await pool.connect();
     try {

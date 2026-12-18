@@ -86,28 +86,8 @@ export function saveBlob(blob: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Datei als application/octet-stream hochladen (Dateiname URL-kodiert in X-Filename). */
-async function upload<T>(path: string, file: File, query?: Query): Promise<T> {
-  if (DEMO) {
-    const { demoRequest } = await import('./demo');
-    return demoRequest<T>('POST', buildUrl(path, query), { fileName: file.name, size: file.size });
-  }
-  const token = await getAccessToken();
-  const res = await fetch(buildUrl(path, query), {
-    method: 'POST', credentials: 'omit', cache: 'no-store',
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) },
-    body: file,
-  });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; issues?: { path: string; message: string }[] };
-    throw new ApiError(res.status, data.message ?? (res.status === 413 ? 'Die Datei ist zu groß' : `Fehler ${res.status}`), data.issues ?? [], data.error ?? null);
-  }
-  return (await res.json()) as T;
-}
-
 export const api = {
   download,
-  upload,
   /** Datei per POST erzeugen und herunterladen (Angaben im Body statt in der Adresse) */
   downloadPost: (path: string, body: unknown, fallbackName: string) => download(path, undefined, fallbackName, body),
   get: <T>(path: string, query?: Query) => request<T>('GET', path, undefined, query),

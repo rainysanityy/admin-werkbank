@@ -15,6 +15,7 @@ import { notify } from '../notify.js';
 import { requireAdmin } from '../toolAccess.js';
 import { notFound, uuid } from '../util.js';
 import { reportSchema, summarize } from './hardening.js';
+import { enrichChecks } from '../hardeningCatalog.js';
 import { authenticateAgent } from './patches.js';
 
 export interface LoginPolicy {
@@ -145,7 +146,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
          FROM hosts h LEFT JOIN host_hardening hh ON hh.host_id = h.id WHERE h.id = $1`, [id]);
     if (!rows[0]) throw notFound();
     const checks = (rows[0].checks ?? []) as { section: string; title: string; status: 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip'; detail: string }[];
-    return { ...rows[0], checks, summary: summarize(checks) };
+    return { ...rows[0], checks: enrichChecks(checks), summary: summarize(checks) };
   });
 
   const loginQuery = z.object({

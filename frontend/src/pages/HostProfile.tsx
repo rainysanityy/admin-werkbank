@@ -12,6 +12,7 @@ import { ErrorBanner, PageLoader, StatusChip, StatusDot, useApi } from '../compo
 import { ENV_LABEL, fmtDate, fmtDateTime, fmtPct, fmtRelative, HOST_KIND_LABEL, KIND_LABEL } from '../util/format';
 import { DueChip, TASK_STATUS } from './Tasks';
 import { HostForm } from './Inventory';
+import { docClass } from '../util/docClass';
 
 const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
 const RdpConnectDialog = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpConnectDialog })));
@@ -136,7 +137,7 @@ export default function HostProfile() {
             </Section>
           ) : null}
 
-          <Section icon="shield" title="Patch-Stand" link={{ to: `/inventar/patches?host=${h.id}`, label: 'Details' }}>
+          <Section icon="shield" title="Patch-Stand" link={admin ? { to: `/sicherheit/patches?host=${h.id}`, label: 'Details' } : undefined}>
             {!p?.agent ? <p className="body-m muted mt-0 mb-0">Kein Patch-Agent eingerichtet.{admin ? ' Unter Patch-Stand → Server → Agent einrichten.' : ''}</p> : !p.reported_at ? (
               <p className="body-m muted mt-0 mb-0">Der Agent ist eingerichtet, hat sich aber noch nicht gemeldet.</p>
             ) : (
@@ -163,7 +164,7 @@ export default function HostProfile() {
                     <Link key={d.id} to={`/doku/${d.id}`} className="list-item">
                       <Icon name={d.kind === 'file' ? 'file' : 'book'} />
                       <div><div className="body-m">{d.title}</div><div className="meta">{d.folder ? <span>{d.folder}</span> : null}<span>{DOC_STATUS[d.status]}</span><span>geändert {fmtRelative(d.updated_at)}</span></div></div>
-                      <span className={`chip ${d.classification === 'vertraulich' ? 'tone-error' : 'tone-neutral'}`}>{d.classification}</span>
+                      <span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span>
                     </Link>
                   ))}
                 </div>
@@ -172,7 +173,7 @@ export default function HostProfile() {
           ) : null}
 
           {data.sessions ? (
-            <Section icon="history" title="Letzte Sitzungen" link={{ to: '/inventar/ssh', label: 'Alle Sitzungen' }}>
+            <Section icon="history" title="Letzte Sitzungen" link={{ to: '/sicherheit/ssh-sitzungen', label: 'Alle Sitzungen' }}>
               <div className="title-s">SSH</div>
               <Sessions list={data.sessions.ssh} kind="ssh" />
               <div className="title-s">RDP</div>

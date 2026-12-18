@@ -1,31 +1,39 @@
 /**
- * Dokumentation: Ordner, Seiten mit Texteditor wie Word (Formatvorlagen, Tabellen, Bilder, Vorlagen)
- * und abgelegte Dateien (PDF, Office, Bilder …). Jede Änderung ist eine neue Version;
+ * Dokumentation: Ordner, Seiten mit Texteditor wie Word (Formatvorlagen, Tabellen, Zeichnungen, Vorlagen)
+ * und Zeichnungen. Dateien können nicht hochgeladen werden (Schutz vor Schadsoftware); früher abgelegte
+ * Dateien bleiben lesbar. Jede Änderung ist eine neue Version;
  * Freigabe gilt für genau eine Version. Sichtbarkeit über Einstellungen → Rollen („Dokumentation“).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import type { DocClass, DocDetail, DocFolder, DocItem, DocStatus, DocTree } from '../api/types';
+import type { DocDetail, DocFolder, DocItem, DocStatus, DocTree } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { RichEditor, RichView, scrollToHeading, templateToJson, toEditorContent, type RichHeading } from '../components/RichEditor';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { DOC_TEMPLATES } from './docTemplates';
+import { classSuggestions, docClass } from '../util/docClass';
 
-const CLASS: Record<DocClass, { label: string; tone: string }> = {
-  offen: { label: 'Offen', tone: 'tone-neutral' }, intern: { label: 'Intern', tone: 'tone-secondary' }, vertraulich: { label: 'Vertraulich', tone: 'tone-error' },
-};
 const STATUS: Record<DocStatus, { label: string; tone: string; icon: string }> = {
   entwurf: { label: 'Entwurf', tone: 'tone-warning', icon: 'edit' },
   freigegeben: { label: 'Freigegeben', tone: 'tone-success', icon: 'circle_check' },
   veraltet: { label: 'Veraltet', tone: 'tone-neutral', icon: 'history' },
 };
-const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.vsdx,.txt,.md,.csv,.png,.jpg,.jpeg';
 const fmtSize = (n: number | null) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const fileIcon = (d: DocItem) => (d.kind === 'page' ? 'file_text' : /\.(png|jpe?g)$/i.test(d.file_name ?? '') ? 'photo' : 'file');
+
+/** Einstufung als Freitext mit Vorschlägen (bisher verwendete Stufen) */
+function ClassField({ id, value, onChange, options }: { id: string; value: string; onChange: (v: string) => void; options: string[] }) {
+  return (
+    <div className="field"><label htmlFor={id}>Einstufung <span className="req">*</span></label>
+      <input id={id} className="input" list={`${id}-list`} maxLength={60} value={value} onChange={(e) => onChange(e.target.value)} placeholder="z. B. intern, vertraulich, nur Admins" />
+      <datalist id={`${id}-list`}>{options.map((o) => <option key={o} value={o} />)}</datalist>
+      <span className="supporting">Freitext. Abrufe von Dateien werden protokolliert, sobald die Einstufung nicht „offen“ oder „intern“ ist.</span></div>
+  );
+}
 
 /** Ordnerpfad als Text, z. B. „Konzepte / Informationssicherheit“ */
 function folderPath(folders: DocFolder[], id: string | null): string {
@@ -47,7 +55,7 @@ function Chips({ d }: { d: DocItem }) {
   return (
     <>
       <span className={`chip ${STATUS[d.status].tone}`}><Icon name={STATUS[d.status].icon} size={14} /> {STATUS[d.status].label}</span>
-      <span className={`chip ${CLASS[d.classification].tone}`}>{CLASS[d.classification].label}</span>
+      <span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span>
       {d.review_overdue ? <span className="chip tone-error"><Icon name="alert_triangle" size={14} /> Überprüfung fällig</span> : null}
     </>
   );
@@ -108,12 +116,12 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
 }
 
 /* ---------------------------------------------------------------- Neu */
-function NewPageDialog({ open, folders, folder, onClose }: { open: boolean; folders: DocFolder[]; folder: string | null; onClose: () => void }) {
+function NewPageDialog({ open, folders, classes, folder, onClose }: { open: boolean; folders: DocFolder[]; classes: string[]; folder: string | null; onClose: () => void }) {
   const nav = useNavigate();
   const [title, setTitle] = useState('');
   const [tpl, setTpl] = useState('leer');
   const [fid, setFid] = useState<string>('');
-  const [cls, setCls] = useState<DocClass>('intern');
+  const [cls, setCls] = useState('intern');
   const { busy, error, save, setError } = useSaver();
   useEffect(() => { if (open) { setTitle(''); setTpl('leer'); setFid(folder ?? ''); setCls('intern'); setError(null); } }, [open, folder, setError]);
   const submit = async () => {
@@ -121,13 +129,13 @@ function NewPageDialog({ open, folders, folder, onClose }: { open: boolean; fold
     const ok = await save(async () => {
       const t = DOC_TEMPLATES.find((x) => x.id === tpl)!;
       const json = templateToJson(t.content(title.trim()));
-      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls, content: JSON.stringify(json), format: 'richtext', comment: `Angelegt (${t.name})` })).id;
+      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls.trim(), content: JSON.stringify(json), format: 'richtext', comment: `Angelegt (${t.name})` })).id;
     }, 'Seite angelegt');
     if (ok) { onClose(); nav(`/doku/${id}`, { state: { edit: true } }); }
   };
   return (
     <Dialog open={open} title="Neue Seite" onClose={onClose}
-      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || !title.trim()} onClick={() => void submit()}>Anlegen und schreiben</button></>}>
+      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || !title.trim() || !cls.trim()} onClick={() => void submit()}>Anlegen und schreiben</button></>}>
       <ErrorBanner error={error} />
       <div className="field"><label htmlFor="np-title">Titel <span className="req">*</span></label>
         <input id="np-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="z. B. Informationssicherheitskonzept Werkbank" autoFocus /></div>
@@ -135,9 +143,7 @@ function NewPageDialog({ open, folders, folder, onClose }: { open: boolean; fold
         <div className="field"><label htmlFor="np-folder">Ordner</label>
           <select id="np-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
             <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
-        <div className="field"><label htmlFor="np-cls">Einstufung</label>
-          <select id="np-cls" className="select" value={cls} onChange={(e) => setCls(e.target.value as DocClass)}>
-            {Object.entries(CLASS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
+        <ClassField id="np-cls" value={cls} onChange={setCls} options={classes} />
       </div>
       <fieldset className="field">
         <legend>Vorlage</legend>
@@ -154,52 +160,15 @@ function NewPageDialog({ open, folders, folder, onClose }: { open: boolean; fold
   );
 }
 
-function UploadDialog({ files, folders, folder, onClose, onDone }: { files: File[]; folders: DocFolder[]; folder: string | null; onClose: () => void; onDone: () => void }) {
-  const [fid, setFid] = useState<string>(folder ?? '');
-  const [cls, setCls] = useState<DocClass>('intern');
-  const [done, setDone] = useState(0);
-  const { busy, error, save } = useSaver();
-  const submit = async () => {
-    const ok = await save(async () => {
-      for (const f of files) {
-        await api.upload('/api/docs/upload', f, { folder_id: fid || undefined, classification: cls });
-        setDone((n) => n + 1);
-      }
-    }, files.length > 1 ? `${files.length} Dateien abgelegt` : 'Datei abgelegt');
-    if (ok) onDone();
-  };
-  const big = files.filter((f) => f.size > 25 * 1048576);
-  return (
-    <Dialog open title={files.length > 1 ? `${files.length} Dateien ablegen` : 'Datei ablegen'} onClose={onClose}
-      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || big.length > 0} onClick={() => void submit()}>{busy ? `${done} von ${files.length} …` : 'Ablegen'}</button></>}>
-      <ErrorBanner error={error} />
-      {big.length ? <div className="banner tone-error"><Icon name="alert_triangle" /><div>Größer als 25 MB: {big.map((f) => f.name).join(', ')}</div></div> : null}
-      <ul className="doc-upload-list">{files.map((f) => <li key={f.name}><Icon name="file" size={18} /> <span className="grow">{f.name}</span> <span className="body-s muted">{fmtSize(f.size)}</span></li>)}</ul>
-      <div className="form-grid two">
-        <div className="field"><label htmlFor="up-folder">Ordner</label>
-          <select id="up-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
-            <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
-        <div className="field"><label htmlFor="up-cls">Einstufung</label>
-          <select id="up-cls" className="select" value={cls} onChange={(e) => setCls(e.target.value as DocClass)}>
-            {Object.entries(CLASS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
-      </div>
-      <p className="body-s muted mb-0">Erlaubt: PDF, Word/Excel/PowerPoint, OpenDocument, Visio, Text, Markdown, CSV, PNG, JPG. Der Inhalt wird geprüft (Dateisignatur), die Datei nie im Browser ausgeführt.</p>
-    </Dialog>
-  );
-}
-
 /* ---------------------------------------------------------------- Liste */
 function DocList() {
   const canEdit = useCanEdit('doku');
-  const nav = useNavigate();
   const { data, error, loading, reload } = useApi(() => api.get<DocTree>('/api/docs'), []);
+  const classes = useMemo(() => classSuggestions((data?.docs ?? []).map((d) => d.classification)), [data]);
   const [folder, setFolder] = useState<string | null | 'all'>('all');
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<DocItem[] | null>(null);
   const [newPage, setNewPage] = useState(false);
-  const [files, setFiles] = useState<File[] | null>(null);
-  const [drag, setDrag] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const term = q.trim();
@@ -215,15 +184,12 @@ function DocList() {
   }, [data, folder, hits]);
   const due = (data?.docs ?? []).filter((d) => d.review_overdue).length;
   const curFolder = folder === 'all' ? null : folder;
-  const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); if (canEdit && e.dataTransfer.files.length) setFiles([...e.dataTransfer.files]); };
 
   return (
     <>
       <PageHead title="Dokumentation" sub="Konzepte, Handbücher und Nachweise – mit Versionen und Freigabe">
         {canEdit ? <>
-          <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Datei ablegen</button>
           <button className="btn filled" onClick={() => setNewPage(true)}><Icon name="add" size={20} /> Neue Seite</button>
-          <input ref={fileRef} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { if (e.target.files?.length) setFiles([...e.target.files]); e.target.value = ''; }} />
         </> : null}
       </PageHead>
       {canEdit ? null : <ReadOnlyNote />}
@@ -233,15 +199,14 @@ function DocList() {
       {data ? (
         <div className="docs-layout">
           <FolderTree tree={data} current={folder} onSelect={(f) => { setFolder(f); setQ(''); }} canEdit={canEdit} onChanged={reload} />
-          <section className={`docs-main stack${drag ? ' dragging' : ''}`} aria-label="Dokumente"
-            onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDrag(true); } }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
+          <section className="docs-main stack" aria-label="Dokumente">
             <div className="wb-toolbar">
               <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel, Inhalt, Schlagwort, Dateiname …" aria-label="Dokumente durchsuchen" /></div>
               {!hits && folder !== 'all' ? <span className="body-m muted">{folder ? folderPath(data.folders, folder) : 'Ohne Ordner'}</span> : null}
             </div>
             {!list.length ? (
               <EmptyState icon="book" title={hits ? 'Keine Treffer' : data.docs.length ? 'In diesem Ordner liegt nichts' : 'Noch keine Dokumentation'}>
-                {canEdit && !hits ? <p className="body-m muted">„Neue Seite“ mit Vorlage (z. B. Informationssicherheitskonzept) oder Dateien hierher ziehen.</p> : null}
+                {canEdit && !hits ? <p className="body-m muted">„Neue Seite“ mit Vorlage (z. B. Informationssicherheitskonzept) anlegen.</p> : null}
               </EmptyState>
             ) : (
               <ul className="doc-list">
@@ -264,26 +229,23 @@ function DocList() {
                 ))}
               </ul>
             )}
-            {canEdit ? <p className="body-s muted drop-hint"><Icon name="file_upload" size={16} /> Dateien zum Ablegen hierher ziehen</p> : null}
           </section>
         </div>
       ) : null}
-      <NewPageDialog open={newPage} folders={data?.folders ?? []} folder={curFolder} onClose={() => setNewPage(false)} />
-      {files ? <UploadDialog files={files} folders={data?.folders ?? []} folder={curFolder} onClose={() => setFiles(null)}
-        onDone={() => { const one = files.length === 1; setFiles(null); reload(); if (one) nav('/doku'); }} /> : null}
+      <NewPageDialog open={newPage} folders={data?.folders ?? []} classes={classes} folder={curFolder} onClose={() => setNewPage(false)} />
     </>
   );
 }
 
 /* ---------------------------------------------------------------- Editor */
-function Editor({ doc, folders, onSaved, onCancel, propsOnly = false }: { doc: DocDetail; folders: DocFolder[]; onSaved: () => void; onCancel: () => void; propsOnly?: boolean }) {
+function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }: { doc: DocDetail; folders: DocFolder[]; classes: string[]; onSaved: () => void; onCancel: () => void; propsOnly?: boolean }) {
   const initial = useMemo(() => toEditorContent(doc.content, doc.format), [doc.content, doc.format]);
   const json = useRef<JSONContent | null>(null);
   const [changed, setChanged] = useState(false);
   const [imgErr, setImgErr] = useState<string | null>(null);
   const [title, setTitle] = useState(doc.title);
   const [fid, setFid] = useState(doc.folder_id ?? '');
-  const [cls, setCls] = useState<DocClass>(doc.classification);
+  const [cls, setCls] = useState(doc.classification);
   const [owner, setOwner] = useState(doc.owner);
   const [review, setReview] = useState(doc.review_due ?? '');
   const [tags, setTags] = useState(doc.tags.join(', '));
@@ -299,7 +261,7 @@ function Editor({ doc, folders, onSaved, onCancel, propsOnly = false }: { doc: D
   }, [dirty]);
   const submit = async () => {
     const ok = await save(() => api.put(`/api/docs/${doc.id}`, {
-      title: title.trim(), folder_id: fid || null, classification: cls, owner: owner.trim(), review_due: review || null,
+      title: title.trim(), folder_id: fid || null, classification: cls.trim(), owner: owner.trim(), review_due: review || null,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean), base_version: doc.version, comment: comment.trim(),
       ...(doc.kind === 'page' && changed && json.current ? { content: JSON.stringify(json.current), format: 'richtext' } : {}),
     }), doc.status === 'freigegeben' && changed ? 'Gespeichert – neue Version ist wieder Entwurf' : 'Gespeichert');
@@ -317,9 +279,7 @@ function Editor({ doc, folders, onSaved, onCancel, propsOnly = false }: { doc: D
           <div className="field"><label htmlFor="de-folder">Ordner</label>
             <select id="de-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
               <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
-          <div className="field"><label htmlFor="de-cls">Einstufung</label>
-            <select id="de-cls" className="select" value={cls} onChange={(e) => setCls(e.target.value as DocClass)}>
-              {Object.entries(CLASS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
+          <ClassField id="de-cls" value={cls} onChange={setCls} options={classes} />
           <div className="field"><label htmlFor="de-owner">Verantwortlich</label><input id="de-owner" className="input" maxLength={120} value={owner} onChange={(e) => setOwner(e.target.value)} /></div>
           <div className="field"><label htmlFor="de-review">Nächste Überprüfung</label><input id="de-review" className="input" type="date" value={review} onChange={(e) => setReview(e.target.value)} /></div>
           <div className="field span-2"><label htmlFor="de-tags">Schlagwörter (mit Komma getrennt)</label><input id="de-tags" className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="BSI, ISMS, Werkbank" /></div>
@@ -337,7 +297,7 @@ function Editor({ doc, folders, onSaved, onCancel, propsOnly = false }: { doc: D
         <div className="field grow mb-0"><label htmlFor="de-comment" className="sr-only">Änderungsnotiz</label>
           <input id="de-comment" className="input" maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Was wurde geändert? (optional, erscheint in den Versionen)" /></div>
         <button className="btn text" onClick={() => { if (!dirty || window.confirm('Änderungen verwerfen?')) onCancel(); }}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !dirty || !title.trim()} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button>
+        <button className="btn filled" disabled={busy || !dirty || !title.trim() || !cls.trim()} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button>
       </div>
     </div>
   );
@@ -386,7 +346,6 @@ function DocView({ id }: { id: string }) {
   const [propsOnly, setPropsOnly] = useState(false);
   const [versions, setVersions] = useState(false);
   const [err, setErr] = useState<unknown>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const d = doc.data;
   const [heads, setHeads] = useState<RichHeading[]>([]);
   const artRef = useRef<HTMLElement>(null);
@@ -398,9 +357,6 @@ function DocView({ id }: { id: string }) {
   const remove = async () => {
     if (!d || !window.confirm(`„${d.title}“ mit allen ${d.versions.length} Versionen endgültig löschen?`)) return;
     try { await api.del(`/api/docs/${id}`); snack('Dokument gelöscht'); nav('/doku'); } catch (e) { setErr(e); }
-  };
-  const replace = async (f: File) => {
-    try { await api.upload(`/api/docs/${id}/upload`, f, { base_version: d?.version }); snack('Neue Version abgelegt'); doc.reload(); } catch (e) { setErr(e); }
   };
   const download = () => void api.download(`/api/docs/${id}/file`, undefined, d?.file_name ?? `${d?.title ?? 'dokument'}.${d?.format === 'richtext' ? 'doc' : 'md'}`).catch(setErr);
 
@@ -424,10 +380,6 @@ function DocView({ id }: { id: string }) {
             <button className="btn outlined" onClick={() => setVersions(true)}><Icon name="versions" size={20} /> Versionen ({d.versions.length})</button>
             <button className="btn outlined" onClick={download}><Icon name={d.kind === 'page' && d.format === 'richtext' ? 'file_type_doc' : 'download'} size={20} /> {d.kind === 'page' ? (d.format === 'richtext' ? 'Word' : 'Markdown') : 'Herunterladen'}</button>
             {d.kind === 'page' ? <button className="btn outlined" onClick={() => window.print()}><Icon name="print" size={20} /> Drucken / PDF</button> : null}
-            {canEdit && d.kind === 'file' ? <>
-              <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Neue Version</button>
-              <input ref={fileRef} type="file" hidden accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; if (f) void replace(f); e.target.value = ''; }} />
-            </> : null}
             {canEdit && d.kind === 'page' ? <button className="btn outlined" onClick={() => { setPropsOnly(true); setEdit(true); }}><Icon name="settings" size={20} /> Eigenschaften</button> : null}
             {canEdit ? <button className="btn filled" onClick={() => { setPropsOnly(false); setEdit(true); }}><Icon name="edit" size={20} /> {d.kind === 'page' ? 'Bearbeiten' : 'Eigenschaften'}</button> : null}
           </div>
@@ -435,7 +387,7 @@ function DocView({ id }: { id: string }) {
       </div>
       <ErrorBanner error={err} />
       {edit && tree.data ? (
-        <Editor doc={d} folders={tree.data.folders} propsOnly={propsOnly} onCancel={() => setEdit(false)} onSaved={() => { setEdit(false); doc.reload(); tree.reload(); }} />
+        <Editor doc={d} folders={tree.data.folders} classes={classSuggestions(tree.data.docs.map((x) => x.classification))} propsOnly={propsOnly} onCancel={() => setEdit(false)} onSaved={() => { setEdit(false); doc.reload(); tree.reload(); }} />
       ) : (
         <div className="doc-body">
           <article className="card outlined doc-article" ref={artRef}>
@@ -464,7 +416,7 @@ function DocView({ id }: { id: string }) {
             ) : null}
             <div className="card outlined stack-s">
               <dl className="kv body-s">
-                <dt>Einstufung</dt><dd><span className={`chip ${CLASS[d.classification].tone}`}>{CLASS[d.classification].label}</span></dd>
+                <dt>Einstufung</dt><dd><span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span></dd>
                 <dt>Verantwortlich</dt><dd>{d.owner || '–'}</dd>
                 <dt>Überprüfung</dt><dd className={d.review_overdue ? 'err-text' : undefined}>{d.review_due ? fmtDate(d.review_due) : '–'}</dd>
                 <dt>Angelegt</dt><dd>{fmtDate(d.created_at)} von {d.created_by}</dd>

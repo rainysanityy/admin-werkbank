@@ -23,7 +23,7 @@ import { publicShareRoutes } from './routes/shares.js';
 import { stockRoutes } from './routes/stock.js';
 import { transponderRoutes } from './routes/transponders.js';
 import { onboardingRoutes } from './routes/onboarding.js';
-import { integrationRoutes } from './routes/integration.js';
+import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
 import { userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
 import { notificationRoutes } from './routes/notifications.js';
@@ -36,6 +36,7 @@ import { maintenanceRoutes } from './routes/maintenance.js';
 import { patchRoutes } from './routes/patches.js';
 import { searchRoutes } from './routes/search.js';
 import { sshRoutes } from './routes/ssh.js';
+import { recordingRoutes, type RetentionDefaults } from './routes/recordings.js';
 import { rdpRoutes, type RdpClipboard, type RdpSecurity } from './routes/rdp.js';
 import { docRoutes } from './routes/docs.js';
 import { certRoutes } from './routes/certs.js';
@@ -43,7 +44,8 @@ import { hostProfileRoutes } from './routes/hostProfile.js';
 import { securityRoutes, DEFAULT_LOGIN_POLICY, type LoginPolicy } from './routes/security.js';
 import { accessReviewRoutes } from './routes/accessReviews.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
-import type { VcenterOptions } from './routes/users.js';
+import type { BastionApps } from './bastion.js';
+import { CertRollout, type CertRolloutOptions } from './certRollout.js';
 import type { AuditKey } from './auditChain.js';
 
 export interface BuildOptions {
@@ -53,10 +55,12 @@ export interface BuildOptions {
   vaultCrypto: VaultCrypto;
   /** Keycloak-Admin-API für die Nutzerverwaltung (null = aus) */
   kc?: KeycloakAdmin | null;
-  /** vCenter über den vCenter-Bastion: Einstieg in der Navigation und Zugang in der Nutzerverwaltung (null = aus) */
-  vcenter?: VcenterOptions | null;
-  /** Ziele für das automatische Ausrollen von Zertifikaten */
+  /** Bastion (vCenter, Backup, Proxy): Rechte je Oberfläche in der Nutzerverwaltung, Einstieg in der Navigation (null = aus) */
+  bastion?: BastionApps | null;
+  /** Ziele, die Zertifikate selbst abholen (Pull); „portal“ wird mit certRollout.portal zum Push-Ziel */
   deployTargets?: string[];
+  /** Zertifikate aus dem Tresor selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
+  certRollout?: Partial<Pick<CertRolloutOptions, 'portal' | 'auto' | 'verifySeconds' | 'probe' | 'fetchImpl'>>;
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
   hardening?: { reportFile: string; appChecks: HardeningCheck[] };
   /** Öffentliche Statusseite (null = aus) */
@@ -68,7 +72,7 @@ export interface BuildOptions {
   /** Vault-Hygiene: Kennwörter ab so vielen Tagen ohne Änderung als alt markieren (Standard 180) */
   passwordMaxDays?: number;
   /** OpenBao über die Oberfläche entsperren (Standard: an, ein Teil je Konto und Vorgang) */
-  vaultUnseal?: { enabled: boolean; distinct: boolean };
+  vaultUnseal?: { enabled: boolean; distinct: boolean; sealEnabled?: boolean };
   /** HMAC-Schlüssel für signierte Checkpoints der Protokoll-Hashkette (null = unsigniert) */
   auditKey?: AuditKey | null;
   /** Patch-Stand: IP-Bindung der Agenten, Fristen */
@@ -80,6 +84,8 @@ export interface BuildOptions {
   /** Web-RDP (gatewayToken null = aus) */
   rdp?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string; security: RdpSecurity; clipboard: RdpClipboard;
     keyboard: string; recording: boolean; maxRecordingMb: number; probe?: Parameters<typeof rdpRoutes>[1]['probe'] };
+  /** Aufbewahrung der Aufzeichnungen (Standardwerte aus .env, in der Oberfläche überschreibbar) */
+  recordings?: RetentionDefaults;
   logLevel?: string;
   rateLimitMax?: number;
 }
@@ -170,17 +176,27 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(auditRoutes, { pool: opts.pool, auditKey: opts.auditKey ?? null });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
-  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, deployTargets: opts.deployTargets ?? [], passwordMaxDays: opts.passwordMaxDays });
+  let tlsHost: string | null = null;
+  try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
+  const rollout = new CertRollout({
+    pool: opts.pool, crypto: opts.vaultCrypto, log: app.log,
+    self: { hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' },
+    pullTargets: opts.deployTargets ?? [], portal: opts.certRollout?.portal ?? null, auto: opts.certRollout?.auto ?? true,
+    verifySeconds: opts.certRollout?.verifySeconds ?? 120, probe: opts.certRollout?.probe, fetchImpl: opts.certRollout?.fetchImpl,
+  });
+  await rollout.recover().catch((err) => app.log.warn({ err }, 'cert rollout recover failed'));
+  registerRolloutOverview(app, rollout);
+  await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
-  await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, enabled: opts.vaultUnseal?.enabled ?? true,
-    requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
-  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, vcenterUrl: opts.vcenter?.url ?? null });
+  await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
+    sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
+  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, bastion: opts.bastion ?? null, kc: opts.kc ?? null });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
   await app.register(transponderRoutes, { pool: opts.pool });
   await app.register(onboardingRoutes, { pool: opts.pool });
-  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''], vcenter: opts.vcenter ?? null });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''], bastion: opts.bastion ?? null });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
   await app.register(hardeningRoutes, { ...hardening, liveChecks });
@@ -199,13 +215,12 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(searchRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(sshRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.ssh ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '' }) });
+  await app.register(recordingRoutes, { pool: opts.pool, defaults: opts.recordings ?? { sshDays: 180, rdpDays: 180, maxMb: 20480, sshMaxHours: 8, rdpMaxHours: 8 } });
   await app.register(rdpRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.rdp ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '', security: 'nla', clipboard: 'both', keyboard: 'de-de-qwertz', recording: true, maxRecordingMb: 2000 }) });
-  let tlsHost: string | null = null;
-  try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
   await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
-  if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [] });
+  if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [], rollout });
 
   app.setNotFoundHandler((_req, reply) => { reply.code(404).send({ error: 'not_found', message: 'Nicht gefunden' }); });
   return app;

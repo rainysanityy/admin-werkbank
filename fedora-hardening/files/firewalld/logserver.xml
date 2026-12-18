@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Restriktive Zone für den zentralen Log-Server (Default: DROP). Name bleibt "werkbank" (gleiche Prüfungen). -->
+<zone target="DROP">
+  <short>werkbank</short>
+  <description>Zentraler Log-Server: nur Syslog über TLS (6514, Client-Zertifikat) und SSH per Schlüssel.</description>
+  <icmp-block-inversion/>
+  <icmp-block name="echo-request"/>
+  <icmp-block name="destination-unreachable"/>
+  <icmp-block name="time-exceeded"/>
+  <icmp-block name="packet-too-big"/>
+  <!-- Syslog-TLS-Regel: von harden.sh eingesetzt (LOG_CLIENT_CIDR oder alle Netze) -->
+  @SYSLOG_RULE@
+  <!-- SSH-Regel: von harden.sh eingesetzt (Admin-Netz oder alle Netze mit Rate-Limit) -->
+  @SSH_RULE@
+</zone>

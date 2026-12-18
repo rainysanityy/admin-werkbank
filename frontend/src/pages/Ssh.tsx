@@ -6,21 +6,25 @@ import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
+import { vaultUnlockPath } from '../util/vaultReturn';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
-import { useSnippetUi } from './SshSnippets';
+import { compileSteps, useSnippetUi } from './SshSnippets';
+import { agentSetupSteps, clearAgentToken, peekAgentToken, TOKEN_PROMPT } from '../util/agentSetup';
+import { autoValues, fillVars, placeholders } from '../util/snippetVars';
 import { fontById, loadTermFont, schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_FONTS, TERM_SCHEMES, useTermPrefs } from './sshThemes';
 
-interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string; hostId?: string }
+interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string; hostId?: string; setup?: 'agent' }
 
 /* ---------------------------------------------------------------- Verbinden */
-export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open: boolean; onClose: () => void }) {
+/** agent: danach Patch-Agent einrichten (aus Patch-Stand → „Per SSH einrichten“) */
+export function SshConnectDialog({ host, open, onClose, agent = false }: { host: HostItem; open: boolean; onClose: () => void; agent?: boolean }) {
   const nav = useNavigate();
   const snack = useSnackbar();
   const keys = useApi(() => (open ? api.get<SshKey[]>('/api/ssh/keys') : Promise.resolve([] as SshKey[])), [open]);
@@ -43,7 +47,7 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
     const cols = Math.max(80, Math.min(240, Math.floor(((t?.clientWidth ?? 1100) - 40) / 8.4)));
     const r = await api.post<{ id: string; ticket: string }>('/api/ssh/sessions', { host_id: host.id, vault_id: keyId, login_user: login.trim(), port, cols, rows: 34 });
     onClose();
-    nav('/ssh/terminal', { state: { id: r.id, ticket: r.ticket, hostname: host.hostname, ip: host.ip, login: login.trim(), hostId: host.id } satisfies TermState });
+    nav('/ssh/terminal', { state: { id: r.id, ticket: r.ticket, hostname: host.hostname, ip: host.ip, login: login.trim(), hostId: host.id, ...(agent ? { setup: 'agent' as const } : {}) } satisfies TermState });
   }, 'Verbindung wird aufgebaut');
 
   const resetKeys = async () => {
@@ -52,15 +56,19 @@ export function SshConnectDialog({ host, open, onClose }: { host: HostItem; open
   };
 
   return (
-    <Dialog open={open} title={`SSH-Terminal: ${host.hostname}`} onClose={onClose}
+    <Dialog open={open} title={agent ? `Patch-Agent per SSH einrichten: ${host.hostname}` : `SSH-Terminal: ${host.hostname}`} onClose={onClose}
       actions={<>
         <button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || locked || !keyId || !/^[a-z_][a-z0-9_.-]{0,31}$/.test(login.trim())} onClick={() => void connect()}>
           <Icon name="terminal" size={20} /> Verbinden</button>
       </>}>
       {locked ? (
-        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to="/vault">im Vault mit dem TOTP-Code entsperren</Link>.</div></div>
+        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to={vaultUnlockPath(`/ssh?verbinden=${encodeURIComponent(host.id)}${agent ? '&agent=1' : ''}`)}>im Vault mit dem TOTP-Code entsperren</Link> – danach geht es automatisch hierher zurück.</div></div>
       ) : <ErrorBanner error={keys.error ?? error} />}
+      {agent ? (
+        <div className="banner tone-info"><Icon name="download" /><div>Nach dem Verbinden richtet die Werkbank den <strong>Patch-Agent</strong> ein: Befehle werden vorbereitet,
+          das Token tippt sie unsichtbar ein. Das Konto braucht <code>sudo</code>.</div></div>
+      ) : null}
       <div className="form-grid two">
         <div className="field span-2"><label htmlFor="ssh-key">SSH-Schlüssel aus dem Vault</label>
           <select id="ssh-key" className="select" value={keyId} onChange={(e) => { setKeyId(e.target.value); const k = sorted.find((x) => x.id === e.target.value); if (k?.username) setLogin(k.username); }}>
@@ -215,6 +223,41 @@ export function SshTerminalPage() {
   const [look, setLook] = useState(false);
   const snippets = useSnippetUi({ hostId: st?.hostId, hostname: st?.hostname ?? '', ready: phase === 'ready', onSend: (d) => { term?.t.input(d, true); term?.t.focus(); } });
 
+  // Patch-Agent per SSH einrichten: nach dem Verbinden fragen, dann Befehle senden und das Token erst bei der unsichtbaren Frage eintippen
+  const [agentAsk, setAgentAsk] = useState<{ selfSigned: boolean; chain: boolean } | null>(null);
+  const agentStarted = useRef(false);
+  const tokenWatch = useRef<{ dispose: () => void } | null>(null);
+  useEffect(() => () => tokenWatch.current?.dispose(), []);
+  useEffect(() => {
+    if (phase !== 'ready' || st?.setup !== 'agent' || agentStarted.current) return;
+    agentStarted.current = true;
+    void api.get<{ active: { selfSigned?: boolean } | null; caChain?: { sha256: string } | null }>('/api/admin/tls')
+      .then((x) => setAgentAsk({ selfSigned: !!x.active?.selfSigned, chain: !!x.caChain }), () => setAgentAsk({ selfSigned: false, chain: false }));
+  }, [phase, st?.setup]);
+  const runAgentSetup = async (trust: boolean, selfSigned: boolean) => {
+    if (!term) return;
+    setAgentAsk(null);
+    const steps = agentSetupSteps(trust, selfSigned);
+    const vals = await autoValues(placeholders(steps.map((s) => s.cmd)));
+    const line = compileSteps(steps.map((s) => ({ ...s, cmd: fillVars(s.cmd, vals) })), 'and');
+    const token = peekAgentToken(st?.hostId);
+    const { t } = term;
+    if (token) {
+      tokenWatch.current?.dispose();
+      const timer = window.setTimeout(() => tokenWatch.current?.dispose(), 15 * 60_000);
+      const w = t.onWriteParsed(() => {
+        const b = t.buffer.active;
+        if (!(b.getLine(b.baseY + b.cursorY)?.translateToString(true) ?? '').includes(TOKEN_PROMPT)) return;
+        tokenWatch.current?.dispose();
+        t.input(token + '\r', true);
+        clearAgentToken();
+      });
+      tokenWatch.current = { dispose: () => { w.dispose(); window.clearTimeout(timer); tokenWatch.current = null; } };
+    }
+    t.input(line + '\r', true);
+    t.focus();
+  };
+
   useEffect(() => { const t = window.setInterval(() => tick((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
 
   const sendJson = useCallback((m: unknown) => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m)); }, []);
@@ -291,6 +334,8 @@ export function SshTerminalPage() {
         {snippets.panel}
       </div>
       {snippets.dialogs}
+      {agentAsk && st ? <AgentSetupDialog hostname={st.hostname} selfSigned={agentAsk.selfSigned} chain={agentAsk.chain} hasToken={!!peekAgentToken(st.hostId)}
+        onClose={() => setAgentAsk(null)} onRun={(trust) => void runAgentSetup(trust, agentAsk.selfSigned)} /> : null}
       {hostkey ? (
         <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
           <div className="card stack">
@@ -311,6 +356,7 @@ export function SshTerminalPage() {
 
 /* ---------------------------------------------------------------- Sitzungen + Aufzeichnung */
 function Player({ id, onClose }: { id: string; onClose: () => void }) {
+  const loc = useLocation();
   const box = useRef<HTMLDivElement>(null);
   const { data, error } = useApi(() => api.get<SshRecording>(`/api/ssh/sessions/${id}/recording`), [id]);
   const term = useXterm(box, { readOnly: true, cols: data?.cols ?? 120, rows: data?.rows ?? 32 });
@@ -350,7 +396,7 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Dialog open title={data ? `Aufzeichnung: ${data.login_user}@${data.hostname} (${data.username})` : 'Aufzeichnung'} onClose={onClose} wide
       actions={<button className="btn text" onClick={onClose}>Schließen</button>}>
-      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to="/vault">den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
+      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to={vaultUnlockPath(loc.pathname + loc.search)}>den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
       <div className="row">
         <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} onClick={() => (state.current.i >= (data?.events.length ?? 0) ? restart() : setPlaying((p) => !p))}><Icon name={playing ? 'player_pause' : 'player_play'} /></button>
         <button className="icon-btn" aria-label="Von vorn" onClick={restart}><Icon name="refresh" /></button>
@@ -424,6 +470,34 @@ export function SshSessions() {
   );
 }
 
+/* ---------------------------------------------------------------- Patch-Agent per SSH einrichten */
+function AgentSetupDialog({ hostname, selfSigned, chain, hasToken, onClose, onRun }: {
+  hostname: string; selfSigned: boolean; chain: boolean; hasToken: boolean; onClose: () => void; onRun: (trust: boolean) => void;
+}) {
+  // CA-Kette: standardmäßig mit vertrauen (schadet nicht, falls der Server ihr schon vertraut; entfernt das alte selbstsignierte)
+  const [trust, setTrust] = useState(selfSigned || chain);
+  const loc = window.location;
+  // Anzeige: Werkbank-Adresse gleich eingesetzt (der Fingerabdruck kommt beim Senden dazu)
+  const shown = { WERKBANK_URL: loc.origin, WERKBANK_NAME: loc.hostname, WERKBANK_HOST: `${loc.hostname}:${loc.port || '443'}` };
+  const steps = agentSetupSteps(trust, selfSigned).map((s) => ({ ...s, cmd: fillVars(s.cmd, shown) }));
+  return (
+    <Dialog open wide title={`Patch-Agent auf ${hostname} einrichten`} onClose={onClose}
+      actions={<>
+        <button className="btn text" onClick={onClose}>Nicht jetzt</button>
+        <button className="btn filled" onClick={() => onRun(trust)}><Icon name="player_play" size={18} /> Einrichten</button>
+      </>}>
+      <p className="body-m mt-0">Die Werkbank schickt diese Befehle in die Sitzung (mit <code>&&</code> verbunden, beim ersten Fehler ist Schluss). Fragt <code>sudo</code> nach dem Kennwort, bitte im Terminal eingeben.</p>
+      {hasToken
+        ? <div className="banner tone-success"><Icon name="key" /><div>Das neue <strong>Agent-Token</strong> tippt die Werkbank ein, sobald der Server unsichtbar danach fragt. Es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung.</div></div>
+        : <div className="banner tone-warning"><Icon name="key" /><div>Kein Token mehr im Speicher (Seite neu geladen oder älter als 15 Minuten). Wenn der Server fragt, das Token aus <em>Patch-Stand → Token erneuern</em> einfügen.</div></div>}
+      <label className="checkbox"><input type="checkbox" className="switch" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
+        Zuerst dem Werkbank-Zertifikat vertrauen {selfSigned ? '(nötig: vorläufiges selbstsigniertes Zertifikat)'
+          : chain ? '(CA-Kette der Werkbank aufnehmen, altes selbstsigniertes Zertifikat entfernen)' : '(keine CA-Kette ermittelbar)'}</label>
+      <ol className="ssh-plan">{steps.map((s, i) => <li key={i}><code className="mono">{s.cmd}</code></li>)}</ol>
+    </Dialog>
+  );
+}
+
 /* ---------------------------------------------------------------- Startseite „SSH“ (eigener Menüpunkt für Admins) */
 const isWin = (h: HostItem) => /windows/i.test(h.os);
 const sshDefaultSort = (a: HostItem, b: HostItem) => Number(isWin(a)) - Number(isWin(b)) || a.hostname.localeCompare(b.hostname);
@@ -433,6 +507,16 @@ export function SshStart() {
   const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<HostItem | null>(null);
+  // Rücksprung aus dem Vault (?verbinden=<Server>): Verbindungsdialog gleich wieder öffnen
+  const [params, setParams] = useSearchParams();
+  const reopen = params.get('verbinden');
+  const [agentFor, setAgentFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reopen || !hosts.data) return;
+    const h = hosts.data.find((x) => x.id === reopen);
+    if (h) { setTarget(h); setAgentFor(params.get('agent') === '1' ? h.id : null); }
+    setParams((p) => { p.delete('verbinden'); p.delete('agent'); return p; }, { replace: true });
+  }, [reopen, hosts.data, setParams, params]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {
@@ -463,8 +547,9 @@ export function SshStart() {
   return (
     <>
       <PageHead title="SSH" sub="Terminal im Browser – Schlüssel aus dem Vault, jede Sitzung wird verschlüsselt aufgezeichnet." >
+        <Link className="btn outlined" to="/ssh/schnellbefehle"><Icon name="bolt" size={20} /> Schnellbefehle</Link>
         <Link className="btn outlined" to="/ssh/mehrere"><Icon name="columns" size={20} /> Mehrere Server</Link>
-        <Link className="btn outlined" to="/inventar/ssh"><Icon name="history" size={20} /> Alle Sitzungen</Link>
+        <Link className="btn outlined" to="/sicherheit/ssh-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
       <ErrorBanner error={hosts.error} />
@@ -501,7 +586,7 @@ export function SshStart() {
           iconTone={(h) => (isWin(h) ? 'tone-secondary' : 'tone-primary')}>{connectBtn}</HostGrid>
         <p className="body-s muted">Enter verbindet mit dem ersten Treffer. Fehlt ein Server, unter <Link to="/inventar">Server &amp; IPs</Link> anlegen.</p>
       </section>
-      {target ? <SshConnectDialog host={target} open onClose={() => setTarget(null)} /> : null}
+      {target ? <SshConnectDialog host={target} open agent={agentFor === target.id} onClose={() => { setTarget(null); setAgentFor(null); }} /> : null}
     </>
   );
 }
@@ -534,7 +619,21 @@ function runDemo(t: Terminal, setPhase: (p: Phase) => void, setMsg: (m: string) 
       typeCh();
     };
     window.setTimeout(next, 200);
-    t.onData((d) => { for (const part of d.split(/(\r)/)) { if (part === '\r') { t.write('\r\n'); prompt(); } else if (part) t.write(part); } });
+    // Demo-Shell: Zeile merken; „read -rsp“ (Patch-Agent installieren) fragt unsichtbar nach dem Token
+    let line = ''; let hidden = false;
+    t.onData((d) => {
+      for (const part of d.split(/(\r)/)) {
+        if (part !== '\r') { if (part) { line += part; if (!hidden) t.write(part); } continue; }
+        if (hidden) {
+          hidden = false;
+          t.write('\r\nwerkbank-patch-agent: Timer eingerichtet (stündlich)\r\nPatch-Agent eingerichtet, erste Meldung gesendet.\r\n'); prompt();
+        } else if (line.includes('read -rsp')) {
+          hidden = true;
+          t.write(`\r\n${line.includes('openssl s_client') ? 'SHA-256 vom Server: A1:7C:3E:90:…:B7:E5:2C\r\nStimmt mit der Werkbank überein.\r\nDie Werkbank ist jetzt vertrauenswürdig.\r\n' : ''}[sudo] Passwort für ${st.login}: \r\nAgent-Token aus Patch-Stand (Eingabe unsichtbar): `);
+        } else { t.write('\r\n'); prompt(); }
+        line = '';
+      }
+    });
   };
   t.write('\x1b[2mTicket geprüft · Verbinde …\x1b[0m\r\n');
   if (new URLSearchParams(window.location.search).has('hostkey') || sessionStorage.getItem('wb-demo-hostkey')) {

@@ -1,5 +1,5 @@
 /**
- * Onboarding (Admins): Abläufe je Rolle mit Schritten zum Abhaken, Vorlagen je Rolle.
+ * Onboarding (Admins und Rollen mit Freigabe „Onboarding intern“, Prüfung im Auth-Hook): Abläufe je Rolle mit Schritten zum Abhaken, Vorlagen je Rolle.
  * Die neue Person selbst (Konto mit passendem Anmeldenamen) sieht ihr laufendes Onboarding über /api/onboarding/mine
  * und darf nur die Schritte abhaken, für die sie selbst zuständig ist (owner = person).
  */
@@ -75,7 +75,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   });
 
   // ---------------------------------------------------------------- Admins
-  app.get('/api/onboarding', { preHandler: requireAdmin }, async (req) => {
+  app.get('/api/onboarding', async (req) => {
     const q = z.object({ status: z.enum(['active', 'closed', 'all']).default('active') }).parse(req.query);
     const where = q.status === 'active' ? `WHERE o.status = 'active'` : q.status === 'closed' ? `WHERE o.status <> 'active'` : '';
     const { rows } = await pool.query<Row>(`${LIST_SQL} ${where} ORDER BY o.status = 'active' DESC, o.start_date DESC LIMIT 500`);
@@ -92,14 +92,14 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     }));
   });
 
-  app.get('/api/onboarding/:id', { preHandler: requireAdmin }, async (req) => {
+  app.get('/api/onboarding/:id', async (req) => {
     const id = idOf(req);
     const { rows } = await pool.query<Row>(`${LIST_SQL} WHERE o.id = $1`, [id]);
     if (!rows[0]) throw notFound();
     return { ...rows[0], steps: await steps(id) };
   });
 
-  app.post('/api/onboarding', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post('/api/onboarding', async (req, reply) => {
     const u = mustUser(req);
     const b = createBody.parse(req.body);
     const id = await withTx(pool, async (c) => {
@@ -125,7 +125,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     return { id };
   });
 
-  app.put('/api/onboarding/:id', { preHandler: requireAdmin }, async (req) => {
+  app.put('/api/onboarding/:id', async (req) => {
     const id = idOf(req);
     const b = createBody.omit({ role: true }).extend({ status: z.enum(['active', 'done', 'cancelled']) }).parse(req.body);
     const r = await pool.query(
@@ -137,6 +137,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     return { ok: true };
   });
 
+  // Löschen bleibt Admins vorbehalten (wie bei Aufgaben und Doku)
   app.delete('/api/onboarding/:id', { preHandler: requireAdmin }, async (req) => {
     const id = idOf(req);
     const r = await pool.query<{ person_name: string }>('DELETE FROM onboardings WHERE id = $1 RETURNING person_name', [id]);
@@ -145,7 +146,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     return { ok: true };
   });
 
-  app.put('/api/onboarding/:id/steps/:sid', { preHandler: requireAdmin }, async (req) => {
+  app.put('/api/onboarding/:id/steps/:sid', async (req) => {
     const u = mustUser(req);
     const id = idOf(req); const sid = idOf(req, 'sid');
     const { done } = z.object({ done: z.boolean() }).parse(req.body);
@@ -157,7 +158,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     return { ok: true };
   });
 
-  app.post('/api/onboarding/:id/steps', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post('/api/onboarding/:id/steps', async (req, reply) => {
     const id = idOf(req);
     const b = stepBody.parse(req.body);
     const { rows } = await pool.query<{ id: string }>(
@@ -170,20 +171,20 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     return { id: rows[0].id };
   });
 
-  app.delete('/api/onboarding/:id/steps/:sid', { preHandler: requireAdmin }, async (req) => {
+  app.delete('/api/onboarding/:id/steps/:sid', async (req) => {
     const r = await pool.query('DELETE FROM onboarding_steps WHERE id = $2 AND onboarding_id = $1', [idOf(req), idOf(req, 'sid')]);
     if (!r.rowCount) throw notFound();
     return { ok: true };
   });
 
   // ---------------------------------------------------------------- Vorlagen
-  app.get('/api/onboarding-templates', { preHandler: requireAdmin }, async () => {
+  app.get('/api/onboarding-templates', async () => {
     const out: Record<string, unknown> = {};
     for (const r of ROLES) out[r] = await template(pool, r);
     return out;
   });
 
-  app.put('/api/onboarding-templates/:role', { preHandler: requireAdmin }, async (req) => {
+  app.put('/api/onboarding-templates/:role', async (req) => {
     const u = mustUser(req);
     const role = z.enum(ROLES).parse((req.params as { role: string }).role);
     const { steps: list } = z.object({ steps: z.array(stepBody).min(1).max(80) }).parse(req.body);
@@ -193,7 +194,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     return { ok: true };
   });
 
-  app.delete('/api/onboarding-templates/:role', { preHandler: requireAdmin }, async (req) => {
+  app.delete('/api/onboarding-templates/:role', async (req) => {
     const role = z.enum(ROLES).parse((req.params as { role: string }).role);
     await pool.query('DELETE FROM onboarding_templates WHERE role = $1', [role]);
     await writeAudit(pool, req, { action: 'onboarding.template', entityType: 'onboarding', entityId: role, details: { reset: true } });

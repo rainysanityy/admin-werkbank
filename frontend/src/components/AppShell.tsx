@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { DEMO } from '../api/client';
+import { api, DEMO } from '../api/client';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
@@ -9,7 +9,8 @@ import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
 import { SearchButton } from './SearchPalette';
 
-interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId }
+/** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders) */
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean }
 
 const NAV: NavEntry[] = [
   { to: '/', label: 'Start', icon: 'home', end: true, all: true },
@@ -20,11 +21,12 @@ const NAV: NavEntry[] = [
   { to: '/rdp', label: 'RDP', icon: 'desktop' },
   { to: '/vault', label: 'Vault', icon: 'lock' },
   { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check' },
+  { to: '/zertifikate', label: 'Zertifikate', icon: 'certificate', page: 'zertifikate', notAdmin: true },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
   { to: '/doku', label: 'Doku', icon: 'book', page: 'doku' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
-  { to: '/onboarding', label: 'Onboarding intern', icon: 'rocket' },
+  { to: '/onboarding', label: 'Onboarding intern', icon: 'rocket', page: 'onboarding' },
   { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
 ];
 
@@ -32,19 +34,19 @@ function NavItems() {
   const { me } = useAuth();
   return (
     <>
-      {NAV.filter((i) => me.role === 'admin' || i.all || (i.page && pageLevel(me, i.page))).map((i) => (
+      {NAV.filter((i) => (me.role === 'admin' ? !i.notAdmin : i.all || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>
         </NavLink>
       ))}
-      {/* vCenter über den vCenter-Bastion (eigene Anmeldung dort mit Kennwort + TOTP); nur mit vCenter-Rolle */}
-      {me.vcenterUrl ? (
-        <a href={me.vcenterUrl} target="_blank" rel="noopener noreferrer" className="nav-item" title="vCenter über den Bastion öffnen (neuer Tab)">
+      {/* Oberflächen hinter dem Bastion (eigene Anmeldung dort mit Kennwort + TOTP); nur die freigegebenen */}
+      {(me.bastion?.apps ?? []).map((a) => (
+        <a key={a.name} href={a.url} target="_blank" rel="noopener noreferrer" className="nav-item" title={`${a.title} über den Bastion öffnen (neuer Tab)`}>
           <span className="indicator"><Icon name="server" /></span>
-          <span>vCenter</span>
+          <span>{a.title}</span>
         </a>
-      ) : null}
+      ))}
     </>
   );
 }
@@ -148,6 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <UserMenu />
           </header>
           <main id="main" ref={mainRef} tabIndex={-1} className="content">
+            <SealedBanner />
             {children}
           </main>
         </div>
@@ -157,5 +160,34 @@ export function AppShell({ children }: { children: ReactNode }) {
         {DEMO ? <span className="chip tone-warning demo-ribbon">Demo-Modus · Beispieldaten</span> : null}
       </div>
     </NotificationsProvider>
+  );
+}
+
+/**
+ * Hinweis für Admins auf allen Seiten, solange OpenBao versiegelt ist (Abfrage jede Minute und bei Seitenwechsel).
+ * Auf der Vault-Seite selbst nicht nötig, dort steht die Karte zum Entsperren.
+ */
+function SealedBanner() {
+  const { me } = useAuth();
+  const location = useLocation();
+  const [sealed, setSealed] = useState(false);
+  const admin = me.role === 'admin';
+  useEffect(() => {
+    if (!admin) return;
+    let alive = true;
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      api.get<{ sealed?: boolean }>('/api/vault/status').then((s) => { if (alive) setSealed(!!s.sealed); }).catch(() => undefined);
+    };
+    load();
+    const t = window.setInterval(load, 60_000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [admin, location.pathname]);
+  if (!admin || !sealed || location.pathname.startsWith('/vault')) return null;
+  return (
+    <div className="banner tone-error app-sealed-banner" role="alert">
+      <Icon name="lock" />
+      <div className="body-m"><strong>Vault versiegelt.</strong> Vault, SSH/RDP mit Vault-Zugangsdaten, Freigaben und Zertifikats-Ausrollen stehen still. <Link to="/vault">Zum Entsperren</Link></div>
+    </div>
   );
 }

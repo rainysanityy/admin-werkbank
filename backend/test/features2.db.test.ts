@@ -117,10 +117,25 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const t3 = await call('admin', 'POST', `/api/patches/${hostId}/token`);
     expect((await send(t.body.token)).statusCode).toBe(401);
     expect((await send(t3.body.token)).statusCode).toBe(200);
+    // Agent 1.3: Details je Paket und je Server; ungültige CVE/Schweregrade werden abgelehnt
+    const rich = { ...report, agent_version: '1.3.0',
+      packages: [{ name: 'openssl', from: '3.5.1-1', to: '3.5.2-1', security: true, repo: 'updates', advisory: 'RHSA-2026:1234', severity: 'important', cves: ['CVE-2026-1111', 'CVE-2026-22222'] }],
+      details: { auto_updates: 'dnf5-automatic, security, installiert', reboot_reasons: ['Kernel 6.17.4 installiert, läuft noch 6.17.1'], services_restart: ['sshd.service'],
+        kernels: ['6.17.1-300.fc43.x86_64', '6.17.4-300.fc43.x86_64'], repos: ['fedora', 'updates'], history: [{ date: '2026-12-10', count: 31 }] } };
+    expect((await send(t3.body.token, rich)).statusCode).toBe(200);
+    const d2 = await call('admin', 'GET', `/api/patches/${hostId}`);
+    expect(d2.body.packages[0]).toMatchObject({ advisory: 'RHSA-2026:1234', severity: 'important', cves: ['CVE-2026-1111', 'CVE-2026-22222'], repo: 'updates' });
+    expect(d2.body.details).toMatchObject({ services_restart: ['sshd.service'], history: [{ date: '2026-12-10', count: 31 }] });
+    expect((await send(t3.body.token, { ...rich, packages: [{ ...rich.packages[0], cves: ['CVE-x; rm -rf'] }] })).statusCode).toBe(400);
+    expect((await send(t3.body.token, { ...rich, packages: [{ ...rich.packages[0], severity: 'egal' }] })).statusCode).toBe(400);
+    expect((await send(t3.body.token, { ...rich, details: { ...rich.details, services_restart: ['a b'] } })).statusCode).toBe(400);
+    // älterer Agent ohne Details: Details werden geleert
+    expect((await send(t3.body.token)).statusCode).toBe(200);
+    expect((await call('admin', 'GET', `/api/patches/${hostId}`)).body.details.services_restart).toEqual([]);
     // Hinweise: Sicherheitsupdates über Frist
     await pool.query("UPDATE patch_reports SET security_since = now() - interval '10 days' WHERE host_id = $1", [hostId]);
     await runNoticeJob(pool, { patches: { securityDays: 7, staleHours: 48 } });
-    const n = await pool.query("SELECT kind FROM notifications WHERE link = $1", [`/inventar/patches?host=${hostId}`]);
+    const n = await pool.query("SELECT kind FROM notifications WHERE link = $1", [`/sicherheit/patches?host=${hostId}`]);
     expect(n.rows.map((r) => r.kind)).toEqual(expect.arrayContaining(['patch.security', 'patch.reboot']));
     const audit = await pool.query("SELECT details->>'reason' AS r FROM audit_log WHERE action = 'patch.report' AND outcome = 'denied' ORDER BY id DESC LIMIT 2");
     expect(audit.rows.map((r) => r.r)).toEqual(expect.arrayContaining(['ip_mismatch', 'unknown_token']));
@@ -171,11 +186,12 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     expect(g.body.command).toBe('uptime');
     const h = await call('admin', 'POST', '/api/ssh/snippets', { name: 'Neustart', command: 'sudo systemctl restart nginx', host_id: otherHostId, confirm: true });
     expect(h.status).toBe(201);
-    expect((await call('admin', 'GET', `/api/ssh/snippets?host_id=${hostId}`)).body.map((x: { id: string }) => x.id)).toEqual([g.body.id]);
-    expect((await call('admin', 'GET', `/api/ssh/snippets?host_id=${otherHostId}`)).body.map((x: { id: string }) => x.id)).toEqual([g.body.id, h.body.id]);
+    const own = (r: { body: { id: string; builtin: string | null }[] }) => r.body.filter((x) => !x.builtin).map((x) => x.id);
+    expect(own(await call('admin', 'GET', `/api/ssh/snippets?host_id=${hostId}`))).toEqual([g.body.id]);
+    expect(own(await call('admin', 'GET', `/api/ssh/snippets?host_id=${otherHostId}`))).toEqual([g.body.id, h.body.id]);
     expect((await call('admin', 'PUT', '/api/ssh/snippets-order', { ids: [h.body.id, g.body.id] })).status).toBe(200);
-    expect((await call('admin', 'GET', '/api/ssh/snippets')).body.map((x: { id: string }) => x.id)).toEqual([h.body.id, g.body.id]);
-    expect((await call('admin2', 'GET', '/api/ssh/snippets')).body).toEqual([]);
+    expect(own(await call('admin', 'GET', '/api/ssh/snippets'))).toEqual([h.body.id, g.body.id]);
+    expect(own(await call('admin2', 'GET', '/api/ssh/snippets'))).toEqual([]);
     expect((await call('admin2', 'PUT', `/api/ssh/snippets/${g.body.id}`, { name: 'x', command: 'id' })).status).toBe(404);
     expect((await call('admin2', 'DELETE', `/api/ssh/snippets/${g.body.id}`)).status).toBe(404);
     expect((await call('lead', 'GET', '/api/ssh/snippets')).status).toBe(403);
@@ -246,7 +262,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     await call('admin', 'DELETE', `/api/vault/${v.body.id}`);
   });
 
-  it('Dokumentation: Seiten mit Versionen, Dateien mit Typprüfung, Rollen', async () => {
+  it('Dokumentation: Seiten mit Versionen, keine Datei-Uploads, alte Dateien lesbar, Rollen', async () => {
     const f = await call('admin', 'POST', '/api/docs/folders', { name: `Konzepte ${tag}` });
     expect(f.status).toBe(201);
     const d = await call('admin', 'POST', '/api/docs', { title: `ISK ${tag}`, folder_id: f.body.id, content: '# Einleitung\n\nText', classification: 'intern' });
@@ -258,13 +274,16 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const doc = await call('admin', 'GET', `/api/docs/${d.body.id}`);
     expect(doc.body.status).toBe('freigegeben');
     expect(doc.body.versions).toHaveLength(2);
-    // Datei ablegen: PDF ok, getarnte Datei nein, SVG nein
+    // Keine Datei-Uploads mehr (Schutz vor Schadsoftware): Endpunkte gibt es nicht mehr
     const pdf = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n');
-    const upl = (name: string, body: Buffer) => call('admin', 'POST', `/api/docs/upload?folder_id=${f.body.id}`, body, { 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(name) });
-    const p = await upl('Notfallhandbuch.pdf', pdf);
-    expect(p.status).toBe(201);
-    expect((await upl('trick.pdf', Buffer.from('<script>alert(1)</script>'))).body.error).toBe('doc_mismatch');
-    expect((await upl('bild.svg', Buffer.from('<svg/>'))).body.error).toBe('doc_type');
+    const upl = (path: string) => call('admin', 'POST', path, pdf, { 'content-type': 'application/octet-stream', 'x-filename': 'Notfallhandbuch.pdf' });
+    expect((await upl(`/api/docs/upload?folder_id=${f.body.id}`)).status).toBe(404);
+    // Früher abgelegte Dateien bleiben abrufbar
+    const p = { body: { id: (await pool.query<{ id: string }>(
+      `INSERT INTO docs (folder_id, kind, title, classification, created_by, updated_by) VALUES ($1,'file','Notfallhandbuch','intern','test','test') RETURNING id`, [f.body.id])).rows[0]!.id } };
+    await pool.query(`INSERT INTO doc_versions (doc_id, version, file_name, file_mime, file_size, file_sha256, file_data, comment, created_by)
+      VALUES ($1, 1, 'Notfallhandbuch.pdf', 'application/pdf', $2, repeat('0', 64), $3, 'Abgelegt', 'test')`, [p.body.id, pdf.length, pdf]);
+    expect((await upl(`/api/docs/${p.body.id}/upload`)).status).toBe(404);
     const dl = await call('admin', 'GET', `/api/docs/${p.body.id}/file`);
     expect(dl.raw.headers['content-disposition']).toContain('attachment');
     expect(dl.raw.rawPayload.equals(pdf)).toBe(true);
@@ -436,9 +455,34 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const before = (await call('admin', 'GET', '/api/tools/permissions')).body;
     expect(before.roles).toContain('extern');
     const keep = before.grants.map((g: { tool: string; role: string }) => ({ tool: g.tool, role: g.role }));
-    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'konverter', role: 'extern' }] })).status).toBe(200);
+    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'kennwort', role: 'extern' }] })).status).toBe(200);
     await new Promise((r) => setTimeout(r, 10));
-    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('konverter');
+    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('kennwort');
     expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: keep })).status).toBe(200);
+  });
+  it('Lager: Lagerort mit Raum/Regal/Fach, Gerät erbt Artikel-Lagerort, Suche findet Regal; Doku-Einstufung als Freitext', async () => {
+    const a = await call('admin', 'POST', '/api/stock/articles', { category: 'laptop', name: `Lagerort ${tag}`, serialized: true, location: 'IT-Lager Haus B', room: '0.12', shelf: `R9${tag}`, bin: 'Ebene 2' });
+    expect(a.status).toBe(201);
+    expect(a.body).toMatchObject({ location: 'IT-Lager Haus B', room: '0.12', bin: 'Ebene 2' });
+    const d = await call('admin', 'POST', `/api/stock/articles/${a.body.id}/devices`, { serial_no: `SN-${tag}`, asset_tag: 'INV-ALT', purchase_date: '2026-01-01' });
+    expect(d.status).toBe(201);
+    expect(d.body).toMatchObject({ room: '', a_room: '0.12', a_shelf: `R9${tag}` });
+    expect(d.body.asset_tag).toBeUndefined();
+    expect(d.body.warranty_until).toBeUndefined();
+    const e = await call('admin', 'PUT', `/api/stock/devices/${d.body.id}`, { serial_no: `SN-${tag}`, location: 'Werkstatt', room: '0.03', shelf: 'W1', bin: '' });
+    expect(e.body).toMatchObject({ location: 'Werkstatt', shelf: 'W1' });
+    const s = await call('admin', 'GET', `/api/search?q=${encodeURIComponent('W1')}`);
+    expect(JSON.stringify(s.body)).toContain(`SN ${'SN-' + tag}`);
+    // Portal-Kopplung bekommt weiter dieselbe Form (Inventarnummer leer)
+    const { rows } = await pool.query('SELECT asset_tag FROM stock_devices WHERE id = $1', [d.body.id]);
+    expect(rows[0].asset_tag).toBe('');
+    await call('admin', 'DELETE', `/api/stock/devices/${d.body.id}`, { reason: 'Testdaten' });
+    await call('admin', 'DELETE', `/api/stock/articles/${a.body.id}`);
+
+    const doc = await call('admin', 'POST', '/api/docs', { title: `Einstufung ${tag}`, content: 'x', classification: 'VS-NfD' });
+    expect(doc.status).toBe(201);
+    expect((await call('admin', 'GET', `/api/docs/${doc.body.id}`)).body.classification).toBe('VS-NfD');
+    expect((await call('admin', 'POST', '/api/docs', { title: 'leer', content: 'x', classification: '' })).status).toBe(400);
+    expect((await call('admin', 'POST', '/api/docs', { title: 'lang', content: 'x', classification: 'x'.repeat(61) })).status).toBe(400);
   });
 });

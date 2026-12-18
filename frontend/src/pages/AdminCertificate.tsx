@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime } from '../util/format';
+import { CertRollouts } from './CertRollouts';
 
 /* TLS-Serverzertifikat per PKCS#12 (.p12/.pfx) austauschen – nur Administration. */
 
@@ -126,6 +127,7 @@ export function CertificateAdmin() {
   return (
     <div className="stack">
       <ErrorBanner error={status.error} />
+      <CertRollouts />
       <div className="grid cols-2">
         <section className="card stack" aria-labelledby="tls-active">
           <div className="row between">
@@ -152,13 +154,14 @@ export function CertificateAdmin() {
         </section>
 
         <section className="card stack" aria-labelledby="tls-upload">
-          <h2 id="tls-upload" className="title-l row"><Icon name="upload" /> Neues Zertifikat (.p12 / .pfx)</h2>
+          <h2 id="tls-upload" className="title-l row"><Icon name="upload" /> Direkt hochladen (.p12 / .pfx)</h2>
           {s && !s.enabled ? (
             <div className="banner tone-warning"><Icon name="warning" />Upload nicht verfügbar: Volume „tls“ fehlt oder PUBLIC_ORIGIN ist nicht gesetzt.</div>
           ) : null}
           <p className="body-m muted">
             PKCS#12-Datei mit Serverzertifikat, privatem Schlüssel und Zwischenzertifikaten für
             <strong> {s?.hostname ?? '–'}</strong>. Die Datei wird geprüft und erst nach Bestätigung aktiviert.
+            Empfohlen ist stattdessen der Tresor (oben): Dort liegt das Zertifikat sicher, und die Werkbank rollt es selbst aus.
           </p>
           <div className="field">
             <label htmlFor="p12-file">Datei</label>

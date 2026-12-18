@@ -123,6 +123,9 @@ export function noticeIcon(n: Pick<Notice, 'kind' | 'severity'>): { icon: string
           : n.kind.startsWith('hardening.') ? 'shield_x'
             : n.kind.startsWith('login.') ? 'fingerprint'
             : n.kind.startsWith('access_review.') ? 'user_check'
+            : n.kind === 'vault.sealed' ? 'lock'
+            : n.kind === 'vault.unsealed' ? 'lock_open'
+            : n.kind === 'vault.sealright' ? 'shield_lock'
             : 'notifications';
   return { icon, tone };
 }

@@ -3,7 +3,8 @@
  * WebSocket zum Gateway), Liste der Sitzungen mit Abspielen der Aufzeichnung.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { vaultUnlockPath } from '../util/vaultReturn';
 import { api, ApiError, DEMO } from '../api/client';
 import { getAccessToken } from '../auth/keycloak';
 import type { HostItem, RdpCertInfo, RdpCertState, RdpCredential, RdpSession, RdpStatus } from '../api/types';
@@ -98,7 +99,7 @@ export function RdpConnectDialog({ host, open, onClose }: { host: HostItem; open
             <Icon name="desktop" size={20} /> Verbinden</button>}
       </>}>
       {locked ? (
-        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die Zugangsdaten liegen im Vault – bitte zuerst <Link to="/vault">im Vault mit dem TOTP-Code entsperren</Link>.</div></div>
+        <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die Zugangsdaten liegen im Vault – bitte zuerst <Link to={vaultUnlockPath(`/rdp?verbinden=${encodeURIComponent(host.id)}`)}>im Vault mit dem TOTP-Code entsperren</Link> – danach geht es automatisch hierher zurück.</div></div>
       ) : <ErrorBanner error={creds.error ?? error} />}
       <div className="form-grid two">
         <div className="field span-2"><label htmlFor="rdp-cred">Zugangsdaten: deine RDP-Zugänge aus dem Vault</label>
@@ -321,6 +322,7 @@ async function fetchRecording(id: string): Promise<Blob> {
 }
 
 function Player({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
+  const loc = useLocation();
   const box = useRef<HTMLDivElement>(null);
   const { data: blob, error } = useApi(() => fetchRecording(id), [id]);
   const rec = useRef<Guacamole.SessionRecording | null>(null);
@@ -358,7 +360,7 @@ function Player({ id, title, onClose }: { id: string; title: string; onClose: ()
   };
   return (
     <Dialog open title={title} onClose={onClose} wide actions={<button className="btn text" onClick={onClose}>Schließen</button>}>
-      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to="/vault">den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
+      {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to={vaultUnlockPath(loc.pathname + loc.search)}>den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
       <div className="row">
         <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} disabled={!loaded} onClick={() => { const r = rec.current; if (!r) return; if (r.isPlaying()) r.pause(); else { if (pos >= dur) r.seek(0); r.play(); } }}>
           <Icon name={playing ? 'player_pause' : 'player_play'} /></button>
@@ -441,6 +443,15 @@ export function RdpStart() {
   const [q, setQ] = useState('');
   const [all, setAll] = useState(false);
   const [target, setTarget] = useState<HostItem | null>(null);
+  // Rücksprung aus dem Vault (?verbinden=<Server>): Verbindungsdialog gleich wieder öffnen
+  const [params, setParams] = useSearchParams();
+  const reopen = params.get('verbinden');
+  useEffect(() => {
+    if (!reopen || !hosts.data) return;
+    const h = hosts.data.find((x) => x.id === reopen);
+    if (h) setTarget(h);
+    setParams((p) => { p.delete('verbinden'); return p; }, { replace: true });
+  }, [reopen, hosts.data, setParams]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {
@@ -472,7 +483,7 @@ export function RdpStart() {
   return (
     <>
       <PageHead title="RDP" sub="Windows-Server im Browser – Zugangsdaten aus dem Vault, Zertifikat geprüft, jede Sitzung wird verschlüsselt aufgezeichnet.">
-        <Link className="btn outlined" to="/inventar/rdp"><Icon name="history" size={20} /> Alle Sitzungen</Link>
+        <Link className="btn outlined" to="/sicherheit/rdp-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>{OFF_TEXT}</div></div> : null}
       <ErrorBanner error={hosts.error} />

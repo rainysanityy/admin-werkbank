@@ -10,6 +10,7 @@ import { claimLegacyRdpCredentials, claimLegacySshKeys, hideForeignRdp } from '.
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
 import { registerDeployAdminRoutes } from './integration.js';
+import type { CertRollout } from '../certRollout.js';
 import { sshPublicFromPrivate } from '../sshPublic.js';
 import { hmacFor, hygieneReport } from '../vaultHygiene.js';
 
@@ -77,7 +78,7 @@ const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.h
     v.created_by, v.created_at, v.updated_by, v.updated_at, v.secret_changed_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only
   FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
 
-export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; deployTargets: string[]; passwordMaxDays?: number }): Promise<void> {
+export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; rollout: CertRollout; passwordMaxDays?: number }): Promise<void> {
   const { pool, crypto } = opts;
 
   app.get('/api/vault/status', async () => crypto.status());
@@ -141,8 +142,12 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
         b.kind === 'password' && b.rdp_only, hmac],
     );
     await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
+    // Neues TLS-Zertifikat: passt es zum Hostnamen eines Ziels und ist neuer, rollt die Werkbank es selbst aus
+    const rollout = b.kind === 'tls' && (secret['privateKey'] !== undefined || secret['p12'] !== undefined)
+      ? await opts.rollout.autoAssign(id, req.user!.username, req).catch((err) => { req.log.warn({ err }, 'cert auto rollout failed'); return [] as string[]; })
+      : [];
     reply.code(201);
-    return sshPub ? { id, publicKey: sshPub.publicKey, fingerprint: sshPub.fingerprint } : { id };
+    return sshPub ? { id, publicKey: sshPub.publicKey, fingerprint: sshPub.fingerprint } : { id, rollout };
   });
 
   const loadSealed = async (id: string) => {
@@ -263,5 +268,5 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   // Bereitstellung für Empfänger ohne Konto (Einmal-Link + PIN); gleicher Entsperr-Hook
   registerShareAdminRoutes(app, pool, crypto, opts.publicOrigin);
   // Automatisches Ausrollen (Zuweisung Zertifikat → Ziel)
-  registerDeployAdminRoutes(app, pool, opts.deployTargets);
+  registerDeployAdminRoutes(app, pool, opts.rollout);
 }

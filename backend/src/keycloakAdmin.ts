@@ -81,6 +81,9 @@ export class KeycloakAdmin {
     return data.access_token;
   }
 
+  /** Token des Dienstkontos (Client-Credentials), z. B. für den Zertifikats-Push an das Portal. */
+  serviceToken(): Promise<string> { return this.accessToken(); }
+
   private async raw(method: string, path: string, body?: unknown): Promise<Response> {
     return this.f(`${this.o.baseUrl}/admin/realms/${encodeURIComponent(this.o.realm)}${path}`, {
       method,
@@ -149,6 +152,19 @@ export class KeycloakAdmin {
 
   async removeFromGroup(userId: string, path: string): Promise<void> {
     await this.call('DELETE', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(await this.groupId(path))}`);
+  }
+
+  /** Untergruppen einer Gruppe (z. B. /Bastion → /Bastion/vcenter, /Bastion/isp) */
+  async subGroups(parentPath: string): Promise<{ name: string; path: string }[]> {
+    const id = await this.groupId(parentPath);
+    const kids = await this.call<KcGroup[]>('GET', `/groups/${encodeURIComponent(id)}/children?first=0&max=500&briefRepresentation=true`);
+    return kids.map((g) => ({ name: g.name ?? g.path.split('/').pop()!, path: g.path ?? `${parentPath}/${g.name}` }));
+  }
+
+  /** Legt eine Untergruppe an (Rollen der Elterngruppe werden vererbt). Braucht manage-users. */
+  async createSubGroup(parentPath: string, name: string): Promise<void> {
+    const id = await this.groupId(parentPath);
+    await this.call('POST', `/groups/${encodeURIComponent(id)}/children`, { name });
   }
 
   /** Löscht das Konto im Realm endgültig (auch für alle anderen Clients des Realms, z. B. das Service-Portal). */

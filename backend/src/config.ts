@@ -20,11 +20,11 @@ const EnvSchema = z.object({
   WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
   WERKBANK_LEAD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-abteilungsleiter'),
   WERKBANK_EXTERN_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-extern'),
-  // vCenter über den vCenter-Bastion (Repo vcenter-bastion): Adresse für den Eintrag „vCenter“ in der Navigation
-  // (leer = aus). Zugang = Gruppe VCENTER_GROUP mit Realm-Rolle VCENTER_ROLE, vergeben unter Einstellungen → Nutzer.
-  VCENTER_URL: z.union([z.literal(''), z.string().url().regex(/^https:\/\//, 'VCENTER_URL muss mit https:// beginnen')]).default(''),
-  VCENTER_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('vcenter-admin'),
-  VCENTER_GROUP: z.string().regex(/^\/[A-Za-z0-9._ -]{1,64}$/).default('/vCenter-Admins'),
+  // Bastion (Repo vcenter-bastion) für vCenter, Backup- und Proxy-Oberflächen: Startseite des Bastions (leer = aus).
+  // Recht je Oberfläche = Keycloak-Gruppe BASTION_GROUP/<name>, vergeben unter Einstellungen → Nutzer; die Liste der
+  // Oberflächen liest die Werkbank aus BASTION_URL/apps.json.
+  BASTION_URL: z.union([z.literal(''), z.string().url().regex(/^https:\/\//, 'BASTION_URL muss mit https:// beginnen')]).default(''),
+  BASTION_GROUP: z.string().regex(/^\/[A-Za-z0-9._ -]{1,64}$/).default('/Bastion'),
   // Nutzerverwaltung über die Keycloak-Admin-API (vertraulicher Client werkbank-admin-api). Ohne Secret-Datei: aus.
   KC_ADMIN_URL: z.string().url().optional(),        // z. B. https://portal.example.local/auth (Standard: aus OIDC_ISSUER)
   KC_ADMIN_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin-api'),
@@ -35,6 +35,14 @@ const EnvSchema = z.object({
   INTEGRATION_ROLE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-integration'),
   // Ziele, an die Zertifikate automatisch ausgerollt werden dürfen (kommagetrennt)
   CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
+  // Zertifikate aus dem Tresor selbst ausrollen: neues Zertifikat → passendes Ziel (Hostname) → ausrollen (1 = an)
+  CERT_AUTO_ROLLOUT: z.coerce.number().int().min(0).max(1).default(1),
+  // Push an das Service-Portal (1 = an; braucht den Client werkbank-admin-api und im Portal WERKBANK_PUSH_CLIENT_ID)
+  CERT_PORTAL_PUSH: z.coerce.number().int().min(0).max(1).default(1),
+  // Adresse des Portals für den Push (Standard: Ursprung von OIDC_ISSUER, das Portal stellt auch Keycloak bereit)
+  CERT_PORTAL_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().startsWith('https://').optional()),
+  // So lange wird nach dem Ausrollen auf das neue Zertifikat am Ziel gewartet (TLS-Handshake), sonst Zurückrollen
+  CERT_VERIFY_SECONDS: z.coerce.number().int().min(10).max(900).default(120),
   // Bericht der Server-Prüfung (Host-Timer, fedora-hardening/scripts/install-security-report.sh), read-only eingebunden
   SECURITY_REPORT_FILE: z.string().min(1).default('/host-report/report.json'),
   /** Ablage für das per Oberfläche hochgeladene TLS-Zertifikat (Volume „tls“, der Proxy liest mit) */
@@ -74,6 +82,7 @@ const EnvSchema = z.object({
   // OpenBao nach Neustart über die Oberfläche entsperren (nur Admins mit 2FA) und je Konto nur ein Teil pro Vorgang
   VAULT_WEB_UNSEAL: z.coerce.number().int().min(0).max(1).default(1),
   VAULT_UNSEAL_DISTINCT: z.coerce.number().int().min(0).max(1).default(1),
+  VAULT_WEB_SEAL: z.coerce.number().int().min(0).max(1).default(1),
   // OpenBao (Transit-Engine). Ist BAO_ADDR gesetzt, werden neue Einträge über OpenBao verschlüsselt.
   BAO_ADDR: z.string().url().optional(),
   BAO_CA_FILE: z.string().min(1).optional(),
@@ -81,6 +90,9 @@ const EnvSchema = z.object({
   BAO_SECRET_ID_FILE: z.string().min(1).optional(),
   BAO_TRANSIT_MOUNT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('transit'),
   BAO_TRANSIT_KEY: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('werkbank-tresor'),
+  // Zugangsdaten aus der Einrichtung über die Oberfläche (Volume) und internes Netz für die AppRole-Bindung
+  BAO_CRED_DIR: z.string().min(1).default('/var/lib/werkbank-bao'),
+  BAO_SUBNET: z.string().regex(/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/).optional(),
   // Patch-Stand: Meldung nur von der im Inventar hinterlegten IP (1 = Pflicht), Fristen für Hinweise
   PATCH_STRICT_IP: z.coerce.number().int().min(0).max(1).default(0),
   PATCH_STALE_HOURS: z.coerce.number().int().min(2).max(720).default(48),
@@ -107,6 +119,8 @@ const EnvSchema = z.object({
   RDP_RECORDING_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
   RDP_MAX_RECORDING_MB: z.coerce.number().int().min(50).max(20000).default(2000),
   RDP_ALLOW_CIDR: z.string().regex(/^[0-9a-fA-F:./,\s]*$/).default(''),
+  // Speichergrenze aller SSH-/RDP-Aufzeichnungen in MB (0 = keine): darüber werden die ältesten zuerst gelöscht
+  RECORDING_MAX_MB: z.coerce.number().int().min(0).max(10000000).default(20480),
   // nla = Anmeldung auf Netzwerkebene (Standard, BSI), tls = nur TLS (z. B. ältere Server), nla-ext = NLA mit Early User Auth
   RDP_SECURITY: z.enum(['nla', 'tls', 'nla-ext']).default('nla'),
   // Zwischenablage: both, to-server (nur in die Sitzung einfügen), from-server (nur herauskopieren), off

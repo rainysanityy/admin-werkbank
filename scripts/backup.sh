@@ -43,6 +43,19 @@ echo "→ Sichere Datenbank"
 docker compose exec -T db pg_dump -U postgres -d werkbank --format=custom --compress=6 | enc "${DEST}/werkbank.dump.age"
 
 echo "→ Sichere OpenBao (Raft-Snapshot)"
+# Über die Vault-Seite eingerichtet: Zugangsdaten liegen im Backend-Volume → nach secrets/openbao übernehmen,
+# damit Backup und scripts/restore.sh sie wie beim Skript finden.
+if [[ ! -s secrets/openbao/backup_approle ]]; then
+  for n in role_id secret_id backup_approle; do
+    v="$(docker compose exec -T backend cat "/var/lib/werkbank-bao/${n}" 2>/dev/null || true)"
+    [[ -n "$v" ]] || continue
+    chmod 0600 "secrets/openbao/${n}" 2>/dev/null || true
+    printf '%s\n' "$v" > "secrets/openbao/${n}"
+  done
+  chmod 0444 secrets/openbao/role_id secrets/openbao/secret_id 2>/dev/null || true
+  chmod 0600 secrets/openbao/backup_approle 2>/dev/null || true
+  unset v
+fi
 if [[ -s secrets/openbao/backup_approle ]]; then
   if docker compose exec -T openbao sh -c '
       set -e

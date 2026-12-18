@@ -21,7 +21,6 @@ export default function CertDecoder() {
         <div className="field"><label htmlFor="cd-pem">Zertifikat(e) im PEM-Format</label>
           <textarea id="cd-pem" className="textarea mono" rows={12} value={pem} onChange={(e) => setPem(e.target.value)} placeholder="-----BEGIN CERTIFICATE-----" /></div>
         <div className="row">
-          <input className="input" type="file" accept=".pem,.crt,.cer" aria-label="Datei laden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPem(await f.text()); }} />
           <button className="btn filled" disabled={!pem.includes('BEGIN CERTIFICATE')} onClick={() => void decode()}><Icon name="search" size={20} /> Auslesen</button>
         </div>
         <p className="body-s muted mt-0">Nur öffentliche Zertifikate einfügen, keine privaten Schlüssel. Tipp: <span className="mono">openssl s_client -connect host:443 -showcerts</span></p>

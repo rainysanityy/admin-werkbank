@@ -7,8 +7,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { OnbOwner, OnbPhase, OnbRole, OnbStep, OnbTemplate, OnbTemplateStep, Onboarding } from '../api/types';
+import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
+import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
 
 export const PHASES: { id: OnbPhase; label: string; short: string; icon: string }[] = [
@@ -137,7 +138,8 @@ export function OnboardingList() {
   const [sp, setSp] = useSearchParams();
   const [status, setStatus] = useState<'active' | 'closed'>('active');
   const list = useApi(() => api.get<Onboarding[]>('/api/onboarding', { status }), [status]);
-  const [open, setOpen] = useState(!!sp.get('neu'));
+  const canEdit = useCanEdit('onboarding');
+  const [open, setOpen] = useState(!!sp.get('neu') && canEdit);
   const preset = { name: sp.get('name') ?? '', username: sp.get('neu') ?? '', role: (['admin', 'uhd', 'lead'].includes(sp.get('role') ?? '') ? sp.get('role') : 'uhd') as OnbRole };
   const items = list.data ?? [];
   const stats = useMemo(() => {
@@ -149,7 +151,7 @@ export function OnboardingList() {
   return (
     <>
       <PageHead title="Onboarding intern" sub="Neue Admins, UHD-Mitarbeitende und Abteilungsleitungen Schritt für Schritt startklar machen">
-        <button className="btn filled" onClick={() => setOpen(true)}><Icon name="user_plus" size={20} /> Onboarding starten</button>
+        {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="user_plus" size={20} /> Onboarding starten</button> : null}
       </PageHead>
       <Tabs />
       {status === 'active' ? (
@@ -247,6 +249,8 @@ export function OnboardingDetail() {
   const [editing, setEditing] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const { busy, error, save } = useSaver();
+  const { me } = useAuth();
+  const canEdit = useCanEdit('onboarding');
   const o = d.data;
   const [meta, setMeta] = useState({ person_name: '', username: '', start_date: '', mentor: '', note: '' });
   useEffect(() => { if (o) setMeta({ person_name: o.person_name, username: o.username, start_date: o.start_date, mentor: o.mentor, note: o.note }); }, [o]);
@@ -276,18 +280,19 @@ export function OnboardingDetail() {
         <div className="onb-hero-ring"><ProgressRing value={p} size={112} stroke={10} /><span className="body-s muted">{o.done} von {o.total} Schritten</span></div>
       </div>
       <ErrorBanner error={error} />
-      <div className="row wrap onb-actions">
+      {!canEdit ? <ReadOnlyNote /> : null}
+      {canEdit ? <div className="row wrap onb-actions">
         <button className="btn tonal" onClick={() => setAdding({ phase: 'week1', title: '', description: '', owner: 'it', link: '' })}><Icon name="add" size={20} /> Schritt hinzufügen</button>
         <button className="btn text" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Angaben</button>
         <span className="spacer" />
         {o.status === 'active'
           ? <button className="btn filled" disabled={busy} onClick={() => void setStatus('done')}><Icon name="done_all" size={20} /> Abschließen</button>
           : <button className="btn tonal" disabled={busy} onClick={() => void setStatus('active')}><Icon name="undo" size={20} /> Wieder öffnen</button>}
-        <button className="btn text danger-text" onClick={() => setConfirmDel(true)}><Icon name="delete" size={20} /> Löschen</button>
-      </div>
+        {me.role === 'admin' ? <button className="btn text danger-text" onClick={() => setConfirmDel(true)}><Icon name="delete" size={20} /> Löschen</button> : null}
+      </div> : null}
       {p === 100 && o.status === 'active' ? <div className="banner tone-success"><Icon name="trophy" /><span>Alle Schritte erledigt – Zeit, das Onboarding abzuschließen.</span></div> : null}
-      <StepList steps={steps} canCheck={() => o.status === 'active'} onToggle={(s, v) => void toggle(s, v)}
-        onDelete={o.status === 'active' ? (s) => void save(() => api.del(`/api/onboarding/${o.id}/steps/${s.id}`), 'Schritt entfernt', d.reload) : undefined} />
+      <StepList steps={steps} canCheck={() => canEdit && o.status === 'active'} onToggle={(s, v) => void toggle(s, v)}
+        onDelete={canEdit && o.status === 'active' ? (s) => void save(() => api.del(`/api/onboarding/${o.id}/steps/${s.id}`), 'Schritt entfernt', d.reload) : undefined} />
 
       <Dialog open={!!adding} title="Schritt hinzufügen" onClose={() => setAdding(null)}
         actions={<><button className="btn text" onClick={() => setAdding(null)}>Abbrechen</button>
@@ -323,6 +328,7 @@ export function OnboardingTemplates() {
   const [steps, setSteps] = useState<OnbTemplateStep[] | null>(null);
   const [edit, setEdit] = useState<{ i: number; v: OnbTemplateStep } | null>(null);
   const { busy, error, save } = useSaver();
+  const canEdit = useCanEdit('onboarding');
   useEffect(() => { if (t.data) setSteps(t.data[role].steps.map((s) => ({ ...s }))); }, [t.data, role]);
   const cur = t.data?.[role];
   const dirty = !!(cur && steps && JSON.stringify(cur.steps) !== JSON.stringify(steps));
@@ -335,9 +341,9 @@ export function OnboardingTemplates() {
         <Segmented label="Rolle" value={role} onChange={setRole} options={(Object.keys(ROLE) as OnbRole[]).map((r) => ({ value: r, label: ROLE[r].label, icon: ROLE[r].icon }))} />
         <div className="row">
           {cur?.custom ? <span className="body-s muted">angepasst von {cur.updated_by}, {cur.updated_at ? fmtDateTime(cur.updated_at) : ''}</span> : <span className="body-s muted">Standardvorlage</span>}
-          {cur?.custom ? <button className="btn text" disabled={busy} onClick={() => void save(() => api.del(`/api/onboarding-templates/${role}`), 'Standardvorlage wiederhergestellt', t.reload)}><Icon name="undo" size={20} /> Standard</button> : null}
-          <button className="btn tonal" onClick={() => setEdit({ i: -1, v: { phase: 'week1', title: '', description: '', owner: 'it', link: '' } })}><Icon name="add" size={20} /> Schritt</button>
-          <button className="btn filled" disabled={!dirty || busy} onClick={() => void save(() => api.put(`/api/onboarding-templates/${role}`, { steps }), 'Vorlage gespeichert', t.reload)}><Icon name="check" size={20} /> Speichern</button>
+          {cur?.custom && canEdit ? <button className="btn text" disabled={busy} onClick={() => void save(() => api.del(`/api/onboarding-templates/${role}`), 'Standardvorlage wiederhergestellt', t.reload)}><Icon name="undo" size={20} /> Standard</button> : null}
+          {canEdit ? <button className="btn tonal" onClick={() => setEdit({ i: -1, v: { phase: 'week1', title: '', description: '', owner: 'it', link: '' } })}><Icon name="add" size={20} /> Schritt</button> : null}
+          {canEdit ? <button className="btn filled" disabled={!dirty || busy} onClick={() => void save(() => api.put(`/api/onboarding-templates/${role}`, { steps }), 'Vorlage gespeichert', t.reload)}><Icon name="check" size={20} /> Speichern</button> : null}
         </div>
       </div>
       <ErrorBanner error={error ?? t.error} />
@@ -354,12 +360,12 @@ export function OnboardingTemplates() {
                     <li key={i}>
                       <span className={`chip ${OWNER[s.owner].tone}`}>{OWNER[s.owner].label}</span>
                       <span className="onb-tpl-title">{s.title}{s.link ? <span className="mono body-s muted"> {s.link}</span> : null}</span>
-                      <span className="row nowrap">
+                      {canEdit ? <span className="row nowrap">
                         <button className="icon-btn" aria-label="Nach oben" title="Nach oben" onClick={() => move(i, -1)}><Icon name="arrow_up" size={18} /></button>
                         <button className="icon-btn" aria-label="Nach unten" title="Nach unten" onClick={() => move(i, 1)}><Icon name="arrow_down" size={18} /></button>
                         <button className="icon-btn" aria-label={`Bearbeiten: ${s.title}`} title="Bearbeiten" onClick={() => setEdit({ i, v: { ...s } })}><Icon name="edit" size={18} /></button>
                         <button className="icon-btn" aria-label={`Entfernen: ${s.title}`} title="Entfernen" onClick={() => setSteps((l) => l!.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>
-                      </span>
+                      </span> : null}
                     </li>
                   ))}
                 </ul>

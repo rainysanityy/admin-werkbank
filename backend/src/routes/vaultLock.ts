@@ -17,7 +17,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 
 export const MAX_FAILS = 5;
 export const LOCKOUT_MINUTES = 15;
-const code = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Bitte den 6-stelligen Code eingeben') });
+export const totpCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Bitte den 6-stelligen Code eingeben') });
 const totpId = (sub: string) => `totp:${sub}`;
 
 interface TotpRow { sub: string; username: string; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer;
@@ -33,13 +33,41 @@ export async function assertUnlocked(pool: pg.Pool, req: FastifyRequest, require
   if (!rowCount) throw new HttpError(403, 'Der Vault ist gesperrt. Bitte mit dem TOTP-Code entsperren.', 'vault_locked');
 }
 
+/**
+ * Prüft den persönlichen Vault-Code (TOTP) eines Kontos: Schutz gegen Wiederverwendung,
+ * Fehlversuchszähler und Sperre wie beim Entsperren. Auch zur Bestätigung heikler Aktionen
+ * (z. B. OpenBao versiegeln). Wirft HttpError bei falschem Code oder fehlender Einrichtung.
+ */
+export async function verifyVaultCode(pool: pg.Pool, crypto: VaultCrypto, req: FastifyRequest, c: string,
+  purpose: 'enroll' | 'unlock' | 'confirm'): Promise<void> {
+  const u = req.user!;
+  const enrolling = purpose === 'enroll';
+  const auditAction = purpose === 'enroll' ? 'vault.totp.enroll' : purpose === 'unlock' ? 'vault.unlock' : 'vault.totp.confirm';
+  const row = (await pool.query<TotpRow>('SELECT * FROM vault_totp WHERE sub = $1', [u.sub])).rows[0] ?? null;
+  if (!row) throw new HttpError(409, 'TOTP ist noch nicht eingerichtet.', 'totp_missing');
+  if (enrolling !== !row.confirmed_at) throw new HttpError(409, enrolling ? 'TOTP ist bereits eingerichtet.' : 'TOTP ist noch nicht eingerichtet.', enrolling ? 'totp_enrolled' : 'totp_missing');
+  if (row.locked_until && row.locked_until > new Date()) {
+    throw new HttpError(429, `Zu viele Fehlversuche. Der Vault-Code ist bis ${row.locked_until.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })} Uhr gesperrt.`, 'totp_lockout');
+  }
+  const secret = (await crypto.unseal(totpId(row.sub), { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data }))['secret']!;
+  const step = verifyTotp(secret, c, row.last_step === null ? null : Number(row.last_step));
+  if (step === null) {
+    const fails = row.failed_count + 1;
+    const lock = fails >= MAX_FAILS;
+    await pool.query(`UPDATE vault_totp SET failed_count = $2, locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE locked_until END WHERE sub = $1`,
+      [u.sub, lock ? 0 : fails, lock, LOCKOUT_MINUTES]);
+    await writeAudit(pool, req, { action: auditAction, entityType: 'vault', entityId: 'tresor', outcome: 'denied',
+      details: { reason: lock ? 'lockout' : 'wrong_code', fails } });
+    throw new HttpError(lock ? 429 : 400, lock ? `Zu viele Fehlversuche. Der Vault-Code ist ${LOCKOUT_MINUTES} Minuten gesperrt.` : `Der Code stimmt nicht (Versuch ${fails} von ${MAX_FAILS}).`, lock ? 'totp_lockout' : 'totp_invalid');
+  }
+  await pool.query(`UPDATE vault_totp SET last_step = $2, failed_count = 0, locked_until = NULL${enrolling ? ', confirmed_at = now()' : ''} WHERE sub = $1`, [u.sub, step]);
+}
+
 export async function vaultLockRoutes(app: FastifyInstance, opts: VaultLockOptions): Promise<void> {
   const { pool, crypto, unlockMinutes, required } = opts;
 
   const load = async (sub: string) =>
     (await pool.query<TotpRow>('SELECT * FROM vault_totp WHERE sub = $1', [sub])).rows[0] ?? null;
-  const secretOf = async (row: TotpRow) =>
-    (await crypto.unseal(totpId(row.sub), { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data }))['secret']!;
   const unlock = async (req: FastifyRequest) => {
     const u = req.user!;
     await pool.query('DELETE FROM vault_unlocks WHERE expires_at < now()');
@@ -81,25 +109,8 @@ export async function vaultLockRoutes(app: FastifyInstance, opts: VaultLockOptio
 
   // Code prüfen: schließt die Einrichtung ab bzw. entsperrt
   const check = async (req: FastifyRequest, enrolling: boolean) => {
-    const u = req.user!;
-    const { code: c } = code.parse(req.body);
-    const row = await load(u.sub);
-    if (!row) throw new HttpError(409, 'TOTP ist noch nicht eingerichtet.', 'totp_missing');
-    if (enrolling !== !row.confirmed_at) throw new HttpError(409, enrolling ? 'TOTP ist bereits eingerichtet.' : 'TOTP ist noch nicht eingerichtet.', enrolling ? 'totp_enrolled' : 'totp_missing');
-    if (row.locked_until && row.locked_until > new Date()) {
-      throw new HttpError(429, `Zu viele Fehlversuche. Entsperren ist bis ${row.locked_until.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })} Uhr gesperrt.`, 'totp_lockout');
-    }
-    const step = verifyTotp(await secretOf(row), c, row.last_step === null ? null : Number(row.last_step));
-    if (step === null) {
-      const fails = row.failed_count + 1;
-      const lock = fails >= MAX_FAILS;
-      await pool.query(`UPDATE vault_totp SET failed_count = $2, locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE locked_until END WHERE sub = $1`,
-        [u.sub, lock ? 0 : fails, lock, LOCKOUT_MINUTES]);
-      await writeAudit(pool, req, { action: enrolling ? 'vault.totp.enroll' : 'vault.unlock', entityType: 'vault', entityId: 'tresor', outcome: 'denied',
-        details: { reason: lock ? 'lockout' : 'wrong_code', fails } });
-      throw new HttpError(lock ? 429 : 400, lock ? `Zu viele Fehlversuche. Entsperren ist ${LOCKOUT_MINUTES} Minuten gesperrt.` : `Der Code stimmt nicht (Versuch ${fails} von ${MAX_FAILS}).`, lock ? 'totp_lockout' : 'totp_invalid');
-    }
-    await pool.query(`UPDATE vault_totp SET last_step = $2, failed_count = 0, locked_until = NULL${enrolling ? ', confirmed_at = now()' : ''} WHERE sub = $1`, [u.sub, step]);
+    const { code: c } = totpCodeSchema.parse(req.body);
+    await verifyVaultCode(pool, crypto, req, c, enrolling ? 'enroll' : 'unlock');
     const until = await unlock(req);
     await writeAudit(pool, req, { action: enrolling ? 'vault.totp.enroll' : 'vault.unlock', entityType: 'vault', entityId: 'tresor', details: { minutes: unlockMinutes } });
     return { unlockedUntil: until };

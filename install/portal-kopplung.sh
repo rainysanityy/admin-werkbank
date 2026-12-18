@@ -113,6 +113,7 @@ $(b 'Weiter auf dem Portal-Server') (als srp in /srv/srp/app, nach dem Update au
     ./scripts/werkbank-kopplung.sh
     Adresse der Werkbank: https://${host}
 
-Optional TLS: Tresor → Portal-Zertifikat öffnen → 'Automatisch ausrollen' → portal.
+TLS: Im Portal-Skript die Frage zum Zertifikat mit J beantworten (oder ./scripts/werkbank-kopplung.sh --zertifikat).
+     Danach neues Portal-Zertifikat hier in den Tresor laden – die Werkbank rollt es selbst aus.
 Prüfen: Protokoll der Werkbank zeigt Zugriffe als 'dienst:service-account-servicerequest-werkbank'.
 EOF

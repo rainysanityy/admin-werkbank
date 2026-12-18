@@ -47,7 +47,15 @@ export interface HostItem {
   monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string;
 }
 
-export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string }
+export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string;
+  /** OpenBao vorhanden, aber für die Werkbank noch nicht eingerichtet */
+  setup?: 'uninitialized' | 'no_credentials' | 'unreachable' }
+/** Stand der OpenBao-Ersteinrichtung (nur Admins) */
+export interface OpenBaoSetupState {
+  available: boolean; reachable?: boolean; initialized?: boolean; sealed?: boolean | null; credentials?: boolean;
+  allowed?: boolean; needsCode?: boolean; defaults?: { shares: number; threshold: number };
+}
+export interface OpenBaoInitResult { keys: string[]; shares: number; threshold: number; credentialsSaved: boolean; error?: string }
 
 export interface VaultItem {
   id: string; kind: 'password' | 'tls' | 'smime' | 'ssh' | 'note'; name: string; username: string; url: string; host_id: string | null;
@@ -93,15 +101,17 @@ export interface PublicShareInfo { state: ShareState; fileName: string; expiresA
 export type StockCategory = 'laptop' | 'desktop' | 'monitor' | 'dock' | 'keyboard' | 'mouse' | 'headset' | 'phone' | 'tablet' | 'cable' | 'printer' | 'other';
 export interface StockArticle {
   id: string; category: StockCategory; name: string; manufacturer: string; serialized: boolean;
-  quantity: number; min_quantity: number; location: string; notes: string;
+  quantity: number; min_quantity: number; location: string; room: string; shelf: string; bin: string; notes: string;
   in_stock: number; issued: number; repair: number; devices: number;
   updated_by: string; updated_at: string;
 }
 export type DeviceStatus = 'stock' | 'issued' | 'repair' | 'retired';
 export interface StockDevice {
   id: string; article_id: string; article_name: string; category: StockCategory; manufacturer: string;
-  serial_no: string; asset_tag: string; status: DeviceStatus; assigned_to: string; assigned_at: string | null;
-  location: string; purchase_date: string | null; warranty_until: string | null; notes: string; updated_by: string; updated_at: string;
+  serial_no: string; status: DeviceStatus; assigned_to: string; assigned_at: string | null;
+  location: string; room: string; shelf: string; bin: string; notes: string; updated_by: string; updated_at: string;
+  /** Lagerort des Artikels (gilt, wenn am Gerät nichts eingetragen ist) */
+  a_location: string; a_room: string; a_shelf: string; a_bin: string;
 }
 export interface StockMovement {
   id: number; article_id: string | null; device_id: string | null; article_name: string; serial_no: string;
@@ -141,25 +151,25 @@ export interface HomeData {
   layout?: { id: string; hidden: boolean; wide: boolean }[] | null;
 }
 export type CheckStatus = 'pass' | 'fail' | 'warn' | 'info' | 'na' | 'skip';
-export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string }
+export interface HardeningCheck { section: string; title: string; status: CheckStatus; detail: string; ref?: string; why?: string; fix?: string }
 export interface HardeningData {
   host: { generatedAt: string; hostname: string; stale: boolean } | null;
   checks: HardeningCheck[]; app: HardeningCheck[];
   summary: { pass: number; fail: number; warn: number; info: number; na: number; skip: number; score: number | null };
 }
 export type Access = 'admin' | 'uhd' | 'lead' | 'extern' | 'none';
-export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
+export type RolePage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding';
 export interface RolePageGrant { page: RolePage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by?: string; granted_at?: string }
 export interface RolesAdmin {
   roles: ('uhd' | 'lead' | 'extern')[];
-  pages: { id: RolePage; name: string }[];
+  pages: { id: RolePage; name: string; readOnly?: boolean }[];
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
 }
-export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; vcenter?: boolean }
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; /** Freigegebene Bastion-Oberflächen (Namen, z. B. vcenter, isp) */ bastion?: string[] }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
-export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number; vcenterCount?: number }
+export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number; bastionCounts?: Record<string, number> }
 export interface ToolGrant { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }
 export interface ToolPermissions { tools: { id: string; name: string; server: boolean }[]; roles: ('uhd' | 'lead' | 'extern')[]; grants: ToolGrant[] }
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
@@ -175,7 +185,7 @@ export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; setti
 export type TaskStatus = 'open' | 'progress' | 'waiting' | 'done';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export interface TaskItem {
-  id: string; number: number; title: string; status: TaskStatus; priority: TaskPriority;
+  id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
   assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
   host_id: string | null; host_name: string | null; monitor_id: string | null; monitor_name: string | null;
   labels: string[]; ticket: string; sort_order: number; version: number;
@@ -194,7 +204,11 @@ export interface TaskPerson { sub: string; username: string; name: string }
 export interface TaskInput {
   title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
   host_id: string | null; monitor_id: string | null; labels: string[]; ticket: string;
+  /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
+  column_id?: string | null;
 }
+/** Kanban-Spalte: gehört zu einem der vier Status, optional mit WIP-Limit */
+export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
 export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }
 
 /* ---------------------------------------------------------------- Wartungsfenster */
@@ -217,8 +231,14 @@ export interface PatchHost {
   agent_version: string | null; security_since: string | null;
 }
 export interface PatchList { hosts: PatchHost[]; staleHours: number; securityDays: number; strictIp: boolean }
-export interface PatchPackage { name: string; from: string; to: string; security: boolean }
-export interface PatchDetail extends PatchHost { packages: PatchPackage[]; staleHours: number; securityDays: number }
+export type PatchSeverity = '' | 'critical' | 'important' | 'moderate' | 'low';
+/** Ab Agent 1.3 zusätzlich: Quelle, Hinweis (Advisory), Schweregrad, CVEs, Titel (Windows). */
+export interface PatchPackage { name: string; from: string; to: string; security: boolean; repo?: string; advisory?: string; severity?: PatchSeverity; cves?: string[]; title?: string }
+export interface PatchHostDetails {
+  auto_updates?: string; reboot_reasons?: string[]; services_restart?: string[]; kernels?: string[]; repos?: string[];
+  history?: { date: string; count: number }[];
+}
+export interface PatchDetail extends PatchHost { packages: PatchPackage[]; details?: PatchHostDetails; staleHours: number; securityDays: number }
 
 /* ---------------------------------------------------------------- Suche */
 export interface SearchHit { type: string; id: string; title: string; subtitle: string; link: string }
@@ -247,7 +267,8 @@ export interface RdpSession {
 }
 
 /* ---------------------------------------------------------------- Dokumentation */
-export type DocClass = 'offen' | 'intern' | 'vertraulich';
+/** Einstufung: Freitext (Standard: offen, intern, vertraulich) */
+export type DocClass = string;
 export type DocStatus = 'entwurf' | 'freigegeben' | 'veraltet';
 export interface DocFolder { id: string; parent_id: string | null; name: string; sort_order: number }
 export interface DocItem {
@@ -298,6 +319,20 @@ export interface OnbTemplate { steps: OnbTemplateStep[]; custom: boolean; update
 export interface SealState {
   initialized: boolean; sealed: boolean; threshold: number; shares: number; progress: number; nonce: string;
   contributors: string[]; youContributed: boolean; distinct: boolean; webUnseal: boolean;
+  /** Versiegeln über die Oberfläche erlaubt (Admin + REQUIRE_MFA=1 + VAULT_WEB_SEAL=1) */
+  webSeal?: boolean;
+  /** OpenBao-Recht sys/seal vorhanden (null = nicht prüfbar) */
+  canSeal?: boolean | null;
+  /** laufende SSH-/RDP-Sitzungen (nur wenn entsperrt) */
+  active?: { ssh: number; rdp: number } | null;
+  /** letztes Versiegeln über die Oberfläche (nur wenn versiegelt) */
+  lastSeal?: { by: string; at: string; reason: string } | null;
+}
+/** Recht zum Versiegeln einrichten (Root-Token-Vorgang in OpenBao) */
+export interface SealRightState {
+  started: boolean; nonce: string; progress: number; required: number; complete: boolean;
+  /** Vorgang wurde von dieser Werkbank begonnen (sonst z. B. vom Skript) */
+  ours: boolean; granted: boolean; canSeal: boolean | null; distinct: boolean; contributors: string[]; youContributed: boolean;
 }
 /** Schnellbefehl im SSH-Terminal (je Person; host_id null = alle Server) */
 export interface SshSnippetStep { cmd: string; confirm: boolean }
@@ -305,6 +340,13 @@ export interface SshSnippet {
   id: string; host_id: string | null; host_name?: string | null; name: string; category: string;
   /** fertige Zeile (Schritte verbunden mit && bzw. ;) */
   command: string; steps: SshSnippetStep[]; chain: 'and' | 'seq'; run: boolean; pinned: boolean; confirm: boolean; sort: number;
+  description?: string;
+  /** mitgelieferter Befehl (Schlüssel); builtin_rev null = angepasst */
+  builtin?: string | null; builtin_rev?: number | null;
+}
+export interface SshSnippetBuiltin {
+  key: string; rev: number; name: string; category: string; description: string; chain: 'and' | 'seq'; run: boolean;
+  steps: SshSnippetStep[]; command: string; snippet_id: string | null; state: 'active' | 'changed' | 'hidden';
 }
 
 /* ---------------------------------------------------------------- Zertifikats-Ablauf */
@@ -378,4 +420,12 @@ export interface AccessReview {
   items: ReviewItem[];
   sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[];
     groups: { path: string; realmRoles: string[]; members: number }[] };
+}
+
+/** Aufbewahrung der SSH-/RDP-Aufzeichnungen (Sicherheit → SSH-/RDP-Sitzungen) */
+export interface RecordingRetention {
+  ssh_days: number; rdp_days: number; max_mb: number; custom: boolean; updated_at: string | null; updated_by: string;
+  defaults: { ssh_days: number; rdp_days: number; max_mb: number };
+  usage: { ssh: { count: number; mb: number; oldest: string | null }; rdp: { count: number; mb: number; oldest: string | null }; total_mb: number };
+  result?: { ageSsh: number; ageRdp: number; capSsh: number; capRdp: number; capMb: number; usedMb: number; maxMb: number };
 }

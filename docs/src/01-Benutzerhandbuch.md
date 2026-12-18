@@ -65,7 +65,7 @@ Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der 
 
 ## Suche (Strg+K)
 
-Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Inventarnummer), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Vault-Einträge, aber nur deren Namen, nie Geheimnisse.
+Oben in der Kopfleiste steht **Suchen …**. Mit **Strg+K** (Mac: ⌘K) oder **/** öffnet sich die Suche von überall. Sie findet Seiten und Werkzeuge sofort und ab zwei Zeichen auch Daten: Server (Hostname, IP, MAC, Zweck), Netze und VLANs, Monitore, Aufgaben, Geräte (Seriennummer, Person, Lagerort/Raum/Regal/Fach), Lagerartikel, Dokumente, Whiteboards und die eigenen Links. Admins finden zusätzlich Vault-Einträge, aber nur deren Namen, nie Geheimnisse.
 
 Mit den Pfeiltasten auswählen, mit **Enter** öffnen. Treffer erscheinen nur aus Bereichen, die die eigene Rolle sehen darf.
 
@@ -107,7 +107,7 @@ Meldungen werden nach 90 Tagen gelöscht.
 
 # Aufgaben
 
-Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Projekte, Phasen oder Formulare, sondern **eine Liste von Aufgaben mit vier Status**.
+Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Projekte, Phasen oder Formulare, sondern ein **Kanban-Board** mit Spalten, die das Team selbst festlegt. Jede Spalte gehört zu einem von **vier Status**.
 
 ![Aufgaben-Board](../screenshots/55-aufgaben-board.png)
 
@@ -118,31 +118,51 @@ Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday
 | **Wartet** | hängt an jemand anderem (Dienstleister, Freigabe, Lieferung) |
 | **Erledigt** | fertig; auf dem Board 14 Tage sichtbar, in der Liste mit „Erledigte zeigen“ |
 
-## Board und Liste
+Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Startseite, Glocke, Fälligkeiten). Mehrere Spalten dürfen denselben Status haben, z. B. *In Arbeit* und *Review*.
 
-* **Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur den Status in der Aufgabe ändern. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
+## Kanban-Board und Liste
+
+* **Kanban-Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur in der Aufgabe die **Spalte** wählen. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
+* **WIP-Limit:** Im Spaltenkopf steht die Zahl der Karten, bei einem Limit z. B. *3 / max. 2*. Ist das Limit erreicht, färbt sich die Zahl gelb; darüber wird die Spalte rot. Verschieben bleibt trotzdem möglich – das Limit ist ein Hinweis, keine Sperre. Bei aktiven Filtern zeigt der Kopf *gezeigt/gesamt*.
+* **Spalten einklappen:** Der Pfeil im Spaltenkopf klappt eine Spalte zu einem schmalen Streifen ein (z. B. *Erledigt*). Die Einstellung merkt sich der Browser.
+* **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, die neue Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
 * **Liste:** alle Aufgaben als Tabelle, sortierbar nach Fälligkeit, Priorität, letzter Änderung oder Nummer.
 * Die farbigen Kacheln oben filtern mit einem Klick: *mir zugewiesen*, *überfällig*, *ohne Zuständige*. Dazu Suche (Titel, `#Nummer`, Server, Ticket, Schlagwort) und Filter für Zuständige, Priorität und Schlagwort.
 * Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die zuständige Person.
 
+![Bahnen nach Zuständigen](../screenshots/171-kanban-bahnen.png)
+
+![WIP-Limit überschritten, Spalte „Erledigt“ eingeklappt](../screenshots/173-kanban-wip-eingeklappt.png)
+
 ![Aufgaben als Liste](../screenshots/59-aufgaben-liste.png)
+
+## Spalten anpassen (nur Admins)
+
+**Spalten anpassen** über dem Board öffnet die Spaltenliste. Je Spalte: **Name**, **Status** und **WIP-Limit** (leer = kein Limit); mit den Pfeilen die Reihenfolge ändern, mit **Spalte hinzufügen** weitere anlegen (höchstens 12).
+
+* Jeder Status braucht mindestens eine Spalte. Die letzte Spalte eines Status lässt sich deshalb nicht entfernen.
+* Wird eine Spalte entfernt, wandern ihre Karten in die erste verbleibende Spalte mit demselben Status. Der Dialog sagt vorher, wie viele Karten wohin gehen.
+* Bekommt eine Spalte einen anderen Status, ziehen ihre Karten mit (z. B. werden sie erledigt).
+* Jede Änderung steht im Protokoll (`task.columns`).
+
+![Spalten anpassen](../screenshots/172-kanban-spalten.png)
 
 ## Aufgabe anlegen
 
-**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Fälligkeit, Status, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 
 ## In der Aufgabe arbeiten
 
-Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Status, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt sich selbst als zuständig, **Erledigt** schließt die Aufgabe ab.
+Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Spalte, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt sich selbst als zuständig, **Erledigt** schließt die Aufgabe ab (erste Spalte mit Status *Erledigt*).
 
 ![Aufgabe mit Checkliste, Kommentaren und Verlauf](../screenshots/57-aufgabe-detail.png)
 
 * **Titel und Beschreibung** über den Stift bearbeiten. Adressen mit `https://` werden zu Links.
 * **Checkliste:** Schritte abhaken, ergänzen oder entfernen; daneben steht, wer abgehakt hat.
 * **Kommentare:** für Zwischenstände und Absprachen (Strg+Enter sendet). Kommentare lassen sich nicht ändern oder löschen – so bleibt nachvollziehbar, wer was wann geschrieben hat.
-* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
+* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Spalte, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
 
 ::: warning
 In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** – dafür ist der Vault da. Im Kommentar auf den Vault-Eintrag verweisen.
@@ -166,7 +186,7 @@ In den **Monitor-Details** und im **Server-Dialog** steht der Kasten *Offene Auf
 
 ![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
 
-Auf dem Handy liegen die Spalten nebeneinander und werden seitlich gewischt.
+Auf dem Handy und bei vielen Spalten liegen die Spalten nebeneinander und werden seitlich gewischt.
 
 ![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png)
 
@@ -288,7 +308,7 @@ Die Detailseite eines Netzes zeigt alle Server darin, die Belegung und die **nä
 
 ## Patch-Stand
 
-Unter *Server & IPs → Patch-Stand* steht für jeden Server, wie aktuell er ist. Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
+Unter *Sicherheit → Patch-Stand* steht für jeden Server, wie aktuell er ist. (Bis Dezember 2026 lag der Patch-Stand unter *Server & IPs*; alte Links leiten weiter.) Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
 
 * offene Updates und davon **Sicherheitsupdates** (mit Paketliste: installierte und verfügbare Version),
 * ob ein **Neustart nötig** ist (z. B. neuer Kernel installiert, aber alter läuft),
@@ -296,13 +316,37 @@ Unter *Server & IPs → Patch-Stand* steht für jeden Server, wie aktuell er ist
 
 Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* und *Aktuell*; der Filter *Handlungsbedarf* zeigt nur Server mit offenen Sicherheitsupdates, Neustartbedarf oder ohne Meldung. Ein Klick öffnet die Details mit allen offenen Paketen.
 
-![Patch-Stand](../screenshots/82-patch-stand.png)
+![Patch-Stand](../screenshots/139-sicherheit-patch-stand.png)
+
+**Ausführliche Details (ab Agent 1.3).** Der Dialog eines Servers zeigt zusätzlich:
+
+| Angabe | Woher (Linux / Windows) |
+|---|---|
+| **Hinweis** je Paket (z. B. `RHSA-2026:1234`, `FEDORA-2026-…`) und **Schweregrad** *Kritisch / Wichtig / Mittel / Niedrig* | `dnf updateinfo` bzw. `dnf advisory` / MSRC-Schweregrad |
+| **CVEs**, die das Update behebt (Zähler oben, je Paket die ersten zwei, alle beim Überfahren) | `dnf … --with-cve` / Windows Update |
+| **Quelle** je Paket (Repository bzw. Update-Kategorie, Windows: Titel des Updates) | dnf, apt, zypper / Windows Update |
+| **Grund für den Neustart** (neuer Kernel, seit dem Start aktualisierte Kernbibliotheken, verlangende Pakete) | `needs-restarting -r`, `/var/run/reboot-required.pkgs` / Registry |
+| **Dienste neu starten**: laufen noch mit alten Bibliotheken, ein Neustart des Dienstes genügt | `needs-restarting -s`, `needrestart`, `zypper ps` |
+| **Automatische Updates** (z. B. *dnf5-automatic, security, installiert*, *unattended-upgrades*, WSUS-Richtlinie) | Timer bzw. Konfiguration / Richtlinie |
+| **Installierte Kernel**, **Paketquellen**, **Update-Verlauf** (Pakete je Tag, letzte 10 Tage mit Änderungen) | RPM-Datenbank, `dpkg.log` / Update-Verlauf |
+
+Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis, CVE) und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Ältere Agenten melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
+
+![Patch-Stand – Details eines Servers](../screenshots/143-patch-stand-details.png)
 
 ![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
 
-**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
+**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Bequemer im SSH-Terminal mit dem Schnellbefehl *Patch-Agent installieren* (siehe *Schnellbefehle*), dann nur das Token einfügen. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
 
 ![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
+
+**Per SSH einrichten (Linux, Admins):** Statt die Befehle abzutippen, im Patch-Dialog **Per SSH einrichten** wählen. Der Knopf steht da, solange der Server noch kein Token hat (nach **Token widerrufen** wieder); direkt nach **Token erneuern** gibt es ihn im Token-Kasten. Die Werkbank erzeugt das Token, öffnet den SSH-Verbindungsdialog für diesen Server und schlägt nach dem Verbinden die Einrichtung vor: zuerst *Werkbank-Zertifikat vertrauen* (nimmt die CA-Kette des Werkbank-Zertifikats auf, Prüfsumme wird automatisch verglichen; solange die Werkbank noch ihr vorläufiges selbstsigniertes Zertifikat nutzt, stattdessen dieses), dann *Patch-Agent installieren*. Nach **Einrichten** laufen die Befehle in der Sitzung; fragt `sudo` nach dem Kennwort, dieses im Terminal eingeben. Das Token tippt die Werkbank selbst ein, sobald der Server unsichtbar danach fragt – es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung und bleibt nur bis zu 15 Minuten im geöffneten Browser-Tab. Ist der Vault gesperrt, geht es nach dem Entsperren automatisch weiter.
+
+![Per SSH einrichten](../screenshots/153-patch-per-ssh-einrichten.png)
+
+![Einrichtung im Terminal bestätigen](../screenshots/154-ssh-agent-einrichten-dialog.png)
+
+![Agent eingerichtet](../screenshots/155-ssh-agent-eingerichtet.png)
 
 Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adresse** angenommen. Die Glocke meldet Sicherheitsupdates, die länger als 7 Tage offen sind, nötige Neustarts und Server, die seit 48 Stunden nicht gemeldet haben (Werte einstellbar, siehe Installationsanleitung).
 
@@ -310,7 +354,9 @@ Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adres
 
 Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, ohne lokalen SSH-Client und ohne den privaten Schlüssel auf den eigenen Rechner zu holen.
 
-1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault.
+1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault. Ist er gesperrt, führt der Hinweis im Verbindungsdialog zum Vault; nach dem Entsperren springt die Werkbank automatisch zurück und öffnet den Verbindungsdialog für denselben Server wieder (gilt genauso für Remotedesktop, *Mehrere Server* und Aufzeichnungen).
+
+   ![Nach dem Entsperren zurück zu SSH](../screenshots/152-vault-zurueck.png)
 2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
 
@@ -327,8 +373,59 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt sich an, Kopieren mit Markieren). **Trennen** beendet die Sitzung. Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank automatisch.
 
 ::: warning
-Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, 180 Tage). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, Standard 180 Tage, siehe *Aufbewahrung*). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
+
+### Schnellbefehle
+
+Häufige Befehle liegen als **Schnellbefehle** bereit. Im Terminal öffnet **Schnellbefehle** die Seitenleiste (Suche, Kategorien, mehrere Befehle als Kette); angeheftete Befehle (★) stehen als Knöpfe direkt über dem Terminal. Ein Klick führt den Befehl in der laufenden Sitzung aus, als wäre er getippt; die Ausgabe steht wie immer in der Aufzeichnung.
+
+![Schnellbefehle im Terminal](../screenshots/148-ssh-schnellbefehle-seitenleiste.png)
+
+**Vorab verwalten, ohne Verbindung:** *SSH → Schnellbefehle* (oder das Zahnrad in der Seitenleiste, öffnet einen neuen Tab, die Sitzung bleibt offen). Dort:
+
+* **Neuer Schnellbefehl**: Name, Kategorie, Beschreibung, **Gilt für** (*Alle Server* oder *Nur* ein bestimmter Server), ein oder mehrere Schritte (verbunden mit `&&` = bei Fehler stoppen oder `;` = immer weiter), *vor dem Ausführen nachfragen*, *nur einfügen*.
+* **Sortieren** mit den Pfeilen (innerhalb der Kategorie), **Umbenennen** benennt eine Kategorie für alle ihre Befehle um, ★ heftet an.
+* Suche und Filter *Nur für alle Server* bzw. *Nur* ein Server.
+
+Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
+
+![SSH → Schnellbefehle](../screenshots/145-ssh-schnellbefehle-verwalten.png)
+
+**Platzhalter:** `{{Name}}` in einem Befehl wird vor dem Ausführen abgefragt (z. B. `journalctl -u {{Dienst}} -n 50`). `{{WERKBANK_URL}}`, `{{WERKBANK_HOST}}`, `{{WERKBANK_NAME}}` und `{{WERKBANK_SHA256}}` (Fingerabdruck des aktiven Werkbank-Zertifikats) setzt die Werkbank selbst ein. Platzhalter beginnen mit einem Großbuchstaben; Docker-Vorlagen wie `{{.Names}}` bleiben unverändert.
+
+![Wert für einen Platzhalter](../screenshots/150-ssh-schnellbefehl-platzhalter.png)
+
+**Mitgelieferte Schnellbefehle:** Beim ersten Öffnen bekommt jede Person fertige Befehle in den Kategorien *Patch-Agent* und *Härtung prüfen*:
+
+| Befehl | Was er tut |
+|---|---|
+| Patch-Agent installieren | lädt den Agent von der Werkbank, fragt das Token aus *Patch-Stand → Agent einrichten* im Terminal **unsichtbar** ab (es steht weder im Befehl noch in der Shell-History), legt es mit Rechten 0600 ab, richtet den stündlichen Timer ein und meldet sofort |
+| Patch-Agent neu laden | holt die aktuelle Agent-Version und die Härtungsprüfung, richtet den Timer neu ein und meldet sofort (Token bleibt) |
+| Patch-Agent jetzt melden | meldet sofort, ohne auf den Timer zu warten |
+| Patch-Agent: Status und Timer | Version, nächster Lauf, letzte Ausgabe, Quelle des Härtungsberichts |
+| Patch-Agent: Probelauf | zeigt, was gemeldet würde, ohne zu senden |
+| Werkbank-Zertifikat vertrauen | holt die **CA-Kette** des Werkbank-Zertifikats (z. B. Bw-PKI) von `/api/agent/ca.pem`, vergleicht ihre SHA-256-Prüfsumme automatisch mit der Werkbank und nimmt sie nur bei Übereinstimmung in den Zertifikatsspeicher auf (Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`); entfernt dabei das alte selbstsignierte Werkbank-Zertifikat und einen veralteten `WERKBANK_CA`-Eintrag |
+| Patch-Agent auf neues Werkbank-Zertifikat umstellen | für schon eingerichtete Server nach dem Zertifikatswechsel: wie oben, danach sofort melden; geht auch unter *Mehrere Server* für bis zu 10 Server auf einmal |
+| Selbstsigniertes Werkbank-Zertifikat vertrauen | nur solange die Werkbank ihr vorläufiges selbstsigniertes Zertifikat nutzt: vergleicht den Fingerabdruck und übernimmt dieses Zertifikat |
+| Härtungsprüfung laden, ausführen und melden | lädt die Härtungsprüfung der Werkbank auf den Server (Fedora/RHEL, Ubuntu/Debian; **ändert nichts**), zeigt das Ergebnis im Terminal und meldet es über den Patch-Agent an *Sicherheit → Härtung aller Server*; danach stündlich automatisch |
+| Härtung: Schnellcheck | nur lesend, auf Fedora und Ubuntu: SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart – je Zeile *OK* oder *OFFEN* |
+| Härtung: Gesamtprüfung (verify.sh) | alle Prüfungen der BSI-Härtung; nur auf Servern, die mit `harden.sh` gehärtet sind |
+| SSH-Konfiguration, Firewall, Offene Ports, Fehlgeschlagene SSH-Anmeldungen | nur lesend |
+
+![Agent installieren: Werkbank-Adresse eingesetzt, ändernde Schritte werden bestätigt](../screenshots/147-ssh-agent-installieren.png)
+
+Mitgelieferte Befehle lassen sich wie eigene anpassen, anheften und **ausblenden**. Angepasste behält die Werkbank so, wie sie sind; unveränderte werden bei Updates der Werkbank automatisch nachgezogen. Unten auf der Seite unter **Mitgeliefert** steht der Stand je Befehl (*aktiv*, *angepasst*, *ausgeblendet*) mit **Wiederherstellen** bzw. **Original**.
+
+![Mitgelieferter Befehl bearbeiten](../screenshots/146-ssh-schnellbefehl-mitgeliefert.png)
+
+![Mitgelieferte Befehle](../screenshots/149-ssh-mitgelieferte-befehle.png)
+
+::: tip
+Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungsprüfung laden, ausführen und melden* ausführen (oder *Patch-Agent neu laden*). Ab dann meldet er stündlich. *Patch-Agent installieren*, *neu laden* und die *Härtungsprüfung* richten auf einem frischen Server die CA-Kette der Werkbank selbst ein, wenn er ihr noch nicht vertraut, und verbinden sich ohne Web-Proxy direkt mit der Werkbank. Nach einem Zertifikatswechsel der Werkbank auf schon eingerichteten Servern *Patch-Agent auf neues Werkbank-Zertifikat umstellen* ausführen.
+:::
+
+![Werkbank-Zertifikat vertrauen](../screenshots/151-ssh-zertifikat-vertrauen.png)
 
 ## SSH auf mehreren Servern (nur Admins)
 
@@ -336,7 +433,7 @@ Unter *SSH → Mehrere Server* läuft ein Befehl auf **bis zu 10 Servern gleichz
 
 1. Vault entsperren (die SSH-Schlüssel liegen im Vault).
 2. **Server wählen**: Kacheln anklicken (mindestens 2, höchstens 10). Die Suche filtert nach Name, IP, System und Schlagwort.
-3. **Befehl**: einen eigenen **Schnellbefehl** „für alle Server“ wählen oder den Befehl eintippen. Mehrere Zeilen laufen nacheinander.
+3. **Befehl**: einen eigenen **Schnellbefehl** „für alle Server“ wählen oder den Befehl eintippen. Mehrere Zeilen laufen nacheinander. Platzhalter wie die Werkbank-Adresse setzt die Werkbank ein; andere `{{Name}}` vor dem Start im Befehl ersetzen.
 4. Eigenen **SSH-Schlüssel** und **Benutzer** wählen. *Nach dem Befehl abmelden* (Standard) schließt jede Sitzung danach; ausgeschaltet bleiben die Sitzungen offen, man kann in jedem Fenster weitertippen.
 5. **Auf N Servern ausführen** zeigt Befehl und Server noch einmal zur Kontrolle.
 
@@ -356,9 +453,28 @@ Jeder Server bekommt eine **eigene, normale SSH-Sitzung**: gleicher Schlüssel a
 
 ## SSH-Sitzungen und Aufzeichnungen
 
-*Server & IPs → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
+*Sicherheit → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
 
-![SSH-Sitzungen](../screenshots/88-ssh-sitzungen.png)
+![SSH-Sitzungen](../screenshots/140-sicherheit-ssh-sitzungen.png)
+
+### Aufbewahrung
+
+Damit der Speicher nicht vollläuft, löscht die Werkbank alte Sitzungen samt Aufzeichnung **stündlich automatisch**. Der Kasten **Aufbewahrung** über den Listen *SSH-Sitzungen* und *RDP-Sitzungen* zeigt Anzahl, Größe und älteste Aufzeichnung sowie die Belegung aller Aufzeichnungen (SSH und RDP zusammen).
+
+![Aufbewahrung der Aufzeichnungen](../screenshots/160-aufzeichnungen-aufbewahrung.png)
+
+**Ändern** stellt ein:
+
+* **Aufbewahrung in Tagen**, getrennt für SSH und RDP (Standard 180). Ältere Sitzungen werden gelöscht.
+* **Speichergrenze** aller Aufzeichnungen in GB (Standard 20 GB, 0 = keine). Liegt die Summe darüber, löscht die Werkbank die **ältesten beendeten Sitzungen zuerst**, bis sie wieder darunter liegt. Laufende Sitzungen bleiben immer.
+
+**Jetzt aufräumen** führt den Löschlauf sofort aus. **Standard aus der Installation** setzt die Werte aus `.env` zurück. Jede Löschung und jede Änderung steht im **Protokoll** (`recording.purge`, `recording.retention.update`). Die Glocke meldet, wenn die Grenze erreicht wurde und Aufzeichnungen deshalb gelöscht wurden, und warnt ab 90 % Belegung.
+
+![Aufbewahrung ändern](../screenshots/161-aufzeichnungen-aufbewahrung-dialog.png)
+
+::: note
+Gelöschte Aufzeichnungen geben ihren Platz in der Datenbank frei; PostgreSQL nutzt ihn für neue Daten wieder, die Datei auf der Platte schrumpft dabei aber nicht von selbst.
+:::
 
 ![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
 
@@ -399,14 +515,14 @@ In der Sitzung:
 Hat sich das Zertifikat geändert, zeigt der Dialog alt und neu nebeneinander. Windows erneuert sein selbst signiertes RDP-Zertifikat von sich aus (etwa alle 6–12 Monate); dann den neuen Fingerabdruck auf dem Server prüfen und bestätigen. Alle Admins erhalten dazu eine Meldung in der Glocke. Ist der Wechsel nicht erklärbar, **nicht** bestätigen und den IT-Sicherheitsbeauftragten informieren.
 
 ::: warning
-Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, 180 Tage). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, Standard 180 Tage, siehe *Aufbewahrung*). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
 
 ## RDP-Sitzungen und Aufzeichnungen
 
-*Server & IPs → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
+*Sicherheit → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
 
-![RDP-Sitzungen](../screenshots/118-rdp-sitzungen.png)
+![RDP-Sitzungen](../screenshots/141-sicherheit-rdp-sitzungen.png)
 
 ![RDP-Aufzeichnung abspielen](../screenshots/119-rdp-aufzeichnung.png)
 
@@ -458,6 +574,27 @@ Die Standardsequenz `{USERNAME}{TAB}{PASSWORD}{ENTER}` passt hier nicht, weil es
 
 Einrichten, Entsperren, Fehlversuche, Sperren und Zurücksetzen stehen im Protokoll.
 
+## OpenBao einrichten
+
+Solange OpenBao noch nicht eingerichtet ist, verschlüsselt der Vault mit einer lokalen Schlüsseldatei, und es gibt nichts zu versiegeln (der Knopf **Versiegeln** ist ausgegraut). Admins sehen dann auf der Vault-Seite die Karte **OpenBao einrichten**.
+
+1. Mit den Personen absprechen, die die Schlüsselteile verwahren (Standard: 5 Teile, 3 zum Entsperren nötig).
+2. Zahlen prüfen, eigenen **Vault-Code** eingeben (falls eingerichtet) und bestätigen, dass die Teile jetzt sicher weitergegeben werden können.
+3. **OpenBao jetzt einrichten**. Die Werkbank initialisiert und entsperrt OpenBao, legt Transit-Schlüssel, Rechte (auch zum Versiegeln) und ihre Zugangsdaten an und widerruft das Root-Token.
+4. Die Schlüsselteile erscheinen **genau einmal**. Jeden Teil anzeigen oder kopieren, der verwahrenden Person übergeben (z. B. versiegelter Umschlag) und **übergeben** abhaken. Erst wenn alle abgehakt sind, schließt **Alle Teile übergeben – Anzeige schließen** die Anzeige. Die Werkbank speichert die Teile nicht.
+
+![OpenBao einrichten](../screenshots/168-openbao-einrichten.png)
+
+![Schlüsselteile einmal anzeigen](../screenshots/169-openbao-schluesselteile.png)
+
+Danach werden neue Einträge über OpenBao verschlüsselt; bestehende bleiben mit der lokalen Schlüsseldatei lesbar. Ein Neustart ist nicht nötig. **Versiegeln** ist sofort möglich.
+
+![Nach der Einrichtung](../screenshots/170-openbao-eingerichtet.png)
+
+* Nur Admins, nur mit Pflicht zum zweiten Faktor. Im Protokoll stehen `vault.openbao.init` und `vault.openbao.shares_distributed`, nie die Teile.
+* Scheitert ein Schritt nach der Initialisierung, zeigt die Seite die Teile trotzdem (unbedingt verteilen!) und danach die Karte **OpenBao-Einrichtung abschließen**: drei Admins geben dort ihre Teile ein, die Werkbank holt die fehlenden Schritte nach. Dieselbe Karte erscheint, wenn OpenBao mit dem Skript eingerichtet wurde, die Werkbank aber keine Zugangsdaten hat.
+* Alternativ auf dem Server: `sudo werkbank-ctl ./scripts/openbao-init.sh`.
+
 ## Vault nach Neustart entsperren (OpenBao)
 
 Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**. Dann zeigt die Vault-Seite statt der Code-Abfrage die Karte **Vault versiegelt**. Gebraucht werden 3 der 5 Schlüsselteile aus der Ersteinrichtung.
@@ -475,6 +612,41 @@ Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**
 * Passen die Teile nicht zusammen (ein falscher dabei), verwirft OpenBao den Vorgang. Dann von vorn beginnen. **Vorgang verwerfen** bricht einen angefangenen Vorgang bewusst ab.
 * Der Teil wird nicht gespeichert und nicht protokolliert. Im Protokoll steht nur, wer wann einen Teil eingegeben hat, und ob entsperrt wurde.
 * Nur Admins sehen die Karte. Ohne Pflicht zum zweiten Faktor oder mit `VAULT_WEB_UNSEAL=0` geht es nur auf dem Server mit `scripts/openbao-unseal.sh`.
+
+## Vault versiegeln (OpenBao)
+
+Bei Verdacht auf ein kompromittiertes Konto, vor Wartungsarbeiten oder auf Anweisung kann ein Admin OpenBao sofort **versiegeln**. Danach geht nichts mehr, was Vault-Schlüssel braucht, bis drei Schlüsselverwahrende wieder entsperren (siehe oben).
+
+1. **Vault** öffnen (mit eigenem Vault-Code entsperrt) und oben **Versiegeln** wählen.
+2. Der Dialog zeigt, was danach stillsteht, und wie viele SSH- und RDP-Sitzungen gerade laufen. Laufende Sitzungen bleiben verbunden; neue Verbindungen mit Vault-Zugangsdaten gehen erst nach dem Entsperren. Sitzungen bei Bedarf vorher unter *Sicherheit → SSH-/RDP-Sitzungen* beenden.
+3. Einen **Grund** eintragen (steht im Protokoll und in der Glocke aller Admins), das Häkchen setzen und den eigenen **Vault-Code** aus der Authenticator-App eingeben.
+4. **Jetzt versiegeln**. Die Seite zeigt sofort die Karte *Vault versiegelt* mit Name, Zeit und Grund.
+
+![Vault versiegeln](../screenshots/162-vault-versiegeln.png)
+
+![Von Hand versiegelt](../screenshots/164-vault-von-hand-versiegelt.png)
+
+Solange der Vault versiegelt ist, sehen Admins auf jeder Seite einen roten Hinweis mit **Zum Entsperren**.
+
+![Hinweis auf allen Seiten](../screenshots/165-hinweis-vault-versiegelt.png)
+
+* Nur Admins, nur mit Pflicht zum zweiten Faktor (`REQUIRE_MFA=1`) und abschaltbar mit `VAULT_WEB_SEAL=0`. Falsche Codes zählen wie beim Entsperren (Sperre nach 5 Fehlversuchen).
+* Beim Versiegeln enden alle Vault-Entsperrungen; nach dem Entsperren von OpenBao gibt jede Person wieder ihren Vault-Code ein.
+### Einmalig: Recht zum Versiegeln einrichten
+
+Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in OpenBao noch das Recht dazu. Es wird einmalig direkt im Dialog eingerichtet, mit drei Schlüsselverwahrenden (wie beim Entsperren):
+
+1. Ein Admin öffnet **Vault → Versiegeln** und wählt **Einrichten beginnen**.
+2. Er gibt seinen Schlüsselteil ein. Die beiden anderen öffnen an ihrem Rechner ebenfalls **Vault → Versiegeln** und geben je ihren Teil ein. Fortschritt und Namen aktualisieren sich von selbst; je Konto zählt ein Teil.
+3. Nach dem dritten Teil richtet die Werkbank das Recht ein und widerruft das dafür erzeugte Root-Token sofort. Der Dialog zeigt danach die normale Versiegeln-Ansicht, alle Admins bekommen eine Meldung in der Glocke.
+
+![Recht fehlt noch](../screenshots/163-vault-versiegeln-ohne-recht.png)
+
+![Teile eingeben](../screenshots/166-siegelrecht-teile-eingeben.png)
+
+* **Vorgang verwerfen** bricht ab; ein falscher Teil verwirft den Vorgang ebenfalls. Läuft in OpenBao schon ein anderer Vorgang (z. B. vom Skript auf dem Server), bietet der Dialog **Verwerfen und neu beginnen** an.
+* Die Teile werden weder gespeichert noch protokolliert. Im Protokoll steht, wer wann einen Teil eingegeben hat und dass das Recht eingerichtet wurde.
+* Alternativ auf dem Server: `sudo werkbank-ctl ./scripts/openbao-seal-recht.sh`.
 
 ## Eintrag anlegen
 
@@ -547,7 +719,41 @@ Die **Glocke** warnt **30, 14 und 7 Tage** vor Ablauf und nach dem Ablauf, je Ze
 
 ## Zertifikat automatisch ausrollen
 
-Bei TLS-Einträgen mit privatem Schlüssel gibt es im Eintrag den Bereich **Automatisch ausrollen**. Ist dort *Service-Portal* gewählt und die Kopplung eingeschaltet (Installationsanleitung, „Kopplung mit dem Service-Portal“), holt sich das Portal das Zertifikat selbst ab und tauscht es aus. Daneben steht, wann es zuletzt abgeholt wurde. Für ein neues Zertifikat: neuen Eintrag anlegen und dort das Ziel wählen – das vorherige wird damit abgelöst.
+Die Werkbank rollt TLS-Zertifikate aus dem Vault **selbst** aus: auf sich selbst und auf das Service-Portal.
+
+**So geht's bei der Erneuerung:** neuen Vault-Eintrag **TLS** anlegen und die `.p12`-Datei (mit privatem Schlüssel und Kette) hochladen – fertig. Die Werkbank prüft, für welches Ziel das Zertifikat gilt (Hostname im Zertifikat), und rollt es dort aus, wenn es länger gültig ist als das bisherige. Die Meldung nach dem Speichern nennt die Ziele, das Ergebnis kommt in die **Glocke**.
+
+![Neues Zertifikat wird automatisch ausgerollt](../screenshots/158-zertifikat-hochgeladen-ausrollen.png)
+
+Je Ziel läuft das so ab:
+
+1. Zertifikat und Schlüssel werden im Backend entschlüsselt und wie beim Upload geprüft (Schlüssel passt, Hostname, Laufzeit, Schlüsselstärke, Verwendungszweck *TLS-Server*).
+2. **Werkbank:** Ablage im Volume `tls`, der Proxy übernimmt es nach `nginx -t` in wenigen Sekunden. **Service-Portal:** Übergabe per HTTPS an das Portal (angemeldet mit dem Keycloak-Dienstkonto der Werkbank, nur von ihrer IP); das Portal prüft noch einmal und installiert es.
+3. Die Werkbank baut eine TLS-Verbindung zum Ziel auf und vergleicht den Fingerabdruck. Erst dann gilt es als **ausgerollt**.
+4. Kommt das neue Zertifikat innerhalb von 2 Minuten nicht an, wird **automatisch zurückgerollt** (Werkbank: vorheriger Stand, Portal: vorheriges Zertifikat aus dem Vault).
+
+Im Vault-Eintrag zeigt **Automatisch ausrollen**, auf welche Ziele das Zertifikat geht und mit welchem Ergebnis. Dort lässt sich ein Ziel auch von Hand an- oder abwählen (z. B. ein Wildcard-Zertifikat für beide). Ein Ziel hat immer genau ein Zertifikat; wählt man ein anderes, wird das bisherige abgelöst.
+
+![Ziele im Vault-Eintrag](../screenshots/157-vault-automatisch-ausrollen.png)
+
+Die Übersicht steht unter **Einstellungen → Zertifikat** (ohne Vault-Entsperrung lesbar): je Ziel das zugewiesene Zertifikat, das letzte Ergebnis mit Hinweis, **Erneut ausrollen** und **Zurückrollen** (auf das Zertifikat vor dem letzten Ausrollen, solange es noch im Vault liegt; beides braucht den entsperrten Vault) sowie der **Verlauf**. Jeder Vorgang steht im Protokoll (`cert.rollout.*`), Schlüssel und Kennwörter nie.
+
+![Übersicht Ausrollen](../screenshots/156-zertifikat-ausrollen.png)
+
+![Ausrollen läuft](../screenshots/159-zertifikat-ausrollen-laeuft.png)
+
+| Ergebnis | Bedeutung |
+|---|---|
+| *ausgerollt* | Ziel liefert das neue Zertifikat aus (per TLS-Handshake geprüft). |
+| *zurückgerollt* | Neues Zertifikat kam nicht an; der vorherige Stand ist wieder aktiv. Hinweis lesen (z. B. Proxy-Log des Ziels). |
+| *fehlgeschlagen* | Zertifikat passt nicht (Hostname, Laufzeit …) oder das Ziel war nicht erreichbar. Am Ziel hat sich nichts geändert. |
+| *wartet auf Abholung* | Im Portal ist der Empfang nicht eingeschaltet; ein Portal mit alter Einstellung holt es selbst ab. Abhilfe: im Portal `./scripts/werkbank-kopplung.sh --zertifikat`. |
+
+**Verbindung prüfen** (beim Service-Portal) testet ohne Zertifikat Schritt für Schritt: Token der Werkbank von Keycloak, Anmeldung und IP-Freigabe am Empfang des Portals, TLS-Verbindung zum Portal. Jeder Schritt nennt bei einem Fehler die Ursache und den Befehl zur Abhilfe.
+
+![Verbindung zum Portal prüfen](../screenshots/160-portal-verbindung-pruefen.png)
+
+Ein älteres oder gleich lange gültiges Zertifikat wird nie automatisch ausgerollt (nur von Hand über die Ziele im Eintrag). Abschalten der Automatik: `CERT_AUTO_ROLLOUT=0` in der `.env`.
 
 ## Zertifikat an Personen ohne Konto bereitstellen
 
@@ -578,22 +784,29 @@ Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *A
 
 # Sicherheit (nur Admins)
 
-Der Menüpunkt **Sicherheit** bündelt drei Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, auffällige Anmeldungen und die Zugriffsüberprüfung je Quartal.
+Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, den **Patch-Stand**, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und die aufgezeichneten **SSH- und RDP-Sitzungen**. Er ist nur für Admins und lässt sich unter *Einstellungen → Rollen* nicht freigeben. Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
 
 ## Server-Härtung aller Server
 
-Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Server ohne Härtungsskript stehen dort als *ohne Bericht*.
+Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Ab **Version 1.2** melden auch Server ohne `harden.sh` (z. B. Ubuntu): Der Agent führt dort die **Härtungsprüfung** `werkbank-security-check` aus (nur lesend, angelehnt an SYS.1.3 und TR-02102-4: SSH-Vorgaben und -Algorithmen, Paketfilter, Netz-Kernelparameter, automatische Updates, Neustart, auditd, Journal, Konten und sudo, SELinux/AppArmor, Kernel-Schutz, `/tmp`, Zeit, Plattenplatz, Fehlanmeldungen). Eingerichtet wird sie mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, mit *Patch-Agent neu laden* oder automatisch bei *Patch-Agent installieren*. Gibt es einen Bericht von `harden.sh`, hat dieser Vorrang. Server ohne beides stehen als *ohne Bericht*.
+
+::: note
+Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit `harden.sh` ist auf Werkbank- und Portal-Server zugeschnitten (rootless Docker, eigene Firewall-Zone, Portweiterleitung) und wird deshalb nicht per Schnellbefehl auf beliebige Server verteilt.
+:::
 
 ![Härtung aller Server](../screenshots/133-sicherheit-haertung-alle.png)
 
 * Ein Klick auf den Servernamen öffnet alle Prüfungen dieses Servers, gefiltert nach *Abweichungen & Hinweise*. Dort gibt es den Export wie unter *Einstellungen → Härtung*: **PDF / Drucken**, **CSV** und **JSON**.
+* **Jede Prüfung lässt sich aufklappen** (auch unter *Einstellungen → Härtung*): **Ist / Befund** (was der Server gemeldet hat, bei SSH der wirksame Wert aus `sshd -T`), **Bezug** (BSI-Baustein bzw. TR-02102, z. B. *SYS.1.3.A8*), **Warum** die Vorgabe wichtig ist und **Behebung** mit dem konkreten Befehl bzw. der Einstellung (Kopieren-Knopf). *Alle aufklappen* öffnet alles, die Suche findet Prüfungen auch nach Bezug oder Befehl. Die Erläuterungen kommen aus der Werkbank, gelten also sofort für alle Server, auch mit älterem Agent. Im **PDF** stehen bei Abweichungen und Hinweisen Befund, Warum und Behebung, bei allen Prüfungen der Bezug; die **CSV** hat die Spalten *Bezug*, *Warum* und *Behebung*.
 * **PDF alle Server** erzeugt einen Bericht mit der Übersichtstabelle und für jeden Server den Abweichungen, Hinweisen und bewusst nicht umgesetzten Maßnahmen samt Begründung, mit Unterschriftszeile.
 * Meldet ein Server Abweichungen, kommt ein Hinweis in die **Glocke** (je Server und Tag einmal, erneut, wenn sich die Zahl ändert).
 
 ![Härtung eines Servers](../screenshots/134-sicherheit-haertung-server.png)
 
+![Härtung – aufgeklappte Prüfung mit Bezug, Warum und Behebung](../screenshots/144-haertung-pruefung-details.png)
+
 ::: tip
-Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Server & IPs → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.
+Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Sicherheit → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.
 :::
 
 ## Anmeldungen
@@ -643,8 +856,12 @@ Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headse
 
 **Artikel** gibt es in zwei Arten:
 
-* **Mit Seriennummer** (Laptops, Monitore, Docks, Smartphones): jedes Gerät einzeln mit Seriennummer, Inventarnummer, Kaufdatum und Garantie.
+* **Mit Seriennummer** (Laptops, Monitore, Docks, Smartphones): jedes Gerät einzeln mit Seriennummer.
 * **Nur Menge** (Tastaturen, Mäuse, Kabel): nur die Stückzahl.
+
+Der **Lagerort** wird genau erfasst, in vier Feldern: *Lagerort / Gebäude* (z. B. „IT-Lager Haus B“), *Raum*, *Regal / Schrank* und *Fach / Ebene / Kiste*. Alle Felder sind optional; die Liste zeigt sie zusammen an („IT-Lager Haus B · Raum 0.12 · Regal R1 · Fach Ebene 2“), und die Suche findet jedes davon. Ein Gerät liegt automatisch am Lagerort seines Artikels; nur wenn es woanders liegt (z. B. in der Werkstatt), trägt man beim Gerät einen eigenen Lagerort ein.
+
+![Lagerort mit Raum, Regal und Fach](../screenshots/162-lager-lagerort.png)
 
 Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein Klick auf die rote Kachel *Nachbestellen* filtert die Liste.
 
@@ -657,7 +874,7 @@ Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein 
 
 ## Übernahme digital bestätigen (Unterschrift)
 
-Bei jeder **Ausgabe** (und bei der **Rücknahme** eines Geräts) kann die Person direkt am Bildschirm, Tablet oder mit dem Stift **unterschreiben**. Der Schalter *Digital unterschreiben lassen* ist bei Ausgaben schon an. Die Werkbank zeigt die Erklärung („Ich, …, bestätige, … erhalten zu haben …“) mit Gerät, Seriennummer, Inventarnummer und Vorgang; darunter wird unterschrieben, **Neu** löscht die Unterschrift.
+Bei jeder **Ausgabe** (und bei der **Rücknahme** eines Geräts) kann die Person direkt am Bildschirm, Tablet oder mit dem Stift **unterschreiben**. Der Schalter *Digital unterschreiben lassen* ist bei Ausgaben schon an. Die Werkbank zeigt die Erklärung („Ich, …, bestätige, … erhalten zu haben …“) mit Gerät, Seriennummer und Vorgang; darunter wird unterschrieben, **Neu** löscht die Unterschrift.
 
 Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer ausgehändigt hat – **unveränderlich** und mit einer **Prüfsumme (SHA-256)** über Erklärung und Unterschrift. Im **Journal** steht dann *Unterschrieben*; ein Klick zeigt das **Übernahmeprotokoll** mit Prüfergebnis, **Drucken / PDF** erzeugt den Nachweis zum Ablegen. *Nur mit Unterschrift* filtert das Journal.
 
@@ -667,7 +884,7 @@ Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer
 
 ## Geräte
 
-Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer, Inventarnummer und bei wem sie sind. Ein Klick öffnet das Gerät mit Verlauf.
+Die Liste *Geräte* zeigt alle Geräte mit Status, Seriennummer und bei wem sie sind bzw. wo sie liegen (Lagerort, Raum, Regal, Fach). Ein Klick öffnet das Gerät mit Verlauf.
 
 ![Geräte](../screenshots/32-lager-geraete.png)
 
@@ -728,12 +945,15 @@ Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Start
 
 Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
 
+::: note
+**Keine Datei-Uploads.** Damit keine infizierten Dateien in die Werkbank gelangen, lassen sich in der Werkbank keine Dateien hochladen: weder in der Dokumentation (Datei ablegen, Bilder) noch in den Werkzeugen. Inhalte entstehen nur im Editor, Skizzen über *Zeichnen*. Einzige Ausnahme sind Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*; sie werden nur geprüft und verschlüsselt abgelegt, nie ausgeführt oder im Browser geöffnet.
+:::
+
 ![Dokumentation](../screenshots/90-doku.png)
 
-**Zwei Arten von Dokumenten:**
+**Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
 
-* **Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
-* **Dateien** (PDF, Word, Excel, PowerPoint, OpenDocument, Visio, Text, CSV, PNG, JPG; bis 25 MB) werden mit **Datei ablegen** oder per Ziehen auf die Liste hochgeladen. Der Inhalt wird beim Hochladen geprüft; Dateien öffnen sich immer als Download, nie im Browser.
+Früher abgelegte **Dateien** (PDF, Office usw.) bleiben in der Liste: Sie lassen sich weiter herunterladen (immer als Download, nie im Browser geöffnet), in den Eigenschaften umbenennen und von Admins löschen. Eine neue Version oder neue Dateien lassen sich nicht mehr hochladen; den Inhalt bei Bedarf als Seite neu anlegen.
 
 ![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
 
@@ -743,12 +963,14 @@ Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssiche
 * **Fett** (Strg+B), **Kursiv** (Strg+I), **Unterstrichen** (Strg+U), durchgestrichen, Code im Text, **Schriftfarbe** und **Texthervorhebung** (feste Farbpalette), *Formatierung entfernen*.
 * **Ausrichtung**: links, zentriert, rechts, Blocksatz (Strg+Umschalt+L/E/R/J).
 * **Aufzählung**, **Nummerierung**, **Checkliste**, Einzug mit Tab bzw. Umschalt+Tab.
-* **Link** (Strg+K), **Bild** (PNG, JPEG, WebP, GIF; auch per Einfügen aus der Zwischenablage oder Ziehen; wird automatisch verkleinert, Größe *Klein* bis *Volle Breite*), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
+* **Link** (Strg+K), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
 * Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
 
-Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (*Offen*, *Intern*, *Vertraulich*), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
+Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Bilder und Dateien** lassen sich weder über einen Knopf noch durch Ziehen oder aus der Zwischenablage einfügen (Schutz vor Schadsoftware); eingefügte Bilder aus Word oder Webseiten werden entfernt. Für Skizzen gibt es **Zeichnen** (siehe unten). Bilder in älteren Seiten bleiben erhalten. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (Freitext; vorgeschlagen werden *offen*, *intern*, *vertraulich* und alle schon verwendeten Einstufungen, z. B. „nur Admins“), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
 
-**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite. Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
+![Einstufung als Freitext](../screenshots/163-doku-einstufung-freitext.png)
+
+**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite (Größe *Klein* bis *Volle Breite*). Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
 
 ![Zeichnen in der Doku](../screenshots/104-doku-zeichnen.png)
 
@@ -763,7 +985,7 @@ Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; w
 **Drucken / PDF** druckt eine Seite ohne Navigation; **Word** lädt die Seite als Word-Datei (.doc) herunter, die sich in Word oder LibreOffice weiterbearbeiten lässt (ältere Markdown-Seiten bis zur ersten Änderung als **Markdown**). Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
 
 ::: warning
-Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten mit Einstufung *Vertraulich* stehen im Protokoll.
+Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten stehen im Protokoll, sobald die Einstufung etwas anderes als *offen* oder *intern* ist (z. B. *vertraulich*). Verschlusssachen gehören weiterhin nicht in die Werkbank.
 :::
 
 # Links
@@ -820,7 +1042,7 @@ Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Ke
 Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Import-Datei für das Card-Management-Tool.
 
 1. **Feste Felder** (einmalig): die Werte, die hinter jeder E-Mail-Adresse stehen, z. B. Profil, Laufzeit und Sperrkennwort. Sie werden in der Werkbank gespeichert, nicht im Programmcode.
-2. **Adressliste importieren:** die bisherige CSV-Datei mit den Spalten `Name` und `Email` (Semikolon-getrennt) wählen oder einfügen. *Ergänzen* fügt neue Adressen hinzu und aktualisiert vorhandene, *Komplette Liste ersetzen* tauscht die Liste aus.
+2. **Adressliste importieren:** den Inhalt der bisherigen CSV-Datei mit den Spalten `Name` und `Email` (Semikolon-getrennt) als Text einfügen (Datei z. B. im Editor öffnen, alles markieren, kopieren). Eine Datei kann nicht gewählt werden. *Ergänzen* fügt neue Adressen hinzu und aktualisiert vorhandene, *Komplette Liste ersetzen* tauscht die Liste aus.
 3. **Postfächer auswählen:** suchen und anhaken.
 4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
 
@@ -835,28 +1057,11 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 | **Cron-Erklärer** | Cron-Ausdruck auf Deutsch erklärt, mit den nächsten Ausführungszeiten. |
 | **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
-| **Datei-Konverter** | Bilder, CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER – alles im Browser (siehe unten). |
 | **Firewall-Antrag** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
 
 ![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
 
 ![Cron-Erklärer](../screenshots/18-cron-erklaerer.png)
-
-## Datei-Konverter
-
-Wandelt Dateien **nur im Browser** um – nichts wird an die Werkbank oder ins Internet geschickt.
-
-| Bereich | Was geht |
-|---|---|
-| **Bilder** | PNG, JPG, WebP, GIF, BMP nach WebP, JPG oder PNG; Breite begrenzen (z. B. 1280 px), Qualität wählen. Metadaten wie GPS-Position fallen dabei weg. |
-| **CSV ↔ JSON** | Trennzeichen automatisch (Semikolon, Komma, Tab), erste Zeile als Spaltennamen; JSON → CSV wahlweise mit BOM, damit Excel Umlaute richtig zeigt. |
-| **Base64** | Text oder Datei kodieren (auch URL-sicher, mit Zeilenumbruch nach 76 Zeichen) und dekodieren, Ergebnis als Text oder Datei. |
-| **Zeichensatz** | Erkennt UTF-8, UTF-8 mit BOM, UTF-16 und ANSI; speichert als UTF-8 (mit/ohne BOM) oder Windows-1252, Zeilenenden LF oder CRLF. Typisch: Excel-CSV nach UTF-8, Skripte von CRLF nach LF. |
-| **PEM ↔ DER** | Zertifikat, Anfrage (CSR) oder Sperrliste zwischen Text- (PEM) und Binärform (DER) umwandeln. PKCS#12 wird bewusst nicht entpackt. |
-
-![Datei-Konverter: Bilder](../screenshots/95-konverter-bild.png)
-
-![Datei-Konverter: CSV zu JSON](../screenshots/96-konverter-csv.png)
 
 ## Firewall-Antrag (nH-Secure)
 
@@ -870,7 +1075,7 @@ Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secur
 | **Deny-Regeln** | Hosts/Netze, die ihren Sicherheitskontext nicht verlassen dürfen; Ziel Kontext, Host/Netz, `WANBw` oder `any`. |
 | **Freigabe IT-Sicherheit** | Ja / nein / keine Angaben, bei *Ja* Datum, Telefon, Name und Dienststelle des ISB. |
 
-Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt. Mit **Bestehenden Antrag laden** lässt sich eine mit dieser Vorlage ausgefüllte Datei wieder öffnen, etwa um Regeln im nächsten Jahr zu *verlängern*.
+Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt.
 
 ![Firewall-Antrag: Deckblatt](../screenshots/111-firewall-antrag.png)
 
@@ -1010,7 +1215,15 @@ Hier legen Admins fest, welche Seiten der **User-Help-Desk**, die **Abteilungsle
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
-Vault, Protokoll und Einstellungen sind grau markiert und bleiben **nur Admin** – der Grund steht daneben. Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+Vault, Protokoll, Einstellungen, **Sicherheit**, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+
+Freigeben lassen sich außerdem **Zertifikats-Ablauf** (nur *Lesen*) und **Onboarding intern**. Standard ist *Aus*. *Onboarding intern* trägt einen orangefarbenen Hinweis, weil dort Namen und Notizen neuer Kolleginnen und Kollegen stehen.
+
+![Neue freigebbare Seiten](../screenshots/138-rollen-sicherheit-onboarding.png)
+
+* **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
+* **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.
+* **Onboarding intern: Bearbeiten** erlaubt starten, abhaken und Vorlagen pflegen, Löschen bleibt Admins.
 
 ### Rolle Extern
 

@@ -3,6 +3,7 @@
  * damit sich das Design ohne Backend und Keycloak prüfen lässt. Wird im normalen Build nicht geladen.
  */
 import { demoWhiteboard } from './demoWhiteboard';
+import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
@@ -103,6 +104,7 @@ const VAULT: VaultItem[] = [
   v({ id: 'v1', kind: 'password', name: 'iDRAC srv-backup01', username: 'root', url: 'https://10.20.0.40', host_name: 'srv-backup01', tags: ['notfall', 'bmc'], secret_fields: ['password'], secret_changed_at: ago(60 * 24 * 412) }),
   v({ id: 'v2', kind: 'password', name: 'Keycloak Master-Admin', username: 'kcadmin', url: 'https://portal.example.local/auth/admin/', host_name: 'srv-portal01', tags: ['notfall'], secret_fields: ['password'], description: 'Nur lokal auf dem Server erreichbar' }),
   v({ id: 'v3', kind: 'tls', name: 'intranet.example.local', host_name: 'srv-web02', cert_subject: 'CN=intranet.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:intranet.example.local', cert_not_before: inDays(-356), cert_not_after: inDays(9), cert_sha256: 'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90', secret_fields: ['p12', 'p12Password'], tags: ['web'] }),
+  v({ id: 'v5', kind: 'tls', name: 'werkbank.example.local (2027)', cert_subject: 'CN=werkbank.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:werkbank.example.local', cert_not_before: inDays(-1), cert_not_after: inDays(364), cert_sha256: '5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8:5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8', secret_fields: ['p12', 'p12Password'] }),
   v({ id: 'v4', kind: 'tls', name: 'portal.example.local', host_name: 'srv-portal01', cert_subject: 'CN=portal.example.local', cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: 'DNS:portal.example.local', cert_not_before: inDays(-153), cert_not_after: inDays(212), cert_sha256: '0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0:0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0', secret_fields: ['p12', 'p12Password'] }),
   v({ id: 'v5', kind: 'smime', name: 'Funktionspostfach IT-Leitstelle', cert_subject: 'CN=IT-Leitstelle, E=it-leitstelle@example.org', cert_issuer: 'CN=Beispiel Mail CA, O=Beispiel', cert_not_before: inDays(-700), cert_not_after: inDays(24), cert_sha256: '55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44', secret_fields: ['p12', 'p12Password'], tags: ['e-mail'] }),
   v({ id: 'v6', kind: 'smime', name: 'Funktionspostfach Servicedesk', cert_subject: 'CN=Servicedesk, E=servicedesk@example.org', cert_issuer: 'CN=Beispiel Mail CA, O=Beispiel', cert_not_before: inDays(-120), cert_not_after: inDays(610), cert_sha256: '12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0', secret_fields: ['p12', 'p12Password'], tags: ['e-mail'] }),
@@ -160,7 +162,17 @@ const demoLockRequired = demoSearch.includes('gesperrt') || demoSearch.includes(
 let demoEnrolled = !demoSearch.includes('einrichten');
 let demoUnlockedUntil: string | null = null;
 // ?versiegelt: OpenBao nach Neustart versiegelt (1 von 3 Teilen schon eingegeben); jede Eingabe zählt als Teil
-let demoSeal = { sealed: demoSearch.includes('versiegelt'), progress: demoSearch.includes('versiegelt') ? 1 : 0, contributors: demoSearch.includes('versiegelt') ? ['lmuster'] : [] as string[] };
+// ?versiegelt-hand: von Hand versiegelt (mit Grund), noch kein Teil eingegeben; ?ohne-siegelrecht: OpenBao-Recht fehlt noch
+let demoSeal = { sealed: demoSearch.includes('versiegelt'), progress: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? 1 : 0,
+  contributors: demoSearch.includes('versiegelt') && !demoSearch.includes('versiegelt-hand') ? ['lmuster'] : [] as string[] };
+// ?openbao-neu: OpenBao noch nicht eingerichtet (Vault mit lokaler Schlüsseldatei)
+let demoBaoNew = demoSearch.includes('openbao-neu');
+let demoCanSeal = !demoSearch.includes('ohne-siegelrecht');
+// ?siegelrecht-teil: Einrichtung des Rechts läuft, 1 von 3 Teilen eingegeben
+let demoRight = { started: demoSearch.includes('siegelrecht-teil'), progress: demoSearch.includes('siegelrecht-teil') ? 1 : 0,
+  contributors: demoSearch.includes('siegelrecht-teil') ? ['lmuster'] : [] as string[] };
+let demoLastSeal: { by: string; at: string; reason: string } | null = demoSearch.includes('versiegelt-hand')
+  ? { by: 'Marek Beispiel', at: new Date(Date.now() - 12 * 60000).toISOString(), reason: 'Verdacht auf kompromittiertes Admin-Konto' } : null;
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 // Ansicht der Rolle User-Help-Desk: ?uhd, Abteilungsleiter: ?lead
 const isUhd = demoSearch.includes('uhd');
@@ -169,29 +181,29 @@ const isLead = demoSearch.includes('lead');
 const isExtern = demoSearch.includes('extern');
 const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
 let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] = [
-  { tool: 'konverter', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'subnetz', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'csv-ersteller', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
   { tool: 'whiteboard', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
   { tool: 'kennwort', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
   { tool: 'whiteboard', role: 'uhd', granted_by: 'mbeispiel', granted_at: ago(1440 * 8) },
 ];
-type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku';
+type DemoPage = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding';
 let demoPageGrants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write'; granted_by: string; granted_at: string }[] = [
   { page: 'lager', role: 'uhd', level: 'write', granted_by: 'migration-013', granted_at: ago(1440 * 20) },
   { page: 'uptime', role: 'uhd', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'aufgaben', role: 'lead', level: 'write', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'uptime', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440 * 2) },
   { page: 'server', role: 'extern', level: 'read', granted_by: 'mbeispiel', granted_at: ago(1440) },
+  { page: 'zertifikate', role: 'lead', level: 'read', granted_by: 'mbeispiel', granted_at: ago(60) },
 ];
 const demoPages = (): Partial<Record<DemoPage, 'read' | 'write'>> => demoRole === 'admin'
-  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write' }
+  ? { aufgaben: 'write', uptime: 'write', server: 'write', lager: 'write', doku: 'write', zertifikate: 'read', onboarding: 'write' }
   : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === demoRole).map((g) => [g.page, g.level]));
 const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
   { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
   { id: 'cron', name: 'Cron-Erklärer', server: false }, { id: 'kennwort', name: 'Kennwort-Generator', server: false },
-  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'konverter', name: 'Datei-Konverter', server: false }, { id: 'firewall-antrag', name: 'Firewall-Antrag', server: false },
+  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'firewall-antrag', name: 'Firewall-Antrag', server: false },
 ];
 const demoTools = () => (demoRole === 'admin' ? DEMO_TOOL_CATALOG.map((t) => t.id) : DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === demoRole)));
 
@@ -224,32 +236,37 @@ async function demoSealed(): Promise<{ iv: string; data: string }> {
 void b64u;
 
 // ---------------------------------------------------------------- Lager (Demo)
-const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, location: string): StockArticle =>
-  ({ id, category, manufacturer, name, serialized, quantity, min_quantity: min, location, notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
+const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, place: [string, string, string, string]): StockArticle =>
+  ({ id, category, manufacturer, name, serialized, quantity, min_quantity: min, location: place[0], room: place[1], shelf: place[2], bin: place[3], notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
 const ARTICLES: StockArticle[] = [
-  art('a1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 3, 'Raum 0.12, Regal 1'),
-  art('a2', 'laptop', 'Dell', 'Latitude 7450', true, 0, 2, 'Raum 0.12, Regal 1'),
-  art('a3', 'monitor', 'Dell', 'P2425H 24"', true, 0, 4, 'Raum 0.12, Regal 2'),
-  art('a4', 'dock', 'Lenovo', 'ThinkPad Universal USB-C Dock', true, 0, 2, 'Raum 0.12, Regal 2'),
-  art('a5', 'keyboard', 'Cherry', 'KC 1000 (DE)', false, 14, 10, 'Raum 0.12, Regal 3'),
-  art('a6', 'mouse', 'Logitech', 'M100', false, 6, 10, 'Raum 0.12, Regal 3'),
-  art('a7', 'headset', 'Jabra', 'Evolve2 40 USB-C', false, 4, 3, 'Raum 0.12, Regal 3'),
-  art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, 'Raum 0.12, Kiste K4'),
-  art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, 'Schrank IT-Büro'),
+  art('a1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 3, ['IT-Lager Haus B', '0.12', 'R1', 'Ebene 2']),
+  art('a2', 'laptop', 'Dell', 'Latitude 7450', true, 0, 2, ['IT-Lager Haus B', '0.12', 'R1', 'Ebene 2']),
+  art('a3', 'monitor', 'Dell', 'P2425H 24"', true, 0, 4, ['IT-Lager Haus B', '0.12', 'R2', 'Ebene 1']),
+  art('a4', 'dock', 'Lenovo', 'ThinkPad Universal USB-C Dock', true, 0, 2, ['IT-Lager Haus B', '0.12', 'R2', 'Ebene 1']),
+  art('a5', 'keyboard', 'Cherry', 'KC 1000 (DE)', false, 14, 10, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
+  art('a6', 'mouse', 'Logitech', 'M100', false, 6, 10, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
+  art('a7', 'headset', 'Jabra', 'Evolve2 40 USB-C', false, 4, 3, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
+  art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, ['IT-Lager Haus B', '0.12', 'R3', 'Kiste K4']),
+  art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, ['IT-Büro Haus A', '1.04', 'Schrank 2', '']),
 ];
-const dev = (id: string, article_id: string, serial_no: string, asset_tag: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0, warrantyDays = 700): StockDevice => {
+const dev = (id: string, article_id: string, serial_no: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0): StockDevice => {
   const a = ARTICLES.find((x) => x.id === article_id)!;
-  return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, asset_tag, status, assigned_to,
-    assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', purchase_date: inDays(warrantyDays - 1095).slice(0, 10), warranty_until: inDays(warrantyDays).slice(0, 10),
-    notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
+  return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, status, assigned_to,
+    assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', room: '', shelf: '', bin: '',
+    a_location: '', a_room: '', a_shelf: '', a_bin: '', notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
+};
+/** Geräte mit dem aktuellen Lagerort ihres Artikels */
+const withArticlePlace = (d: StockDevice): StockDevice => {
+  const a = ARTICLES.find((x) => x.id === d.article_id);
+  return { ...d, a_location: a?.location ?? '', a_room: a?.room ?? '', a_shelf: a?.shelf ?? '', a_bin: a?.bin ?? '' };
 };
 const DEVICES: StockDevice[] = [
-  dev('d1', 'a1', 'PF4XK2M1', 'INV-2026-0101', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'INV-2026-0102', 'issued', 'Erika Muster (Personal)', 12),
-  dev('d3', 'a1', 'PF4XK2N3', 'INV-2026-0103', 'issued', 'Jonas Beispiel (Logistik)', 40), dev('d4', 'a1', 'PF3ZZ9A0', 'INV-2025-0877', 'repair', '', 0, 60),
-  dev('d5', 'a2', '7HX2KD3', 'INV-2025-0611', 'stock', '', 0, 300), dev('d6', 'a2', '9KQ1LM8', 'INV-2025-0612', 'issued', 'Leitstelle Platz 3', 120, 300),
-  dev('d7', 'a3', 'CN-0F4R2-001', 'INV-2026-0140', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'INV-2026-0141', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'INV-2026-0142', 'issued', 'Erika Muster (Personal)', 12),
-  dev('d10', 'a4', 'S1D4X99', 'INV-2026-0155', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'INV-2026-0201', 'issued', 'Bereitschaft IT', 90),
-  dev('d12', 'a1', 'PF1OLD00', 'INV-2021-0033', 'retired', '', 0, -400),
+  dev('d1', 'a1', 'PF4XK2M1', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d3', 'a1', 'PF4XK2N3', 'issued', 'Jonas Beispiel (Logistik)', 40), { ...dev('d4', 'a1', 'PF3ZZ9A0', 'repair'), location: 'Werkstatt Haus A', room: '0.03', shelf: 'Reparaturregal', bin: '' },
+  dev('d5', 'a2', '7HX2KD3', 'stock'), dev('d6', 'a2', '9KQ1LM8', 'issued', 'Leitstelle Platz 3', 120),
+  dev('d7', 'a3', 'CN-0F4R2-001', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'issued', 'Erika Muster (Personal)', 12),
+  dev('d10', 'a4', 'S1D4X99', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'issued', 'Bereitschaft IT', 90),
+  dev('d12', 'a1', 'PF1OLD00', 'retired'),
 ];
 let mvId = 100;
 const MOVES: StockMovement[] = [
@@ -319,7 +336,8 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   if (hm) { const h = HANDOVERS.get(hm[1]!); if (!h) throw new Error('Nicht gefunden'); return h; }
   if (path === '/api/stock/articles' && method === 'GET') return stockArticles();
   if (path === '/api/stock/articles' && method === 'POST') {
-    const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0), String(b['location'] ?? ''));
+    const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0),
+      [String(b['location'] ?? ''), String(b['room'] ?? ''), String(b['shelf'] ?? ''), String(b['bin'] ?? '')]);
     ARTICLES.push(a); return a;
   }
   let m = /^\/api\/stock\/articles\/([^/]+)$/.exec(path);
@@ -341,12 +359,12 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   }
   m = /^\/api\/stock\/articles\/([^/]+)\/devices$/.exec(path);
   if (m) {
-    const d = { ...dev(`d${Date.now()}`, m[1]!, String(b['serial_no']), String(b['asset_tag'] ?? ''), 'stock'), purchase_date: (b['purchase_date'] as string) ?? null, warranty_until: (b['warranty_until'] as string) ?? null, updated_by: user, updated_at: new Date().toISOString() };
+    const d = { ...dev(`d${Date.now()}`, m[1]!, String(b['serial_no']), 'stock'), location: String(b['location'] ?? ''), room: String(b['room'] ?? ''), shelf: String(b['shelf'] ?? ''), bin: String(b['bin'] ?? ''), notes: String(b['notes'] ?? ''), updated_by: user, updated_at: new Date().toISOString() };
     DEVICES.push(d);
     MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'in', quantity: 1, person: '', ticket: '', note: '', created_by: user, created_at: new Date().toISOString() });
     return d;
   }
-  if (path === '/api/stock/devices') return DEVICES;
+  if (path === '/api/stock/devices') return DEVICES.map(withArticlePlace);
   m = /^\/api\/stock\/devices\/([^/]+)(\/move)?$/.exec(path);
   if (m) {
     const d = DEVICES.find((x) => x.id === m![1])!;
@@ -393,9 +411,16 @@ const myNotices = () => NOTICES.filter((n) => !isUhd || n.kind.startsWith('stock
 const lowStock = () => stockArticles().filter((a) => a.min_quantity > 0 && a.in_stock < a.min_quantity)
   .map((a) => ({ id: a.id, name: a.name, category: a.category, min_stock: a.min_quantity, available: a.in_stock }));
 
+const DEMO_BASTION = [
+  { name: 'vcenter', title: 'vCenter', url: 'https://vcenter.mgmt.example.local/ui/' },
+  { name: 'isp', title: 'ISP', url: 'https://isp.mgmt.example.local/' },
+  { name: 'ispplus', title: 'ISP Plus', url: 'https://ispplus.mgmt.example.local/' },
+  { name: 'proxy', title: 'Proxy', url: 'https://proxy.mgmt.example.local/' },
+];
+
 const USERS: AdminUser[] = [
-  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), vcenter: true },
-  { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150), vcenter: true },
+  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), bastion: ['vcenter', 'isp'] },
+  { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150), bastion: ['vcenter'] },
   { id: 'u3', username: 'tbeispiel', name: 'Tim Beispiel', email: 'tim.beispiel@example.org', enabled: true, access: 'admin', otp: false, otpPending: true, created: ago(1440 * 3) },
   { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
   { id: 'u5', username: 'uhd.krause', name: 'Paul Krause', email: 'paul.krause@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 60) },
@@ -407,7 +432,7 @@ const OTHER_USERS: AdminUser[] = [
   { id: 'o1', username: 'emuster', name: 'Erika Muster', email: 'erika.muster@example.org', enabled: true, access: 'none', otp: false, otpPending: false, created: ago(1440 * 400) },
   { id: 'o2', username: 'jbeispiel', name: 'Jonas Beispiel', email: 'jonas.beispiel@example.org', enabled: true, access: 'none', otp: false, otpPending: false, created: ago(1440 * 300) },
 ];
-const H = (section: string, title: string, status: HardeningCheck['status'], detail = ''): HardeningCheck => ({ section, title, status, detail });
+const H = (section: string, title: string, status: HardeningCheck['status'], detail = ''): HardeningCheck => ({ section, title, status, detail, ...(checkInfo({ section, title }) ?? {}) });
 const HOST_CHECKS: HardeningCheck[] = [
   H('SELinux', 'SELinux enforcing', 'pass', 'Enforcing, Richtlinie targeted'),
   H('SELinux', 'SELinux-Konfig persistent enforcing', 'pass', ''),
@@ -481,7 +506,7 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Boot & Kryptografie', 'GRUB-Passwort', 'skip', 'Nicht automatisch gesetzt: das Passwort wird interaktiv vergeben (sudo grub2-setpassword) und darf nicht im Skript stehen. Schützt nur bei physischem Zugriff bzw. Zugriff auf die VM-Konsole – dieser ist über Rechenzentrum/Hypervisor-Rechte abgesichert.'),
   H('Boot & Kryptografie', 'grub.cfg nur für root', 'pass', ''),
   H('Boot & Kryptografie', 'FIPS-Modus', 'skip', 'Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen).'),
-  H('Schutz vor Schadprogrammen & Angriffen', 'Virenschutz (ClamAV)', 'skip', 'Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; Uploads (Zertifikate, CSV) werden im Backend nur geparst, nie ausgeführt.'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'Virenschutz (ClamAV)', 'skip', 'Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; keine Datei-Uploads, einzig Zertifikate (.p12) werden im Backend nur geparst, nie ausgeführt.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'fail2ban / IP-Sperren', 'skip', 'Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'USBGuard (USB-Geräte freigeben)', 'skip', 'Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'IPv6 deaktiviert', 'skip', 'IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet.'),
@@ -631,9 +656,12 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
       serialNumber: '5F3A19C2D7E04B11', validFrom: ago(1440 * 120), validTo: inDays(245), daysRemaining: 245,
       fingerprint256: 'A1:7C:3E:90:4B:D2:18:6F:0E:55:C9:21:8A:47:B3:F0:62:1D:9E:84:CB:05:73:AF:12:6E:D8:39:40:B7:E5:2C', key: 'ECDSA P-384', selfSigned: false,
       chain: [{ subject: 'CN=Beispiel Issuing CA 02, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', validTo: inDays(1800) }] };
-    return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded' };
+    return { hostname: 'werkbank.example.local', enabled: true, active, uploaded: { fingerprint256: active.fingerprint256, uploadedAt: ago(1440 * 120), uploadedBy: 'Max Beispiel', info: active }, activeSource: 'uploaded',
+      caChain: { sha256: '3f1c9a0e5b7d24c86e1f0a9b2d4c6e8f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9d', trusted: true, certs: [
+        { subject: 'CN=Beispiel Issuing CA 02, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', fingerprint256: 'B2:…', validTo: inDays(1800), root: false },
+        { subject: 'CN=Beispiel Root CA, O=Beispiel', issuer: 'CN=Beispiel Root CA, O=Beispiel', fingerprint256: 'C3:…', validTo: inDays(3600), root: true }] } };
   }
-  if (path === '/api/admin/users/status') return { enabled: true, vcenter: { url: 'https://bastion.mgmt.example.local/', group: '/vCenter-Admins' } };
+  if (path === '/api/admin/users/status') return { enabled: true, bastion: { url: 'https://bastion.mgmt.example.local/', group: '/Bastion', apps: DEMO_BASTION.map(({ name, title }) => ({ name, title, group: `/Bastion/${name}` })) } };
   if (path === '/api/admin/users/registration') return { checked: true, registrationAllowed: true, leaks: [] };
   if (path === '/api/admin/users' && method === 'POST') {
     const b = body as { username: string; firstName: string; lastName: string; email: string; access: AdminUser['access'] };
@@ -648,7 +676,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     const admins = USERS.filter((u) => u.access === 'admin').length;
     const mark = (list: AdminUser[]) => list.map((u) => ({ ...u, deletable: u.id !== 'demo' && (u.access !== 'none' || u.id.startsWith('new-')) && !(u.access === 'admin' && admins <= 1) }));
     if (q.length >= 2) return { users: mark([...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q))), adminCount: 3, uhdCount: 3 };
-    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length, vcenterCount: USERS.filter((u) => u.vcenter).length };
+    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length, bastionCounts: Object.fromEntries(DEMO_BASTION.map((a) => [a.name, USERS.filter((u) => u.bastion?.includes(a.name)).length])) };
   }
   m = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
   if (m && method === 'DELETE') {
@@ -659,7 +687,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     for (const list of [USERS, OTHER_USERS]) { const i = list.indexOf(u); if (i >= 0) list.splice(i, 1); }
     return { ok: true, links: 2, tasks: u.access === 'admin' ? 1 : 0, totp: u.access === 'admin' ? 1 : 0 };
   }
-  m = /^\/api\/admin\/users\/([^/]+)\/([a-z-]+)$/.exec(path);
+  m = /^\/api\/admin\/users\/([^/]+)\/([a-z-]+|bastion\/[a-z0-9-]+)$/.exec(path);
   if (m) {
     const u = [...USERS, ...OTHER_USERS].find((x) => x.id === m![1]);
     if (!u) throw new Error('Benutzer nicht gefunden');
@@ -668,9 +696,9 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     if (m[2] === 'password-reset') return { ok: true, temporaryPassword: 'Kx7#mPq2-Rt9vWz4' };
     if (m[2] === 'otp-reset') { u.otp = false; u.otpPending = true; return { ok: true, removed: 1 }; }
     if (m[2] === 'enabled') { u.enabled = !!b.enabled; return { ok: true }; }
-    if (m[2] === 'vcenter') { u.vcenter = !!b.enabled; if (u.vcenter && !u.otp) u.otpPending = true; return { ok: true, vcenter: u.vcenter, otpRequired: false }; }
+    if (m[2]?.startsWith('bastion/')) { const app = m[2].slice(8); u.bastion = (u.bastion ?? []).filter((x) => x !== app).concat(b.enabled ? [app] : []); if (b.enabled && !u.otp) u.otpPending = true; return { ok: true, app, enabled: !!b.enabled, otpRequired: false }; }
     if (m[2] === 'access') {
-      u.access = b.access!; if (u.access !== 'none' && !u.otp) u.otpPending = true; if (u.access === 'none') u.vcenter = false;
+      u.access = b.access!; if (u.access !== 'none' && !u.otp) u.otpPending = true; if (u.access === 'none') u.bastion = [];
       if (!USERS.includes(u) && u.access !== 'none') { USERS.push(u); OTHER_USERS.splice(OTHER_USERS.indexOf(u), 1); }
       if (USERS.includes(u) && u.access === 'none') { USERS.splice(USERS.indexOf(u), 1); OTHER_USERS.push(u); }
       return { ok: true };
@@ -721,10 +749,76 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
 let demoHomeLayout: unknown[] | null = null;
 let demoLastQuery = '';
 
+/* Zertifikate aus dem Tresor ausrollen (Demo) */
+type DemoRollout = { id: string; target: string; vault_item_id: string | null; item_name: string; sha256: string; prev_sha256: string | null; kind: string; status: string;
+  message: string; started_by: string; started_at: string; finished_at: string | null; can_rollback: boolean };
+const SHA_WB = '5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8:5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8';
+const SHA_PO = '0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0:0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0';
+const demoAssign: Record<string, string> = { werkbank: 'v5', portal: 'v4' };
+const ROLLOUTS: DemoRollout[] = [
+  { id: 'ro5', target: 'werkbank', vault_item_id: 'v5', item_name: 'werkbank.example.local (2027)', sha256: SHA_WB, prev_sha256: 'A1:7C:3E:90:4B:D2:18:6F', kind: 'auto', status: 'ok',
+    message: 'Wird ausgeliefert (geprüft per TLS-Handshake, gültig bis 16.12.2027).', started_by: 'mbeispiel', started_at: ago(12), finished_at: ago(12), can_rollback: true },
+  { id: 'ro4', target: 'portal', vault_item_id: 'v4', item_name: 'portal.example.local', sha256: SHA_PO, prev_sha256: '7E:21:0C:9B', kind: 'retry', status: 'ok',
+    message: 'Portal liefert es aus (geprüft per TLS-Handshake, gültig bis 17.07.2027).', started_by: 'mbeispiel', started_at: ago(60 * 24 * 3), finished_at: ago(60 * 24 * 3), can_rollback: false },
+  { id: 'ro3', target: 'portal', vault_item_id: 'v4', item_name: 'portal.example.local', sha256: SHA_PO, prev_sha256: '7E:21:0C:9B', kind: 'auto', status: 'rolled_back',
+    message: 'Nach 120 s liefert das Ziel noch das alte Zertifikat aus (7E:21:0C:9B:44:A0:13:5C…). Vorheriges Zertifikat wieder ausgerollt.', started_by: 'mbeispiel', started_at: ago(60 * 24 * 3 + 20), finished_at: ago(60 * 24 * 3 + 18), can_rollback: false },
+];
+function demoRollouts() {
+  const name = (id: string) => VAULT.find((x) => x.id === id);
+  const targets = [
+    { name: 'werkbank', label: 'Admin-Werkbank', mode: 'push', hostname: 'werkbank.example.local', address: 'proxy:8443' },
+    { name: 'portal', label: 'Service-Portal', mode: 'push', hostname: 'portal.example.local', address: 'portal.example.local:443' },
+  ].map((t) => {
+    const it = demoAssign[t.name] ? name(demoAssign[t.name]!) : undefined;
+    return { ...t, assignment: it ? { vault_item_id: it.id, name: it.name, cert_not_after: it.cert_not_after, assigned_by: 'mbeispiel', assigned_at: ago(30) } : null,
+      last: ROLLOUTS.find((h) => h.target === t.name) ?? null };
+  });
+  return { targets, history: ROLLOUTS };
+}
+function demoRolloutRequest(method: string, path: string, body: unknown): unknown {
+  if (path === '/api/admin/cert-rollouts' || path === '/api/vault/deploy-targets') {
+    for (const h of ROLLOUTS) if (h.status === 'running' && Date.now() - Date.parse(h.started_at) > 4000) {
+      Object.assign(h, { status: 'ok', finished_at: new Date().toISOString(), message: h.target === 'portal' ? 'Portal liefert es aus (geprüft per TLS-Handshake).' : 'Wird ausgeliefert (geprüft per TLS-Handshake).' });
+    }
+    return demoRollouts();
+  }
+  if (path === '/api/admin/cert-rollouts/portal/check') return { steps: [
+    { step: 'Portal-Adresse', ok: true, detail: 'https://portal.example.local' },
+    { step: 'Token von Keycloak (Client werkbank-admin-api)', ok: true, detail: 'erhalten' },
+    { step: 'Empfang im Portal', ok: true, detail: 'Anmeldung und IP angenommen – bereit' },
+    { step: 'TLS-Prüfung danach (Handshake)', ok: true, detail: 'portal.example.local:443 liefert portal.example.local bis 17.07.2027 (0F:1E:2D:3C:4B:5A:69:78…)' }] };
+  const start = (target: string, itemId: string, kind: string) => {
+    const it = VAULT.find((x) => x.id === itemId);
+    ROLLOUTS.unshift({ id: `ro${Date.now()}`, target, vault_item_id: itemId, item_name: it?.name ?? '?', sha256: it?.cert_sha256 ?? '', prev_sha256: null, kind, status: 'running',
+      message: '', started_by: 'mbeispiel', started_at: new Date().toISOString(), finished_at: null, can_rollback: false });
+  };
+  let m = /^\/api\/vault\/deploy\/([a-z-]+)\/(retry|rollback)$/.exec(path);
+  if (m && method === 'POST') { start(m[1]!, demoAssign[m[1]!] ?? 'v4', m[2]!); return { id: 'x' }; }
+  m = /^\/api\/vault\/([^/]+)\/deploy$/.exec(path);
+  if (m && method === 'PUT') {
+    const want = (body as { targets: string[] }).targets;
+    for (const t of Object.keys(demoAssign)) if (demoAssign[t] === m[1] && !want.includes(t)) delete demoAssign[t];
+    for (const t of want) if (demoAssign[t] !== m[1]) { demoAssign[t] = m[1]!; start(t, m[1]!, 'manual'); }
+    return { ok: true };
+  }
+  if (path === '/api/vault' && method === 'POST' && (body as { kind?: string }).kind === 'tls') {
+    const b = body as { name: string };
+    const id = `v${Date.now()}`;
+    VAULT.unshift(v({ id, kind: 'tls', name: b.name, cert_subject: `CN=${b.name}`, cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: `DNS:${b.name}`,
+      cert_not_before: inDays(0), cert_not_after: inDays(365), cert_sha256: '9C:41:7B:E2:05:D8:6A:13:F7:2C:B0:58:4E:91:A6:3D:9C:41:7B:E2:05:D8:6A:13:F7:2C:B0:58:4E:91:A6:3D', secret_fields: ['p12', 'p12Password'] }));
+    const target = /portal/.test(b.name) ? 'portal' : /werkbank|tools/.test(b.name) ? 'werkbank' : null;
+    if (target) { demoAssign[target] = id; start(target, id, 'auto'); }
+    return { id, rollout: target ? [target] : [] };
+  }
+  return undefined;
+}
+
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
   const path = url.split('?')[0]!;
   const r = (v: unknown) => delay(v as T);
   demoLastQuery = url.split('?')[1] ?? '';
+  const ro = demoRolloutRequest(method, path, body);
+  if (ro !== undefined) return r(ro);
   const extra = demoExtras(method, path, body);
   if (extra !== undefined) return r(extra);
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
@@ -735,7 +829,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     if (sx !== undefined) return r(sx);
   }
   if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body); if (t !== undefined) return r(t); }
-  if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs)\b/.test(path)) {
+  if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs|recordings)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
     if (f !== undefined) return r(f);
   }
@@ -755,8 +849,6 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     return r({ ...(await demoSealed()), fileName: 'intranet.example.local.crt', remaining: 0 });
   }
   if (path.startsWith('/api/public/shares/')) throw new Error('Diese Freigabe gibt es nicht');
-  if (path === '/api/vault/deploy-targets') return r({ targets: ['portal'], assignments: [{ target: 'portal', vault_item_id: 'v4', name: 'portal.example.local', assigned_by: 'mbeispiel',
-    assigned_at: ago(60 * 24 * 30), last_fetch_at: ago(42), last_fetch_sha256: 'x', cert_sha256: 'x' }] });
   let sm = /^\/api\/vault\/([^/]+)\/shares$/.exec(path);
   if (sm && method === 'GET') return r(SHARES);
   if (sm && method === 'POST') {
@@ -798,14 +890,18 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', vcenterUrl: 'https://bastion.mgmt.example.local/' }), pages: demoPages(), tools: demoTools() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION.filter((a) => a.name === 'vcenter' || a.name === 'isp') } }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
-    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' }],
+    pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
+      { id: 'zertifikate', name: 'Zertifikats-Ablauf', readOnly: true }, { id: 'onboarding', name: 'Onboarding intern' }],
     locked: [
       { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
       { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
       { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
+      { id: 'sicherheit', name: 'Sicherheit', reason: 'Härtung, Patch-Stand, Anmeldungen mit Quell-IP, Zugriffsprüfung (alle Keycloak-Rollen) und Sitzungsaufzeichnungen: nur Admins (Entscheidung Dezember 2026).' },
+      { id: 'ssh', name: 'SSH (auch Mehrere Server)', reason: 'Anmeldung auf Servern mit eigenem Schlüssel aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
+      { id: 'rdp', name: 'Remote Desktop', reason: 'Anmeldung auf Servern mit eigenen Zugangsdaten aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
     ],
     grants: demoPageGrants,
   });
@@ -839,16 +935,44 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     }
     return r({ subnet: { ...s, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 }, hosts, free });
   }
-  if (path === '/api/vault/seal' || path === '/api/vault/seal/share' || path === '/api/vault/seal/reset') {
+  if (path === '/api/vault/openbao') return r({ available: true, reachable: true, initialized: !demoBaoNew, sealed: false, credentials: !demoBaoNew, allowed: true, needsCode: true, defaults: { shares: 5, threshold: 3 } });
+  if (path === '/api/vault/openbao/init') {
+    const b = (body ?? {}) as { shares?: number; threshold?: number };
+    demoBaoNew = false;
+    const keys = Array.from({ length: b.shares ?? 5 }, (_, i) => btoa(String.fromCharCode(...Array.from({ length: 33 }, (_, j) => (i * 37 + j * 11 + 5) % 256))));
+    return r({ keys, shares: b.shares ?? 5, threshold: b.threshold ?? 3, credentialsSaved: true });
+  }
+  if (path === '/api/vault/openbao/verteilt') return r({ ok: true });
+  if (path.startsWith('/api/vault/seal/right')) {
+    if (path.endsWith('/start')) demoRight = { started: true, progress: 0, contributors: [] };
+    if (path.endsWith('/cancel')) demoRight = { started: false, progress: 0, contributors: [] };
+    let granted = false;
+    if (path.endsWith('/share')) {
+      demoRight.progress++; demoRight.contributors.push(demoRight.progress === 1 ? 'mbeispiel' : demoRight.progress === 2 ? 'lmuster' : 'tadmin');
+      if (demoRight.progress >= 3) { demoRight = { started: false, progress: 0, contributors: [] }; demoCanSeal = true; granted = true; }
+    }
+    return r({ started: demoRight.started, nonce: demoRight.started ? 'demo-gen' : '', progress: demoRight.progress, required: 3, complete: granted, ours: true, granted,
+      canSeal: demoCanSeal, distinct: true, contributors: demoRight.contributors, youContributed: false });
+  }
+  if (path === '/api/vault/seal' || path === '/api/vault/seal/share' || path === '/api/vault/seal/reset' || path === '/api/vault/seal/now') {
     if (path.endsWith('/share')) {
       demoSeal.progress++; demoSeal.contributors.push('mbeispiel');
-      if (demoSeal.progress >= 3) demoSeal = { sealed: false, progress: 0, contributors: [] };
+      if (demoSeal.progress >= 3) { demoSeal = { sealed: false, progress: 0, contributors: [] }; demoLastSeal = null; }
+    }
+    if (path.endsWith('/now')) {
+      const b = (body ?? {}) as { reason?: string };
+      demoSeal = { sealed: true, progress: 0, contributors: [] };
+      demoLastSeal = { by: 'Marek Beispiel', at: new Date().toISOString(), reason: b.reason ?? '' };
+      demoUnlockedUntil = null;
     }
     if (path.endsWith('/reset')) demoSeal = { ...demoSeal, progress: 0, contributors: [] };
     return r({ initialized: true, sealed: demoSeal.sealed, threshold: 3, shares: 5, progress: demoSeal.progress, nonce: demoSeal.progress ? 'demo-nonce' : '',
-      contributors: demoSeal.contributors, youContributed: false, distinct: true, webUnseal: true });
+      contributors: demoSeal.contributors, youContributed: false, distinct: true, webUnseal: true,
+      webSeal: true, canSeal: demoSeal.sealed ? null : demoCanSeal, active: demoSeal.sealed ? null : { ssh: 2, rdp: 1 },
+      lastSeal: demoSeal.sealed ? demoLastSeal : null });
   }
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });
+  if (path === '/api/vault/status' && demoBaoNew) return r({ backend: 'local', ready: true, setup: 'uninitialized', message: 'Verschlüsselung mit lokaler Schlüsseldatei (AES-256-GCM). OpenBao ist noch nicht eingerichtet: Admins richten es hier auf der Vault-Seite ein.' });
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });
   if (path === '/api/vault') return r(VAULT);
   m = /^\/api\/vault\/([^/]+)$/.exec(path);

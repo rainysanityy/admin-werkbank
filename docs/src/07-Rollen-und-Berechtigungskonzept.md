@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.0"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -28,7 +28,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Vault, Protokoll oder Einstellungen |
-| vCenter (über den vCenter-Bastion) | Realm-Rolle `vcenter-admin` über Gruppe `/vCenter-Admins`; nur wenn `VCENTER_URL` gesetzt | kein Recht in der Werkbank selbst: Eintrag *vCenter* in der Navigation; den Zugriff aufs vCenter prüft der Bastion (Rolle + Kennwort + TOTP bei jeder Anmeldung). Vergabe nur an Konten mit Werkbank-Zugang |
+| Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt | kein Recht in der Werkbank selbst: Navigation zeigt nur die freigegebenen Oberflächen; den Zugriff prüft der Bastion je Oberfläche (Gruppe + Kennwort + TOTP bei jeder Anmeldung, sonst Seite „Kein Zugang zu dieser Oberfläche“). Vergabe einzeln je Oberfläche und nur an Konten mit Werkbank-Zugang |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
@@ -46,7 +46,10 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 | Server & IPs (mit Patch-Stand) | `/api/hosts`, `/api/subnets`, `/api/patches` | Aus | Aus |
 | Lager | `/api/stock` | Bearbeiten | Aus |
 | Dokumentation | `/api/docs` | Aus | Aus |
-| Web-SSH, SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
+| Zertifikats-Ablauf (nur *Aus* oder *Lesen*) | `/api/certs` | Aus | Aus |
+| Onboarding intern | `/api/onboarding`, `/api/onboarding-templates` | Aus | Aus |
+| Sicherheit (Härtung aller Server, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, SSH-/RDP-Sitzungen) | `/api/security`, `/api/access-reviews` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
+| Web-SSH (auch Mehrere Server), SSH-Sitzungen und Aufzeichnungen | `/api/ssh` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Web-RDP, RDP-Sitzungen, Zertifikate und Aufzeichnungen | `/api/rdp` | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 | Vault, Protokoll, Einstellungen | – | **nur Admin, nicht freigebbar** | **nur Admin, nicht freigebbar** |
 
@@ -55,6 +58,12 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 * Die globale Suche (`/api/search`) liefert je Rolle nur Treffer aus freigegebenen Seiten; Vault-Einträge findet sie nur für Admins, Geheimnisse nie.
 * „Zuständig“ in den Aufgaben kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat. Lager-Hinweise der Glocke gehen an Rollen mit Lager-Freigabe.
 * Vault, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
+* **SSH und Remote Desktop** stehen seit Version 1.3 ebenfalls in der Liste, bleiben aber fest bei Admins: Eine Sitzung braucht einen **eigenen** SSH-Schlüssel bzw. eigene RDP-Zugangsdaten im Vault, und der Vault mit persönlicher TOTP-Entsperrung ist nur für Admins vorgesehen (Entscheidung Dezember 2026). Die aufgezeichneten SSH- und RDP-Sitzungen liegen unter *Sicherheit* und sind dort nur für Admins sichtbar.
+* **Sicherheit** ist fest an Admins gebunden (Entscheidung Dezember 2026, Version 1.4, Migration 037 entfernt etwaige Freigaben): Die Seite zeigt Anmeldungen mit Konto und Quell-IP, alle Gruppen und Rollen aus Keycloak, die Schwachstellen der Server und die Sitzungsaufzeichnungen. Der Patch-Stand eines einzelnen Servers bleibt für Rollen mit *Server & IPs* im Server-Steckbrief sichtbar; die Übersicht *Sicherheit → Patch-Stand* sehen nur Admins.
+* **Zertifikats-Ablauf, Onboarding intern** sind seit Version 1.3 (Migration 035) freigebbar; Standard bleibt *Aus*, also wie vorher nur Admins. Die Oberfläche markiert die personenbezogenen Seiten:
+  * *Zertifikats-Ablauf* enthält keine Geheimnisse (Name, Aussteller, Server, Ablaufdatum) und kann nur gelesen werden. Verweise in den Vault erscheinen nur für Admins.
+  * *Onboarding intern* enthält Namen, Startdatum und Notizen neuer Kolleginnen und Kollegen. Löschen bleibt Admins vorbehalten.
+  * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
 ## Werkzeug-Freigaben je Rolle
@@ -62,7 +71,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 Unter *Werkzeuge → Berechtigungen* legt eine Admin-Person fest, welche Werkzeuge UHD und Abteilungsleiter nutzen dürfen (Tabelle `tool_grants`). Grundsatz **Default-Deny**: ohne Freigabe sieht die Rolle das Werkzeug nicht. Admins haben immer alle Werkzeuge.
 
 * **Werkzeuge mit Server-Anteil** (CSV-Ersteller, Whiteboard, Zertifikat lesen) prüft das Backend bei jedem Aufruf; fehlt die Freigabe, antwortet es mit 403 und protokolliert `auth.denied` (Grund `tool_not_granted`).
-* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator, Datei-Konverter) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
+* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
 * Die Felder des CSV-Erstellers (fester Inhalt der Zeilen) ändert nur eine Admin-Person; anderen Rollen zeigt die Werkbank sie maskiert.
 * Jede Änderung wird protokolliert (`tool.permissions`, mit hinzugefügten und entzogenen Freigaben). Änderungen wirken nach spätestens 15 Sekunden.
 
@@ -106,9 +115,12 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Kommentare und Verlauf ändern oder löschen | – (append-only) | – | – | – |
 | Uptime ansehen und pflegen | ✓ | – | – | – |
 | Wartungsfenster planen, beenden | ✓ | wenn *Uptime: Bearbeiten* | – | – |
-| Patch-Stand ansehen | ✓ | wenn *Server & IPs* freigegeben | – | – |
-| Server-Steckbrief ansehen | ✓ (alle Abschnitte) | wenn *Server & IPs* freigegeben; Uptime, Aufgaben, Doku nur mit deren Freigabe; Sitzungen und Zertifikate nie | – | – |
-| Zertifikats-Ablauf (Vault, TLS-Prüfungen, RDP) | ✓ (ohne Vault-Entsperrung, nur öffentliche Daten) | – | – | – |
+| Patch-Stand ansehen (Übersicht unter *Sicherheit*) | ✓ | nur im Server-Steckbrief, wenn *Server & IPs* freigegeben | – | – |
+| Server-Steckbrief ansehen | ✓ (alle Abschnitte) | wenn *Server & IPs* freigegeben; Uptime, Aufgaben, Doku, Zertifikate nur mit deren Freigabe; Sitzungen nie | – | – |
+| OpenBao versiegeln (Vault-Seite) | ✓ nur mit zweitem Faktor und eigenem Vault-Code; Protokoll und Glocke an alle Admins | – | – | – |
+| OpenBao entsperren (Schlüsselteil eingeben) | ✓ nur mit zweitem Faktor; je Konto ein Teil pro Vorgang | – | – | – |
+| Zertifikats-Ablauf (Vault, TLS-Prüfungen, RDP) | ✓ (ohne Vault-Entsperrung, nur öffentliche Daten) | wenn *Zertifikats-Ablauf: Lesen* (ohne Verweise in den Vault) | – | – |
+| Härtung aller Server, Anmeldungen, Zugriffsüberprüfung | ✓ | – (nicht freigebbar) | – | – |
 | Patch-Agent-Token ausstellen / widerrufen | ✓ (protokolliert) | – | Agent einrichten (root/Administrator) | – |
 | Web-SSH-Terminal öffnen (Schlüssel aus dem Vault) | ✓ nur mit **eigenen** SSH-Schlüsseln (selbst hochgeladen; Vault entsperrt, protokolliert, aufgezeichnet) | – | – | – |
 | SSH auf mehreren Servern (bis 10 gleichzeitig) | ✓ wie Web-SSH je Server; Lauf protokolliert (`ssh.batch.run`), riskante Befehle nur mit Bestätigung | – | – | – |
@@ -116,9 +128,9 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | RDP-Kennwort im Vault anzeigen | ✗ für niemanden (nach erster RDP-Nutzung oder Sperre; nur das RDP-Gateway erhält es) | – | – | – |
 | RDP-Zugang sehen und nutzen | ✓ nur eigene (Besitz wie SSH-Schlüssel; fremde unsichtbar) | – | – | – |
 | Reihenfolge und Favoriten auf SSH-/RDP-Startseite | ✓ nur für das eigene Konto | – | – | – |
-| SSH-Aufzeichnungen abspielen, Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – | – | – |
+| SSH-/RDP-Sitzungen und Aufzeichnungen (unter *Sicherheit*), Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – (nicht freigebbar) | – | – |
 | Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
-| Dokumentation schreiben, hochladen, freigeben | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
+| Dokumentation schreiben, freigeben (Hochladen von Dateien gibt es für keine Rolle) | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
 | Doku-Seite löschen | ✓ (protokolliert) | – | – | – |
 | Globale Suche | ✓ | nur freigegebene Seiten | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
@@ -132,7 +144,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | CSV-Ersteller: feste Felder ändern | ✓ | – | – | – |
 | Whiteboard: Tafeln ansehen, anlegen, gemeinsam zeichnen | ✓ | wenn freigegeben | Datenbank (technisch) | – |
 | Whiteboard: Tafel löschen | ✓ (alle) | nur selbst angelegte (wenn freigegeben) | – | – |
-| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen, Datei-Konverter) | ✓ | wenn freigegeben | – | – |
+| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen) | ✓ | wenn freigegeben | – | – |
 | Werkzeug-Freigaben je Rolle festlegen | ✓ (protokolliert) | – | – | – |
 | Startseite (je Konto anpassbar: Reihenfolge, Breite, ausblenden) | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
@@ -141,7 +153,9 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Benachrichtigungen (je Konto entfernen) | Uptime, Zertifikate, Lager, Härtung, eigene Freigaben, eigene Aufgaben (zugewiesen, kommentiert, fällig) | Lager | – | – |
 | Nutzer: Werkbank-Zugang vergeben/entziehen | ✓ (nie das eigene Konto; letzter Admin geschützt) | – | – | – |
 | Nutzer: Konto endgültig löschen | ✓ (Bestätigung per Anmeldename; nur Konten mit Werkbank-Zugang oder in der Werkbank angelegte; nie das eigene, nie der letzte Admin; protokolliert `user.delete`) | – | – | – |
-| Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
+| Onboarding: ansehen | ✓ | wenn *Onboarding intern: Lesen* | – | – |
+| Onboarding: starten, abhaken, Vorlagen pflegen | ✓ (protokolliert `onboarding.*`) | wenn *Onboarding intern: Bearbeiten*; sonst eigene Schritte im eigenen Onboarding abhaken (alle Rollen) | – | – |
+| Onboarding löschen | ✓ (protokolliert) | – | – | – |
 | Seiten und Werkzeuge für Externe | ✓ freigeben | Extern: nur freigegebene Seiten und Werkzeuge | – | – |
 | Nutzer: Kennwort/2FA zurücksetzen, sperren, abmelden | ✓ (nur Konten mit Werkbank-Zugang, nie das eigene) | – | – | – |
 | Härtungsübersicht | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
@@ -160,7 +174,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
 4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
-5. vCenter-Zugang (falls benötigt und gesondert beantragt): unter *Einstellungen → Nutzer*, Spalte *vCenter*. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.vcenter_grant`.
+5. Oberflächen hinter dem Bastion (vCenter, ISP, ISP Plus, Proxy …; nur die benötigten und gesondert beantragten): unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.bastion_grant` (mit Name der Oberfläche).
 6. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
 7. Die Person richtet am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, „Vault entsperren“).
 
@@ -174,8 +188,8 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 ## Entzug
 
-* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen (beendet die Sitzungen sofort). Das entzieht auch den vCenter-Zugang (`/vCenter-Admins`); eine offene Sitzung am vCenter-Bastion endet bei der nächsten Erneuerung (höchstens 4 Minuten).
-* Nur den vCenter-Zugang entziehen: Spalte *vCenter* abwählen (Protokoll `user.vcenter_revoke`, Sitzungen werden beendet).
+* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen (beendet die Sitzungen sofort). Das entzieht auch alle Oberflächen des Bastions (Gruppen `/Bastion/<name>`); eine offene Sitzung am vCenter-Bastion endet bei der nächsten Erneuerung (höchstens 4 Minuten).
+* Nur einzelne Oberflächen des Bastions entziehen: deren Spalte abwählen (Protokoll `user.bastion_revoke`, Sitzungen werden beendet, andere Oberflächen bleiben).
 * Prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
 * Vault-TOTP der Person unter „TOTP-Zugänge“ zurücksetzen.
 * War die Person schlüsselverwahrend: Rekey (Kryptokonzept).
@@ -221,3 +235,6 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.1 | Dezember 2026 | Seite *Sicherheit* nur Admin (nicht freigebbar); quartalsweise Zugriffsüberprüfung für Werkbank, Portal und Keycloak mit PDF-Nachweis |
 | 1.1 | Dezember 2026 | Rolle Extern: Seiten wie bei UHD und Abteilungsleitern freigebbar (Aus/Lesen/Bearbeiten) |
 | 1.2 | Dezember 2026 | Server-Steckbrief (Abschnitte je Freigabe), Zertifikats-Ablauf, SSH auf mehreren Servern, Vault-Hygiene (nur Admins) |
+| 1.3 | Dezember 2026 | Sicherheit, Zertifikats-Ablauf und Onboarding intern freigebbar (Standard Aus, Migration 035); SSH und Remote Desktop in der Rollenliste, fest Admin; Patch-Stand und SSH-/RDP-Sitzungen unter *Sicherheit*; Zugriffsüberprüfung nie über den eigenen Zugriff |
+| 1.4 | Dezember 2026 | *Sicherheit* wieder fest nur Admin (nicht freigebbar, Migration 037); Patch-Stand für andere Rollen nur im Server-Steckbrief |
+| 1.5 | Dezember 2026 | Datei-Konverter entfernt (Freigaben gelöscht, Migration 042); kein Datei-Upload in der Dokumentation |

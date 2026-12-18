@@ -71,6 +71,7 @@ ADMIN_USERS="${ADMIN_USERS:-}" ADMIN_CIDR="${ADMIN_CIDR:-all}" ALLOW_CIDR="${ALL
 PROXY_URL="${PROXY_URL:-}" NO_PROXY_EXTRA="${NO_PROXY_EXTRA:-}" CRYPTO_MIN_RSA="${CRYPTO_MIN_RSA:-}"
 CA_FILE="${CA_FILE:-}" BW_PKI_CA="${BW_PKI_CA:-1}" TLS_CERT="${TLS_CERT:-}" TLS_KEY="${TLS_KEY:-}"
 NTP_SERVERS="${NTP_SERVERS:-}" LOG_SERVER="${LOG_SERVER:-}" BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+LOG_CLIENT_PAKET="${LOG_CLIENT_PAKET:-}"
 STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
 COCKPIT="${COCKPIT:-no}" COCKPIT_CIDR="${COCKPIT_CIDR:-all}"
@@ -83,12 +84,41 @@ RDP_ALLOW_CIDR="${RDP_ALLOW_CIDR:-}" RDP_SECURITY="${RDP_SECURITY:-}"
 cidr_ok() { [[ "$1" == all || "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; }
 cidr_ok "$ADMIN_CIDR" || die "ADMIN_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
 cidr_ok "$ALLOW_CIDR" || die "ALLOW_CIDR muss ein Netz (10.10.0.0/24) oder 'all' sein."
-[[ -z "$BACKUP_AGE_RECIPIENT" || "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] \
-  || die "BACKUP_AGE_RECIPIENT ist kein gültiger age-Schlüssel (age1…)."
-for s in $NTP_SERVERS; do
-  [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]] \
-    || die "NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?). Interne Zeitserver eintragen, z. B. NTP_SERVERS=\"dc01.meine.domain 10.0.0.10\"."
-done
+# Nicht kritische Angaben: ungültige oder Beispielwerte werden übergangen (Warnung + Hinweis am Ende),
+# die Installation bzw. das Update läuft weiter.
+HINTS=()
+if [[ -n "$BACKUP_AGE_RECIPIENT" && ! "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]]; then
+  warn "BACKUP_AGE_RECIPIENT ist kein gültiger age-Schlüssel (age1…) – wird ignoriert."
+  HINTS+=("BACKUP_AGE_RECIPIENT in ${CONF} ist ungültig (Beispielwert?) und wurde ignoriert. Echten Schlüssel (age1…) eintragen oder Zeile leeren.")
+  BACKUP_AGE_RECIPIENT=""
+fi
+if [[ -n "$LOG_SERVER" && ( ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ || "$LOG_SERVER" =~ (deine|firma\.|example|beispiel) ) ]]; then
+  warn "LOG_SERVER '${LOG_SERVER}' ist kein gültiger Log-Server – wird ignoriert (lokale Protokolle bleiben)."
+  HINTS+=("LOG_SERVER in ${CONF} ist ungültig und wurde ignoriert. Format host oder host:port (z. B. logserver.firma.local, Port 6514) oder Zeile leeren.")
+  LOG_SERVER=""
+fi
+# Zeitserver: leer oder nur Beispielwerte (z. B. dc01.deine.domäne) = interne Standard-Zeitserver.
+# Beispielwerte werden in der Konfiguration gleich ersetzt, damit sie dort nicht stehen bleiben.
+DEFAULT_NTP_SERVERS="11.192.113.138 158.32.128.47"
+ntp_ok=() ntp_bad=() NTP_CHANGED=no
+if [[ ! "$NTP_SERVERS" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[:space:]]*$ ]]; then
+  for s in $NTP_SERVERS; do
+    if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then ntp_ok+=("$s"); else ntp_bad+=("$s"); fi
+  done
+  if (( ${#ntp_bad[@]} )); then
+    warn "NTP_SERVERS: Beispielwert ${ntp_bad[*]} übergangen."
+    if (( ! ${#ntp_ok[@]} )); then
+      sed -i -E "s|^NTP_SERVERS=.*|NTP_SERVERS=\"${DEFAULT_NTP_SERVERS}\"|" "$CONF" \
+        && ok "NTP_SERVERS in ${CONF} auf die internen Zeitserver gesetzt: ${DEFAULT_NTP_SERVERS}"
+    fi
+  fi
+  NTP_SERVERS="${ntp_ok[*]}"
+  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
+  # geänderte Zeitserver gegenüber dem System: Härtung muss die chrony-Quellen neu schreiben
+  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+  [[ "$ntp_now" == "$NTP_SERVERS" ]] || NTP_CHANGED=yes
+fi
+NTP_SERVERS_RAW="$NTP_SERVERS"
 for f in "$CA_FILE" "$TLS_CERT" "$TLS_KEY"; do [[ -z "$f" || -r "$f" ]] || die "Datei ${f} nicht lesbar."; done
 [[ -n "$TLS_CERT" && -z "$TLS_KEY" || -z "$TLS_CERT" && -n "$TLS_KEY" ]] && die "TLS_CERT und TLS_KEY nur gemeinsam angeben."
 
@@ -212,14 +242,36 @@ else warn "Keycloak antwortet nicht mit 200 (HTTP ${code:-keine Verbindung}). Fi
 
 # -----------------------------------------------------------------------------
 step 4 "Host härten (dauert 5–15 Minuten)"
+# Nur die Zeitserver nachziehen, wenn die Härtung sonst übersprungen wird (Update ohne --redo-hardening)
+apply_ntp() {
+  [[ "$NTP_CHANGED" == yes && -n "$NTP_SERVERS" ]] || return 0
+  command -v chronyc >/dev/null || dnf -y -q install chrony >/dev/null || { warn "chrony fehlt – Zeitserver nicht gesetzt"; return 0; }
+  install -d -m 0755 /etc/chrony.d
+  printf 'server %s iburst\n' $NTP_SERVERS > /etc/chrony.d/90-werkbank-sources.conf
+  chmod 0644 /etc/chrony.d/90-werkbank-sources.conf
+  restorecon /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null || true
+  grep -qE '^\s*(confdir|include)\s+/etc/chrony\.d' /etc/chrony.conf || printf '\n# Admin-Werkbank: zusätzliche Zeitquellen\nconfdir /etc/chrony.d\n' >> /etc/chrony.conf
+  sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
+  systemctl enable --now chronyd >/dev/null 2>&1; systemctl restart chronyd && ok "Zeitserver gesetzt: ${NTP_SERVERS}" || warn "chronyd konnte nicht neu starten"
+}
+# Log-Weiterleitung auch bei --update bzw. ohne erneute Härtung einrichten/aktualisieren (nicht kritisch)
+apply_log() {
+  [[ -n "$LOG_SERVER" ]] || return 0
+  local lc=(--server "$LOG_SERVER"); [[ -n "$LOG_CLIENT_PAKET" ]] && lc+=(--paket "$LOG_CLIENT_PAKET")
+  if bash "${SRC}/frontend/public/agent/werkbank-log-client.sh" "${lc[@]}"; then ok "Log-Weiterleitung an ${LOG_SERVER} aktiv (TLS)"
+  else
+    warn "Log-Weiterleitung an ${LOG_SERVER} nicht eingerichtet – Protokolle bleiben lokal."
+    HINTS+=("Log-Server: Zertifikatspaket fehlt. Auf dem Log-Server 'sudo logserver-ctl client-neu ${WERKBANK_HOSTNAME%%.*} <IP>' ausführen, Paket kopieren, in ${CONF} LOG_CLIENT_PAKET=<pfad> setzen und erneut mit --update (siehe README im Repo logserver).")
+  fi
+}
 if [[ "$UPDATE" == yes ]]; then
-  ok "übersprungen (--update)"
+  ok "übersprungen (--update)"; apply_ntp; apply_log
 elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
-  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"
+  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
       INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
-      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS" LOG_SERVER="$LOG_SERVER" \
+      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" LOG_CLIENT_PAKET="$LOG_CLIENT_PAKET" \
       COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" \
       "${SRC}/fedora-hardening/scripts/harden.sh"
   done_mark harden
@@ -228,7 +280,7 @@ fi
 if command -v chronyc >/dev/null; then
   for _ in 1 2 3 4 5 6; do n="$(chronyc -n sources 2>/dev/null | grep -c '^\^' || true)"; [[ "$n" -gt 0 ]] && break; sleep 5; done
   if [[ "${n:-0}" -eq 0 ]]; then
-    warn "Keine Zeitquelle erreichbar. Interne Zeitserver eintragen: NTP_SERVERS=\"dc01.firma.local dc02.firma.local\" in ${CONF}, dann erneut mit --redo-hardening."
+    warn "Keine Zeitquelle erreichbar (${NTP_SERVERS:-öffentliche}). UDP 123 zu den Zeitservern freigeben oder NTP_SERVERS in ${CONF} anpassen, dann erneut mit --redo-hardening."
   else ok "Zeitquellen: ${n}"; fi
 fi
 
@@ -425,15 +477,25 @@ ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 # -----------------------------------------------------------------------------
 bao_ready=no
 [[ -s "${APP_DIR}/secrets/openbao/role_id" ]] && bao_ready=yes
+# oder über die Vault-Seite eingerichtet (Zugangsdaten im Backend-Volume)
+[[ $bao_ready == no ]] && as_wb bash -c "cd '${APP_DIR}' && docker compose exec -T backend test -s /var/lib/werkbank-bao/role_id" >/dev/null 2>&1 && bao_ready=yes
+# Darf die Werkbank OpenBao versiegeln (Knopf „Versiegeln“ auf der Vault-Seite)? Nur prüfen, Einrichten braucht 3 Verwahrende.
+seal_state=""
+if [[ $bao_ready == yes ]]; then
+  if as_wb bash -c "cd '${APP_DIR}' && timeout 30 ./scripts/openbao-seal-recht.sh --pruefen" >/dev/null 2>&1; then seal_state=ok
+  else seal_state=missing; fi
+fi
 cat <<EOF
 
 $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
 
   1. Keycloak (Rollen, Clients, Nutzerverwaltung):
        sudo ${APP_DIR}/install/keycloak-setup.sh
-  2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
+  2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden, am einfachsten auf der Vault-Seite (OpenBao einrichten), sonst:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
        sudo werkbank-ctl ./scripts/openbao-init.sh
        sudo werkbank-ctl docker compose up -d --force-recreate backend
+     Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende, auch direkt im Dialog Vault → Versiegeln):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')
+       sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
   3. Backup: BACKUP_AGE_RECIPIENT in ${APP_DIR}/.env $( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && printf '(gesetzt)' || printf '(FEHLT)'), dann
        sudo werkbank-ctl ./scripts/backup.sh
   4. Server neu starten (Bootparameter der Härtung):  systemctl reboot
@@ -443,3 +505,7 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
 
 Protokoll dieser Installation: ${LOG}
 EOF
+if (( ${#HINTS[@]} )); then
+  printf '\n\033[1;33mHinweise zur Konfiguration (nicht kritisch, Installation lief trotzdem durch):\033[0m\n'
+  for h in "${HINTS[@]}"; do printf '   \033[33m!\033[0m %s\n' "$h"; done
+fi

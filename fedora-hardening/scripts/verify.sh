@@ -33,7 +33,11 @@ if ! grep -q '^permitrootlogin ' <<<"$SSHD_T"; then
     | awk 'tolower($1)=="match"{exit} /^[[:space:]]*($|#)/{next} tolower($1)=="include"{next} {k=tolower($1); if(!(k in s)){s[k]=1; $1=k; if(NF==2) $2=tolower($2); print}}')"
 fi
 sshv() { awk -v k="$1" '$1==k{print tolower($2); exit}' <<<"$SSHD_T"; }
+# Ist-Werte für den Bericht (Werkbank zeigt sie je Prüfung): "Ist: schlüssel=wert, …"
+ist() { local k o=""; for k in "$@"; do o+="${o:+, }$k=$(sshv "$k" | tr -d '"')"; [[ -z "$(sshv "$k")" ]] && o+="(nicht gesetzt)"; done; printf 'Ist: %s' "$o"; }
 
+# Rolle aus harden.sh: werkbank (Standard) oder logserver (zentraler Log-Server, ohne Docker)
+ROLE=$(awk -F= '$1=="SERVER_ROLE"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null); ROLE="${ROLE:-werkbank}"
 echo "Härtungsprüfung $(hostname -f 2>/dev/null || cat /etc/hostname) – $(date -Is)$([[ $IS_WSL == yes ]] && echo ' – WSL2')"
 sec "SELinux"
 chk_k "SELinux enforcing"                     '[[ $(getenforce) == Enforcing ]]'
@@ -44,31 +48,33 @@ else
   # und seine Hilfsprogramme (awk, ps, sort …) selbst unconfined_service_t. systemd startet jeden Dienst in
   # einer eigenen Sitzung – alles mit derselben Sitzungs-ID gehört zu dieser Prüfung.
   mysid=$(ps -o sid= -p $$ 2>/dev/null | tr -d ' ')
-  unc=$(ps -eo label=,sid=,comm= 2>/dev/null | awk -v me="${mysid:-x}" '$1 ~ /unconfined_service_t/ && $2 != me {print $3}' | sort -u | paste -sd, -)
+  # Ebenfalls ausgenommen: eigene, per systemd abgeschottete Hilfsdienste (nur lesend bzw. kurz laufend) –
+  # werkbank-log-container (Container-Protokolle ins Journal) und die Log-Server-Timer.
+  unc=$(ps -eo label=,sid=,unit=,comm= 2>/dev/null | awk -v me="${mysid:-x}" '$1 ~ /unconfined_service_t/ && $2 != me && $3 !~ /^(werkbank-log-container|logserver-wartung|logserver-pruefung|werkbank-security-report)\.service$/ {print $4}' | sort -u | paste -sd, -)
   if [[ -z "$unc" ]]; then pass "Keine Dienste ohne SELinux-Einschränkung"; else fail "Keine Dienste ohne SELinux-Einschränkung" "unconfined_service_t: $unc"; fi
 fi
 chk_k "Boolean container_manage_cgroup=off"   '[[ $(getsebool container_manage_cgroup | awk "{print \$3}") == off ]]'
 sec "SSH"
-chk "PermitRootLogin no"                      '[[ $(sshv permitrootlogin) == no ]]'
-chk "PasswordAuthentication no"               '[[ $(sshv passwordauthentication) == no ]]'
-chk "KbdInteractiveAuthentication no"         '[[ $(sshv kbdinteractiveauthentication) == no ]]'
-chk "X11Forwarding no"                        '[[ $(sshv x11forwarding) == no ]]'
-chk "AllowTcpForwarding no"                   '[[ $(sshv allowtcpforwarding) == no ]]'
-chk "MaxAuthTries <= 3"                       '(( $(sshv maxauthtries) <= 3 ))'
-chk "Keine CBC-/SHA1-Algorithmen"             '[[ -n "$SSHD_T" ]] && ! grep -E "^(ciphers|macs) " <<<"$SSHD_T" | grep -qiE "cbc|hmac-sha1|md5"'
-chk "PermitEmptyPasswords no"                 '[[ $(sshv permitemptypasswords) == no ]]'
-chk "AllowAgentForwarding no"                 '[[ $(sshv allowagentforwarding) == no ]]'
-chk "PermitUserEnvironment no"                '[[ $(sshv permituserenvironment) == no ]]'
-chk "MaxSessions <= 4"                        '(( $(sshv maxsessions) <= 4 ))'
-chk "LoginGraceTime <= 60 s"                  '(( $(sshv logingracetime) <= 60 ))'
-chk "Leerlauf-Trennung (ClientAlive)"         '(( $(sshv clientaliveinterval) > 0 && $(sshv clientaliveinterval) <= 300 && $(sshv clientalivecountmax) <= 3 ))'
-chk "Nur Gruppe sshusers darf sich anmelden"  '[[ $(sshv allowgroups) == sshusers ]]'
-chk "LogLevel VERBOSE (Schlüssel-Fingerprint im Log)" '[[ $(sshv loglevel) == verbose ]]'
-chk "Anmeldehinweis (Banner)"                 '[[ $(sshv banner) == /etc/issue.net && -s /etc/issue.net ]]'
-chk "RSA-Schlüssel >= 3072 Bit"               '(( $(sshv requiredrsasize) >= 3072 ))'
-chk "HostbasedAuthentication no, IgnoreRhosts yes" '[[ $(sshv hostbasedauthentication) == no && $(sshv ignorerhosts) == yes ]]'
-chk "Kein Tunnel/GatewayPorts/Kompression"     '[[ $(sshv permittunnel) == no && $(sshv gatewayports) == no && $(sshv compression) == no ]]'
-chk "StrictModes yes"                         '[[ $(sshv strictmodes) == yes ]]'
+chk "PermitRootLogin no"                      '[[ $(sshv permitrootlogin) == no ]]' "$(ist permitrootlogin)"
+chk "PasswordAuthentication no"               '[[ $(sshv passwordauthentication) == no ]]' "$(ist passwordauthentication)"
+chk "KbdInteractiveAuthentication no"         '[[ $(sshv kbdinteractiveauthentication) == no ]]' "$(ist kbdinteractiveauthentication)"
+chk "X11Forwarding no"                        '[[ $(sshv x11forwarding) == no ]]' "$(ist x11forwarding)"
+chk "AllowTcpForwarding no"                   '[[ $(sshv allowtcpforwarding) == no ]]' "$(ist allowtcpforwarding)"
+chk "MaxAuthTries <= 3"                       '(( $(sshv maxauthtries) <= 3 ))' "$(ist maxauthtries)"
+chk "Keine CBC-/SHA1-Algorithmen"             '[[ -n "$SSHD_T" ]] && ! grep -E "^(ciphers|macs) " <<<"$SSHD_T" | grep -qiE "cbc|hmac-sha1|md5"' "$(grep -E '^(ciphers|macs) ' <<<"$SSHD_T" | tr -s ' ' | paste -sd';' - | sed 's/;/; /g' | cut -c1-400)"
+chk "PermitEmptyPasswords no"                 '[[ $(sshv permitemptypasswords) == no ]]' "$(ist permitemptypasswords)"
+chk "AllowAgentForwarding no"                 '[[ $(sshv allowagentforwarding) == no ]]' "$(ist allowagentforwarding)"
+chk "PermitUserEnvironment no"                '[[ $(sshv permituserenvironment) == no ]]' "$(ist permituserenvironment)"
+chk "MaxSessions <= 4"                        '(( $(sshv maxsessions) <= 4 ))' "$(ist maxsessions)"
+chk "LoginGraceTime <= 60 s"                  '(( $(sshv logingracetime) <= 60 ))' "$(ist logingracetime)"
+chk "Leerlauf-Trennung (ClientAlive)"         '(( $(sshv clientaliveinterval) > 0 && $(sshv clientaliveinterval) <= 300 && $(sshv clientalivecountmax) <= 3 ))' "$(ist clientaliveinterval clientalivecountmax)"
+chk "Nur Gruppe sshusers darf sich anmelden"  '[[ $(sshv allowgroups) == sshusers ]]' "$(ist allowgroups)"
+chk "LogLevel VERBOSE (Schlüssel-Fingerprint im Log)" '[[ $(sshv loglevel) == verbose ]]' "$(ist loglevel)"
+chk "Anmeldehinweis (Banner)"                 '[[ $(sshv banner) == /etc/issue.net && -s /etc/issue.net ]]' "$(ist banner)"
+chk "RSA-Schlüssel >= 3072 Bit"               '(( $(sshv requiredrsasize) >= 3072 ))' "$(ist requiredrsasize)"
+chk "HostbasedAuthentication no, IgnoreRhosts yes" '[[ $(sshv hostbasedauthentication) == no && $(sshv ignorerhosts) == yes ]]' "$(ist hostbasedauthentication ignorerhosts)"
+chk "Kein Tunnel/GatewayPorts/Kompression"     '[[ $(sshv permittunnel) == no && $(sshv gatewayports) == no && $(sshv compression) == no ]]' "$(ist permittunnel gatewayports compression)"
+chk "StrictModes yes"                         '[[ $(sshv strictmodes) == yes ]]' "$(ist strictmodes)"
 chk "Private Host-Schlüssel nur für root"     '! find /etc/ssh -maxdepth 1 -name "ssh_host_*_key" -perm /037 | grep -q .'
 chk "sshd_config nur für root (0600)"         '[[ $(stat -c %a /etc/ssh/sshd_config) == 600 ]]'
 # Zweiter Faktor: FIDO2-Hardwareschlüssel (sk-…) sind zugelassen; erfüllt, wenn alle Admin-Schlüssel solche sind
@@ -89,7 +95,15 @@ if grep -q '^ADMIN_CIDR=all' /etc/werkbank/hardening.env 2>/dev/null; then
 else
   chk "SSH nur aus dem Admin-Netz"            'firewall-cmd --zone=werkbank --list-rich-rules | grep "service name=\"ssh\"" | grep -q "source address"'
 fi
-chk "Weiterleitung 443->8443"                 'firewall-cmd --zone=werkbank --list-forward-ports | grep -q "port=443:proto=tcp:toport=8443"'
+if [[ "$ROLE" == logserver ]]; then
+  LPORT=$(awk -F= '$1=="LOG_PORT"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null); LPORT="${LPORT:-6514}"
+  ls_fw_ok() { local all; all="$(firewall-cmd --zone=werkbank --list-all 2>/dev/null)"
+    ! firewall-cmd --zone=werkbank --list-services | grep -qwE "https?|cockpit" && [[ -z "$(firewall-cmd --zone=werkbank --list-forward-ports)" ]] \
+      && grep -qE "(ports:.*\b${LPORT}/tcp|port=\"${LPORT}\")" <<<"$all"; }
+  chk "Log-Server: nur SSH und Syslog-TLS offen"   'ls_fw_ok' "Port ${LPORT}/tcp, Netze: $(awk -F= '$1=="LOG_CLIENT_CIDR"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null)"
+else
+  chk "Weiterleitung 443->8443"                 'firewall-cmd --zone=werkbank --list-forward-ports | grep -q "port=443:proto=tcp:toport=8443"'
+fi
 # Cockpit: nur wenn bewusst freigegeben (COCKPIT=yes in /etc/werkbank/hardening.env), dann nur per TLS
 if grep -q '^COCKPIT=yes' /etc/werkbank/hardening.env 2>/dev/null; then
   chk "Cockpit (9090) freigegeben, nur TLS"   'systemctl is-active cockpit.socket && ! grep -qiE "^\s*AllowUnencrypted\s*=\s*true" /etc/cockpit/cockpit.conf 2>/dev/null' "bewusst freigegeben (COCKPIT=yes)"
@@ -181,10 +195,17 @@ chk "journald Seal=yes"                       'grep -rq "^Seal=yes" /etc/systemd
 chk "journald Größen- und Aufbewahrungslimit"  'grep -rqs "^SystemMaxUse=" /etc/systemd/journald.conf.d/ && grep -rqs "^MaxRetentionSec=" /etc/systemd/journald.conf.d/'
 chk_k "auditd: Anhalten bei voller Platte"    'grep -qE "^disk_full_action\s*=\s*halt" /etc/audit/auditd.conf'
 LOG_SERVER=$(awk -F= '$1=="LOG_SERVER"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null)
-if [[ -n "$LOG_SERVER" ]]; then
-  chk "Weiterleitung an zentralen Log-Server" 'systemctl is-active rsyslog && [[ -s /etc/rsyslog.d/90-werkbank-remote.conf ]]' "$LOG_SERVER"
+RFWD=/etc/rsyslog.d/90-werkbank-remote.conf
+if [[ "$ROLE" == logserver ]]; then
+  pass "Weiterleitung an zentralen Log-Server" "dieser Server IST der zentrale Log-Server"
+elif [[ -s "$RFWD" ]]; then
+  # Eingerichtet (über LOG_SERVER oder werkbank-log-client.sh): nur TLS mit Prüfung des Log-Server-Zertifikats zählt
+  chk "Weiterleitung an zentralen Log-Server" 'systemctl is-active rsyslog && grep -q "StreamDriverMode=\"1\"" "$RFWD" && grep -q "x509/name" "$RFWD"' \
+    "$(sed -n 's/.*target="\([^"]*\)" port="\([0-9]*\)".*/\1:\2/p' "$RFWD" | head -1), TLS mit Zertifikatsprüfung"
+elif [[ -n "$LOG_SERVER" ]]; then
+  fail "Weiterleitung an zentralen Log-Server" "LOG_SERVER=${LOG_SERVER} gesetzt, aber nicht eingerichtet (Zertifikatspaket fehlt) – README im Repo logserver, Server anbinden"
 else
-  skip "Weiterleitung an zentralen Log-Server" "Kein Log-Server angegeben (harden.sh mit LOG_SERVER=host:port erneut ausführen). Bis dahin: Protokolle lokal, gegen Manipulation versiegelt (journald FSS, auditd immutable, Werkbank-Hashkette) und im täglichen Backup."
+  skip "Weiterleitung an zentralen Log-Server" "Kein Log-Server angegeben (harden.sh mit LOG_SERVER=host erneut ausführen, siehe README im Repo logserver). Bis dahin: Protokolle lokal, gegen Manipulation versiegelt (journald FSS, auditd immutable, Werkbank-Hashkette) und im täglichen Backup."
 fi
 sec "Updates & Integrität"
 chk "dnf-automatic Timer aktiv"               'systemctl is-active dnf5-automatic.timer || systemctl is-active dnf-automatic.timer'
@@ -238,13 +259,36 @@ fi
 skip "FIPS-Modus" "Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen)."
 
 sec "Schutz vor Schadprogrammen & Angriffen"
-skip "Virenschutz (ClamAV)" "Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; Uploads (Zertifikate, CSV) werden im Backend nur geparst, nie ausgeführt."
+skip "Virenschutz (ClamAV)" "Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; keine Datei-Uploads, einzig Zertifikate (.p12) werden im Backend nur geparst, nie ausgeführt."
 skip "fail2ban / IP-Sperren" "Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx."
 opt "USBGuard (USB-Geräte freigeben)" 'systemctl is-active usbguard' \
   "Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren."
 if [[ $(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null) == 1 ]]; then pass "IPv6 deaktiviert"
 else skip "IPv6 deaktiviert" "IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet."; fi
 
+if [[ "$ROLE" == logserver ]]; then
+sec "Log-Server"
+LS_ENV=/etc/logserver/logserver.env; LS_PORT=$(awk -F= '$1=="LOG_PORT"{v=$2} END{print v}' "$LS_ENV" 2>/dev/null); LS_PORT="${LS_PORT:-6514}"
+chk "rsyslog empfängt nur per TLS mit Client-Zertifikat" 'systemctl is-active rsyslog && grep -q "streamDriver.mode=\"1\"" /etc/rsyslog.conf && grep -q "x509/name" /etc/rsyslog.conf && ! grep -qE "imudp|imrelp|imptcp" /etc/rsyslog.conf' "Port ${LS_PORT}, GnuTLS, Namensliste der Log-CA"
+chk "Port ${LS_PORT} lauscht"                   'ss -Hltn "( sport = :${LS_PORT} )" | grep -q .'
+chk "TLS 1.0/1.1 abgelehnt (Log-Empfang)"       '! timeout 5 openssl s_client -connect 127.0.0.1:${LS_PORT} -tls1_1 </dev/null 2>/dev/null | grep -q "Cipher is [A-Z]"'
+chk "Log-CA-Schlüssel nur für root"             '[[ -f /etc/pki/logserver/ca.key && $(stat -c %a /etc/pki/logserver/ca.key) =~ ^[46]00$ && $(stat -c %a /etc/pki/logserver) == 700 ]]'
+chk "Server-Zertifikat noch > 30 Tage gültig"   'openssl x509 -in /etc/pki/logserver/server.pem -noout -checkend 2592000' "bis $(openssl x509 -in /etc/pki/logserver/server.pem -noout -enddate 2>/dev/null | cut -d= -f2)"
+chk "Ablage nur für root (0700)"               '[[ $(stat -c %a /var/log/remote) == 700 ]]'
+opt "Ablage auf eigenem Dateisystem"           '[[ $(findmnt -n -o TARGET -T /var/log/remote) == /var/log/remote ]]' \
+  "Nicht eingerichtet: /var/log/remote liegt auf $(findmnt -n -o TARGET -T /var/log/remote 2>/dev/null). Risiko: volle Protokollplatte hält auditd/System an. Kompensation: Platzwarnung ab DISK_WARN_PCT, Aufbewahrungsfrist."
+use=$(df -P /var/log/remote 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}')
+chk "Speicher für Protokolle unter 85 %"        '(( ${use:-100} < 85 ))' "${use:-?} % belegt"
+chk "Wartung aktiv (append-only, Versiegeln, Aufbewahrung)" 'systemctl is-active logserver-wartung.timer && [[ $(systemctl show logserver-wartung.service -p Result --value) == success ]]'
+chk "Laufende Tagesdateien append-only"         '! find /var/log/remote -mindepth 2 -maxdepth 2 -type f -name "$(date +%F).log" -mmin +70 -exec lsattr {} + 2>/dev/null | cut -d" " -f1 | grep -qv a'
+chk "Siegelkette intakt (schnell)"              '/usr/local/sbin/logserver-ctl pruefen --schnell'
+lp=$(cat /var/lib/logserver/letzte-pruefung 2>/dev/null)
+if [[ -z "$lp" ]]; then skip "Vollprüfung der Siegelkette (wöchentlich)" "Noch nicht gelaufen (sonntags 03:40, sofort: sudo logserver-ctl pruefen)."
+else chk "Vollprüfung der Siegelkette (wöchentlich)" '[[ $(cut -d"|" -f3 <<<"$lp") == 0 ]] && (( $(date +%s) - $(date -d "$(cut -d"|" -f1 <<<"$lp")" +%s) < 8*86400 ))' "$(cut -d'|' -f1 <<<"$lp"): $(cut -d'|' -f3 <<<"$lp") Abweichung(en)"; fi
+chk "Audit-Regeln für empfangene Protokolle"    'auditctl -l 2>/dev/null | grep -q "logserver-loeschen"'
+chk "Unnötige Dienste aus (cups/avahi)"       '! systemctl is-active cups avahi-daemon'
+chk "Keine Container-Laufzeit"                 '! systemctl is-active docker.service podman.socket containerd.service'
+else
 sec "Container"
 chk "Rootful Docker deaktiviert"              '! systemctl is-active docker.service'
 chk "br_netfilter geladen (icc=false)"        '[[ -d /proc/sys/net/bridge ]]'
@@ -256,6 +300,7 @@ chk "Docker: no-new-privileges"               'grep -q "\"no-new-privileges\": *
 chk "Docker: keine Kommunikation zwischen Containern (icc=false)" 'grep -q "\"icc\": *false" "$DJ"'
 chk "Docker: Logrotation"                     'grep -q "max-size" "$DJ"'
 skip "Docker: SELinux-Labels für Container" "Rootless Docker unterstützt SELinux-Labels nur eingeschränkt (selinux-enabled=false). Kompensation: Container laufen unter einem unprivilegierten Dienstkonto (User-Namespace), read_only, cap_drop ALL, no-new-privileges; der Host selbst bleibt SELinux-enforcing."
+fi
 echo
 na_txt=""; (( nas > 0 )) && na_txt=" – ${nas} Kontrolle(n) nicht anwendbar"
 (( skips > 0 )) && na_txt+=" – ${skips} Maßnahme(n) bewusst nicht umgesetzt (mit Begründung)"

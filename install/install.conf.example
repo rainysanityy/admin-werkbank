@@ -48,10 +48,15 @@ TLS_CERT=
 TLS_KEY=
 
 # --- Betrieb (optional) ---------------------------------------------------------
-# Zeitserver (Leerzeichen-getrennt); leer = Fedora-Standard
-NTP_SERVERS=
-# Zentraler Log-Server host:port (TCP); leer = keine Weiterleitung
+# Zeitserver (Leerzeichen-getrennt). Leer = interne Zeitserver 11.192.113.138 158.32.128.47,
+# oeffentlich = Fedora-Pool
+NTP_SERVERS="11.192.113.138 158.32.128.47"
+# Zentraler Log-Server (README im Repo logserver): host oder host:port (Standard-Port 6514, nur TLS mit
+# Client-Zertifikat); leer = keine Weiterleitung
 LOG_SERVER=
+# Zertifikatspaket vom Log-Server (logserver-ctl client-neu/-signieren), z. B. /root/werkbank-log.tar.gz;
+# leer = bereits eingespieltes Paket verwenden (werkbank-log-client.sh --paket …)
+LOG_CLIENT_PAKET=
 # Cockpit-Weboberfläche (https://<server>:9090, nur TLS, Anmeldung mit lokalem Konto) freigeben: yes|no
 COCKPIT=no
 # optional nur aus diesem Netz (z. B. 10.10.0.0/24), Default alle Netze

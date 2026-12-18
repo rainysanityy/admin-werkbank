@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { CertEntry, CertList, CertSource } from '../api/types';
+import { pageLevel, useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi } from '../components/ui';
 import { fmtDate } from '../util/format';
@@ -18,6 +19,9 @@ type Range = 'soon' | '90' | 'all';
 
 export default function Certificates() {
   const { data, error, loading } = useApi(() => api.get<CertList>('/api/certs'), []);
+  const { me } = useAuth();
+  // Verweise nur auf Seiten, die die Rolle öffnen darf (Vault nur Admins)
+  const canOpen = (c: CertEntry) => (c.source === 'vault' ? me.role === 'admin' : c.source === 'monitor' ? !!pageLevel(me, 'uptime') : !!pageLevel(me, 'server'));
   const [range, setRange] = useState<Range>('90');
   const [src, setSrc] = useState<CertSource | ''>('');
   const [q, setQ] = useState('');
@@ -61,9 +65,9 @@ export default function Certificates() {
               {list.map((c) => (
                 <tr key={`${c.source}:${c.id}`}>
                   <td>{fmtDate(c.not_after)}</td>
-                  <td><Link to={c.link}><strong>{c.name}</strong></Link>{c.subject ? <div className="body-s muted">{c.subject}</div> : c.source === 'monitor' ? <div className="body-s muted mono">{c.detail}</div> : null}</td>
+                  <td>{canOpen(c) ? <Link to={c.link}><strong>{c.name}</strong></Link> : <strong>{c.name}</strong>}{c.subject ? <div className="body-s muted">{c.subject}</div> : c.source === 'monitor' ? <div className="body-s muted mono">{c.detail}</div> : null}</td>
                   <td className="nowrap"><span className="row gap-xs cert-src"><Icon name={SOURCE[c.source].icon} size={18} /> {SOURCE[c.source].label}</span></td>
-                  <td>{c.host_id ? <Link className="mono" to={`/inventar/server/${c.host_id}`}>{c.host_name}</Link> : <span className="muted">–</span>}</td>
+                  <td>{!c.host_id ? <span className="muted">–</span> : pageLevel(me, 'server') ? <Link className="mono" to={`/inventar/server/${c.host_id}`}>{c.host_name}</Link> : <span className="mono">{c.host_name}</span>}</td>
                   <td className="body-s">{c.issuer || <span className="muted">–</span>}</td>
                   <td><span className={`chip ${certTone(c.days)}`}>{certDaysLabel(c.days)}</span></td>
                 </tr>

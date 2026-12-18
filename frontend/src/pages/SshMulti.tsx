@@ -12,6 +12,8 @@ import { api, DEMO } from '../api/client';
 import type { HostItem, SshKey, SshSnippet } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi } from '../components/ui';
+import { autoValues, fillVars, placeholders } from '../util/snippetVars';
+import { vaultUnlockPath } from '../util/vaultReturn';
 import { isVaultLocked } from './VaultLock';
 import { useXterm } from './Ssh';
 
@@ -151,7 +153,8 @@ export default function SshMulti() {
   const locked = isVaultLocked(keys.error);
   const off = status.data && !status.data.enabled;
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= MAX ? s : [...s, id]));
-  const ready = sel.length >= 2 && sel.length <= MAX && !!keyId && LOGIN_RE.test(login.trim()) && !!command.trim() && !off && !locked;
+  const openVars = placeholders([command]);
+  const ready = !openVars.length && sel.length >= 2 && sel.length <= MAX && !!keyId && LOGIN_RE.test(login.trim()) && !!command.trim() && !off && !locked;
 
   const openConfirm = () => { setErr(null); setRisky(!!snippet?.confirm); setAck(false); setAsk(true); };
   const start = async () => {
@@ -181,7 +184,7 @@ export default function SshMulti() {
         <div className="ssh-multi-grid">
           {run.hosts.map((h) => <Pane key={`${run.id}:${h.id}`} run={run} host={h} closeAll={closeAll} onPhase={(id, p) => setPhases((x) => (x[id] === p ? x : { ...x, [id]: p }))} />)}
         </div>
-        <p className="body-s muted">Jede Ausgabe ist eine eigene Sitzung mit Aufzeichnung (<Link to="/inventar/ssh">SSH-Sitzungen</Link>). In ein Fenster klicken, um dort weiterzutippen.</p>
+        <p className="body-s muted">Jede Ausgabe ist eine eigene Sitzung mit Aufzeichnung (<Link to="/sicherheit/ssh-sitzungen">SSH-Sitzungen</Link>). In ein Fenster klicken, um dort weiterzutippen.</p>
       </>
     );
   }
@@ -192,7 +195,7 @@ export default function SshMulti() {
         <Link className="btn outlined" to="/ssh"><Icon name="terminal" size={20} /> Einzelnes Terminal</Link>
       </PageHead>
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>).</div></div> : null}
-      {locked ? <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to="/vault">im Vault entsperren</Link>.</div></div>
+      {locked ? <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to={vaultUnlockPath('/ssh/mehrere')}>im Vault entsperren</Link> – danach geht es automatisch hierher zurück.</div></div>
         : <ErrorBanner error={keys.error ?? hosts.error ?? err} />}
       <div className="split">
         <section className="card stack">
@@ -219,14 +222,18 @@ export default function SshMulti() {
         <section className="card stack">
           <h2 className="title-m mt-0 mb-0">2. Befehl</h2>
           <div className="field"><label htmlFor="mm-snip">Schnellbefehl</label>
-            <select id="mm-snip" className="select" value={snippet?.id ?? ''} onChange={(e) => { const s = globalSnippets.find((x) => x.id === e.target.value) ?? null; setSnippet(s); if (s) setCommand(s.command); }}>
+            <select id="mm-snip" className="select" value={snippet?.id ?? ''} onChange={(e) => {
+              const s = globalSnippets.find((x) => x.id === e.target.value) ?? null; setSnippet(s);
+              if (s) { setCommand(s.command); void autoValues(placeholders([s.command])).then((v) => setCommand((c) => (c === s.command ? fillVars(c, v) : c))); }
+            }}>
               <option value="">– eigener Befehl –</option>
               {globalSnippets.map((s) => <option key={s.id} value={s.id}>{s.name}{s.confirm ? ' ⚠' : ''}</option>)}
             </select>
-            <span className="body-s muted">Nur Schnellbefehle „für alle Server“. Anlegen im Terminal über „Neu“.</span></div>
+            <span className="body-s muted">Nur Schnellbefehle „für alle Server“. Anlegen und ordnen unter <Link to="/ssh/schnellbefehle">SSH → Schnellbefehle</Link>.</span></div>
           <div className="field"><label htmlFor="mm-cmd">Befehl</label>
             <textarea id="mm-cmd" className="textarea mono" rows={4} value={command} maxLength={4000} spellCheck={false} autoCapitalize="off"
-              onChange={(e) => { setCommand(e.target.value); if (snippet && e.target.value !== snippet.command) setSnippet(null); }} placeholder="df -h" /></div>
+              onChange={(e) => { setCommand(e.target.value); if (snippet && e.target.value !== snippet.command) setSnippet(null); }} placeholder="df -h" />
+            {openVars.length ? <span className="body-s err-text">Platzhalter ersetzen: {openVars.map((v) => `{{${v}}}`).join(', ')}</span> : null}</div>
           <div className="form-grid two">
             <div className="field"><label htmlFor="mm-key">SSH-Schlüssel aus dem Vault</label>
               <select id="mm-key" className="select" value={keyId} onChange={(e) => { setKeyId(e.target.value); const k = keys.data?.find((x) => x.id === e.target.value); if (k?.username) setLogin(k.username); }}>

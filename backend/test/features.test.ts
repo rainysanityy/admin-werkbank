@@ -58,7 +58,7 @@ describe('Nutzerverwaltung', () => {
 
 import { diffTask, dueStep, normalizeLabels, sortBetween, type TaskRow } from '../src/routes/tasks.js';
 import { roleAllowed, uhdAllowed } from '../src/auth.js';
-import { pageOf } from '../src/pageAccess.js';
+import { pageOf, pagesOf } from '../src/pageAccess.js';
 
 describe('Rollenverwaltung: Seiten', () => {
   it('ordnet Schnittstellen den Seiten zu', () => {
@@ -70,6 +70,13 @@ describe('Rollenverwaltung: Seiten', () => {
     expect(pageOf('/api/subnets')).toBe('server');
     expect(pageOf('/api/stock/articles')).toBe('lager');
     for (const u of ['/api/vault', '/api/audit', '/api/admin/roles', '/api/tasksx', '/api/stockx', '/api/hostsx']) expect(pageOf(u)).toBeNull();
+    expect(pageOf('/api/certs')).toBe('zertifikate');
+    expect(pageOf('/api/onboarding/abc/steps')).toBe('onboarding');
+    expect(pageOf('/api/onboarding-templates/uhd')).toBe('onboarding');
+    // Patch-Stand gehört zu „Server & IPs“ (Steckbrief)
+    expect(pagesOf('/api/patches/abc')).toEqual(['server']);
+    // Sicherheit, SSH, RDP und Vault bleiben ohne Freigabe (nur Admins)
+    for (const u of ['/api/security/logins', '/api/access-reviews', '/api/ssh/sessions', '/api/rdp/sessions', '/api/vault/lock', '/api/onboardingx']) expect(pagesOf(u)).toEqual([]);
   });
 });
 

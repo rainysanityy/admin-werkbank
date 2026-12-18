@@ -1,8 +1,8 @@
 # Admin-Werkbank
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
-Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
-kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Datei-Konverter und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
+Aufgabenverwaltung für das Admin-Team (Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
+kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Firewall-Antrag und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
 Neu: **SSH-Terminal und Remotedesktop (RDP) im Browser** (Schlüssel bzw. Kennwort aus dem Vault, Zertifikat geprüft, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
@@ -40,7 +40,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
-    <td width="50%"><img src="docs/screenshots/82-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
+    <td width="50%"><img src="docs/screenshots/139-sicherheit-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> (unter Sicherheit) – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/92-doku-editor.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Texteditor wie Word, Versionen und Freigabe</sub></td>
@@ -48,7 +48,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/78-suche.png" alt="Suche"><br><sub><b>Globale Suche</b> – Strg+K über Server, Monitore, Aufgaben, Doku</sub></td>
-    <td width="50%"><img src="docs/screenshots/95-konverter-bild.png" alt="Datei-Konverter"><br><sub><b>Datei-Konverter</b> – Bilder, CSV/JSON, Base64, Zertifikate, nur im Browser</sub></td>
+    <td width="50%"><img src="docs/screenshots/111-firewall-antrag.png" alt="Firewall-Antrag"><br><sub><b>Firewall-Antrag</b> – nH-Secure-Regelwerksantrag als Original-Excelvorlage</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/94-whiteboard-icons.png" alt="Whiteboard-Icons"><br><sub><b>Whiteboard mit Icons</b> – Server, Netz, Firewall für Skizzen</sub></td>
@@ -75,7 +75,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/114-link-kategorien.png" alt="Kategorien sortieren"><br><sub><b>Kategorien verwalten</b> – sortieren, verschachteln, umbenennen</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
+    <td width="50%"><img src="docs/screenshots/138-rollen-sicherheit-onboarding.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten (auch Sicherheit, Zertifikats-Ablauf, Onboarding)</sub></td>
     <td width="50%"><img src="docs/screenshots/75-abteilungsleiter-uptime-lesen.png" alt="Nur lesen"><br><sub><b>Nur lesend freigegeben</b> – Abteilungsleiter sieht Uptime ohne Bearbeiten</sub></td>
   </tr>
   <tr>
@@ -83,7 +83,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/77-tablet-whiteboard.png" alt="Whiteboard Tablet"><br><sub><b>Whiteboard am Tablet</b> – zwei Finger zoomen, Doppeltipp bearbeitet</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Board mit Drag & Drop, Fälligkeit, Checkliste</sub></td>
+    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Kanban-Board mit eigenen Spalten, WIP-Limit, Bahnen, Drag & Drop</sub></td>
     <td width="50%"><img src="docs/screenshots/57-aufgabe-detail.png" alt="Aufgabe"><br><sub><b>Aufgabe</b> – Checkliste, Kommentare, Verlauf, Bezug zu Server/Monitor</sub></td>
   </tr>
   <tr>
@@ -159,7 +159,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/31-lager-bestand.png" alt="Lager"><br><sub><b>Lager</b> – Bestand, Mindestbestand, Nachbestellen</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/32-lager-geraete.png" alt="Geräte"><br><sub><b>Geräte</b> – Seriennummer, Inventarnummer, bei wem</sub></td>
+    <td width="50%"><img src="docs/screenshots/32-lager-geraete.png" alt="Geräte"><br><sub><b>Geräte</b> – Seriennummer, bei wem oder wo (Raum, Regal, Fach)</sub></td>
     <td width="50%"><img src="docs/screenshots/33-lager-geraet.png" alt="Gerät"><br><sub><b>Gerät</b> – Ausgeben, Zurücknehmen, Reparatur, Verlauf</sub></td>
   </tr>
   <tr>
@@ -213,14 +213,14 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Zertifikats-Ablauf** | Alle Zertifikate aus Vault, TLS-Prüfungen und RDP nach Ablaufdatum; Glocke 30, 14 und 7 Tage vorher. |
 | **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. **Mehrere Server**: ein (Schnell-)Befehl auf bis zu 10 Servern gleichzeitig, Ausgaben nebeneinander, riskante Befehle nur mit Bestätigung. |
 | **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
-| **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Bilder, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Datei-Upload, Druck. |
+| **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Zeichnungen, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Druck. **Keine Datei-Uploads** (Schutz vor Schadsoftware). |
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
 | **Links** | **Abteilungs-Links** für alle (nur Admins pflegen, protokolliert) und persönliche **Meine Links**, beide auch auf der Startseite. |
 | **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
 | **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
 | **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. **Vault-Hygiene**: alte (180 Tage) und mehrfach verwendete Kennwörter per HMAC erkennen, ohne sie anzuzeigen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Datei-Konverter** (Bild, CSV/JSON, Base64, Text, Zertifikate – nur im Browser), **Firewall-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
+| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Subnetz-Rechner, chmod-Rechner, Cron-Helfer, Kennwort-Generator, Zertifikats-Decoder, **Firewall-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
 | **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Vault, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
 | **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
 
@@ -318,5 +318,5 @@ Lockfiles mit npm 11 erzeugen (`npx npm@11 install`).
 
 Siehe [`fedora-hardening/README.md`](fedora-hardening/README.md): SELinux enforcing, SSH nur mit Schlüssel,
 firewalld mit Zone `werkbank`, auditd, AIDE, sysctl, automatische Sicherheitsupdates, Backup-Timer,
-Shell-Timeout, cron/at nur root, optional zentraler Log-Server. Bewusst nicht umgesetzte Maßnahmen (GRUB-Passwort,
+Shell-Timeout, cron/at nur root, optional zentraler Log-Server (eigene gehärtete VM, siehe Repo [`logserver`](https://github.com/rainysanityy/logserver)). Bewusst nicht umgesetzte Maßnahmen (GRUB-Passwort,
 LUKS, eigene Partitionen, USBGuard …) erscheinen in *Einstellungen → Härtung* als „nicht umgesetzt“ mit Begründung.

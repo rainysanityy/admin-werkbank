@@ -39,6 +39,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
 COPY --from=build --chown=65532:101 /out/tls /tls
+# Volume-Ziel für OpenBao-Zugangsdaten (Einrichtung über die Oberfläche), nur für das Dienstkonto
+RUN mkdir -p /var/lib/werkbank-bao && chown 65532:65532 /var/lib/werkbank-bao && chmod 700 /var/lib/werkbank-bao
 USER 65532:65532
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/node"]

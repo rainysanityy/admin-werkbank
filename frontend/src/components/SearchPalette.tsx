@@ -12,17 +12,17 @@ import { Icon } from './Icon';
 
 interface Entry { key: string; title: string; subtitle: string; icon: string; link: string; group: string }
 
-const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?: boolean; words?: string }[] = [
+const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPage?: PageId; admin?: boolean; words?: string }[] = [
   { title: 'Startseite', link: '/', icon: 'home' },
   { title: 'Aufgaben', link: '/aufgaben', icon: 'list_check', page: 'aufgaben' },
   { title: 'Uptime', link: '/uptime', icon: 'activity', page: 'uptime', words: 'monitore überwachung' },
   { title: 'Wartungsfenster', link: '/uptime/wartung', icon: 'calendar_time', page: 'uptime' },
   { title: 'Server & IPs', link: '/inventar', icon: 'dns', page: 'server', words: 'inventar hosts' },
   { title: 'Netze', link: '/inventar/netze', icon: 'lan', page: 'server', words: 'subnetze vlan' },
-  { title: 'Patch-Stand', link: '/inventar/patches', icon: 'shield', page: 'server', words: 'updates agent' },
-  { title: 'SSH-Sitzungen', link: '/inventar/ssh', icon: 'terminal', admin: true, words: 'aufzeichnung terminal' },
+  { title: 'Patch-Stand', link: '/sicherheit/patches', icon: 'shield', admin: true, words: 'updates agent' },
+  { title: 'SSH-Sitzungen', link: '/sicherheit/ssh-sitzungen', icon: 'terminal', admin: true, words: 'aufzeichnung terminal' },
   { title: 'RDP (Remotedesktop)', link: '/rdp', icon: 'desktop', admin: true, words: 'windows remotedesktop fernzugriff' },
-  { title: 'RDP-Sitzungen', link: '/inventar/rdp', icon: 'desktop', admin: true, words: 'aufzeichnung remotedesktop' },
+  { title: 'RDP-Sitzungen', link: '/sicherheit/rdp-sitzungen', icon: 'desktop', admin: true, words: 'aufzeichnung remotedesktop' },
   { title: 'Vault', link: '/vault', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
   { title: 'Sicherheit: Härtung aller Server', link: '/sicherheit', icon: 'shield_check', admin: true, words: 'bsi härtung server bericht pdf' },
   { title: 'Sicherheit: Anmeldungen', link: '/sicherheit/anmeldungen', icon: 'fingerprint', admin: true, words: 'ssh sudo fehlversuche login brute force' },
@@ -32,7 +32,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; admin?:
   { title: 'Dokumentation', link: '/doku', icon: 'book', page: 'doku', words: 'konzepte handbuch' },
   { title: 'Werkzeuge', link: '/werkzeuge', icon: 'apps' },
   { title: 'Meine Links', link: '/links', icon: 'bookmark' },
-  { title: 'Onboarding intern', link: '/onboarding', icon: 'rocket', admin: true, words: 'einarbeitung neue mitarbeiter checkliste' },
+  { title: 'Onboarding intern', link: '/onboarding', icon: 'rocket', page: 'onboarding', words: 'einarbeitung neue mitarbeiter checkliste' },
   { title: 'Protokoll', link: '/einstellungen/protokoll', icon: 'history', admin: true, words: 'audit' },
   { title: 'Einstellungen', link: '/einstellungen', icon: 'settings', admin: true, words: 'nutzer' },
   { title: 'Rollen', link: '/einstellungen/rollen', icon: 'settings', admin: true },
@@ -81,7 +81,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   const entries = useMemo<Entry[]>(() => {
     const needle = q.trim().toLowerCase();
-    const okPage = (p: (typeof PAGES)[number]) => me.role === 'admin' || (!p.admin && (!p.page || pageLevel(me, p.page)));
+    const okPage = (p: (typeof PAGES)[number]) => me.role === 'admin' || (!p.admin && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage))));
     const pages = PAGES.filter(okPage)
       .filter((p) => !needle || `${p.title} ${p.words ?? ''}`.toLowerCase().includes(needle))
       .slice(0, needle ? 5 : 8)

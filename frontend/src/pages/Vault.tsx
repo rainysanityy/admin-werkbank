@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, HygieneReport, VaultItem, VaultStatus } from '../api/types';
 import { Icon } from '../components/Icon';
@@ -7,8 +7,11 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, use
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
 import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
-import { isVaultLocked, VaultLockScreen, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
+import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
+import { useAuth } from '../auth/AuthProvider';
+import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
+import { OpenBaoSetupCard } from './OpenBaoSetup';
 
 type Kind = VaultItem['kind'];
 type Filter = 'all' | Kind;
@@ -45,19 +48,27 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
 
-  const submit = () => save(async () => {
+  const snack = useSnackbar();
+  const LABEL: Record<string, string> = { werkbank: 'Admin-Werkbank', portal: 'Service-Portal' };
+  const submit = async () => {
+    let rolled: string[] = [];
+    const ok = await save(async () => {
     const secret: Record<string, string> = {};
     if (n.kind === 'password') secret['password'] = n.password;
     if (n.kind === 'ssh') secret['privateKey'] = n.keyPem;
     if (n.kind === 'note') secret['text'] = n.text;
     if (isCert && certMode === 'p12' && n.p12File) { secret['p12'] = await readFileB64(n.p12File); secret['p12Password'] = n.p12Password; }
     if (isCert && certMode === 'pem') { if (n.keyPem.trim()) secret['privateKey'] = n.keyPem; }
-    await api.post('/api/vault', {
+    const r = await api.post<{ id: string; rollout?: string[] }>('/api/vault', {
       kind: n.kind, name: n.name, username: n.username, url: n.url, description: n.description, host_id: n.host_id || null,
       tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), rdp_only: n.kind === 'password' && n.rdpOnly, certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
     });
+    rolled = r.rollout ?? [];
     onSaved();
-  }, 'Im Vault gespeichert');
+    }, 'Im Vault gespeichert');
+    // Neues TLS-Zertifikat passt zu einem Ziel → die Werkbank rollt es selbst aus
+    if (ok && rolled.length) snack(`Gespeichert – wird automatisch ausgerollt auf ${rolled.map((t) => LABEL[t] ?? t).join(' und ')}. Ergebnis kommt in die Glocke.`);
+  };
 
   return (
     <Dialog open={open} title="Neuer Vault-Eintrag" onClose={onClose}
@@ -315,6 +326,11 @@ export default function Vault() {
   const unsealed = useCallback(() => { status.reload(); lock.reload(); }, [status.reload, lock.reload]);
   const st = lock.data;
   const unlocked = !!st && (!st.required || !!st.unlockedUntil);
+  // Von SSH/RDP hergeschickt: nach dem Entsperren (oder wenn schon offen) dorthin zurück
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const back = safeBackPath(params.get(VAULT_BACK_PARAM));
+  useEffect(() => { if (back && unlocked) nav(back, { replace: true }); }, [back, unlocked, nav]);
   // Versiegelt: erst OpenBao entsperren (der persönliche TOTP-Code ist selbst über OpenBao verschlüsselt)
   if (status.data?.sealed) {
     return (
@@ -328,17 +344,46 @@ export default function Vault() {
     <>
       {!unlocked ? (
         <>
-          <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
+          <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
+            <SealButton status={status.data} onSealed={unsealed} />
+          </PageHead>
           <VaultStatusBanner status={status.data} />
+          <BaoSetup status={status.data} onDone={unsealed} />
           <ErrorBanner error={lock.error} />
+          {back ? <div className="banner tone-info"><Icon name="info" /><div>Nach dem Entsperren geht es automatisch zurück zu {backLabel(back)}.</div></div> : null}
           {st ? <VaultLockScreen state={st} onUnlocked={relock} /> : <ListSkeleton rows={2} />}
         </>
-      ) : <VaultContent status={status.data} unlockedUntil={st.unlockedUntil} onLocked={relock} />}
+      ) : <VaultContent status={status.data} unlockedUntil={st.unlockedUntil} onLocked={relock} onSealed={unsealed} />}
     </>
   );
 }
 
-function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void }) {
+/** Karte „OpenBao einrichten“ für Admins, solange OpenBao für die Werkbank nicht eingerichtet ist */
+function BaoSetup({ status, onDone }: { status: VaultStatus | null | undefined; onDone: () => void }) {
+  const { me } = useAuth();
+  if (me.role !== 'admin' || !status?.setup) return null;
+  return <OpenBaoSetupCard onDone={onDone} />;
+}
+
+/** Knopf „Versiegeln“ (nur Admins, nur mit OpenBao) – auch vor dem Entsperren mit dem Vault-Code sichtbar */
+function SealButton({ status, onSealed }: { status: VaultStatus | null | undefined; onSealed: () => void }) {
+  const { me } = useAuth();
+  const [open, setOpen] = useState(false);
+  if (me.role !== 'admin' || !status || status.sealed) return null;
+  if (status.backend !== 'openbao') {
+    // sichtbar lassen, damit klar ist, warum es nicht geht
+    return <button className="btn outlined" disabled title="Versiegeln gibt es nur mit OpenBao. Zuerst unten „OpenBao einrichten“."><Icon name="shield_lock" size={20} /> Versiegeln</button>;
+  }
+  return (
+    <>
+      <button className="btn outlined danger-outline" onClick={() => setOpen(true)} title="OpenBao sofort versiegeln – Entsperren nur mit mehreren Schlüsselteilen">
+        <Icon name="shield_lock" size={20} /> Versiegeln</button>
+      <VaultSealDialog open={open} onClose={() => setOpen(false)} onSealed={() => { setOpen(false); onSealed(); }} />
+    </>
+  );
+}
+
+function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void; onSealed: () => void }) {
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
   useEffect(() => { if (isVaultLocked(error)) onLocked(); }, [error, onLocked]);
@@ -369,9 +414,12 @@ function VaultContent({ status, unlockedUntil, onLocked }: { status: VaultStatus
       <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel">
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
+        <SealButton status={status} onSealed={onSealed} />
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
+
       <VaultStatusBanner status={status} />
+      <BaoSetup status={status} onDone={onSealed} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
         {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}
       {hyg.data && (hyg.data.old.length || hyg.data.duplicates.length) ? (

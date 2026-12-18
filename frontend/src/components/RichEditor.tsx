@@ -191,23 +191,11 @@ export function headingsOf(editor: Editor | null): RichHeading[] {
   return out;
 }
 
-/* ------------------------------------------------------------------ Bilder */
-const MAX_IMG_EDGE = 1600;
-/** Bild im Browser verkleinern und als JPEG/PNG einbetten (keine externen Quellen) */
-async function fileToDataUrl(f: File): Promise<string> {
-  if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) throw new Error('Nur PNG, JPEG, WebP oder GIF');
-  if (f.size > 20 * 1024 * 1024) throw new Error('Bild größer als 20 MB');
-  const bmp = await createImageBitmap(f);
-  const scale = Math.min(1, MAX_IMG_EDGE / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close();
-  const png = f.type === 'image/png' || f.type === 'image/gif';
-  const url = c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.85);
-  // große PNG (Fotos) lieber als JPEG
-  return png && url.length > 1_500_000 ? c.toDataURL('image/jpeg', 0.85) : url;
-}
+/* ------------------------------------------------------------------ Keine Dateien */
+/** Schutz vor Schadsoftware: Dateien (auch Bilder) können weder ausgewählt, hineingezogen noch eingefügt werden.
+ *  Bilder entstehen nur noch über „Zeichnen oder Whiteboard“. */
+const NO_FILES = 'Dateien und Bilder können nicht eingefügt werden. Für Skizzen „Zeichnen oder Whiteboard“ verwenden.';
+const stripImages = (html: string) => html.replace(/<img\b[^>]*>/gi, '');
 
 /* ------------------------------------------------------------------ Symbolleiste */
 function Btn({ icon, label, active, disabled, onClick }: { icon: string; label: string; active?: boolean; disabled?: boolean; onClick: () => void }) {
@@ -261,7 +249,6 @@ function Toolbar({ editor, onImageError }: { editor: Editor; onImageError: (m: s
       canLift: e.can().liftListItem('listItem') || e.can().liftListItem('taskItem'),
     }),
   });
-  const fileRef = useRef<HTMLInputElement>(null);
   const [sketch, setSketch] = useState<{ initial: El[] | null } | null>(null);
   const c = () => editor.chain().focus();
   const openSketch = () => {
@@ -290,11 +277,6 @@ function Toolbar({ editor, onImageError }: { editor: Editor; onImageError: (m: s
     if (!/^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(url.trim())) { onImageError('Links nur mit https://, http://, mailto: oder als Pfad'); return; }
     if (editor.state.selection.empty && !s.link) c().insertContent({ type: 'text', text: url.trim(), marks: [{ type: 'link', attrs: { href: url.trim() } }] }).run();
     else c().extendMarkRange('link').setLink({ href: url.trim() }).run();
-  };
-  const addImages = async (files: FileList | null) => {
-    for (const f of Array.from(files ?? [])) {
-      try { const src = await fileToDataUrl(f); c().setImage({ src, alt: f.name.replace(/\.[^.]+$/, '') }).run(); } catch (e) { onImageError(`${f.name}: ${(e as Error).message}`); }
-    }
   };
   return (
     <div className="rte-toolbar" role="toolbar" aria-label="Formatierung">
@@ -343,10 +325,8 @@ function Toolbar({ editor, onImageError }: { editor: Editor; onImageError: (m: s
       </div>
       <div className="rte-group">
         <Btn icon="link" label="Link (Strg+K)" active={s.link} onClick={link} />
-        <Btn icon="photo" label="Bild einfügen" onClick={() => fileRef.current?.click()} />
         <Btn icon="pencil_draw" label={s.image && s.sketch ? 'Zeichnung bearbeiten' : 'Zeichnen oder Whiteboard einfügen'} active={!!sketch} onClick={openSketch} />
         {sketch ? <SketchDialog initial={sketch.initial} onClose={() => setSketch(null)} onInsert={doneSketch} /> : null}
-        <input ref={fileRef} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { void addImages(e.target.files); e.target.value = ''; }} />
         <Menu icon="table" label="Tabelle">{(close) => s.table ? (
           <div className="rte-list">
             <button type="button" onClick={() => { c().addRowBefore().run(); close(); }}><Icon name="row_insert_top" size={18} /> Zeile darüber</button>
@@ -405,19 +385,16 @@ export function RichEditor({ initial, onChange, onSave, onError, autoFocus }: {
         return false;
       },
       handleDrop: (_v, e) => {
-        const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
-        if (!files.length) return false;
-        e.preventDefault();
-        void (async () => { for (const f of files) { try { const src = await fileToDataUrl(f); editor?.chain().focus().setImage({ src, alt: f.name }).run(); } catch (er) { onError((er as Error).message); } } })();
+        if (!e.dataTransfer?.files.length) return false;
+        e.preventDefault(); onError(NO_FILES);
         return true;
       },
       handlePaste: (_v, e) => {
-        const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
-        if (!files.length) return false;
-        e.preventDefault();
-        void (async () => { for (const f of files) { try { const src = await fileToDataUrl(f); editor?.chain().focus().setImage({ src, alt: 'Bild' }).run(); } catch (er) { onError((er as Error).message); } } })();
+        if (!e.clipboardData?.files.length) return false;
+        e.preventDefault(); onError(NO_FILES);
         return true;
       },
+      transformPastedHTML: stripImages,
     },
     onUpdate: ({ editor: e }) => changeRef.current(e.getJSON()),
   });

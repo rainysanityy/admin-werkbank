@@ -15,8 +15,6 @@ export interface AuthUser {
   /** admin: alles; uhd: User-Help-Desk (Lager + freigegebene Werkzeuge); lead: Abteilungsleiter (nur freigegebene Werkzeuge);
    *  integration: Dienstkonto des Service-Portals */
   role: WerkbankRole;
-  /** Hat die Realm-Rolle für den vCenter-Zugang über den Bastion (nur Anzeige; geprüft wird am Bastion) */
-  vcenter?: boolean;
 }
 
 export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'extern' | 'integration';
@@ -77,8 +75,6 @@ export interface AuthOptions {
   integration?: { azp: string; role: string };
   /** Zweiter Faktor Pflicht: Claim "amr" (Keycloak-AMR-Mapper) muss einen starken Faktor enthalten */
   requireMfa?: boolean;
-  /** Realm-Rolle für den vCenter-Zugang über den vCenter-Bastion (nur für die Navigation) */
-  vcenterRole?: string;
 }
 
 /** AMR-Werte, die als zweiter Faktor zählen (RFC 8176; Keycloak: otp, WebAuthn: hwk/swk) */
@@ -135,8 +131,7 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
     : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd'
       : opts.leadRole && roles.includes(opts.leadRole) ? 'lead'
         : opts.externRole && roles.includes(opts.externRole) ? 'extern' : null;
-  const vcenter = !!opts.vcenterRole && roles.includes(opts.vcenterRole);
-  return { user: { sub, username, name, email, sid, role: role ?? 'uhd', vcenter }, allowed: role !== null, mfa: hasMfa(payload) };
+  return { user: { sub, username, name, email, sid, role: role ?? 'uhd' }, allowed: role !== null, mfa: hasMfa(payload) };
 }
 
 /**

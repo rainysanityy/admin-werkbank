@@ -4,14 +4,18 @@
  *  - Ein Befehl besteht aus einem oder mehreren Schritten: verbunden mit && (bei Fehler stoppen) oder ; (immer weiter).
  *  - In der Seitenleiste lassen sich mehrere Befehle auswählen und als Kette ausführen (oder als neuer Befehl speichern).
  *  - Riskante oder markierte Schritte werden vor dem Start einzeln bestätigt.
+ *  - Platzhalter {{NAME}} werden vor dem Ausführen gefüllt (Werkbank-Adresse usw. automatisch, der Rest per Abfrage).
  * Ausgeführt wird wie getippt in der laufenden Sitzung; die Ausgabe landet wie immer in der verschlüsselten Aufzeichnung.
+ * Verwalten ohne Verbindung: Seite /ssh/schnellbefehle (SshSnippetsPage.tsx), sie nutzt den Dialog SnippetDialog von hier.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import type { SshSnippet, SshSnippetStep } from '../api/types';
+import type { HostItem, SshSnippet, SshSnippetStep } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { isRiskyCommand } from '../util/riskyCommand';
+import { AUTO_VARS, autoValues, cleanVar, fillVars, placeholders } from '../util/snippetVars';
 
 type Chain = 'and' | 'seq';
 export const compileSteps = (steps: Pick<SshSnippetStep, 'cmd'>[], chain: Chain) => steps.map((s) => s.cmd.trim()).filter(Boolean).join(chain === 'and' ? ' && ' : '; ');
@@ -21,7 +25,8 @@ const needsCheck = (st: SshSnippetStep) => st.confirm || isRiskyCommand(st.cmd);
 const CHAIN_LABEL: Record<Chain, string> = { and: 'mit && verbunden: bei einem Fehler stoppen', seq: 'mit ; verbunden: immer weiter' };
 const PANEL_KEY = 'wb-ssh-snippet-panel';
 
-interface Plan { title: string; steps: SshSnippetStep[]; chain: Chain; run: boolean; fromIds?: string[] }
+interface Plan { title: string; steps: SshSnippetStep[]; chain: Chain; run: boolean; fromIds?: string[]; vars?: { auto: Record<string, string>; ask: string[] } }
+const fillSteps = (steps: SshSnippetStep[], values: Record<string, string>) => steps.map((s) => ({ ...s, cmd: fillVars(s.cmd, values) }));
 
 /**
  * Zustand und Bausteine der Schnellbefehle für eine Terminal-Seite:
@@ -37,12 +42,20 @@ export function useSnippetUi({ hostId, hostname, ready, onSend }: { hostId: stri
 
   const send = (p: Plan) => { onSend(compileSteps(p.steps, p.chain) + (p.run ? '\r' : '')); };
   /** Ohne Rückfrage nur, wenn kein Schritt riskant/markiert ist und es keine frei zusammengestellte Kette ist */
-  const request = (p: Plan) => {
+  const request = async (p: Plan) => {
     if (!ready) return;
+    const names = placeholders(p.steps.map((s) => s.cmd));
+    if (names.length) {
+      const auto = await autoValues(names);
+      const ask = names.filter((n) => !auto[n]);
+      p = { ...p, steps: fillSteps(p.steps, auto), vars: { auto, ask } };
+      // offene Platzhalter: immer abfragen (auch beim „nur einfügen“)
+      if (ask.length) { setPlan(p); return; }
+    }
     if (p.run && (p.fromIds || p.steps.some(needsCheck))) setPlan(p);
     else send(p);
   };
-  const runSnippet = (s: SshSnippet) => request({ title: s.name, steps: s.steps, chain: s.chain, run: s.run });
+  const runSnippet = (s: SshSnippet) => void request({ title: s.name, steps: s.steps, chain: s.chain, run: s.run });
 
   const pinned = items.filter((s) => s.pinned);
   const bar = (
@@ -50,7 +63,7 @@ export function useSnippetUi({ hostId, hostname, ready, onSend }: { hostId: stri
       <button className={`btn ${open ? 'filled' : 'tonal'}`} aria-expanded={open} onClick={toggle} title="Alle Schnellbefehle: suchen, verketten, verwalten">
         <Icon name="bolt" size={18} /> Schnellbefehle{items.length ? ` (${items.length})` : ''}</button>
       {pinned.map((s) => (
-        <button key={s.id} className="chip filter ssh-snippet" disabled={!ready} onClick={() => runSnippet(s)} title={s.command + (s.run ? '' : '\n(wird nur eingefügt)')}>
+        <button key={s.id} className="chip filter ssh-snippet" disabled={!ready} onClick={() => runSnippet(s)} title={(s.description ? `${s.description}\n\n` : '') + s.command + (s.run ? '' : '\n(wird nur eingefügt)')}>
           {s.steps.some(needsCheck) && s.run ? <Icon name="warning" size={14} /> : !s.run ? <Icon name="text_tool" size={14} /> : s.steps.length > 1 ? <Icon name="list" size={14} /> : null}
           {s.name}
         </button>
@@ -60,7 +73,7 @@ export function useSnippetUi({ hostId, hostname, ready, onSend }: { hostId: stri
   );
   const panel = open ? (
     <SnippetPanel items={items} loading={list.loading} ready={ready} hostname={hostname} onClose={toggle}
-      onRun={runSnippet} onRunChain={request} onEdit={(s) => setEdit(s)} onNew={(draft) => setEdit({ draft })} reload={list.reload} />
+      onRun={runSnippet} onRunChain={(p) => void request(p)} onEdit={(s) => setEdit(s)} onNew={(draft) => setEdit({ draft })} reload={list.reload} />
   ) : null;
   const dialogs = (
     <>
@@ -110,6 +123,7 @@ function SnippetPanel({ items, loading, ready, hostname, onClose, onRun, onRunCh
             onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); onRun(shown[0]); } if (e.key === 'Escape') { if (q) setQ(''); else onClose(); } }} />
         </div>
         <button className="icon-btn" onClick={() => onNew({})} aria-label="Neuer Schnellbefehl" title="Neuer Schnellbefehl"><Icon name="add" /></button>
+        <Link className="icon-btn" to="/ssh/schnellbefehle" target="_blank" rel="noopener" aria-label="Schnellbefehle verwalten (neuer Tab)" title="Verwalten (neuer Tab, Sitzung bleibt offen)"><Icon name="settings" /></Link>
         <button className="icon-btn" onClick={onClose} aria-label="Seitenleiste schließen" title="Schließen"><Icon name="close" /></button>
       </div>
       <div className="ssh-panel-list">
@@ -137,7 +151,7 @@ function SnippetPanel({ items, loading, ready, hostname, onClose, onRun, onRunCh
                     <button className={`ssh-item-sel${n >= 0 ? ' on' : ''}`} onClick={() => toggleSel(s.id)}
                       aria-pressed={n >= 0} aria-label={n >= 0 ? `Aus Kette entfernen (Schritt ${n + 1})` : `${s.name} zur Kette hinzufügen`} title="Für eine Kette auswählen">
                       {n >= 0 ? n + 1 : <Icon name="add" size={14} />}</button>
-                    <button className="ssh-item-main" disabled={!ready} onClick={() => onRun(s)} title={s.run ? 'Ausführen' : 'Einfügen (ohne Enter)'}>
+                    <button className="ssh-item-main" disabled={!ready} onClick={() => onRun(s)} title={(s.description ? `${s.description}\n\n` : '') + (s.run ? 'Klick: ausführen' : 'Klick: einfügen (ohne Enter)')}>
                       <span className="ssh-item-name">{risky && s.run ? <Icon name="warning" size={14} /> : null}{s.name}</span>
                       <span className="ssh-item-sub">
                         {s.steps.length > 1 ? <span className="ssh-badge" title={CHAIN_LABEL[s.chain]}>{s.steps.length}× {s.chain === 'and' ? '&&' : ';'}</span> : null}
@@ -183,18 +197,37 @@ function SnippetPanel({ items, loading, ready, hostname, onClose, onRun, onRunCh
 /* ---------------------------------------------------------------- Ausführen mit Bestätigung */
 function RunDialog({ plan, hostname, onClose, onRun }: { plan: Plan; hostname: string; onClose: () => void; onRun: (p: Plan) => void }) {
   const [ack, setAck] = useState<Set<number>>(new Set());
-  const check = plan.steps.map(needsCheck);
-  const missing = check.some((c, i) => c && !ack.has(i));
+  const ask = plan.vars?.ask ?? [];
+  const [values, setValues] = useState<Record<string, string>>({});
+  const firstVar = useRef<HTMLInputElement>(null);
+  // showModal setzt den Fokus selbst (auf den ersten Knopf) – danach ins erste Feld
+  useEffect(() => { const t = window.setTimeout(() => firstVar.current?.focus(), 30); return () => window.clearTimeout(t); }, []);
+  const steps = ask.length ? fillSteps(plan.steps, Object.fromEntries(ask.map((n) => [n, cleanVar(values[n] ?? '')]))) : plan.steps;
+  const check = plan.run ? steps.map(needsCheck) : steps.map(() => false);
+  const open = ask.filter((n) => !cleanVar(values[n] ?? ''));
+  const missing = open.length > 0 || check.some((c, i) => c && !ack.has(i));
+  const autoUsed = Object.entries(plan.vars?.auto ?? {});
   return (
-    <Dialog open title={check.some(Boolean) ? 'Riskante Schritte bestätigen' : 'Kette ausführen?'} onClose={onClose}
+    <Dialog open title={ask.length ? 'Werte für den Befehl' : check.some(Boolean) ? 'Riskante Schritte bestätigen' : 'Kette ausführen?'} onClose={onClose}
       actions={<>
         <button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className={`btn filled${check.some(Boolean) ? ' danger' : ''}`} autoFocus={!check.some(Boolean)} disabled={missing} onClick={() => onRun(plan)}>
-          <Icon name="player_play" size={18} /> Ausführen</button>
+        <button className={`btn filled${check.some(Boolean) ? ' danger' : ''}`} autoFocus={!check.some(Boolean) && !ask.length} disabled={missing} onClick={() => onRun({ ...plan, steps })}>
+          <Icon name={plan.run ? 'player_play' : 'text_tool'} size={18} /> {plan.run ? 'Ausführen' : 'Einfügen'}</button>
       </>}>
-      <p className="body-m mt-0">„{plan.title}“ auf <strong>{hostname}</strong>, {plan.steps.length > 1 ? CHAIN_LABEL[plan.chain] : 'ein Schritt'}:</p>
+      <p className="body-m mt-0">„{plan.title}“ auf <strong>{hostname}</strong>, {steps.length > 1 ? CHAIN_LABEL[plan.chain] : 'ein Schritt'}:</p>
+      {ask.length ? (
+        <div className="stack-s">
+          {ask.map((n, i) => (
+            <div className="field" key={n}><label htmlFor={`sv-${i}`}>{AUTO_VARS[n] ?? n}</label>
+              <input id={`sv-${i}`} ref={i === 0 ? firstVar : undefined} className="input mono" value={values[n] ?? ''} spellCheck={false} autoCapitalize="off" maxLength={500}
+                onChange={(e) => setValues((x) => ({ ...x, [n]: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !missing) onRun({ ...plan, steps }); }} /></div>
+          ))}
+        </div>
+      ) : null}
+      {autoUsed.length ? <p className="body-s muted">Automatisch eingesetzt: {autoUsed.map(([k]) => AUTO_VARS[k] ?? k).join(', ')}.</p> : null}
       <ol className="ssh-plan">
-        {plan.steps.map((st, i) => (
+        {steps.map((st, i) => (
           <li key={i} className={check[i] ? 'risky' : ''}>
             <code className="mono">{st.cmd}</code>
             {check[i] ? (
@@ -209,12 +242,19 @@ function RunDialog({ plan, hostname, onClose, onRun }: { plan: Plan; hostname: s
 }
 
 /* ---------------------------------------------------------------- Anlegen / Bearbeiten */
-function SnippetDialog({ item, draft, hostId, hostname, categories, onClose }: {
-  item: SshSnippet | null; draft?: Partial<SshSnippet>; hostId: string | undefined; hostname: string; categories: string[]; onClose: (changed: boolean) => void;
+/**
+ * Im Terminal (hostId/hostname gesetzt): Schalter „nur für diesen Server“.
+ * Auf der Verwaltungsseite (hosts gesetzt): Auswahl „alle Server“ oder ein bestimmter Server.
+ */
+export function SnippetDialog({ item, draft, hostId, hostname, hosts, categories, onClose }: {
+  item: SshSnippet | null; draft?: Partial<SshSnippet>; hostId: string | undefined; hostname: string; hosts?: Pick<HostItem, 'id' | 'hostname'>[];
+  categories: string[]; onClose: (changed: boolean) => void;
 }) {
   const src = item ?? draft ?? {};
   const [name, setName] = useState(src.name ?? '');
   const [category, setCategory] = useState(src.category ?? '');
+  const [description, setDescription] = useState(src.description ?? '');
+  const [scope, setScope] = useState(src.host_id ?? '');
   const [steps, setSteps] = useState<SshSnippetStep[]>(src.steps?.length ? src.steps.map((s) => ({ ...s })) : [{ cmd: '', confirm: false }]);
   const [chain, setChain] = useState<Chain>(src.chain ?? 'and');
   const [onlyHere, setOnlyHere] = useState(item ? item.host_id !== null : false);
@@ -225,27 +265,38 @@ function SnippetDialog({ item, draft, hostId, hostname, categories, onClose }: {
   const setStep = (i: number, p: Partial<SshSnippetStep>) => setSteps((x) => x.map((s, j) => (j === i ? { ...s, ...p } : s)));
   const move = (i: number, d: -1 | 1) => setSteps((x) => { const n = [...x]; const [a] = n.splice(i, 1); n.splice(i + d, 0, a!); return n; });
   const valid = steps.filter((s) => s.cmd.trim());
+  const vars = placeholders(valid.map((s) => s.cmd));
+  const builtin = item?.builtin ? (item.builtin_rev == null ? 'angepasst' : 'mitgeliefert') : null;
 
   const submit = () => save(async () => {
-    const body = { name: name.trim(), category: category.trim(), steps: valid.map((s) => ({ cmd: s.cmd.trim(), confirm: s.confirm })), chain, host_id: onlyHere ? scopeHost : null, run, pinned };
+    const body = { name: name.trim(), category: category.trim(), steps: valid.map((s) => ({ cmd: s.cmd.trim(), confirm: s.confirm })), chain,
+      host_id: hosts ? scope || null : onlyHere ? scopeHost : null, run, pinned, description: description.trim() };
     if (item) await api.put(`/api/ssh/snippets/${item.id}`, body); else await api.post('/api/ssh/snippets', body);
     onClose(true);
   }, item ? 'Schnellbefehl gespeichert' : 'Schnellbefehl angelegt');
   const remove = () => save(async () => {
-    if (!item || !window.confirm(`Schnellbefehl „${item.name}“ löschen?`)) return;
+    if (!item || !window.confirm(item.builtin ? `Mitgelieferten Befehl „${item.name}“ ausblenden? Unter SSH → Schnellbefehle lässt er sich wiederherstellen.` : `Schnellbefehl „${item.name}“ löschen?`)) return;
     await api.del(`/api/ssh/snippets/${item.id}`);
     onClose(true);
-  }, 'Schnellbefehl gelöscht');
+  }, item?.builtin ? 'Schnellbefehl ausgeblendet' : 'Schnellbefehl gelöscht');
 
   return (
     <Dialog open wide title={item ? 'Schnellbefehl bearbeiten' : 'Neuer Schnellbefehl'} onClose={() => onClose(false)}
       actions={<>
-        {item ? <button className="btn text tone-error" disabled={busy} onClick={() => void remove()}><Icon name="delete" size={18} /> Löschen</button> : null}
+        {item ? <button className="btn text tone-error" disabled={busy} onClick={() => void remove()}>
+          <Icon name={item.builtin ? 'visibility_off' : 'delete'} size={18} /> {item.builtin ? 'Ausblenden' : 'Löschen'}</button> : null}
         <span className="grow" />
         <button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !name.trim() || !valid.length} onClick={() => void submit()}>Speichern</button>
       </>}>
       <ErrorBanner error={error} />
+      {builtin ? (
+        <div className="banner tone-info"><Icon name="info" /><div>
+          {builtin === 'mitgeliefert'
+            ? 'Mitgelieferter Befehl. Sobald du Inhalt änderst, gilt deine Fassung und spätere Aktualisierungen der Werkbank überschreiben sie nicht.'
+            : 'Mitgelieferter Befehl, von dir angepasst. Das Original lässt sich unter SSH → Schnellbefehle wiederherstellen.'}
+        </div></div>
+      ) : null}
       <div className="form-grid two">
         <div className="field"><label htmlFor="sn-name">Name</label>
           <input id="sn-name" className="input" value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} placeholder="z. B. Updates einspielen" /></div>
@@ -253,6 +304,15 @@ function SnippetDialog({ item, draft, hostId, hostname, categories, onClose }: {
           <input id="sn-cat" className="input" list="sn-cats" value={category} maxLength={40} onChange={(e) => setCategory(e.target.value)} placeholder="z. B. Pakete, Dienste, Logs" />
           <datalist id="sn-cats">{categories.map((c) => <option key={c} value={c} />)}</datalist></div>
       </div>
+      <div className="field"><label htmlFor="sn-desc">Beschreibung <span className="muted">(optional)</span></label>
+        <input id="sn-desc" className="input" value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} placeholder="Was der Befehl tut – erscheint als Hinweis in der Liste" /></div>
+      {hosts ? (
+        <div className="field"><label htmlFor="sn-scope">Gilt für</label>
+          <select id="sn-scope" className="select" value={scope} onChange={(e) => setScope(e.target.value)}>
+            <option value="">Alle Server</option>
+            {hosts.map((h) => <option key={h.id} value={h.id}>Nur {h.hostname}</option>)}
+          </select></div>
+      ) : null}
       <div className="field">
         <label>Schritte</label>
         <ol className="ssh-steps">
@@ -284,10 +344,16 @@ function SnippetDialog({ item, draft, hostId, hostname, categories, onClose }: {
           options={[{ value: 'and', label: '&& – bei Fehler stoppen' }, { value: 'seq', label: '; – immer weiter' }]} />
       ) : null}
       {valid.length ? <div className="code-out mono ssh-snippet-cmd" aria-label="Vorschau">{compileSteps(valid, chain)}</div> : null}
+      <p className="body-s muted mt-0">
+        Platzhalter: <code>{'{{Name}}'}</code> wird beim Ausführen abgefragt; <code>{'{{WERKBANK_URL}}'}</code>, <code>{'{{WERKBANK_HOST}}'}</code> und <code>{'{{WERKBANK_SHA256}}'}</code> setzt die Werkbank selbst ein.
+        {vars.length ? <> Hier: {vars.map((v) => <code key={v} className="ssh-var">{v}</code>)}</> : null}
+      </p>
       <div className="stack-s">
         <label className="checkbox"><input type="checkbox" className="switch" checked={pinned} onChange={(e) => setPinned(e.target.checked)} /> Über dem Terminal anheften</label>
-        <label className="checkbox"><input type="checkbox" className="switch" checked={onlyHere} disabled={!scopeHost} onChange={(e) => setOnlyHere(e.target.checked)} />
-          Nur für {item?.host_id && item.host_id !== hostId ? item.host_name ?? 'den gewählten Server' : hostname} (sonst auf allen Servern)</label>
+        {hosts ? null : (
+          <label className="checkbox"><input type="checkbox" className="switch" checked={onlyHere} disabled={!scopeHost} onChange={(e) => setOnlyHere(e.target.checked)} />
+            Nur für {item?.host_id && item.host_id !== hostId ? item.host_name ?? 'den gewählten Server' : hostname} (sonst auf allen Servern)</label>
+        )}
         <label className="checkbox"><input type="checkbox" className="switch" checked={run} onChange={(e) => setRun(e.target.checked)} />
           Sofort ausführen (aus: nur einfügen, zum Ergänzen)</label>
       </div>

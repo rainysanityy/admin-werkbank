@@ -127,17 +127,21 @@ services:
       WERKBANK_LEAD_ROLE: ${WERKBANK_LEAD_ROLE-werkbank-abteilungsleiter}
       WERKBANK_EXTERN_ROLE: ${WERKBANK_EXTERN_ROLE-werkbank-extern}
       INTEGRATION_ENABLED: ${INTEGRATION_ENABLED:-0}
-      VCENTER_URL: ${VCENTER_URL:-}
-      VCENTER_ROLE: ${VCENTER_ROLE:-vcenter-admin}
-      VCENTER_GROUP: ${VCENTER_GROUP:-/vCenter-Admins}
+      BASTION_URL: ${BASTION_URL:-}
+      BASTION_GROUP: ${BASTION_GROUP:-/Bastion}
       INTEGRATION_CLIENT_ID: ${INTEGRATION_CLIENT_ID:-servicerequest-werkbank}
       CERT_DEPLOY_TARGETS: ${CERT_DEPLOY_TARGETS:-portal}
+      CERT_AUTO_ROLLOUT: ${CERT_AUTO_ROLLOUT:-1}
+      CERT_PORTAL_PUSH: ${CERT_PORTAL_PUSH:-1}
+      CERT_PORTAL_URL: ${CERT_PORTAL_URL:-}
+      CERT_VERIFY_SECONDS: ${CERT_VERIFY_SECONDS:-120}
       REQUIRE_MFA: ${REQUIRE_MFA:-1}
       VAULT_REQUIRE_TOTP: ${VAULT_REQUIRE_TOTP:-1}
       VAULT_UNLOCK_MINUTES: ${VAULT_UNLOCK_MINUTES:-10}
       VAULT_PASSWORD_MAX_DAYS: ${VAULT_PASSWORD_MAX_DAYS:-180}
       VAULT_WEB_UNSEAL: ${VAULT_WEB_UNSEAL:-1}
       VAULT_UNSEAL_DISTINCT: ${VAULT_UNSEAL_DISTINCT:-1}
+      VAULT_WEB_SEAL: ${VAULT_WEB_SEAL:-1}
       # Vertrauensspeicher für das TLS-Zertifikat des Portal-Keycloaks (interne CA)
       NODE_EXTRA_CA_CERTS: /run/secrets/werkbank_ca_bundle
       DB_HOST: db
@@ -152,6 +156,8 @@ services:
       BAO_ROLE_ID_FILE: /run/secrets/openbao_role_id
       BAO_SECRET_ID_FILE: /run/secrets/openbao_secret_id
       BAO_TRANSIT_KEY: ${BAO_TRANSIT_KEY:-werkbank-tresor}
+      BAO_SUBNET: ${BAO_SUBNET:-172.31.250.0/28}
+      BAO_CRED_DIR: /var/lib/werkbank-bao
       MONITOR_CONCURRENCY: ${MONITOR_CONCURRENCY:-10}
       RETENTION_CHECK_DAYS: ${RETENTION_CHECK_DAYS:-90}
       RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-365}
@@ -188,6 +194,7 @@ services:
       RDP_RECORDING: ${RDP_RECORDING:-1}
       RDP_RECORDING_DAYS: ${RDP_RECORDING_DAYS:-180}
       RDP_MAX_RECORDING_MB: ${RDP_MAX_RECORDING_MB:-2000}
+      RECORDING_MAX_MB: ${RECORDING_MAX_MB:-20480}
       RDP_IDLE_MINUTES: ${RDP_IDLE_MINUTES:-15}
       RDP_MAX_HOURS: ${RDP_MAX_HOURS:-8}
       RDP_ALLOW_CIDR: ${RDP_ALLOW_CIDR:-}
@@ -207,6 +214,8 @@ services:
       - ${SECURITY_REPORT_DIR:-./security-report}:/host-report:ro
       # hochgeladenes TLS-Zertifikat der Werkbank (Backend schreibt, Proxy liest)
       - werkbank_tls:/tls
+      # Zugangsdaten der Werkbank zu OpenBao, wenn OpenBao über die Oberfläche eingerichtet wurde
+      - werkbank_bao_cred:/var/lib/werkbank-bao
     # ICMP-Echo ohne Root/CAP_NET_RAW (unprivilegierte Ping-Sockets), nur für die Gruppe des Backends (65532).
     # Rootless Docker: beide Grenzen müssen im User-Namespace gemappt sein – "0 2147483647" lehnt der Kernel ab.
     sysctls:
@@ -450,6 +459,7 @@ volumes:
   werkbank_tls:
   werkbank_bao_data:
   werkbank_bao_audit:
+  werkbank_bao_cred:
 
 secrets:
   build_ca:
