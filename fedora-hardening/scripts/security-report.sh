@@ -77,7 +77,12 @@ elif systemctl list-unit-files aide-check.service >/dev/null 2>&1; then
   res=$(systemctl show aide-check.service -p Result --value 2>/dev/null)
   case "$res" in
     success) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" pass "keine Veränderungen gefunden" ;;
-    exit-code) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "Dateien wurden verändert – prüfen mit: sudo journalctl -u aide-check (nach Updates normal; Abgleich nach Paketupdates einrichten: sudo fedora-hardening/scripts/install-aide-abgleich.sh)" ;;
+    exit-code)
+      if [[ -x /usr/local/sbin/aide-abgleich ]]; then
+        add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "Letzter Lauf (vor dem Abgleich) fand Änderungen – einmalig ansehen und übernehmen: sudo aide-abgleich --uebernehmen (danach gleicht sich AIDE nach Updates selbst ab)"
+      else
+        add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" warn "Dateien wurden verändert – prüfen mit: sudo journalctl -u aide-check (nach Updates normal; Abgleich nach Paketupdates einrichten: sudo fedora-hardening/scripts/install-aide-abgleich.sh)"
+      fi ;;
     *) add "Updates & Integrität" "Letzte AIDE-Integritätsprüfung" info "noch nicht gelaufen" ;;
   esac
 fi

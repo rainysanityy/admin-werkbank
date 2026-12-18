@@ -29,4 +29,6 @@ systemctl enable --now aide-check.timer aide-nach-update.path >/dev/null
 echo "✓ AIDE-Abgleich nach Paketupdates eingerichtet (aide-nach-update.path, aide-check.timer)."
 if [[ "$("$BIN" --status | sed -n 's/^ERGEBNIS=//p')" == "" ]]; then
   echo "  Einmalig: bisher aufgelaufene Änderungen ansehen und übernehmen: sudo aide-abgleich --uebernehmen"
+  # Erster Lauf im Hintergrund, damit der Härtungsbericht nicht beim alten Ergebnis von aide-check stehen bleibt
+  systemctl start --no-block aide-check.service || true
 fi
