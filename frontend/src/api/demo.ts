@@ -775,6 +775,11 @@ function demoRolloutRequest(method: string, path: string, body: unknown): unknow
     }
     return demoRollouts();
   }
+  if (path === '/api/admin/cert-rollouts/portal/check') return { steps: [
+    { step: 'Portal-Adresse', ok: true, detail: 'https://portal.example.local' },
+    { step: 'Token von Keycloak (Client werkbank-admin-api)', ok: true, detail: 'erhalten' },
+    { step: 'Empfang im Portal', ok: true, detail: 'Anmeldung und IP angenommen – bereit' },
+    { step: 'TLS-Prüfung danach (Handshake)', ok: true, detail: 'portal.example.local:443 liefert portal.example.local bis 17.07.2027 (0F:1E:2D:3C:4B:5A:69:78…)' }] };
   const start = (target: string, itemId: string, kind: string) => {
     const it = VAULT.find((x) => x.id === itemId);
     ROLLOUTS.unshift({ id: `ro${Date.now()}`, target, vault_item_id: itemId, item_name: it?.name ?? '?', sha256: it?.cert_sha256 ?? '', prev_sha256: null, kind, status: 'running',

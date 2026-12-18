@@ -66,6 +66,24 @@ interface ItemRow {
 
 const CERT_RE = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
 const short = (s: string, n = 1000) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Ursache eines fetch-Fehlers lesbar machen (undici meldet nur „fetch failed“, die Ursache steht in cause). */
+export function netCause(e: unknown): string {
+  const c = (e as { cause?: { code?: string; message?: string } }).cause;
+  const code = c?.code ?? '';
+  const hint: Record<string, string> = {
+    ENOTFOUND: 'Name nicht auflösbar (DNS)', ECONNREFUSED: 'Verbindung abgelehnt (Port/Firewall)', ETIMEDOUT: 'Zeitüberschreitung (Firewall?)',
+    UND_ERR_CONNECT_TIMEOUT: 'Zeitüberschreitung beim Verbinden (Firewall?)', EHOSTUNREACH: 'Host nicht erreichbar',
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'Zertifikat des Portals nicht vertrauenswürdig (CA fehlt im CA-Speicher der Werkbank)',
+    UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'Zertifikat des Portals nicht vertrauenswürdig (CA fehlt im CA-Speicher der Werkbank)',
+    SELF_SIGNED_CERT_IN_CHAIN: 'Zertifikat des Portals nicht vertrauenswürdig (selbstsignierte CA fehlt im CA-Speicher der Werkbank)',
+    DEPTH_ZERO_SELF_SIGNED_CERT: 'Portal nutzt ein selbstsigniertes Zertifikat, dem die Werkbank nicht vertraut',
+    CERT_HAS_EXPIRED: 'Zertifikat des Portals ist abgelaufen', ERR_TLS_CERT_ALTNAME_INVALID: 'Zertifikat des Portals passt nicht zum Hostnamen',
+  };
+  if (code && hint[code]) return `${hint[code]} [${code}]`;
+  if (e instanceof Error && e.name === 'TimeoutError') return 'keine Antwort innerhalb von 20 s';
+  return [code, c?.message ?? (e as Error).message].filter(Boolean).join(' ');
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class CertRollout {
@@ -286,7 +304,7 @@ export class CertRollout {
       headers: { Authorization: `Bearer ${await p.token()}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ certPem: r.certPem, keyPem: r.keyPem, sha256: r.info!.fingerprint256 }),
       signal: AbortSignal.timeout(20_000),
-    }).catch((e: Error) => { throw new HttpError(502, `Portal nicht erreichbar (${e.message})`, 'deploy_unreachable'); });
+    }).catch((e: Error) => { throw new HttpError(502, `Portal nicht erreichbar: ${netCause(e)}`, 'deploy_unreachable'); });
     const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string; errors?: string[] };
     if (res.ok) return { status: 'ok', message: '' };
     if (res.status === 404) return { status: 'not_enabled', message: '' };
@@ -298,6 +316,41 @@ export class CertRollout {
         : `Portal lehnt die Anmeldung der Werkbank ab (HTTP 401).${why} Im Portal: docker compose logs backend | grep "werkbank push"` };
     }
     return { status: 'rejected', message: body.errors?.join(' ') || body.message || `HTTP ${res.status}` };
+  }
+
+  /**
+   * Verbindung zum Portal prüfen, ohne etwas auszurollen: Token holen → leere Anfrage an den Empfang
+   * (Anmeldung ok ⇒ Portal antwortet 400 „Eingaben ungültig“) → TLS-Handshake. Keine Geheimnisse beteiligt.
+   */
+  async checkPortal(): Promise<{ step: string; ok: boolean; detail: string }[]> {
+    const out: { step: string; ok: boolean; detail: string }[] = [];
+    const p = this.o.portal;
+    if (!p) return [{ step: 'Push eingeschaltet', ok: false, detail: 'Kein Push an das Portal: CERT_PORTAL_PUSH=0, kein Client werkbank-admin-api (Nutzerverwaltung) oder keine Portal-Adresse.' }];
+    out.push({ step: 'Portal-Adresse', ok: true, detail: p.url });
+    let token = '';
+    try { token = await p.token(); out.push({ step: 'Token von Keycloak (Client werkbank-admin-api)', ok: true, detail: 'erhalten' }); }
+    catch (e) { out.push({ step: 'Token von Keycloak (Client werkbank-admin-api)', ok: false, detail: (e as Error).message }); return out; }
+    try {
+      const res = await this.f(new URL('/api/integration/werkbank/tls', p.url), {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: '{}', signal: AbortSignal.timeout(20_000),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string };
+      const detail = body.message ? `HTTP ${res.status}: ${body.message}` : `HTTP ${res.status}`;
+      if (res.status === 400) out.push({ step: 'Empfang im Portal', ok: true, detail: 'Anmeldung und IP angenommen – bereit' });
+      else if (res.status === 404) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Empfang ist aus. Im Portal: ./scripts/werkbank-kopplung.sh --zertifikat` });
+      else if (res.status === 403) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Im Portal WERKBANK_PUSH_ALLOW_CIDR prüfen (./scripts/werkbank-kopplung.sh --zertifikat)` });
+      else if (res.status === 401) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Im Portal: docker compose logs backend | grep "werkbank push"` });
+      else out.push({ step: 'Empfang im Portal', ok: false, detail });
+    } catch (e) { out.push({ step: 'Empfang im Portal', ok: false, detail: `Portal nicht erreichbar: ${netCause(e)}` }); }
+    const t = (await this.targets()).find((x) => x.name === 'portal');
+    if (t?.address && t.hostname) {
+      const live = await this.probe(t.address, t.hostname).catch(() => null);
+      out.push({ step: 'TLS-Prüfung danach (Handshake)', ok: !!live, detail: live
+        ? `${t.address} liefert ${live.subject.replace(/^.*CN=([^,]+).*$/, '$1')} bis ${new Date(live.validTo).toLocaleDateString('de-DE')} (${live.fingerprint256.slice(0, 23)}…)`
+        : `keine TLS-Verbindung zu ${t.address}` });
+    }
+    return out;
   }
 
   /** Wartet, bis das Ziel beim TLS-Handshake den erwarteten Fingerabdruck zeigt. */

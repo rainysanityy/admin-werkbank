@@ -80,6 +80,11 @@ export function registerRolloutOverview(app: FastifyInstance, rollout: CertRollo
     if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
     return rollout.overview();
   });
+  // Verbindung zum Portal prüfen (ohne Zertifikat, ohne Vault)
+  app.post('/api/admin/cert-rollouts/portal/check', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
+    return { steps: await rollout.checkPortal() };
+  });
 }
 
 const issueBody = z.object({

@@ -43,6 +43,7 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
   const fetchImpl = (async (_url: URL, init: RequestInit) => {
     if (portalMode === 'off') return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 });
     const b = JSON.parse(String(init.body)) as { certPem: string; keyPem: string };
+    if (!b.certPem) return new Response(JSON.stringify({ error: 'validation_error', message: 'Eingaben ungültig' }), { status: 400 });
     pushes.push({ ...b, auth: String((init.headers as Record<string, string>).Authorization) });
     if (portalMode === 'take') portalServed = describePem(b.certPem);
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -121,6 +122,17 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
     expect((await call('GET', '/api/admin/cert-rollouts', undefined, ['werkbank-uhd'])).status).toBe(403);
     const o = await call('GET', '/api/admin/cert-rollouts');
     expect(o.body.targets.find((x: { name: string }) => x.name === 'portal').assignment.vault_item_id).toBe(v.body.id);
+  });
+
+  it('Verbindung zum Portal prüfen: bereit bzw. Empfang aus', async () => {
+    const ok = await call('POST', '/api/admin/cert-rollouts/portal/check', {});
+    expect(ok.body.steps.map((x: { ok: boolean }) => x.ok)).toEqual([true, true, true, true]);
+    portalMode = 'off';
+    const off = await call('POST', '/api/admin/cert-rollouts/portal/check', {});
+    expect(off.body.steps[2]).toMatchObject({ ok: false });
+    expect(off.body.steps[2].detail).toMatch(/--zertifikat/);
+    portalMode = 'take';
+    expect((await call('POST', '/api/admin/cert-rollouts/portal/check', {}, ['werkbank-uhd'])).status).toBe(403);
   });
 
   it('älteres Zertifikat wird nicht automatisch ausgerollt', async () => {

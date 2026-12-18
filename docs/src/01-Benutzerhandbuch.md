@@ -729,6 +729,10 @@ Die Übersicht steht unter **Einstellungen → Zertifikat** (ohne Vault-Entsperr
 | *fehlgeschlagen* | Zertifikat passt nicht (Hostname, Laufzeit …) oder das Ziel war nicht erreichbar. Am Ziel hat sich nichts geändert. |
 | *wartet auf Abholung* | Im Portal ist der Empfang nicht eingeschaltet; ein Portal mit alter Einstellung holt es selbst ab. Abhilfe: im Portal `./scripts/werkbank-kopplung.sh --zertifikat`. |
 
+**Verbindung prüfen** (beim Service-Portal) testet ohne Zertifikat Schritt für Schritt: Token der Werkbank von Keycloak, Anmeldung und IP-Freigabe am Empfang des Portals, TLS-Verbindung zum Portal. Jeder Schritt nennt bei einem Fehler die Ursache und den Befehl zur Abhilfe.
+
+![Verbindung zum Portal prüfen](../screenshots/160-portal-verbindung-pruefen.png)
+
 Ein älteres oder gleich lange gültiges Zertifikat wird nie automatisch ausgerollt (nur von Hand über die Ziele im Eintrag). Abschalten der Automatik: `CERT_AUTO_ROLLOUT=0` in der `.env`.
 
 ## Zertifikat an Personen ohne Konto bereitstellen

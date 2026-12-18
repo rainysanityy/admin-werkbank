@@ -50,7 +50,14 @@ export function CertRollouts() {
   const [confirm, setConfirm] = useState<{ t: RolloutTarget; what: 'retry' | 'rollback' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [check, setCheck] = useState<{ step: string; ok: boolean; detail: string }[] | null>(null);
+  const [checking, setChecking] = useState(false);
   usePollWhileRunning(ov.data, ov.reload);
+  const runCheck = async () => {
+    setChecking(true); setCheck(null);
+    try { setCheck((await api.post<{ steps: { step: string; ok: boolean; detail: string }[] }>('/api/admin/cert-rollouts/portal/check', {})).steps); }
+    catch (e) { setCheck([{ step: 'Prüfung', ok: false, detail: (e as Error).message }]); } finally { setChecking(false); }
+  };
 
   if (ov.loading && !ov.data) return <ListSkeleton rows={2} />;
   const data = ov.data;
@@ -106,7 +113,16 @@ export function CertRollouts() {
                     title={prev?.can_rollback ? 'Vorheriges Zertifikat aus dem Tresor wieder ausrollen' : 'Kein vorheriges Zertifikat im Tresor'}>
                     <Icon name="undo" size={20} /> Zurückrollen</button>
                 ) : null}
+                {t.name === 'portal' ? (
+                  <button className="btn text" disabled={checking} onClick={() => void runCheck()} title="Anmeldung, Freigabe und TLS zum Portal prüfen, ohne etwas auszurollen">
+                    <Icon name="activity" size={20} /> {checking ? 'Prüfe …' : 'Verbindung prüfen'}</button>
+                ) : null}
               </div>
+              {t.name === 'portal' && check ? (
+                <ul className="issues" aria-live="polite">
+                  {check.map((c) => <li key={c.step} className={c.ok ? 'tone-success' : 'tone-error'}><Icon name={c.ok ? 'check' : 'close'} size={16} /><span><strong>{c.step}:</strong> {c.detail}</span></li>)}
+                </ul>
+              ) : null}
             </div>
           );
         })}
