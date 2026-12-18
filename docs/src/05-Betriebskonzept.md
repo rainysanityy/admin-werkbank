@@ -143,9 +143,14 @@ Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gat
 
 Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), hochgeladene Dateien ebenfalls in der Datenbank und damit im normalen Backup. Seiten mit eingebetteten Bildern dürfen bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`); Bilder werden schon im Browser auf höchstens 1600 Pixel verkleinert. Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
 
-## Zentrale Protokollierung (optional)
+## Zentrale Protokollierung
 
-Mit `LOG_SERVER=host:port` bei `harden.sh` leitet rsyslog alle Protokolle per TCP an den Log-Server weiter (1 GB Puffer auf der Platte bei Ausfall). Prüfen: `systemctl status rsyslog`, *Einstellungen → Härtung* zeigt die Weiterleitung als erfüllt.
+Der gehärtete Log-Server wird mit `log-server/logserver-install.sh` eingerichtet (Anleitung, Betrieb und Restrisiken: `log-server/README.md`). Jeder Server wird mit `werkbank-log-client.sh` angebunden (Zertifikatsantrag → `logserver-ctl client-signieren NAME IP` auf dem Log-Server → Block zurück einfügen; SSH-Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*). Bei der Werkbank zusätzlich `LOG_SERVER=<log-server>` in `/root/werkbank-install.conf`. rsyslog puffert bei Ausfall bis zu 1 GB und sendet nach.
+
+* **Täglich/laufend (automatisch):** Timer `logserver-wartung` versiegelt die Vortage, löscht nach `LOG_RETENTION_DAYS` (Standard 180 Tage) und warnt bei voller Platte (ab 80 %) und bei Servern, die seit 24 h nichts gesendet haben.
+* **Wöchentlich (automatisch):** Vollprüfung der Siegelkette (`logserver-pruefung`). *Sicherheit* zeigt das Ergebnis.
+* **Monatlich:** `sudo logserver-ctl clients` – alle Server angebunden? Zertifikate laufen in 2 Jahren ab (Warnung 30 Tage vorher).
+* **Abweichung in der Siegelkette:** Sicherheitsvorfall – Log-Server nicht neu starten, Befund sichern, ISB informieren (README, Abschnitt Betrieb).
 
 ## Härtung: neue Prüfungen
 

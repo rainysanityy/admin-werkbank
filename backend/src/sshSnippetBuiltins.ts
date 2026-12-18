@@ -23,6 +23,9 @@ const CHECK = '/usr/local/sbin/werkbank-security-check';
 const CHECK_URL = '{{WERKBANK_URL}}/agent/werkbank-security-check.sh';
 /** interne Zeitserver (Standard der Härtung in beiden Repos und der Prüfung werkbank-security-check) */
 const NTP = '11.192.113.138 158.32.128.47';
+/** Log-Weiterleitung an den zentralen Log-Server (log-server/README.md) */
+const LOGC = '/usr/local/sbin/werkbank-log-client.sh';
+const LOGC_URL = '{{WERKBANK_URL}}/agent/werkbank-log-client.sh';
 
 /** CA-Kette der Werkbank vertrauen (ersetzt das frühere Vertrauen in das selbstsignierte Serverzertifikat) */
 const WERKBANK_CA_STEPS = [
@@ -169,6 +172,23 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
       s(`sleep 5; if [ "$T" = chrony ]; then chronyc -n sources; else timedatectl show-timesync -p SystemNTPServers -p ServerAddress; fi; timedatectl | grep -i synchron`),
       s('unset NTP T C D'),
     ],
+  },
+  {
+    key: 'log-client-csr', rev: 1, name: 'Log-Weiterleitung: Antrag erzeugen', category: 'Log-Server', chain: 'and', run: true,
+    description: 'Lädt werkbank-log-client.sh von der Werkbank, erzeugt hier den Schlüssel (verlässt den Server nie) und gibt den Zertifikatsantrag aus. Antrag auf dem Log-Server mit „sudo logserver-ctl client-signieren <name> <ip>“ signieren und den ausgegebenen Block hier im Terminal einfügen – danach gehen Journal, auditd und Container-Protokolle per TLS an den Log-Server.',
+    steps: [
+      s('sudo -v'),
+      ...ENSURE_TRUST,
+      s(`sudo curl --noproxy '*' -fsSLo ${LOGC} ${LOGC_URL}`, true),
+      s(`sudo chmod 0755 ${LOGC}`),
+      s(`sudo ${LOGC} --csr "$(hostname -s | tr 'A-Z' 'a-z')"`),
+      s(`echo "IP dieses Servers für client-signieren: $(hostname -I | cut -d' ' -f1)"`),
+    ],
+  },
+  {
+    key: 'log-client-status', rev: 1, name: 'Log-Weiterleitung: Status und Testmeldung', category: 'Log-Server', chain: 'seq', run: true,
+    description: 'Zeigt Ziel, Verbindung, Puffer und Zertifikat der Log-Weiterleitung und schickt eine Testmeldung (auf dem Log-Server: sudo logserver-ctl suche werkbank-log-test --tage 1).',
+    steps: [s(`sudo ${LOGC} --test`)],
   },
   {
     key: 'hardening-verify', rev: 2, name: 'Härtung: Gesamtprüfung (verify.sh)', category: 'Härtung prüfen', chain: 'and', run: true,

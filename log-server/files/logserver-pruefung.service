@@ -1,0 +1,8 @@
+[Unit]
+Description=Log-Server: Siegelkette und alle versiegelten Dateien vollständig prüfen (Prüfsummen)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/logserver-ctl pruefen
+Nice=15
+IOSchedulingClass=idle

@@ -318,5 +318,5 @@ Lockfiles mit npm 11 erzeugen (`npx npm@11 install`).
 
 Siehe [`fedora-hardening/README.md`](fedora-hardening/README.md): SELinux enforcing, SSH nur mit Schlüssel,
 firewalld mit Zone `werkbank`, auditd, AIDE, sysctl, automatische Sicherheitsupdates, Backup-Timer,
-Shell-Timeout, cron/at nur root, optional zentraler Log-Server. Bewusst nicht umgesetzte Maßnahmen (GRUB-Passwort,
+Shell-Timeout, cron/at nur root, optional zentraler Log-Server (eigene gehärtete VM, siehe [`log-server/README.md`](log-server/README.md)). Bewusst nicht umgesetzte Maßnahmen (GRUB-Passwort,
 LUKS, eigene Partitionen, USBGuard …) erscheinen in *Einstellungen → Härtung* als „nicht umgesetzt“ mit Begründung.

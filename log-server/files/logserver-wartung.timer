@@ -1,0 +1,10 @@
+[Unit]
+Description=Log-Server: Wartung stündlich (Versiegeln nach Mitternacht)
+
+[Timer]
+OnCalendar=*-*-* *:17:00
+OnBootSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

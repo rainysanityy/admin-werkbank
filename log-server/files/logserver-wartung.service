@@ -1,0 +1,9 @@
+[Unit]
+Description=Log-Server: Tagesdateien append-only, Vortage versiegeln, Aufbewahrungsfrist, Platz prüfen
+After=rsyslog.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/logserver-ctl wartung
+Nice=10
+IOSchedulingClass=idle

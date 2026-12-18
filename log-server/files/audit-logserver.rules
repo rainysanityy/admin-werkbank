@@ -1,0 +1,19 @@
+
+## =============================================================================
+## Zusätzliche auditd-Regeln für den zentralen Log-Server (BSI OPS.1.1.5.A3/A5, DER.1)
+## Von harden.sh (SERVER_ROLE=logserver) vor "-e 2" in 90-bsi.rules eingefügt.
+## Schreibzugriffe von rsyslog auf die laufenden Tagesdateien werden bewusst NICHT protokolliert
+## (wären jede Zeile ein Audit-Ereignis) – geprüft werden Löschen, Umbenennen, Kürzen und
+## Attributänderungen (chattr) sowie alle Änderungen an Konfiguration, Zertifikaten und Siegelkette.
+## =============================================================================
+-a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat,renameat2,truncate,ftruncate -F dir=/var/log/remote -F key=logserver-loeschen
+-a always,exit -F arch=b32 -S unlink,unlinkat,rename,renameat,truncate,ftruncate -F dir=/var/log/remote -F key=logserver-loeschen
+-a always,exit -F arch=b64 -S ioctl -F a1=0x40086602 -F key=logserver-chattr
+-w /var/log/remote/.siegel/ -p wa -k logserver-siegel
+-w /etc/rsyslog.conf -p wa -k logserver-config
+-w /etc/rsyslog.d/ -p wa -k logserver-config
+-w /etc/logserver/ -p wa -k logserver-config
+-w /etc/pki/logserver/ -p rwa -k logserver-pki
+-w /usr/local/sbin/logserver-ctl -p wa -k logserver-config
+-w /usr/local/share/logserver/ -p wa -k logserver-config
+-w /usr/bin/chattr -p x -k logserver-chattr

@@ -15,7 +15,7 @@ set -uo pipefail
 export LC_ALL=C
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 JSON_OUT=""
 case "${1:-}" in
   --json) JSON_OUT="${2:-}"; [ -n "$JSON_OUT" ] || { echo "Aufruf: $0 --json DATEI" >&2; exit 2; } ;;
@@ -149,6 +149,23 @@ else add "Protokoll" "auditd läuft" warn "auditd nicht aktiv (Nachvollziehbarke
 if [ -d /var/log/journal ] || grep -qsE '^\s*Storage\s*=\s*persistent' /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf; then
   add "Protokoll" "Journal bleibt nach Neustart erhalten" pass ""
 else add "Protokoll" "Journal bleibt nach Neustart erhalten" warn "Journal nur im RAM (/var/log/journal fehlt)"; fi
+# Zentrale Protokollierung (OPS.1.1.5.A6/DER.1): Weiterleitung per werkbank-log-client.sh (TLS, Zertifikatsprüfung)
+RFWD=/etc/rsyslog.d/90-werkbank-remote.conf
+if [ -s /etc/logserver/logserver.env ]; then
+  add "Protokoll" "Protokolle an zentralen Log-Server" pass "dieser Server ist der zentrale Log-Server"
+elif [ -s "$RFWD" ] && grep -q 'StreamDriverMode="1"' "$RFWD" && grep -q 'x509/name' "$RFWD"; then
+  if have systemctl && ! systemctl is-active -q rsyslog 2>/dev/null; then
+    add "Protokoll" "Protokolle an zentralen Log-Server" fail "eingerichtet, aber rsyslog läuft nicht"
+  else
+    add "Protokoll" "Protokolle an zentralen Log-Server" pass "$(sed -n 's/.*target="\([^"]*\)" port="\([0-9]*\)".*/\1:\2/p' "$RFWD" | head -1), TLS mit gegenseitiger Zertifikatsprüfung"
+  fi
+elif [ -s "$RFWD" ]; then
+  add "Protokoll" "Protokolle an zentralen Log-Server" warn "Weiterleitung ohne TLS (alte Einrichtung) – neu mit werkbank-log-client.sh"
+elif grep -qsE '^[^#]*(omfwd|@@?[A-Za-z0-9])' /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null || { [ -d /etc/syslog-ng ] && grep -qsr 'destination' /etc/syslog-ng 2>/dev/null; }; then
+  add "Protokoll" "Protokolle an zentralen Log-Server" info "eigene Weiterleitung gefunden (nicht über werkbank-log-client.sh) – Verschlüsselung selbst prüfen"
+else
+  add "Protokoll" "Protokolle an zentralen Log-Server" warn "Protokolle nur lokal – ein Angreifer mit root kann sie löschen"
+fi
 
 # ---------------------------------------------------------------- Konten
 u0="$(awk -F: '$3==0 {print $1}' /etc/passwd | paste -sd' ' -)"

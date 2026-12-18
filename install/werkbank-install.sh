@@ -71,6 +71,7 @@ ADMIN_USERS="${ADMIN_USERS:-}" ADMIN_CIDR="${ADMIN_CIDR:-all}" ALLOW_CIDR="${ALL
 PROXY_URL="${PROXY_URL:-}" NO_PROXY_EXTRA="${NO_PROXY_EXTRA:-}" CRYPTO_MIN_RSA="${CRYPTO_MIN_RSA:-}"
 CA_FILE="${CA_FILE:-}" BW_PKI_CA="${BW_PKI_CA:-1}" TLS_CERT="${TLS_CERT:-}" TLS_KEY="${TLS_KEY:-}"
 NTP_SERVERS="${NTP_SERVERS:-}" LOG_SERVER="${LOG_SERVER:-}" BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+LOG_CLIENT_PAKET="${LOG_CLIENT_PAKET:-}"
 STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
 COCKPIT="${COCKPIT:-no}" COCKPIT_CIDR="${COCKPIT_CIDR:-all}"
@@ -91,9 +92,9 @@ if [[ -n "$BACKUP_AGE_RECIPIENT" && ! "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{5
   HINTS+=("BACKUP_AGE_RECIPIENT in ${CONF} ist ungültig (Beispielwert?) und wurde ignoriert. Echten Schlüssel (age1…) eintragen oder Zeile leeren.")
   BACKUP_AGE_RECIPIENT=""
 fi
-if [[ -n "$LOG_SERVER" && ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
-  warn "LOG_SERVER '${LOG_SERVER}' ist nicht host:port – wird ignoriert (lokale Protokolle bleiben)."
-  HINTS+=("LOG_SERVER in ${CONF} ist ungültig und wurde ignoriert. Format host:port (z. B. 10.10.0.5:514) oder Zeile leeren.")
+if [[ -n "$LOG_SERVER" && ( ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ || "$LOG_SERVER" =~ (deine|firma\.|example|beispiel) ) ]]; then
+  warn "LOG_SERVER '${LOG_SERVER}' ist kein gültiger Log-Server – wird ignoriert (lokale Protokolle bleiben)."
+  HINTS+=("LOG_SERVER in ${CONF} ist ungültig und wurde ignoriert. Format host oder host:port (z. B. logserver.firma.local, Port 6514) oder Zeile leeren.")
   LOG_SERVER=""
 fi
 # Zeitserver: leer oder nur Beispielwerte (z. B. dc01.deine.domäne) = interne Standard-Zeitserver.
@@ -253,14 +254,24 @@ apply_ntp() {
   sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
   systemctl enable --now chronyd >/dev/null 2>&1; systemctl restart chronyd && ok "Zeitserver gesetzt: ${NTP_SERVERS}" || warn "chronyd konnte nicht neu starten"
 }
+# Log-Weiterleitung auch bei --update bzw. ohne erneute Härtung einrichten/aktualisieren (nicht kritisch)
+apply_log() {
+  [[ -n "$LOG_SERVER" ]] || return 0
+  local lc=(--server "$LOG_SERVER"); [[ -n "$LOG_CLIENT_PAKET" ]] && lc+=(--paket "$LOG_CLIENT_PAKET")
+  if bash "${SRC}/frontend/public/agent/werkbank-log-client.sh" "${lc[@]}"; then ok "Log-Weiterleitung an ${LOG_SERVER} aktiv (TLS)"
+  else
+    warn "Log-Weiterleitung an ${LOG_SERVER} nicht eingerichtet – Protokolle bleiben lokal."
+    HINTS+=("Log-Server: Zertifikatspaket fehlt. Auf dem Log-Server 'sudo logserver-ctl client-neu ${WERKBANK_HOSTNAME%%.*} <IP>' ausführen, Paket kopieren, in ${CONF} LOG_CLIENT_PAKET=<pfad> setzen und erneut mit --update (siehe log-server/README.md).")
+  fi
+}
 if [[ "$UPDATE" == yes ]]; then
-  ok "übersprungen (--update)"; apply_ntp
+  ok "übersprungen (--update)"; apply_ntp; apply_log
 elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
-  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp
+  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
       INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
-      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" \
+      CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" LOG_CLIENT_PAKET="$LOG_CLIENT_PAKET" \
       COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" \
       "${SRC}/fedora-hardening/scripts/harden.sh"
   done_mark harden
