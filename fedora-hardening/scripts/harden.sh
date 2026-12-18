@@ -24,13 +24,14 @@
 #     CRYPTO_MIN_RSA   2048 = Ausnahme für Proxys mit SSL-Inspection und RSA-2048-Zertifikaten
 #                      (Standard: BSI-Richtlinie, RSA >= 3072)
 #     LOG_SERVER       zentraler Log-Server (host oder host:port, Standard-Port 6514, nur TLS mit
-#                      Client-Zertifikat), z. B. logserver.firma.local – siehe log-server/README.md.
+#                      Client-Zertifikat), z. B. logserver.firma.local – siehe README im Repo logserver.
 #                      Das Zertifikatspaket des Log-Servers vorher einspielen (werkbank-log-client.sh
 #                      --paket …) oder per LOG_CLIENT_PAKET=/pfad/paket.tar.gz übergeben.
 #                      leer = keine Weiterleitung (Härtung → "nicht umgesetzt" mit Begründung)
 #     SERVER_ROLE      werkbank (Standard) | logserver – Rolle "logserver" härtet den zentralen Log-Server
 #                      (ohne Docker/Dienstkonto, Firewall nur SSH + Syslog-TLS); wird von
-#                      log-server/logserver-install.sh gesetzt
+#                      logserver-install.sh (Repo "logserver") gesetzt. fedora-hardening/ ist dort eine
+#                      identische Kopie – Änderungen in beiden Repos übernehmen
 #     LOG_CLIENT_CIDR  nur Rolle logserver: Netze, die Protokolle senden dürfen (Leerzeichen/Komma-getrennt,
 #                      "all" = alle Netze; Standard: all)
 #     SHELL_TIMEOUT    Abmeldung inaktiver Shells in Sekunden (Default: 900)
@@ -363,7 +364,8 @@ if [[ "$SERVER_ROLE" == logserver ]]; then
   # Log-Server: ohne Werkbank-Pfade (auditctl bricht bei fehlenden Verzeichnissen ab), dafür Regeln für die
   # empfangenen Protokolle, die Zertifikate und die Siegelkette – vor "-e 2" (danach nimmt der Kernel nichts mehr an)
   { grep -vE '^-w /srv/werkbank/|^-e 2' "${FILES}/audit/90-bsi.rules"
-    cat "${HERE}/../../log-server/files/audit-logserver.rules"
+    # Repo "logserver" (files/) – dieses fedora-hardening/ liegt dort als identische Kopie
+    cat "${HERE}/../../files/audit-logserver.rules"
     printf '\n## Regeln unveränderlich machen (Änderung nur nach Neustart) – MUSS letzte Zeile sein\n-e 2\n'
   } > /etc/audit/rules.d/90-bsi.rules
   chmod 0640 /etc/audit/rules.d/90-bsi.rules; restorecon -F /etc/audit/rules.d/90-bsi.rules 2>/dev/null || true
@@ -570,15 +572,17 @@ ok "Dateirechte gesetzt (crontab, cron-Verzeichnisse, sshd_config, GRUB, shadow)
 install_file "${FILES}/misc/issue.net" /etc/issue
 # Zentrale Protokollierung (optional): rsyslog leitet Journal, auditd und Container-Protokolle per TLS
 # (gegenseitige Zertifikatsprüfung) an den Log-Server weiter – gemeinsames Skript für alle Server
+# Werkbank-Repo: frontend/public/agent/, Repo "logserver": client/ (identische Kopie)
 LOG_CLIENT="${HERE}/../../frontend/public/agent/werkbank-log-client.sh"
+[[ -f "$LOG_CLIENT" ]] || LOG_CLIENT="${HERE}/../../client/werkbank-log-client.sh"
 if [[ "$SERVER_ROLE" == logserver ]]; then
-  ok "Rolle logserver: Protokolle werden hier empfangen (log-server/logserver-install.sh)"
+  ok "Rolle logserver: Protokolle werden hier empfangen (logserver-install.sh (Repo logserver))"
 elif [[ -n "$LOG_SERVER" ]]; then
   lc_args=(--server "$LOG_SERVER")
   [[ -n "${LOG_CLIENT_PAKET:-}" ]] && lc_args+=(--paket "$LOG_CLIENT_PAKET")
   if bash "$LOG_CLIENT" "${lc_args[@]}"; then ok "Protokolle werden an ${LOG_SERVER} weitergeleitet (TLS, Puffer 1 GB)"
   else
-    warn "Weiterleitung an ${LOG_SERVER} nicht eingerichtet (Zertifikatspaket fehlt?) – Protokolle bleiben lokal. Anleitung: log-server/README.md, Abschnitt \"Server anbinden\""
+    warn "Weiterleitung an ${LOG_SERVER} nicht eingerichtet (Zertifikatspaket fehlt?) – Protokolle bleiben lokal. Anleitung: README im Repo logserver, Abschnitt \"Server anbinden\""
   fi
 else
   if grep -qs 'StreamDriverMode="1"' /etc/rsyslog.d/90-werkbank-remote.conf; then

@@ -203,9 +203,9 @@ elif [[ -s "$RFWD" ]]; then
   chk "Weiterleitung an zentralen Log-Server" 'systemctl is-active rsyslog && grep -q "StreamDriverMode=\"1\"" "$RFWD" && grep -q "x509/name" "$RFWD"' \
     "$(sed -n 's/.*target="\([^"]*\)" port="\([0-9]*\)".*/\1:\2/p' "$RFWD" | head -1), TLS mit Zertifikatsprüfung"
 elif [[ -n "$LOG_SERVER" ]]; then
-  fail "Weiterleitung an zentralen Log-Server" "LOG_SERVER=${LOG_SERVER} gesetzt, aber nicht eingerichtet (Zertifikatspaket fehlt) – log-server/README.md, Server anbinden"
+  fail "Weiterleitung an zentralen Log-Server" "LOG_SERVER=${LOG_SERVER} gesetzt, aber nicht eingerichtet (Zertifikatspaket fehlt) – README im Repo logserver, Server anbinden"
 else
-  skip "Weiterleitung an zentralen Log-Server" "Kein Log-Server angegeben (harden.sh mit LOG_SERVER=host erneut ausführen, siehe log-server/README.md). Bis dahin: Protokolle lokal, gegen Manipulation versiegelt (journald FSS, auditd immutable, Werkbank-Hashkette) und im täglichen Backup."
+  skip "Weiterleitung an zentralen Log-Server" "Kein Log-Server angegeben (harden.sh mit LOG_SERVER=host erneut ausführen, siehe README im Repo logserver). Bis dahin: Protokolle lokal, gegen Manipulation versiegelt (journald FSS, auditd immutable, Werkbank-Hashkette) und im täglichen Backup."
 fi
 sec "Updates & Integrität"
 chk "dnf-automatic Timer aktiv"               'systemctl is-active dnf5-automatic.timer || systemctl is-active dnf-automatic.timer'

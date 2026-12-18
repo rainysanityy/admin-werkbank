@@ -261,7 +261,7 @@ apply_log() {
   if bash "${SRC}/frontend/public/agent/werkbank-log-client.sh" "${lc[@]}"; then ok "Log-Weiterleitung an ${LOG_SERVER} aktiv (TLS)"
   else
     warn "Log-Weiterleitung an ${LOG_SERVER} nicht eingerichtet – Protokolle bleiben lokal."
-    HINTS+=("Log-Server: Zertifikatspaket fehlt. Auf dem Log-Server 'sudo logserver-ctl client-neu ${WERKBANK_HOSTNAME%%.*} <IP>' ausführen, Paket kopieren, in ${CONF} LOG_CLIENT_PAKET=<pfad> setzen und erneut mit --update (siehe log-server/README.md).")
+    HINTS+=("Log-Server: Zertifikatspaket fehlt. Auf dem Log-Server 'sudo logserver-ctl client-neu ${WERKBANK_HOSTNAME%%.*} <IP>' ausführen, Paket kopieren, in ${CONF} LOG_CLIENT_PAKET=<pfad> setzen und erneut mit --update (siehe README im Repo logserver).")
   fi
 }
 if [[ "$UPDATE" == yes ]]; then

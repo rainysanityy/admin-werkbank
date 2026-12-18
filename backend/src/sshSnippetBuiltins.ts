@@ -23,7 +23,7 @@ const CHECK = '/usr/local/sbin/werkbank-security-check';
 const CHECK_URL = '{{WERKBANK_URL}}/agent/werkbank-security-check.sh';
 /** interne Zeitserver (Standard der Härtung in beiden Repos und der Prüfung werkbank-security-check) */
 const NTP = '11.192.113.138 158.32.128.47';
-/** Log-Weiterleitung an den zentralen Log-Server (log-server/README.md) */
+/** Log-Weiterleitung an den zentralen Log-Server (README im Repo logserver) */
 const LOGC = '/usr/local/sbin/werkbank-log-client.sh';
 const LOGC_URL = '{{WERKBANK_URL}}/agent/werkbank-log-client.sh';
 

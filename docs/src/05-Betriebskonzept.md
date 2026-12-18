@@ -145,7 +145,7 @@ Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt ei
 
 ## Zentrale Protokollierung
 
-Der gehärtete Log-Server wird mit `log-server/logserver-install.sh` eingerichtet (Anleitung, Betrieb und Restrisiken: `log-server/README.md`). Jeder Server wird mit `werkbank-log-client.sh` angebunden (Zertifikatsantrag → `logserver-ctl client-signieren NAME IP` auf dem Log-Server → Block zurück einfügen; SSH-Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*). Bei der Werkbank zusätzlich `LOG_SERVER=<log-server>` in `/root/werkbank-install.conf`. rsyslog puffert bei Ausfall bis zu 1 GB und sendet nach.
+Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) eingerichtet (Anleitung, Betrieb und Restrisiken: README im Repo `logserver`). Jeder Server wird mit `werkbank-log-client.sh` angebunden (Zertifikatsantrag → `logserver-ctl client-signieren NAME IP` auf dem Log-Server → Block zurück einfügen; SSH-Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*). Bei der Werkbank zusätzlich `LOG_SERVER=<log-server>` in `/root/werkbank-install.conf`. rsyslog puffert bei Ausfall bis zu 1 GB und sendet nach.
 
 * **Täglich/laufend (automatisch):** Timer `logserver-wartung` versiegelt die Vortage, löscht nach `LOG_RETENTION_DAYS` (Standard 180 Tage) und warnt bei voller Platte (ab 80 %) und bei Servern, die seit 24 h nichts gesendet haben.
 * **Wöchentlich (automatisch):** Vollprüfung der Siegelkette (`logserver-pruefung`). *Sicherheit* zeigt das Ergebnis.
