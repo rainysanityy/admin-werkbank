@@ -338,6 +338,14 @@ fi
 step 5 "Anwendung nach ${APP_DIR}"
 install -d -m 0750 -o "$WB_USER" -g "$WB_USER" /srv/werkbank "$APP_DIR"
 if [[ "$(realpath "$SRC")" != "$(realpath "$APP_DIR")" ]]; then
+  # Reine Quellcode-Verzeichnisse vorher leeren: tar überschreibt nur, löscht aber nichts. Im Repo entfernte
+  # Dateien (z. B. frühere Werkzeuge) blieben sonst im Ziel liegen und brächen den Build (tsc findet alte Importe).
+  # Hier liegen keine Laufzeitdaten; .env, Secrets, config und Zertifikate sind nicht betroffen.
+  for d in frontend/src frontend/public frontend/scripts backend/src backend/test backend/migrations \
+           sshgw/src sshgw/test rdpgw/src rdpgw/test docs/src docs/screenshots docs/pdf docs/assets \
+           proxy/entrypoint proxy/snippets proxy/templates; do
+    if [[ -d "${SRC}/${d}" && -d "${APP_DIR}/${d}" ]]; then rm -rf -- "${APP_DIR:?}/${d}"; fi
+  done
   # .env, Secrets, Zertifikate und Laufzeitdateien im Ziel bleiben unangetastet
   tar -C "$SRC" --exclude=./.git --exclude=./.env --exclude=./secrets --exclude=./config \
       --exclude=./proxy/certs --exclude=./.build-ca.pem --exclude='*/node_modules' \
