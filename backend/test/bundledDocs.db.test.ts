@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +39,8 @@ describe('Mitgelieferte Doku (ohne DB)', () => {
     expect(classify(undefined)).toBe('intern');
   });
 
-  it('alle sieben Dokumente des Repositorys', () => {
+  // Im Docker-Build ist nur backend/ Kontext – dort fehlt docs/src, der Test läuft dann nur in CI/lokal
+  it.skipIf(!existsSync(REPO_DOCS))('alle sieben Dokumente des Repositorys', () => {
     const docs = loadBundledDocs(REPO_DOCS);
     expect(docs.map((d) => d.key)).toEqual(['Benutzerhandbuch', 'Installationsanleitung', 'Infosicherheitskonzept', 'Datenschutzkonzept',
       'Betriebskonzept', 'Kryptokonzept', 'Rollen-und-Berechtigungskonzept']);
