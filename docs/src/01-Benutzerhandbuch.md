@@ -19,7 +19,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
 * **Sicherheit:** Härtung aller Server, auffällige Anmeldungen (SSH, sudo) und die Zugriffsüberprüfung je Quartal.
 * **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
-* **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Subnetz-Rechner, chmod-Rechner, Cron-Erklärer, Kennwort-Generator und Zertifikats-Decoder. Welche Rolle welches Werkzeug nutzt, legen Admins fest.
+* **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Zertifikats-Decoder und Firewall-Antrag. Welche Rolle welches Werkzeug nutzt, legen Admins fest.
 * **Protokoll:** nachvollziehen, wer wann was getan hat.
 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
@@ -1095,16 +1095,12 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 
 | Werkzeug | Zweck |
 |---|---|
-| **Subnetz-Rechner** | Netzadresse, Maske, Wildcard, Broadcast, erster und letzter Host aus IP und Präfix, dazu eine Präfix-Übersicht. |
-| **chmod-Rechner** | Rechte per Häkchen, Oktal (`0750`) oder symbolisch (`rwxr-x---`) umrechnen, inkl. setuid/setgid/sticky. |
-| **Cron-Erklärer** | Cron-Ausdruck auf Deutsch erklärt, mit den nächsten Ausführungszeiten. |
-| **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
 | **Firewall-Antrag** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
 
-![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
+![Zertifikat auslesen](../screenshots/20-zertifikat-auslesen.png)
 
-![Cron-Erklärer](../screenshots/18-cron-erklaerer.png)
+Ein zufälliges Kennwort für einen neuen Vault-Eintrag erzeugt der Knopf *Erzeugen* neben dem Kennwortfeld im Vault-Formular (24 Zeichen, nur im Browser).
 
 ## Firewall-Antrag (nH-Secure)
 

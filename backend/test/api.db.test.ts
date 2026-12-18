@@ -327,12 +327,14 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     expect((await call('anna', 'GET', '/api/tools/access')).body.tools).toContain('whiteboard');
 
     // Admin gibt frei
-    const put = await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'csv-ersteller', role: 'lead' }, { tool: 'kennwort', role: 'uhd' }] });
-    expect(put.body.added.sort()).toEqual(['csv-ersteller|lead', 'kennwort|uhd']);
+    const put = await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'csv-ersteller', role: 'lead' }, { tool: 'zertifikat', role: 'uhd' }] });
+    expect(put.body.added.sort()).toEqual(['csv-ersteller|lead', 'zertifikat|uhd']);
     expect((await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'gibtsnicht', role: 'lead' }] })).status).toBe(400);
-    expect((await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'kennwort', role: 'admin' }] })).status).toBe(400);
+    // entfernte Werkzeuge (Dez. 2026) lassen sich nicht mehr freigeben
+    for (const tool of ['subnetz', 'chmod', 'cron', 'kennwort']) expect((await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool, role: 'uhd' }] })).status).toBe(400);
+    expect((await call('anna', 'PUT', '/api/tools/permissions', { grants: [{ tool: 'zertifikat', role: 'admin' }] })).status).toBe(400);
     expect((await call('lea', 'GET', '/api/tools/access', undefined, LEAD)).body.tools).toEqual(['csv-ersteller']);
-    expect((await call('udo', 'GET', '/api/tools/access', undefined, UHD)).body.tools).toEqual(['kennwort']);
+    expect((await call('udo', 'GET', '/api/tools/access', undefined, UHD)).body.tools).toEqual(['zertifikat']);
     const csv = await call('lea', 'GET', '/api/tools/csv', undefined, LEAD);
     expect(csv.status).toBe(200);
     expect(csv.body.canEdit).toBe(false);
@@ -342,7 +344,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     expect(home.body).toMatchObject({ role: 'lead', tools: ['csv-ersteller'] });
     expect(home.body.stock).toBeUndefined();
     const perms = await call('anna', 'GET', '/api/tools/permissions');
-    expect(perms.body.grants.map((g: { tool: string; role: string }) => `${g.tool}|${g.role}`).sort()).toEqual(['csv-ersteller|lead', 'kennwort|uhd']);
+    expect(perms.body.grants.map((g: { tool: string; role: string }) => `${g.tool}|${g.role}`).sort()).toEqual(['csv-ersteller|lead', 'zertifikat|uhd']);
     const audit = await pool.query("SELECT details FROM werkbank.audit_log WHERE action = 'tool.permissions' ORDER BY id DESC LIMIT 1");
     expect(audit.rows[0].details.added).toContain('csv-ersteller|lead');
     await call('anna', 'PUT', '/api/tools/permissions', { grants: [] });

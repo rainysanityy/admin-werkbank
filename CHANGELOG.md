@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Entfernt
+- **Werkzeuge aufgeräumt:** *Subnetz-Rechner*, *chmod-Rechner*, *Cron-Erklärer* und *Kennwort-Generator* entfallen (Oberfläche, Freigaben, Demo, Handbuch). Vorhandene Freigaben werden gelöscht (Migration 046); alte Links auf diese Werkzeuge zeigen „Werkzeug nicht gefunden“. Der Knopf *Erzeugen* (Kennwort) beim Anlegen oder Ändern eines Vault-Eintrags bleibt.
 - **Keine Datei-Uploads mehr** (Schutz vor Schadsoftware): In der **Dokumentation** gibt es kein *Datei ablegen*, kein Ziehen auf die Liste und keine *Neue Version* für Dateien mehr; die Endpunkte `/api/docs/upload` und `/api/docs/:id/upload` sind entfernt. Früher abgelegte Dateien bleiben herunterladbar, umbenennbar und löschbar. Im **Editor** lassen sich keine Bilder mehr einfügen (Knopf *Bild*, Ziehen, Zwischenablage); eingefügtes HTML aus Word oder Webseiten verliert seine Bilder. Skizzen weiter über *Zeichnen*. In den **Werkzeugen** keine Dateiauswahl mehr: *CSV-Ersteller* (Adressliste nur als Text einfügen), *Zertifikat auslesen* (nur PEM einfügen), *Firewall-Antrag* (*Bestehenden Antrag laden* entfällt). Ausnahme bleiben Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*.
 - **Datei-Konverter** entfernt; vorhandene Freigaben für das Werkzeug werden gelöscht (Migration 042).
 
@@ -115,6 +116,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Whiteboard**: Icons aus dem Symbolsatz der Werkbank einfügen (Server, Netz, Firewall, Cloud …) in drei Größen.
 
 ### Entfernt
+- **Werkzeuge aufgeräumt:** *Subnetz-Rechner*, *chmod-Rechner*, *Cron-Erklärer* und *Kennwort-Generator* entfallen (Oberfläche, Freigaben, Demo, Handbuch). Vorhandene Freigaben werden gelöscht (Migration 046); alte Links auf diese Werkzeuge zeigen „Werkzeug nicht gefunden“. Der Knopf *Erzeugen* (Kennwort) beim Anlegen oder Ändern eines Vault-Eintrags bleibt.
 - Design „Omarchy“ (Farbpaletten und Stil); es gibt nur noch das Werkbank-Design.
 
 ### Neu (davor)
