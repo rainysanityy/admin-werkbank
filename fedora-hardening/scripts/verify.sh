@@ -240,7 +240,7 @@ fi
 skip "FIPS-Modus" "Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen)."
 
 sec "Schutz vor Schadprogrammen & Angriffen"
-skip "Virenschutz (ClamAV)" "Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; Uploads (Zertifikate, CSV) werden im Backend nur geparst, nie ausgeführt."
+skip "Virenschutz (ClamAV)" "Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; keine Datei-Uploads, einzig Zertifikate (.p12) werden im Backend nur geparst, nie ausgeführt."
 skip "fail2ban / IP-Sperren" "Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx."
 opt "USBGuard (USB-Geräte freigeben)" 'systemctl is-active usbguard' \
   "Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren."

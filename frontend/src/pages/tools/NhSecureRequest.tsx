@@ -4,7 +4,7 @@
  * befüllt (Formate, Auswahllisten, Verbünde, Kopf-/Fußzeilen bleiben erhalten). Nichts geht an den Server;
  * der Entwurf liegt nur im Sitzungsspeicher dieses Tabs.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { saveBlob } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { Icon } from '../../components/Icon';
@@ -12,7 +12,7 @@ import { Dialog, useSnackbar } from '../../components/ui';
 import templateUrl from './nhsecure/Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx?url';
 import {
   ACTIONS, APPROVAL, PROTOCOLS, SERVICES, TEMPLATE_RULE_ROWS, TEMPLATE_VERSION, checkAddress, checkPort, denyIsEmpty, emptyDeny, emptyForm, emptyRule,
-  fileName, fillTemplate, readFilled, ruleIsEmpty, validate, addYear, type DenyRule, type FormData, type Rule, type ServiceChoice,
+  fileName, fillTemplate, ruleIsEmpty, validate, addYear, type DenyRule, type FormData, type Rule, type ServiceChoice,
 } from './nhsecure/schema';
 
 const DRAFT_KEY = 'wb-nhsecure-draft';
@@ -110,7 +110,6 @@ export default function NhSecureRequest() {
   const [confirm, setConfirm] = useState(false);
   const [paste, setPaste] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(f)); } catch { /* voll */ } }, [f]);
   // Vorlage schon beim Öffnen holen, damit der Download sofort geht
@@ -143,14 +142,6 @@ export default function NhSecureRequest() {
   };
   const onDownload = () => { setShowErrors(true); if (problems.length) setConfirm(true); else void download(); };
 
-  const importFile = async (file: File) => {
-    try {
-      if (file.size > 10 * 1048576) throw new Error('Datei größer als 10 MB');
-      const { form, warnings } = readFilled(new Uint8Array(await file.arrayBuffer()));
-      setF(form);
-      snack(warnings[0] ?? `Übernommen: ${form.rules.filter((r) => !ruleIsEmpty(r)).length} Freischaltungen, ${form.deny.length} Deny-Regeln`, warnings.length > 0);
-    } catch (e) { snack(`Datei nicht lesbar: ${(e as Error).message}`, true); }
-  };
   const reset = () => { if (window.confirm('Alle Eingaben verwerfen und neu beginnen?')) { setF(emptyForm()); setShowErrors(false); } };
 
   return (
@@ -159,8 +150,6 @@ export default function NhSecureRequest() {
         <p className="body-m muted mt-0 mb-0 nhs-intro">Formular ausfüllen, die Werkbank trägt alles in die <strong>Original-Vorlage „Request-Template-SG-nH-Secure-Bw-ZSAN“ (Version {TEMPLATE_VERSION})</strong> ein.
           Formatierung, Auswahllisten und alle Blätter bleiben unverändert. Alles passiert im Browser, nichts wird gespeichert oder übertragen.</p>
         <div className="row">
-          <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Bestehenden Antrag laden</button>
-          <input ref={fileRef} type="file" hidden accept=".xlsx,.xlsm" onChange={(e) => { const x = e.target.files?.[0]; if (x) void importFile(x); e.target.value = ''; }} />
           <button className="btn text" onClick={reset}><Icon name="refresh" size={20} /> Neu</button>
         </div>
       </div>

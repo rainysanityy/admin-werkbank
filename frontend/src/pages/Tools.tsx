@@ -25,8 +25,6 @@ export const TOOLS = [
     desc: 'PEM-Zertifikat einfügen: Betreff, Aussteller, Laufzeit, Fingerabdruck.', comp: lazy(() => import('./tools/CertDecoder')) },
   { id: 'firewall-antrag', name: 'Firewall-Antrag', icon: 'firewall', tone: 'tone-primary',
     desc: 'Regelwerksantrag nH-Secure Sicherheits-Gateway (ZSAN) per Formular ausfüllen und als Original-Excelvorlage herunterladen. Nur im Browser.', comp: lazy(() => import('./tools/NhSecureRequest')) },
-  { id: 'konverter', name: 'Datei-Konverter', icon: 'transform', tone: 'tone-secondary',
-    desc: 'Bilder (PNG/JPG/WebP), CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER. Alles lokal im Browser.', comp: lazy(() => import('./tools/Converter')) },
 ];
 
 /** Admins: je Werkzeug festlegen, welche Rollen es nutzen dürfen (Admins dürfen immer alles). */

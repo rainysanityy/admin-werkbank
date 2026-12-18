@@ -1,9 +1,10 @@
 /**
- * Dokumentation: Ordner, Seiten mit Texteditor wie Word (Formatvorlagen, Tabellen, Bilder, Vorlagen)
- * und abgelegte Dateien (PDF, Office, Bilder …). Jede Änderung ist eine neue Version;
+ * Dokumentation: Ordner, Seiten mit Texteditor wie Word (Formatvorlagen, Tabellen, Zeichnungen, Vorlagen)
+ * und Zeichnungen. Dateien können nicht hochgeladen werden (Schutz vor Schadsoftware); früher abgelegte
+ * Dateien bleiben lesbar. Jede Änderung ist eine neue Version;
  * Freigabe gilt für genau eine Version. Sichtbarkeit über Einstellungen → Rollen („Dokumentation“).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
@@ -21,7 +22,6 @@ const STATUS: Record<DocStatus, { label: string; tone: string; icon: string }> =
   freigegeben: { label: 'Freigegeben', tone: 'tone-success', icon: 'circle_check' },
   veraltet: { label: 'Veraltet', tone: 'tone-neutral', icon: 'history' },
 };
-const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.vsdx,.txt,.md,.csv,.png,.jpg,.jpeg';
 const fmtSize = (n: number | null) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const fileIcon = (d: DocItem) => (d.kind === 'page' ? 'file_text' : /\.(png|jpe?g)$/i.test(d.file_name ?? '') ? 'photo' : 'file');
 
@@ -160,51 +160,15 @@ function NewPageDialog({ open, folders, classes, folder, onClose }: { open: bool
   );
 }
 
-function UploadDialog({ files, folders, classes, folder, onClose, onDone }: { files: File[]; folders: DocFolder[]; classes: string[]; folder: string | null; onClose: () => void; onDone: () => void }) {
-  const [fid, setFid] = useState<string>(folder ?? '');
-  const [cls, setCls] = useState('intern');
-  const [done, setDone] = useState(0);
-  const { busy, error, save } = useSaver();
-  const submit = async () => {
-    const ok = await save(async () => {
-      for (const f of files) {
-        await api.upload('/api/docs/upload', f, { folder_id: fid || undefined, classification: cls.trim() });
-        setDone((n) => n + 1);
-      }
-    }, files.length > 1 ? `${files.length} Dateien abgelegt` : 'Datei abgelegt');
-    if (ok) onDone();
-  };
-  const big = files.filter((f) => f.size > 25 * 1048576);
-  return (
-    <Dialog open title={files.length > 1 ? `${files.length} Dateien ablegen` : 'Datei ablegen'} onClose={onClose}
-      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || big.length > 0 || !cls.trim()} onClick={() => void submit()}>{busy ? `${done} von ${files.length} …` : 'Ablegen'}</button></>}>
-      <ErrorBanner error={error} />
-      {big.length ? <div className="banner tone-error"><Icon name="alert_triangle" /><div>Größer als 25 MB: {big.map((f) => f.name).join(', ')}</div></div> : null}
-      <ul className="doc-upload-list">{files.map((f) => <li key={f.name}><Icon name="file" size={18} /> <span className="grow">{f.name}</span> <span className="body-s muted">{fmtSize(f.size)}</span></li>)}</ul>
-      <div className="form-grid two">
-        <div className="field"><label htmlFor="up-folder">Ordner</label>
-          <select id="up-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
-            <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
-        <ClassField id="up-cls" value={cls} onChange={setCls} options={classes} />
-      </div>
-      <p className="body-s muted mb-0">Erlaubt: PDF, Word/Excel/PowerPoint, OpenDocument, Visio, Text, Markdown, CSV, PNG, JPG. Der Inhalt wird geprüft (Dateisignatur), die Datei nie im Browser ausgeführt.</p>
-    </Dialog>
-  );
-}
-
 /* ---------------------------------------------------------------- Liste */
 function DocList() {
   const canEdit = useCanEdit('doku');
-  const nav = useNavigate();
   const { data, error, loading, reload } = useApi(() => api.get<DocTree>('/api/docs'), []);
   const classes = useMemo(() => classSuggestions((data?.docs ?? []).map((d) => d.classification)), [data]);
   const [folder, setFolder] = useState<string | null | 'all'>('all');
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<DocItem[] | null>(null);
   const [newPage, setNewPage] = useState(false);
-  const [files, setFiles] = useState<File[] | null>(null);
-  const [drag, setDrag] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const term = q.trim();
@@ -220,15 +184,12 @@ function DocList() {
   }, [data, folder, hits]);
   const due = (data?.docs ?? []).filter((d) => d.review_overdue).length;
   const curFolder = folder === 'all' ? null : folder;
-  const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); if (canEdit && e.dataTransfer.files.length) setFiles([...e.dataTransfer.files]); };
 
   return (
     <>
       <PageHead title="Dokumentation" sub="Konzepte, Handbücher und Nachweise – mit Versionen und Freigabe">
         {canEdit ? <>
-          <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Datei ablegen</button>
           <button className="btn filled" onClick={() => setNewPage(true)}><Icon name="add" size={20} /> Neue Seite</button>
-          <input ref={fileRef} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { if (e.target.files?.length) setFiles([...e.target.files]); e.target.value = ''; }} />
         </> : null}
       </PageHead>
       {canEdit ? null : <ReadOnlyNote />}
@@ -238,15 +199,14 @@ function DocList() {
       {data ? (
         <div className="docs-layout">
           <FolderTree tree={data} current={folder} onSelect={(f) => { setFolder(f); setQ(''); }} canEdit={canEdit} onChanged={reload} />
-          <section className={`docs-main stack${drag ? ' dragging' : ''}`} aria-label="Dokumente"
-            onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDrag(true); } }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
+          <section className="docs-main stack" aria-label="Dokumente">
             <div className="wb-toolbar">
               <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel, Inhalt, Schlagwort, Dateiname …" aria-label="Dokumente durchsuchen" /></div>
               {!hits && folder !== 'all' ? <span className="body-m muted">{folder ? folderPath(data.folders, folder) : 'Ohne Ordner'}</span> : null}
             </div>
             {!list.length ? (
               <EmptyState icon="book" title={hits ? 'Keine Treffer' : data.docs.length ? 'In diesem Ordner liegt nichts' : 'Noch keine Dokumentation'}>
-                {canEdit && !hits ? <p className="body-m muted">„Neue Seite“ mit Vorlage (z. B. Informationssicherheitskonzept) oder Dateien hierher ziehen.</p> : null}
+                {canEdit && !hits ? <p className="body-m muted">„Neue Seite“ mit Vorlage (z. B. Informationssicherheitskonzept) anlegen.</p> : null}
               </EmptyState>
             ) : (
               <ul className="doc-list">
@@ -269,13 +229,10 @@ function DocList() {
                 ))}
               </ul>
             )}
-            {canEdit ? <p className="body-s muted drop-hint"><Icon name="file_upload" size={16} /> Dateien zum Ablegen hierher ziehen</p> : null}
           </section>
         </div>
       ) : null}
       <NewPageDialog open={newPage} folders={data?.folders ?? []} classes={classes} folder={curFolder} onClose={() => setNewPage(false)} />
-      {files ? <UploadDialog files={files} folders={data?.folders ?? []} classes={classes} folder={curFolder} onClose={() => setFiles(null)}
-        onDone={() => { const one = files.length === 1; setFiles(null); reload(); if (one) nav('/doku'); }} /> : null}
     </>
   );
 }
@@ -389,7 +346,6 @@ function DocView({ id }: { id: string }) {
   const [propsOnly, setPropsOnly] = useState(false);
   const [versions, setVersions] = useState(false);
   const [err, setErr] = useState<unknown>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const d = doc.data;
   const [heads, setHeads] = useState<RichHeading[]>([]);
   const artRef = useRef<HTMLElement>(null);
@@ -401,9 +357,6 @@ function DocView({ id }: { id: string }) {
   const remove = async () => {
     if (!d || !window.confirm(`„${d.title}“ mit allen ${d.versions.length} Versionen endgültig löschen?`)) return;
     try { await api.del(`/api/docs/${id}`); snack('Dokument gelöscht'); nav('/doku'); } catch (e) { setErr(e); }
-  };
-  const replace = async (f: File) => {
-    try { await api.upload(`/api/docs/${id}/upload`, f, { base_version: d?.version }); snack('Neue Version abgelegt'); doc.reload(); } catch (e) { setErr(e); }
   };
   const download = () => void api.download(`/api/docs/${id}/file`, undefined, d?.file_name ?? `${d?.title ?? 'dokument'}.${d?.format === 'richtext' ? 'doc' : 'md'}`).catch(setErr);
 
@@ -427,10 +380,6 @@ function DocView({ id }: { id: string }) {
             <button className="btn outlined" onClick={() => setVersions(true)}><Icon name="versions" size={20} /> Versionen ({d.versions.length})</button>
             <button className="btn outlined" onClick={download}><Icon name={d.kind === 'page' && d.format === 'richtext' ? 'file_type_doc' : 'download'} size={20} /> {d.kind === 'page' ? (d.format === 'richtext' ? 'Word' : 'Markdown') : 'Herunterladen'}</button>
             {d.kind === 'page' ? <button className="btn outlined" onClick={() => window.print()}><Icon name="print" size={20} /> Drucken / PDF</button> : null}
-            {canEdit && d.kind === 'file' ? <>
-              <button className="btn outlined" onClick={() => fileRef.current?.click()}><Icon name="file_upload" size={20} /> Neue Version</button>
-              <input ref={fileRef} type="file" hidden accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; if (f) void replace(f); e.target.value = ''; }} />
-            </> : null}
             {canEdit && d.kind === 'page' ? <button className="btn outlined" onClick={() => { setPropsOnly(true); setEdit(true); }}><Icon name="settings" size={20} /> Eigenschaften</button> : null}
             {canEdit ? <button className="btn filled" onClick={() => { setPropsOnly(false); setEdit(true); }}><Icon name="edit" size={20} /> {d.kind === 'page' ? 'Bearbeiten' : 'Eigenschaften'}</button> : null}
           </div>

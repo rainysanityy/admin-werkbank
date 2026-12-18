@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.1"
+version: "1.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -146,7 +146,6 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
 | Kennwort-Generator im Browser | erzeugte Kennwörter verlassen das Endgerät nicht |
 | Firewall-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
-| Datei-Konverter im Browser | Dateien (z. B. Fotos mit Standortdaten) verlassen das Endgerät nicht; beim Umwandeln von Bildern fallen Metadaten weg |
 | SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
 
 ## Whiteboard (ab Dezember 2026)
@@ -175,9 +174,9 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 ## Patch-Stand, Dokumentation, Wartungsfenster (ab Dezember 2026)
 
 * **Patch-Stand:** Server-Daten (Betriebssystem, Pakete, Kernel, Laufzeit, IP der Meldung). Personenbezug nur mittelbar über die verantwortliche Person im Inventar. Wer einen Agenten eingerichtet hat, steht im Protokoll.
-* **Dokumentation:** Inhalt der Seiten und Dateien; je Version die ändernde Person und Zeit, Freigabe mit Name und Datum, *Verantwortlich* als Freitext. Zweck ist die Nachweisführung (ISMS, Revision). Hinweis in der Oberfläche: keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten o. Ä. gehören nicht in die Werkbank.
+* **Dokumentation:** Inhalt der Seiten (neue Dateien können nicht mehr hochgeladen werden; früher abgelegte bleiben bis zum Löschen); je Version die ändernde Person und Zeit, Freigabe mit Name und Datum, *Verantwortlich* als Freitext. Zweck ist die Nachweisführung (ISMS, Revision). Hinweis in der Oberfläche: keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten o. Ä. gehören nicht in die Werkbank.
 * **Wartungsfenster:** Titel, Zeitraum, Beschreibung und anlegende Person; öffentlich angekündigte Fenster zeigen auf der Statusseite **keine** Namen.
-* **Globale Suche und Datei-Konverter:** keine zusätzliche Speicherung; der Konverter verarbeitet Dateien nur im Browser.
+* **Globale Suche:** keine zusätzliche Speicherung.
 
 ## Anmeldeereignisse und Zugriffsüberprüfung (ab Dezember 2026)
 
@@ -297,3 +296,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 0.9 | Dezember 2026 | Konten löschen (Art. 17), Onboarding (Zweck, Daten, Löschung), Rolle Extern (Empfängerkreis) |
 | 1.0 | Dezember 2026 | Web-RDP-Aufzeichnungen (Zweck, Daten, 180 Tage, abschaltbar) |
 | 1.1 | Dezember 2026 | Anmeldeereignisse der Server (Zweck, Daten, 180 Tage, keine Verhaltenskontrolle), Zugriffsüberprüfung |
+| 1.2 | Dezember 2026 | Keine Datei-Uploads in der Dokumentation, Datei-Konverter entfernt |

@@ -262,7 +262,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     await call('admin', 'DELETE', `/api/vault/${v.body.id}`);
   });
 
-  it('Dokumentation: Seiten mit Versionen, Dateien mit Typprüfung, Rollen', async () => {
+  it('Dokumentation: Seiten mit Versionen, keine Datei-Uploads, alte Dateien lesbar, Rollen', async () => {
     const f = await call('admin', 'POST', '/api/docs/folders', { name: `Konzepte ${tag}` });
     expect(f.status).toBe(201);
     const d = await call('admin', 'POST', '/api/docs', { title: `ISK ${tag}`, folder_id: f.body.id, content: '# Einleitung\n\nText', classification: 'intern' });
@@ -274,13 +274,16 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const doc = await call('admin', 'GET', `/api/docs/${d.body.id}`);
     expect(doc.body.status).toBe('freigegeben');
     expect(doc.body.versions).toHaveLength(2);
-    // Datei ablegen: PDF ok, getarnte Datei nein, SVG nein
+    // Keine Datei-Uploads mehr (Schutz vor Schadsoftware): Endpunkte gibt es nicht mehr
     const pdf = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n');
-    const upl = (name: string, body: Buffer) => call('admin', 'POST', `/api/docs/upload?folder_id=${f.body.id}`, body, { 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(name) });
-    const p = await upl('Notfallhandbuch.pdf', pdf);
-    expect(p.status).toBe(201);
-    expect((await upl('trick.pdf', Buffer.from('<script>alert(1)</script>'))).body.error).toBe('doc_mismatch');
-    expect((await upl('bild.svg', Buffer.from('<svg/>'))).body.error).toBe('doc_type');
+    const upl = (path: string) => call('admin', 'POST', path, pdf, { 'content-type': 'application/octet-stream', 'x-filename': 'Notfallhandbuch.pdf' });
+    expect((await upl(`/api/docs/upload?folder_id=${f.body.id}`)).status).toBe(404);
+    // Früher abgelegte Dateien bleiben abrufbar
+    const p = { body: { id: (await pool.query<{ id: string }>(
+      `INSERT INTO docs (folder_id, kind, title, classification, created_by, updated_by) VALUES ($1,'file','Notfallhandbuch','intern','test','test') RETURNING id`, [f.body.id])).rows[0]!.id } };
+    await pool.query(`INSERT INTO doc_versions (doc_id, version, file_name, file_mime, file_size, file_sha256, file_data, comment, created_by)
+      VALUES ($1, 1, 'Notfallhandbuch.pdf', 'application/pdf', $2, repeat('0', 64), $3, 'Abgelegt', 'test')`, [p.body.id, pdf.length, pdf]);
+    expect((await upl(`/api/docs/${p.body.id}/upload`)).status).toBe(404);
     const dl = await call('admin', 'GET', `/api/docs/${p.body.id}/file`);
     expect(dl.raw.headers['content-disposition']).toContain('attachment');
     expect(dl.raw.rawPayload.equals(pdf)).toBe(true);
@@ -452,9 +455,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wartung, Patches, Suche, SSH, Doku
     const before = (await call('admin', 'GET', '/api/tools/permissions')).body;
     expect(before.roles).toContain('extern');
     const keep = before.grants.map((g: { tool: string; role: string }) => ({ tool: g.tool, role: g.role }));
-    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'konverter', role: 'extern' }] })).status).toBe(200);
+    expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: [...keep, { tool: 'kennwort', role: 'extern' }] })).status).toBe(200);
     await new Promise((r) => setTimeout(r, 10));
-    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('konverter');
+    expect((await call('extern', 'GET', '/api/me')).body.tools).toContain('kennwort');
     expect((await call('admin', 'PUT', '/api/tools/permissions', { grants: keep })).status).toBe(200);
   });
   it('Lager: Lagerort mit Raum/Regal/Fach, Gerät erbt Artikel-Lagerort, Suche findet Regal; Doku-Einstufung als Freitext', async () => {

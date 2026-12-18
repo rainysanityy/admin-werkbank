@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -70,7 +70,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 Unter *Werkzeuge → Berechtigungen* legt eine Admin-Person fest, welche Werkzeuge UHD und Abteilungsleiter nutzen dürfen (Tabelle `tool_grants`). Grundsatz **Default-Deny**: ohne Freigabe sieht die Rolle das Werkzeug nicht. Admins haben immer alle Werkzeuge.
 
 * **Werkzeuge mit Server-Anteil** (CSV-Ersteller, Whiteboard, Zertifikat lesen) prüft das Backend bei jedem Aufruf; fehlt die Freigabe, antwortet es mit 403 und protokolliert `auth.denied` (Grund `tool_not_granted`).
-* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator, Datei-Konverter) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
+* **Reine Browser-Werkzeuge** (Subnetz-, chmod-, Cron-Rechner, Kennwortgenerator) rechnen nur im Browser und verarbeiten keine Daten der Werkbank; hier blendet die Freigabe sie nur aus.
 * Die Felder des CSV-Erstellers (fester Inhalt der Zeilen) ändert nur eine Admin-Person; anderen Rollen zeigt die Werkbank sie maskiert.
 * Jede Änderung wird protokolliert (`tool.permissions`, mit hinzugefügten und entzogenen Freigaben). Änderungen wirken nach spätestens 15 Sekunden.
 
@@ -129,7 +129,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Reihenfolge und Favoriten auf SSH-/RDP-Startseite | ✓ nur für das eigene Konto | – | – | – |
 | SSH-/RDP-Sitzungen und Aufzeichnungen (unter *Sicherheit*), Host-Schlüssel zurücksetzen | ✓ (protokolliert) | – (nicht freigebbar) | – | – |
 | Dokumentation lesen | ✓ | wenn *Dokumentation: Lesen* | Datenbank (technisch) | – |
-| Dokumentation schreiben, hochladen, freigeben | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
+| Dokumentation schreiben, freigeben (Hochladen von Dateien gibt es für keine Rolle) | ✓ | wenn *Dokumentation: Bearbeiten* | – | – |
 | Doku-Seite löschen | ✓ (protokolliert) | – | – | – |
 | Globale Suche | ✓ | nur freigegebene Seiten | – | – |
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
@@ -143,7 +143,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | CSV-Ersteller: feste Felder ändern | ✓ | – | – | – |
 | Whiteboard: Tafeln ansehen, anlegen, gemeinsam zeichnen | ✓ | wenn freigegeben | Datenbank (technisch) | – |
 | Whiteboard: Tafel löschen | ✓ (alle) | nur selbst angelegte (wenn freigegeben) | – | – |
-| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen, Datei-Konverter) | ✓ | wenn freigegeben | – | – |
+| Browser-Werkzeuge (Subnetz, chmod, Cron, Kennwort, Zertifikat lesen) | ✓ | wenn freigegeben | – | – |
 | Werkzeug-Freigaben je Rolle festlegen | ✓ (protokolliert) | – | – | – |
 | Startseite (je Konto anpassbar: Reihenfolge, Breite, ausblenden) | ✓ (alles) | ✓ (UHD: Lager; Abteilungsleiter: freigegebene Werkzeuge; Benachrichtigungen) | – | – |
 | Eigene Links | ✓ (nur eigene) | ✓ (nur eigene) | Datenbank (technisch) | – |
@@ -234,3 +234,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.2 | Dezember 2026 | Server-Steckbrief (Abschnitte je Freigabe), Zertifikats-Ablauf, SSH auf mehreren Servern, Vault-Hygiene (nur Admins) |
 | 1.3 | Dezember 2026 | Sicherheit, Zertifikats-Ablauf und Onboarding intern freigebbar (Standard Aus, Migration 035); SSH und Remote Desktop in der Rollenliste, fest Admin; Patch-Stand und SSH-/RDP-Sitzungen unter *Sicherheit*; Zugriffsüberprüfung nie über den eigenen Zugriff |
 | 1.4 | Dezember 2026 | *Sicherheit* wieder fest nur Admin (nicht freigebbar, Migration 037); Patch-Stand für andere Rollen nur im Server-Steckbrief |
+| 1.5 | Dezember 2026 | Datei-Konverter entfernt (Freigaben gelöscht, Migration 042); kein Datei-Upload in der Dokumentation |

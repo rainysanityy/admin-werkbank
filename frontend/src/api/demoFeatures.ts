@@ -438,12 +438,6 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     DOCS = [...DOCS, d];
     return { id: d.id };
   }
-  if (path === '/api/docs/upload') {
-    const b = body as { fileName: string; size: number };
-    const d = mkDoc(`d${Date.now()}`, q.get('folder_id'), 'file', b.fileName.replace(/\.[^.]+$/, ''), (q.get('classification') ?? 'intern') as DocItem['classification'], 'entwurf', [], '', null, 1, null, 0, 'mbeispiel', [b.fileName, 'application/octet-stream', b.size]);
-    DOCS = [...DOCS, d];
-    return { id: d.id, version: 1 };
-  }
   if (path === '/api/docs/folders' && method === 'POST') { const f = { id: `f${Date.now()}`, sort_order: 9, ...(body as { name: string; parent_id: string | null }) }; FOLDERS.push(f); return f; }
   m = /^\/api\/docs\/folders\/([^/]+)$/.exec(path);
   if (m) {
@@ -452,7 +446,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     else Object.assign(FOLDERS[i]!, body);
     return { ok: true };
   }
-  m = /^\/api\/docs\/([^/]+)(?:\/(versions|status|upload)(?:\/(\d+))?)?$/.exec(path);
+  m = /^\/api\/docs\/([^/]+)(?:\/(versions|status)(?:\/(\d+))?)?$/.exec(path);
   if (m) {
     const d = DOCS.find((x) => x.id === m![1]);
     if (!d) throw new Error('Nicht gefunden');
@@ -462,7 +456,6 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
       Object.assign(d, { status: s, approved_by: s === 'freigegeben' ? 'mbeispiel' : null, approved_at: s === 'freigegeben' ? new Date().toISOString() : null });
       return { ok: true };
     }
-    if (m[2] === 'upload') { d.version++; d.versions.unshift({ ...d.versions[0]!, version: d.version, comment: 'Neue Datei', created_at: new Date().toISOString() }); return { id: d.id, version: d.version }; }
     if (method === 'DELETE') { DOCS = DOCS.filter((x) => x !== d); return { ok: true }; }
     if (method === 'PUT') {
       const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; content?: string; format?: 'markdown' | 'richtext'; comment: string };

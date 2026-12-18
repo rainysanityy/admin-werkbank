@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.6"
+version: "0.9"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -48,8 +48,7 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Web-RDP Aufzeichnung | Umschlagverfahren: je Sitzung AES-256-Schlüssel (CSPRNG), verschlüsselt über OpenBao Transit bzw. lokale Schlüsseldatei (Kontext `rdp:<Sitzung>`); Blöcke gzip + AES-256-GCM, 96-Bit-IV zufällig, AAD `werkbank-rdp:<Sitzung>:<Block>`; Klartextschlüssel nur im Arbeitsspeicher des Backends während der Sitzung | Aufzeichnungsschlüssel | empfohlen (TR-02102-1) |
 | SSH-Aufzeichnungen | wie Vault-Inhalte (Transit, Kontext `ssh:<Sitzung>:<Block>`), je Block eigener Kontext | Transit-Schlüssel `werkbank-tresor` | empfohlen |
 | Patch-Agent-Token | 256 Bit aus CSPRNG (`wbp_…`), gespeichert nur als SHA-256, beim Agent nur für root/SYSTEM lesbar; Transport per TLS | je Server | empfohlen |
-| Dokumentation und Anhänge | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
-| Datei-Konverter | läuft vollständig im Browser, keine Übertragung an den Server | – | – |
+| Dokumentation (früher abgelegte Dateien) | keine eigene Verschlüsselung (wie Whiteboard); keine Geheimnisse ablegen, dafür den Vault nutzen | – | – |
 | Kennwort-Generator | `crypto.getRandomValues` (Browser) | – | geeignet |
 
 ## TLS-Zertifikat der Werkbank (Upload)
@@ -214,3 +213,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.6 | Dezember 2026 | Web-RDP: TLS/NLA zum Server, Zertifikats-Pinning, Umschlagverfahren für Aufzeichnungen |
 | 0.7 | Dezember 2026 | Vault-Hygiene: HMAC-SHA256 je Kennwort mit versiegeltem Schlüssel |
 | 0.8 | Dezember 2026 | Zertifikate aus dem Vault ausrollen (Werkbank selbst, Push an das Portal) |
+| 0.9 | Dezember 2026 | Datei-Konverter entfernt; Dokumentation ohne neue Dateien |

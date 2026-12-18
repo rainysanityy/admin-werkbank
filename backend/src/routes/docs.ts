@@ -1,11 +1,11 @@
 /**
  * Dokumentation: Konzepte, Handbücher, Anleitungen in Ordnern – direkt in der Werkbank geschrieben
  * (Editor wie Word, gespeichert als geprüftes JSON; ältere Seiten als Markdown)
- * oder als Datei abgelegt (PDF, Office, Text, Bilder). Jede Änderung ist eine neue, unveränderliche Version.
+ * Neue Dateien können nicht mehr abgelegt werden (Schutz vor Schadsoftware); früher abgelegte bleiben abrufbar.
+ * Jede Änderung ist eine neue, unveränderliche Version.
  * Seite „Dokumentation“ in der Rollenverwaltung (Lesen/Bearbeiten); Löschen nur Admins.
  */
-import { createHash } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -14,45 +14,10 @@ import { normalizeRich, richToWordHtml } from '../richtext.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, conflict, line, likeEscape, notFound, uuid } from '../util.js';
 
-export const MAX_FILE = 25 * 1024 * 1024;
 /** Seiten mit eingebetteten Bildern (im Browser verkleinert) */
 const MAX_PAGE = 10 * 1024 * 1024;
 const pageOpts = { bodyLimit: MAX_PAGE + 64 * 1024 };
 const format = z.enum(['markdown', 'richtext']);
-
-/** Erlaubte Dateien: Endung → MIME-Typ und Prüfung der ersten Bytes (kein SVG/HTML – könnte Skripte enthalten). */
-const ZIP = (b: Buffer) => b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
-const TEXT = (b: Buffer) => !b.subarray(0, 8192).includes(0) && isUtf8(b);
-export const FILE_TYPES: Record<string, { mime: string; check: (b: Buffer) => boolean }> = {
-  pdf: { mime: 'application/pdf', check: (b) => b.subarray(0, 5).toString('latin1') === '%PDF-' },
-  docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', check: ZIP },
-  xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', check: ZIP },
-  pptx: { mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', check: ZIP },
-  odt: { mime: 'application/vnd.oasis.opendocument.text', check: ZIP },
-  ods: { mime: 'application/vnd.oasis.opendocument.spreadsheet', check: ZIP },
-  odp: { mime: 'application/vnd.oasis.opendocument.presentation', check: ZIP },
-  vsdx: { mime: 'application/vnd.ms-visio.drawing', check: ZIP },
-  txt: { mime: 'text/plain; charset=utf-8', check: TEXT },
-  md: { mime: 'text/markdown; charset=utf-8', check: TEXT },
-  csv: { mime: 'text/csv; charset=utf-8', check: TEXT },
-  png: { mime: 'image/png', check: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  jpg: { mime: 'image/jpeg', check: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  jpeg: { mime: 'image/jpeg', check: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-};
-function isUtf8(b: Buffer): boolean { try { new TextDecoder('utf-8', { fatal: true }).decode(b); return true; } catch { return false; } }
-
-export function checkFile(name: string, data: Buffer): { ext: string; mime: string } {
-  const ext = /\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1]?.toLowerCase() ?? '';
-  const t = FILE_TYPES[ext];
-  if (!t) throw new HttpError(400, `Dateityp .${ext || '?'} ist nicht erlaubt (erlaubt: ${Object.keys(FILE_TYPES).join(', ')})`, 'doc_type');
-  if (!data.length) throw new HttpError(400, 'Die Datei ist leer', 'doc_empty');
-  if (data.length > MAX_FILE) throw new HttpError(413, 'Die Datei ist größer als 25 MB', 'doc_too_large');
-  if (!t.check(data)) throw new HttpError(400, `Der Inhalt passt nicht zur Endung .${ext}`, 'doc_mismatch');
-  return { ext, mime: t.mime };
-}
-
-const fileName = z.string().max(400).transform((s) => { try { return decodeURIComponent(s); } catch { return s; } })
-  .pipe(line(1, 200)).refine((s) => !/[\\/]/.test(s) && !s.startsWith('.'), 'Ungültiger Dateiname');
 
 /** Einstufung ist Freitext. Abrufe werden protokolliert, sobald sie über „offen“/„intern“ hinausgeht
  *  (z. B. „vertraulich“, „VS-NfD“, „nur Admins“). */
@@ -81,10 +46,6 @@ function pageContent(content: string, fmt: 'markdown' | 'richtext'): { content: 
   const r = normalizeRich(content);
   return { content: r.json, text: r.text };
 }
-const uploadQuery = z.object({
-  title: line(0, 160).default(''), folder_id: uuid.optional(), classification: line(1, 60).default('intern'),
-  base_version: z.coerce.number().int().min(1).optional(), comment: line(0, 300).default(''),
-});
 const folderBody = z.object({ name: line(1, 80), parent_id: uuid.nullable().default(null) }).strict();
 const statusBody = z.object({ status: z.enum(['entwurf', 'freigegeben', 'veraltet']) }).strict();
 
@@ -95,7 +56,6 @@ const DOC_FROM = `FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.versi
 
 export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
-  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_FILE + 1024 }, (_req, body, done) => done(null, body));
 
   const folderExists = async (id: string | null) => {
     if (!id) return;
@@ -216,45 +176,8 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): 
     return { version };
   });
 
-  // Datei ablegen: neues Dokument (ohne :id) oder neue Version einer Datei
-  const upload = async (req: FastifyRequest, docId: string | null) => {
-    const u = mustUser(req);
-    const q = uploadQuery.parse(req.query);
-    const name = fileName.parse(req.headers['x-filename'] ?? '');
-    if (!Buffer.isBuffer(req.body)) throw new HttpError(415, 'Bitte die Datei als application/octet-stream senden', 'doc_body');
-    const data = req.body;
-    const { mime } = checkFile(name, data);
-    const sha = createHash('sha256').update(data).digest('hex');
-    const client = await pool.connect();
-    let id = docId ?? '';
-    let version = 1;
-    try {
-      await client.query('BEGIN');
-      if (!docId) {
-        await folderExists(q.folder_id ?? null);
-        id = (await client.query<{ id: string }>(
-          `INSERT INTO docs (folder_id, kind, title, classification, created_by, updated_by) VALUES ($1,'file',$2,$3,$4,$4) RETURNING id`,
-          [q.folder_id ?? null, q.title || name.replace(/\.[^.]+$/, ''), q.classification, u.username])).rows[0]!.id;
-      } else {
-        const cur = (await client.query<{ kind: string; version: number }>('SELECT kind, version FROM docs WHERE id = $1 FOR UPDATE', [docId])).rows[0];
-        if (!cur) throw notFound();
-        if (cur.kind !== 'file') throw new HttpError(400, 'Nur abgelegte Dateien können durch eine neue Datei ersetzt werden', 'doc_kind');
-        if (q.base_version !== undefined && q.base_version !== cur.version) throw conflict();
-        version = cur.version + 1;
-        await client.query(`UPDATE docs SET version=$2, updated_by=$3, updated_at=now(),
-            status = CASE WHEN status = 'freigegeben' THEN 'entwurf' ELSE status END, approved_by = NULL, approved_at = NULL WHERE id = $1`, [docId, version, u.username]);
-      }
-      await client.query(
-        `INSERT INTO doc_versions (doc_id, version, file_name, file_mime, file_size, file_sha256, file_data, comment, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, version, name, mime, data.length, sha, data, q.comment || (docId ? 'Neue Datei' : 'Abgelegt'), u.username]);
-      await client.query('COMMIT');
-    } catch (e) { await client.query('ROLLBACK').catch(() => undefined); throw e; } finally { client.release(); }
-    await writeAudit(pool, req, { action: docId ? 'doc.update' : 'doc.upload', entityType: 'doc', entityId: id, details: { file: name, size: data.length, sha256: sha, version } });
-    return { id, version };
-  };
-  const uploadOpts = { bodyLimit: MAX_FILE + 1024, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
-  app.post('/api/docs/upload', uploadOpts, async (req, reply) => { reply.code(201); return upload(req, null); });
-  app.post('/api/docs/:id/upload', uploadOpts, async (req) => upload(req, uuid.parse((req.params as { id: string }).id)));
+  // Neue Dateien werden nicht mehr angenommen (Schutz vor Schadsoftware): früher abgelegte Dateien bleiben
+  // lesbar, herunterladbar und löschbar; Inhalte entstehen nur noch im Editor.
 
   app.post('/api/docs/:id/status', async (req) => {
     const u = mustUser(req);

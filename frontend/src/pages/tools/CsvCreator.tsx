@@ -130,8 +130,7 @@ function ImportDialog({ open, onClose, onSaved }: { open: boolean; onClose: () =
           return r;
         }, 'Adressliste importiert')}>Importieren</button></>}>
       <ErrorBanner error={error} />
-      <p className="body-m mt-0">Die bisherige Adressliste (CSV, Semikolon-getrennt, Spalten <span className="mono">Name</span> und <span className="mono">Email</span>) als Datei wählen oder Inhalt einfügen.</p>
-      <input className="input" type="file" accept=".csv,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} />
+      <p className="body-m mt-0">Die bisherige Adressliste (CSV, Semikolon-getrennt, Spalten <span className="mono">Name</span> und <span className="mono">Email</span>) als Text einfügen (Datei im Editor öffnen, alles markieren, kopieren).</p>
       <textarea className="textarea mono" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Name;Email\nIT-Leitstelle;it-leitstelle@example.org'} />
       <label className="checkbox"><input type="radio" name="mode" checked={mode === 'merge'} onChange={() => setMode('merge')} /> Ergänzen (vorhandene E-Mail-Adressen werden aktualisiert)</label>
       <label className="checkbox"><input type="radio" name="mode" checked={mode === 'replace'} onChange={() => setMode('replace')} /> Komplette Liste ersetzen</label>

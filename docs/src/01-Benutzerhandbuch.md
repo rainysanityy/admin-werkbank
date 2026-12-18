@@ -925,12 +925,15 @@ Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Start
 
 Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
 
+::: note
+**Keine Datei-Uploads.** Damit keine infizierten Dateien in die Werkbank gelangen, lassen sich in der Werkbank keine Dateien hochladen: weder in der Dokumentation (Datei ablegen, Bilder) noch in den Werkzeugen. Inhalte entstehen nur im Editor, Skizzen über *Zeichnen*. Einzige Ausnahme sind Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*; sie werden nur geprüft und verschlüsselt abgelegt, nie ausgeführt oder im Browser geöffnet.
+:::
+
 ![Dokumentation](../screenshots/90-doku.png)
 
-**Zwei Arten von Dokumenten:**
+**Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
 
-* **Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen: *Informationssicherheitskonzept* (Gliederung nach BSI-Standard 200-2), *Betriebshandbuch*, *Notfallhandbuch* (BSI 200-4) oder leer.
-* **Dateien** (PDF, Word, Excel, PowerPoint, OpenDocument, Visio, Text, CSV, PNG, JPG; bis 25 MB) werden mit **Datei ablegen** oder per Ziehen auf die Liste hochgeladen. Der Inhalt wird beim Hochladen geprüft; Dateien öffnen sich immer als Download, nie im Browser.
+Früher abgelegte **Dateien** (PDF, Office usw.) bleiben in der Liste: Sie lassen sich weiter herunterladen (immer als Download, nie im Browser geöffnet), in den Eigenschaften umbenennen und von Admins löschen. Eine neue Version oder neue Dateien lassen sich nicht mehr hochladen; den Inhalt bei Bedarf als Seite neu anlegen.
 
 ![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
 
@@ -940,14 +943,14 @@ Unter **Doku** liegt die Dokumentation der IT: Konzepte (z. B. Informationssiche
 * **Fett** (Strg+B), **Kursiv** (Strg+I), **Unterstrichen** (Strg+U), durchgestrichen, Code im Text, **Schriftfarbe** und **Texthervorhebung** (feste Farbpalette), *Formatierung entfernen*.
 * **Ausrichtung**: links, zentriert, rechts, Blocksatz (Strg+Umschalt+L/E/R/J).
 * **Aufzählung**, **Nummerierung**, **Checkliste**, Einzug mit Tab bzw. Umschalt+Tab.
-* **Link** (Strg+K), **Bild** (PNG, JPEG, WebP, GIF; auch per Einfügen aus der Zwischenablage oder Ziehen; wird automatisch verkleinert, Größe *Klein* bis *Volle Breite*), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
+* **Link** (Strg+K), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
 * Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
 
-Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (Freitext; vorgeschlagen werden *offen*, *intern*, *vertraulich* und alle schon verwendeten Einstufungen, z. B. „nur Admins“), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
+Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Bilder und Dateien** lassen sich weder über einen Knopf noch durch Ziehen oder aus der Zwischenablage einfügen (Schutz vor Schadsoftware); eingefügte Bilder aus Word oder Webseiten werden entfernt. Für Skizzen gibt es **Zeichnen** (siehe unten). Bilder in älteren Seiten bleiben erhalten. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (Freitext; vorgeschlagen werden *offen*, *intern*, *vertraulich* und alle schon verwendeten Einstufungen, z. B. „nur Admins“), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
 
 ![Einstufung als Freitext](../screenshots/163-doku-einstufung-freitext.png)
 
-**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite. Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
+**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite (Größe *Klein* bis *Volle Breite*). Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
 
 ![Zeichnen in der Doku](../screenshots/104-doku-zeichnen.png)
 
@@ -1019,7 +1022,7 @@ Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Ke
 Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Import-Datei für das Card-Management-Tool.
 
 1. **Feste Felder** (einmalig): die Werte, die hinter jeder E-Mail-Adresse stehen, z. B. Profil, Laufzeit und Sperrkennwort. Sie werden in der Werkbank gespeichert, nicht im Programmcode.
-2. **Adressliste importieren:** die bisherige CSV-Datei mit den Spalten `Name` und `Email` (Semikolon-getrennt) wählen oder einfügen. *Ergänzen* fügt neue Adressen hinzu und aktualisiert vorhandene, *Komplette Liste ersetzen* tauscht die Liste aus.
+2. **Adressliste importieren:** den Inhalt der bisherigen CSV-Datei mit den Spalten `Name` und `Email` (Semikolon-getrennt) als Text einfügen (Datei z. B. im Editor öffnen, alles markieren, kopieren). Eine Datei kann nicht gewählt werden. *Ergänzen* fügt neue Adressen hinzu und aktualisiert vorhandene, *Komplette Liste ersetzen* tauscht die Liste aus.
 3. **Postfächer auswählen:** suchen und anhaken.
 4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
 
@@ -1034,28 +1037,11 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 | **Cron-Erklärer** | Cron-Ausdruck auf Deutsch erklärt, mit den nächsten Ausführungszeiten. |
 | **Kennwort-Generator** | Zufällige Kennwörter oder Passphrasen. Sie werden nur im Browser erzeugt und nicht übertragen. |
 | **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
-| **Datei-Konverter** | Bilder, CSV ↔ JSON, Base64, Zeichensatz und Zeilenenden, Zertifikate PEM ↔ DER – alles im Browser (siehe unten). |
 | **Firewall-Antrag** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
 
 ![Subnetz-Rechner](../screenshots/16-subnetz-rechner.png)
 
 ![Cron-Erklärer](../screenshots/18-cron-erklaerer.png)
-
-## Datei-Konverter
-
-Wandelt Dateien **nur im Browser** um – nichts wird an die Werkbank oder ins Internet geschickt.
-
-| Bereich | Was geht |
-|---|---|
-| **Bilder** | PNG, JPG, WebP, GIF, BMP nach WebP, JPG oder PNG; Breite begrenzen (z. B. 1280 px), Qualität wählen. Metadaten wie GPS-Position fallen dabei weg. |
-| **CSV ↔ JSON** | Trennzeichen automatisch (Semikolon, Komma, Tab), erste Zeile als Spaltennamen; JSON → CSV wahlweise mit BOM, damit Excel Umlaute richtig zeigt. |
-| **Base64** | Text oder Datei kodieren (auch URL-sicher, mit Zeilenumbruch nach 76 Zeichen) und dekodieren, Ergebnis als Text oder Datei. |
-| **Zeichensatz** | Erkennt UTF-8, UTF-8 mit BOM, UTF-16 und ANSI; speichert als UTF-8 (mit/ohne BOM) oder Windows-1252, Zeilenenden LF oder CRLF. Typisch: Excel-CSV nach UTF-8, Skripte von CRLF nach LF. |
-| **PEM ↔ DER** | Zertifikat, Anfrage (CSR) oder Sperrliste zwischen Text- (PEM) und Binärform (DER) umwandeln. PKCS#12 wird bewusst nicht entpackt. |
-
-![Datei-Konverter: Bilder](../screenshots/95-konverter-bild.png)
-
-![Datei-Konverter: CSV zu JSON](../screenshots/96-konverter-csv.png)
 
 ## Firewall-Antrag (nH-Secure)
 
@@ -1069,7 +1055,7 @@ Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secur
 | **Deny-Regeln** | Hosts/Netze, die ihren Sicherheitskontext nicht verlassen dürfen; Ziel Kontext, Host/Netz, `WANBw` oder `any`. |
 | **Freigabe IT-Sicherheit** | Ja / nein / keine Angaben, bei *Ja* Datum, Telefon, Name und Dienststelle des ISB. |
 
-Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt. Mit **Bestehenden Antrag laden** lässt sich eine mit dieser Vorlage ausgefüllte Datei wieder öffnen, etwa um Regeln im nächsten Jahr zu *verlängern*.
+Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt.
 
 ![Firewall-Antrag: Deckblatt](../screenshots/111-firewall-antrag.png)
 

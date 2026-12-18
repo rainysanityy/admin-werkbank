@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Entfernt
+- **Keine Datei-Uploads mehr** (Schutz vor Schadsoftware): In der **Dokumentation** gibt es kein *Datei ablegen*, kein Ziehen auf die Liste und keine *Neue Version* für Dateien mehr; die Endpunkte `/api/docs/upload` und `/api/docs/:id/upload` sind entfernt. Früher abgelegte Dateien bleiben herunterladbar, umbenennbar und löschbar. Im **Editor** lassen sich keine Bilder mehr einfügen (Knopf *Bild*, Ziehen, Zwischenablage); eingefügtes HTML aus Word oder Webseiten verliert seine Bilder. Skizzen weiter über *Zeichnen*. In den **Werkzeugen** keine Dateiauswahl mehr: *CSV-Ersteller* (Adressliste nur als Text einfügen), *Zertifikat auslesen* (nur PEM einfügen), *Firewall-Antrag* (*Bestehenden Antrag laden* entfällt). Ausnahme bleiben Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*.
+- **Datei-Konverter** entfernt; vorhandene Freigaben für das Werkzeug werden gelöscht (Migration 042).
+
 ### Geändert
 - **Lager: Lagerort genau erfassen:** Artikel und Geräte haben statt eines Textfelds vier Felder *Lagerort / Gebäude*, *Raum*, *Regal / Schrank*, *Fach / Ebene / Kiste*. Listen zeigen sie zusammen („IT-Lager Haus B · Raum 0.12 · Regal R1 · Fach Ebene 2“), Seiten- und Strg+K-Suche finden jedes Feld. Ein Gerät ohne eigenen Lagerort liegt am Lagerort seines Artikels. Bisherige Lagerort-Texte bleiben im Feld *Lagerort / Gebäude*. Migration 041.
 - **Lager: Inventarnummer, Kaufdatum und Garantie entfernt** (Formulare, Geräteliste, Gerätedetails, Suche, Übernahmeprotokoll). Die Spalten bleiben in der Datenbank mit ihren alten Werten, werden aber nicht mehr geschrieben; die Portal-Schnittstelle liefert sie leer (gleiches Format, das Portal muss nicht angepasst werden).

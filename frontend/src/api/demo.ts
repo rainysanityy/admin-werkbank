@@ -181,7 +181,6 @@ const isLead = demoSearch.includes('lead');
 const isExtern = demoSearch.includes('extern');
 const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
 let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] = [
-  { tool: 'konverter', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'subnetz', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'csv-ersteller', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
   { tool: 'whiteboard', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
@@ -204,7 +203,7 @@ const DEMO_TOOL_CATALOG = [
   { id: 'csv-ersteller', name: 'CSV-Ersteller (PKI-Karten)', server: true }, { id: 'whiteboard', name: 'Whiteboard', server: true },
   { id: 'subnetz', name: 'Subnetz-Rechner', server: false }, { id: 'chmod', name: 'chmod-Rechner', server: false },
   { id: 'cron', name: 'Cron-Erklärer', server: false }, { id: 'kennwort', name: 'Kennwort-Generator', server: false },
-  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'konverter', name: 'Datei-Konverter', server: false }, { id: 'firewall-antrag', name: 'Firewall-Antrag', server: false },
+  { id: 'zertifikat', name: 'Zertifikat auslesen', server: true }, { id: 'firewall-antrag', name: 'Firewall-Antrag', server: false },
 ];
 const demoTools = () => (demoRole === 'admin' ? DEMO_TOOL_CATALOG.map((t) => t.id) : DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === demoRole)));
 
@@ -500,7 +499,7 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Boot & Kryptografie', 'GRUB-Passwort', 'skip', 'Nicht automatisch gesetzt: das Passwort wird interaktiv vergeben (sudo grub2-setpassword) und darf nicht im Skript stehen. Schützt nur bei physischem Zugriff bzw. Zugriff auf die VM-Konsole – dieser ist über Rechenzentrum/Hypervisor-Rechte abgesichert.'),
   H('Boot & Kryptografie', 'grub.cfg nur für root', 'pass', ''),
   H('Boot & Kryptografie', 'FIPS-Modus', 'skip', 'Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen).'),
-  H('Schutz vor Schadprogrammen & Angriffen', 'Virenschutz (ClamAV)', 'skip', 'Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; Uploads (Zertifikate, CSV) werden im Backend nur geparst, nie ausgeführt.'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'Virenschutz (ClamAV)', 'skip', 'Server ohne Dateiablage für Endnutzer und ohne E-Mail-Verarbeitung (OPS.1.1.4: Einsatz nach Bedarf). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete; keine Datei-Uploads, einzig Zertifikate (.p12) werden im Backend nur geparst, nie ausgeführt.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'fail2ban / IP-Sperren', 'skip', 'Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'USBGuard (USB-Geräte freigeben)', 'skip', 'Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'IPv6 deaktiviert', 'skip', 'IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet.'),

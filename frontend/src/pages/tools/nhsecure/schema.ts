@@ -2,7 +2,7 @@
  * Zuordnung Formular → Zellen der Vorlage „Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx“ (Version 9.6).
  * Die Vorlage liegt unverändert daneben; befüllt werden nur die Eingabezellen.
  */
-import { dateSerial, insertRows, serialToIso, shiftCalcChain, shiftDefinedNames, setCell, XlsxPackage, type CellValue } from './ooxml';
+import { dateSerial, insertRows, shiftCalcChain, shiftDefinedNames, setCell, XlsxPackage, type CellValue } from './ooxml';
 
 export const TEMPLATE_VERSION = '9.6';
 export const SHEET = { deck: 'Deckblatt', order: 'Bestell-Daten', approval: 'Freigabe IT-Sicherheit', info: 'Dokumenteninformation' } as const;
@@ -84,7 +84,6 @@ export const TEMPLATE_DENY_ROWS = DENY_LAST - DENY_FIRST + 1;
 export const MAX_RULES = 500;
 
 export const isoToDe = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return m ? `${m[3]}.${m[2]}.${m[1]}` : iso; };
-const deToIso = (s: string) => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s.trim()); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
 const runtimeOut = (r: string) => (/^\d{4}-\d{2}-\d{2}$/.test(r) ? isoToDe(r) : r || '1 Jahr');
 
 /** Regel gilt als leer, wenn außer den Vorgaben nichts eingetragen ist. */
@@ -192,84 +191,6 @@ export function fillTemplate(template: Uint8Array, f: FormData): Uint8Array {
   pkg.write(apPath, ap);
 
   return pkg.toBytes();
-}
-
-/* ------------------------------------------------------------ Einlesen (bestehenden Antrag weiterbearbeiten) */
-const str = (v: string | number | undefined) => (v === undefined ? '' : String(v)).trim();
-const asAction = (v: string): Action => (ACTIONS as string[]).includes(v.trim().toLowerCase()) ? v.trim().toLowerCase() as Action : 'hinzufügen';
-const runtimeIn = (v: string | number | undefined) => {
-  if (typeof v === 'number') return serialToIso(v);
-  const t = str(v);
-  return deToIso(t) || t || '1 Jahr';
-};
-const dateIn = (v: string | number | undefined) => (typeof v === 'number' ? serialToIso(v) : deToIso(str(v)));
-
-/** Liest einen mit dieser Vorlage ausgefüllten Antrag zurück ins Formular. Beispielwerte der Vorlage werden ignoriert. */
-export function readFilled(bytes: Uint8Array): { form: FormData; warnings: string[] } {
-  const pkg = new XlsxPackage(bytes);
-  const warnings: string[] = [];
-  const f = emptyForm();
-  const deck = pkg.readCells(SHEET.deck);
-  const od = pkg.readCells(SHEET.order);
-  const ap = pkg.readCells(SHEET.approval);
-  try {
-    const ver = str(pkg.readCells(SHEET.info).get('B10'));
-    if (ver && ver !== TEMPLATE_VERSION) warnings.push(`Die Datei hat Vorlagenversion ${ver}, das Werkzeug kennt ${TEMPLATE_VERSION}. Bitte die übernommenen Werte prüfen.`);
-  } catch { /* Blatt fehlt */ }
-  const sample = new Set(['Beispiel', 'Bernd', '022259884321', 'Bernd.Beispiel@bundeswehr.org', 'xx123456', '(z. B. Heer, Marine, Luftwaffe, etc.)', 'Test', 'Torsten', '022259889876',
-    'Torsten.Test@bundeswehr.org / OrgBriefkasten@bundeswehr.org', 'TT.MM.JJJJ', 'Mustermann', 'xxx@bw.org']);
-  const d = (m: Map<string, string | number>, ref: string) => { const v = str(m.get(ref)); return sample.has(v) ? '' : v; };
-
-  f.date = dateIn(deck.get('H7')) || dateIn(od.get('D91')) || todayIso();
-  f.approver = { name: d(deck, 'E11'), first: d(deck, 'E12'), phone: d(deck, 'E13'), email: d(deck, 'E14'), sap: d(deck, 'E15'), org: d(deck, 'E16') };
-  f.hnr = d(deck, 'E19'); f.site = d(deck, 'E20');
-  const reform = d(deck, 'E21').toLowerCase();
-  f.reform = reform === 'ja' ? 'Ja' : reform === 'nein' ? 'Nein' : '';
-  f.contact = { name: d(deck, 'E24'), first: d(deck, 'E25'), phone: d(deck, 'E26'), email: d(deck, 'E27') };
-  const a = f.approver, c = f.contact;
-  f.contactSame = (!c.name && !c.first && !c.phone && !c.email) || (c.name === a.name && c.first === a.first && c.phone === a.phone && c.email === a.email);
-  if (f.contactSame) f.contact = { name: '', first: '', phone: '', email: '' };
-  f.functionMailbox = d(deck, 'E28'); f.remark = d(deck, 'E29');
-
-  // Zeilen der Regeltabellen über die festen Texte darunter finden (Antrag kann erweitert worden sein)
-  const colA = [...od.entries()].filter(([k]) => /^A\d+$/.test(k)).map(([k, v]) => [Number(k.slice(1)), str(v)] as const);
-  const endRules = colA.find(([, v]) => v.startsWith('! Bitte bei Erweiterung'))?.[0] ?? RULES_LAST + 1;
-  const denyHead = colA.find(([, v]) => v.startsWith('Deny-Regeln'))?.[0];
-  const denyStart = denyHead ? denyHead + (DENY_FIRST - 129) : DENY_FIRST;
-
-  for (const sv of SERVICES) {
-    const opt = [0, 1].find((i) => str(od.get(`E${sv.rows[i]}`)).toUpperCase() === 'X');
-    if (opt === undefined) continue;
-    const row = sv.rows[opt];
-    f.services[sv.id] = { option: (opt + 1) as 1 | 2, location: sv.bwiLocation ? '' : str(od.get(`H${row}`)), context: str(od.get(`K${row}`)) };
-  }
-  f.serviceChange = str(od.get('A87'));
-  f.applicant = d(od, 'D92'); f.applicantMailbox = d(od, 'I92');
-  const rid = str(od.get('D93')); f.requestId = rid === '0' ? '' : rid;
-
-  const rules: Rule[] = [];
-  for (let row = RULES_FIRST; row < endRules; row++) {
-    const r: Rule = {
-      action: asAction(str(od.get(`A${row}`))), srcIp: str(od.get(`B${row}`)), srcPort: str(od.get(`D${row}`)),
-      dstIp: str(od.get(`E${row}`)), dstPort: str(od.get(`G${row}`)), protocol: str(od.get(`H${row}`)), app: str(od.get(`I${row}`)),
-      runtime: runtimeIn(od.get(`K${row}`)), note: str(od.get(`M${row}`)),
-    };
-    if (!ruleIsEmpty(r)) rules.push(r);
-  }
-  f.rules = rules.length ? rules : [emptyRule()];
-  const deny: DenyRule[] = [];
-  for (let row = denyStart; str(od.get(`B${row}`)).toLowerCase() === 'deny'; row++) {
-    const r: DenyRule = { action: asAction(str(od.get(`A${row}`))), srcIp: str(od.get(`C${row}`)), dstIp: str(od.get(`E${row}`)), runtime: runtimeIn(od.get(`K${row}`)), note: str(od.get(`M${row}`)) };
-    if (!denyIsEmpty(r)) deny.push(r);
-  }
-  f.deny = deny;
-
-  const given = str(ap.get('F5'));
-  f.approval = {
-    given: (APPROVAL as readonly string[]).includes(given) ? given as FormData['approval']['given'] : 'keine Angaben',
-    date: dateIn(ap.get('F6')), phone: str(ap.get('F7')), name: str(ap.get('F8')),
-  };
-  return { form: f, warnings };
 }
 
 /* ------------------------------------------------------------ Prüfen */
