@@ -107,7 +107,7 @@ Meldungen werden nach 90 Tagen gelöscht.
 
 # Aufgaben
 
-Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Projekte, Phasen oder Formulare, sondern **eine Liste von Aufgaben mit vier Status**.
+Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Projekte, Phasen oder Formulare, sondern ein **Kanban-Board** mit Spalten, die das Team selbst festlegt. Jede Spalte gehört zu einem von **vier Status**.
 
 ![Aufgaben-Board](../screenshots/55-aufgaben-board.png)
 
@@ -118,31 +118,51 @@ Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday
 | **Wartet** | hängt an jemand anderem (Dienstleister, Freigabe, Lieferung) |
 | **Erledigt** | fertig; auf dem Board 14 Tage sichtbar, in der Liste mit „Erledigte zeigen“ |
 
-## Board und Liste
+Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Startseite, Glocke, Fälligkeiten). Mehrere Spalten dürfen denselben Status haben, z. B. *In Arbeit* und *Review*.
 
-* **Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur den Status in der Aufgabe ändern. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
+## Kanban-Board und Liste
+
+* **Kanban-Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur in der Aufgabe die **Spalte** wählen. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
+* **WIP-Limit:** Im Spaltenkopf steht die Zahl der Karten, bei einem Limit z. B. *3 / max. 2*. Ist das Limit erreicht, färbt sich die Zahl gelb; darüber wird die Spalte rot. Verschieben bleibt trotzdem möglich – das Limit ist ein Hinweis, keine Sperre. Bei aktiven Filtern zeigt der Kopf *gezeigt/gesamt*.
+* **Spalten einklappen:** Der Pfeil im Spaltenkopf klappt eine Spalte zu einem schmalen Streifen ein (z. B. *Erledigt*). Die Einstellung merkt sich der Browser.
+* **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, die neue Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
 * **Liste:** alle Aufgaben als Tabelle, sortierbar nach Fälligkeit, Priorität, letzter Änderung oder Nummer.
 * Die farbigen Kacheln oben filtern mit einem Klick: *mir zugewiesen*, *überfällig*, *ohne Zuständige*. Dazu Suche (Titel, `#Nummer`, Server, Ticket, Schlagwort) und Filter für Zuständige, Priorität und Schlagwort.
 * Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die zuständige Person.
 
+![Bahnen nach Zuständigen](../screenshots/171-kanban-bahnen.png)
+
+![WIP-Limit überschritten, Spalte „Erledigt“ eingeklappt](../screenshots/173-kanban-wip-eingeklappt.png)
+
 ![Aufgaben als Liste](../screenshots/59-aufgaben-liste.png)
+
+## Spalten anpassen (nur Admins)
+
+**Spalten anpassen** über dem Board öffnet die Spaltenliste. Je Spalte: **Name**, **Status** und **WIP-Limit** (leer = kein Limit); mit den Pfeilen die Reihenfolge ändern, mit **Spalte hinzufügen** weitere anlegen (höchstens 12).
+
+* Jeder Status braucht mindestens eine Spalte. Die letzte Spalte eines Status lässt sich deshalb nicht entfernen.
+* Wird eine Spalte entfernt, wandern ihre Karten in die erste verbleibende Spalte mit demselben Status. Der Dialog sagt vorher, wie viele Karten wohin gehen.
+* Bekommt eine Spalte einen anderen Status, ziehen ihre Karten mit (z. B. werden sie erledigt).
+* Jede Änderung steht im Protokoll (`task.columns`).
+
+![Spalten anpassen](../screenshots/172-kanban-spalten.png)
 
 ## Aufgabe anlegen
 
-**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Fälligkeit, Status, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitor, Schlagworte, Ticket* der Bezug zu einem Server oder Monitor, Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 
 ## In der Aufgabe arbeiten
 
-Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Status, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt sich selbst als zuständig, **Erledigt** schließt die Aufgabe ab.
+Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Spalte, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt sich selbst als zuständig, **Erledigt** schließt die Aufgabe ab (erste Spalte mit Status *Erledigt*).
 
 ![Aufgabe mit Checkliste, Kommentaren und Verlauf](../screenshots/57-aufgabe-detail.png)
 
 * **Titel und Beschreibung** über den Stift bearbeiten. Adressen mit `https://` werden zu Links.
 * **Checkliste:** Schritte abhaken, ergänzen oder entfernen; daneben steht, wer abgehakt hat.
 * **Kommentare:** für Zwischenstände und Absprachen (Strg+Enter sendet). Kommentare lassen sich nicht ändern oder löschen – so bleibt nachvollziehbar, wer was wann geschrieben hat.
-* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
+* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Spalte, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
 
 ::: warning
 In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** – dafür ist der Vault da. Im Kommentar auf den Vault-Eintrag verweisen.
@@ -166,7 +186,7 @@ In den **Monitor-Details** und im **Server-Dialog** steht der Kasten *Offene Auf
 
 ![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
 
-Auf dem Handy liegen die Spalten nebeneinander und werden seitlich gewischt.
+Auf dem Handy und bei vielen Spalten liegen die Spalten nebeneinander und werden seitlich gewischt.
 
 ![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png)
 

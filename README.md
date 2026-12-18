@@ -1,7 +1,7 @@
 # Admin-Werkbank
 
 Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
-Aufgabenverwaltung für das Admin-Team (Board und Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
+Aufgabenverwaltung für das Admin-Team (Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
 kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Firewall-Antrag und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
 Neu: **SSH-Terminal und Remotedesktop (RDP) im Browser** (Schlüssel bzw. Kennwort aus dem Vault, Zertifikat geprüft, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
 Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
@@ -83,7 +83,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
     <td width="50%"><img src="docs/screenshots/77-tablet-whiteboard.png" alt="Whiteboard Tablet"><br><sub><b>Whiteboard am Tablet</b> – zwei Finger zoomen, Doppeltipp bearbeitet</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Board mit Drag & Drop, Fälligkeit, Checkliste</sub></td>
+    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Kanban-Board mit eigenen Spalten, WIP-Limit, Bahnen, Drag & Drop</sub></td>
     <td width="50%"><img src="docs/screenshots/57-aufgabe-detail.png" alt="Aufgabe"><br><sub><b>Aufgabe</b> – Checkliste, Kommentare, Verlauf, Bezug zu Server/Monitor</sub></td>
   </tr>
   <tr>

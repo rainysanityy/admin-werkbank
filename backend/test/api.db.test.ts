@@ -145,6 +145,68 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     expect(audit.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['task.create', 'task.update', 'task.comment', 'task.delete']));
   });
 
+  it('Kanban: eigene Spalten mit WIP-Limit, Spaltenwechsel, Bahnen beim Verschieben', async () => {
+    const cols0 = (await call('anna', 'GET', '/api/tasks/columns')).body as { id: string; name: string; status: string; wip_limit: number | null }[];
+    expect(cols0.map((c) => c.status)).toEqual(['open', 'progress', 'waiting', 'done']);
+    const [open, progress, waiting, done] = cols0;
+    // Neue Spalte „Review“ (Status in Arbeit, max. 2) zwischen „In Arbeit“ und „Wartet“
+    const put = await call('anna', 'PUT', '/api/tasks/columns', { columns: [
+      { ...open, name: 'Eingang' }, progress, { id: null, name: 'Review', status: 'progress', wip_limit: 2 }, waiting, done] });
+    expect(put.status).toBe(200);
+    const cols = put.body as typeof cols0;
+    expect(cols.map((c) => c.name)).toEqual(['Eingang', 'In Arbeit', 'Review', 'Wartet', 'Erledigt']);
+    const review = cols[2]!;
+    expect(review.wip_limit).toBe(2);
+    // Ungültig: Status ohne Spalte, doppelte Namen, nur Admin
+    expect((await call('anna', 'PUT', '/api/tasks/columns', { columns: cols.filter((c) => c.status !== 'waiting').concat([{ ...cols[0]!, id: null, name: 'X' }]) })).status).toBe(400);
+    expect((await call('anna', 'PUT', '/api/tasks/columns', { columns: [...cols.slice(0, 4), { ...cols[4]!, name: 'review' }] })).status).toBe(400);
+
+    // Anlegen direkt in „Review“: Status folgt der Spalte
+    const t = (await call('anna', 'POST', '/api/tasks', { title: 'Firewall-Regeln prüfen', column_id: review.id })).body;
+    expect(t.status).toBe('progress');
+    expect(t.column_id).toBe(review.id);
+    // Ohne Spalte: erste Spalte des Status
+    const t2 = (await call('anna', 'POST', '/api/tasks', { title: 'Backup prüfen' })).body;
+    expect(t2.column_id).toBe(open!.id);
+
+    // Verschieben in eine andere Spalte gleichen Status + Bahn „Zuständig“ und „Priorität“
+    const people = (await call('anna', 'GET', '/api/tasks/people')).body as { sub: string }[];
+    const ben = people.find((p) => p.sub === 'sub-ben')!;
+    const mv = await call('anna', 'POST', `/api/tasks/${t.id}/move`, { column_id: progress!.id, before: null, assignee_sub: ben.sub, priority: 'high' });
+    expect(mv.status).toBe(200);
+    expect(mv.body).toMatchObject({ column_id: progress!.id, status: 'progress', assignee_sub: ben.sub, priority: 'high' });
+    const act = (await call('anna', 'GET', `/api/tasks/${t.id}`)).body.activity.map((a: { field: string; new_value: string }) => `${a.field}:${a.new_value}`);
+    expect(act).toEqual(expect.arrayContaining(['column:In Arbeit', 'assignee:Ben Admin', 'priority:Hoch']));
+    const bell = await pool.query("SELECT count(*)::int AS n FROM werkbank.notifications WHERE kind = 'task.assigned' AND link = $1", [`/aufgaben?id=${t.id}`]);
+    expect(bell.rows[0].n).toBe(1);
+    // Alter Aufruf nur mit Status geht weiter (erste Spalte des Status)
+    expect((await call('anna', 'POST', `/api/tasks/${t2.id}/move`, { status: 'waiting', before: null })).body.column_id).toBe(waiting!.id);
+    // Status im Detail ändern → erste Spalte des neuen Status; Spalte wählen → Status folgt
+    const upd = await call('anna', 'PUT', `/api/tasks/${t.id}`, { ...mv.body, column_id: review.id, version: mv.body.version });
+    expect(upd.body).toMatchObject({ column_id: review.id, status: 'progress' });
+    const upd2 = await call('anna', 'PUT', `/api/tasks/${t.id}`, { ...upd.body, column_id: undefined, status: 'done', version: upd.body.version });
+    expect(upd2.body).toMatchObject({ column_id: done!.id, status: 'done' });
+    expect(upd2.body.done_at).toBeTruthy();
+
+    // „Review“ wieder löschen: Karten wandern in die erste verbleibende Spalte desselben Status
+    await call('anna', 'POST', `/api/tasks/${t.id}/move`, { column_id: review.id, before: null });
+    const back = await call('anna', 'PUT', '/api/tasks/columns', { columns: [cols[0], cols[1], cols[3], cols[4]] });
+    expect(back.status).toBe(200);
+    expect((await call('anna', 'GET', `/api/tasks/${t.id}`)).body.column_id).toBe(progress!.id);
+    // Spalte bekommt anderen Status: Karten ziehen mit
+    const sw = await call('anna', 'PUT', '/api/tasks/columns', { columns: [{ ...cols[0]!, name: 'Offen' }, cols[1], cols[3], cols[4], { id: null, name: 'Später', status: 'waiting', wip_limit: null }] });
+    const later = (sw.body as typeof cols0).find((c) => c.name === 'Später')!;
+    await call('anna', 'POST', `/api/tasks/${t2.id}/move`, { column_id: later.id, before: null });
+    const sw2 = await call('anna', 'PUT', '/api/tasks/columns', { columns: (sw.body as typeof cols0).map((c) => (c.id === later.id ? { ...c, status: 'open' } : c)) });
+    expect(sw2.status).toBe(200);
+    expect((await call('anna', 'GET', `/api/tasks/${t2.id}`)).body.status).toBe('open');
+    // aufräumen: Grundzustand
+    await call('anna', 'PUT', '/api/tasks/columns', { columns: (sw2.body as typeof cols0).filter((c) => c.id !== later.id) });
+    const audit = await pool.query("SELECT count(*)::int AS n FROM werkbank.audit_log WHERE action = 'task.columns'");
+    expect(audit.rows[0].n).toBeGreaterThanOrEqual(4);
+    await call('anna', 'DELETE', `/api/tasks/${t.id}`); await call('anna', 'DELETE', `/api/tasks/${t2.id}`);
+  });
+
   it('TLS-Zertifikat hochladen: prüfen, aktivieren, entfernen (nur Admin)', async () => {
     const p12 = readFileSync(new URL('./fixtures/ec-aes.p12', import.meta.url)).toString('base64');
     expect((await call('uhd', 'GET', '/api/admin/tls', undefined, ['werkbank-uhd'])).status).toBe(403);

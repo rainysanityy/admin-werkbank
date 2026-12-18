@@ -1,5 +1,5 @@
 /**
- * Aufgaben (nur Admins): einfaches Kanban mit Liste, Zuständigen, Fälligkeit, Priorität, Checkliste,
+ * Aufgaben (nur Admins): Kanban mit eigenen Spalten (WIP-Limit), Bahnen, Liste, Zuständigen, Fälligkeit, Priorität, Checkliste,
  * Kommentaren und Verlauf. Verknüpfung mit Server (hosts) und Monitor.
  *
  * Sicherheit:
@@ -43,10 +43,49 @@ const taskBody = z.object({
   monitor_id: uuid.nullable().default(null),
   labels: z.array(label).max(8).default([]),
   ticket: line(0, 60).default(''),
+  /** Kanban-Spalte; ohne Angabe die erste Spalte des Status. Mit Angabe folgt der Status der Spalte. */
+  column_id: uuid.nullable().optional(),
 });
 const createBody = taskBody.extend({ checklist: z.array(line(1, 300)).max(30).default([]) });
 const updateBody = taskBody.extend({ version: z.number().int().min(1) });
-const moveBody = z.object({ status: z.enum(TASK_STATUS), before: uuid.nullable().default(null) });
+/** Verschieben auf dem Board: Ziel-Spalte (oder nur Status = erste Spalte des Status), optional die Bahn (Zuständig, Priorität, Server) */
+const moveBody = z.object({
+  column_id: uuid.optional(),
+  status: z.enum(TASK_STATUS).optional(),
+  before: uuid.nullable().default(null),
+  assignee_sub: z.string().min(1).max(100).nullable().optional(),
+  priority: z.enum(TASK_PRIORITY).optional(),
+  host_id: uuid.nullable().optional(),
+}).refine((b) => b.column_id || b.status, 'Spalte fehlt');
+const columnsBody = z.object({
+  columns: z.array(z.object({
+    id: uuid.nullable().default(null),
+    name: line(1, 40),
+    status: z.enum(TASK_STATUS),
+    wip_limit: z.number().int().min(1).max(99).nullable().default(null),
+  })).min(TASK_STATUS.length).max(12),
+});
+export const MAX_COLUMNS = 12;
+
+export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
+
+/**
+ * Prüft eine neue Spalten-Einstellung: jeder Status braucht mindestens eine Spalte (sonst wüsste z. B. „Erledigt“ im
+ * Detail nicht, wohin), Namen eindeutig. Gibt für gelöschte Spalten die Ziel-Spalte zurück (erste verbleibende Spalte
+ * mit demselben Status, bei neuen Spalten über ihren Index).
+ */
+export function planColumns(current: { id: string; status: TaskStatus }[], next: { id: string | null; name: string; status: TaskStatus }[]):
+  { missing: TaskStatus[]; duplicate: string | null; unknown: string | null; moves: { from: string; toIndex: number }[] } {
+  const missing = TASK_STATUS.filter((s) => !next.some((c) => c.status === s));
+  const seen = new Set<string>();
+  let duplicate: string | null = null;
+  for (const c of next) { const k = c.name.trim().toLowerCase(); if (seen.has(k)) duplicate ??= c.name; seen.add(k); }
+  const known = new Set(current.map((c) => c.id));
+  const unknown = next.find((c) => c.id && !known.has(c.id))?.id ?? null;
+  const kept = new Set(next.map((c) => c.id).filter(Boolean));
+  const moves = current.filter((c) => !kept.has(c.id)).map((c) => ({ from: c.id, toIndex: next.findIndex((n) => n.status === c.status) }));
+  return { missing, duplicate, unknown, moves };
+}
 const listQuery = z.object({
   q: line(0, 100).default(''),
   status: z.enum(TASK_STATUS).optional(),
@@ -106,17 +145,28 @@ export function dueStep(days: number): 'overdue' | 'today' | 'tomorrow' | null {
   return null;
 }
 
-const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
+const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
     to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.host_id, h.hostname AS host_name, t.monitor_id, m.name AS monitor_name,
     t.labels, t.ticket, t.sort_order, t.version, t.created_by, t.created_at, t.updated_by, t.updated_at, t.done_at,
     (SELECT count(*)::int FROM task_comments c WHERE c.task_id = t.id) AS comments,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id) AS checklist_total,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id AND k.done) AS checklist_done
-  FROM tasks t LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id`;
+  FROM tasks t JOIN task_columns col ON col.id = t.column_id LEFT JOIN hosts h ON h.id = t.host_id LEFT JOIN monitors m ON m.id = t.monitor_id`;
 
 const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
 
 const link = (id: string) => `/aufgaben?id=${id}`;
+
+const COLUMNS_SQL = 'SELECT id, name, status, wip_limit, sort_order FROM task_columns ORDER BY sort_order, created_at';
+/** Spalte für eine Aufgabe: die angegebene (muss es geben) oder die erste des Status */
+async function resolveColumn(db: DbClient, columnId: string | null | undefined, status: TaskStatus): Promise<TaskColumn> {
+  const { rows } = columnId
+    ? await db.query<TaskColumn>('SELECT id, name, status, wip_limit, sort_order FROM task_columns WHERE id = $1', [columnId])
+    : await db.query<TaskColumn>('SELECT id, name, status, wip_limit, sort_order FROM task_columns WHERE status = $1 ORDER BY sort_order, created_at LIMIT 1', [status]);
+  if (!rows[0]) throw new HttpError(columnId ? 409 : 500, columnId ? 'Die Spalte gibt es nicht mehr. Bitte neu laden.' : 'Für diesen Status gibt es keine Spalte.', 'task_column');
+  return rows[0];
+}
+const columnName = async (db: DbClient, id: string) => (await db.query<{ name: string }>('SELECT name FROM task_columns WHERE id = $1', [id])).rows[0]?.name ?? '';
 
 export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }): Promise<void> {
   const { pool } = opts;
@@ -174,7 +224,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
         OR array_to_string(t.labels, ' ') ILIKE ${like}${/^\d{1,9}$/.test(n) ? ` OR t.number = ${arg(Number(n))}` : ''})`);
     }
     const { rows } = await pool.query(`${LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-      ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'progress' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END, t.sort_order, t.number LIMIT 1000`, args);
+      ORDER BY col.sort_order, t.sort_order, t.number LIMIT 1000`, args);
     return rows;
   });
 
@@ -184,6 +234,53 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
   app.get('/api/tasks/labels', async () =>
     (await pool.query<{ label: string }>(
       `SELECT min(x) AS label FROM tasks, unnest(labels) x GROUP BY lower(x) ORDER BY count(*) DESC, lower(min(x)) LIMIT 50`)).rows.map((r) => r.label));
+
+  /* ---------------------------------------------------------------- Kanban-Spalten */
+  app.get('/api/tasks/columns', async () => (await pool.query(COLUMNS_SQL)).rows);
+
+  // Spalten einstellen (nur Admins): ganze Liste in neuer Reihenfolge. Karten gelöschter Spalten wandern in die
+  // erste verbleibende Spalte mit demselben Status.
+  app.put('/api/tasks/columns', { preHandler: requireAdmin }, async (req) => {
+    const b = columnsBody.parse(req.body);
+    const res = await withTx(pool, async (c) => {
+      await c.query('LOCK TABLE task_columns IN EXCLUSIVE MODE');
+      const { rows: current } = await c.query<TaskColumn>(COLUMNS_SQL);
+      const plan = planColumns(current, b.columns);
+      if (plan.missing.length) throw new HttpError(400, `Jeder Status braucht mindestens eine Spalte – es fehlt: ${plan.missing.map((s) => STATUS_LABEL[s]).join(', ')}.`, 'task_columns');
+      if (plan.duplicate) throw new HttpError(400, `Den Spaltennamen „${plan.duplicate}“ gibt es doppelt.`, 'task_columns');
+      if (plan.unknown) throw new HttpError(409, 'Die Spalten wurden zwischenzeitlich geändert. Bitte neu laden.', 'task_columns');
+      const ids: string[] = [];
+      for (const [i, col] of b.columns.entries()) {
+        if (col.id) {
+          const old = current.find((x) => x.id === col.id)!;
+          await c.query('UPDATE task_columns SET name=$2, status=$3, wip_limit=$4, sort_order=$5, updated_at=now() WHERE id=$1', [col.id, col.name, col.status, col.wip_limit, i]);
+          // Status der Spalte geändert: ihre Karten ziehen mit
+          if (old.status !== col.status) {
+            await c.query(`UPDATE tasks SET status=$2, version=version+1, done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END
+                            WHERE column_id=$1`, [col.id, col.status]);
+          }
+          ids.push(col.id);
+        } else {
+          const { rows } = await c.query<{ id: string }>('INSERT INTO task_columns (name, status, wip_limit, sort_order) VALUES ($1,$2,$3,$4) RETURNING id', [col.name, col.status, col.wip_limit, i]);
+          ids.push(rows[0]!.id);
+        }
+      }
+      let moved = 0;
+      for (const m of plan.moves) {
+        const to = ids[m.toIndex]!;
+        const { rows: mx } = await c.query<{ max: number | null }>('SELECT max(sort_order) AS max FROM tasks WHERE column_id = $1', [to]);
+        const r = await c.query(`UPDATE tasks t SET column_id = $2, version = version + 1, sort_order = $3 + x.rn * 1024
+                                   FROM (SELECT id, row_number() OVER (ORDER BY sort_order, number) AS rn FROM tasks WHERE column_id = $1) x
+                                  WHERE t.id = x.id`, [m.from, to, mx[0]?.max ?? 0]);
+        moved += r.rowCount ?? 0;
+        await c.query('DELETE FROM task_columns WHERE id = $1', [m.from]);
+      }
+      return { removed: plan.moves.length, moved };
+    });
+    await writeAudit(pool, req, { action: 'task.columns', entityType: 'task_columns', entityId: 'board',
+      details: { columns: b.columns.map((x) => `${x.name} (${STATUS_LABEL[x.status]}${x.wip_limit ? `, max. ${x.wip_limit}` : ''})`), removed: res.removed, moved: res.moved } });
+    return (await pool.query(COLUMNS_SQL)).rows;
+  });
 
   app.get('/api/tasks/:id', async (req) => {
     const id = idParam(req);
@@ -204,18 +301,20 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const created = await withTx(pool, async (c) => {
       const p = await person(c, b.assignee_sub);
       await names(c, b.host_id, b.monitor_id);
-      const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE status = $1', [b.status]);
+      const col = await resolveColumn(c, b.column_id, b.status);
+      b.status = col.status;
+      const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col.id]);
       const { rows } = await c.query<{ id: string; number: number }>(
-        `INSERT INTO tasks (title, description, status, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
+        `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_id, monitor_id,
            labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id, number`,
+         VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id, number`,
         [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id,
-          labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null]);
+          labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id]);
       const t = rows[0]!;
       for (const [i, item] of b.checklist.entries()) {
         await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3)', [t.id, item, i]);
       }
-      await c.query("INSERT INTO task_activity (task_id, actor_name, field, new_value) VALUES ($1,$2,'created',$3)", [t.id, u.name, STATUS_LABEL[b.status]]);
+      await c.query("INSERT INTO task_activity (task_id, actor_name, field, new_value) VALUES ($1,$2,'created',$3)", [t.id, u.name, col.name]);
       await assignedNotice(c, u, { ...t, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
       return t;
     });
@@ -232,27 +331,33 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const labels = normalizeLabels(b.labels);
     const changes = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const old = rows[0] as (TaskRow & { number: number; version: number; host_name: string | null; monitor_name: string | null; assignee_username: string }) | undefined;
+      const old = rows[0] as (TaskRow & { number: number; version: number; column_id: string; host_name: string | null; monitor_name: string | null; assignee_username: string }) | undefined;
       if (!old) throw notFound();
       if (old.version !== b.version) throw conflict('Die Aufgabe wurde zwischenzeitlich geändert. Bitte neu laden.');
+      // Spalte: ausdrücklich gewählt, sonst bei geändertem Status die erste Spalte des neuen Status, sonst wie bisher
+      const col = b.column_id && b.column_id !== old.column_id ? await resolveColumn(c, b.column_id, b.status)
+        : b.status !== old.status ? await resolveColumn(c, null, b.status) : null;
+      if (col) b.status = col.status;
+      const columnChanged = !!col && col.id !== old.column_id;
       const p = (b.assignee_sub ?? null) === (old.assignee_sub ?? null)
         ? { sub: old.assignee_sub, username: old.assignee_username, name: old.assignee_name } : await person(c, b.assignee_sub);
       const n = await names(c, b.host_id, b.monitor_id);
       const next = { ...b, labels, assignee_sub: p.sub, assignee_name: p.name, ...n };
       const diff = diffTask(old, next);
+      // Spaltenwechsel ohne Statuswechsel (z. B. „Review“ → „In Arbeit“) eigens im Verlauf
+      if (columnChanged && old.status === b.status) diff.push({ field: 'column', old_value: short(await columnName(c, old.column_id)), new_value: short(col!.name) });
       if (!diff.length) return { diff, number: old.number };
-      const statusChanged = old.status !== b.status;
       let sort: number | null = null;
-      if (statusChanged) {
-        const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE status = $1', [b.status]);
+      if (columnChanged) {
+        const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col!.id]);
         sort = sortBetween(null, s[0]?.min ?? null);
       }
       await c.query(
         `UPDATE tasks SET title=$2, description=$3, status=$4, priority=$5, assignee_sub=$6, assignee_username=$7, assignee_name=$8, due_date=$9,
            host_id=$10, monitor_id=$11, labels=$12, ticket=$13, sort_order=COALESCE($14, sort_order), updated_by=$15, updated_at=now(), version=version+1,
-           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END
+           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END, column_id = COALESCE($16, column_id)
          WHERE id=$1`,
-        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id, labels, b.ticket, sort, u.name]);
+        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_id, b.monitor_id, labels, b.ticket, sort, u.name, col?.id ?? null]);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }
@@ -268,48 +373,63 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
   });
 
-  // Board: Karte in eine Spalte verschieben, vor die Karte „before“ (null = ans Ende)
+  // Board: Karte in eine Spalte verschieben, vor die Karte „before“ (null = ans Ende). Bei Bahnen (Swimlanes) kann
+  // dieselbe Bewegung auch Zuständige, Priorität oder Server setzen.
   app.post('/api/tasks/:id/move', async (req) => {
     const u = mustUser(req);
     const id = idParam(req);
     const b = moveBody.parse(req.body);
     if (b.before === id) throw new HttpError(400, 'Ungültige Position', 'task_position');
     const res = await withTx(pool, async (c) => {
-      const { rows } = await c.query<{ status: TaskStatus; number: number }>('SELECT status, number FROM tasks WHERE id = $1 FOR UPDATE', [id]);
-      const t = rows[0];
+      const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
+      const t = rows[0] as (TaskRow & { number: number; title: string; column_id: string; assignee_username: string; host_name: string | null; monitor_name: string | null }) | undefined;
       if (!t) throw notFound();
+      const col = await resolveColumn(c, b.column_id ?? (b.status === t.status ? t.column_id : null), b.status ?? t.status);
       let prev: number | null = null;
       let next: number | null = null;
       if (b.before) {
-        const { rows: br } = await c.query<{ sort_order: number; status: string }>('SELECT sort_order, status FROM tasks WHERE id = $1', [b.before]);
-        if (!br[0] || br[0].status !== b.status) throw new HttpError(409, 'Die Spalte hat sich geändert. Bitte neu laden.', 'task_position');
+        const { rows: br } = await c.query<{ sort_order: number; column_id: string }>('SELECT sort_order, column_id FROM tasks WHERE id = $1', [b.before]);
+        if (!br[0] || br[0].column_id !== col.id) throw new HttpError(409, 'Die Spalte hat sich geändert. Bitte neu laden.', 'task_position');
         next = br[0].sort_order;
         const { rows: pr } = await c.query<{ sort_order: number }>(
-          'SELECT sort_order FROM tasks WHERE status = $1 AND sort_order < $2 AND id <> $3 ORDER BY sort_order DESC LIMIT 1', [b.status, next, id]);
+          'SELECT sort_order FROM tasks WHERE column_id = $1 AND sort_order < $2 AND id <> $3 ORDER BY sort_order DESC LIMIT 1', [col.id, next, id]);
         prev = pr[0]?.sort_order ?? null;
       } else {
-        const { rows: pr } = await c.query<{ max: number | null }>('SELECT max(sort_order) AS max FROM tasks WHERE status = $1 AND id <> $2', [b.status, id]);
+        const { rows: pr } = await c.query<{ max: number | null }>('SELECT max(sort_order) AS max FROM tasks WHERE column_id = $1 AND id <> $2', [col.id, id]);
         prev = pr[0]?.max ?? null;
       }
       let sort = sortBetween(prev, next);
       // Sehr eng gewordene Abstände: Spalte neu durchnummerieren
       if (prev !== null && next !== null && Math.abs(next - prev) < 1e-6) {
-        await c.query(`UPDATE tasks t SET sort_order = x.rn * 1024 FROM (SELECT id, row_number() OVER (ORDER BY sort_order, number) AS rn FROM tasks WHERE status = $1) x
-                        WHERE t.id = x.id`, [b.status]);
+        await c.query(`UPDATE tasks t SET sort_order = x.rn * 1024 FROM (SELECT id, row_number() OVER (ORDER BY sort_order, number) AS rn FROM tasks WHERE column_id = $1) x
+                        WHERE t.id = x.id`, [col.id]);
         const { rows: br } = await c.query<{ sort_order: number }>('SELECT sort_order FROM tasks WHERE id = $1', [b.before]);
         sort = br[0]!.sort_order - 512;
       }
+      // Bahn gewechselt: Zuständige, Priorität oder Server mitsetzen
+      const p = b.assignee_sub !== undefined && (b.assignee_sub ?? null) !== (t.assignee_sub ?? null)
+        ? await person(c, b.assignee_sub) : { sub: t.assignee_sub, username: t.assignee_username, name: t.assignee_name };
+      const hostId = b.host_id !== undefined ? b.host_id : t.host_id;
+      const n = hostId !== t.host_id ? await names(c, hostId, null) : { host_name: t.host_name };
+      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignee_sub: p.sub, assignee_name: p.name, host_id: hostId, host_name: n.host_name };
+      const diff = diffTask(t, after);
+      if (col.id !== t.column_id && col.status === t.status) diff.push({ field: 'column', old_value: short(await columnName(c, t.column_id)), new_value: short(col.name) });
       await c.query(
-        `UPDATE tasks SET status = $2, sort_order = $3, updated_by = $4, updated_at = now(), version = version + 1,
-           done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END WHERE id = $1`, [id, b.status, sort, u.name]);
-      if (t.status !== b.status) {
-        await c.query("INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,'status',$3,$4)",
-          [id, u.name, STATUS_LABEL[t.status], STATUS_LABEL[b.status]]);
+        `UPDATE tasks SET status = $2, column_id = $3, sort_order = $4, priority = $5, assignee_sub = $6, assignee_username = $7, assignee_name = $8, host_id = $9,
+           updated_by = $10, updated_at = now(), version = version + 1,
+           done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END WHERE id = $1`,
+        [id, col.status, col.id, sort, after.priority, p.sub, p.username, p.name, hostId, u.name]);
+      for (const d of diff) {
+        await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }
-      return { from: t.status, number: t.number };
+      if ((t.assignee_sub ?? null) !== p.sub) {
+        await assignedNotice(c, u, { id, number: t.number, title: t.title, assignee_sub: p.sub, assignee_username: p.username, due_date: t.due_date });
+      }
+      return { from: t.status, to: col.status, column: col.name, number: t.number, fields: diff.map((d) => d.field) };
     });
-    if (res.from !== b.status) {
-      await writeAudit(pool, req, { action: 'task.move', entityType: 'task', entityId: id, details: { number: res.number, from: res.from, to: b.status } });
+    if (res.fields.length) {
+      await writeAudit(pool, req, { action: 'task.move', entityType: 'task', entityId: id,
+        details: { number: res.number, from: res.from, to: res.to, column: res.column, fields: res.fields } });
     }
     return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
   });

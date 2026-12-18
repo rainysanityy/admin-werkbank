@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, MonitorListItem, TaskActivity, TaskComment, TaskDetail, TaskInput, TaskItem, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
+import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskComment, TaskDetail, TaskInput, TaskItem, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -23,7 +23,7 @@ export const TASK_PRIORITY: Record<TaskPriority, { label: string; tone: string; 
 };
 const FIELD_LABEL: Record<string, string> = {
   title: 'Titel', description: 'Beschreibung', status: 'Status', priority: 'Priorität', assignee: 'Zuständig', due_date: 'Fälligkeit',
-  host: 'Server', monitor: 'Monitor', labels: 'Schlagworte', ticket: 'Ticket',
+  host: 'Server', monitor: 'Monitor', labels: 'Schlagworte', ticket: 'Ticket', column: 'Spalte',
 };
 
 /** Tage bis zur Fälligkeit (Kalendertage, lokale Zeit) */
@@ -58,15 +58,24 @@ function Linkified({ text }: { text: string }) {
     : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
-interface Meta { people: TaskPerson[]; labels: string[]; hosts: HostItem[]; monitors: MonitorListItem[] }
+interface Meta { people: TaskPerson[]; labels: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; columns: TaskColumn[] }
 function useMeta() {
   return useApi<Meta>(async () => {
-    const [people, labels, hosts, monitors] = await Promise.all([
+    const [people, labels, hosts, monitors, columns] = await Promise.all([
       api.get<TaskPerson[]>('/api/tasks/people'), api.get<string[]>('/api/tasks/labels'),
-      api.get<HostItem[]>('/api/hosts'), api.get<MonitorListItem[]>('/api/monitors'),
+      api.get<HostItem[]>('/api/hosts'), api.get<MonitorListItem[]>('/api/monitors'), api.get<TaskColumn[]>('/api/tasks/columns'),
     ]);
-    return { people, labels, hosts, monitors };
+    return { people, labels, hosts, monitors, columns };
   }, []);
+}
+
+/** Auswahl der Kanban-Spalte (Status folgt der Spalte) */
+function ColumnSelect({ id, value, columns, onChange, disabled }: { id: string; value: string | null; columns: TaskColumn[]; onChange: (v: string) => void; disabled?: boolean }) {
+  return (
+    <select id={id} className="select" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      {columns.map((c) => <option key={c.id} value={c.id}>{c.name}{c.name !== TASK_STATUS[c.status].label ? ` (${TASK_STATUS[c.status].label})` : ''}</option>)}
+    </select>
+  );
 }
 
 /* ---------------------------------------------------------------- Schlagworte */
@@ -153,9 +162,12 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
           <PersonSelect id="t-assignee" value={t.assignee_sub} people={meta?.people ?? []} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
         <div className="field"><label htmlFor="t-due">Fällig am</label>
           <input id="t-due" className="input" type="date" value={t.due_date ?? ''} onChange={(e) => set('due_date', e.target.value || null)} /></div>
-        <div className="field"><label htmlFor="t-status">Status</label>
-          <select id="t-status" className="select" value={t.status} onChange={(e) => set('status', e.target.value as TaskStatus)}>
-            {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select></div>
+        <div className="field"><label htmlFor="t-status">Spalte</label>
+          {meta?.columns.length
+            ? <ColumnSelect id="t-status" value={t.column_id ?? meta.columns.find((c) => c.status === t.status)?.id ?? null} columns={meta.columns}
+                onChange={(v) => setT((x) => ({ ...x, column_id: v, status: meta.columns.find((c) => c.id === v)?.status ?? x.status }))} />
+            : <select id="t-status" className="select" value={t.status} onChange={(e) => set('status', e.target.value as TaskStatus)}>
+              {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select>}</div>
         <div className="field"><label htmlFor="t-prio">Priorität</label>
           <select id="t-prio" className="select" value={t.priority} onChange={(e) => set('priority', e.target.value as TaskPriority)}>
             {(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select></div>
@@ -209,7 +221,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
 
   const input = (x: TaskDetail): TaskInput & { version: number } => ({
     title: x.title, description: x.description, status: x.status, priority: x.priority, assignee_sub: x.assignee_sub, due_date: x.due_date,
-    host_id: x.host_id, monitor_id: x.monitor_id, labels: x.labels, ticket: x.ticket, version: x.version,
+    host_id: x.host_id, monitor_id: x.monitor_id, labels: x.labels, ticket: x.ticket, column_id: x.column_id, version: x.version,
   });
   const update = (patch: Partial<TaskInput>, msg = 'Gespeichert') => t && save(async () => {
     await api.put(`/api/tasks/${t.id}`, { ...input(t), ...patch });
@@ -243,7 +255,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
   const done = t?.checklist.filter((c) => c.done).length ?? 0;
 
   return (
-    <Dialog open wide title={t ? `#${t.number} · ${TASK_STATUS[t.status].label}` : 'Aufgabe'} onClose={onClose} closeOnBackdrop={!edit && !comment}
+    <Dialog open wide title={t ? `#${t.number} · ${meta?.columns.find((c) => c.id === t.column_id)?.name ?? TASK_STATUS[t.status].label}` : 'Aufgabe'} onClose={onClose} closeOnBackdrop={!edit && !comment}
       actions={<>
         {t ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
         <span className="grow" />
@@ -251,7 +263,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
           <button className="btn text" onClick={() => setEdit(false)}>Abbrechen</button>
           <button className="btn filled" disabled={busy || !title.trim()} onClick={() => void update({ title, description: desc })?.then((ok) => ok && setEdit(false))}>Speichern</button>
         </> : <>
-          {t && t.status !== 'done' ? <button className="btn tonal" disabled={busy} onClick={() => void update({ status: 'done' }, 'Als erledigt markiert')}><Icon name="check" size={20} /> Erledigt</button> : null}
+          {t && t.status !== 'done' ? <button className="btn tonal" disabled={busy} onClick={() => void update({ status: 'done', column_id: null }, 'Als erledigt markiert')}><Icon name="check" size={20} /> Erledigt</button> : null}
           <button className="btn text" onClick={onClose}>Schließen</button>
         </>}
       </>}>
@@ -329,9 +341,12 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
           </div>
 
           <aside className="task-side stack" aria-label="Eigenschaften">
-            <div className="field"><label htmlFor="s-status">Status</label>
-              <select id="s-status" className="select" value={t.status} disabled={busy} onChange={(e) => void update({ status: e.target.value as TaskStatus }, 'Status geändert')}>
-                {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select></div>
+            <div className="field"><label htmlFor="s-status">Spalte</label>
+              {meta?.columns.length
+                ? <ColumnSelect id="s-status" value={t.column_id} columns={meta.columns} disabled={busy}
+                    onChange={(v) => void update({ column_id: v, status: meta.columns.find((c) => c.id === v)?.status ?? t.status }, 'Verschoben')} />
+                : <select id="s-status" className="select" value={t.status} disabled={busy} onChange={(e) => void update({ status: e.target.value as TaskStatus }, 'Status geändert')}>
+                  {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select>}</div>
             <div className="field"><label htmlFor="s-assignee">Zuständig</label>
               <PersonSelect id="s-assignee" value={t.assignee_sub} people={meta?.people ?? []} me={me.sub} onChange={(v) => void update({ assignee_sub: v }, v ? 'Zugewiesen' : 'Zuständigkeit entfernt')} />
               {t.assignee_sub !== me.sub ? <button className="btn text small task-take" onClick={() => void update({ assignee_sub: me.sub }, 'Du bist jetzt zuständig')}>Ich übernehme</button> : null}</div>
@@ -394,20 +409,60 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
   );
 }
 
-/* ---------------------------------------------------------------- Board */
-function QuickAdd({ status, onAdded }: { status: TaskStatus; onAdded: () => void }) {
+/* ---------------------------------------------------------------- Board (Kanban) */
+export type LaneMode = 'none' | 'assignee' | 'priority' | 'host';
+const LANE_LABEL: Record<LaneMode, string> = { none: 'Keine Bahnen', assignee: 'Bahnen nach Zuständigen', priority: 'Bahnen nach Priorität', host: 'Bahnen nach Server' };
+/** Was das Ablegen in einer Bahn an der Aufgabe setzt */
+type LanePatch = { assignee_sub?: string | null; priority?: TaskPriority; host_id?: string | null };
+interface Lane { key: string; label: string; icon: string; patch: LanePatch; match: (t: TaskItem) => boolean }
+
+/** Bahnen (Swimlanes) für die gewählte Gruppierung – leere Bahnen nur, wo sie als Ablageziel sinnvoll sind */
+export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson[], meSub: string, hosts: { id: string; hostname: string }[]): Lane[] {
+  if (mode === 'none') return [{ key: '', label: '', icon: '', patch: {}, match: () => true }];
+  if (mode === 'priority') {
+    return (['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => ({
+      key: p, label: TASK_PRIORITY[p].label, icon: p === 'low' ? 'arrow_down' : p === 'normal' ? 'flag' : 'arrow_up', patch: { priority: p }, match: (t) => t.priority === p }));
+  }
+  if (mode === 'assignee') {
+    const subs = new Set(tasks.map((t) => t.assignee_sub).filter((x): x is string => !!x));
+    subs.add(meSub);
+    const known = people.filter((p) => subs.has(p.sub));
+    // Zuständige, die (noch) nicht in der Personenliste stehen, trotzdem zeigen
+    const extra = [...subs].filter((s) => !known.some((p) => p.sub === s)).map((s) => tasks.find((t) => t.assignee_sub === s))
+      .filter((t): t is TaskItem => !!t).map((t) => ({ sub: t.assignee_sub!, username: t.assignee_username, name: t.assignee_name }));
+    const list = [...known, ...extra].sort((a, b) => (a.sub === meSub ? -1 : b.sub === meSub ? 1 : a.name.localeCompare(b.name, 'de')));
+    return [
+      ...list.map((p): Lane => ({ key: p.sub, label: p.sub === meSub ? `${p.name} (ich)` : p.name, icon: 'person', patch: { assignee_sub: p.sub }, match: (t) => t.assignee_sub === p.sub })),
+      { key: '-', label: 'Ohne Zuständige', icon: 'user_x', patch: { assignee_sub: null }, match: (t) => !t.assignee_sub },
+    ];
+  }
+  const ids = [...new Set(tasks.map((t) => t.host_id).filter((x): x is string => !!x))];
+  const name = (id: string) => hosts.find((h) => h.id === id)?.hostname ?? tasks.find((t) => t.host_id === id)?.host_name ?? 'Server';
+  return [
+    ...ids.sort((a, b) => name(a).localeCompare(name(b), 'de')).map((id): Lane => ({ key: id, label: name(id), icon: 'server', patch: { host_id: id }, match: (t) => t.host_id === id })),
+    { key: '-', label: 'Ohne Server', icon: 'server', patch: { host_id: null }, match: (t) => !t.host_id },
+  ];
+}
+
+/** WIP-Stand einer Spalte: unter, am oder über dem Limit */
+export function wipState(count: number, limit: number | null): 'none' | 'ok' | 'full' | 'over' {
+  if (!limit) return 'none';
+  return count > limit ? 'over' : count === limit ? 'full' : 'ok';
+}
+
+function QuickAdd({ column, patch, laneLabel, onAdded }: { column: TaskColumn; patch: LanePatch; laneLabel: string; onAdded: () => void }) {
   const canEdit = useCanEdit('aufgaben');
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const { busy, error, save } = useSaver();
-  const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, status }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
+  const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, column_id: column.id, ...patch }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
   if (!canEdit) return null;
-  if (!open) return <button className="btn text small task-quick" onClick={() => setOpen(true)}><Icon name="add" size={18} /> Aufgabe</button>;
+  if (!open) return <button className="btn text small task-quick" onClick={() => setOpen(true)} aria-label={`Aufgabe in „${column.name}“${laneLabel ? ` für ${laneLabel}` : ''} anlegen`}><Icon name="add" size={18} /> Aufgabe</button>;
   return (
     <div className="task-quick-form stack gap-xs">
       <ErrorBanner error={error} />
       <textarea className="textarea" rows={2} autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="Titel … (Enter speichert)"
-        aria-label={`Neue Aufgabe in „${TASK_STATUS[status].label}“`}
+        aria-label={`Neue Aufgabe in „${column.name}“`}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }} />
       <div className="row"><button className="btn filled small" disabled={busy || !title.trim()} onClick={() => void submit()}>Anlegen</button>
         <button className="btn text small" onClick={() => { setOpen(false); setTitle(''); }}>Abbrechen</button></div>
@@ -415,70 +470,228 @@ function QuickAdd({ status, onAdded }: { status: TaskStatus; onAdded: () => void
   );
 }
 
-function Board({ tasks, onOpen, onMoved, onReload }: { tasks: TaskItem[]; onOpen: (id: string) => void; onMoved: (list: TaskItem[]) => void; onReload: () => void }) {
+const COLLAPSED_KEY = 'wb.tasks.collapsed';
+function useCollapsed() {
+  const [set, setSet] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[]); } catch { return new Set(); } });
+  const toggle = (id: string) => setSet((x) => {
+    const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id);
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...n])); return n;
+  });
+  return [set, toggle] as const;
+}
+
+function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
+  tasks: TaskItem[]; all: TaskItem[]; columns: TaskColumn[]; lanes: Lane[];
+  onOpen: (id: string) => void; onMoved: (list: TaskItem[]) => void; onReload: () => void;
+}) {
   const snack = useSnackbar();
   const [drag, setDrag] = useState<string | null>(null);
-  const [drop, setDrop] = useState<{ status: TaskStatus; before: string | null } | null>(null);
-  const cols = useMemo(() => Object.fromEntries(STATUS_ORDER.map((s) => [s, tasks.filter((t) => t.status === s)])) as Record<TaskStatus, TaskItem[]>, [tasks]);
+  const [drop, setDrop] = useState<{ col: string; lane: string; before: string | null } | null>(null);
+  const [collapsed, toggleCollapsed] = useCollapsed();
+  const [foldedLanes, setFoldedLanes] = useState<Set<string>>(new Set());
+  const withLanes = lanes.length > 1 || lanes[0]!.key !== '';
+  const totals = useMemo(() => Object.fromEntries(columns.map((c) => [c.id, all.filter((t) => t.column_id === c.id).length])), [all, columns]);
 
-  const doMove = async (id: string, status: TaskStatus, before: string | null) => {
+  const doMove = async (id: string, col: TaskColumn, lane: Lane, before: string | null) => {
     if (before === id) return;
     const moving = tasks.find((t) => t.id === id);
     if (!moving) return;
+    const patch: LanePatch = lane.match(moving) ? {} : lane.patch;
+    if (moving.column_id === col.id && !Object.keys(patch).length) {
+      // gleiche Stelle? (vor sich selbst oder vor dem direkten Nachfolger)
+      const inCol = tasks.filter((t) => t.column_id === col.id);
+      const i = inCol.findIndex((t) => t.id === id);
+      if ((before === null && i === inCol.length - 1) || (before !== null && inCol[i + 1]?.id === before)) return;
+    }
     const rest = tasks.filter((t) => t.id !== id);
-    const moved = { ...moving, status, done_at: status === 'done' ? moving.done_at ?? new Date().toISOString() : null };
+    const person = 'assignee_sub' in patch ? lane : null;
+    const moved: TaskItem = {
+      ...moving, column_id: col.id, status: col.status, done_at: col.status === 'done' ? moving.done_at ?? new Date().toISOString() : null,
+      ...(patch.priority ? { priority: patch.priority } : {}),
+      ...(person ? { assignee_sub: patch.assignee_sub ?? null, assignee_name: patch.assignee_sub ? person.label.replace(/ \(ich\)$/, '') : '' } : {}),
+      ...('host_id' in patch ? { host_id: patch.host_id ?? null, host_name: patch.host_id ? lane.label : null } : {}),
+    };
     const idx = before ? rest.findIndex((t) => t.id === before) : -1;
-    const next = idx >= 0 ? [...rest.slice(0, idx), moved, ...rest.slice(idx)] : [...rest, moved];
-    onMoved(next);
+    // ohne „before“: hinter die letzte Karte der Spalte
+    const lastInCol = rest.map((t) => t.column_id).lastIndexOf(col.id);
+    const colPos = columns.findIndex((c) => c.id === col.id);
+    const after = lastInCol >= 0 ? lastInCol + 1 : rest.findIndex((t) => columns.findIndex((c) => c.id === t.column_id) > colPos);
+    const at = idx >= 0 ? idx : after >= 0 ? after : rest.length;
+    onMoved([...rest.slice(0, at), moved, ...rest.slice(at)]);
     try {
-      await api.post(`/api/tasks/${id}/move`, { status, before });
-      if (moving.status !== status) snack(`#${moving.number} → ${TASK_STATUS[status].label}`);
+      await api.post(`/api/tasks/${id}/move`, { column_id: col.id, before, ...patch });
+      const parts = [moving.column_id !== col.id ? col.name : '', Object.keys(patch).length ? lane.label : ''].filter(Boolean);
+      if (parts.length) snack(`#${moving.number} → ${parts.join(' · ')}`);
       onReload();
     } catch (e) { snack(e instanceof Error ? e.message : 'Verschieben fehlgeschlagen', true); onReload(); }
   };
 
-  const overCard = (status: TaskStatus, list: TaskItem[], i: number) => (e: React.DragEvent<HTMLElement>) => {
+  const overCard = (col: string, lane: string, list: TaskItem[], i: number) => (e: React.DragEvent<HTMLElement>) => {
     if (!drag) return;
     e.preventDefault(); e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
     const before = e.clientY < r.top + r.height / 2 ? list[i]!.id : list[i + 1]?.id ?? null;
-    if (drop?.status !== status || drop.before !== before) setDrop({ status, before });
+    if (drop?.col !== col || drop.lane !== lane || drop.before !== before) setDrop({ col, lane, before });
   };
 
+  const template = columns.map((c) => (collapsed.has(c.id) ? '56px' : 'minmax(230px, 1fr)')).join(' ');
   return (
-    <div className="task-board" role="list" aria-label="Aufgaben-Board">
-      {STATUS_ORDER.map((s) => {
-        const list = cols[s];
+    <div className={`kanban ${withLanes ? 'with-lanes' : ''}`} style={{ gridTemplateColumns: template }} role="region" aria-label="Kanban-Board">
+      {columns.map((c) => {
+        const n = totals[c.id] ?? 0;
+        const wip = wipState(n, c.wip_limit);
+        const shown = tasks.filter((t) => t.column_id === c.id).length;
+        const isCollapsed = collapsed.has(c.id);
         return (
-          <section key={s} role="listitem" className={`task-col col-${s} ${drop?.status === s ? 'drop-target' : ''}`} aria-label={`${TASK_STATUS[s].label}: ${list.length}`}
-            onDragOver={(e) => { if (!drag) return; e.preventDefault(); if (drop?.status !== s || (drop.before !== null && e.target === e.currentTarget)) setDrop({ status: s, before: e.target === e.currentTarget ? null : drop?.before ?? null }); }}
-            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}
-            onDrop={(e) => { e.preventDefault(); const id = drag ?? e.dataTransfer.getData('text/plain'); const target = drop; setDrag(null); setDrop(null); if (id && target) void doMove(id, target.status, target.before); }}>
-            <header className="task-col-head">
-              <span className={`task-col-dot s-${s}`} aria-hidden="true" />
-              <h2 className="title-s mt-0 mb-0">{TASK_STATUS[s].label}</h2>
-              <span className="count">{list.length}</span>
-            </header>
-            <div className="task-col-body">
-              {list.map((t, i) => (
-                <TaskCard key={t.id} t={t} onOpen={() => onOpen(t.id)} dragging={drag === t.id}
-                  dropBefore={!!drag && drop?.status === s && drop.before === t.id && drag !== t.id}
-                  onDragStart={() => setDrag(t.id)} onDragEnd={() => { setDrag(null); setDrop(null); }} onDragOver={overCard(s, list, i)} />
-              ))}
-              {drag && drop?.status === s && drop.before === null ? <div className="task-drop-end" aria-hidden="true" /> : null}
-              {!list.length && !drag ? <p className="body-s muted task-col-empty">{s === 'done' ? 'Erledigtes der letzten 14 Tage erscheint hier.' : 'Keine Aufgaben'}</p> : null}
-            </div>
-            {s !== 'done' ? <QuickAdd status={s} onAdded={onReload} /> : null}
-          </section>
+          <header key={c.id} className={`kanban-head s-${c.status} wip-${wip} ${isCollapsed ? 'collapsed' : ''}`}>
+            <button type="button" className="icon-btn small kanban-fold" onClick={() => toggleCollapsed(c.id)} aria-expanded={!isCollapsed}
+              aria-label={isCollapsed ? `Spalte „${c.name}“ aufklappen` : `Spalte „${c.name}“ einklappen`} title={isCollapsed ? 'Aufklappen' : 'Einklappen'}>
+              <Icon name="expand_more" size={18} /></button>
+            <span className={`task-col-dot s-${c.status}`} aria-hidden="true" />
+            <h2 className="title-s mt-0 mb-0 kanban-title" title={`${c.name} · Status „${TASK_STATUS[c.status].label}“`}>{c.name}</h2>
+            <span className={`count wip-${wip}`} title={c.wip_limit ? `WIP-Limit: höchstens ${c.wip_limit} Karten gleichzeitig${wip === 'over' ? ' – überschritten' : ''}` : `${n} Karten`}
+              aria-label={c.wip_limit ? `${n} von höchstens ${c.wip_limit} Karten${wip === 'over' ? ', Limit überschritten' : ''}` : `${n} Karten`}>
+              {shown !== n ? `${shown}/` : ''}{n}{c.wip_limit ? ` / max. ${c.wip_limit}` : ''}</span>
+          </header>
+        );
+      })}
+      {lanes.map((lane) => {
+        const folded = foldedLanes.has(lane.key);
+        const laneTasks = tasks.filter(lane.match);
+        return (
+          <Fragment key={lane.key || 'all'}>
+            {withLanes ? (
+              <div className="kanban-lane-head">
+                <button type="button" className="kanban-lane-btn" aria-expanded={!folded}
+                  onClick={() => setFoldedLanes((x) => { const n = new Set(x); if (n.has(lane.key)) n.delete(lane.key); else n.add(lane.key); return n; })}>
+                  <Icon name="expand_more" size={18} />
+                  {lane.key && lane.patch.assignee_sub ? <Avatar name={lane.label.replace(/ \(ich\)$/, '')} small /> : <Icon name={lane.icon} size={18} />}
+                  <strong>{lane.label}</strong><span className="count">{laneTasks.length}</span>
+                </button>
+              </div>
+            ) : null}
+            {folded ? null : columns.map((c) => {
+              const list = laneTasks.filter((t) => t.column_id === c.id);
+              const isCollapsed = collapsed.has(c.id);
+              const target = drop?.col === c.id && drop.lane === lane.key;
+              const over = wipState(totals[c.id] ?? 0, c.wip_limit) === 'over';
+              return (
+                <section key={c.id} className={`kanban-cell s-${c.status} ${target ? 'drop-target' : ''} ${isCollapsed ? 'collapsed' : ''} ${over ? 'wip-over' : ''}`}
+                  aria-label={`${c.name}${withLanes ? ` · ${lane.label}` : ''}: ${list.length}`}
+                  onDragOver={(e) => {
+                    if (!drag) return; e.preventDefault();
+                    const toEnd = isCollapsed || e.target === e.currentTarget;
+                    if (!target || (toEnd && drop?.before !== null)) setDrop({ col: c.id, lane: lane.key, before: toEnd ? null : drop?.before ?? null });
+                  }}
+                  onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}
+                  onDrop={(e) => {
+                    e.preventDefault(); const id = drag ?? e.dataTransfer.getData('text/plain'); const tgt = drop; setDrag(null); setDrop(null);
+                    if (id && tgt) void doMove(id, c, lane, tgt.before);
+                  }}>
+                  {isCollapsed ? (
+                    <button type="button" className="kanban-collapsed" onClick={() => toggleCollapsed(c.id)} title={`„${c.name}“ aufklappen`} aria-label={`Spalte „${c.name}“ aufklappen (${list.length} Karten)`}>
+                      <span className={`task-col-dot s-${c.status}`} aria-hidden="true" /><span className="kanban-collapsed-name">{c.name}</span>
+                      <span className={`count wip-${wipState(totals[c.id] ?? 0, c.wip_limit)}`}>{list.length}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <div className="task-col-body">
+                        {list.map((t, i) => (
+                          <TaskCard key={t.id} t={t} onOpen={() => onOpen(t.id)} dragging={drag === t.id}
+                            dropBefore={!!drag && target && drop?.before === t.id && drag !== t.id}
+                            onDragStart={() => setDrag(t.id)} onDragEnd={() => { setDrag(null); setDrop(null); }} onDragOver={overCard(c.id, lane.key, list, i)} />
+                        ))}
+                        {drag && target && drop?.before === null ? <div className="task-drop-end" aria-hidden="true" /> : null}
+                        {!list.length && !drag && !withLanes ? <p className="body-s muted task-col-empty">{c.status === 'done' ? 'Erledigtes der letzten 14 Tage erscheint hier.' : 'Keine Aufgaben'}</p> : null}
+                      </div>
+                      {c.status !== 'done' ? <QuickAdd column={c} patch={lane.patch} laneLabel={lane.label} onAdded={onReload} /> : null}
+                    </>
+                  )}
+                </section>
+              );
+            })}
+          </Fragment>
         );
       })}
     </div>
   );
 }
 
+/* ---------------------------------------------------------------- Spalten einstellen (nur Admins) */
+type ColDraft = { id: string | null; key: string; name: string; status: TaskStatus; wip: string };
+
+function ColumnsDialog({ open, columns, tasks, onClose, onSaved }: { open: boolean; columns: TaskColumn[]; tasks: TaskItem[]; onClose: () => void; onSaved: () => void }) {
+  const [rows, setRows] = useState<ColDraft[]>([]);
+  const { busy, error, save, setError } = useSaver();
+  useEffect(() => {
+    if (open) { setRows(columns.map((c) => ({ id: c.id, key: c.id, name: c.name, status: c.status, wip: c.wip_limit ? String(c.wip_limit) : '' }))); setError(null); }
+  }, [open, columns, setError]);
+  if (!open) return null;
+  const set = (i: number, patch: Partial<ColDraft>) => setRows((x) => x.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const moveRow = (i: number, d: -1 | 1) => setRows((x) => { const n = [...x]; const [r] = n.splice(i, 1); n.splice(i + d, 0, r!); return n; });
+  const count = (id: string | null) => (id ? tasks.filter((t) => t.column_id === id).length : 0);
+  const removed = columns.filter((c) => !rows.some((r) => r.id === c.id));
+  const missing = STATUS_ORDER.filter((s) => !rows.some((r) => r.status === s));
+  const names = rows.map((r) => r.name.trim().toLowerCase());
+  const dup = names.find((n, i) => n && names.indexOf(n) !== i);
+  const badWip = rows.some((r) => r.wip && !/^([1-9]|[1-9]\d)$/.test(r.wip.trim()));
+  const invalid = !!missing.length || !!dup || badWip || rows.some((r) => !r.name.trim());
+  const submit = () => save(async () => {
+    await api.put('/api/tasks/columns', { columns: rows.map((r) => ({ id: r.id, name: r.name.trim(), status: r.status, wip_limit: r.wip.trim() ? Number(r.wip) : null })) });
+    onSaved();
+  }, 'Spalten gespeichert');
+  return (
+    <Dialog open wide title="Spalten anpassen" onClose={onClose}
+      actions={<>
+        <button className="btn text" disabled={rows.length >= 12} onClick={() => setRows((x) => [...x, { id: null, key: `n${Date.now()}`, name: '', status: 'progress', wip: '' }])}>
+          <Icon name="add" size={20} /> Spalte hinzufügen</button>
+        <span className="grow" /><button className="btn text" onClick={onClose}>Abbrechen</button>
+        <button className="btn filled" disabled={busy || invalid} onClick={() => void submit()}>Speichern</button></>}>
+      <ErrorBanner error={error} />
+      <p className="body-m muted mt-0">Jede Spalte gehört zu einem Status. Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Startseite, Glocke, Fälligkeiten).
+        Das WIP-Limit ist die Höchstzahl gleichzeitiger Karten – darüber färbt sich die Spalte rot, Verschieben bleibt aber möglich.</p>
+      <div className="table-wrap">
+        <table className="data kanban-cols-table">
+          <thead><tr><th>Reihenfolge</th><th>Name</th><th>Status</th><th>WIP-Limit</th><th className="num">Karten</th><th><span className="sr-only">Entfernen</span></th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const lastOfStatus = rows.filter((x) => x.status === r.status).length === 1;
+              return (
+                <tr key={r.key}>
+                  <td className="nowrap">
+                    <button className="icon-btn small" disabled={i === 0} aria-label={`„${r.name || 'Neue Spalte'}“ nach links`} onClick={() => moveRow(i, -1)}><Icon name="arrow_up" size={18} /></button>
+                    <button className="icon-btn small" disabled={i === rows.length - 1} aria-label={`„${r.name || 'Neue Spalte'}“ nach rechts`} onClick={() => moveRow(i, 1)}><Icon name="arrow_down" size={18} /></button>
+                  </td>
+                  <td><input className="input" value={r.name} maxLength={40} aria-label="Name der Spalte" placeholder="z. B. Review" autoFocus={!r.id && !r.name} onChange={(e) => set(i, { name: e.target.value })} /></td>
+                  <td><select className="select" value={r.status} aria-label="Status" onChange={(e) => set(i, { status: e.target.value as TaskStatus })}>
+                    {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select></td>
+                  <td><input className="input kanban-wip-input" inputMode="numeric" value={r.wip} maxLength={2} placeholder="kein" aria-label="WIP-Limit" onChange={(e) => set(i, { wip: e.target.value.replace(/\D/g, '') })} /></td>
+                  <td className="num">{r.id ? count(r.id) : '–'}</td>
+                  <td><button className="icon-btn small" disabled={lastOfStatus} title={lastOfStatus ? `Letzte Spalte mit Status „${TASK_STATUS[r.status].label}“` : 'Spalte entfernen'}
+                    aria-label={`Spalte „${r.name || 'Neue Spalte'}“ entfernen`} onClick={() => setRows((x) => x.filter((_, k) => k !== i))}><Icon name="delete" size={18} /></button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {missing.length ? <p className="body-s error-text">Jeder Status braucht mindestens eine Spalte – es fehlt: {missing.map((s) => TASK_STATUS[s].label).join(', ')}.</p> : null}
+      {dup ? <p className="body-s error-text">Jeder Spaltenname nur einmal.</p> : null}
+      {removed.length ? (
+        <ul className="body-s muted kanban-moves">
+          {removed.map((c) => {
+            const to = rows.find((r) => r.status === c.status);
+            return <li key={c.id}>„{c.name}“ wird entfernt{count(c.id) ? <> – {count(c.id)} Karte{count(c.id) === 1 ? '' : 'n'} wander{count(c.id) === 1 ? 't' : 'n'} nach „{to?.name || 'Neue Spalte'}“</> : null}.</li>;
+          })}
+        </ul>
+      ) : null}
+    </Dialog>
+  );
+}
+
 /* ---------------------------------------------------------------- Liste */
 type SortKey = 'due' | 'priority' | 'updated' | 'number';
-function TaskList({ tasks, onOpen }: { tasks: TaskItem[]; onOpen: (id: string) => void }) {
+function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: TaskColumn[]; onOpen: (id: string) => void }) {
   const [sort, setSort] = useState<SortKey>('due');
   const list = useMemo(() => [...tasks].sort((a, b) => {
     if (sort === 'number') return b.number - a.number;
@@ -495,7 +708,7 @@ function TaskList({ tasks, onOpen }: { tasks: TaskItem[]; onOpen: (id: string) =
         </select></div>
       <div className="table-wrap">
         <table className="data task-table">
-          <thead><tr><th className="num">Nr.</th><th>Aufgabe</th><th>Status</th><th>Priorität</th><th>Zuständig</th><th>Fällig</th><th>Bezug</th><th>Geändert</th></tr></thead>
+          <thead><tr><th className="num">Nr.</th><th>Aufgabe</th><th>Spalte</th><th>Priorität</th><th>Zuständig</th><th>Fällig</th><th>Bezug</th><th>Geändert</th></tr></thead>
           <tbody>
             {list.map((t) => (
               <tr key={t.id} className={`clickable ${t.status === 'done' ? 'row-muted' : ''}`} tabIndex={0} onClick={() => onOpen(t.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(t.id); }}>
@@ -504,7 +717,7 @@ function TaskList({ tasks, onOpen }: { tasks: TaskItem[]; onOpen: (id: string) =
                   <div className="row wrap gap-xs task-row-meta">{t.labels.map((l) => <span key={l} className="tag task-label">{l}</span>)}
                     {t.checklist_total ? <span className="task-count"><Icon name="list_check" size={14} /> {t.checklist_done}/{t.checklist_total}</span> : null}
                     {t.comments ? <span className="task-count"><Icon name="chat" size={14} /> {t.comments}</span> : null}</div></td>
-                <td><span className={`chip status ${TASK_STATUS[t.status].tone}`}>{TASK_STATUS[t.status].label}</span></td>
+                <td><span className={`chip status ${TASK_STATUS[t.status].tone}`}>{columns.find((c) => c.id === t.column_id)?.name ?? TASK_STATUS[t.status].label}</span></td>
                 <td>{t.priority === 'normal' ? <span className="muted">Normal</span> : <PrioMark p={t.priority} />}</td>
                 <td><span className="row nowrap"><Avatar name={t.assignee_name} small /> {t.assignee_name || <span className="muted">niemand</span>}</span></td>
                 <td>{t.due_date ? <DueChip due={t.due_date} status={t.status} /> : <span className="muted">–</span>}</td>
@@ -525,6 +738,8 @@ function TaskList({ tasks, onOpen }: { tasks: TaskItem[]; onOpen: (id: string) =
 /* ---------------------------------------------------------------- Seite */
 type Quick = '' | 'mine' | 'overdue' | 'none';
 
+const LANE_KEY = 'wb.tasks.lanes';
+
 export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
   const { me } = useAuth();
   const canEdit = useCanEdit('aufgaben');
@@ -539,6 +754,8 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
   const [prio, setPrio] = useState('');
   const [label, setLabel] = useState('');
   const [preset, setPreset] = useState<Partial<TaskInput> | null>(null);
+  const [lane, setLane] = useState<LaneMode>(() => { const v = localStorage.getItem(LANE_KEY); return v && v in LANE_LABEL ? v as LaneMode : 'none'; });
+  const [colsOpen, setColsOpen] = useState(false);
   const openId = params.get('id');
   const hostFilter = params.get('host');
   const monitorFilter = params.get('monitor');
@@ -593,7 +810,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
 
   return (
     <>
-      <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Board ziehen oder in der Liste sortieren">
+      <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen oder in der Liste sortieren">
         {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_id: hostFilter, monitor_id: monitorFilter })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
       <nav className="tabs" aria-label="Ansicht">
@@ -619,6 +836,11 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
             <option value="">Alle Schlagworte</option>{meta.data.labels.map((l) => <option key={l} value={l}>{l}</option>)}</select>
         ) : null}
         {view === 'list' ? <label className="row body-m"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Erledigte zeigen</label> : null}
+        {view === 'board' ? (
+          <select className="select" value={lane} aria-label="Bahnen (Swimlanes)" onChange={(e) => { const v = e.target.value as LaneMode; setLane(v); localStorage.setItem(LANE_KEY, v); }}>
+            {(Object.keys(LANE_LABEL) as LaneMode[]).map((k) => <option key={k} value={k}>{LANE_LABEL[k]}</option>)}</select>
+        ) : null}
+        {view === 'board' && me.role === 'admin' ? <button className="btn tonal" onClick={() => setColsOpen(true)}><Icon name="columns" size={20} /> Spalten anpassen</button> : null}
       </div>
       {hostFilter || monitorFilter ? (
         <div className="row wrap"><button className="chip filter" aria-pressed onClick={clearRef}><Icon name="close" size={16} /> {hostFilter ? 'Server' : 'Monitor'}: {refName ?? '…'}</button></div>
@@ -631,16 +853,19 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' }) {
           {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
         </EmptyState>
       ) : null}
-      {data && all.length ? (view === 'board'
-        ? <Board tasks={list} onOpen={setOpen} onReload={reload} onMoved={(next) => {
+      {data && all.length && (view === 'list' || meta.data) ? (view === 'board'
+        ? <Board tasks={list} all={all} columns={meta.data!.columns} lanes={buildLanes(lane, list, meta.data!.people, me.sub, meta.data!.hosts)}
+          onOpen={setOpen} onReload={reload} onMoved={(next) => {
           // nur die gefilterten Karten wurden umsortiert – die übrigen bleiben erhalten
           const ids = new Set(next.map((t) => t.id));
           setData([...next, ...all.filter((t) => !ids.has(t.id))]);
         }} />
-        : list.length ? <TaskList tasks={list} onOpen={setOpen} /> : <EmptyState icon="search" title="Keine Treffer" />) : null}
+        : list.length ? <TaskList tasks={list} columns={meta.data?.columns ?? []} onOpen={setOpen} /> : <EmptyState icon="search" title="Keine Treffer" />) : null}
       {data && all.length && filtered && view === 'board' ? <p className="body-s muted">Gefiltert: {list.length} von {all.length} Aufgaben.</p> : null}
       <NewTaskDialog preset={preset} meta={meta.data} onClose={() => setPreset(null)}
         onSaved={(t) => { setPreset(null); reload(); meta.reload(); setOpen(t.id); }} />
+      <ColumnsDialog open={colsOpen} columns={meta.data?.columns ?? []} tasks={all} onClose={() => setColsOpen(false)}
+        onSaved={() => { setColsOpen(false); meta.reload(); reload(); }} />
       <TaskDialog id={openId} meta={meta.data} onClose={() => setOpen(null)} onChanged={() => { reload(); meta.reload(); }} />
     </>
   );

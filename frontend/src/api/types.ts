@@ -185,7 +185,7 @@ export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; setti
 export type TaskStatus = 'open' | 'progress' | 'waiting' | 'done';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export interface TaskItem {
-  id: string; number: number; title: string; status: TaskStatus; priority: TaskPriority;
+  id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
   assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
   host_id: string | null; host_name: string | null; monitor_id: string | null; monitor_name: string | null;
   labels: string[]; ticket: string; sort_order: number; version: number;
@@ -204,7 +204,11 @@ export interface TaskPerson { sub: string; username: string; name: string }
 export interface TaskInput {
   title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
   host_id: string | null; monitor_id: string | null; labels: string[]; ticket: string;
+  /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
+  column_id?: string | null;
 }
+/** Kanban-Spalte: gehört zu einem der vier Status, optional mit WIP-Limit */
+export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
 export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }
 
 /* ---------------------------------------------------------------- Wartungsfenster */
