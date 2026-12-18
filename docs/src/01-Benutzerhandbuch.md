@@ -1212,7 +1212,9 @@ Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhal
 
 ## Berechtigungen je Rolle
 
-Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll.
+Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll. Werkzeuge mit eigener Seite (**Dokumentation**, **Onboarding intern**, **Besprechungen**, **Anwesenheit & Vertretung**) stehen darunter mit *Aus*, *Lesen* oder *Bearbeiten*; das ist dieselbe Freigabe wie unter *Einstellungen → Rollen*.
+
+![Werkzeug-Berechtigungen](../screenshots/203-werkzeuge-berechtigungen.png)
 
 ![Werkzeug-Berechtigungen](../screenshots/69-werkzeug-berechtigungen.png)
 
@@ -1252,7 +1254,7 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 # Besprechungen
 
-Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe; Die Kachel erscheint unter *Werkzeuge*, sobald die Rolle die Seite hat; Admins geben sie unter *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten), nicht unter *Werkzeuge → Berechtigungen*.
+Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe; Die Kachel erscheint unter *Werkzeuge*, sobald die Rolle die Seite hat; Admins geben sie unter *Werkzeuge → Berechtigungen* oder *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten).
 
 ![Werkzeuge der Abteilungsleitung: Besprechungen und Anwesenheit als Kacheln](../screenshots/199-werkzeuge-abteilungsleitung.png)
 

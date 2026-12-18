@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { ToolPermissions } from '../api/types';
+import type { RolesAdmin, ToolPermissions } from '../api/types';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, PageLoader, useApi, useSaver } from '../components/ui';
@@ -31,22 +31,34 @@ export const PAGE_TOOLS: { page: PageId; to: string; name: string; icon: string;
     desc: 'Wer ist heute da, wer vertritt wen, wer hat Rufbereitschaft. Monatsübersicht je Person.' },
 ];
 
+type PageLevelSel = 'none' | 'read' | 'write';
+const PAGE_LEVELS: { v: PageLevelSel; label: string }[] = [{ v: 'none', label: 'Aus' }, { v: 'read', label: 'Lesen' }, { v: 'write', label: 'Bearbeiten' }];
+
 /** Admins: je Werkzeug festlegen, welche Rollen es nutzen dürfen (Admins dürfen immer alles). */
 function PermissionsDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
   const p = useApi(() => (open ? api.get<ToolPermissions>('/api/tools/permissions') : Promise.resolve(null)), [open]);
+  // Werkzeuge mit eigener Seite (Doku, Onboarding, Besprechungen, Anwesenheit) sind Seiten-Freigaben (gleiche Tabelle wie Einstellungen → Rollen)
+  const r = useApi(() => (open ? api.get<RolesAdmin>('/api/admin/roles') : Promise.resolve(null)), [open]);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [levels, setLevels] = useState<Record<string, PageLevelSel>>({});
   const { busy, error, save } = useSaver();
   useEffect(() => { if (p.data) setSel(new Set(p.data.grants.map((g) => `${g.tool}|${g.role}`))); }, [p.data]);
+  useEffect(() => { if (r.data) setLevels(Object.fromEntries(r.data.grants.map((g) => [`${g.page}|${g.role}`, g.level]))); }, [r.data]);
   const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const pageTools = PAGE_TOOLS.filter((t) => r.data?.pages.some((x) => x.id === t.page));
   const submit = async () => {
     const grants = [...sel].map((k) => { const [tool, role] = k.split('|'); return { tool, role }; });
-    if (await save(() => api.put('/api/tools/permissions', { grants }), 'Berechtigungen gespeichert')) onSaved();
+    const pageGrants = Object.entries(levels).filter(([, v]) => v !== 'none').map(([k, level]) => { const [page, role] = k.split('|'); return { page, role, level }; });
+    if (await save(async () => {
+      await api.put('/api/tools/permissions', { grants });
+      await api.put('/api/admin/roles', { grants: pageGrants });
+    }, 'Berechtigungen gespeichert')) onSaved();
   };
   return (
     <Dialog open={open} wide title="Wer darf welche Werkzeuge nutzen?" onClose={onClose}
-      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || !p.data} onClick={() => void submit()}>Speichern</button></>}>
-      <ErrorBanner error={error ?? p.error} />
-      {!p.data ? <ListSkeleton rows={4} /> : (
+      actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy || !p.data || !r.data} onClick={() => void submit()}>Speichern</button></>}>
+      <ErrorBanner error={error ?? p.error ?? r.error} />
+      {!p.data || !r.data ? <ListSkeleton rows={4} /> : (
         <div className="table-wrap">
           <table className="data perm-table">
             <thead><tr><th>Werkzeug</th><th>Admin</th>{p.data.roles.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>
@@ -61,11 +73,33 @@ function PermissionsDialog({ open, onClose, onSaved }: { open: boolean; onClose:
                   })}
                 </tr>
               ))}
+              {pageTools.map((t) => {
+                const readOnly = r.data!.pages.find((x) => x.id === t.page)?.readOnly;
+                return (
+                  <tr key={t.page}>
+                    <td><div className="body-m">{t.name}</div><div className="body-s muted">eigene Seite</div></td>
+                    <td><span className="chip tone-neutral" title="Admins dürfen immer alle Werkzeuge">immer</span></td>
+                    {p.data!.roles.map((role) => {
+                      const k = `${t.page}|${role}`;
+                      const cur = levels[k] ?? 'none';
+                      return (
+                        <td key={role}>
+                          <div className="segmented small" role="group" aria-label={`${t.name}: ${ROLE_LABEL[role]}`}>
+                            {PAGE_LEVELS.filter((l) => !(readOnly && l.v === 'write')).map((l) => (
+                              <button key={l.v} type="button" aria-pressed={cur === l.v} onClick={() => setLevels((s) => ({ ...s, [k]: l.v }))}>{l.label}</button>
+                            ))}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-      <p className="body-s muted mb-0">Standard ist „nicht freigegeben“. Beim CSV-Ersteller sehen andere Rollen die festen Felder nicht und können sie nicht ändern – sie können nur Dateien erzeugen. Jede Änderung steht im Protokoll. <em>Besprechungen</em> und <em>Anwesenheit &amp; Vertretung</em> werden unter Einstellungen → Rollen freigegeben (Lesen oder Bearbeiten).</p>
+      <p className="body-s muted mb-0">Standard ist „nicht freigegeben“. Beim CSV-Ersteller sehen andere Rollen die festen Felder nicht und können sie nicht ändern – sie können nur Dateien erzeugen. Werkzeuge mit eigener Seite (Dokumentation, Onboarding, Besprechungen, Anwesenheit) haben <em>Lesen</em> oder <em>Bearbeiten</em>; dieselbe Einstellung steht auch unter Einstellungen → Rollen. Jede Änderung steht im Protokoll.</p>
     </Dialog>
   );
 }
