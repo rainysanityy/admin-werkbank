@@ -28,6 +28,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Vault, Protokoll oder Einstellungen |
+| Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt | kein Recht in der Werkbank selbst: Navigation zeigt nur die freigegebenen Oberflächen; den Zugriff prüft der Bastion je Oberfläche (Gruppe + Kennwort + TOTP bei jeder Anmeldung, sonst Seite „Kein Zugang zu dieser Oberfläche“). Vergabe einzeln je Oberfläche und nur an Konten mit Werkbank-Zugang |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
@@ -173,8 +174,9 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
 4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
-5. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
-6. Die Person richtet am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, „Vault entsperren“).
+5. Oberflächen hinter dem Bastion (vCenter, ISP, ISP Plus, Proxy …; nur die benötigten und gesondert beantragten): unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.bastion_grant` (mit Name der Oberfläche).
+6. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
+7. Die Person richtet am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, „Vault entsperren“).
 
 ## Neue und selbst registrierte Konten
 
@@ -186,7 +188,8 @@ Neue Konten haben **keinen** Werkbank-Zugang – egal ob in der Werkbank angeleg
 
 ## Entzug
 
-* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen (beendet die Sitzungen sofort).
+* Bei Wechsel der Aufgabe oder Austritt am letzten Arbeitstag: unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen (beendet die Sitzungen sofort). Das entzieht auch alle Oberflächen des Bastions (Gruppen `/Bastion/<name>`); eine offene Sitzung am vCenter-Bastion endet bei der nächsten Erneuerung (höchstens 4 Minuten).
+* Nur einzelne Oberflächen des Bastions entziehen: deren Spalte abwählen (Protokoll `user.bastion_revoke`, Sitzungen werden beendet, andere Oberflächen bleiben).
 * Prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
 * Vault-TOTP der Person unter „TOTP-Zugänge“ zurücksetzen.
 * War die Person schlüsselverwahrend: Rekey (Kryptokonzept).

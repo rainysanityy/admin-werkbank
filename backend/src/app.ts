@@ -44,6 +44,7 @@ import { hostProfileRoutes } from './routes/hostProfile.js';
 import { securityRoutes, DEFAULT_LOGIN_POLICY, type LoginPolicy } from './routes/security.js';
 import { accessReviewRoutes } from './routes/accessReviews.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
+import type { BastionApps } from './bastion.js';
 import { CertRollout, type CertRolloutOptions } from './certRollout.js';
 import type { AuditKey } from './auditChain.js';
 
@@ -54,6 +55,8 @@ export interface BuildOptions {
   vaultCrypto: VaultCrypto;
   /** Keycloak-Admin-API für die Nutzerverwaltung (null = aus) */
   kc?: KeycloakAdmin | null;
+  /** Bastion (vCenter, Backup, Proxy): Rechte je Oberfläche in der Nutzerverwaltung, Einstieg in der Navigation (null = aus) */
+  bastion?: BastionApps | null;
   /** Ziele, die Zertifikate selbst abholen (Pull); „portal“ wird mit certRollout.portal zum Push-Ziel */
   deployTargets?: string[];
   /** Zertifikate aus dem Tresor selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
@@ -187,13 +190,13 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
-  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
+  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, bastion: opts.bastion ?? null, kc: opts.kc ?? null });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
   await app.register(transponderRoutes, { pool: opts.pool });
   await app.register(onboardingRoutes, { pool: opts.pool });
-  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''] });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''], bastion: opts.bastion ?? null });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
   await app.register(hardeningRoutes, { ...hardening, liveChecks });

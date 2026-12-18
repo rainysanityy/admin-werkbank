@@ -15,7 +15,8 @@ import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTa
 
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
-type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access'; access?: Access };
+type BastionApp = { name: string; title: string; group: string };
+type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access' | 'bastion'; access?: Access; app?: BastionApp; enabled?: boolean };
 
 const CONFIRM: Record<Pending['action'], (p: Pending) => { title: string; text: string; button: string }> = {
   password: (p) => ({ title: 'Kennwort zurücksetzen?', text: `${p.user.name} erhält ein temporäres Kennwort und muss bei der nächsten Anmeldung ein eigenes vergeben. Alle Sitzungen werden beendet.`, button: 'Zurücksetzen' }),
@@ -27,9 +28,13 @@ const CONFIRM: Record<Pending['action'], (p: Pending) => { title: string; text: 
     text: p.access === 'none' ? `${p.user.name} verliert den Zugang zur Werkbank sofort (Sitzungen werden beendet). Das Konto selbst bleibt bestehen.`
       : `${p.user.name} erhält den Zugang „${ACCESS_LABEL[p.access!]}“. Ohne eingerichteten zweiten Faktor wird die Einrichtung bei der nächsten Anmeldung verlangt.`,
     button: p.access === 'none' ? 'Entziehen' : 'Vergeben' }),
+  bastion: (p) => ({ title: p.enabled ? `Zugang zu „${p.app!.title}“ vergeben?` : `Zugang zu „${p.app!.title}“ entziehen?`,
+    text: p.enabled ? `${p.user.name} kann „${p.app!.title}“ danach über den Bastion öffnen (Anmeldung dort immer mit Kennwort und zweitem Faktor). Ohne eingerichteten zweiten Faktor wird die Einrichtung bei der nächsten Anmeldung verlangt.`
+      : `${p.user.name} verliert den Zugang zu „${p.app!.title}“. Alle Sitzungen werden beendet; eine offene Sitzung am Bastion endet spätestens nach wenigen Minuten. Andere Oberflächen bleiben freigegeben.`,
+    button: p.enabled ? 'Vergeben' : 'Entziehen' }),
 };
 
-function UserRow({ u, self, onAction, onDelete }: { u: AdminUser; self: boolean; onAction: (p: Pending) => void; onDelete: (u: AdminUser) => void }) {
+function UserRow({ u, self, apps, onAction, onDelete }: { u: AdminUser; self: boolean; apps: BastionApp[]; onAction: (p: Pending) => void; onDelete: (u: AdminUser) => void }) {
   const member = u.access !== 'none';
   return (
     <tr className={u.enabled ? '' : 'row-muted'}>
@@ -43,6 +48,18 @@ function UserRow({ u, self, onAction, onDelete }: { u: AdminUser; self: boolean;
           {(['admin', 'uhd', 'lead', 'extern', 'none'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
         </select>
       </td>
+      {apps.map((a) => {
+        const on = !!u.bastion?.includes(a.name);
+        return (
+          <td key={a.name}>
+            <label className="row nowrap gap-sm" title={member ? undefined : 'Nur für Konten mit Werkbank-Zugang'}>
+              <input type="checkbox" checked={on} disabled={self || (!member && !on)}
+                aria-label={`Zugang zu ${a.title} für ${u.name}`} onChange={(e) => onAction({ user: u, action: 'bastion', app: a, enabled: e.target.checked })} />
+              <span className="body-s">{on ? 'ja' : 'nein'}</span>
+            </label>
+          </td>
+        );
+      })}
       <td>{!member ? <span className="muted">–</span> : u.otp ? <span className="chip status tone-success">eingerichtet</span>
         : u.otpPending ? <span className="chip status tone-warning">bei nächster Anmeldung</span> : <span className="chip status tone-error">fehlt</span>}</td>
       <td>{u.enabled ? <span className="chip status tone-success">aktiv</span> : <span className="chip status tone-error">gesperrt</span>}</td>
@@ -159,7 +176,8 @@ function RegistrationInfo() {
 function Users() {
   const { me } = useAuth();
   const snack = useSnackbar();
-  const status = useApi(() => api.get<{ enabled: boolean }>('/api/admin/users/status'), []);
+  const status = useApi(() => api.get<{ enabled: boolean; bastion?: { url: string; group: string; apps: BastionApp[] } | null }>('/api/admin/users/status'), []);
+  const apps = status.data?.bastion?.apps ?? [];
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const list = useApi(() => (status.data?.enabled ? api.get<AdminUserList>('/api/admin/users', { q: term }) : Promise.resolve(null)), [status.data?.enabled, term]);
@@ -188,8 +206,10 @@ function Users() {
       } else if (action === 'otp') await api.post(`${base}/otp-reset`);
       else if (action === 'logout') await api.post(`${base}/logout`);
       else if (action === 'disable' || action === 'enable') await api.put(`${base}/enabled`, { enabled: action === 'enable' });
+      else if (action === 'bastion') await api.put(`${base}/bastion/${encodeURIComponent(pending.app!.name)}`, { enabled: !!pending.enabled });
       else await api.put(`${base}/access`, { access: pending.access });
-    }, { password: 'Kennwort zurückgesetzt', otp: 'Zweiter Faktor zurückgesetzt', logout: 'Sitzungen beendet', disable: 'Konto gesperrt', enable: 'Konto entsperrt', access: 'Zugang geändert' }[action]);
+    }, { password: 'Kennwort zurückgesetzt', otp: 'Zweiter Faktor zurückgesetzt', logout: 'Sitzungen beendet', disable: 'Konto gesperrt', enable: 'Konto entsperrt', access: 'Zugang geändert',
+      bastion: `Zugang zu „${pending.app?.title ?? ''}“ ${pending.enabled ? 'vergeben' : 'entzogen'}` }[action]);
     if (ok) { setPending(null); list.reload(); }
   };
   const c = pending ? CONFIRM[pending.action](pending) : null;
@@ -199,7 +219,7 @@ function Users() {
     <>
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">Konten kommen aus dem Keycloak des Service-Portals. Hier vergeben Sie den Werkbank-Zugang und helfen bei Kennwort und zweitem Faktor.
-          {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter, ${list.data.externCount ?? 0} Extern.` : ''}</p>
+          {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter, ${list.data.externCount ?? 0} Extern${apps.map((a) => `, ${list.data!.bastionCounts?.[a.name] ?? 0} mit ${a.title}`).join('')}.` : ''}</p>
         <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}>
           <input className="input search-input" type="search" placeholder="Konto suchen (Name, Anmeldename, E-Mail)" aria-label="Konto suchen" value={q}
             onChange={(e) => { setQ(e.target.value); if (!e.target.value) setTerm(''); }} />
@@ -215,8 +235,8 @@ function Users() {
       {users.length ? (
         <div className="table-wrap">
           <table className="data users-table">
-            <thead><tr><th>Konto</th><th>Werkbank-Zugang</th><th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
-            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} onAction={(p) => { setError(null); setPending(p); }} onDelete={setDeleting} />)}</tbody>
+            <thead><tr><th>Konto</th><th>Werkbank-Zugang</th>{apps.map((a) => <th key={a.name} title={`Zugang über den Bastion (Gruppe ${a.group})`}>{a.title}</th>)}<th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
+            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} onAction={(p) => { setError(null); setPending(p); }} onDelete={setDeleting} />)}</tbody>
           </table>
         </div>
       ) : null}
@@ -227,7 +247,7 @@ function Users() {
       <Dialog open={!!pending} title={c?.title ?? ''} onClose={() => setPending(null)}
         actions={<>
           <button className="btn text" onClick={() => setPending(null)}>Abbrechen</button>
-          <button className={`btn ${pending?.action === 'disable' || pending?.access === 'none' ? 'danger' : 'filled'}`} disabled={busy} onClick={() => void run()}>{c?.button}</button>
+          <button className={`btn ${pending?.action === 'disable' || pending?.access === 'none' || (pending?.action === 'bastion' && !pending.enabled) ? 'danger' : 'filled'}`} disabled={busy} onClick={() => void run()}>{c?.button}</button>
         </>}>
         <ErrorBanner error={error} />
         <p className="body-m mt-0">{c?.text}</p>

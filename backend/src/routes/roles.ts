@@ -11,13 +11,38 @@ import { APP_VERSION } from '../config.js';
 import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES, READ_ONLY_PAGES } from '../pageAccess.js';
 import { HttpError } from '../util.js';
 import { requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js';
+import type { BastionApps } from '../bastion.js';
+import type { KeycloakAdmin } from '../keycloakAdmin.js';
 
-export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess }) {
+export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess; bastion?: BastionApps | null; kc?: KeycloakAdmin | null }) {
   const { pool, pages, tools } = opts;
+  const bastion = opts.bastion ?? null;
+  const kc = opts.kc ?? null;
+  // Gruppen je Person kurz zwischenspeichern (Navigation lädt /api/me häufig)
+  const groupCache = new Map<string, { at: number; groups: Set<string> }>();
+  const myGroups = async (sub: string): Promise<Set<string> | null> => {
+    if (!kc) return null;
+    const c = groupCache.get(sub);
+    if (c && Date.now() - c.at < 60_000) return c.groups;
+    try {
+      const groups = new Set(await kc.userGroups(sub));
+      groupCache.set(sub, { at: Date.now(), groups });
+      if (groupCache.size > 500) groupCache.delete(groupCache.keys().next().value!);
+      return groups;
+    } catch { return null; }
+  };
 
   app.get('/api/me', async (req) => {
     const u = mustUser(req);
-    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role) };
+    // Einstieg in die Oberflächen des Bastions: nur die, für die die Person ein Recht hat (geprüft wird am Bastion).
+    // Ohne Nutzerverwaltung (kein Keycloak-Admin) alle – der Bastion weist dann ab.
+    let bastionInfo: { url: string; apps: { name: string; title: string; url: string }[] } | null = null;
+    if (bastion && u.role !== 'integration') {
+      const groups = await myGroups(u.sub);
+      const apps = (await bastion.list(kc)).filter((a) => a.url && (!groups || groups.has(a.group)));
+      bastionInfo = { url: bastion.url, apps: apps.map((a) => ({ name: a.name, title: a.title, url: a.url! })) };
+    }
+    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role), bastion: bastionInfo };
   });
 
   app.get('/api/admin/roles', { preHandler: requireAdmin }, async () => {

@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { BastionApps } from './bastion.js';
 import { remoteJwks } from './auth.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db.js';
@@ -100,6 +101,7 @@ const app = await buildApp({
     requireMfa: env.REQUIRE_MFA === 1,
     integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
+  bastion: env.BASTION_URL ? new BastionApps({ url: env.BASTION_URL, group: env.BASTION_GROUP }) : null,
   deployTargets: env.CERT_DEPLOY_TARGETS.split(',').filter(Boolean),
   certRollout: {
     auto: env.CERT_AUTO_ROLLOUT === 1,

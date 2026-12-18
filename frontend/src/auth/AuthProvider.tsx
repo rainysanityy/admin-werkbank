@@ -10,6 +10,8 @@ export interface Me {
   /** Freigegebene Seiten (Rollenverwaltung); Admins: alle mit „write“ */
   pages?: Partial<Record<PageId, PageLevel>>;
   tools?: string[];
+  /** Oberflächen hinter dem Bastion, die dieses Konto öffnen darf (sonst null) */
+  bastion?: { url: string; apps: { name: string; title: string; url: string }[] } | null;
 }
 
 const AuthCtx = createContext<{ me: Me } | null>(null);

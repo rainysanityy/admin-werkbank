@@ -20,6 +20,11 @@ const EnvSchema = z.object({
   WERKBANK_UHD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-uhd'),
   WERKBANK_LEAD_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-abteilungsleiter'),
   WERKBANK_EXTERN_ROLE: z.string().regex(/^[A-Za-z0-9._-]{0,64}$/).default('werkbank-extern'),
+  // Bastion (Repo vcenter-bastion) für vCenter, Backup- und Proxy-Oberflächen: Startseite des Bastions (leer = aus).
+  // Recht je Oberfläche = Keycloak-Gruppe BASTION_GROUP/<name>, vergeben unter Einstellungen → Nutzer; die Liste der
+  // Oberflächen liest die Werkbank aus BASTION_URL/apps.json.
+  BASTION_URL: z.union([z.literal(''), z.string().url().regex(/^https:\/\//, 'BASTION_URL muss mit https:// beginnen')]).default(''),
+  BASTION_GROUP: z.string().regex(/^\/[A-Za-z0-9._ -]{1,64}$/).default('/Bastion'),
   // Nutzerverwaltung über die Keycloak-Admin-API (vertraulicher Client werkbank-admin-api). Ohne Secret-Datei: aus.
   KC_ADMIN_URL: z.string().url().optional(),        // z. B. https://portal.example.local/auth (Standard: aus OIDC_ISSUER)
   KC_ADMIN_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).default('werkbank-admin-api'),
