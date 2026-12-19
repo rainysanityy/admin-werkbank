@@ -16,6 +16,21 @@ COPY test ./test
 RUN npm run build && npm test && npm prune --omit=dev
 
 # -----------------------------------------------------------------------------
+# hardened_malloc (GrapheneOS): Heap-Härtung für Node (RDP-Gateway). Gebaut auf derselben Basis wie die
+# Laufzeit (musl), Quelle aus fedora-hardening/files/hardened_malloc (Build-Kontext „hardened_malloc“).
+# -----------------------------------------------------------------------------
+FROM docker.io/library/node:22-alpine AS hardened-malloc
+USER root
+ARG APK_HTTP=0
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ "$APK_HTTP" = 1 ]; then sed -i 's#^https://#http://#' /etc/apk/repositories; fi; \
+    if [ -s /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
+    apk add --no-cache build-base
+COPY --from=hardened_malloc . /src
+RUN make -C /src -s -j"$(nproc)" CONFIG_NATIVE=false VARIANT=default \
+ && install -D -m 0755 /src/out/libhardened_malloc.so /out/libhardened_malloc.so
+
+# -----------------------------------------------------------------------------
 # Stage 2: Runtime – ohne npm, non-root, keine nativen Module
 # -----------------------------------------------------------------------------
 FROM docker.io/library/node:22-alpine
@@ -33,6 +48,9 @@ ENV NODE_ENV=production NODE_OPTIONS="--disable-proto=delete"
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# hardened_malloc für alle Prozesse im Container (Prüfung: verify.sh → „hardened_malloc: Container“)
+COPY --from=hardened-malloc /out/libhardened_malloc.so /usr/local/lib/libhardened_malloc.so
+ENV LD_PRELOAD=/usr/local/lib/libhardened_malloc.so
 USER 65532:65532
 EXPOSE 3200
 HEALTHCHECK NONE

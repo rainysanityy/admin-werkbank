@@ -12,6 +12,7 @@ import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, use
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { HardeningExport } from './hardening/HardeningExport';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
+import { HeapPanel } from './hardening/HeapHardening';
 
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
@@ -289,6 +290,7 @@ function Hardening() {
         </div>
         {filter === 'skip' ? <p className="body-s muted mt-0 mb-0">Bewusst nicht umgesetzte Maßnahmen mit Begründung und Kompensation – zählen nicht als Abweichung.</p> : null}
       </div>
+      <HeapPanel checks={[...data.checks, ...data.app]} />
       <h2 className="title-l">Server (BSI IT-Grundschutz SYS.1.1/SYS.1.3, CIS)</h2>
       {data.checks.length ? <CheckTable checks={data.checks} filter={filter} /> : <p className="muted body-m">–</p>}
       <h2 className="title-l">Anwendung</h2>

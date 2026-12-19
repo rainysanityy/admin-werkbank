@@ -236,6 +236,40 @@ chk "Root-Passwort gesperrt"                  'passwd -S root | grep -qE "LK|L "
 chk "faillock aktiv"                          'grep -q "^deny = 5" /etc/security/faillock.conf'
 chk "UMASK 027"                               'grep -qE "^UMASK\s+027" /etc/login.defs'
 chk "sudo use_pty & Logfile"                  'grep -q use_pty /etc/sudoers.d/90-bsi'
+sec "Speicherhärtung"
+# GrapheneOS hardened_malloc (hardened-malloc.sh): je Dienst per systemd-Drop-in, in Containern über das Image
+HM_LIB=/usr/local/lib64/libhardened_malloc.so
+hm_uses() { [[ -n "$1" && "$1" != 0 && -r "/proc/$1/maps" ]] && grep -q libhardened_malloc "/proc/$1/maps"; }
+hm_pid() { local p cg; p=$(systemctl show -p MainPID --value "$1.service" 2>/dev/null)
+  if [[ -z "$p" || "$p" == 0 ]]; then cg=$(systemctl show -p ControlGroup --value "$1.service" 2>/dev/null)
+    [[ -n "$cg" && -r "/sys/fs/cgroup${cg}/cgroup.procs" ]] && p=$(head -1 "/sys/fs/cgroup${cg}/cgroup.procs"); fi; echo "${p:-0}"; }
+if [[ -f /etc/hardened-malloc/aus ]]; then
+  skip "hardened_malloc für Netz- und Systemdienste" "bewusst aus (HARDENED_MALLOC=no) – Heap-Schutz von glibc (Standard) bleibt"
+else
+  chk "hardened_malloc installiert" '[[ -f $HM_LIB ]]' "$( [[ -f $HM_LIB ]] && echo "Version $(cat /etc/hardened-malloc/version 2>/dev/null), $HM_LIB" || echo "fehlt – sudo ./hardened-malloc.sh")"
+  chk "vm.max_map_count >= 1048576" '(( $(sysctl -n vm.max_map_count) >= 1048576 ))' "Ist: $(sysctl -n vm.max_map_count 2>/dev/null)"
+  for u in sshd rsyslog chronyd nginx keepalived patroni patroni-werkbank postgresql wazuh-manager wazuh-indexer wazuh-dashboard wazuh-agent \
+           $(cat /etc/hardened-malloc/dienste-zusatz 2>/dev/null); do
+    systemctl is-active -q "$u.service" 2>/dev/null || continue
+    why=$(awk -v u="$u" '$1==u{$1=""; sub(/^ /,""); print; exit}' /etc/hardened-malloc/ausgenommen 2>/dev/null)
+    if [[ -n "$why" ]]; then skip "hardened_malloc: $u" "$why"
+    elif hm_uses "$(hm_pid "$u")"; then pass "hardened_malloc: $u"
+    elif [[ -f "/etc/systemd/system/$u.service.d/90-hardened-malloc.conf" ]]; then fail "hardened_malloc: $u" "eingerichtet, Dienst läuft aber noch ohne – sudo systemctl restart $u"
+    else fail "hardened_malloc: $u" "nicht eingerichtet – sudo ./hardened-malloc.sh"; fi
+  done
+  # Container (Werkbank, Portal, Keycloak): Anwendungsprozesse mit eigenem malloc (Node, nginx, PostgreSQL, guacd, Java)
+  hm_all=0; hm_without=()
+  for pd in /proc/[0-9]*; do
+    c=$(cat "$pd/comm" 2>/dev/null) || continue
+    [[ "$c" =~ ^(node|nginx|postgres|guacd|java)$ ]] || continue
+    grep -qE 'docker|libpod|containerd' "$pd/cgroup" 2>/dev/null || continue
+    hm_all=$((hm_all+1)); hm_uses "${pd#/proc/}" || hm_without+=("$c")
+  done
+  if (( hm_all > 0 )); then
+    if (( ${#hm_without[@]} == 0 )); then pass "hardened_malloc: Container" "${hm_all} Prozess(e) (Node, nginx, PostgreSQL, guacd, Java)"
+    else fail "hardened_malloc: Container" "${#hm_without[@]} von ${hm_all} Prozess(en) ohne: $(printf '%s\n' "${hm_without[@]}" | sort | uniq -c | awk '{print $2" ("$1")"}' | paste -sd, - | sed 's/,/, /g') – Images neu bauen (Update der Anwendung)"; fi
+  fi
+fi
 sec "Boot & Kryptografie"
 cp="$(update-crypto-policies --show 2>/dev/null)"
 if [[ -f /usr/share/crypto-policies/policies/BSI.pol ]]; then

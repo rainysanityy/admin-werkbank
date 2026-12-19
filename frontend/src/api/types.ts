@@ -1,3 +1,4 @@
+import type { HeapSummary } from './heapHardening';
 export type MonitorStatus = 'pending' | 'up' | 'warn' | 'down' | 'paused' | 'maintenance';
 export type MonitorKind = 'ping' | 'tcp' | 'http' | 'tls';
 
@@ -480,6 +481,8 @@ export interface SecurityHost {
   received_at: string | null; generated_at: string | null;
   pass: number | null; fail: number | null; warn: number | null; skip: number | null; na: number | null; score: number | null;
   ssh_fail_24h: number; sudo_fail_24h: number; ssh_ok_24h: number; last_login: string | null;
+  /** Heap-Härtung (hardened_malloc) aus dem letzten Bericht; null = Bericht ohne diese Prüfung */
+  heap: HeapSummary | null;
 }
 export interface LoginPolicyInfo { failBurst: number; failWindowMin: number; hours: [number, number]; days: number[]; tz: string; retentionDays: number }
 export interface SecurityHosts { hosts: SecurityHost[]; policy: LoginPolicyInfo }

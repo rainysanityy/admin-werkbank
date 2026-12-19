@@ -35,6 +35,9 @@
 #     LOG_CLIENT_CIDR  nur Rolle logserver: Netze, die Protokolle senden dürfen (Leerzeichen/Komma-getrennt,
 #                      "all" = alle Netze; Standard: all)
 #     SHELL_TIMEOUT    Abmeldung inaktiver Shells in Sekunden (Default: 900)
+#     HARDENED_MALLOC  yes (Standard) | no – Heap-Härtung (GrapheneOS hardened_malloc) für sshd, rsyslog,
+#                      chronyd, nginx, keepalived, patroni/PostgreSQL und Wazuh (hardened-malloc.sh);
+#                      "no" entfernt sie wieder und bleibt gespeichert (/etc/hardened-malloc/aus)
 #
 #  WSL2 (Fedora unter Windows) wird erkannt: alles, was der WSL-Kernel kann, wird
 #  wie auf einem echten Server umgesetzt. Nicht möglich sind SELinux und auditd
@@ -638,6 +641,16 @@ for h in /home/*; do [[ -d "$h" ]] && chmod o-rwx "$h"; done
 # Notfall-Shell auf tty9 sperren
 systemctl mask --now debug-shell.service >/dev/null 2>&1 || true
 ok "Konten, Home-Verzeichnisse und debug-shell gehärtet"
+
+# -----------------------------------------------------------------------------
+step "14d. Speicherhärtung: hardened_malloc für Netz- und Systemdienste (SYS.1.3, SI-16)"
+HARDENED_MALLOC="${HARDENED_MALLOC:-$([[ -f /etc/hardened-malloc/aus ]] && echo no || echo yes)}"
+if [[ "$HARDENED_MALLOC" =~ ^(no|nein|0)$ ]]; then
+  if [[ -f /usr/local/lib64/libhardened_malloc.so || ! -f /etc/hardened-malloc/aus ]]; then "${HERE}/hardened-malloc.sh" --entfernen; fi
+  warn "hardened_malloc bewusst aus (HARDENED_MALLOC=no)"
+else
+  "${HERE}/hardened-malloc.sh" || warn "hardened_malloc konnte nicht eingerichtet werden"
+fi
 
 # -----------------------------------------------------------------------------
 # Stündliche Server-Prüfung (Einstellungen → Härtung in der Werkbank)

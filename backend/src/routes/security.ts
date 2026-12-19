@@ -16,6 +16,7 @@ import { requireAdmin } from '../toolAccess.js';
 import { notFound, uuid } from '../util.js';
 import { reportSchema, summarize } from './hardening.js';
 import { enrichChecks } from '../hardeningCatalog.js';
+import { heapSummary } from '../heapHardening.js';
 import { authenticateAgent } from './patches.js';
 
 export interface LoginPolicy {
@@ -124,7 +125,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
   app.get('/api/security/hosts', { preHandler: requireAdmin }, async () => {
     const { rows } = await pool.query(`
       SELECT h.id AS host_id, h.hostname, host(h.ip) AS ip, h.environment, a.last_seen_at,
-             hh.received_at, hh.generated_at, hh.pass, hh.fail, hh.warn, hh.skip, hh.na,
+             hh.received_at, hh.generated_at, hh.pass, hh.fail, hh.warn, hh.skip, hh.na, hh.checks,
              (SELECT count(*)::int FROM login_events e WHERE e.host_id = h.id AND e.kind = 'ssh_fail' AND e.at > now() - interval '24 hours') AS ssh_fail_24h,
              (SELECT count(*)::int FROM login_events e WHERE e.host_id = h.id AND e.kind = 'sudo_fail' AND e.at > now() - interval '24 hours') AS sudo_fail_24h,
              (SELECT count(*)::int FROM login_events e WHERE e.host_id = h.id AND e.kind = 'ssh_ok' AND e.at > now() - interval '24 hours') AS ssh_ok_24h,
@@ -132,9 +133,9 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
         FROM patch_agents a JOIN hosts h ON h.id = a.host_id
         LEFT JOIN host_hardening hh ON hh.host_id = h.id
        ORDER BY hh.fail DESC NULLS LAST, hh.warn DESC NULLS LAST, lower(h.hostname)`);
-    const hosts = rows.map((r) => {
+    const hosts = rows.map(({ checks, ...r }) => {
       const scored = (r.pass ?? 0) + (r.fail ?? 0) + (r.warn ?? 0);
-      return { ...r, score: r.received_at && scored ? Math.round((100 * r.pass) / scored) : null };
+      return { ...r, score: r.received_at && scored ? Math.round((100 * r.pass) / scored) : null, heap: checks ? heapSummary(checks) : null };
     });
     return { hosts, policy: { failBurst: policy.failBurst, failWindowMin: policy.failWindowMin, hours: policy.hours, days: policy.days, tz: policy.tz, retentionDays: policy.retentionDays } };
   });

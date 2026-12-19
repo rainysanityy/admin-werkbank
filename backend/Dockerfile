@@ -19,6 +19,21 @@ RUN npm run build && npm test && npm prune --omit=dev
 RUN mkdir -p /out/tls && chmod 0750 /out/tls
 
 # -----------------------------------------------------------------------------
+# hardened_malloc (GrapheneOS): Heap-Härtung für Node (Backend). Gebaut auf derselben Basis wie die
+# Laufzeit (musl), Quelle aus fedora-hardening/files/hardened_malloc (Build-Kontext „hardened_malloc“).
+# -----------------------------------------------------------------------------
+FROM docker.io/library/node:22-alpine AS hardened-malloc
+USER root
+ARG APK_HTTP=0
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ "$APK_HTTP" = 1 ]; then sed -i 's#^https://#http://#' /etc/apk/repositories; fi; \
+    if [ -s /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
+    apk add --no-cache build-base
+COPY --from=hardened_malloc . /src
+RUN make -C /src -s -j"$(nproc)" CONFIG_NATIVE=false VARIANT=default \
+ && install -D -m 0755 /src/out/libhardened_malloc.so /out/libhardened_malloc.so
+
+# -----------------------------------------------------------------------------
 # Stage 2: Runtime – Alpine (enthält busybox "ping" für ICMP-Prüfungen), npm/yarn entfernt, non-root.
 # ICMP ohne Root: unprivilegierte Ping-Sockets (net.ipv4.ping_group_range, siehe docker-compose.yml).
 # -----------------------------------------------------------------------------
@@ -45,6 +60,9 @@ COPY --from=docs pdf/ /app/werkbank-docs/pdf/
 COPY --from=build --chown=65532:101 /out/tls /tls
 # Volume-Ziel für OpenBao-Zugangsdaten (Einrichtung über die Oberfläche), nur für das Dienstkonto
 RUN mkdir -p /var/lib/werkbank-bao && chown 65532:65532 /var/lib/werkbank-bao && chmod 700 /var/lib/werkbank-bao
+# hardened_malloc für alle Prozesse im Container (Prüfung: verify.sh → „hardened_malloc: Container“)
+COPY --from=hardened-malloc /out/libhardened_malloc.so /usr/local/lib/libhardened_malloc.so
+ENV LD_PRELOAD=/usr/local/lib/libhardened_malloc.so
 USER 65532:65532
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/node"]

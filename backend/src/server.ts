@@ -50,6 +50,8 @@ const rdpGatewayToken = (() => { try { const t = readFileSync(env.RDP_GATEWAY_TO
 
 // Prüfungen der Anwendungskonfiguration (erscheinen in der Härtungsübersicht neben dem Host-Bericht)
 const A = 'Anwendung';
+/** hardened_malloc im eigenen Prozess? (Image setzt LD_PRELOAD, siehe backend/Dockerfile) */
+const ownHeapHardened = (() => { try { return readFileSync('/proc/self/maps', 'utf8').includes('libhardened_malloc'); } catch { return false; } })();
 const appChecks: HardeningCheck[] = [
   { section: A, title: 'Zweiter Faktor für die Anmeldung', status: env.REQUIRE_MFA === 1 ? 'pass' : 'fail', detail: env.REQUIRE_MFA === 1 ? 'REQUIRE_MFA=1' : 'REQUIRE_MFA=0 – Zugriff ohne zweiten Faktor möglich' },
   { section: A, title: 'Vault zusätzlich mit TOTP entsperren', status: env.VAULT_REQUIRE_TOTP === 1 ? 'pass' : 'warn', detail: env.VAULT_REQUIRE_TOTP === 1 ? `Entsperrung gilt ${env.VAULT_UNLOCK_MINUTES} Minuten` : 'VAULT_REQUIRE_TOTP=0' },
@@ -63,6 +65,7 @@ const appChecks: HardeningCheck[] = [
   { section: A, title: 'Nutzerverwaltung (Keycloak-Admin-API)', status: kc ? 'pass' : 'info', detail: kc ? `Client ${env.KC_ADMIN_CLIENT_ID} mit minimalen Rechten` : 'nicht eingerichtet' },
   { section: A, title: 'Kopplung mit dem Service-Portal', status: 'info', detail: env.INTEGRATION_ENABLED === 1 ? `an (Dienstkonto ${env.INTEGRATION_CLIENT_ID}, nur /api/integration/)` : 'aus' },
   { section: A, title: 'Zertifikate aus dem Tresor ausrollen', status: 'info', detail: `${env.CERT_AUTO_ROLLOUT === 1 ? 'automatisch bei passendem Hostnamen' : 'nur nach Zuweisung'}; Werkbank selbst${env.CERT_PORTAL_PUSH === 1 && kc && portalUrl ? `, Service-Portal per Push (${portalUrl})` : ''}; Prüfung per TLS-Handshake, sonst Zurückrollen. Privater Schlüssel verlässt das Backend nur per TLS an das Ziel.` },
+  { section: A, title: 'hardened_malloc: Werkbank-Backend', status: ownHeapHardened ? 'pass' : 'fail', detail: ownHeapHardened ? 'Heap-Härtung im Backend-Prozess aktiv (LD_PRELOAD aus dem Image)' : 'Backend läuft ohne hardened_malloc – Image neu bauen (sudo ./install.sh --update)' },
   { section: A, title: 'Container-Basis: Prozesse ohne Root, Dateisystem nur lesend', status: 'pass', detail: 'read_only, cap_drop ALL, no-new-privileges, eigene Nutzer-IDs (docker-compose.yml)' },
   { section: A, title: 'Web Application Firewall (WAF)', status: 'skip', detail: 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.' },
   { section: A, title: 'Signaturprüfung der Container-Images', status: 'skip', detail: 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.' },

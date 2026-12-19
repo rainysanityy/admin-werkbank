@@ -15,7 +15,7 @@ set -uo pipefail
 export LC_ALL=C
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 JSON_OUT=""
 case "${1:-}" in
   --json) JSON_OUT="${2:-}"; [ -n "$JSON_OUT" ] || { echo "Aufruf: $0 --json DATEI" >&2; exit 2; } ;;
@@ -205,6 +205,22 @@ o="$(findmnt -no OPTIONS /tmp 2>/dev/null)"
 if [ -z "$o" ]; then add "System" "/tmp eigene Partition (noexec,nosuid)" warn "/tmp liegt auf dem Wurzeldateisystem"
 elif [[ ",$o," == *",noexec,"* && ",$o," == *",nosuid,"* ]]; then add "System" "/tmp eigene Partition (noexec,nosuid)" pass "$o"
 else add "System" "/tmp eigene Partition (noexec,nosuid)" warn "Optionen: $o"; fi
+
+# Heap-Härtung: GrapheneOS hardened_malloc in Netz- und Systemdiensten (SSH-Schnellbefehl „hardened_malloc einrichten“)
+if [ "$ROOT" = 1 ] && have systemctl; then
+  hm_n=0; hm_y=0; hm_with=""; hm_without=""
+  for u in sshd rsyslog chronyd nginx; do
+    pid=$(systemctl show -p MainPID --value "$u.service" 2>/dev/null)
+    [ -n "$pid" ] && [ "$pid" != 0 ] || continue
+    hm_n=$((hm_n+1))
+    if grep -q libhardened_malloc "/proc/$pid/maps" 2>/dev/null; then hm_y=$((hm_y+1)); hm_with="$hm_with $u"; else hm_without="$hm_without $u"; fi
+  done
+  if [ "$hm_n" -gt 0 ]; then
+    if [ "$hm_y" -eq "$hm_n" ]; then add "System" "Heap-Härtung (hardened_malloc)" pass "aktiv in:${hm_with}"
+    elif [ "$hm_y" -gt 0 ]; then add "System" "Heap-Härtung (hardened_malloc)" warn "aktiv in:${hm_with}; ohne:${hm_without}"
+    else add "System" "Heap-Härtung (hardened_malloc)" warn "nicht eingerichtet (${hm_without# }) – SSH-Schnellbefehl hardened_malloc einrichten"; fi
+  fi
+fi
 
 # ---------------------------------------------------------------- Betrieb
 if have timedatectl; then

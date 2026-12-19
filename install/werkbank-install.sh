@@ -75,6 +75,7 @@ LOG_CLIENT_PAKET="${LOG_CLIENT_PAKET:-}"
 STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
 COCKPIT="${COCKPIT:-no}" COCKPIT_CIDR="${COCKPIT_CIDR:-all}"
+HARDENED_MALLOC="${HARDENED_MALLOC:-}"   # leer = wie bisher (Standard: an), no = aus
 RDP_ALLOW_CIDR="${RDP_ALLOW_CIDR:-}" RDP_SECURITY="${RDP_SECURITY:-}"
 # Bastion-Cluster (ha/werkbank-ha.sh): leer = Einzelserver
 HA_ROLLE="${HA_ROLLE:-}" HA_PAKET="${HA_PAKET:-}"
@@ -269,15 +270,23 @@ apply_log() {
     HINTS+=("Log-Server: Zertifikatspaket fehlt. Auf dem Log-Server 'sudo logserver-ctl client-neu ${WERKBANK_HOSTNAME%%.*} <IP>' ausführen, Paket kopieren, in ${CONF} LOG_CLIENT_PAKET=<pfad> setzen und erneut mit --update (siehe README im Repo logserver).")
   fi
 }
+# hardened_malloc auch bei --update nachziehen (neue Version der Quelle, neu hinzugekommene Dienste)
+apply_hmalloc() {
+  if [[ "${HARDENED_MALLOC:-}" =~ ^(no|nein|0)$ ]]; then
+    [[ -f /etc/hardened-malloc/aus ]] || "${SRC}/fedora-hardening/scripts/hardened-malloc.sh" --entfernen
+  elif [[ -n "${HARDENED_MALLOC:-}" || ! -f /etc/hardened-malloc/aus ]]; then
+    "${SRC}/fedora-hardening/scripts/hardened-malloc.sh" || warn "hardened_malloc nicht eingerichtet"
+  fi
+}
 if [[ "$UPDATE" == yes ]]; then
-  ok "übersprungen (--update)"; apply_ntp; apply_log
+  ok "übersprungen (--update)"; apply_ntp; apply_log; apply_hmalloc
 elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
-  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log
+  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log; apply_hmalloc
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
       INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
       CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" LOG_CLIENT_PAKET="$LOG_CLIENT_PAKET" \
-      COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" \
+      COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" HARDENED_MALLOC="$HARDENED_MALLOC" \
       "${SRC}/fedora-hardening/scripts/harden.sh"
   done_mark harden
   ok "Härtung abgeschlossen (Protokoll: /var/log/werkbank-hardening.log)"

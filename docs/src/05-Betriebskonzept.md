@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.6"
+version: "1.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -160,6 +160,8 @@ Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) ein
 * **Abweichung in der Siegelkette:** Sicherheitsvorfall – Log-Server nicht neu starten, Befund sichern, ISB informieren (README, Abschnitt Betrieb).
 
 ## Härtung: neue Prüfungen
+
+**Heap-Härtung (hardened_malloc):** Nach Updates prüfen, ob *Sicherheit → Server-Härtung* in der Spalte *Heap-Härtung* „aktiv“ zeigt. „teilweise“ heißt meist, dass ein Dienst nach dem Einrichten noch nicht neu gestartet wurde (`sudo systemctl restart <dienst>`) oder ein Container-Image noch das alte ist (Update der Anwendung). Bricht ein Dienst mit `hardened_malloc`-Meldung im Journal ab, ist das ein erkannter Speicherfehler: als Sicherheitsvorfall behandeln (Version des Dienstes, Journal sichern), nicht einfach abschalten. Ausnahme nur begründet: `HARDENED_MALLOC_OHNE="<dienst>" sudo ./hardened-malloc.sh`. Neue Version der Quelle kommt mit dem Repository; `install.sh --update` baut dann neu.
 
 Nach dem ersten Lauf von `harden.sh` mit den Bootparametern zeigt die Härtung *Neustart nötig*, bis der Server neu gestartet ist (Wartungsfenster). Neue Abweichungen bei *Container*, *TLS*, *offene Ports* oder *Backup* (älter als 26 h oder fehlgeschlagen) sind wie Störungen zu behandeln. Die Keycloak-Prüfungen brauchen das Recht `view-realm` des Clients `werkbank-admin-api`; ohne es erscheinen sie als *nicht prüfbar*. Änderungen am Realm sprechen Admins mit dem Betrieb des Service-Portals ab (gemeinsamer Realm).
 
@@ -460,3 +462,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.4 | Dezember 2026 | Besprechungen (jährliche Durchsicht), Anwesenheit & Vertretung (Löschlauf, wöchentliche Prüfung der Rufbereitschaft) |
 | 1.5 | Dezember 2026 | Wiederkehrende Aufgaben (stündlicher Lauf, jährliche Durchsicht), monatliche Doku-Überprüfung |
 | 1.6 | Dezember 2026 | Offboarding beim Austritt, wöchentliche Durchsicht, Löschlauf nach 400 Tagen |
+| 1.7 | Dezember 2026 | Heap-Härtung (hardened_malloc): Kontrolle nach Updates, Abbruch als Sicherheitsvorfall |

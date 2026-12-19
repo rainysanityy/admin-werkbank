@@ -26,6 +26,9 @@ const NTP = '11.192.113.138 158.32.128.47';
 /** Log-Weiterleitung an den zentralen Log-Server (README im Repo logserver) */
 const LOGC = '/usr/local/sbin/werkbank-log-client.sh';
 const LOGC_URL = '{{WERKBANK_URL}}/agent/werkbank-log-client.sh';
+/** Heap-Härtung GrapheneOS hardened_malloc (fedora-hardening/scripts/hardened-malloc.sh, Kopie unter /agent/) */
+const HMALLOC = '/usr/local/sbin/hardened-malloc.sh';
+const HMALLOC_URL = '{{WERKBANK_URL}}/agent/hardened-malloc.sh';
 
 /** CA-Kette der Werkbank vertrauen (ersetzt das frühere Vertrauen in das selbstsignierte Serverzertifikat) */
 const WERKBANK_CA_STEPS = [
@@ -189,6 +192,18 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     key: 'log-client-status', rev: 1, name: 'Log-Weiterleitung: Status und Testmeldung', category: 'Log-Server', chain: 'seq', run: true,
     description: 'Zeigt Ziel, Verbindung, Puffer und Zertifikat der Log-Weiterleitung und schickt eine Testmeldung (auf dem Log-Server: sudo logserver-ctl suche werkbank-log-test --tage 1).',
     steps: [s(`sudo ${LOGC} --test`)],
+  },
+  {
+    key: 'hardened-malloc', rev: 1, name: 'hardened_malloc einrichten', category: 'Härtung einstellen', chain: 'and', run: true,
+    description: 'Heap-Härtung (GrapheneOS hardened_malloc) für sshd, rsyslog, chronyd, nginx u. a.: baut den geprüften GitHub-Stand (Compiler danach wieder entfernt) und bindet ihn je Dienst per systemd-Drop-in ein. Dienste starten neu, SSH-Sitzungen bleiben; startet einer damit nicht, läuft er ohne weiter. Fedora/RHEL, Ubuntu/Debian (gcc ab 14). Zurück: sudo /usr/local/sbin/hardened-malloc.sh --entfernen',
+    steps: [
+      s('sudo -v'),
+      ...ENSURE_TRUST,
+      s(`sudo curl --noproxy '*' -fsSLo ${HMALLOC} ${HMALLOC_URL}`, true),
+      s(`sudo chmod 0755 ${HMALLOC}`),
+      s(`sudo ${HMALLOC}`, true),
+      s(`sudo ${HMALLOC} --status`),
+    ],
   },
   {
     key: 'hardening-verify', rev: 2, name: 'Härtung: Gesamtprüfung (verify.sh)', category: 'Härtung prüfen', chain: 'and', run: true,

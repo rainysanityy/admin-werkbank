@@ -190,8 +190,20 @@ jobs:
         run: |
           mkdir -p /tmp/pc && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=wb.test \
             -keyout /tmp/pc/tls.key -out /tmp/pc/tls.crt -days 1 && chmod 644 /tmp/pc/tls.key
-          docker build -q -t wb-proxy-test proxy
+          docker build -q --build-context hardened_malloc=fedora-hardening/files/hardened_malloc -t wb-proxy-test proxy
           docker run --rm --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 --add-host sshgw:127.0.0.1 --add-host rdpgw:127.0.0.1 \
             -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=10.1.0.0/24 -e SHARE_ALLOW_CIDR=10.0.0.0/8 -e STATUS_ALLOW_CIDR=10.0.0.0/8 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 -e AGENT_ALLOW_CIDR=10.3.0.0/16 \
             -v /tmp/pc/tls.crt:/etc/nginx/certs/tls.crt:ro -v /tmp/pc/tls.key:/etc/nginx/certs/tls.key:ro \
             wb-proxy-test nginx -t
+      - name: hardened_malloc in den Images (Proxy, PostgreSQL, guacd)
+        run: |
+          set -e
+          docker run --rm --entrypoint sh wb-proxy-test -c 'grep -q libhardened_malloc /proc/self/maps && nginx -v'
+          for base in docker.io/library/postgres:17-alpine docker.io/guacamole/guacd:1.6.0; do
+            docker build -q --build-context hardened_malloc=fedora-hardening/files/hardened_malloc --build-arg BASE_IMAGE=$base -t wb-hm-test hardened-malloc
+            docker run --rm --entrypoint sh wb-hm-test -c 'grep -q libhardened_malloc /proc/self/maps' && echo "✓ $base"
+          done
+          docker run -d --name wb-hm-pg -e POSTGRES_PASSWORD=x $(docker build -q --build-context hardened_malloc=fedora-hardening/files/hardened_malloc --build-arg BASE_IMAGE=docker.io/library/postgres:17-alpine hardened-malloc)
+          for i in $(seq 1 30); do docker exec wb-hm-pg pg_isready -U postgres -q && break; sleep 1; done
+          docker exec wb-hm-pg psql -U postgres -tAc "create table t as select g, md5(g::text) m from generate_series(1,200000) g; create index on t(m); select count(*) from t" | grep -qx 200000
+          docker exec wb-hm-pg sh -c 'grep -l libhardened_malloc /proc/1/maps' && docker rm -f wb-hm-pg >/dev/null

@@ -55,6 +55,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Konten (erweitert) | `su` nur für `wheel` (pam_wheel), Kennwort-Historie 5, System-Konten mit `nologin`, `/home/*` ohne Rechte für andere, `debug-shell` maskiert | ORP.4, SYS.1.3 | AC-6, IA-5 |
 | Laufende Prüfung | `verify.sh`: Bereich *Dateien* (world-writable, Sticky-Bit, herrenlos, SUID), SSH-Details, `unconfined_service_t`, sudo NOPASSWD, `.rhosts`/`.netrc`; `security-report.sh`: Container-Laufzeit, TLS 8443, offene Ports, Backup | DER.1 | CA-7 |
 | Zentrale Protokolle (optional) | `LOG_SERVER=host:port` → rsyslog leitet per TCP weiter (1 GB Puffer bei Ausfall) | OPS.1.1.5 | AU-4, AU-9(2) |
+| Heap-Härtung | GrapheneOS **hardened_malloc** (feste Quelle in `files/hardened_malloc`, Bau ohne bleibende Compiler) je Dienst per systemd-Drop-in für `sshd`, `chronyd`, `rsyslog`, `nginx`, `keepalived`, `patroni`, Wazuh; in den Container-Images eingebaut; `vm.max_map_count=1048576`; Dienste, die damit nicht starten, werden mit Begründung ausgenommen (`hardened-malloc.sh`, `HARDENED_MALLOC=no` schaltet ab) | SYS.1.3 | SI-16 |
 
 ## Bewusst nicht umgesetzt (mit Begründung)
 

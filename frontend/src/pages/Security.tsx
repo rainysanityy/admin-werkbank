@@ -16,6 +16,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
+import { HeapChip, HeapPanel, heapText } from './hardening/HeapHardening';
 import { RecordingRetention } from './RecordingRetention';
 import { HardeningExport, PrintSheet, STATUS_LABEL, usePrintView } from './hardening/HardeningExport';
 
@@ -85,7 +86,7 @@ function HardeningAll() {
       ) : (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Server</th><th>Ergebnis</th><th>Abweichungen</th><th>Hinweise</th><th>nicht umgesetzt</th><th>Bericht vom</th><th>Anmeldungen 24 h</th></tr></thead>
+            <thead><tr><th>Server</th><th>Ergebnis</th><th>Abweichungen</th><th>Hinweise</th><th>nicht umgesetzt</th><th title="GrapheneOS hardened_malloc in Netzdiensten und Containern">Heap-Härtung</th><th>Bericht vom</th><th>Anmeldungen 24 h</th></tr></thead>
             <tbody>
               {hosts.map((h) => (
                 <tr key={h.host_id}>
@@ -93,6 +94,7 @@ function HardeningAll() {
                     <div className="body-s muted mono">{h.ip}</div></td>
                   <td><span className={`chip ${scoreTone(h)}`}>{h.received_at ? (h.score === null ? '–' : `${h.score} %`) : 'kein Bericht'}</span></td>
                   <td>{h.fail ?? '–'}</td><td>{h.warn ?? '–'}</td><td>{h.skip ?? '–'}</td>
+                  <td className="nowrap">{h.received_at ? <HeapChip heap={h.heap} /> : <span className="muted">–</span>}</td>
                   <td className="nowrap">{h.generated_at ? <>{fmtDateTime(h.generated_at)}{isStale(h.received_at) ? <span className="chip tone-warning chip-inline">veraltet</span> : null}</> : <span className="muted">–</span>}</td>
                   <td className="nowrap"><Link to={`/sicherheit/anmeldungen?host=${h.host_id}`} className="row gap-xs">
                     {h.ssh_fail_24h + h.sudo_fail_24h ? <span className={`chip ${h.ssh_fail_24h + h.sudo_fail_24h >= data.policy.failBurst ? 'tone-error' : 'tone-warning'}`}>{h.ssh_fail_24h + h.sudo_fail_24h} fehlgeschl.</span> : null}
@@ -149,6 +151,7 @@ function HostDetail({ id, onBack }: { id: string; onBack: () => void }) {
               {CHECK_FILTERS.map((f) => <button key={f.v} type="button" aria-pressed={filter === f.v} onClick={() => setFilter(f.v)}>{f.label}</button>)}
             </div>
           </div>
+          <HeapPanel checks={data.checks} />
           <CheckTable checks={data.checks} filter={filter} />
         </>
       )}
@@ -178,10 +181,10 @@ function AllHostsPdf({ hosts }: { hosts: SecurityHost[] }) {
           <h1>Härtung aller Server</h1>
           <p className="hp-meta">Exportiert am {fmtDateTime(new Date().toISOString())} von {exporter(me)} · Admin-Werkbank · Grundlage: BSI IT-Grundschutz SYS.1.1/SYS.1.3, CIS</p>
           <table className="hp-grid">
-            <thead><tr><th>Server</th><th>IP</th><th>Ergebnis</th><th>erfüllt</th><th>Abweichungen</th><th>Hinweise</th><th>nicht umgesetzt</th><th>Bericht vom</th></tr></thead>
+            <thead><tr><th>Server</th><th>IP</th><th>Ergebnis</th><th>erfüllt</th><th>Abweichungen</th><th>Hinweise</th><th>nicht umgesetzt</th><th>Heap-Härtung</th><th>Bericht vom</th></tr></thead>
             <tbody>{hosts.map((h) => (
               <tr key={h.host_id}><td>{h.hostname}</td><td>{h.ip}</td><td>{h.received_at ? (h.score === null ? '–' : `${h.score} %`) : 'kein Bericht'}</td>
-                <td>{h.pass ?? '–'}</td><td>{h.fail ?? '–'}</td><td>{h.warn ?? '–'}</td><td>{h.skip ?? '–'}</td><td>{h.generated_at ? fmtDateTime(h.generated_at) : '–'}</td></tr>
+                <td>{h.pass ?? '–'}</td><td>{h.fail ?? '–'}</td><td>{h.warn ?? '–'}</td><td>{h.skip ?? '–'}</td><td>{heapText(h.heap)}</td><td>{h.generated_at ? fmtDateTime(h.generated_at) : '–'}</td></tr>
             ))}</tbody>
           </table>
           {details.map((d) => {

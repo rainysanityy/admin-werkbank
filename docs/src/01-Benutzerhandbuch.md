@@ -869,8 +869,11 @@ Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit 
 * **Jede Prüfung lässt sich aufklappen** (auch unter *Einstellungen → Härtung*): **Ist / Befund** (was der Server gemeldet hat, bei SSH der wirksame Wert aus `sshd -T`), **Bezug** (BSI-Baustein bzw. TR-02102, z. B. *SYS.1.3.A8*), **Warum** die Vorgabe wichtig ist und **Behebung** mit dem konkreten Befehl bzw. der Einstellung (Kopieren-Knopf). *Alle aufklappen* öffnet alles, die Suche findet Prüfungen auch nach Bezug oder Befehl. Die Erläuterungen kommen aus der Werkbank, gelten also sofort für alle Server, auch mit älterem Agent. Im **PDF** stehen bei Abweichungen und Hinweisen Befund, Warum und Behebung, bei allen Prüfungen der Bezug; die **CSV** hat die Spalten *Bezug*, *Warum* und *Behebung*.
 * **PDF alle Server** erzeugt einen Bericht mit der Übersichtstabelle und für jeden Server den Abweichungen, Hinweisen und bewusst nicht umgesetzten Maßnahmen samt Begründung, mit Unterschriftszeile.
 * Meldet ein Server Abweichungen, kommt ein Hinweis in die **Glocke** (je Server und Tag einmal, erneut, wenn sich die Zahl ändert).
+* **Heap-Härtung:** Die Spalte zeigt je Server, ob GrapheneOS **hardened_malloc** läuft: *aktiv 5/5* (alle Dienste und Container), *teilweise* (ein Dienst noch nicht neu gestartet oder ein altes Container-Image), *fehlt*, *bewusst aus*. In den Prüfungen eines Servers steht darüber ein eigener Kasten mit jedem Dienst (sshd, chronyd, rsyslog, nginx, Patroni, Wazuh …) und den Containern; im PDF steht der Stand in der Zusammenfassung. Server ohne `harden.sh` (Agent mit Prüfskript ab 1.3.0) richten es mit dem Schnellbefehl **hardened_malloc einrichten** (*Härtung einstellen*) ein.
 
 ![Härtung eines Servers](../screenshots/134-sicherheit-haertung-server.png)
+
+![Heap-Härtung je Server](../screenshots/230-heap-haertung.png)
 
 ![Härtung – aufgeklappte Prüfung mit Bezug, Warum und Behebung](../screenshots/144-haertung-pruefung-details.png)
 
@@ -1495,7 +1498,7 @@ Der Abschnitt **Startseite je Rolle** zeigt für Admin, User-Help-Desk, Abteilun
 
 ## Härtung
 
-Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Vault-TOTP, OpenBao, Kopplung, Statusseite). Neu sind der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
+Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Vault-TOTP, OpenBao, Kopplung, Statusseite). Neu sind der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter, die **Heap-Härtung** (GrapheneOS hardened_malloc je Dienst und in den Containern, oben als eigener Kasten mit allen Diensten) sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
 
 ![Härtung](../screenshots/47-haertung.png)
 

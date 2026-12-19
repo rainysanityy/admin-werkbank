@@ -1,5 +1,6 @@
 /** Demo-Daten: Sicherheit über alle Server (Härtung je Server, Anmeldungen, Zugriffsüberprüfung). */
 import type { AccessReview, HardeningCheck, HostItem, LoginEvent, LoginKind, ReviewItem } from './types';
+import { heapSummary } from './heapHardening';
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -16,8 +17,10 @@ const VARIANTS: Record<string, { fail?: number[]; warn?: number[]; age: number; 
 };
 function hostChecks(id: string, base: HardeningCheck[]): HardeningCheck[] {
   const v = VARIANTS[id]; if (!v || v.agentOnly) return [];
-  return base.map((c, i) => v.fail?.includes(i) ? { ...c, status: 'fail', detail: c.detail || 'Abweichung festgestellt' }
-    : v.warn?.includes(i) ? { ...c, status: 'warn' } : c.status === 'fail' || c.status === 'warn' ? { ...c, status: 'pass' } : c);
+  return base.map((c, i): HardeningCheck => v.fail?.includes(i) ? { ...c, status: 'fail', detail: c.detail || 'Abweichung festgestellt' }
+    : v.warn?.includes(i) ? { ...c, status: 'warn' } : c.status === 'fail' || c.status === 'warn' ? { ...c, status: 'pass' } : c)
+    // srv-web02: rsyslog nach der Einrichtung noch nicht neu gestartet (Heap-Härtung „teilweise“)
+    .map((c) => id === 'h4' && c.title === 'hardened_malloc: rsyslog' ? { ...c, status: 'fail' as const, detail: 'eingerichtet, Dienst läuft aber noch ohne – sudo systemctl restart rsyslog' } : c);
 }
 
 const ev = (min: number, kind: LoginKind, username: string, src_ip: string | null, host: HostItem, i: number): LoginEvent =>
@@ -83,7 +86,7 @@ export function demoSecurity(method: string, path: string, q: URLSearchParams, b
         pass: c.length ? s.pass : null, fail: c.length ? s.fail : null, warn: c.length ? s.warn : null, skip: c.length ? s.skip : null, na: c.length ? s.na : null,
         score: c.length ? s.score : null,
         ssh_fail_24h: mine.filter((e) => e.kind === 'ssh_fail').length, sudo_fail_24h: mine.filter((e) => e.kind === 'sudo_fail').length,
-        ssh_ok_24h: mine.filter((e) => e.kind === 'ssh_ok').length, last_login: evs.find((e) => e.host_id === h.id && e.kind === 'ssh_ok')?.at ?? null };
+        ssh_ok_24h: mine.filter((e) => e.kind === 'ssh_ok').length, heap: c.length ? heapSummary(c) : null, last_login: evs.find((e) => e.host_id === h.id && e.kind === 'ssh_ok')?.at ?? null };
     }).sort((a, b) => (b.fail ?? -1) - (a.fail ?? -1) || (b.warn ?? -1) - (a.warn ?? -1) || a.hostname.localeCompare(b.hostname));
     return { hosts, policy: { failBurst: 10, failWindowMin: 15, hours: [6, 20], days: [1, 2, 3, 4, 5], tz: 'Europe/Berlin', retentionDays: 180 } };
   }

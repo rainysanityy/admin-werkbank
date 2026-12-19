@@ -9,6 +9,8 @@ import { saveBlob } from '../../api/client';
 import type { HardeningCheck, HardeningData } from '../../api/types';
 import { Icon } from '../../components/Icon';
 import { fmtDateTime } from '../../util/format';
+import { heapSummary } from '../../api/heapHardening';
+import { heapText } from './HeapHardening';
 
 export const STATUS_LABEL: Record<HardeningCheck['status'], string> = {
   pass: 'erfüllt', fail: 'Abweichung', warn: 'Hinweis', info: 'Info', na: 'nicht anwendbar', skip: 'bewusst nicht umgesetzt',
@@ -47,6 +49,7 @@ export function toCsv(data: HardeningData, exportedBy: string): string {
 
 export function Summary({ data }: { data: HardeningData }) {
   const s = data.summary;
+  const heap = heapSummary([...data.checks, ...data.app]);
   return (
     <table className="hp-sum">
       <tbody>
@@ -56,6 +59,7 @@ export function Summary({ data }: { data: HardeningData }) {
         <tr><th>Hinweise</th><td>{s.warn}</td></tr>
         <tr><th>bewusst nicht umgesetzt</th><td>{s.skip} (mit Begründung, zählen nicht als Abweichung)</td></tr>
         {s.na ? <tr><th>nicht anwendbar</th><td>{s.na}</td></tr> : null}
+        {heap ? <tr><th>Heap-Härtung (hardened_malloc)</th><td>{heapText(heap)}{heap.parts.length ? ` – ${heap.parts.map((p) => `${p.name} ${p.status === 'pass' ? '✓' : p.status === 'skip' ? '(ausgenommen)' : '✗'}`).join(', ')}` : ''}</td></tr> : null}
       </tbody>
     </table>
   );
