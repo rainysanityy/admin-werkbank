@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.1"
+version: "1.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -902,6 +902,16 @@ Die **Glocke** meldet
 ![Hinweis in der Glocke](../screenshots/137-glocke-anmeldungen.png)
 
 Schwellen, Arbeitszeit und Aufbewahrung (Standard 180 Tage) stellt der Betrieb in der `.env` ein (siehe Installationsanleitung).
+
+## Köder
+
+Köder sind Lockmittel, die niemand im normalen Betrieb berührt. Wer sie anfasst, ist sehr wahrscheinlich ein Angreifer, der nach Zugangsdaten sucht. Unter *Sicherheit → Köder* stehen:
+
+* **Treffer:** Zeitpunkt, Server, Art, Konto bzw. Programm und Quell-IP. Jeder neue Treffer meldet sich sofort in der Glocke aller Admins („ALARM …“). Nach der Klärung **Erledigt** setzen; das wird mit Name und Zeit vermerkt.
+* **Köder:** Köder-Konten (jeder Anmeldeversuch mit diesem Namen an einem Server ist ein Treffer; `svc-sicherung` ist schon angelegt) und Köder-Einträge im Vault (Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP ist ein Treffer). Über **Köder auslegen** kommen weitere dazu.
+* **Köderdatei:** Auf jedem Server liegt unter `/root` eine Datei mit einem erfundenen Zugang. Jeder Lesezugriff ist ein Treffer (Meldung über den Patch-Agent ab Version 1.4).
+
+Köder-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto Fileserver“) und ohne echtes Kennwort anlegen. **Bitte keine Köder selbst öffnen** – auch Admins lösen den Alarm aus.
 
 ## Zugriffsüberprüfung (quartalsweise)
 

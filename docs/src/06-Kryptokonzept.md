@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "1.0"
+version: "1.1"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -32,6 +32,9 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Lokale Kennwörter des Hosts | yescrypt (`ENCRYPT_METHOD YESCRYPT`), Mindestlänge 14 | – | geeignet |
 | Backups | age: X25519 + ChaCha20-Poly1305 | age-Schlüsselpaar, privat offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
 | Datenträger | LUKS2, AES-XTS-512, Argon2id – nur bei Einrichtung während der Installation; sonst als *nicht umgesetzt* mit Kompensation ausgewiesen (Hypervisor-Verschlüsselung) | Passphrase / Netzwerkentsperrung | empfohlen |
+| Geheimnisse der Anwendung auf der Platte (`secrets/`) | systemd-creds: AES-256-GCM, Schlüssel aus TPM 2.0 (versiegelt an das TPM des Servers) und Host-Schlüssel (`/var/lib/systemd/credential.secret`) kombiniert; Name der Datei als Bindung | TPM + Host-Schlüssel; im Betrieb Klartext nur in `/run` (tmpfs) | empfohlen |
+| Notfallkopie der Geheimnisse | age: X25519 + ChaCha20-Poly1305, bei jeder Änderung neu | öffentlicher age-Schlüssel (wie Backups), privat offline | geeignet |
+| Köder (Datei, Konto) | Zufallskennwort aus `openssl rand` (144 Bit), nirgends gültig | – | – |
 | Protokoll-Hash-Kette | SHA-256 über kanonische Form (Länge:Wert je Feld) | – | empfohlen |
 | Protokoll-Checkpoints | HMAC-SHA256 | `secrets/werkbank_audit_key` (256 Bit, außerhalb der DB) | empfohlen |
 | Vault-Hygiene (gleiche Kennwörter erkennen) | HMAC-SHA256 je Kennwort | eigener Zufallsschlüssel (256 Bit), verschlüsselt wie Vault-Inhalte in `vault_hygiene_key`, unveränderlich | empfohlen |
@@ -217,3 +220,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.8 | Dezember 2026 | Zertifikate aus dem Vault ausrollen (Werkbank selbst, Push an das Portal) |
 | 0.9 | Dezember 2026 | Datei-Konverter entfernt; Dokumentation ohne neue Dateien |
 | 1.0 | Dezember 2026 | Container-Netz unter Podman |
+| 1.1 | Dezember 2026 | Geheimnisse mit systemd-creds/TPM, age-Notfallkopie |

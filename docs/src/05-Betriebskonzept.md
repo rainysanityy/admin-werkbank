@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.8"
+version: "1.9"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -163,6 +163,12 @@ Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) ein
 ## Härtung: neue Prüfungen
 
 **Heap-Härtung (hardened_malloc):** Nach Updates prüfen, ob *Sicherheit → Server-Härtung* in der Spalte *Heap-Härtung* „aktiv“ zeigt. „teilweise“ heißt meist, dass ein Dienst nach dem Einrichten noch nicht neu gestartet wurde (`sudo systemctl restart <dienst>`) oder ein Container-Image noch das alte ist (Update der Anwendung). Bricht ein Dienst mit `hardened_malloc`-Meldung im Journal ab, ist das ein erkannter Speicherfehler: als Sicherheitsvorfall behandeln (Version des Dienstes, Journal sichern), nicht einfach abschalten. Ausnahme nur begründet: `HARDENED_MALLOC_OHNE="<dienst>" sudo ./hardened-malloc.sh`. Neue Version der Quelle kommt mit dem Repository; `install.sh --update` baut dann neu.
+
+**Anwendungskontrolle (fapolicyd):** Startet im Beobachtungsmodus. Wöchentlich bis zum Scharfschalten *Sicherheit → Server-Härtung* ansehen (Zeile *Anwendungskontrolle*, WARN mit den häufigsten Dateien) oder den Schnellbefehl *Anwendungskontrolle: Bericht* auf allen Servern ausführen. Leer über 7 Tage → `sudo anwendungskontrolle erzwingen` (Schnellbefehl *Anwendungskontrolle scharf schalten*). Nach dem Scharfschalten: Startet ein eigenes Werkzeug nicht („Operation not permitted“), zuerst `sudo anwendungskontrolle bericht 1`, dann bewusst vertrauen (`sudo anwendungskontrolle vertrauen /pfad`) – nicht einfach abschalten. Im Notfall `sudo anwendungskontrolle beobachten`.
+
+**Köder:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Köder-Alarm* im Infosicherheitskonzept). Köderdatei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Neue Köder-Konten/-Einträge unter *Sicherheit → Köder*; Köder-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
+
+**Geheimnisse mit TPM:** `sudo geheimnisse status` zeigt Stand und Zeit der letzten Verschlüsselung. Startet die Anwendung nach einem Neustart nicht und `systemctl status geheimnisse@werkbank` meldet einen Entschlüsselungsfehler (TPM getauscht, VM ohne vTPM wiederhergestellt): `sudo geheimnisse notfall werkbank /var/lib/geheimnisse/werkbank/notfall.tar.age <age-Schlüssel>` – dafür den offline verwahrten age-Schlüssel holen (wie bei der Wiederherstellung einer Sicherung).
 
 Nach dem ersten Lauf von `harden.sh` mit den Bootparametern zeigt die Härtung *Neustart nötig*, bis der Server neu gestartet ist (Wartungsfenster). Neue Abweichungen bei *Container*, *TLS*, *offene Ports* oder *Backup* (älter als 26 h oder fehlgeschlagen) sind wie Störungen zu behandeln. Die Keycloak-Prüfungen brauchen das Recht `view-realm` des Clients `werkbank-admin-api`; ohne es erscheinen sie als *nicht prüfbar*. Änderungen am Realm sprechen Admins mit dem Betrieb des Service-Portals ab (gemeinsamer Realm).
 
@@ -465,3 +471,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.6 | Dezember 2026 | Offboarding beim Austritt, wöchentliche Durchsicht, Löschlauf nach 400 Tagen |
 | 1.7 | Dezember 2026 | Heap-Härtung (hardened_malloc): Kontrolle nach Updates, Abbruch als Sicherheitsvorfall |
 | 1.8 | Dezember 2026 | Betrieb mit AlmaLinux 10 und Podman/Quadlet (werkbank-ctl status/logs/restart, Pfade, Störungen) |
+| 1.9 | Dezember 2026 | Anwendungskontrolle (Scharfschalten, Ausnahmen), Köder-Alarm, Geheimnisse mit TPM (Notfallkopie) |

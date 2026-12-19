@@ -58,6 +58,9 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Laufende Prüfung | `verify.sh`: Bereich *Dateien* (world-writable, Sticky-Bit, herrenlos, SUID), SSH-Details, `unconfined_service_t`, sudo NOPASSWD, `.rhosts`/`.netrc`; `security-report.sh`: Container-Laufzeit, TLS 8443, offene Ports, Backup | DER.1 | CA-7 |
 | Zentrale Protokolle (optional) | `LOG_SERVER=host:port` → rsyslog leitet per TCP weiter (1 GB Puffer bei Ausfall) | OPS.1.1.5 | AU-4, AU-9(2) |
 | Heap-Härtung | GrapheneOS **hardened_malloc** (feste Quelle in `files/hardened_malloc`, Bau ohne bleibende Compiler) je Dienst per systemd-Drop-in für `sshd`, `chronyd`, `rsyslog`, `nginx`, `keepalived`, `patroni`, Wazuh; in den Container-Images eingebaut; `vm.max_map_count=1048576`; Dienste, die damit nicht starten, werden mit Begründung ausgenommen (`hardened-malloc.sh`, `HARDENED_MALLOC=no` schaltet ab) | SYS.1.3 | SI-16 |
+| Anwendungskontrolle | **fapolicyd**: nur Programme, Bibliotheken und Skripte aus signierten Paketen oder der Vertrauensliste (`/usr/local`, `/opt`, Anwendungsordner); Start im Beobachtungsmodus, scharf mit `sudo anwendungskontrolle erzwingen` (`anwendungskontrolle.sh`, `ANWENDUNGSKONTROLLE=beobachten/erzwingen/aus`) | SYS.1.3.A10, OPS.1.1.4 | CM-7(5), SI-7 |
+| Köder (Honeytoken) | Datei mit scheinbar altem Notfallzugang unter `/root`, auditd meldet jeden Lesezugriff (Schlüssel `werkbank-koeder`), der Patch-Agent schickt ihn als Alarm an die Werkbank; Anmeldeversuche mit dem Köderkonto ebenso (`koeder.sh`, `KOEDER=no` schaltet ab) | DER.1, OPS.1.1.5 | SI-4(24), SC-26 |
+| Geheimnisse | `secrets/` der Anwendung mit **systemd-creds** verschlüsselt (TPM 2.0 + Host-Schlüssel), beim Start nach `/run` (tmpfs) entschlüsselt, Änderungen sofort neu verschlüsselt, age-Notfallkopie (`geheimnisse.sh`, nur mit TPM/vTPM) | CON.1, SYS.1.1 | SC-28, SC-12 |
 
 ## Bewusst nicht umgesetzt (mit Begründung)
 
@@ -116,6 +119,31 @@ Ablauf: `sudo ADMIN_USERS="$USER" fedora-hardening/scripts/harden.sh` → in Pow
 Hinweise: Alle WSL-Distributionen teilen sich einen Kernel – sysctl-Werte wie `net.ipv4.ip_forward=0` wirken auch in
 anderen Distributionen (z. B. Docker Desktop). Ressourcenlimits für rootless Container brauchen cgroup v2; falls `harden.sh`
 davor warnt, in `%UserProfile%\.wslconfig` unter `[wsl2]` die Zeile `kernelCommandLine = cgroup_no_v1=all` ergänzen.
+
+## Anwendungskontrolle, Köder, Geheimnisse
+
+**Anwendungskontrolle (fapolicyd).** `harden.sh` richtet fapolicyd im **Beobachtungsmodus** ein: nichts wird gesperrt, jede Sperre, die es im scharfen Modus gäbe, steht im Journal. Nach einigen Tagen Normalbetrieb (inkl. Updates und Sicherung):
+
+```bash
+sudo anwendungskontrolle bericht                        # was wäre gesperrt worden (nach Programm/Datei)
+sudo anwendungskontrolle vertrauen /pfad/zum/werkzeug   # bei Bedarf dauerhaft vertrauen
+sudo anwendungskontrolle erzwingen                      # scharf (verweigert, solange es in 7 Tagen Verstöße gab)
+sudo anwendungskontrolle beobachten                     # zurück, falls etwas klemmt
+```
+
+Pakete aus dnf vertraut fapolicyd über die RPM-Datenbank. Eigene Programme (hardened_malloc, etcd, Patroni, `/usr/local/sbin/*`) stehen in `/etc/fapolicyd/trust.d/werkbank`; die Installer bauen diese Liste nach jeder Änderung neu (`anwendungskontrolle vertrauen`). Container laufen auf overlay-Dateisystemen, die fapolicyd nicht überwacht – dort wirken SELinux, read-only-Images und no-new-privileges.
+
+**Köderdatei.** `/root/zugang-sicherung-alt.txt` enthält einen erfundenen Zugang (`svc-sicherung`). Niemand braucht die Datei; jeder Lesezugriff (außer durch AIDE) ist ein starkes Signal für einen Angreifer, der nach Zugangsdaten sucht. Die Audit-Regeln sind nach der Härtung unveränderlich (`-e 2`) – eine neu eingerichtete Regel greift erst nach dem nächsten Neustart (`verify.sh` zeigt solange WARN). Weitere Köder (Vault-Einträge, Konten) legen Admins in der Werkbank unter *Sicherheit → Köder* an.
+
+**Geheimnisse mit TPM.** Hat die VM ein TPM 2.0 (VMware: *vTPM hinzufügen*, setzt einen Key Provider voraus), liegen die Dateien in `secrets/` nur noch verschlüsselt auf der Platte und damit auch in jeder VM-Sicherung:
+
+```bash
+sudo geheimnisse einrichten werkbank /srv/werkbank/app/secrets werkbank --notfall age1…   # Werkbank
+sudo geheimnisse einrichten srp /srv/srp/app/secrets srp --notfall age1…                  # Portal
+sudo geheimnisse status
+```
+
+Der Ordner wird ein Verweis auf `/run/geheimnisse/<name>` (tmpfs, nur für das Dienstkonto); `geheimnisse@<name>.service` entschlüsselt beim Start vor den Containern, ein Pfad-Auslöser verschlüsselt Änderungen sofort neu. Die **Notfallkopie** (`/var/lib/geheimnisse/<name>/notfall.tar.age`) braucht den privaten age-Schlüssel (offline): `sudo geheimnisse notfall <name> notfall.tar.age schluessel.txt`, falls das TPM wegfällt. Zurück zum Klartext-Ordner: `sudo geheimnisse zuruecknehmen <name>`.
 
 ## Cockpit (optional)
 

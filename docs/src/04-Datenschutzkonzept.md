@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.7"
+version: "1.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -193,6 +193,10 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 * **Anmeldeereignisse** (*Sicherheit → Anmeldungen*): Der Patch-Agent liest auf den Servern das Journal von sshd und sudo und meldet je Ereignis nur **Zeitpunkt, Art (SSH fehlgeschlagen/erfolgreich, sudo fehlgeschlagen), Benutzername und Quell-IP**. Keine Kennwörter, keine Befehle, keine Sitzungsinhalte. Zweck: Erkennen von Angriffen (Kennwortraten) und missbräuchlicher Nutzung von Administratorkonten (BSI OPS.1.1.5 Protokollierung, DER.1 Detektion). Sichtbar nur für Admins. **Keine Leistungs- oder Verhaltenskontrolle:** Der Hinweis „außerhalb der Arbeitszeit“ dient der Erkennung fremder Nutzung eines Kontos, nicht der Arbeitszeiterfassung; eine Auswertung je Person über die Einzelereignisse hinaus findet nicht statt. Vor Inbetriebnahme Personalvertretung beteiligen (wie bei den SSH-Aufzeichnungen). Abschaltbar je Server (`LOGINS=0`).
 * **Zugriffsüberprüfung** (*Sicherheit → Zugriffsprüfung*): Momentaufnahme aus Keycloak mit Name, Konto, E-Mail, Gruppen und Rollen sowie die Entscheidung mit Bemerkung, prüfender Person und Zeitpunkt. Zweck: Nachweis der regelmäßigen Rechteprüfung (Art. 32 DSGVO, ORP.4). Bemerkungen sachlich halten (z. B. „Wechsel der Abteilung“), keine Gründe aus der Personalakte.
 
+## Köder-Treffer (ab Dezember 2026)
+
+*Sicherheit → Köder* speichert je Treffer **Zeitpunkt, Server, Art (Köderdatei, Köder-Konto, Köder-Eintrag im Vault), Konto bzw. ausführendes Programm und Quell-IP** sowie, wer den Treffer als erledigt markiert hat. Zweck: Erkennen eines Angreifers im Netz (Art. 32 DSGVO, BSI DER.1). Köder werden von legitimer Arbeit nicht berührt; ein Treffer betrifft deshalb fast immer einen Angriff oder ein Versehen eines Admins. Keine Leistungs- oder Verhaltenskontrolle. Sichtbar nur für Admins, Löschung nach 365 Tagen.
+
 # Speicher- und Löschfristen
 
 | Daten | Frist | Umsetzung |
@@ -227,6 +231,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Härtungsbericht je Server | jeweils nur der letzte Bericht; mit dem Server-Eintrag gelöscht | automatisch |
 | Anmeldeereignisse (Konto, Quell-IP, Zeit) | 180 Tage (`LOGIN_EVENTS_DAYS`) | stündlicher Löschlauf; mit dem Server-Eintrag gelöscht |
 | Zentraler Log-Server: System-, Audit- und Container-Protokolle aller angebundenen Server (Konten, IP-Adressen, Befehle über sudo) | 180 Tage (`LOG_RETENTION_DAYS`, mind. 7); Zugriff nur für Admins mit SSH-Zugang zum Log-Server, jede Suche wird protokolliert | stündlicher Löschlauf (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
+| Köder-Treffer (Server, Konto/Programm, Quell-IP, Zeit) | 365 Tage | stündlicher Löschlauf |
 | Zugriffsüberprüfungen | bis zur Löschung des Systems (Nachweis für Revision und ISB); jährliche Durchsicht, ältere als 3 Jahre auf Antrag des ISB löschen | manuell (Datenbank) |
 | Dokumentation (alle Versionen) | bis zur Löschung durch Admins; Überprüfungsdatum je Dokument, jährliche Durchsicht | manuell |
 | Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
@@ -318,3 +323,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 1.5 | Dezember 2026 | Wiederkehrende Aufgaben, Verantwortliche und Überprüfungen der Doku, Startseite je Rolle; *Heute im Team* auf der Startseite nur mit Freigabe *Anwesenheit* |
 | 1.6 | Dezember 2026 | Offboarding: Daten (Inventar wird nicht gespeichert, nur live gelesen), Betroffene, Löschung 400 Tage nach Abschluss |
 | 1.7 | Dezember 2026 | Container-Protokolle im Journal (Podman) |
+| 1.8 | Dezember 2026 | Köder-Treffer (Zweck, Daten, 365 Tage, nur Admins) |
