@@ -151,11 +151,11 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     expect(await purgeLoginEvents(pool, 180)).toBeGreaterThanOrEqual(1);
   });
 
-  it('Köder: Konto-Anmeldeversuch, Köderdatei und Vault-Eintrag lösen Alarm aus', async () => {
+  it('Honeypod: Konto-Anmeldeversuch, Honeypod-Datei und Vault-Eintrag lösen Alarm aus', async () => {
     const t = await call('admin', 'POST', `/api/patches/${hostId}/token`);
     const send = (body: unknown) => app.inject({ method: 'POST', url: '/api/agent/security-report', payload: body as object, headers: { authorization: `Bearer ${t.body.token as string}` } });
     expect((await call('lead', 'GET', '/api/security/decoys')).status).toBe(403);
-    // Standard-Köder svc-sicherung (Migration 056) + eigener
+    // Standard-Honeypod svc-sicherung (Migration 056) + eigener
     expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `adm-${tag}`, note: 'Test' })).status).toBe(201);
     expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `ADM-${tag}` })).status).toBe(409);
     expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: 'a b' })).status).toBe(400);
@@ -172,7 +172,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     // gleiche Meldung erneut → keine doppelten Treffer
     expect(JSON.parse((await send({ agent_version: '1.4.0', hardening: null, logins })).body).decoys).toBe(0);
 
-    // Vault-Köder: Anzeigen → Treffer, Aktion läuft normal weiter
+    // Vault-Honeypod: Anzeigen → Treffer, Aktion läuft normal weiter
     const v = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `Domänen-Admin alt ${tag}`, username: 'adm', secret: { password: 'geheim-123' } });
     expect(v.status).toBe(201);
     expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'vault', vault_item_id: v.body.id })).status).toBe(201);
@@ -195,7 +195,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     await expect(pool.query("UPDATE honeytoken_hits SET detail = 'x' WHERE id = $1", [hit.id])).rejects.toThrow(/permission denied/);
     const audit = await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'honeytoken.hit' AND details::text LIKE $1", [`%${tag}%`]);
     expect(audit.rows[0].n).toBeGreaterThanOrEqual(2);
-    // Köder entfernen
+    // Honeypod entfernen
     const tok = d.body.tokens.find((x: any) => x.username === `adm-${tag}`);
     expect((await call('admin', 'DELETE', `/api/security/decoys/${tok.id}`)).status).toBe(200);
     await call('admin', 'DELETE', `/api/vault/${v.body.id}`);

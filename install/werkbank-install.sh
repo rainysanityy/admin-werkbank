@@ -284,7 +284,7 @@ apply_hmalloc() {
     "${SRC}/fedora-hardening/scripts/hardened-malloc.sh" || warn "hardened_malloc nicht eingerichtet"
   fi
 }
-# Anwendungskontrolle (fapolicyd) und Köderdatei auch bei --update nachziehen; ohne Angabe bleibt der bisherige Zustand
+# Anwendungskontrolle (fapolicyd) und Honeypod-Datei auch bei --update nachziehen; ohne Angabe bleibt der bisherige Zustand
 apply_sec() {
   local ak="${ANWENDUNGSKONTROLLE:-}" p
   install -d -m 0755 /etc/anwendungskontrolle; touch /etc/anwendungskontrolle/pfade
@@ -295,7 +295,7 @@ apply_sec() {
   else "${SRC}/fedora-hardening/scripts/anwendungskontrolle.sh" einrichten "$ak" || warn "Anwendungskontrolle nicht eingerichtet"; fi
   if [[ "${KOEDER:-}" =~ ^(no|nein|0)$ ]]; then [[ -f /etc/werkbank-koeder/aus ]] || "${SRC}/fedora-hardening/scripts/koeder.sh" --entfernen
   elif [[ -n "${KOEDER:-}" || ! -f /etc/werkbank-koeder/aus ]]; then
-    "${SRC}/fedora-hardening/scripts/koeder.sh" --einrichten || warn "Köderdatei nicht eingerichtet"
+    "${SRC}/fedora-hardening/scripts/koeder.sh" --einrichten || warn "Honeypod-Datei nicht eingerichtet"
   fi
 }
 if [[ "$UPDATE" == yes ]]; then

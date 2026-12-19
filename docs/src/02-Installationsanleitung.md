@@ -361,7 +361,7 @@ Ab Dezember 2026 ist **AlmaLinux 10 mit rootless Podman** das Zielsystem. Eine U
 
 Was sich im Betrieb ändert: Es gibt keinen Docker-Dienst mehr. Jeder Container ist ein systemd-Benutzerdienst des Kontos `werkbank` (`werkbank-backend.service` usw.), Protokolle stehen im Journal, Befehle laufen über `sudo werkbank-ctl status|logs|restart` oder `sudo werkbank-ctl quadlet-ctl …`. Alte `docker compose`-Befehle übersetzt `werkbank-ctl`.
 
-# Optional – Anwendungskontrolle, Köder und Geheimnisse mit TPM
+# Optional – Anwendungskontrolle, Honeypod und Geheimnisse mit TPM
 
 Die Installation richtet drei weitere Schutzmaßnahmen ein (Einstellungen in `/root/werkbank-install.conf`):
 
@@ -373,7 +373,7 @@ sudo anwendungskontrolle erzwingen
 ```
 
   Steht etwas im Bericht, das gebraucht wird (eigenes Werkzeug unter `/home` o. Ä.): an einen festen Ort legen und `sudo anwendungskontrolle vertrauen /pfad` ausführen. Der Schnellbefehl *Anwendungskontrolle: Bericht* (SSH-Schnellbefehle) zeigt dasselbe für alle Server.
-* **Köderdatei** – `KOEDER=` (Standard: an). Unter `/root` liegt eine Datei mit einem erfundenen Zugang; jeder Lesezugriff ist ein Alarm in der Werkbank (*Sicherheit → Köder*, Glocke). Die Audit-Regel greift nach dem nächsten Neustart. Bitte die Datei nicht öffnen – auch ein Admin löst den Alarm aus.
+* **Honeypod-Datei** – `KOEDER=` (Standard: an). Unter `/root` liegt eine Datei mit einem erfundenen Zugang; jeder Lesezugriff ist ein Alarm in der Werkbank (*Sicherheit → Honeypod*, Glocke). Die Audit-Regel greift nach dem nächsten Neustart. Bitte die Datei nicht öffnen – auch ein Admin löst den Alarm aus.
 * **Geheimnisse mit TPM** – `GEHEIMNISSE=auto` (Standard). Hat die VM ein TPM 2.0 bzw. vTPM und ist `BACKUP_AGE_RECIPIENT` gesetzt, liegen die Dateien in `secrets/` nur noch verschlüsselt auf der Platte und werden beim Start in den Arbeitsspeicher entschlüsselt. Ohne vTPM bleibt alles wie bisher (Ordner nur für das Dienstkonto). Nachrüsten: vTPM in VMware hinzufügen, dann `sudo ./install/werkbank-install.sh --update`. Den privaten age-Schlüssel offline aufbewahren – er öffnet auch die Notfallkopie, falls das TPM wegfällt (`sudo geheimnisse notfall werkbank /var/lib/geheimnisse/werkbank/notfall.tar.age schluessel.txt`).
 
 # Schritt 9 – Abnahme

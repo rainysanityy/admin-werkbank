@@ -166,7 +166,7 @@ Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) ein
 
 **Anwendungskontrolle (fapolicyd):** Startet im Beobachtungsmodus. Wöchentlich bis zum Scharfschalten *Sicherheit → Server-Härtung* ansehen (Zeile *Anwendungskontrolle*, WARN mit den häufigsten Dateien) oder den Schnellbefehl *Anwendungskontrolle: Bericht* auf allen Servern ausführen. Leer über 7 Tage → `sudo anwendungskontrolle erzwingen` (Schnellbefehl *Anwendungskontrolle scharf schalten*). Nach dem Scharfschalten: Startet ein eigenes Werkzeug nicht („Operation not permitted“), zuerst `sudo anwendungskontrolle bericht 1`, dann bewusst vertrauen (`sudo anwendungskontrolle vertrauen /pfad`) – nicht einfach abschalten. Im Notfall `sudo anwendungskontrolle beobachten`.
 
-**Köder:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Köder-Alarm* im Infosicherheitskonzept). Köderdatei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Neue Köder-Konten/-Einträge unter *Sicherheit → Köder*; Köder-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
+**Honeypod:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Honeypod-Alarm* im Infosicherheitskonzept). Honeypod-Datei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Neue Honeypod-Konten/-Einträge unter *Sicherheit → Honeypod*; Honeypod-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
 
 **Geheimnisse mit TPM:** `sudo geheimnisse status` zeigt Stand und Zeit der letzten Verschlüsselung. Startet die Anwendung nach einem Neustart nicht und `systemctl status geheimnisse@werkbank` meldet einen Entschlüsselungsfehler (TPM getauscht, VM ohne vTPM wiederhergestellt): `sudo geheimnisse notfall werkbank /var/lib/geheimnisse/werkbank/notfall.tar.age <age-Schlüssel>` – dafür den offline verwahrten age-Schlüssel holen (wie bei der Wiederherstellung einer Sicherung).
 
@@ -471,4 +471,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.6 | Dezember 2026 | Offboarding beim Austritt, wöchentliche Durchsicht, Löschlauf nach 400 Tagen |
 | 1.7 | Dezember 2026 | Heap-Härtung (hardened_malloc): Kontrolle nach Updates, Abbruch als Sicherheitsvorfall |
 | 1.8 | Dezember 2026 | Betrieb mit AlmaLinux 10 und Podman/Quadlet (werkbank-ctl status/logs/restart, Pfade, Störungen) |
-| 1.9 | Dezember 2026 | Anwendungskontrolle (Scharfschalten, Ausnahmen), Köder-Alarm, Geheimnisse mit TPM (Notfallkopie) |
+| 1.9 | Dezember 2026 | Anwendungskontrolle (Scharfschalten, Ausnahmen), Honeypod-Alarm, Geheimnisse mit TPM (Notfallkopie) |

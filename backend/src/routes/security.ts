@@ -63,7 +63,7 @@ export function outsideHours(at: Date, p: Pick<LoginPolicy, 'hours' | 'days' | '
 const USER_RE = /^[A-Za-z0-9._@$\\-]{0,64}$/;
 const loginEvent = z.object({
   at: z.iso.datetime({ offset: true }),
-  // decoy_file: Lesezugriff auf die Köderdatei (koeder.sh), aus dem Audit-Protokoll – ab Agent 1.4
+  // decoy_file: Lesezugriff auf die Honeypod-Datei (koeder.sh), aus dem Audit-Protokoll – ab Agent 1.4
   kind: z.enum(['ssh_fail', 'ssh_ok', 'sudo_fail', 'decoy_file']),
   user: z.string().max(64).default('').transform((u) => (USER_RE.test(u) ? u : u.replace(/[^A-Za-z0-9._@$\\-]/g, '?').slice(0, 64))),
   ip: z.string().max(45).default('').transform((ip) => (isIP(ip) ? ip : '')),
@@ -123,7 +123,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
     await pool.query(`UPDATE patch_agents SET last_seen_at = now(), last_ip = $2 WHERE host_id = $1`, [a.host_id, a.clientIp]);
     if (r.logins_error) req.log.warn({ host: a.hostname, err: r.logins_error }, 'agent: logins not readable');
     if (fresh.length) await loginNotices(pool, policy, a.host_id, a.hostname, fresh);
-    // Köder: Anmeldeversuche mit einem Köder-Konto, Lesezugriffe auf die Köderdatei → Alarm
+    // Honeypod: Anmeldeversuche mit einem Honeypod-Konto, Lesezugriffe auf die Honeypod-Datei → Alarm
     const decoys = (fresh.length ? await loginDecoyHits(pool, a.host_id, a.hostname, fresh) : 0)
       + (decoyFiles.length ? await fileDecoyHits(pool, a.host_id, a.hostname, decoyFiles) : 0);
     return { ok: true, hardening: !!r.hardening, logins: inserted, decoys };

@@ -34,7 +34,7 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 | Datenträger | LUKS2, AES-XTS-512, Argon2id – nur bei Einrichtung während der Installation; sonst als *nicht umgesetzt* mit Kompensation ausgewiesen (Hypervisor-Verschlüsselung) | Passphrase / Netzwerkentsperrung | empfohlen |
 | Geheimnisse der Anwendung auf der Platte (`secrets/`) | systemd-creds: AES-256-GCM, Schlüssel aus TPM 2.0 (versiegelt an das TPM des Servers) und Host-Schlüssel (`/var/lib/systemd/credential.secret`) kombiniert; Name der Datei als Bindung | TPM + Host-Schlüssel; im Betrieb Klartext nur in `/run` (tmpfs) | empfohlen |
 | Notfallkopie der Geheimnisse | age: X25519 + ChaCha20-Poly1305, bei jeder Änderung neu | öffentlicher age-Schlüssel (wie Backups), privat offline | geeignet |
-| Köder (Datei, Konto) | Zufallskennwort aus `openssl rand` (144 Bit), nirgends gültig | – | – |
+| Honeypods (Datei, Konto) | Zufallskennwort aus `openssl rand` (144 Bit), nirgends gültig | – | – |
 | Protokoll-Hash-Kette | SHA-256 über kanonische Form (Länge:Wert je Feld) | – | empfohlen |
 | Protokoll-Checkpoints | HMAC-SHA256 | `secrets/werkbank_audit_key` (256 Bit, außerhalb der DB) | empfohlen |
 | Vault-Hygiene (gleiche Kennwörter erkennen) | HMAC-SHA256 je Kennwort | eigener Zufallsschlüssel (256 Bit), verschlüsselt wie Vault-Inhalte in `vault_hygiene_key`, unveränderlich | empfohlen |

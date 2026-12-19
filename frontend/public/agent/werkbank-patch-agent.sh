@@ -20,7 +20,7 @@
 #                                               läuft ab 1.2 die Härtungsprüfung /usr/local/sbin/werkbank-security-check)
 #                                             LOGINS=1 (Anmeldungen aus dem Journal melden, 0 = aus)
 #   /var/lib/werkbank-agent/journal.cursor  bis wohin das Journal schon gemeldet ist
-#   /var/lib/werkbank-agent/koeder.checkpoint  bis wohin Zugriffe auf die Köderdatei (koeder.sh, auditd) gemeldet sind (ab 1.4)
+#   /var/lib/werkbank-agent/koeder.checkpoint  bis wohin Zugriffe auf die Honeypod-Datei (koeder.sh, auditd) gemeldet sind (ab 1.4)
 #
 #   werkbank-patch-agent                 einmal melden
 #   werkbank-patch-agent --dry-run       nur anzeigen, was gemeldet würde
@@ -399,7 +399,7 @@ if [ "$LOGINS" = "1" ]; then
     [ -n "$LOGIN_JSON" ] && LOGIN_N=$(( $(tr -cd '{' <<<"$LOGIN_JSON" | wc -c) ))
   fi
 fi
-# Köderdatei (koeder.sh der Härtung): jeder Zugriff seit dem letzten Lauf aus dem Audit-Protokoll (Schlüssel werkbank-koeder).
+# Honeypod-Datei (koeder.sh der Härtung): jeder Zugriff seit dem letzten Lauf aus dem Audit-Protokoll (Schlüssel werkbank-koeder).
 # ausearch merkt sich die Stelle in einer Prüfpunktdatei; übernommen wird sie erst, wenn die Werkbank den Bericht angenommen hat.
 DECOY_CKPT_NEW=""; DECOY_N=0
 if [ "$LOGINS" = "1" ] && [ -r /etc/werkbank-koeder/koeder.env ] && command -v ausearch >/dev/null 2>&1; then
@@ -416,7 +416,7 @@ if [ "$LOGINS" = "1" ] && [ -r /etc/werkbank-koeder/koeder.env ] && command -v a
     if [ "$auid" = 4294967295 ] || [ -z "$auid" ]; then who="$(getent passwd "$uid" | cut -d: -f1)"; who="${who:-uid $uid}"
     else who="$(getent passwd "$auid" | cut -d: -f1)"; who="${who:-auid $auid}"; fi
     u_name="$(getent passwd "$uid" | cut -d: -f1 || true)"
-    det="Zugriff auf ${path:-die Köderdatei} mit ${exe:-?} (als ${u_name:-uid $uid}, Systemaufruf ${sc:-?})"
+    det="Zugriff auf ${path:-die Honeypod-Datei} mit ${exe:-?} (als ${u_name:-uid $uid}, Systemaufruf ${sc:-?})"
     ev="{\"at\":\"$(date -d "@${ep%%.*}" --iso-8601=seconds)\",\"kind\":\"decoy_file\",\"user\":$(json_str "${who:0:64}"),\"ip\":\"\",\"detail\":$(json_str "${det:0:300}")}"
     LOGIN_JSON="${LOGIN_JSON:+${LOGIN_JSON},}${ev}"; DECOY_N=$((DECOY_N + 1))
     [ "$DECOY_N" -ge 200 ] && break
@@ -427,7 +427,7 @@ if [ "$LOGINS" = "1" ] && [ -r /etc/werkbank-koeder/koeder.env ] && command -v a
     /^type=PATH/ && path == "" { n = val("name"); if (n ~ /^\//) path = n }
     /^----/ { if (ep != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", ep, auid, uid, exe, path, sc; ep = ""; path = "" }
     END { if (ep != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", ep, auid, uid, exe, path, sc }' <<<"$aout")
-  [ "$DECOY_N" -gt 0 ] && log "Köderdatei: ${DECOY_N} Zugriff(e) – werden als Alarm gemeldet"
+  [ "$DECOY_N" -gt 0 ] && log "Honeypod-Datei: ${DECOY_N} Zugriff(e) – werden als Alarm gemeldet"
 fi
 SEC_BODY="{\"agent_version\":$(json_str "$VERSION"),\"hardening\":${HARD_JSON},\"logins\":[${LOGIN_JSON}],\"logins_error\":$(json_str "${LOGIN_ERR:0:200}")}"
 

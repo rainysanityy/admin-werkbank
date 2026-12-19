@@ -903,15 +903,15 @@ Die **Glocke** meldet
 
 Schwellen, Arbeitszeit und Aufbewahrung (Standard 180 Tage) stellt der Betrieb in der `.env` ein (siehe Installationsanleitung).
 
-## Köder
+## Honeypod
 
-Köder sind Lockmittel, die niemand im normalen Betrieb berührt. Wer sie anfasst, ist sehr wahrscheinlich ein Angreifer, der nach Zugangsdaten sucht. Unter *Sicherheit → Köder* stehen:
+Honeypods sind Lockmittel, die niemand im normalen Betrieb berührt. Wer sie anfasst, ist sehr wahrscheinlich ein Angreifer, der nach Zugangsdaten sucht. Unter *Sicherheit → Honeypod* stehen:
 
 * **Treffer:** Zeitpunkt, Server, Art, Konto bzw. Programm und Quell-IP. Jeder neue Treffer meldet sich sofort in der Glocke aller Admins („ALARM …“). Nach der Klärung **Erledigt** setzen; das wird mit Name und Zeit vermerkt.
-* **Köder:** Köder-Konten (jeder Anmeldeversuch mit diesem Namen an einem Server ist ein Treffer; `svc-sicherung` ist schon angelegt) und Köder-Einträge im Vault (Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP ist ein Treffer). Über **Köder auslegen** kommen weitere dazu.
-* **Köderdatei:** Auf jedem Server liegt unter `/root` eine Datei mit einem erfundenen Zugang. Jeder Lesezugriff ist ein Treffer (Meldung über den Patch-Agent ab Version 1.4).
+* **Honeypod:** Honeypod-Konten (jeder Anmeldeversuch mit diesem Namen an einem Server ist ein Treffer; `svc-sicherung` ist schon angelegt) und Honeypod-Einträge im Vault (Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP ist ein Treffer). Über **Honeypod auslegen** kommen weitere dazu.
+* **Honeypod-Datei:** Auf jedem Server liegt unter `/root` eine Datei mit einem erfundenen Zugang. Jeder Lesezugriff ist ein Treffer (Meldung über den Patch-Agent ab Version 1.4).
 
-Köder-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto Fileserver“) und ohne echtes Kennwort anlegen. **Bitte keine Köder selbst öffnen** – auch Admins lösen den Alarm aus.
+Honeypod-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto Fileserver“) und ohne echtes Kennwort anlegen. **Bitte keine Honeypods selbst öffnen** – auch Admins lösen den Alarm aus.
 
 ## Zugriffsüberprüfung (quartalsweise)
 

@@ -42,9 +42,9 @@
 #     ANWENDUNGSKONTROLLE beobachten (Standard beim ersten Mal) | erzwingen | aus – fapolicyd: nur Programme
 #                      aus signierten Paketen bzw. der Vertrauensliste (anwendungskontrolle.sh); ohne Angabe
 #                      bleibt der zuletzt gewählte Modus (/etc/anwendungskontrolle/modus)
-#     KOEDER           yes (Standard) | no – Köderdatei mit Lockzugang (svc-sicherung) unter /root, jeder
+#     KOEDER           yes (Standard) | no – Honeypod-Datei mit Lockzugang (svc-sicherung) unter /root, jeder
 #                      Lesezugriff wird von auditd erfasst und vom Patch-Agenten als Alarm gemeldet
-#     KOEDER_KONTO     Name des Lockzugangs (Standard: svc-sicherung; in der Werkbank als Köder eingetragen)
+#     KOEDER_KONTO     Name des Lockzugangs (Standard: svc-sicherung; in der Werkbank als Honeypod eingetragen)
 #
 #  WSL2 (Fedora unter Windows) wird erkannt: alles, was der WSL-Kernel kann, wird
 #  wie auf einem echten Server umgesetzt. Nicht möglich sind SELinux und auditd
@@ -691,10 +691,10 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-step "14f. Köderdatei: Lockzugang mit Alarm bei jedem Lesezugriff (OPS.1.1.5, DER.1)"
+step "14f. Honeypod-Datei: Lockzugang mit Alarm bei jedem Lesezugriff (OPS.1.1.5, DER.1)"
 KOEDER="${KOEDER:-$([[ -f /etc/werkbank-koeder/aus ]] && echo no || echo yes)}"
 "${HERE}/koeder.sh" "$([[ "$KOEDER" =~ ^(no|nein|0)$ ]] && echo --entfernen || echo --einrichten)" \
-  || warn "Köderdatei konnte nicht eingerichtet werden"
+  || warn "Honeypod-Datei konnte nicht eingerichtet werden"
 
 # -----------------------------------------------------------------------------
 # Stündliche Server-Prüfung (Einstellungen → Härtung in der Werkbank)

@@ -1,11 +1,11 @@
 /**
- * Köder (Honeytokens) – Sicherheit → Köder (nur Admins).
+ * Honeypod (Honeytokens) – Sicherheit → Honeypod (nur Admins).
  *
- *  - Köder-Konten (ssh_user): Kontonamen, die es nirgends gibt und die niemand benutzt (z. B. svc-sicherung aus der
- *    Köderdatei der Härtung). Meldet ein Patch-Agent einen Anmeldeversuch mit so einem Namen, ist das ein Treffer.
- *  - Köder im Vault (vault): ein Vault-Eintrag, den niemand öffnen soll. Anzeigen, Zertifikat laden, Teilen,
+ *  - Honeypod-Konten (ssh_user): Kontonamen, die es nirgends gibt und die niemand benutzt (z. B. svc-sicherung aus der
+ *    Honeypod-Datei der Härtung). Meldet ein Patch-Agent einen Anmeldeversuch mit so einem Namen, ist das ein Treffer.
+ *  - Honeypod im Vault (vault): ein Vault-Eintrag, den niemand öffnen soll. Anzeigen, Zertifikat laden, Teilen,
  *    Ausrollen und SSH/RDP damit sind Treffer.
- *  - Köderdatei (file): Lesezugriffe auf die Köderdatei der Server (koeder.sh, auditd), gemeldet vom Patch-Agenten.
+ *  - Honeypod-Datei (file): Lesezugriffe auf die Honeypod-Datei der Server (koeder.sh, auditd), gemeldet vom Patch-Agenten.
  *
  * Jeder Treffer: Eintrag in honeytoken_hits, Glocke (rot, je Treffer), Audit-Protokoll und Anwendungs-Log
  * (Journal → Log-Server). Treffer können nur als erledigt markiert werden; gelöscht werden sie nach 365 Tagen.
@@ -38,11 +38,11 @@ export async function recordHit(db: Db, req: FastifyRequest | null, h: {
   const id = r.rows[0]?.id;
   if (!id) return false;
   const where = h.hostname ? `${h.hostname}: ` : '';
-  const what = h.kind === 'vault' ? 'Köder im Vault benutzt' : h.kind === 'file' ? 'Köderdatei gelesen' : 'Anmeldeversuch mit Köder-Konto';
+  const what = h.kind === 'vault' ? 'Honeypod im Vault benutzt' : h.kind === 'file' ? 'Honeypod-Datei gelesen' : 'Anmeldeversuch mit Honeypod-Konto';
   await notify(db, { audience: 'admin', kind: 'honeytoken.hit', severity: 'error',
     title: `ALARM ${where}${what}${h.actor ? ` (${h.actor})` : ''}`,
     body: [h.detail, ip ? `von ${ip}` : ''].filter(Boolean).join(' · '),
-    link: '/sicherheit/koeder', dedupeKey: `honeytoken:${id}` });
+    link: '/sicherheit/honeypod', dedupeKey: `honeytoken:${id}` });
   await writeAudit(db, req, { action: 'honeytoken.hit', entityType: 'honeytoken', entityId: h.tokenId ?? undefined, outcome: 'denied',
     details: { kind: h.kind, host: h.hostname ?? '', actor: h.actor, ip: ip ?? '', detail: h.detail } });
   const entry = { honeytoken: { kind: h.kind, host: h.hostname ?? '', actor: h.actor, ip, detail: h.detail } };
@@ -51,7 +51,7 @@ export async function recordHit(db: Db, req: FastifyRequest | null, h: {
 }
 
 /**
- * Vault: ist der Eintrag ein Köder? Dann Treffer melden. what = was passiert ist (z. B. „Kennwort angezeigt“).
+ * Vault: ist der Eintrag ein Honeypod? Dann Treffer melden. what = was passiert ist (z. B. „Kennwort angezeigt“).
  * Wirft nie – die eigentliche Aktion läuft weiter (der Angreifer soll nichts merken).
  */
 export async function vaultDecoyCheck(db: Db, req: FastifyRequest | null, itemId: string, what: string): Promise<void> {
@@ -67,7 +67,7 @@ export async function vaultDecoyCheck(db: Db, req: FastifyRequest | null, itemId
   }
 }
 
-/** Anmeldeereignisse eines Agenten: Versuche mit einem Köder-Konto (gleich welches Ergebnis) sind Treffer. */
+/** Anmeldeereignisse eines Agenten: Versuche mit einem Honeypod-Konto (gleich welches Ergebnis) sind Treffer. */
 export async function loginDecoyHits(db: Db, hostId: string, hostname: string,
   events: { at: Date; kind: string; user: string; ip: string }[]): Promise<number> {
   const names = [...new Set(events.map((e) => e.user.toLowerCase()).filter(Boolean))];
@@ -87,13 +87,13 @@ export async function loginDecoyHits(db: Db, hostId: string, hostname: string,
   return n;
 }
 
-/** Lesezugriff auf die Köderdatei (vom Agenten aus dem Audit-Protokoll). */
+/** Lesezugriff auf die Honeypod-Datei (vom Agenten aus dem Audit-Protokoll). */
 export async function fileDecoyHits(db: Db, hostId: string, hostname: string,
   events: { at: Date; user: string; detail: string }[]): Promise<number> {
   let n = 0;
   for (const e of events) {
     const fp = createHash('sha256').update(`file|${hostId}|${e.at.toISOString()}|${e.user}|${e.detail}`).digest().subarray(0, 16);
-    if (await recordHit(db, null, { tokenId: null, kind: 'file', at: e.at, hostId, hostname, actor: e.user, detail: e.detail || 'Köderdatei gelesen', fp })) n++;
+    if (await recordHit(db, null, { tokenId: null, kind: 'file', at: e.at, hostId, hostname, actor: e.user, detail: e.detail || 'Honeypod-Datei gelesen', fp })) n++;
   }
   return n;
 }
@@ -142,7 +142,7 @@ export async function honeytokenRoutes(app: FastifyInstance, opts: { pool: pg.Po
       reply.code(201);
       return { id: r.rows[0]!.id };
     } catch (err) {
-      if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'Dieser Köder ist schon eingetragen.', 'decoy_exists');
+      if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'Dieser Honeypod ist schon eingetragen.', 'decoy_exists');
       throw err;
     }
   });
