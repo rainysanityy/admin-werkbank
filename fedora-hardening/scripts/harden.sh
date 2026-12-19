@@ -489,6 +489,13 @@ if [[ ! -f /sys/fs/cgroup/cgroup.controllers ]]; then
   [[ "$IS_WSL" == yes ]] && warn "WSL2: in %UserProfile%\\.wslconfig unter [wsl2] 'kernelCommandLine = cgroup_no_v1=all' setzen, dann 'wsl --shutdown'"
 fi
 
+# Schutz für Bestandsserver: Läuft hier noch rootless Docker mit Daten, NICHT umstellen (würde die
+# Anwendung anhalten). Der Umstieg auf Podman geschieht über eine neue VM und den Datenumzug.
+if [[ "$INSTALL_PODMAN" == "yes" ]] && rpm -q docker-ce &>/dev/null && [[ "${PODMAN_TROTZ_DOCKER:-no}" != yes ]] \
+   && [[ -d "$(getent passwd "$WB_USER" | cut -d: -f6)/.local/share/docker/volumes" ]]; then
+  warn "Bestehende Docker-Installation mit Daten gefunden: Container-Laufzeit bleibt unverändert (Umstieg auf Podman nur über neue VM + Umzug, siehe Installationsanleitung). Erzwingen: PODMAN_TROTZ_DOCKER=yes"
+  INSTALL_PODMAN=no
+fi
 if [[ "$INSTALL_PODMAN" == "yes" ]]; then
   # Rootless Podman (Quadlet): die Container laufen als systemd-Benutzerdienste des Dienstkontos
   # (~/.config/containers/systemd/, erzeugt von install/quadlet.py). Kein Daemon, kein Socket mit root-Rechten.

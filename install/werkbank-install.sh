@@ -320,6 +320,11 @@ as_wb() {
 qc() { as_wb bash -c 'cd "$1" && shift && exec ./install/quadlet-ctl "$@"' qc "$APP_DIR" "$@"; }
 systemctl start "user@${WB_UID}.service" 2>/dev/null || true
 for _ in $(seq 1 20); do [[ -S "/run/user/${WB_UID}/bus" ]] && break; sleep 1; done
+# Bestandsserver mit rootless Docker: hier nicht auf Podman umstellen (Umstieg = neue VM + Umzug)
+if rpm -q docker-ce &>/dev/null && [[ -d "${WB_HOME}/.local/share/docker/volumes" && ! -d "${WB_HOME}/.config/containers/systemd/werkbank" ]] \
+   && [[ "${PODMAN_TROTZ_DOCKER:-no}" != yes ]]; then
+  die "Dieser Server läuft noch mit Docker (Fedora). Die neue Version braucht AlmaLinux 10 + Podman: neue VM aufsetzen und umziehen (Installationsanleitung, Abschnitt \"Umstieg von Fedora/Docker auf AlmaLinux 10/Podman\"). Export hier: sudo ./ha/umzug-export.sh"
+fi
 as_wb podman info >/dev/null 2>&1 || die "Rootless Podman des Dienstkontos läuft nicht (Protokoll: /var/log/werkbank-hardening.log)."
 ok "Rootless Podman bereit (${WB_USER}, UID ${WB_UID}, $(as_wb podman version --format '{{.Client.Version}}' 2>/dev/null))"
 if [[ -n "$PROXY_URL" ]]; then

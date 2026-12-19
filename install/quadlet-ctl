@@ -22,6 +22,8 @@
 #    quadlet-ctl migrate               einmalige Dienste (restart: "no", z. B. migrate) erneut ausführen
 #    quadlet-ctl volume NAME | network NAME | image D | container D   Namen für podman-Befehle
 #    quadlet-ctl wait [SEKUNDEN]       warten, bis alle laufenden Dienste healthy sind
+#    quadlet-ctl compose ARGS …        "docker compose"-Aufrufe der Skripte übersetzen (build, pull, up, down,
+#                                      stop, start, restart, ps [-q], exec [-e K=V], logs [--since], run --rm D [ARGS])
 #
 #  Ohne erzeugte Units (Entwicklung, CI mit Docker) werden die Befehle an "docker compose" weitergegeben.
 # =============================================================================
@@ -52,6 +54,7 @@ if docker_mode "$cmd"; then
     exec)    s="$1"; shift; exec docker compose exec -T "$s" "$@" ;;
     logs)    exec docker compose logs --tail 80 "$@" ;;
     migrate) exec docker compose run --rm migrate ;;
+    compose) exec docker compose "$@" ;;
     *)       die "Befehl ${cmd} nur mit Podman (Quadlet)" ;;
   esac
 fi
@@ -136,15 +139,25 @@ case "$cmd" in
   services)
     svcs ;;
   exec)
+    envs=(); while [[ "${1:-}" == -e ]]; do envs+=(-e "$2"); shift 2; done
     s="${1:?Dienst angeben}"; shift
     (( $# )) || die "Befehl angeben"
-    exec podman exec -i "$(ctr "$s")" "$@" ;;
+    exec podman exec -i "${envs[@]}" "$(ctr "$s")" "$@" ;;
   logs)
-    n=80 f=(); args=()
-    while (( $# )); do case "$1" in -n|--tail) n="$2"; shift 2 ;; -f|--follow) f=(-f); shift ;; *) args+=("$1"); shift ;; esac; done
+    n=(-n 80) f=() since=() args=()
+    while (( $# )); do case "$1" in
+      -n|--tail) n=(-n "$2"); shift 2 ;;
+      -f|--follow) f=(-f); shift ;;
+      --since) # docker: "30s", "5m" oder Zeitstempel; journalctl: "-30s" bzw. "YYYY-MM-DD HH:MM:SS"
+        v="$2"; [[ "$v" =~ ^[0-9]+[smh]$ ]] && v="-${v}"
+        [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] && v="$(date -d "$v" '+%Y-%m-%d %H:%M:%S')"
+        since=(--since "$v"); n=(); shift 2 ;;
+      --no-color|-t|--timestamps) shift ;;
+      *) args+=("$1"); shift ;;
+    esac; done
     if (( ${#args[@]} == 0 )); then mapfile -t args < <(svcs); fi
     u=(); for s in "${args[@]}"; do u+=(-u "$(unit "$s")"); done
-    exec journalctl --user "${u[@]}" -n "$n" -o short-iso "${f[@]}" ;;
+    exec journalctl --user "${u[@]}" "${n[@]}" "${since[@]}" -o short-iso "${f[@]}" ;;
   migrate)
     while read -r s; do oneshot "$s" && sd restart "$(unit "$s")"; done < <(svcs); true ;;
   wait)
@@ -161,6 +174,52 @@ case "$cmd" in
       sleep 5
     done
     exit 1 ;;
+  compose)
+    # Teilmenge von "docker compose", wie sie die Betriebsskripte nutzen
+    sub="${1:-ps}"; shift || true
+    envs=(); args=(); q=0 force=() pull=(); opts=1
+    while (( $# )); do
+      if (( opts )) && [[ "$1" == -* ]]; then
+        case "$1" in
+          -e|--env) envs+=(-e "$2"); shift 2; continue ;;
+          -q|-aq|-qa) q=1 ;;
+          --force-recreate) force=(--force) ;;
+          --pull) pull=(--pull) ;;
+          --since|--tail|-n) args+=("$1" "$2"); shift 2; continue ;;
+          -f|--follow) args+=("$1") ;;
+        esac
+        shift; continue
+      fi
+      opts=0; args+=("$1"); shift
+    done
+    case "$sub" in
+      build)   exec "$0" build "${pull[@]}" "${args[@]}" ;;
+      pull)    exec "$0" pull ;;
+      up)      exec "$0" up "${force[@]}" "${args[@]}" ;;
+      down)    exec "$0" down ;;
+      stop|start|restart) exec "$0" "$sub" "${args[@]}" ;;
+      ps)      if (( q )); then
+                 for s in "${args[@]}"; do podman container exists "$(ctr "$s")" && ctr "$s"; done; true
+               else exec "$0" ps; fi ;;
+      exec)    exec "$0" exec "${envs[@]}" "${args[@]}" ;;
+      logs)    exec "$0" logs "${args[@]}" ;;
+      run)     s="${args[0]:-}"; [[ -n "$s" ]] || die "Dienst angeben"
+               if oneshot "$s" && (( ${#args[@]} == 1 )); then
+                 # einmalige Dienste (migrate): Unit erneut ausführen
+                 sd restart "$(unit "$s")"
+               else
+                 # einmaliger Container mit Image, Umgebung und Netzen des Dienstes (stdin wird durchgereicht)
+                 cf="${UNITDIR}/${PROJECT}-${s}.container"; [[ -f "$cf" ]] || die "Dienst ${s} unbekannt"
+                 nets=(); while read -r n; do
+                   nets+=(--network "$(sed -n 's/^NetworkName=//p' "${UNITDIR}/${n}")")
+                 done < <(sed -n 's/^Network=//p' "$cf")
+                 ef=(); [[ -f "${UNITDIR}/env/${s}.env" ]] && ef=(--env-file "${UNITDIR}/env/${s}.env")
+                 exec podman run --rm -i --security-opt no-new-privileges --cap-drop all "${ef[@]}" "${envs[@]}" \
+                   "${nets[@]}" "$("${GEN[@]}" image "$s")" "${args[@]:1}"
+               fi ;;
+      config)  exec "${GEN[@]}" config ;;
+      *)       die "docker compose ${sub} wird nicht übersetzt (quadlet-ctl help)" ;;
+    esac ;;
   volume)  "${GEN[@]}" config | python3 -c 'import json,sys; d=json.load(sys.stdin); v=sys.argv[1]; print(((d.get("volumes") or {}).get(v) or {}).get("name") or d["name"]+"_"+v)' "${1:?Name}" ;;
   network) "${GEN[@]}" config | python3 -c 'import json,sys; d=json.load(sys.stdin); v=sys.argv[1]; print(((d.get("networks") or {}).get(v) or {}).get("name") or d["name"]+"_"+v)' "${1:?Name}" ;;
   image)   "${GEN[@]}" image "${1:?Dienst}" ;;

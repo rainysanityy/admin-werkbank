@@ -327,14 +327,18 @@ sec "Container"
 chk "Kein Docker-Dienst (rootful)"             '! systemctl is-active docker.service containerd.service'
 chk "Kein rootful Podman-Socket"              '! systemctl is-active podman.socket'
 chk "cgroup-Delegation für Rootless"          'grep -q "Delegate=.*cpu" /etc/systemd/system/user@.service.d/delegate.conf'
-WB_HOME="$(getent passwd werkbank | cut -d: -f6)"; CC="${WB_HOME:-/nonexistent}/.config/containers"
-wbu() { runuser -u werkbank -- env XDG_RUNTIME_DIR=/run/user/$(id -u werkbank) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u werkbank)/bus "$@"; }
+# CC wird in den Prüfausdrücken (chk) verwendet
+# shellcheck disable=SC2034
+WB_HOME="$(getent passwd werkbank | cut -d: -f6)"
+# shellcheck disable=SC2034
+CC="${WB_HOME:-/nonexistent}/.config/containers"
+wbu() { runuser -u werkbank -- env XDG_RUNTIME_DIR="/run/user/$(id -u werkbank)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u werkbank)/bus" "$@"; }
 chk "Rootless Podman (werkbank) einsatzbereit" 'wbu podman info --format "{{.Host.Security.Rootless}}" | grep -qx true'
-chk "Container als systemd-Dienste (Quadlet)"  'ls "$CC"/systemd/*.container >/dev/null 2>&1'
+chk "Container als systemd-Dienste (Quadlet)"  'ls "$CC"/systemd/*/*.container >/dev/null 2>&1'
 chk "Podman: Protokolle ins Journal"           'grep -qE "^log_driver *= *\"journald\"" "$CC/containers.conf"'
 chk "Podman: kein Proxy in laufenden Containern" 'grep -qE "^http_proxy *= *false" "$CC/containers.conf"'
 chk "Podman: SELinux-Trennung der Container"   '[[ "$(getenforce 2>/dev/null)" == Enforcing ]] && wbu podman info --format "{{.Host.Security.SELinuxEnabled}}" | grep -qx true'
-chk "Quadlet: alle Units mit no-new-privileges, read-only, ohne Capabilities" '! grep -L "NoNewPrivileges=true" "$CC"/systemd/*.container | grep -q . && ! grep -L "DropCapability=all" "$CC"/systemd/*.container | grep -q . && ! grep -L "ReadOnly=true" "$CC"/systemd/*.container | grep -q .'
+chk "Quadlet: alle Units mit no-new-privileges, read-only, ohne Capabilities" '! grep -L "NoNewPrivileges=true" "$CC"/systemd/*/*.container | grep -q . && ! grep -L "DropCapability=all" "$CC"/systemd/*/*.container | grep -q . && ! grep -L "ReadOnly=true" "$CC"/systemd/*/*.container | grep -q .'
 fi
 echo
 na_txt=""; (( nas > 0 )) && na_txt=" – ${nas} Kontrolle(n) nicht anwendbar"
