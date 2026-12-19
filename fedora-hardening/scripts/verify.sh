@@ -305,8 +305,8 @@ if (( ${#gh_confs[@]} )); then
   if [[ -n "$gh_bad" ]]; then fail "$GH_TITLE" "nicht bereit:${gh_bad} – sudo systemctl status geheimnisse@NAME, Zustand: sudo geheimnisse status"
   elif [[ -n "$gh_host" ]]; then warn "$GH_TITLE" "nur mit Host-Schlüssel (Testbetrieb):${gh_host} – mit TPM neu einrichten"
   else pass "$GH_TITLE" "$(for c in "${gh_confs[@]}"; do basename "$c" .conf; done | paste -sd, - | sed 's/,/, /g'): auf der Platte nur verschlüsselt (TPM + Host-Schlüssel), im Betrieb im Arbeitsspeicher"; fi
-elif [[ "$ROLE" == logserver ]]; then
-  na "$GH_TITLE" "Log-Server ohne Anwendungsgeheimnisse (Log-CA-Schlüssel nur für root, eigene Prüfung)"
+elif [[ "$ROLE" != werkbank ]]; then
+  na "$GH_TITLE" "Rolle ${ROLE}: kein secrets-Ordner einer Container-Anwendung – Dienstgeheimnisse liegen nur für root lesbar (Keycloak: DB-Passwort als Podman-Secret)"
 elif systemd-creds has-tpm2 &>/dev/null; then
   warn "$GH_TITLE" "TPM vorhanden, Geheimnisse liegen noch als Klartext (nur für das Dienstkonto lesbar). Umstellen: sudo geheimnisse einrichten werkbank /srv/werkbank/app/secrets werkbank --notfall <age1…> (siehe Installationsanleitung)"
 else
