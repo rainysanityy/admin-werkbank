@@ -203,6 +203,11 @@ jobs:
             docker build -q --build-context hardened_malloc=fedora-hardening/files/hardened_malloc --build-arg BASE_IMAGE=$base -t wb-hm-test hardened-malloc
             docker run --rm --entrypoint sh wb-hm-test -c 'grep -q libhardened_malloc /proc/self/maps' && echo "✓ $base"
           done
+          # guacd (Alpine 3.18) mit der Bibliothek aus dem neueren Alpine: startet und beantwortet den RDP-Handshake
+          docker run -d --name wb-hm-gd wb-hm-test
+          sleep 3
+          docker exec wb-hm-gd sh -c '(printf "6.select,3.rdp;"; sleep 2) | nc 127.0.0.1 4822 | grep -q "4.args"' && echo "✓ guacd antwortet"
+          docker rm -f wb-hm-gd >/dev/null
           docker run -d --name wb-hm-pg -e POSTGRES_PASSWORD=x $(docker build -q --build-context hardened_malloc=fedora-hardening/files/hardened_malloc --build-arg BASE_IMAGE=docker.io/library/postgres:17-alpine hardened-malloc)
           for i in $(seq 1 30); do docker exec wb-hm-pg pg_isready -U postgres -q && break; sleep 1; done
           docker exec wb-hm-pg psql -U postgres -tAc "create table t as select g, md5(g::text) m from generate_series(1,200000) g; create index on t(m); select count(*) from t" | grep -qx 200000
