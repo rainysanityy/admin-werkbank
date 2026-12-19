@@ -31,6 +31,7 @@ import { parseCidrs } from './ssh.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerHostOrder } from './hostOrder.js';
 import { claimLegacyRdpCredentials } from '../sshOwner.js';
+import { vaultDecoyCheck } from './honeytokens.js';
 
 export type RdpSecurity = 'nla' | 'tls' | 'nla-ext';
 export type RdpClipboard = 'both' | 'to-server' | 'from-server' | 'off';
@@ -271,6 +272,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
         cur.sha256, b.width, b.height, b.dpi, sealedKey.keyId, sealedKey.iv, sealedKey.tag, sealedKey.data]);
     await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'rdp', entityId: id,
       details: { host: host.hostname, ip: host.ip, port: b.port, login: b.domain ? `${b.domain}\\${b.login_user}` : b.login_user, credential: cred.name } });
+    await vaultDecoyCheck(pool, req, b.vault_id, `RDP-Verbindung zu ${host.hostname} damit gestartet`);
     reply.code(201);
     return { id, ticket, expiresIn: 30 };
   });

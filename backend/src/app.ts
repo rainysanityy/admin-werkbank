@@ -47,6 +47,7 @@ import { docRoutes } from './routes/docs.js';
 import { certRoutes } from './routes/certs.js';
 import { hostProfileRoutes } from './routes/hostProfile.js';
 import { securityRoutes, DEFAULT_LOGIN_POLICY, type LoginPolicy } from './routes/security.js';
+import { honeytokenRoutes } from './routes/honeytokens.js';
 import { accessReviewRoutes } from './routes/accessReviews.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 import { CertRollout, type CertRolloutOptions } from './certRollout.js';
@@ -222,6 +223,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(hostProfileRoutes, { pool: opts.pool, pages: pageAccess, securityDays: opts.patches?.securityDays ?? 7, staleHours: opts.patches?.staleHours ?? 48 });
   await app.register(patchRoutes, { pool: opts.pool, ...(opts.patches ?? { strictIp: true, staleHours: 48, securityDays: 7 }) });
   await app.register(securityRoutes, { pool: opts.pool, strictIp: opts.patches?.strictIp ?? true, policy: opts.logins ?? DEFAULT_LOGIN_POLICY });
+  await app.register(honeytokenRoutes, { pool: opts.pool });
   await app.register(accessReviewRoutes, { pool: opts.pool, kc: opts.kc ?? null });
   await app.register(searchRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(sshRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,

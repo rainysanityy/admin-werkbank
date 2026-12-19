@@ -94,6 +94,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
       vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),
       patches: { strictIp: false, staleHours: 48, securityDays: 7 },
       logins: { ...DEFAULT_LOGIN_POLICY, failBurst: 5 },
+      vaultLock: { required: false },
       auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
         requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', leadRole: 'werkbank-abteilungsleiter', externRole: 'werkbank-extern', requireMfa: true },
     });
@@ -148,6 +149,56 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
 
     await pool.query("INSERT INTO login_events (host_id, at, kind, username, fp) VALUES ($1, now() - interval '400 days', 'ssh_ok', 'alt', '\\x00112233445566778899aabbccddeeff')", [hostId]);
     expect(await purgeLoginEvents(pool, 180)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Köder: Konto-Anmeldeversuch, Köderdatei und Vault-Eintrag lösen Alarm aus', async () => {
+    const t = await call('admin', 'POST', `/api/patches/${hostId}/token`);
+    const send = (body: unknown) => app.inject({ method: 'POST', url: '/api/agent/security-report', payload: body as object, headers: { authorization: `Bearer ${t.body.token as string}` } });
+    expect((await call('lead', 'GET', '/api/security/decoys')).status).toBe(403);
+    // Standard-Köder svc-sicherung (Migration 056) + eigener
+    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `adm-${tag}`, note: 'Test' })).status).toBe(201);
+    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `ADM-${tag}` })).status).toBe(409);
+    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: 'a b' })).status).toBe(400);
+    const at = new Date(Date.now() - 5_000).toISOString();
+    const logins = [
+      { at, kind: 'ssh_fail', user: 'svc-sicherung', ip: '198.51.100.9' },
+      { at, kind: 'ssh_fail', user: `adm-${tag}`, ip: '198.51.100.9' },
+      { at, kind: 'ssh_fail', user: 'root', ip: '198.51.100.9' },
+      { at, kind: 'decoy_file', user: 'marek', ip: '', detail: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)' },
+    ];
+    const r = await send({ agent_version: '1.4.0', hardening: null, logins });
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(r.body)).toMatchObject({ logins: 3, decoys: 3 });
+    // gleiche Meldung erneut → keine doppelten Treffer
+    expect(JSON.parse((await send({ agent_version: '1.4.0', hardening: null, logins })).body).decoys).toBe(0);
+
+    // Vault-Köder: Anzeigen → Treffer, Aktion läuft normal weiter
+    const v = await call('admin', 'POST', '/api/vault', { kind: 'password', name: `Domänen-Admin alt ${tag}`, username: 'adm', secret: { password: 'geheim-123' } });
+    expect(v.status).toBe(201);
+    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'vault', vault_item_id: v.body.id })).status).toBe(201);
+    const rev = await call('admin', 'POST', `/api/vault/${v.body.id}/reveal`);
+    expect(rev.status).toBe(200);
+    expect(rev.body.secret.password).toBe('geheim-123');
+
+    const d = await call('admin', 'GET', '/api/security/decoys');
+    const mine = d.body.hits.filter((h: any) => h.host_id === hostId || h.detail.includes(tag));
+    expect(mine.map((h: any) => h.kind).sort()).toEqual(['file', 'ssh_user', 'ssh_user', 'vault']);
+    expect(mine.find((h: any) => h.kind === 'file')).toMatchObject({ actor: 'marek', hostname: `sec-${tag}` });
+    expect(mine.find((h: any) => h.kind === 'vault').detail).toContain('Geheimnis angezeigt');
+    const n = await pool.query<{ severity: string }>(`SELECT severity FROM notifications WHERE kind = 'honeytoken.hit' AND (title LIKE $1 OR body LIKE $2)`, [`%sec-${tag}%`, `%${tag}%`]);
+    expect(n.rows).toHaveLength(4);
+    expect(n.rows.every((x) => x.severity === 'error')).toBe(true);
+    // erledigt markieren: einmal, danach 404; löschen darf die Anwendung Treffer nicht ändern
+    const hit = mine[0];
+    expect((await call('admin', 'POST', `/api/security/decoys/hits/${hit.id}/ack`)).status).toBe(200);
+    expect((await call('admin', 'POST', `/api/security/decoys/hits/${hit.id}/ack`)).status).toBe(404);
+    await expect(pool.query("UPDATE honeytoken_hits SET detail = 'x' WHERE id = $1", [hit.id])).rejects.toThrow(/permission denied/);
+    const audit = await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'honeytoken.hit' AND details::text LIKE $1", [`%${tag}%`]);
+    expect(audit.rows[0].n).toBeGreaterThanOrEqual(2);
+    // Köder entfernen
+    const tok = d.body.tokens.find((x: any) => x.username === `adm-${tag}`);
+    expect((await call('admin', 'DELETE', `/api/security/decoys/${tok.id}`)).status).toBe(200);
+    await call('admin', 'DELETE', `/api/vault/${v.body.id}`);
   });
 
   it('Zugriffsüberprüfung: anlegen, entscheiden, erst vollständig abschließen', async () => {

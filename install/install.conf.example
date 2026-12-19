@@ -63,6 +63,11 @@ COCKPIT=no
 COCKPIT_CIDR=all
 # Heap-Härtung GrapheneOS hardened_malloc für sshd, chronyd, rsyslog und die Container: yes (Standard) | no
 HARDENED_MALLOC=yes
+# Anwendungskontrolle (fapolicyd): beobachten (Standard, sperrt nichts, meldet nur) | erzwingen | aus
+# leer = bisheriger Modus. Scharf schalten erst, wenn "sudo anwendungskontrolle bericht" einige Tage leer ist.
+ANWENDUNGSKONTROLLE=
+# Köderdatei mit Lockzugang svc-sicherung unter /root, jeder Lesezugriff = Alarm in der Werkbank: yes (Standard) | no
+KOEDER=
 # Öffentlicher age-Schlüssel für Backups (age1…); privater Schlüssel bleibt offline
 BACKUP_AGE_RECIPIENT=
 # Wer ohne Konto die Statusseite / Zertifikats-Abholung erreichen darf (leer = wie ALLOW_CIDR)

@@ -13,6 +13,7 @@ import { registerDeployAdminRoutes } from './integration.js';
 import type { CertRollout } from '../certRollout.js';
 import { sshPublicFromPrivate } from '../sshPublic.js';
 import { hmacFor, hygieneReport } from '../vaultHygiene.js';
+import { vaultDecoyCheck } from './honeytokens.js';
 
 const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
 
@@ -182,6 +183,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
       secret = pub ? { publicKey: pub.publicKey, fingerprint: pub.fingerprint } : {};
     }
     await writeAudit(pool, req, { action: 'vault.reveal', entityType: 'vault', entityId: id, details: { name: row.name, fields: Object.keys(secret).join(',') } });
+    await vaultDecoyCheck(pool, req, id, row.kind === 'ssh' ? 'SSH-Schlüssel angezeigt' : 'Geheimnis angezeigt');
     return { secret };
   });
 
@@ -192,6 +194,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const pem = (await crypto.unseal(id, { keyId: row.enc_key_id, iv: row.enc_iv, tag: row.enc_tag, data: row.enc_data }))['certPem'];
     if (!pem) throw notFound();
     await writeAudit(pool, req, { action: 'vault.download', entityType: 'vault', entityId: id, details: { name: row.name, what: 'cert.pem' } });
+    await vaultDecoyCheck(pool, req, id, 'Zertifikat heruntergeladen');
     reply.header('Content-Type', 'application/x-pem-file');
     reply.header('Content-Disposition', `attachment; filename="${row.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80)}.pem"`);
     return pem;

@@ -115,7 +115,8 @@ WANT="${GIT_TAG}-${GIT_COMMIT:0:7}"
 if [[ -f "$LIB" && "$(cat "$STATE/version" 2>/dev/null)" == "$WANT" ]]; then
   ok "hardened_malloc $WANT bereits gebaut"
 else
-  BUILD="$(mktemp -d)"; trap 'rm -rf "$BUILD"' EXIT
+  # /var/tmp: dort darf root auch bei scharfer Anwendungskontrolle (fapolicyd) bauen und die Bibliothek testen
+  BUILD="$(mktemp -d -p /var/tmp hardened-malloc.XXXXXX)"; trap 'rm -rf "$BUILD"' EXIT
   if [[ -f "$SRC/h_malloc.c" ]]; then
     cp -a "$SRC/." "$BUILD/"
   else
@@ -147,6 +148,8 @@ else
     install -D -m 0755 -o root -g root "$BUILD/out/libhardened_malloc.so" "$LIB"
     restorecon -F "$LIB" 2>/dev/null || true
     [[ -x /usr/local/sbin/aide-abgleich ]] && /usr/local/sbin/aide-abgleich --eigene "$LIB" 2>/dev/null || true
+    # Anwendungskontrolle (fapolicyd): neue Bibliothek in die Vertrauensliste, sonst wird sie im scharfen Modus nicht geladen
+    [[ -x /usr/local/sbin/anwendungskontrolle ]] && /usr/local/sbin/anwendungskontrolle vertrauen >/dev/null 2>&1 || true
     echo "$WANT" > "$STATE/version"
     ok "hardened_malloc $WANT gebaut: $LIB"
   else

@@ -108,6 +108,23 @@ export function demoSecurity(method: string, path: string, q: URLSearchParams, b
     }
     return { events: list, top: [...agg.values()].sort((a, b) => b.n - a.n).slice(0, 10), days };
   }
+  if (path === '/api/security/decoys' && method === 'GET') {
+    const h = (id: string) => ctx.hosts.find((x) => x.id === id) ?? ctx.hosts[0]!;
+    return {
+      tokens: [
+        { id: 'k1', kind: 'ssh_user', username: 'svc-sicherung', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Lockzugang aus der Köderdatei der Server-Härtung (koeder.sh, KOEDER_KONTO)', created_by: 'system', created_at: ago(60 * 24 * 2), hits: 2, last_hit: ago(47) },
+        { id: 'k2', kind: 'vault', username: null, vault_item_id: 'v-koeder', vault_name: 'Domänen-Admin (alt, nicht mehr nutzen)', vault_kind: 'password', note: 'Im Vault, Kategorie Windows', created_by: 'mbeispiel', created_at: ago(60 * 24), hits: 0, last_hit: null },
+        { id: 'k3', kind: 'ssh_user', username: 'adm-notfall', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Doku-Seite „Notfallzugänge 2023“', created_by: 'mbeispiel', created_at: ago(60 * 24 * 5), hits: 0, last_hit: null },
+      ],
+      hits: [
+        { id: '3', token_id: null, kind: 'file', at: ago(12), host_id: h('h4').id, hostname: h('h4').hostname, actor: 'tadmin', src_ip: null, detail: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', acknowledged_at: null, acknowledged_by: null, token_label: null },
+        { id: '2', token_id: 'k1', kind: 'ssh_user', at: ago(47), host_id: h('h4').id, hostname: h('h4').hostname, actor: 'svc-sicherung', src_ip: '10.20.50.7', detail: 'SSH-Anmeldeversuch', acknowledged_at: null, acknowledged_by: null, token_label: 'svc-sicherung' },
+        { id: '1', token_id: 'k1', kind: 'ssh_user', at: ago(60 * 26), host_id: h('h1').id, hostname: h('h1').hostname, actor: 'svc-sicherung', src_ip: '10.10.0.21', detail: 'SSH-Anmeldeversuch', acknowledged_at: ago(60 * 25), acknowledged_by: 'mbeispiel', token_label: 'svc-sicherung' },
+      ],
+      open: 2, retentionDays: 365,
+    };
+  }
+  if (path.startsWith('/api/security/decoys')) return { ok: true, id: 'neu' };
   if (path === '/api/access-reviews' && method === 'GET') {
     const sum = (r: AccessReview) => ({ id: r.id, period: r.period, created_at: r.created_at, created_by: r.created_by, completed_at: r.completed_at, completed_by: r.completed_by,
       people: r.items.length, decided: r.items.filter((x) => x.decision).length, removals: r.items.filter((x) => x.decision === 'remove').length });

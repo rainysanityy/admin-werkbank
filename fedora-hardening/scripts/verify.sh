@@ -17,6 +17,8 @@ rec()  { [[ -n "${VERIFY_JSON:-}" ]] && printf '{"section":"%s","title":"%s","st
 pass() { printf '  \033[32mPASS\033[0m  %s%s\n' "$1" "${2:+ – $2}"; rec "$1" pass "${2:-}"; }
 fail() { printf '  \033[31mFAIL\033[0m  %s%s\n' "$1" "${2:+ – $2}"; fails=$((fails+1)); rec "$1" fail "${2:-}"; }
 na()   { printf '  \033[33mN/A \033[0m  %s – %s\n' "$1" "$2"; nas=$((nas+1)); rec "$1" na "$2"; }
+# warn: umgesetzt, aber noch nicht vollständig wirksam (z. B. Beobachtungsmodus, erst nach Neustart) – keine Abweichung
+warn() { printf '  \033[33mWARN\033[0m  %s – %s\n' "$1" "$2"; rec "$1" warn "$2"; }
 # skip: bewusst NICHT umgesetzte Anforderung – mit Begründung bzw. Kompensation (zählt nicht als Abweichung)
 skip() { printf '  \033[36mSKIP\033[0m  %s – %s\n' "$1" "$2"; skips=$((skips+1)); rec "$1" skip "$2"; }
 chk()  { if eval "$2" &>/dev/null; then pass "$1" "${3:-}"; else fail "$1" "${3:-}"; fi; }
@@ -297,6 +299,32 @@ skip "Virenschutz (ClamAV)" "Server ohne Dateiablage für Endnutzer und ohne E-M
 skip "fail2ban / IP-Sperren" "Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx."
 opt "USBGuard (USB-Geräte freigeben)" 'systemctl is-active usbguard' \
   "Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren."
+# Anwendungskontrolle (anwendungskontrolle.sh): Modus beobachten = fapolicyd protokolliert nur, was gesperrt würde
+AK_M=$(tr -cd 'a-z' < /etc/anwendungskontrolle/modus 2>/dev/null)
+if [[ $IS_WSL == yes ]]; then na "Anwendungskontrolle (fapolicyd)" "im WSL-Kernel nicht verlässlich verfügbar"
+elif [[ "$AK_M" == aus ]]; then
+  skip "Anwendungskontrolle (fapolicyd)" "Bewusst aus (ANWENDUNGSKONTROLLE=aus). Kompensation: SELinux enforcing, noexec auf /tmp und /dev/shm, AIDE-Integritätsprüfung, nur signierte Pakete."
+elif ! systemctl is-active -q fapolicyd 2>/dev/null; then
+  fail "Anwendungskontrolle (fapolicyd)" "fapolicyd läuft nicht$([[ -z "$AK_M" ]] && echo ' (nicht eingerichtet)') – Härtung erneut anwenden oder sudo anwendungskontrolle einrichten"
+else
+  ak_d=$(journalctl -q --no-pager -o cat -t fapolicyd --since -7d 2>/dev/null | grep 'dec=deny')
+  ak_n=$(grep -c . <<<"$ak_d")
+  ak_top=$(awk '{p=""; for(i=1;i<=NF;i++) if($i ~ /^path=/) p=substr($i,6); n[p]++} END{for(k in n) printf "%d\t%s\n", n[k], k}' <<<"$ak_d" | sort -rn | head -3 | cut -f2 | paste -sd, - | sed 's/,/, /g')
+  if [[ "$AK_M" == erzwingen ]]; then
+    pass "Anwendungskontrolle (fapolicyd)" "scharf: nur Programme aus signierten Paketen und der Vertrauensliste; ${ak_n} Sperre(n) in 7 Tagen${ak_top:+ (${ak_top})}"
+  elif (( ak_n == 0 )); then
+    warn "Anwendungskontrolle (fapolicyd)" "Beobachtungsmodus, keine möglichen Sperren in 7 Tagen – jetzt scharf schalten: sudo anwendungskontrolle erzwingen"
+  else
+    warn "Anwendungskontrolle (fapolicyd)" "Beobachtungsmodus: ${ak_n} Zugriff(e) wären in 7 Tagen gesperrt worden (${ak_top}). Prüfen: sudo anwendungskontrolle bericht"
+  fi
+fi
+# Köderdatei (koeder.sh): Lesezugriff = Alarm in der Werkbank
+KD=$(awk -F= '$1=="KOEDER_DATEI"{print $2}' /etc/werkbank-koeder/koeder.env 2>/dev/null)
+if [[ $IS_WSL == yes ]]; then na "Köderdatei mit Alarm" "auditd im WSL-Kernel nicht verfügbar"
+elif [[ -f /etc/werkbank-koeder/aus ]]; then skip "Köderdatei mit Alarm" "Bewusst aus (KOEDER=no). Kompensation: Anmeldeüberwachung in der Werkbank, auditd-Regeln für Zugangsdaten."
+elif [[ -z "$KD" || ! -s "$KD" ]]; then fail "Köderdatei mit Alarm" "nicht eingerichtet – Härtung erneut anwenden oder sudo ./koeder.sh --einrichten (fedora-hardening/scripts)"
+elif auditctl -l 2>/dev/null | grep -q 'werkbank-koeder'; then pass "Köderdatei mit Alarm" "${KD}, jeder Lesezugriff wird gemeldet"
+else warn "Köderdatei mit Alarm" "${KD} angelegt, die Audit-Regel greift nach dem nächsten Neustart (Regeln sind unveränderlich)"; fi
 if [[ $(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null) == 1 ]]; then pass "IPv6 deaktiviert"
 else skip "IPv6 deaktiviert" "IPv6 bleibt an (Standard der Distribution, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet."; fi
 

@@ -157,6 +157,8 @@ if [[ "$IS_NODE" == yes ]]; then
   ok "PostgreSQL ${PG_MAJOR} (${PGBIN})"
 fi
 # etcd: Fedora hat ein Paket, AlmaLinux/EPEL 10 nicht → offizielle Version von GitHub, Prüfsumme fest im Skript
+# Anwendungskontrolle (fapolicyd, anwendungskontrolle.sh): neue eigene Programme/Python-Dateien in die Vertrauensliste
+ak_vertrauen() { [[ -x /usr/local/sbin/anwendungskontrolle ]] && /usr/local/sbin/anwendungskontrolle vertrauen >/dev/null 2>&1 || true; }
 ETCD_VERSION="${ETCD_VERSION:-3.6.18}"
 declare -A ETCD_SHA256=(
   [amd64]=3482439e0971c6f538b477356fc86825c3a792d2a8d5e67b15550b552e35f3cb
@@ -179,6 +181,7 @@ else
     install -m 0755 -o root -g root "${t}/etcd" "${t}/etcdctl" /usr/local/bin/
     rm -rf "$t"
     restorecon -F /usr/local/bin/etcd /usr/local/bin/etcdctl 2>/dev/null || true
+    ak_vertrauen
     [[ -x /usr/local/sbin/aide-abgleich ]] && /usr/local/sbin/aide-abgleich --eigene /usr/local/bin/etcd /usr/local/bin/etcdctl 2>/dev/null || true
   fi
   id etcd &>/dev/null || useradd --system --no-create-home --home-dir /var/lib/etcd-werkbank --shell /sbin/nologin etcd
@@ -335,9 +338,12 @@ fi
 step "5. PostgreSQL + Patroni (synchrone Kopie, automatische Umschaltung)"
 if [[ ! -x /opt/patroni/bin/patroni ]] || ! grep -q "$PATRONI_VERSION" <<<"$(/opt/patroni/bin/patroni --version 2>/dev/null)"; then
   python3 -m venv /opt/patroni
+  ak_vertrauen   # pip im neuen venv muss bei scharfer Anwendungskontrolle laufen dürfen
   /opt/patroni/bin/pip install -q --upgrade pip >/dev/null
+  ak_vertrauen
   /opt/patroni/bin/pip install -q "patroni[etcd3,psycopg3]==${PATRONI_VERSION}" "psycopg[binary]>=3.2,<4" \
     || die "Patroni ${PATRONI_VERSION} konnte nicht installiert werden (pip über PROXY_URL? pypi.org erreichbar?)"
+  ak_vertrauen
   ok "Patroni $(/opt/patroni/bin/patroni --version | awk '{print $2}') in /opt/patroni"
 else ok "Patroni ${PATRONI_VERSION} vorhanden"; fi
 ln -sf /opt/patroni/bin/patronictl /usr/local/bin/patronictl

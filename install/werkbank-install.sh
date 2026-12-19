@@ -284,15 +284,30 @@ apply_hmalloc() {
     "${SRC}/fedora-hardening/scripts/hardened-malloc.sh" || warn "hardened_malloc nicht eingerichtet"
   fi
 }
+# Anwendungskontrolle (fapolicyd) und Köderdatei auch bei --update nachziehen; ohne Angabe bleibt der bisherige Zustand
+apply_sec() {
+  local ak="${ANWENDUNGSKONTROLLE:-}" p
+  install -d -m 0755 /etc/anwendungskontrolle; touch /etc/anwendungskontrolle/pfade
+  for p in "$SRC" "$APP_DIR"; do
+    if ! grep -qxF "$p" /etc/anwendungskontrolle/pfade; then printf '%s\n' "$p" >> /etc/anwendungskontrolle/pfade; fi
+  done
+  if [[ "$ak" =~ ^(aus|no|nein)$ ]]; then "${SRC}/fedora-hardening/scripts/anwendungskontrolle.sh" aus || true
+  else "${SRC}/fedora-hardening/scripts/anwendungskontrolle.sh" einrichten "$ak" || warn "Anwendungskontrolle nicht eingerichtet"; fi
+  if [[ "${KOEDER:-}" =~ ^(no|nein|0)$ ]]; then [[ -f /etc/werkbank-koeder/aus ]] || "${SRC}/fedora-hardening/scripts/koeder.sh" --entfernen
+  elif [[ -n "${KOEDER:-}" || ! -f /etc/werkbank-koeder/aus ]]; then
+    "${SRC}/fedora-hardening/scripts/koeder.sh" --einrichten || warn "Köderdatei nicht eingerichtet"
+  fi
+}
 if [[ "$UPDATE" == yes ]]; then
-  ok "übersprungen (--update)"; apply_ntp; apply_log; apply_hmalloc
+  ok "übersprungen (--update)"; apply_ntp; apply_log; apply_hmalloc; apply_sec
 elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
-  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log; apply_hmalloc
+  ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log; apply_hmalloc; apply_sec
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
       INSTALL_PODMAN=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
       CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" LOG_CLIENT_PAKET="$LOG_CLIENT_PAKET" \
       COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" HARDENED_MALLOC="$HARDENED_MALLOC" \
+      ANWENDUNGSKONTROLLE="${ANWENDUNGSKONTROLLE:-}" KOEDER="${KOEDER:-}" \
       "${SRC}/fedora-hardening/scripts/harden.sh"
   done_mark harden
   ok "Härtung abgeschlossen (Protokoll: /var/log/werkbank-hardening.log)"
@@ -362,6 +377,8 @@ chmod 0750 "$APP_DIR"
 restorecon -RF "$APP_DIR" 2>/dev/null || true
 install -m 0755 -o root -g root "${APP_DIR}/install/werkbank-ctl" /usr/local/sbin/werkbank-ctl
 restorecon -F /usr/local/sbin/werkbank-ctl 2>/dev/null || true
+# Anwendungskontrolle: neue/geänderte Python-Skripte und Programme der Anwendung in die Vertrauensliste
+[[ -x /usr/local/sbin/anwendungskontrolle ]] && /usr/local/sbin/anwendungskontrolle vertrauen >/dev/null 2>&1 || true
 ok "Dateien kopiert (Version $(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${APP_DIR}/backend/package.json" | head -n1))"
 
 if [[ "$HA_ROLLE" == knoten2 && -n "$HA_PAKET" && -r "$HA_PAKET" ]]; then

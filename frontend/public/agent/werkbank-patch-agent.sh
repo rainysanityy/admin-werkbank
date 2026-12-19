@@ -20,6 +20,7 @@
 #                                               läuft ab 1.2 die Härtungsprüfung /usr/local/sbin/werkbank-security-check)
 #                                             LOGINS=1 (Anmeldungen aus dem Journal melden, 0 = aus)
 #   /var/lib/werkbank-agent/journal.cursor  bis wohin das Journal schon gemeldet ist
+#   /var/lib/werkbank-agent/koeder.checkpoint  bis wohin Zugriffe auf die Köderdatei (koeder.sh, auditd) gemeldet sind (ab 1.4)
 #
 #   werkbank-patch-agent                 einmal melden
 #   werkbank-patch-agent --dry-run       nur anzeigen, was gemeldet würde
@@ -29,7 +30,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 
-VERSION="1.3.1"
+VERSION="1.4.0"
 STATE_DIR="${WERKBANK_AGENT_STATE_DIR:-/var/lib/werkbank-agent}"
 MAX_LOGINS=2000
 CONF_DIR="${WERKBANK_AGENT_CONF_DIR:-/etc/werkbank-agent}"
@@ -159,7 +160,7 @@ AUTO_UPD=""; declare -a REASONS=() SERVICES=() KERNELS=() REPOS=()
 HISTORY=""                 # Zeilen "JJJJ-MM-TT Anzahl"
 
 PMERR="$(mktemp)"; HDR=""; CHECK_JSON=""
-trap 'rm -f "$PMERR" ${HDR:+"$HDR"} ${CHECK_JSON:+"$CHECK_JSON"}' EXIT
+trap 'rm -f "$PMERR" ${HDR:+"$HDR"} ${CHECK_JSON:+"$CHECK_JSON"} ${DECOY_CKPT_NEW:+"$DECOY_CKPT_NEW"}' EXIT
 # Fehlerausgabe des Paketmanagers zeigen, wenn er wirklich scheitert (dnf: 100 = Updates vorhanden)
 pm_fail() { log "$1 fehlgeschlagen (Exit $2): $(tail -n 5 "$PMERR" | tr '\n' ' ')"; }
 
@@ -398,6 +399,36 @@ if [ "$LOGINS" = "1" ]; then
     [ -n "$LOGIN_JSON" ] && LOGIN_N=$(( $(tr -cd '{' <<<"$LOGIN_JSON" | wc -c) ))
   fi
 fi
+# Köderdatei (koeder.sh der Härtung): jeder Zugriff seit dem letzten Lauf aus dem Audit-Protokoll (Schlüssel werkbank-koeder).
+# ausearch merkt sich die Stelle in einer Prüfpunktdatei; übernommen wird sie erst, wenn die Werkbank den Bericht angenommen hat.
+DECOY_CKPT_NEW=""; DECOY_N=0
+if [ "$LOGINS" = "1" ] && [ -r /etc/werkbank-koeder/koeder.env ] && command -v ausearch >/dev/null 2>&1; then
+  DECOY_CKPT_NEW="$(mktemp)"
+  [ -s "$STATE_DIR/koeder.checkpoint" ] && cp "$STATE_DIR/koeder.checkpoint" "$DECOY_CKPT_NEW" || : > "$DECOY_CKPT_NEW"
+  [ -s "$DECOY_CKPT_NEW" ] || rm -f "$DECOY_CKPT_NEW"   # ohne Prüfpunkt: alles Vorhandene (ausearch legt die Datei an)
+  arc=0; aout="$(ausearch --input-logs -k werkbank-koeder --checkpoint "$DECOY_CKPT_NEW" 2>/dev/null)" || arc=$?
+  if [ "$arc" -ge 10 ]; then   # Prüfpunkt ungültig (Protokoll rotiert) – ab heute neu
+    rm -f "$DECOY_CKPT_NEW"; arc=0; aout="$(ausearch --input-logs -k werkbank-koeder -ts today --checkpoint "$DECOY_CKPT_NEW" 2>/dev/null)" || arc=$?
+  fi
+  # je Ereignis: Zeit (Epoche), auid, uid, Programm, Datei, Systemaufruf
+  while IFS=$'\t' read -r ep auid uid exe path sc; do
+    [ -n "$ep" ] || continue
+    if [ "$auid" = 4294967295 ] || [ -z "$auid" ]; then who="$(getent passwd "$uid" | cut -d: -f1)"; who="${who:-uid $uid}"
+    else who="$(getent passwd "$auid" | cut -d: -f1)"; who="${who:-auid $auid}"; fi
+    u_name="$(getent passwd "$uid" | cut -d: -f1 || true)"
+    det="Zugriff auf ${path:-die Köderdatei} mit ${exe:-?} (als ${u_name:-uid $uid}, Systemaufruf ${sc:-?})"
+    ev="{\"at\":\"$(date -d "@${ep%%.*}" --iso-8601=seconds)\",\"kind\":\"decoy_file\",\"user\":$(json_str "${who:0:64}"),\"ip\":\"\",\"detail\":$(json_str "${det:0:300}")}"
+    LOGIN_JSON="${LOGIN_JSON:+${LOGIN_JSON},}${ev}"; DECOY_N=$((DECOY_N + 1))
+    [ "$DECOY_N" -ge 200 ] && break
+  done < <(awk '
+    function val(k,   r) { r = ""; if (match($0, " " k "=[^ ]+")) { r = substr($0, RSTART + length(k) + 2, RLENGTH - length(k) - 2) } gsub(/"/, "", r); return r }
+    /^type=SYSCALL/ { if (match($0, /audit\([0-9.]+:/)) ep = substr($0, RSTART + 6, RLENGTH - 7)
+                      auid = val("auid"); uid = val("uid"); exe = val("exe"); sc = val("syscall") }
+    /^type=PATH/ && path == "" { n = val("name"); if (n ~ /^\//) path = n }
+    /^----/ { if (ep != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", ep, auid, uid, exe, path, sc; ep = ""; path = "" }
+    END { if (ep != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", ep, auid, uid, exe, path, sc }' <<<"$aout")
+  [ "$DECOY_N" -gt 0 ] && log "Köderdatei: ${DECOY_N} Zugriff(e) – werden als Alarm gemeldet"
+fi
 SEC_BODY="{\"agent_version\":$(json_str "$VERSION"),\"hardening\":${HARD_JSON},\"logins\":[${LOGIN_JSON}],\"logins_error\":$(json_str "${LOGIN_ERR:0:200}")}"
 
 if [ "$DRY" -eq 1 ]; then
@@ -433,7 +464,8 @@ if [ "$rc" -ne 0 ]; then log "Sicherheitsbericht nicht gesendet (curl Exit ${rc}
 else
   case "$code" in
     200) echo "Sicherheit: Härtung $([ "$HARD_JSON" = null ] && echo 'kein Bericht' || echo gemeldet), ${LOGIN_N} Anmeldeereignisse${LOGIN_ERR:+ (Journal: $LOGIN_ERR)}"
-         if [ -n "$NEW_CURSOR" ]; then install -d -m 0700 "$STATE_DIR"; printf '%s\n' "$NEW_CURSOR" > "$STATE_DIR/journal.cursor"; fi ;;
+         if [ -n "$NEW_CURSOR" ]; then install -d -m 0700 "$STATE_DIR"; printf '%s\n' "$NEW_CURSOR" > "$STATE_DIR/journal.cursor"; fi
+         if [ -n "$DECOY_CKPT_NEW" ] && [ -s "$DECOY_CKPT_NEW" ]; then install -d -m 0700 "$STATE_DIR"; mv -f "$DECOY_CKPT_NEW" "$STATE_DIR/koeder.checkpoint"; fi ;;
     404) log "Werkbank kennt den Sicherheitsbericht noch nicht (älter als 1.1) – nur Patch-Stand gemeldet" ;;
     *) log "Sicherheitsbericht: Werkbank antwortet mit HTTP $code" ;;
   esac

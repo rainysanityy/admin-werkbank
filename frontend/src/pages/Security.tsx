@@ -4,6 +4,7 @@
  *  - Anmeldungen: fehlgeschlagene SSH-/sudo-Anmeldungen und SSH-Anmeldungen, Glocke bei Häufungen und außerhalb der Arbeitszeit.
  *  - Zugriffsprüfung: einmal im Quartal je Person „bleibt“ oder „entziehen“ für Werkbank, Service-Portal und Keycloak, PDF mit Unterschrift.
  *  - Patch-Stand (vorher unter Server & IPs) sowie SSH- und RDP-Sitzungen mit Aufzeichnungen.
+ *  - Köder (Honeytokens): Köder-Konten, Köder im Vault, Köderdatei der Server – jede Benutzung ist ein Alarm.
  */
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
@@ -18,20 +19,21 @@ import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
 import { HeapChip, HeapPanel, heapText } from './hardening/HeapHardening';
 import { RecordingRetention } from './RecordingRetention';
+import { SecurityDecoys } from './SecurityDecoys';
 import { HardeningExport, PrintSheet, STATUS_LABEL, usePrintView } from './hardening/HardeningExport';
 
 const SshSessions = lazy(() => import('./Ssh').then((m) => ({ default: m.SshSessions })));
 const RdpSessions = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpSessions })));
 const Patches = lazy(() => import('./Patches'));
 
-type Tab = 'hardening' | 'logins' | 'access' | 'patches' | 'ssh' | 'rdp';
+type Tab = 'hardening' | 'logins' | 'access' | 'decoys' | 'patches' | 'ssh' | 'rdp';
 
 export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
-  const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews />
+  const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews /> : tab === 'decoys' ? <SecurityDecoys />
     : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <><RecordingRetention kind="ssh" /><SshSessions /></> : <><RecordingRetention kind="rdp" /><RdpSessions /></>}</Suspense>;
   return (
     <>
-      <PageHead title="Sicherheit" sub="Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und aufgezeichnete Sitzungen">
+      <PageHead title="Sicherheit" sub="Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal, Köder mit Alarm und aufgezeichnete Sitzungen">
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
       </PageHead>
       <nav className="tabs" aria-label="Bereiche">
@@ -39,6 +41,7 @@ export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
         <NavLink to="/sicherheit/patches" className="tab"><Icon name="shield" size={20} /> Patch-Stand</NavLink>
         <NavLink to="/sicherheit/anmeldungen" className="tab"><Icon name="fingerprint" size={20} /> Anmeldungen</NavLink>
         <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink>
+        <NavLink to="/sicherheit/koeder" className="tab"><Icon name="bug" size={20} /> Köder</NavLink>
         <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink>
         <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink>
       </nav>

@@ -19,6 +19,7 @@ import { notify } from '../notify.js';
 import { parsePkcs12 } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
+import { vaultDecoyCheck } from './honeytokens.js';
 
 export const MAX_PIN_FAILS = 5;
 const b64url = (b: Buffer) => b.toString('base64url');
@@ -84,6 +85,7 @@ export function registerShareAdminRoutes(app: FastifyInstance, pool: pg.Pool, cr
     if (!item) throw notFound();
     if (item.kind !== 'tls' && item.kind !== 'smime') throw new HttpError(400, 'Bereitstellen ist nur für TLS- und S/MIME-Zertifikate möglich', 'share_kind');
     const secret = await crypto.unseal(itemId, { keyId: item.enc_key_id, iv: item.enc_iv, tag: item.enc_tag, data: item.enc_data });
+    await vaultDecoyCheck(pool, req, itemId, 'Zum Abholen bereitgestellt');
     const base = safeName(item.name);
     let payload: { fileName: string; mime: string; dataB64: string; password?: string };
     if (b.format === 'p12') {

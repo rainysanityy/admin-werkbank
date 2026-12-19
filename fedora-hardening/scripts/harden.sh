@@ -39,6 +39,12 @@
 #     HARDENED_MALLOC  yes (Standard) | no – Heap-Härtung (GrapheneOS hardened_malloc) für sshd, rsyslog,
 #                      chronyd, nginx, keepalived, patroni/PostgreSQL und Wazuh (hardened-malloc.sh);
 #                      "no" entfernt sie wieder und bleibt gespeichert (/etc/hardened-malloc/aus)
+#     ANWENDUNGSKONTROLLE beobachten (Standard beim ersten Mal) | erzwingen | aus – fapolicyd: nur Programme
+#                      aus signierten Paketen bzw. der Vertrauensliste (anwendungskontrolle.sh); ohne Angabe
+#                      bleibt der zuletzt gewählte Modus (/etc/anwendungskontrolle/modus)
+#     KOEDER           yes (Standard) | no – Köderdatei mit Lockzugang (svc-sicherung) unter /root, jeder
+#                      Lesezugriff wird von auditd erfasst und vom Patch-Agenten als Alarm gemeldet
+#     KOEDER_KONTO     Name des Lockzugangs (Standard: svc-sicherung; in der Werkbank als Köder eingetragen)
 #
 #  WSL2 (Fedora unter Windows) wird erkannt: alles, was der WSL-Kernel kann, wird
 #  wie auf einem echten Server umgesetzt. Nicht möglich sind SELinux und auditd
@@ -663,6 +669,32 @@ if [[ "$HARDENED_MALLOC" =~ ^(no|nein|0)$ ]]; then
 else
   "${HERE}/hardened-malloc.sh" || warn "hardened_malloc konnte nicht eingerichtet werden"
 fi
+
+# -----------------------------------------------------------------------------
+step "14e. Anwendungskontrolle: nur vertraute Programme (fapolicyd) (SYS.1.3.A10, OPS.1.1.4)"
+AK_MODUS="${ANWENDUNGSKONTROLLE:-$(tr -cd 'a-z' < /etc/anwendungskontrolle/modus 2>/dev/null || true)}"
+AK_MODUS="${AK_MODUS:-beobachten}"
+case "$AK_MODUS" in yes|ja|an) AK_MODUS=beobachten ;; no|nein) AK_MODUS=aus ;; esac
+if [[ "$IS_WSL" == yes ]]; then
+  warn "WSL2: Anwendungskontrolle (fapolicyd) übersprungen"
+elif [[ ! "$AK_MODUS" =~ ^(beobachten|erzwingen|aus)$ ]]; then
+  warn "ANWENDUNGSKONTROLLE='${AK_MODUS}' unbekannt (beobachten|erzwingen|aus) – übersprungen"
+else
+  # Ordner mit eigenen Programmen/Python-Skripten: Anwendung und der Klon, aus dem die Härtung läuft
+  install -d -m 0755 /etc/anwendungskontrolle
+  touch /etc/anwendungskontrolle/pfade
+  for p in "$(cd "${HERE}/../.." && pwd)" "$([[ "$SERVER_ROLE" == werkbank ]] && echo "$APP_DIR")"; do
+    if [[ -n "$p" ]] && ! grep -qxF "$p" /etc/anwendungskontrolle/pfade; then printf '%s\n' "$p" >> /etc/anwendungskontrolle/pfade; fi
+  done
+  if [[ "$AK_MODUS" == aus ]]; then "${HERE}/anwendungskontrolle.sh" aus || true
+  else "${HERE}/anwendungskontrolle.sh" einrichten "$AK_MODUS" || warn "Anwendungskontrolle konnte nicht eingerichtet werden"; fi
+fi
+
+# -----------------------------------------------------------------------------
+step "14f. Köderdatei: Lockzugang mit Alarm bei jedem Lesezugriff (OPS.1.1.5, DER.1)"
+KOEDER="${KOEDER:-$([[ -f /etc/werkbank-koeder/aus ]] && echo no || echo yes)}"
+"${HERE}/koeder.sh" "$([[ "$KOEDER" =~ ^(no|nein|0)$ ]] && echo --entfernen || echo --einrichten)" \
+  || warn "Köderdatei konnte nicht eingerichtet werden"
 
 # -----------------------------------------------------------------------------
 # Stündliche Server-Prüfung (Einstellungen → Härtung in der Werkbank)

@@ -27,6 +27,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'Sicherheit: Härtung aller Server', link: '/sicherheit', icon: 'shield_check', admin: true, words: 'bsi härtung server bericht pdf' },
   { title: 'Sicherheit: Anmeldungen', link: '/sicherheit/anmeldungen', icon: 'fingerprint', admin: true, words: 'ssh sudo fehlversuche login brute force' },
   { title: 'Zugriffsüberprüfung', link: '/sicherheit/zugriffe', icon: 'user_check', admin: true, words: 'rezertifizierung rollen quartal rechte' },
+  { title: 'Sicherheit: Köder', link: '/sicherheit/koeder', icon: 'bug', admin: true, words: 'honeytoken köder alarm lockzugang falle canary' },
   { title: 'Lager', link: '/lager', icon: 'package', page: 'lager', words: 'bestand' },
   { title: 'Lager: Geräte', link: '/lager/geraete', icon: 'laptop', page: 'lager' },
   { title: 'Dokumentation', link: '/werkzeuge/doku', icon: 'book', page: 'doku', words: 'konzepte handbuch' },

@@ -206,6 +206,16 @@ export const SNIPPET_BUILTINS: BuiltinSnippet[] = [
     ],
   },
   {
+    key: 'anwendungskontrolle-bericht', rev: 1, name: 'Anwendungskontrolle: Bericht (fapolicyd)', category: 'Härtung prüfen', chain: 'seq', run: true,
+    description: 'Modus der Anwendungskontrolle und was in den letzten 7 Tagen gesperrt wurde bzw. im Beobachtungsmodus gesperrt worden wäre (Programm → Datei). Nur auf Servern mit der Härtung (harden.sh). Eigene Programme aufnehmen: sudo anwendungskontrolle vertrauen /pfad',
+    steps: [s('sudo /usr/local/sbin/anwendungskontrolle status'), s('sudo /usr/local/sbin/anwendungskontrolle bericht 7')],
+  },
+  {
+    key: 'anwendungskontrolle-erzwingen', rev: 1, name: 'Anwendungskontrolle scharf schalten', category: 'Härtung einstellen', chain: 'and', run: true,
+    description: 'Schaltet fapolicyd vom Beobachtungsmodus in den scharfen Modus: Programme, die weder aus einem signierten Paket noch aus der Vertrauensliste stammen, starten nicht mehr. Bricht ab, wenn es in den letzten 7 Tagen mögliche Sperren gab. Zurück: sudo anwendungskontrolle beobachten',
+    steps: [s('sudo /usr/local/sbin/anwendungskontrolle erzwingen', true), s('sudo /usr/local/sbin/anwendungskontrolle status')],
+  },
+  {
     key: 'hardening-verify', rev: 2, name: 'Härtung: Gesamtprüfung (verify.sh)', category: 'Härtung prüfen', chain: 'and', run: true,
     description: 'Alle Prüfungen der BSI-Härtung (PASS/FAIL/SKIP). Nur auf Servern, die mit harden.sh gehärtet sind (Werkbank, Portal).',
     steps: [s("if [ -x /usr/local/libexec/werkbank/verify.sh ]; then sudo /usr/local/libexec/werkbank/verify.sh; elif [ -x /usr/local/libexec/srp/verify.sh ]; then sudo /usr/local/libexec/srp/verify.sh; else echo 'verify.sh fehlt: Server ist nicht mit harden.sh gehärtet – „Härtungsprüfung laden, ausführen und melden“ nutzen.'; fi")],

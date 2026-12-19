@@ -28,6 +28,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerHostOrder } from './hostOrder.js';
 import { registerSshSnippetRoutes } from './sshSnippets.js';
+import { vaultDecoyCheck } from './honeytokens.js';
 
 export interface SshOptions {
   pool: pg.Pool;
@@ -190,6 +191,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     const id = rows[0]!.id;
     await writeAudit(pool, req, { action: 'ssh.session.create', entityType: 'ssh', entityId: id,
       details: { host: host.hostname, ip: host.ip, port: b.port, login: b.login_user, key: key.name } });
+    await vaultDecoyCheck(pool, req, b.vault_id, `SSH-Verbindung zu ${host.hostname} damit gestartet`);
     reply.code(201);
     return { id, ticket, expiresIn: 30 };
   });

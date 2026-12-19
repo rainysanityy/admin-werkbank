@@ -492,6 +492,15 @@ export interface HostHardening {
 }
 export type LoginKind = 'ssh_fail' | 'ssh_ok' | 'sudo_fail';
 export interface LoginEvent { id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
+export interface Honeytoken {
+  id: string; kind: 'ssh_user' | 'vault'; username: string | null; vault_item_id: string | null; vault_name: string | null; vault_kind: string | null;
+  note: string; created_by: string; created_at: string; hits: number; last_hit: string | null;
+}
+export interface HoneytokenHit {
+  id: string; token_id: string | null; kind: 'ssh_user' | 'vault' | 'file'; at: string; host_id: string | null; hostname: string; actor: string;
+  src_ip: string | null; detail: string; acknowledged_at: string | null; acknowledged_by: string | null; token_label: string | null;
+}
+export interface HoneytokenData { tokens: Honeytoken[]; hits: HoneytokenHit[]; open: number; retentionDays: number }
 export interface LoginList { events: LoginEvent[]; top: { src_ip: string | null; users: string[] | null; n: number; last: string }[]; days: number }
 
 export type ReviewSystem = 'Werkbank' | 'Portal' | 'Keycloak';

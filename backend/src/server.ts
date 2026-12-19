@@ -17,6 +17,7 @@ import { purgeTeamCalendar } from './routes/teamCalendar.js';
 import { offboardingNotices, purgeOffboardings } from './routes/offboarding.js';
 import { runRecordingRetention } from './routes/recordings.js';
 import { parseDays, parseHours, purgeLoginEvents } from './routes/security.js';
+import { purgeHoneytokenHits } from './routes/honeytokens.js';
 import { accessReviewNotice } from './routes/accessReviews.js';
 import { loadAuditKey, verifyChain, writeCheckpoint } from './auditChain.js';
 import { notify } from './notify.js';
@@ -199,6 +200,7 @@ const runNotices = () => runNoticeJob(pool, { hardening: () => readHardeningRepo
   .then(() => taskDueNotices(pool))
   .then(() => offboardingNotices(pool))
   .then(() => purgeLoginEvents(pool, env.LOGIN_EVENTS_DAYS))
+  .then(() => purgeHoneytokenHits(pool))
   .then(() => accessReviewNotice(pool))
   .catch((err) => app.log.error({ err }, 'notice job failed'));
 const noticeTimer = setInterval(runNotices, 60 * 60 * 1000);
