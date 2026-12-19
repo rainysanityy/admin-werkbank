@@ -10,7 +10,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
     apk add --no-cache build-base
 COPY --from=hardened_malloc . /src
-RUN make -C /src -s -j"$(nproc)" CONFIG_NATIVE=false VARIANT=default \
+RUN make -C /src -s -j"$(nproc)" CONFIG_NATIVE=false CONFIG_CXX_ALLOCATOR=false VARIANT=default \
  && install -D -m 0755 /src/out/libhardened_malloc.so /out/libhardened_malloc.so
 
 FROM docker.io/nginxinc/nginx-unprivileged:1.31-alpine

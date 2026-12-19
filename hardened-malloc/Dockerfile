@@ -17,7 +17,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
       apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gcc g++ make libc6-dev; \
     fi
 COPY --from=hardened_malloc . /src
-RUN make -C /src -s -j"$(nproc)" CONFIG_NATIVE=false VARIANT=default \
+RUN make -C /src -s -j"$(nproc)" CONFIG_NATIVE=false CONFIG_CXX_ALLOCATOR=false VARIANT=default \
  && install -D -m 0755 /src/out/libhardened_malloc.so /out/libhardened_malloc.so
 
 FROM ${BASE_IMAGE}
