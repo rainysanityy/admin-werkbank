@@ -172,7 +172,7 @@ jobs:
             echo "::error::werkbank_app darf das Protokoll löschen"; exit 1; fi
 
   quadlet-alma:
-    name: Quadlet-Units auf AlmaLinux 10 (Podman 5)
+    name: Quadlet-Units auf AlmaLinux 10 (Podman)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

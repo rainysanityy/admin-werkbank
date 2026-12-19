@@ -134,9 +134,28 @@ install -d -m 0755 "$ETC" "$PKI" /usr/local/libexec/werkbank-ha
 install -d -m 0700 "$G"
 install -m 0750 "${SRC}/ha/werkbank-ha-ctl" /usr/local/sbin/werkbank-ha
 PKGS="openssl jq curl tar"
-[[ "$IS_NODE" == yes ]] && PKGS+=" postgresql-server postgresql-contrib keepalived python3 python3-pip"
+[[ "$IS_NODE" == yes ]] && PKGS+=" keepalived python3 python3-pip"
 # shellcheck disable=SC2086
 dnf -y -q install $PKGS >/dev/null || die "Pakete konnten nicht installiert werden: ${PKGS} (Proxy?)"
+# PostgreSQL ab 17 (die Dumps stammen aus postgres:17 – pg_restore liest keine neueren Formate).
+# AlmaLinux 10: Standardpaket ist 16, ab 10.1 gibt es postgresql18 in AppStream; Fedora: Standardpaket reicht.
+pg_waehlen() {
+  local p bin v
+  for p in "postgresql18-server postgresql18-contrib" "postgresql-server postgresql-contrib"; do
+    # shellcheck disable=SC2086
+    dnf -y -q install $p >/dev/null 2>&1 || continue
+    bin="$(rpm -ql "${p%% *}" 2>/dev/null | grep -m1 '/bin/postgres$' || true)"
+    [[ -n "$bin" ]] || continue
+    v="$("$bin" --version 2>/dev/null | grep -oE '[0-9]+' | head -n1)"
+    if (( ${v:-0} >= 17 )); then PGBIN="$(dirname "$bin")"; PG_MAJOR="$v"; return 0; fi
+  done
+  return 1
+}
+PGBIN=/usr/bin
+if [[ "$IS_NODE" == yes ]]; then
+  pg_waehlen || die "Kein PostgreSQL ab Version 17 installierbar (AlmaLinux: ab 10.1 Paket postgresql18-server; dnf upgrade?)"
+  ok "PostgreSQL ${PG_MAJOR} (${PGBIN})"
+fi
 # etcd: Fedora hat ein Paket, AlmaLinux/EPEL 10 nicht → offizielle Version von GitHub, Prüfsumme fest im Skript
 ETCD_VERSION="${ETCD_VERSION:-3.6.18}"
 declare -A ETCD_SHA256=(
@@ -168,6 +187,7 @@ fi
 cat > "${ETC}/cluster.env" <<EOF
 # Erzeugt von ha/werkbank-ha.sh am $(date -Is) aus ${CONF} – dort ändern und Installation erneut ausführen
 ROLLE=${HA_ROLLE}
+PGBIN=${PGBIN}
 MY_IP=${MY_IP}
 PARTNER_IP=${PARTNER_IP}
 KNOTEN1_IP=${HA_KNOTEN1_IP}
@@ -321,7 +341,6 @@ if [[ ! -x /opt/patroni/bin/patroni ]] || ! grep -q "$PATRONI_VERSION" <<<"$(/op
   ok "Patroni $(/opt/patroni/bin/patroni --version | awk '{print $2}') in /opt/patroni"
 else ok "Patroni ${PATRONI_VERSION} vorhanden"; fi
 ln -sf /opt/patroni/bin/patronictl /usr/local/bin/patronictl
-PGBIN="$(dirname "$(command -v postgres 2>/dev/null || echo /usr/bin/postgres)")"
 install -d -m 0700 -o postgres -g postgres /var/lib/pgsql/werkbank
 install -d -m 0755 -o postgres -g postgres /run/postgresql
 restorecon -RF /var/lib/pgsql 2>/dev/null || true

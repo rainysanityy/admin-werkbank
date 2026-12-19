@@ -9,7 +9,9 @@ pw() { local v; v="$(cat "${G}/$1")"; [[ "$v" =~ ^[A-Za-z0-9+/=_-]{24,}$ ]] || {
 MIG="$(pw db-migrator)"
 APP="$(pw db-app)"
 BAO="$(pw db-openbao)"
-psql "$CONN" -v ON_ERROR_STOP=1 -q -v mig="$MIG" -v app="$APP" -v bao="$BAO" <<'SQL'
+# PostgreSQL-Programme der vom Installer gewählten Version (cluster.env: PGBIN)
+PGBIN="$(sed -n 's/^PGBIN=//p' /etc/werkbank-ha/cluster.env 2>/dev/null | tail -n1)"
+"${PGBIN:-/usr/bin}/psql" "$CONN" -v ON_ERROR_STOP=1 -q -v mig="$MIG" -v app="$APP" -v bao="$BAO" <<'SQL'
 SELECT format('CREATE ROLE werkbank_migrator LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'mig')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'werkbank_migrator')\gexec
 SELECT format('CREATE ROLE werkbank_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'app')

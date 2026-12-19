@@ -236,23 +236,23 @@ umzug-import)
   ok "Schlüssel der bisherigen Werkbank übernommen (Datenbank-Kennwörter des Clusters bleiben)"
   # 2. Datenbank
   install -m 0600 -o postgres -g postgres "${tmp}/werkbank.dump" "${tmp}/w.dump"
-  runuser -u postgres -- pg_restore -l "${tmp}/w.dump" >/dev/null || die "werkbank.dump ist keine gültige pg_dump-Datei (-Fc)"
-  runuser -u postgres -- psql -h /run/postgresql -v ON_ERROR_STOP=1 -q <<'SQL'
+  runuser -u postgres -- "${PGBIN:-/usr/bin}/pg_restore" -l "${tmp}/w.dump" >/dev/null || die "werkbank.dump ist keine gültige pg_dump-Datei (-Fc)"
+  runuser -u postgres -- "${PGBIN:-/usr/bin}/psql" -h /run/postgresql -v ON_ERROR_STOP=1 -q <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'werkbank' AND pid <> pg_backend_pid();
 DROP DATABASE IF EXISTS werkbank;
 SQL
   # legt Datenbank, Schema und Rechte wieder an (idempotent), dann den Stand einspielen
   runuser -u postgres -- /usr/local/libexec/werkbank-ha/db-einrichten.sh "host=/run/postgresql dbname=postgres" >/dev/null
-  runuser -u postgres -- psql -h /run/postgresql -d werkbank -q -c 'DROP SCHEMA IF EXISTS werkbank CASCADE'
-  runuser -u postgres -- pg_restore -h /run/postgresql -d werkbank --exit-on-error "${tmp}/w.dump" \
+  runuser -u postgres -- "${PGBIN:-/usr/bin}/psql" -h /run/postgresql -d werkbank -q -c 'DROP SCHEMA IF EXISTS werkbank CASCADE'
+  runuser -u postgres -- "${PGBIN:-/usr/bin}/pg_restore" -h /run/postgresql -d werkbank --exit-on-error "${tmp}/w.dump" \
     || die "pg_restore fehlgeschlagen – Datenbank unvollständig. Umzugspaket prüfen und erneut ausführen."
-  ok "Datenbank eingespielt ($(runuser -u postgres -- psql -h /run/postgresql -d werkbank -Atc 'SELECT count(*) FROM werkbank.schema_migrations' 2>/dev/null || echo '?') Migrationen)"
+  ok "Datenbank eingespielt ($(runuser -u postgres -- "${PGBIN:-/usr/bin}/psql" -h /run/postgresql -d werkbank -Atc 'SELECT count(*) FROM werkbank.schema_migrations' 2>/dev/null || echo '?') Migrationen)"
   # 3. OpenBao: Raft-Daten der alten Werkbank in die Cluster-Datenbank übertragen (bao operator migrate)
   if [[ -s "${tmp}/bao-raft.tar" ]]; then
     W="$(getent passwd "$WB_USER" | cut -d: -f6)/umzug-bao"
     rm -rf "$W"; install -d -m 0700 -o "$WB_USER" -g "$WB_USER" "$W" "${W}/raft"
     tar -xf "${tmp}/bao-raft.tar" -C "${W}/raft" --no-same-owner; chown -R "$WB_USER:$WB_USER" "$W"
-    runuser -u postgres -- psql -h /run/postgresql -d openbao -q -c 'DROP TABLE IF EXISTS openbao_kv_store, openbao_ha_locks' 2>/dev/null || true
+    runuser -u postgres -- "${PGBIN:-/usr/bin}/psql" -h /run/postgresql -d openbao -q -c 'DROP TABLE IF EXISTS openbao_kv_store, openbao_ha_locks' 2>/dev/null || true
     conn="$(sed -n 's/^ *connection_url *= *"\(.*\)"$/\1/p' "${S}/openbao/config-ha.hcl")"
     ( umask 077; cat > "${W}/migrate.hcl" <<EOF
 storage_source "raft" {

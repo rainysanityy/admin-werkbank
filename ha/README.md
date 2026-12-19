@@ -19,7 +19,7 @@ entscheidende Stimme; es darf die Zeugen-VM des Keycloak-Clusters sein.
 | Baustein | Aufgabe |
 |---|---|
 | etcd (3 Stimmen) | entscheidet, welcher Knoten Leader ist; ohne Mehrheit schreibt niemand (kein „Split Brain“) |
-| Patroni + PostgreSQL (Paket der Distribution, AlmaLinux 10: postgresql-server) | Datenbank der Werkbank und von OpenBao, synchrone Kopie auf dem Partner |
+| Patroni + PostgreSQL (Paket der Distribution, mindestens 17: auf AlmaLinux 10 `postgresql18-server`, da 16 Standard ist und die Dumps aus 17 kommen; Pfad als `PGBIN` in cluster.env) | Datenbank der Werkbank und von OpenBao, synchrone Kopie auf dem Partner |
 | Wächter (`werkbank-ha-waechter`) | startet die Werkbank-Container nur auf dem Leader, stoppt sie auf der Kopie |
 | keepalived | legt `HA_VIP` auf den Knoten, dessen Werkbank antwortet |
 | OpenBao | auf beiden Knoten, Speicher = Cluster-Datenbank (aktiv/bereit). **Nach jedem Neustart auf jedem Knoten entsperren.** |
