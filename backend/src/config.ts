@@ -46,7 +46,7 @@ const EnvSchema = z.object({
   SECURITY_REPORT_FILE: z.string().min(1).default('/host-report/report.json'),
   /** Ablage für das per Oberfläche hochgeladene TLS-Zertifikat (Volume „tls“, der Proxy liest mit) */
   TLS_DIR: z.string().min(1).default('/tls'),
-  PROXY_TLS_ADDR: z.string().regex(/^[a-z0-9.-]+:\d{2,5}$/).default('proxy:8443'),
+  PROXY_TLS_ADDR: z.string().regex(/^[a-z0-9.-]+:\d{2,5}$/).default('proxy:9443'),
   // Öffentliche Statusseite (/status): 1 = an. Es erscheinen nur Monitore mit öffentlichem Namen.
   PUBLIC_STATUS_ENABLED: z.coerce.number().int().min(0).max(1).default(1),
   PUBLIC_STATUS_TITLE: z.string().min(1).max(80).default('Systemstatus'),

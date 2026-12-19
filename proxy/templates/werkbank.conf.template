@@ -1,10 +1,11 @@
 # Wird beim Containerstart per envsubst nach /etc/nginx/conf.d/werkbank.conf gerendert.
 # Variablen: ${WERKBANK_HOSTNAME}, ${KEYCLOAK_ORIGIN}, ${ALLOW_CIDR}, ${SHARE_ALLOW_CIDR}, ${STATUS_ALLOW_CIDR}, ${INTEGRATION_ALLOW_CIDR}, ${AGENT_ALLOW_CIDR}
 
-# Docker-DNS laufend neu auflösen ("resolve"): Container bekommen nach einem Neustart
+# Container-DNS laufend neu auflösen ("resolve"): Container bekommen nach einem Neustart
 # (Server-Reboot, Absturz, Update) oft eine neue IP. Ohne resolve hielte nginx die alte
 # Adresse fest und lieferte 502, bis der Proxy selbst neu gestartet wird.
-resolver 127.0.0.11 valid=10s ipv6=off;
+# Den Resolver (Podman: aardvark-dns je Netz, Docker: 127.0.0.11) schreibt
+# entrypoint/15-resolver.sh aus /etc/resolv.conf nach conf.d/00-resolver.conf.
 upstream wb_frontend { zone wb_frontend 64k; server frontend:8080 resolve; keepalive 16; }
 upstream wb_backend { zone wb_backend 64k; server backend:3000 resolve;  keepalive 32; }
 upstream wb_sshgw { zone wb_sshgw 64k; server sshgw:3100 resolve; }
@@ -20,6 +21,9 @@ server {
 # Unbekannte Hostnamen abweisen
 server {
   listen 8443 ssl default_server;
+  # interner Zugang im Container-Netz (Healthcheck, Zertifikatsprüfung des Backends): 8443/8080 kommen im
+  # Quadlet-Betrieb als systemd-Sockets vom Host und sind im Netz der Container nicht offen
+  listen 9443 ssl default_server;
   http2 on;
   server_name _;
   ssl_certificate     /etc/nginx/conf.d/tls/tls.crt;
@@ -34,6 +38,7 @@ server {
 
 server {
   listen 8443 ssl;
+  listen 9443 ssl;
   http2 on;
   server_name ${WERKBANK_HOSTNAME};
   ssl_certificate     /etc/nginx/conf.d/tls/tls.crt;

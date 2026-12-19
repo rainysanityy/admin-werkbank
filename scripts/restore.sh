@@ -16,6 +16,7 @@
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+QC="${PWD}/install/quadlet-ctl"   # Podman (Quadlet); ohne Units: docker compose
 set -a; source .env; set +a
 
 SRC="${1:?Backup-Verzeichnis angeben}"
@@ -28,12 +29,12 @@ command -v jq >/dev/null || { echo "jq fehlt (sudo dnf install jq)"; exit 1; }
 read -r -p "Werkbank-Datenbank wirklich überschreiben? Tippe RESTORE: " c
 [[ "$c" == "RESTORE" ]] || { echo "Abgebrochen"; exit 1; }
 
-docker compose stop proxy backend
-docker compose up -d db openbao
+"$QC" stop proxy backend
+"$QC" up db openbao
 
 echo "→ Datenbank"
 age -d -i "$KEY" "${SRC}/werkbank.dump.age" \
-  | docker compose exec -T db pg_restore -U postgres -d werkbank --clean --if-exists --single-transaction --no-owner --role=werkbank_migrator
+  | "$QC" exec db pg_restore -U postgres -d werkbank --clean --if-exists --single-transaction --no-owner --role=werkbank_migrator
 
 echo "→ Lokale Vault-Schlüsseldatei"
 umask 077
@@ -47,7 +48,7 @@ if [[ -f "${SRC}/werkbank_audit_key.age" ]]; then
 fi
 
 if [[ -f "${SRC}/openbao.snap.age" ]]; then
-  bao() { docker compose exec -T openbao bao "$@"; }
+  bao() { "$QC" exec openbao bao "$@"; }
   st="$(bao status -format=json || true)"
   if [[ "$(jq -r '.initialized' <<<"$st")" == "false" ]]; then
     echo "→ OpenBao ist leer – spiele den Snapshot ein"
@@ -56,7 +57,7 @@ if [[ -f "${SRC}/openbao.snap.age" ]]; then
     sleep 3
     age -d -i "$KEY" "${SRC}/openbao.snap.age" \
       | { printf '%s\n' "$(jq -r '.root_token' <<<"$tmp")"; cat; } \
-      | docker compose exec -T openbao sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; cat > /tmp/restore.snap; bao operator raft snapshot restore -force /tmp/restore.snap; rc=$?; rm -f /tmp/restore.snap; exit $rc'
+      | "$QC" exec openbao sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; cat > /tmp/restore.snap; bao operator raft snapshot restore -force /tmp/restore.snap; rc=$?; rm -f /tmp/restore.snap; exit $rc'
     unset tmp
     mkdir -p secrets/openbao
     chmod 0600 secrets/openbao/role_id secrets/openbao/secret_id secrets/openbao/backup_approle 2>/dev/null || true
@@ -70,6 +71,6 @@ if [[ -f "${SRC}/openbao.snap.age" ]]; then
   fi
 fi
 
-docker compose run --rm migrate
-docker compose up -d
+"$QC" migrate
+"$QC" up
 echo "✓ Wiederherstellung abgeschlossen – Funktionstest gemäß Betriebskonzept (Abnahme) durchführen"

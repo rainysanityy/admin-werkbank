@@ -3,18 +3,18 @@
 #  Befehle als Dienstkonto "werkbank" im Anwendungsordner ausführen.
 #  Das Dienstkonto hat keine Anmelde-Shell (Härtung), daher statt "sudo -iu werkbank":
 #
-#    sudo werkbank-ctl docker compose ps
-#    sudo werkbank-ctl docker compose logs --tail 50 backend
+#    sudo werkbank-ctl status                 # Zustand aller Dienste (quadlet-ctl ps)
+#    sudo werkbank-ctl logs [dienst …]        # Protokolle aus dem Journal (quadlet-ctl logs)
+#    sudo werkbank-ctl restart [dienst …]     # Dienste neu starten (systemd-Benutzerdienste)
+#    sudo werkbank-ctl quadlet-ctl exec backend sh   # beliebige quadlet-ctl-Befehle (siehe install/quadlet-ctl)
 #    sudo werkbank-ctl ./scripts/openbao-init.sh
 #    sudo werkbank-ctl ./scripts/openbao-unseal.sh
 #    sudo werkbank-ctl ./scripts/openbao-seal-recht.sh   # einmalig: Versiegeln über die Vault-Seite erlauben
 #    sudo werkbank-ctl ./scripts/backup.sh
 #    sudo werkbank-ctl            # interaktive Shell als werkbank (exit zum Beenden)
 #
-#  Kurzformen:
-#    sudo werkbank-ctl status             # = docker compose ps -a
-#    sudo werkbank-ctl logs [dienst …]    # = docker compose logs --tail 80 [dienst …]
-#    sudo werkbank-ctl restart [dienst …] # = docker compose restart [dienst …]
+#  Alte Docker-Befehle werden übersetzt (docker compose ps|logs|restart|up -d|stop|exec), damit
+#  Anleitungen von vor der Podman-Umstellung weiter funktionieren.
 #
 #  Installiert nach /usr/local/sbin/werkbank-ctl (install/werkbank-install.sh).
 # =============================================================================
@@ -25,7 +25,7 @@ APP_DIR="${APP_DIR:-/srv/werkbank/app}"
 id "$WB_USER" &>/dev/null || { echo "Dienstkonto ${WB_USER} fehlt"; exit 1; }
 WB_UID="$(id -u "$WB_USER")"
 WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
-# Proxy wie für alle Konten (/etc/profile.d/90-proxy.sh der Härtung) – nötig für docker compose build/pull
+# Proxy wie für alle Konten (/etc/profile.d/90-proxy.sh der Härtung) – nötig für podman build/pull
 PROXY_ENV=()
 if [[ -r /etc/profile.d/90-proxy.sh ]]; then
   while IFS='=' read -r k v; do
@@ -33,13 +33,42 @@ if [[ -r /etc/profile.d/90-proxy.sh ]]; then
   done < <(sed -n 's/^export[[:space:]]\+//p' /etc/profile.d/90-proxy.sh | tr ' ' '\n')
 fi
 [[ $# -gt 0 ]] || set -- bash --noprofile --norc -i
+QC="${APP_DIR}/install/quadlet-ctl"
 case "$1" in
-  status)  shift; set -- docker compose ps -a "$@" ;;
-  logs)    shift; set -- docker compose logs --tail 80 "$@" ;;
-  restart) shift; set -- docker compose restart "$@" ;;
+  status)  shift; set -- "$QC" ps "$@" ;;
+  logs)    shift; set -- "$QC" logs "$@" ;;
+  restart) shift; if (( $# == 0 )); then mapfile -t _r < <("$0" quadlet-ctl running); set -- "${_r[@]}"; fi
+           set -- "$QC" restart "$@" ;;
+  quadlet-ctl) shift; set -- "$QC" "$@" ;;
+  docker)
+    # frühere Installation (rootless Docker): unverändert durchreichen. Sonst alte Befehle übersetzen.
+    if ! command -v docker >/dev/null 2>&1; then
+      [[ "${2:-}" == compose ]] || { echo "Docker gibt es nicht mehr (Podman). Siehe: sudo werkbank-ctl quadlet-ctl help"; exit 2; }
+      shift 2; sub="${1:-ps}"; shift || true
+      force=(); [[ " $* " == *" --force-recreate "* ]] && force=(--force)
+      # nur Optionen VOR dem Dienstnamen entfernen (Befehle im Container behalten z. B. psql -t -d)
+      args=(); opts=1; skip=0; for a in "$@"; do
+        if (( skip )); then skip=0; continue; fi
+        if (( opts )) && [[ "$a" == -* ]]; then
+          [[ "$a" =~ ^(--tail|-n|-u|--user|-w|--workdir|-e|--env|--index)$ ]] && skip=1
+          continue
+        fi
+        opts=0; args+=("$a")
+      done
+      case "$sub" in
+        ps) set -- "$QC" ps ;;
+        logs) set -- "$QC" logs "${args[@]}" ;;
+        up) set -- "$QC" up "${force[@]}" "${args[@]}" ;;
+        restart|stop|start) set -- "$QC" "$sub" "${args[@]}" ;;
+        down) set -- "$QC" down ;;
+        exec) set -- "$QC" exec "${args[@]}" ;;
+        *) echo "docker compose ${sub} wird nicht übersetzt. Siehe: sudo werkbank-ctl quadlet-ctl help"; exit 2 ;;
+      esac
+      echo "(übersetzt: quadlet-ctl ${*:2})" >&2
+    fi ;;
 esac
 cd "$APP_DIR"
 exec runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" TERM="${TERM:-xterm}" \
-  PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
+  PATH="${APP_DIR}/install:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin" XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
   DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" \
   DOCKER_HOST="unix:///run/user/${WB_UID}/docker.sock" PS1='werkbank:\w\$ ' "${PROXY_ENV[@]}" "$@"

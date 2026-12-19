@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "2.0"
+version: "2.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -89,8 +89,8 @@ Unter *Werkzeuge → Berechtigungen* legt eine Admin-Person fest, welche Werkzeu
 | AppRole `werkbank` | OpenBao | nur Ver- und Entschlüsseln mit `werkbank-tresor` | Backend |
 | AppRole `werkbank-backup` | OpenBao | nur Raft-Snapshot lesen | Backup-Skript |
 | Root-Token | OpenBao | alles | existiert nicht dauerhaft; nur mit Quorum erzeugbar |
-| Dienstkonto `werkbank` | Fedora | rootless Docker, keine Login-Shell, kein sudo | Container-Laufzeit |
-| Admin-Konten | Fedora | SSH mit Schlüssel, sudo nach Härtungsvorgabe | Linux-Administration |
+| Dienstkonto `werkbank` | AlmaLinux | rootless Podman, keine Login-Shell, kein sudo | Container-Laufzeit |
+| Admin-Konten | AlmaLinux | SSH mit Schlüssel, sudo nach Härtungsvorgabe | Linux-Administration |
 | Schlüsselverwahrende | OpenBao | je ein Schlüsselteil | 5 benannte Personen |
 
 ## Keycloak-Clients
@@ -262,3 +262,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.8 | Dezember 2026 | Ordner der Dokumentation auf Gruppen beschränkbar (nur Admins, Migration 052); Dokumentation und Onboarding unter *Werkzeuge* |
 | 1.9 | Dezember 2026 | Wiederkehrende Aufgaben unter *Aufgaben*, Doku-Überprüfung unter *Dokumentation*, Startseite je Rolle nur Admins (Migration 053) |
 | 2.0 | Dezember 2026 | Offboarding als freigebbare Seite (Standard Aus, Migration 055): Vault nur Anzahl, Übertragen nur mit Aufgaben- bzw. Doku-Recht, Konto sperren nur Admins |
+| 2.1 | Dezember 2026 | Betriebssystem AlmaLinux 10 |

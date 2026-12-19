@@ -41,12 +41,14 @@ show_secret() {
   echo
 }
 restart() {
-  werkbank-ctl docker compose up -d backend proxy >/dev/null
+  # neue Einstellungen aus .env in die Units übernehmen, dann Backend und Proxy neu starten
+  werkbank-ctl quadlet-ctl units >/dev/null
+  werkbank-ctl restart backend proxy >/dev/null
   for _ in $(seq 1 30); do
     sleep 2
-    [[ "$(werkbank-ctl docker compose ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$1=="backend"{print $2}')" == healthy ]] && { ok "Backend und Proxy neu gestartet"; return 0; }
+    [[ "$(werkbank-ctl quadlet-ctl health backend 2>/dev/null)" == healthy ]] && { ok "Backend und Proxy neu gestartet"; return 0; }
   done
-  warn "Backend ist noch nicht healthy – sudo werkbank-ctl docker compose logs --tail 50 backend"
+  warn "Backend ist noch nicht healthy – sudo werkbank-ctl logs -n 50 backend"
 }
 
 case "${1:-}" in

@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  quadlet-ctl – Dienste des Projekts steuern (rootless Podman + Quadlet/systemd)
+#
+#  Läuft als Dienstkonto im Projektordner (sudo werkbank-ctl quadlet-ctl …). Ersetzt die früheren
+#  "docker compose"-Befehle; die Dienste heißen wie in docker-compose.yml.
+#
+#    quadlet-ctl units                 Units aus den Compose-Dateien erzeugen (install/quadlet.py), systemd neu laden
+#    quadlet-ctl build [--pull] [D …]  Images bauen
+#    quadlet-ctl pull                  fremde Images laden (OpenBao …)
+#    quadlet-ctl up [--force] [D …]    wie "docker compose up -d": Units erzeugen, gestoppte Dienste starten,
+#                                      Dienste mit geänderter Unit oder neuem Image neu starten, unveränderte
+#                                      laufen weiter (wichtig für OpenBao: ein Neustart versiegelt es); --force startet die genannten Dienste in jedem Fall neu
+#    quadlet-ctl down                  alle stoppen (Volumes/Daten bleiben)
+#    quadlet-ctl stop|start|restart D …
+#    quadlet-ctl ps                    Zustand aller Dienste (läuft, healthy …)
+#    quadlet-ctl running               Namen der laufenden Dienste
+#    quadlet-ctl services              alle Dienste (Startreihenfolge)
+#    quadlet-ctl health D              healthy | unhealthy | starting | none | stopped
+#    quadlet-ctl exec D BEFEHL …       Befehl im Container (stdin wird durchgereicht)
+#    quadlet-ctl logs [-n N] [-f] [D …]
+#    quadlet-ctl migrate               einmalige Dienste (restart: "no", z. B. migrate) erneut ausführen
+#    quadlet-ctl volume NAME | network NAME | image D | container D   Namen für podman-Befehle
+#    quadlet-ctl wait [SEKUNDEN]       warten, bis alle laufenden Dienste healthy sind
+#
+#  Ohne erzeugte Units (Entwicklung, CI mit Docker) werden die Befehle an "docker compose" weitergegeben.
+# =============================================================================
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+GEN=(python3 "${HERE}/quadlet.py" --dir "$PWD")
+
+die() { echo "quadlet-ctl: $*" >&2; exit 1; }
+[[ -f docker-compose.yml ]] || die "im Projektordner aufrufen (docker-compose.yml fehlt in ${PWD})"
+PROJECT="$(sed -n 's/^name:[[:space:]]*//p' docker-compose.yml | head -n1 | tr -d '"'"'"' ')"
+[[ -n "$PROJECT" ]] || PROJECT="$(basename "$PWD")"
+UNITDIR="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/${PROJECT}"
+
+docker_mode() { [[ ! -d "$UNITDIR" ]] && command -v docker >/dev/null 2>&1 && [[ "${1:-}" != units ]]; }
+
+cmd="${1:-ps}"; shift || true
+
+if docker_mode "$cmd"; then
+  case "$cmd" in
+    build)   exec docker compose build "$@" ;;
+    pull)    exec docker compose pull --ignore-buildable ;;
+    up)      [[ "${1:-}" == --force ]] && { shift; set -- --force-recreate "$@"; }; exec docker compose up -d "$@" ;;
+    down)    exec docker compose stop ;;
+    stop|start|restart) exec docker compose "$cmd" "$@" ;;
+    ps)      exec docker compose ps -a ;;
+    running) exec docker compose ps --status running --services ;;
+    health)  docker compose ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk -v s="$1" '$1==s{print ($2==""?"none":$2); f=1} END{if(!f) print "stopped"}'; exit 0 ;;
+    exec)    s="$1"; shift; exec docker compose exec -T "$s" "$@" ;;
+    logs)    exec docker compose logs --tail 80 "$@" ;;
+    migrate) exec docker compose run --rm migrate ;;
+    *)       die "Befehl ${cmd} nur mit Podman (Quadlet)" ;;
+  esac
+fi
+
+svcs() { "${GEN[@]}" services; }
+unit() { echo "${PROJECT}-$1.service"; }
+ctr()  { echo "${PROJECT}-$1"; }
+sd()   { systemctl --user "$@"; }
+oneshot() { grep -q '^Type=oneshot' "${UNITDIR}/${PROJECT}-$1.container" 2>/dev/null; }
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/quadlet-ctl/${PROJECT}"
+# Stand eines Dienstes: Unit, Umgebung und Image – ändert er sich, startet "up" den Dienst neu
+fingerprint() {
+  { cat "${UNITDIR}/${PROJECT}-$1.container" "${UNITDIR}/env/$1.env" 2>/dev/null
+    podman image inspect -f '{{.Id}}' "$("${GEN[@]}" image "$1")" 2>/dev/null; } | sha256sum | cut -c1-16
+}
+socket_of() { [[ -f "${UNITDIR}/${PROJECT}-$1.socket" ]] && echo "${PROJECT}-$1.socket"; true; }
+
+health() {
+  local st h
+  st="$(sd is-active "$(unit "$1")" 2>/dev/null || true)"
+  if oneshot "$1"; then
+    if [[ "$st" == active ]]; then echo "done"; else echo "${st:-stopped}"; fi; return
+  fi
+  [[ "$st" == active || "$st" == activating ]] || { echo stopped; return; }
+  h="$(podman inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$(ctr "$1")" 2>/dev/null || true)"
+  echo "${h:-none}"
+}
+
+case "$cmd" in
+  units)
+    "${GEN[@]}" units
+    sd daemon-reload ;;
+  build)
+    pull=(); [[ "${1:-}" == --pull ]] && { pull=(--pull); shift; }
+    "${GEN[@]}" build "${pull[@]}" "$@" ;;
+  pull)
+    "${GEN[@]}" pull ;;
+  up)
+    force=0; [[ "${1:-}" == --force ]] && { force=1; shift; }
+    "${GEN[@]}" units >/dev/null
+    sd daemon-reload
+    if (( $# == 0 )); then mapfile -t sel < <(svcs); else sel=("$@"); fi
+    mkdir -p "$STATE"
+    while read -r s; do
+      [[ " ${sel[*]} " == *" $s "* ]] || continue
+      so="$(socket_of "$s")"; [[ -n "$so" ]] && sd start "$so"
+      fp="$(fingerprint "$s")"; old="$(cat "${STATE}/${s}" 2>/dev/null || true)"
+      st="$(sd is-active "$(unit "$s")" 2>/dev/null || true)"
+      if [[ "$st" == active || "$st" == activating ]]; then
+        if [[ "$fp" != "$old" || $force == 1 ]]; then echo "neu gestartet: $s"; sd restart "$(unit "$s")"; fi
+      else
+        echo "gestartet: $s"; sd start "$(unit "$s")"
+      fi
+      echo "$fp" > "${STATE}/${s}"
+    done < <(svcs) ;;
+  down)
+    mapfile -t all < <(svcs)
+    u=(); for s in "${all[@]}"; do u+=("$(unit "$s")"); so="$(socket_of "$s")"; [[ -n "$so" ]] && u+=("$so"); done
+    sd stop "${u[@]}" ;;
+  stop|start|restart)
+    (( $# )) || die "Dienst angeben"
+    u=(); for s in "$@"; do u+=("$(unit "$s")"); done
+    if [[ "$cmd" == stop ]]; then
+      for s in "$@"; do so="$(socket_of "$s")"; [[ -n "$so" ]] && u+=("$so"); done
+    elif [[ "$cmd" == start ]]; then
+      for s in "$@"; do so="$(socket_of "$s")"; [[ -n "$so" ]] && sd start "$so"; done
+    fi
+    sd "$cmd" "${u[@]}"
+    if [[ "$cmd" != stop ]]; then mkdir -p "$STATE"; for s in "$@"; do fingerprint "$s" > "${STATE}/${s}"; done; fi ;;
+  ps|status)
+    printf '%-10s %-12s %s\n' DIENST ZUSTAND SEIT
+    while read -r s; do
+      since="$(sd show "$(unit "$s")" -p ActiveEnterTimestamp --value 2>/dev/null || true)"
+      printf '%-10s %-12s %s\n' "$s" "$(health "$s")" "${since:--}"
+    done < <(svcs) ;;
+  running)
+    while read -r s; do
+      [[ "$(sd is-active "$(unit "$s")" 2>/dev/null)" == active ]] && ! oneshot "$s" && echo "$s"
+    done < <(svcs); true ;;
+  health)
+    health "${1:?Dienst angeben}" ;;
+  services)
+    svcs ;;
+  exec)
+    s="${1:?Dienst angeben}"; shift
+    (( $# )) || die "Befehl angeben"
+    exec podman exec -i "$(ctr "$s")" "$@" ;;
+  logs)
+    n=80 f=(); args=()
+    while (( $# )); do case "$1" in -n|--tail) n="$2"; shift 2 ;; -f|--follow) f=(-f); shift ;; *) args+=("$1"); shift ;; esac; done
+    if (( ${#args[@]} == 0 )); then mapfile -t args < <(svcs); fi
+    u=(); for s in "${args[@]}"; do u+=(-u "$(unit "$s")"); done
+    exec journalctl --user "${u[@]}" -n "$n" -o short-iso "${f[@]}" ;;
+  migrate)
+    while read -r s; do oneshot "$s" && sd restart "$(unit "$s")"; done < <(svcs); true ;;
+  wait)
+    t="${1:-300}"; end=$(( SECONDS + t ))
+    while (( SECONDS < end )); do
+      bad=0
+      while read -r s; do
+        st="$(sd is-active "$(unit "$s")" 2>/dev/null || true)"
+        [[ "$st" == inactive ]] && continue
+        oneshot "$s" && continue
+        h="$(health "$s")"; [[ "$h" == healthy || "$h" == none ]] || bad=1
+      done < <(svcs)
+      (( bad == 0 )) && exit 0
+      sleep 5
+    done
+    exit 1 ;;
+  volume)  "${GEN[@]}" config | python3 -c 'import json,sys; d=json.load(sys.stdin); v=sys.argv[1]; print(((d.get("volumes") or {}).get(v) or {}).get("name") or d["name"]+"_"+v)' "${1:?Name}" ;;
+  network) "${GEN[@]}" config | python3 -c 'import json,sys; d=json.load(sys.stdin); v=sys.argv[1]; print(((d.get("networks") or {}).get(v) or {}).get("name") or d["name"]+"_"+v)' "${1:?Name}" ;;
+  image)   "${GEN[@]}" image "${1:?Dienst}" ;;
+  container) ctr "${1:?Dienst}" ;;
+  help|-h|--help) sed -n '2,28p' "$0" ;;
+  *) die "unbekannter Befehl ${cmd} (quadlet-ctl help)" ;;
+esac

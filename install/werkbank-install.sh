@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Admin-Werkbank – Installation auf Fedora Server (frisch installiert, nur dnf-Proxy)
+#  Admin-Werkbank – Installation auf AlmaLinux 10 (Minimal, frisch installiert, nur dnf-Proxy).
+#  Fedora Server geht weiterhin (Übergang).
 #
 #  sudo ./install/werkbank-install.sh /root/werkbank-install.conf
 #
 #  Ablauf (jeder Schritt ist wiederholbar; das Skript kann nach einem Fehler einfach
 #  erneut gestartet werden, fertige Schritte werden übersprungen):
-#    1  Vorprüfung (root, Fedora, Konfiguration, SSH-Schlüssel der Admins)
+#    1  Vorprüfung (root, AlmaLinux/Fedora, Konfiguration, SSH-Schlüssel der Admins)
 #    2  Proxy übernehmen (aus der Konfiguration oder /etc/dnf/dnf.conf) und testen
 #    3  Interne CA in den Vertrauensspeicher des Hosts
-#    4  Host härten (fedora-hardening/scripts/harden.sh, inkl. rootless Docker)
+#    4  Host härten (fedora-hardening/scripts/harden.sh, inkl. rootless Podman)
 #    5  Anwendung nach /srv/werkbank/app kopieren (Dienstkonto werkbank)
 #    6  .env schreiben, Secrets erzeugen
 #    7  TLS-Zertifikat einspielen oder vorläufig selbst signieren
-#    8  Images bauen und starten, auf "healthy" warten
+#    8  Images bauen (podman build), Quadlet-Units erzeugen, starten, auf "healthy" warten
 #
 #  Optionen:
 #    --redo-hardening   Schritt 4 erneut ausführen (z. B. nach Änderung von ADMIN_CIDR)
@@ -53,7 +54,13 @@ is_done() { [[ -f "${STATE}/$1" ]]; }
 # -----------------------------------------------------------------------------
 step 1 "Vorprüfung"
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen (sudo)."
-grep -qi '^ID=fedora' /etc/os-release || die "Nur für Fedora Server vorgesehen."
+# shellcheck disable=SC1091
+OS_ID="$(. /etc/os-release && echo "${ID:-}")"; OS_VER="$(. /etc/os-release && echo "${VERSION_ID:-0}")"
+case "$OS_ID" in
+  almalinux|rocky|rhel) [[ "${OS_VER%%.*}" -ge 10 ]] || die "AlmaLinux ab Version 10 nötig (gefunden: ${OS_VER})." ;;
+  fedora) ;;
+  *) die "Nur für AlmaLinux 10 (bzw. Rocky/RHEL 10) oder Fedora Server vorgesehen." ;;
+esac
 [[ -f "${SRC}/docker-compose.yml" && -x "${SRC}/fedora-hardening/scripts/harden.sh" ]] \
   || die "Skript aus dem entpackten Werkbank-Ordner starten (docker-compose.yml fehlt)."
 [[ -n "$CONF" ]] || die "Konfigurationsdatei angeben: $0 /root/werkbank-install.conf"
@@ -195,7 +202,7 @@ proxy_hp=""
 if [[ -n "$PROXY_URL" ]]; then proxy_hp="${PROXY_URL#*://}"; proxy_hp="${proxy_hp%/}"; [[ "$proxy_hp" == *@* ]] && proxy_hp="-"; fi
 weak=() issuers=()
 if [[ "$proxy_hp" != "-" ]]; then
-  for h in download.docker.com registry-1.docker.io registry.npmjs.org; do
+  for h in registry-1.docker.io quay.io registry.npmjs.org; do
     pem="$(timeout 20 openssl s_client ${proxy_hp:+-proxy "$proxy_hp"} -connect "${h}:443" -servername "$h" \
              -cipher 'DEFAULT:@SECLEVEL=0' </dev/null 2>/dev/null | openssl x509 2>/dev/null || true)"
     [[ -n "$pem" ]] || continue
@@ -230,8 +237,7 @@ fi
 
 # Erreichbarkeit (vor der Härtung, damit Fehler früh auffallen)
 reach() { curl -fs -o /dev/null --max-time 20 --retry 1 "$1"; }
-for u in https://download.docker.com/linux/fedora/docker-ce.repo https://registry-1.docker.io/v2/ \
-         https://registry.npmjs.org/ https://quay.io/v2/; do
+for u in https://registry-1.docker.io/v2/ https://registry.npmjs.org/ https://quay.io/v2/; do
   if reach "$u" || [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$u")" == 401 ]]; then ok "erreichbar: ${u%%/v2/*}"
   else
     err="$(curl -sS -o /dev/null --max-time 20 "$u" 2>&1 || true)"
@@ -284,7 +290,7 @@ elif is_done harden && [[ "$REDO_HARDEN" == no ]]; then
   ok "bereits erledigt am $(cat "${STATE}/harden") (erneut: --redo-hardening)"; apply_ntp; apply_log; apply_hmalloc
 else
   env ADMIN_USERS="$ADMIN_USERS" ADMIN_CIDR="$ADMIN_CIDR" WB_USER="$WB_USER" APP_DIR="$APP_DIR" \
-      INSTALL_DOCKER=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
+      INSTALL_PODMAN=yes PROXY_URL="$PROXY_URL" NO_PROXY_EXTRA="${NO_PROXY_LIST}" \
       CRYPTO_MIN_RSA="$CRYPTO_MIN_RSA" NTP_SERVERS="$NTP_SERVERS_RAW" LOG_SERVER="$LOG_SERVER" LOG_CLIENT_PAKET="$LOG_CLIENT_PAKET" \
       COCKPIT="$COCKPIT" COCKPIT_CIDR="$COCKPIT_CIDR" HARDENED_MALLOC="$HARDENED_MALLOC" \
       "${SRC}/fedora-hardening/scripts/harden.sh"
@@ -301,51 +307,25 @@ fi
 id "$WB_USER" &>/dev/null || die "Dienstkonto ${WB_USER} fehlt – Härtung (Schritt 4) nicht gelaufen?"
 WB_UID="$(id -u "$WB_USER")"
 WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
-# Proxy auch für die Docker-/Buildx-Clients: BuildKit holt das Anmelde-Token für Docker Hub
-# (auth.docker.io) im CLIENT, nicht im Daemon – ohne Proxy-Umgebung löst der Client direkt per DNS auf.
+# Proxy auch für Podman (Pulls und Builds laufen im Prozess des Dienstkontos, es gibt keinen Daemon)
 WB_PROXY_ENV=()
 [[ -n "$PROXY_URL" ]] && WB_PROXY_ENV=(HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL" http_proxy="$PROXY_URL" \
   https_proxy="$PROXY_URL" NO_PROXY="$NO_PROXY_LIST" no_proxy="$NO_PROXY_LIST")
 as_wb() {
   runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" \
-    PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" \
-    DOCKER_HOST="unix:///run/user/${WB_UID}/docker.sock" "${WB_PROXY_ENV[@]}" "$@"
+    PATH="${APP_DIR}/install:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin" XDG_RUNTIME_DIR="/run/user/${WB_UID}" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${WB_UID}/bus" "${WB_PROXY_ENV[@]}" "$@"
 }
+# quadlet-ctl im Anwendungsordner (Dienste steuern wie früher docker compose)
+qc() { as_wb bash -c 'cd "$1" && shift && exec ./install/quadlet-ctl "$@"' qc "$APP_DIR" "$@"; }
 systemctl start "user@${WB_UID}.service" 2>/dev/null || true
-for _ in $(seq 1 20); do [[ -S "/run/user/${WB_UID}/docker.sock" ]] && break
-  as_wb systemctl --user start docker >/dev/null 2>&1 || true; sleep 1; done
-as_wb docker info >/dev/null 2>&1 || die "Rootless Docker des Dienstkontos läuft nicht (Protokoll: /var/log/werkbank-hardening.log)."
-ok "Rootless Docker läuft (${WB_USER}, UID ${WB_UID})"
-
-# Docker-Daemon (daemon.json):
-#  - Feste Adressbereiche (bip, default-address-pools) außerhalb typischer Firmennetze (198.18.0.0/15, RFC 2544).
-#    Sonst vergibt Docker 172.17–31.x/192.168.x. slirp4netns reicht die echte Client-IP in die Container durch –
-#    liegt ein Client in einem Docker-Netz, gehen die Antworten dorthin und die Seite hängt beim TLS-Handshake.
-#  - Proxy fest eintragen ("proxies", Docker >= 23): In internen Netzen löst DNS öffentliche Namen oft gar
-#    nicht auf – Image-Pulls (auth.docker.io, registry-1.docker.io) müssen dann zwingend über den Proxy laufen.
-DJ="${WB_HOME}/.config/docker/daemon.json"
-install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "${WB_HOME}/.config/docker"
-[[ -s "$DJ" ]] || echo '{}' > "$DJ"
-want="$(jq -S --arg bip "${DOCKER_BIP:-198.18.255.1/24}" --arg pool "${DOCKER_POOL:-198.19.0.0/16}" \
-  '.bip = $bip | ."default-address-pools" = [{"base": $pool, "size": 24}]' "$DJ")"
+for _ in $(seq 1 20); do [[ -S "/run/user/${WB_UID}/bus" ]] && break; sleep 1; done
+as_wb podman info >/dev/null 2>&1 || die "Rootless Podman des Dienstkontos läuft nicht (Protokoll: /var/log/werkbank-hardening.log)."
+ok "Rootless Podman bereit (${WB_USER}, UID ${WB_UID}, $(as_wb podman version --format '{{.Client.Version}}' 2>/dev/null))"
 if [[ -n "$PROXY_URL" ]]; then
-  want="$(jq -S --arg p "$PROXY_URL" --arg n "$NO_PROXY_LIST" '.proxies = {"http-proxy": $p, "https-proxy": $p, "no-proxy": $n}' <<<"$want")"
-fi
-if [[ "$want" != "$(jq -S . "$DJ")" ]]; then
-  printf '%s\n' "$want" > "$DJ"
-  chown "$WB_USER:$WB_USER" "$DJ"; chmod 0600 "$DJ"
-  as_wb systemctl --user restart docker
-  for _ in $(seq 1 20); do as_wb docker info >/dev/null 2>&1 && break; sleep 1; done
-  ok "daemon.json aktualisiert (Adressbereiche, Proxy) und Docker neu gestartet"
-fi
-if [[ -n "$PROXY_URL" ]]; then
-  [[ -n "$(as_wb docker info --format '{{.HTTPSProxy}}' 2>/dev/null)" ]] \
-    || die "Docker-Daemon nutzt den Proxy nicht (docker info zeigt keinen HTTPS-Proxy). ${DJ} prüfen."
-  ok "Docker-Daemon nutzt den Proxy"
-  # Test: Anmeldung an Docker Hub über den Daemon (dieselbe Strecke wie der Build)
-  if as_wb docker pull -q docker.io/library/node:22-alpine >/dev/null 2>&1; then ok "Docker Hub über den Daemon erreichbar"
-  else warn "docker pull node:22-alpine fehlgeschlagen – Build wird es zeigen (Proxy-Freigabe für auth.docker.io, registry-1.docker.io, production.cloudflare.docker.com?)"; fi
+  # Test: Image über den Proxy laden (dieselbe Strecke wie der Build)
+  if as_wb podman pull -q docker.io/library/node:22-alpine >/dev/null 2>&1; then ok "Docker Hub über den Proxy erreichbar (podman pull)"
+  else warn "podman pull node:22-alpine fehlgeschlagen – Build wird es zeigen (Proxy-Freigabe für auth.docker.io, registry-1.docker.io, production.cloudflare.docker.com?)"; fi
 fi
 
 # -----------------------------------------------------------------------------
@@ -467,32 +447,36 @@ restorecon -RF "$CERTS" 2>/dev/null || true
 # -----------------------------------------------------------------------------
 step 8 "Images bauen und starten (erster Build 5–15 Minuten)"
 BUILD_LOG=/var/log/werkbank-build.log
-if ! as_wb bash -c "cd '${APP_DIR}' && docker compose build --pull" > "$BUILD_LOG" 2>&1; then
+if ! { qc build --pull && qc pull; } > "$BUILD_LOG" 2>&1; then
   tail -n 30 "$BUILD_LOG" | sed 's/^/   /'
-  die "Build fehlgeschlagen – vollständige Ausgabe: ${BUILD_LOG} (Proxy? npm/Docker Hub erreichbar?)"
+  die "Build fehlgeschlagen – vollständige Ausgabe: ${BUILD_LOG} (Proxy? npm/Docker Hub/quay.io erreichbar?)"
 fi
 ok "Images gebaut (Ausgabe: ${BUILD_LOG})"
-# Netz mit geändertem Subnetz (z. B. WB_NET_PREFIX): Compose legt es zwar neu an, verbindet laufende Container
-# aber ohne Dienst-Alias (db, backend …) wieder – Namen lösen dann nicht mehr auf. Daher vorher sauber herunterfahren.
-net_changed=no
-while read -r net subnet; do
-  cur="$(as_wb docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$net" 2>/dev/null || true)"
-  [[ -n "$cur" && "$cur" != "$subnet" ]] && net_changed=yes
-done < <(as_wb bash -c "cd '${APP_DIR}' && docker compose config --format json" 2>/dev/null \
-           | jq -r '.networks[] | select(.ipam.config[0].subnet) | "\(.name) \(.ipam.config[0].subnet)"')
-if [[ "$net_changed" == yes ]]; then
-  as_wb bash -c "cd '${APP_DIR}' && docker compose down --remove-orphans" 2>&1 | sed 's/^/   /'
-  ok "Docker-Netze geändert – Container heruntergefahren und werden neu angelegt (Daten bleiben)"
+qc units | sed 's/^/   Unit: /'
+ok "Quadlet-Units in ${WB_HOME}/.config/containers/systemd/werkbank (systemd-Benutzerdienste des Kontos ${WB_USER})"
+# Netz mit geändertem Subnetz (z. B. WB_NET_PREFIX): Podman legt ein vorhandenes Netz nicht neu an –
+# dann alle Dienste anhalten, Netz entfernen, beim Start entsteht es mit dem neuen Subnetz.
+net_changed=()
+for nf in "${WB_HOME}"/.config/containers/systemd/werkbank/*.network; do
+  [[ -e "$nf" ]] || continue
+  name="$(sed -n 's/^NetworkName=//p' "$nf")"; want="$(sed -n 's/^Subnet=//p' "$nf")"
+  cur="$(as_wb podman network inspect -f '{{range .Subnets}}{{.Subnet}}{{end}}' "$name" 2>/dev/null || true)"
+  [[ -n "$cur" && -n "$want" && "$cur" != "$want" ]] && net_changed+=("$name")
+done
+if (( ${#net_changed[@]} )); then
+  qc down 2>&1 | sed 's/^/   /' || true
+  for n in "${net_changed[@]}"; do as_wb podman network rm -f "$n" >/dev/null 2>&1 || true; done
+  ok "Container-Netze geändert (${net_changed[*]}) – werden neu angelegt (Daten bleiben)"
 fi
 HA_LEADER=yes
 if [[ -n "$HA_ROLLE" ]]; then
   # Cluster: OpenBao läuft immer, die Werkbank startet der Wächter – nur auf dem Knoten mit der Leader-Datenbank
   /usr/local/sbin/werkbank-ha ist-leader || HA_LEADER=no
   if [[ "$HA_LEADER" == yes ]]; then
-    # Leader: alle Container (neue Images nach --update übernehmen), Migrationen laufen dabei
-    as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
+    # Leader: alle Dienste (geänderte neu starten), Migrationen laufen dabei
+    qc up 2>&1 | sed 's/^/   /'
   else
-    as_wb bash -c "cd '${APP_DIR}' && docker compose up -d openbao" 2>&1 | sed 's/^/   /'
+    qc up openbao 2>&1 | sed 's/^/   /'
   fi
   systemctl restart werkbank-ha-waechter
   if [[ "$HA_LEADER" == no ]]; then
@@ -505,7 +489,7 @@ if [[ -n "$HA_ROLLE" ]]; then
     fi
   fi
 else
-  as_wb bash -c "cd '${APP_DIR}' && docker compose up -d --remove-orphans" 2>&1 | sed 's/^/   /'
+  qc up 2>&1 | sed 's/^/   /'
 fi
 
 printf '   warte auf die Dienste'
@@ -513,18 +497,18 @@ healthy=no
 [[ "$HA_LEADER" == no ]] && healthy=yes
 for _ in $(seq 1 60); do
   [[ "$healthy" == yes ]] && break
-  ps_json="$(as_wb bash -c "cd '${APP_DIR}' && docker compose ps --format json" 2>/dev/null || true)"
   # alle laufenden Dienste außer openbao (vor openbao-init.sh absichtlich unhealthy) müssen healthy sein
-  pending="$(jq -rs 'flatten | map(select(.Service != "openbao" and .Service != "migrate"))
-                     | if length == 0 then 1 else
-                       map(select(.State != "running" or ((.Health // "") != "" and .Health != "healthy"))) | length end' \
-               <<<"$ps_json" 2>/dev/null || echo 1)"
+  pending=0
+  while read -r svc st _; do
+    [[ "$svc" == DIENST || "$svc" == openbao || "$svc" == migrate ]] && continue
+    [[ "$st" == healthy || "$st" == none ]] || pending=$((pending + 1))
+  done < <(qc ps 2>/dev/null)
   if [[ "$pending" == 0 ]]; then healthy=yes; break; fi
   printf '.'; sleep 5
 done
 echo
-as_wb bash -c "cd '${APP_DIR}' && docker compose ps --format 'table {{.Service}}\t{{.Status}}'" | sed 's/^/   /'
-[[ "$healthy" == yes ]] || die "Nicht alle Dienste sind healthy. Logs: sudo werkbank-ctl docker compose logs --tail 50 <dienst>"
+qc ps | sed 's/^/   /'
+[[ "$healthy" == yes ]] || die "Nicht alle Dienste sind healthy. Logs: sudo werkbank-ctl logs <dienst>"
 done_mark app
 ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 
@@ -532,7 +516,7 @@ ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 bao_ready=no
 [[ -s "${APP_DIR}/secrets/openbao/role_id" ]] && bao_ready=yes
 # oder über die Vault-Seite eingerichtet (Zugangsdaten im Backend-Volume)
-[[ $bao_ready == no ]] && as_wb bash -c "cd '${APP_DIR}' && docker compose exec -T backend test -s /var/lib/werkbank-bao/role_id" >/dev/null 2>&1 && bao_ready=yes
+[[ $bao_ready == no ]] && qc exec backend test -s /var/lib/werkbank-bao/role_id >/dev/null 2>&1 && bao_ready=yes
 # Darf die Werkbank OpenBao versiegeln (Knopf „Versiegeln“ auf der Vault-Seite)? Nur prüfen, Einrichten braucht 3 Verwahrende.
 seal_state=""
 if [[ $bao_ready == yes ]]; then
@@ -547,7 +531,7 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
        sudo ${APP_DIR}/install/keycloak-setup.sh
   2. OpenBao einrichten – NUR mit den fünf Schlüsselverwahrenden, am einfachsten auf der Vault-Seite (OpenBao einrichten), sonst:$( [[ $bao_ready == yes ]] && printf ' (bereits erledigt)')
        sudo werkbank-ctl ./scripts/openbao-init.sh
-       sudo werkbank-ctl docker compose up -d --force-recreate backend
+       sudo werkbank-ctl restart backend
      Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende, auch direkt im Dialog Vault → Versiegeln):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')
        sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
   3. Backup: BACKUP_AGE_RECIPIENT in ${APP_DIR}/.env $( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && printf '(gesetzt)' || printf '(FEHLT)'), dann

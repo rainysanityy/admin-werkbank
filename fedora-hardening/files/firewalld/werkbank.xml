@@ -10,7 +10,7 @@
   <icmp-block name="destination-unreachable"/>
   <icmp-block name="time-exceeded"/>
   <icmp-block name="packet-too-big"/>
-  <!-- Rootless Docker publiziert auf 8443/8080; extern nur via 443/80 erreichbar -->
+  <!-- Rootless Podman (systemd-Socket des Dienstkontos) lauscht auf 8443/8080; extern nur via 443/80 erreichbar -->
   <forward-port port="443" protocol="tcp" to-port="8443"/>
   <forward-port port="80" protocol="tcp" to-port="8080"/>
   <!-- SSH-Regel: von harden.sh eingesetzt (Admin-Netz oder alle Netze mit Rate-Limit) -->

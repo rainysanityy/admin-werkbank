@@ -9,7 +9,7 @@ entscheidende Stimme; es darf die Zeugen-VM des Keycloak-Clusters sein.
                                         │ keepalived
                      ┌──────────────────┴──────────────────┐
               knoten1 (aktiv)                        knoten2 (bereit)
-   Werkbank-Container (Docker)                 nur OpenBao läuft (bereit)
+   Werkbank-Container (Podman)                 nur OpenBao läuft (bereit)
    PostgreSQL/Patroni  Leader  ───synchron──►  PostgreSQL/Patroni  Kopie
    OpenBao aktiv  ◄──────── Weiterleitung ───  OpenBao bereit
    etcd  ◄──────────────────────┬────────────►  etcd
@@ -19,7 +19,7 @@ entscheidende Stimme; es darf die Zeugen-VM des Keycloak-Clusters sein.
 | Baustein | Aufgabe |
 |---|---|
 | etcd (3 Stimmen) | entscheidet, welcher Knoten Leader ist; ohne Mehrheit schreibt niemand (kein „Split Brain“) |
-| Patroni + PostgreSQL (Fedora-Paket) | Datenbank der Werkbank und von OpenBao, synchrone Kopie auf dem Partner |
+| Patroni + PostgreSQL (Paket der Distribution, AlmaLinux 10: postgresql-server) | Datenbank der Werkbank und von OpenBao, synchrone Kopie auf dem Partner |
 | Wächter (`werkbank-ha-waechter`) | startet die Werkbank-Container nur auf dem Leader, stoppt sie auf der Kopie |
 | keepalived | legt `HA_VIP` auf den Knoten, dessen Werkbank antwortet |
 | OpenBao | auf beiden Knoten, Speicher = Cluster-Datenbank (aktiv/bereit). **Nach jedem Neustart auf jedem Knoten entsperren.** |
@@ -30,7 +30,7 @@ Die Anmeldung selbst hängt am Keycloak – für volle Ausfallsicherheit den zen
 
 ## Voraussetzungen
 
-- Drei Fedora-Server (45), feste IPv4-Adressen. knoten1 und knoten2 im **selben Netz** wie `HA_VIP` (VRRP).
+- Drei Server mit AlmaLinux 10 (Fedora 45 geht übergangsweise), feste IPv4-Adressen. etcd kommt auf AlmaLinux aus dem offiziellen GitHub-Release (v3.6.18, SHA-256 fest im Skript), weil EPEL 10 es nicht hat. knoten1 und knoten2 im **selben Netz** wie `HA_VIP` (VRRP).
 - Eine freie Adresse `HA_VIP` in diesem Netz, VRRP-ID `HA_VRRP_ID` (Standard 61) dort nicht belegt.
 - Zwischen den drei Servern offen (die Skripte setzen die Firewall auf den Servern selbst):
   2479/2480 (etcd), zwischen den Knoten 5432 (PostgreSQL), 8008 (Patroni), 8200/8201 (OpenBao), VRRP (IP-Protokoll 112).

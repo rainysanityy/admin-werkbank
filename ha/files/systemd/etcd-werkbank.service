@@ -1,4 +1,4 @@
-# Eigene etcd-Instanz des Bastion-Clusters (Ports 2479/2480), unabhängig von einer etcd.service des Fedora-Pakets
+# Eigene etcd-Instanz des Bastion-Clusters (Ports 2479/2480), unabhängig von einer etcd.service eines Pakets
 [Unit]
 Description=etcd – Abstimmung für den Bastion-Cluster der Werkbank (Patroni)
 After=network-online.target

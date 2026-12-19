@@ -2,7 +2,7 @@
 # =============================================================================
 #  Admin-Werkbank – Bastion-Cluster (zwei Knoten + Zeuge) einrichten
 #
-#  Drei Server:  knoten1, knoten2  Werkbank (Docker) + PostgreSQL/Patroni + etcd + keepalived
+#  Drei Server:  knoten1, knoten2  Werkbank (Podman) + PostgreSQL/Patroni + etcd + keepalived
 #                zeuge             nur etcd (dritte Stimme). Kann die Zeugen-VM des Keycloak-Clusters sein:
 #                                  die Werkbank nutzt eine EIGENE etcd-Instanz auf den Ports 2479/2480.
 #
@@ -96,7 +96,7 @@ as_wb() {
   local uid; uid="$(id -u "$WB_USER")"
   runuser -u "$WB_USER" -- env -i HOME="$(getent passwd "$WB_USER" | cut -d: -f6)" USER="$WB_USER" \
     PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${uid}" \
-    DOCKER_HOST="unix:///run/user/${uid}/docker.sock" "$@"
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" "$@"
 }
 
 # -----------------------------------------------------------------------------------------------
@@ -133,10 +133,38 @@ step "1. Werkzeuge und Pakete (${HA_ROLLE}, ${MY_IP})"
 install -d -m 0755 "$ETC" "$PKI" /usr/local/libexec/werkbank-ha
 install -d -m 0700 "$G"
 install -m 0750 "${SRC}/ha/werkbank-ha-ctl" /usr/local/sbin/werkbank-ha
-PKGS="etcd openssl jq curl"
+PKGS="openssl jq curl tar"
 [[ "$IS_NODE" == yes ]] && PKGS+=" postgresql-server postgresql-contrib keepalived python3 python3-pip"
 # shellcheck disable=SC2086
 dnf -y -q install $PKGS >/dev/null || die "Pakete konnten nicht installiert werden: ${PKGS} (Proxy?)"
+# etcd: Fedora hat ein Paket, AlmaLinux/EPEL 10 nicht → offizielle Version von GitHub, Prüfsumme fest im Skript
+ETCD_VERSION="${ETCD_VERSION:-3.6.18}"
+declare -A ETCD_SHA256=(
+  [amd64]=3482439e0971c6f538b477356fc86825c3a792d2a8d5e67b15550b552e35f3cb
+  [arm64]=99804bec39d07ab315e28e37c0428d6da995908d81b8a21a5cfd91b2f3a5c577
+)
+if dnf -y -q install etcd >/dev/null 2>&1 && [[ -x /usr/bin/etcd ]]; then
+  ETCD_BIN=/usr/bin/etcd
+  ok "etcd aus dem Paket der Distribution ($(/usr/bin/etcd --version | head -n1))"
+else
+  ETCD_BIN=/usr/local/bin/etcd
+  if [[ "$("$ETCD_BIN" --version 2>/dev/null | sed -n 's/^etcd Version: //p')" != "$ETCD_VERSION" ]]; then
+    arch="$(uname -m)"; case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
+    sum="${ETCD_SHA256[$arch]:-}"; [[ -n "$sum" ]] || die "Keine Prüfsumme für etcd ${ETCD_VERSION} (${arch}) hinterlegt"
+    [[ "$ETCD_VERSION" == 3.6.18 ]] || die "ETCD_VERSION ${ETCD_VERSION}: Prüfsumme im Skript ergänzen (ETCD_SHA256)"
+    t="$(mktemp -d)"
+    curl -fsSL --retry 3 -o "${t}/etcd.tgz" "https://github.com/etcd-io/etcd/releases/download/v${ETCD_VERSION}/etcd-v${ETCD_VERSION}-linux-${arch}.tar.gz" \
+      || { rm -rf "$t"; die "etcd ${ETCD_VERSION} nicht ladbar (github.com über PROXY_URL erreichbar?)"; }
+    echo "${sum}  ${t}/etcd.tgz" | sha256sum -c --quiet - || { rm -rf "$t"; die "Prüfsumme von etcd stimmt nicht – Abbruch"; }
+    tar -xzf "${t}/etcd.tgz" -C "$t" --strip-components=1
+    install -m 0755 -o root -g root "${t}/etcd" "${t}/etcdctl" /usr/local/bin/
+    rm -rf "$t"
+    restorecon -F /usr/local/bin/etcd /usr/local/bin/etcdctl 2>/dev/null || true
+    [[ -x /usr/local/sbin/aide-abgleich ]] && /usr/local/sbin/aide-abgleich --eigene /usr/local/bin/etcd /usr/local/bin/etcdctl 2>/dev/null || true
+  fi
+  id etcd &>/dev/null || useradd --system --no-create-home --home-dir /var/lib/etcd-werkbank --shell /sbin/nologin etcd
+  ok "etcd ${ETCD_VERSION} (offizielle Version, SHA-256 geprüft) in /usr/local/bin"
+fi
 cat > "${ETC}/cluster.env" <<EOF
 # Erzeugt von ha/werkbank-ha.sh am $(date -Is) aus ${CONF} – dort ändern und Installation erneut ausführen
 ROLLE=${HA_ROLLE}
@@ -171,13 +199,18 @@ elif [[ "$HA_ROLLE" == knoten1 ]]; then
   gen() { [[ -s "${G}/$1" ]] || { (umask 077; openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-40 > "${G}/$1"); ok "Geheimnis $1 erzeugt"; }; }
   for s in db-postgres db-replikation db-rewind db-openbao patroni-api; do gen "$s"; done
   [[ -s "${G}/etcd-token" ]] || (umask 077; echo "werkbank-$(openssl rand -hex 8)" > "${G}/etcd-token")
-  if [[ ! -s "${PKI}/knoten.pem" ]] || ! openssl x509 -in "${PKI}/knoten.pem" -noout -checkend $((60*86400)) >/dev/null; then
+  # Container (rootless Podman) erreichen die Datenbank des eigenen Hosts als host.containers.internal –
+  # ältere Zertifikate ohne diesen Namen neu ausstellen
+  if [[ ! -s "${PKI}/knoten.pem" ]] || ! openssl x509 -in "${PKI}/knoten.pem" -noout -checkend $((60*86400)) >/dev/null \
+     || ! openssl x509 -in "${PKI}/knoten.pem" -noout -ext subjectAltName 2>/dev/null | grep -q 'host.containers.internal'; then
     /usr/local/sbin/werkbank-ha knoten-zertifikat knoten1 "${PKI}/knoten.pem" "${PKI}/knoten.key"
   fi
 else
   [[ -s "${PKI}/knoten.pem" && -s "${PKI}/ca.pem" ]] \
     || die "Kein Cluster-Paket: auf knoten1 'sudo werkbank-ha paket ${HA_ROLLE}' ausführen, Datei per scp hierher kopieren und mit --paket angeben (bzw. HA_PAKET in ${CONF})."
   ok "Cluster-Zertifikat vorhanden (gültig bis $(openssl x509 -in "${PKI}/knoten.pem" -noout -enddate | cut -d= -f2))"
+  openssl x509 -in "${PKI}/knoten.pem" -noout -ext subjectAltName 2>/dev/null | grep -q 'host.containers.internal' \
+    || die "Das Cluster-Zertifikat kennt host.containers.internal nicht (Paket von einer älteren Version). Auf knoten1 Installation erneut ausführen, dann 'sudo werkbank-ha paket ${HA_ROLLE}' und das neue Paket hier einspielen."
 fi
 openssl verify -CAfile "${PKI}/ca.pem" "${PKI}/knoten.pem" >/dev/null || die "Knotenzertifikat passt nicht zur Cluster-CA"
 id etcd &>/dev/null || die "Konto etcd fehlt (Paket etcd?)"
@@ -229,9 +262,10 @@ EOF
 umask 022
 chown root:etcd "${ETC}/etcd.env"; chmod 0640 "${ETC}/etcd.env"
 chmod 0711 "$ETC"   # etcd/postgres müssen ihre Dateien darin lesen; Geheimnisse liegen in geheim/ (0700)
-install -m 0644 "${SRC}/ha/files/systemd/etcd-werkbank.service" /etc/systemd/system/etcd-werkbank.service
+sed "s#^ExecStart=/usr/bin/etcd#ExecStart=${ETCD_BIN}#" "${SRC}/ha/files/systemd/etcd-werkbank.service" > /etc/systemd/system/etcd-werkbank.service
+chmod 0644 /etc/systemd/system/etcd-werkbank.service
 restorecon -RF /etc/systemd/system/etcd-werkbank.service /var/lib/etcd-werkbank "$ETC" 2>/dev/null || true
-# SELinux: etcd darf auf den zusätzlichen Ports lauschen (Fedora-Richtlinie kennt nur 2379/2380)
+# SELinux: etcd darf auf den zusätzlichen Ports lauschen (Richtlinie kennt nur 2379/2380)
 if command -v semanage >/dev/null; then
   for p in 2479 2480; do semanage port -a -t etcd_port_t -p tcp "$p" 2>/dev/null || semanage port -m -t etcd_port_t -p tcp "$p" 2>/dev/null || true; done
 fi
@@ -300,7 +334,8 @@ hba=""
 for ip in "$HA_KNOTEN1_IP" "$HA_KNOTEN2_IP"; do
   hba+="    - hostssl replication replicator ${ip}/32 scram-sha-256"$'\n'
   hba+="    - hostssl all rewinder ${ip}/32 scram-sha-256"$'\n'
-  # Werkbank-Container erreichen die Datenbank über die Adresse ihres Hosts (rootless Docker, slirp4netns)
+  # Werkbank-Container erreichen die Datenbank des eigenen Hosts über host.containers.internal (rootless Podman,
+  # pasta leitet das an die Adresse des Hosts weiter – die Verbindung kommt dann von dieser Adresse)
   hba+="    - hostssl werkbank werkbank_app,werkbank_migrator ${ip}/32 scram-sha-256"$'\n'
   hba+="    - hostssl openbao openbao ${ip}/32 scram-sha-256"$'\n'
 done
@@ -420,7 +455,7 @@ for _ in $(seq 1 12); do grep -q 'leader running' <<<"$(/usr/local/sbin/werkbank
 ok "Datenbank: $(/usr/local/sbin/werkbank-ha db-kurz 2>/dev/null || echo 'noch kein Leader – ohne Mehrheit in etcd (Zeuge eingerichtet?) legt Patroni nichts an')"
 
 # -----------------------------------------------------------------------------------------------
-step "6. OpenBao auf der gemeinsamen Datenbank, Docker-Einstellungen der Werkbank"
+step "6. OpenBao auf der gemeinsamen Datenbank, Container-Einstellungen der Werkbank"
 SEC="${APP_DIR}/secrets"
 # OpenBao-Serverzertifikat: zusätzlich die Knoten-IPs (Weiterleitung zwischen aktivem und bereitem OpenBao)
 if [[ -s "${SEC}/openbao/ca.key" ]] && ! grep -q "IP Address:${HA_KNOTEN2_IP}" <<<"$(openssl x509 -in "${SEC}/openbao/tls.crt" -noout -ext subjectAltName 2>/dev/null)"; then
@@ -438,6 +473,8 @@ if [[ -s "${SEC}/openbao/ca.key" ]] && ! grep -q "IP Address:${HA_KNOTEN2_IP}" <
 fi
 install -m 0444 -o "$WB_USER" -g "$WB_USER" "${PKI}/ca.pem" "${SEC}/werkbank_ha_ca"
 umask 077
+# eigene Datenbank über host.containers.internal (pasta), die des Partners über seine Adresse
+PARTNER_DB_IP="$HA_KNOTEN2_IP"; [[ "$MY_IP" == "$HA_KNOTEN2_IP" ]] && PARTNER_DB_IP="$HA_KNOTEN1_IP"
 cat > "${SEC}/openbao/config-ha.hcl" <<EOF
 # Erzeugt von ha/werkbank-ha.sh (${HA_ROLLE}) – OpenBao im Bastion-Cluster: Speicher = Cluster-Datenbank
 # (aktiv/bereit über die Sperrtabelle, Leader-Datenbank über target_session_attrs=read-write).
@@ -450,7 +487,7 @@ default_lease_ttl = "1h"
 max_lease_ttl     = "4h"
 
 storage "postgresql" {
-  connection_url = "postgres://openbao:$(cat "${G}/db-openbao")@${HA_KNOTEN1_IP}:5432,${HA_KNOTEN2_IP}:5432/openbao?sslmode=verify-full&sslrootcert=/run/secrets/werkbank_ha_ca&target_session_attrs=read-write&connect_timeout=5"
+  connection_url = "postgres://openbao:$(cat "${G}/db-openbao")@host.containers.internal:5432,${PARTNER_DB_IP}:5432/openbao?sslmode=verify-full&sslrootcert=/run/secrets/werkbank_ha_ca&target_session_attrs=read-write&connect_timeout=5"
   ha_enabled     = "true"
   max_connect_retries = 0
   max_parallel        = "16"
@@ -487,7 +524,7 @@ set_env HA_EIGENE_IP "$MY_IP"
 set_env HA_ROLLE "$HA_ROLLE"
 chown "$WB_USER:$WB_USER" "$ENVF"; chmod 0600 "$ENVF"
 restorecon -RF "$SEC" 2>/dev/null || true
-ok "OpenBao: Speicher PostgreSQL (aktiv/bereit), Werkbank: docker-compose.ha.yml, Datenbank über ${MY_IP}"
+ok "OpenBao: Speicher PostgreSQL (aktiv/bereit), Werkbank: docker-compose.ha.yml, Datenbank über host.containers.internal (${MY_IP})"
 
 # -----------------------------------------------------------------------------------------------
 step "7. keepalived (gemeinsame Adresse ${HA_VIP} auf ${HA_VIP_IFACE}) und Wächter"

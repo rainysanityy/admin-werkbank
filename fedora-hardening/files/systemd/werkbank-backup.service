@@ -9,7 +9,7 @@ User=werkbank
 Group=werkbank
 WorkingDirectory=/srv/werkbank/app
 Environment=XDG_RUNTIME_DIR=/run/user/@WB_UID@
-Environment=DOCKER_HOST=unix:///run/user/@WB_UID@/docker.sock
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@WB_UID@/bus
 ExecStart=/srv/werkbank/app/scripts/backup.sh
 Nice=10
 IOSchedulingClass=idle
@@ -17,4 +17,5 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=/srv/backup/werkbank /srv/werkbank/app
+# podman exec braucht Schreibzugriff auf den Container-Speicher des Kontos (Sperren, Laufzeitdaten)
+ReadWritePaths=/srv/backup/werkbank /srv/werkbank/app /home/werkbank /run/user/@WB_UID@

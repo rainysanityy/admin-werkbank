@@ -9,7 +9,7 @@ User=werkbank
 Group=werkbank
 WorkingDirectory=/srv/werkbank/app
 Environment=XDG_RUNTIME_DIR=/run/user/{{ wb_uid.stdout }}
-Environment=DOCKER_HOST=unix:///run/user/{{ wb_uid.stdout }}/docker.sock
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ wb_uid.stdout }}/bus
 ExecStart=/srv/werkbank/app/scripts/backup.sh
 Nice=10
 IOSchedulingClass=idle
@@ -17,4 +17,4 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=/srv/backup/werkbank /srv/werkbank/app
+ReadWritePaths=/srv/backup/werkbank /srv/werkbank/app /home/{{ wb_user }} /run/user/{{ wb_uid.stdout }}

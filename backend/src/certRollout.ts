@@ -313,7 +313,7 @@ export class CertRollout {
       const why = body.message && body.message !== 'Nicht erlaubt' && !/^Ungültiges oder abgelaufenes Token$/.test(body.message) ? ` ${body.message}.` : '';
       return { status: 'rejected', message: res.status === 403
         ? `Portal lässt die IP der Werkbank nicht zu (HTTP 403).${why} Im Portal: ./scripts/werkbank-kopplung.sh --zertifikat`
-        : `Portal lehnt die Anmeldung der Werkbank ab (HTTP 401).${why} Im Portal: docker compose logs backend | grep "werkbank push"` };
+        : `Portal lehnt die Anmeldung der Werkbank ab (HTTP 401).${why} Im Portal: sudo srp-ctl logs backend | grep "werkbank push"` };
     }
     return { status: 'rejected', message: body.errors?.join(' ') || body.message || `HTTP ${res.status}` };
   }
@@ -340,7 +340,7 @@ export class CertRollout {
       if (res.status === 400) out.push({ step: 'Empfang im Portal', ok: true, detail: 'Anmeldung und IP angenommen – bereit' });
       else if (res.status === 404) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Empfang ist aus. Im Portal: ./scripts/werkbank-kopplung.sh --zertifikat` });
       else if (res.status === 403) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Im Portal WERKBANK_PUSH_ALLOW_CIDR prüfen (./scripts/werkbank-kopplung.sh --zertifikat)` });
-      else if (res.status === 401) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Im Portal: docker compose logs backend | grep "werkbank push"` });
+      else if (res.status === 401) out.push({ step: 'Empfang im Portal', ok: false, detail: `${detail} – Im Portal: sudo srp-ctl logs backend | grep "werkbank push"` });
       else out.push({ step: 'Empfang im Portal', ok: false, detail });
     } catch (e) { out.push({ step: 'Empfang im Portal', ok: false, detail: `Portal nicht erreichbar: ${netCause(e)}` }); }
     const t = (await this.targets()).find((x) => x.name === 'portal');

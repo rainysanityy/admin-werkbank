@@ -6,7 +6,7 @@ wb_admin_cidr: all
 wb_admin_users: []
 wb_user: werkbank
 wb_app_dir: /srv/werkbank/app
-wb_install_docker: true
+wb_install_podman: true
 # Zentraler Log-Server für rsyslog (host:port, TCP); leer = keine Weiterleitung ("nicht umgesetzt" in der Härtung)
 wb_log_server: ""
 # Abmeldung inaktiver Shells in Sekunden
@@ -26,8 +26,9 @@ wb_packages:
   - openssl
   - jq
   - libpwquality
-  - fuse-overlayfs
-  - slirp4netns
+  - podman
+  - passt
+  - python3-pyyaml
   - python3-libselinux
   - python3-policycoreutils
   - python3-firewall

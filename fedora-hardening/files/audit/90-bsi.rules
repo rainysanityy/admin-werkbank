@@ -65,11 +65,13 @@
 -w /usr/bin/newgidmap -p x -k privileged
 
 ## Container-Laufzeit & Werkbank
--w /usr/bin/dockerd -p x -k container
--w /usr/bin/dockerd-rootless.sh -p x -k container
--w /usr/bin/docker -p x -k container
--w /usr/bin/rootlesskit -p x -k container
+-w /usr/bin/podman -p x -k container
+-w /usr/bin/conmon -p x -k container
+-w /usr/bin/crun -p x -k container
+-w /usr/bin/pasta -p x -k container
+-w /usr/libexec/podman/quadlet -p x -k container
 -w /srv/werkbank/app/docker-compose.yml -p wa -k werkbank-config
+-w /home/werkbank/.config/containers/ -p wa -k werkbank-config
 -w /srv/werkbank/app/.env -p rwa -k werkbank-secrets
 -w /srv/werkbank/app/secrets/ -p rwa -k werkbank-secrets
 -w /srv/werkbank/app/proxy/certs/ -p rwa -k werkbank-secrets

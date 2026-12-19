@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Fedora Server – Härtung nach BSI IT-Grundschutz (SYS.1.1, SYS.1.3, OPS.1.1.3,
+#  AlmaLinux 10 / Fedora Server – Härtung nach BSI IT-Grundschutz (SYS.1.1, SYS.1.3, OPS.1.1.3,
 #  OPS.1.1.5, NET.3.2, SYS.1.6) und NIST SP 800-53 (CM-6/7, AC-17, AU-2, SC-7/8/28, SI-2)
 #
 #  Idempotent – kann mehrfach ausgeführt werden. Als root ausführen:
@@ -10,16 +10,17 @@
 #  Optionen (Umgebungsvariablen):
 #     ADMIN_CIDR       Netz, aus dem SSH erlaubt ist; leer/"all" = alle Netze (Schlüssel-Login, Rate-Limit)
 #     ADMIN_USERS      Leerzeichen-getrennte Admin-Konten (müssen authorized_keys haben)
-#     WB_USER         Dienstkonto für rootless Docker (Default: werkbank)
+#     WB_USER         Dienstkonto für rootless Podman (Default: werkbank)
 #     APP_DIR          Installationsverzeichnis Werkbank (Default: /srv/werkbank/app)
-#     INSTALL_DOCKER   yes|no – Docker CE rootless installieren (Default: yes)
+#     INSTALL_PODMAN   yes|no – rootless Podman (Quadlet) für das Dienstkonto einrichten (Default: yes;
+#                      der alte Name INSTALL_DOCKER wird weiter verstanden)
 #     NTP_SERVERS      Leerzeichen-getrennt (Default: interne Zeitserver 11.192.113.138 158.32.128.47;
-#                      leer oder Beispielwerte = Default, "oeffentlich" = Fedora-Pool behalten)
+#                      leer oder Beispielwerte = Default, "oeffentlich" = Pool der Distribution behalten)
 #     SKIP_SSH         yes – SSH-Härtung überspringen (z. B. bei fehlenden Keys)
 #     COCKPIT          yes – Cockpit-Weboberfläche auf Port 9090 freigeben (nur TLS; Default: no = aus)
 #     COCKPIT_CIDR     optional: Cockpit nur aus diesem Netz (Default: all)
 #     PROXY_URL        HTTP-Proxy für Internetzugang, z. B. http://191.4.3.9:8080
-#                      (dnf, git, curl, Docker-Pulls und -Builds des Dienstkontos)
+#                      (dnf, git, curl, Podman-Pulls und -Builds des Dienstkontos)
 #     NO_PROXY_EXTRA   zusätzliche Ausnahmen, kommagetrennt (z. B. .firma.local,10.0.0.0/8)
 #     CRYPTO_MIN_RSA   2048 = Ausnahme für Proxys mit SSL-Inspection und RSA-2048-Zertifikaten
 #                      (Standard: BSI-Richtlinie, RSA >= 3072)
@@ -29,7 +30,7 @@
 #                      --paket …) oder per LOG_CLIENT_PAKET=/pfad/paket.tar.gz übergeben.
 #                      leer = keine Weiterleitung (Härtung → "nicht umgesetzt" mit Begründung)
 #     SERVER_ROLE      werkbank (Standard) | logserver – Rolle "logserver" härtet den zentralen Log-Server
-#                      (ohne Docker/Dienstkonto, Firewall nur SSH + Syslog-TLS); wird von
+#                      (ohne Container/Dienstkonto, Firewall nur SSH + Syslog-TLS); wird von
 #                      logserver-install.sh (Repo "logserver") gesetzt. fedora-hardening/ ist dort eine
 #                      identische Kopie – Änderungen in beiden Repos übernehmen
 #     LOG_CLIENT_CIDR  nur Rolle logserver: Netze, die Protokolle senden dürfen (Leerzeichen/Komma-getrennt,
@@ -60,7 +61,7 @@ fi
 ADMIN_USERS="${ADMIN_USERS:-}"
 WB_USER="${WB_USER:-werkbank}"
 APP_DIR="${APP_DIR:-/srv/werkbank/app}"
-INSTALL_DOCKER="${INSTALL_DOCKER:-yes}"
+INSTALL_PODMAN="${INSTALL_PODMAN:-${INSTALL_DOCKER:-yes}}"
 SKIP_SSH="${SKIP_SSH:-no}"
 COCKPIT="${COCKPIT:-no}"            # yes = Cockpit-Weboberfläche (Port 9090, nur TLS) freigeben
 COCKPIT_CIDR="${COCKPIT_CIDR:-all}"  # optional: nur aus diesem Netz (Default: alle Netze)
@@ -103,7 +104,15 @@ fi
 LOG="/var/log/werkbank-hardening.log"
 
 [[ $EUID -eq 0 ]] || { echo "Bitte als root ausführen"; exit 1; }
-grep -qi fedora /etc/os-release || { echo "Nur für Fedora Server vorgesehen"; exit 1; }
+# Unterstützt: AlmaLinux/Rocky/RHEL ab 10 (Standard) und Fedora Server (Übergang)
+# shellcheck disable=SC1091
+OS_ID="$(. /etc/os-release && echo "${ID:-}")"; OS_VER="$(. /etc/os-release && echo "${VERSION_ID:-0}")"
+case "$OS_ID" in
+  almalinux|rocky|rhel) OS_FAMILY=el
+    [[ "${OS_VER%%.*}" -ge 10 ]] || { echo "Nur für AlmaLinux/RHEL ab Version 10 vorgesehen (gefunden: ${OS_VER})"; exit 1; } ;;
+  fedora) OS_FAMILY=fedora ;;
+  *) echo "Nur für AlmaLinux 10 (bzw. Rocky/RHEL 10) oder Fedora Server vorgesehen"; exit 1 ;;
+esac
 exec > >(tee -a "$LOG") 2>&1
 
 step() { printf '\n\033[1;35m==> %s\033[0m\n' "$*"; }
@@ -117,7 +126,7 @@ install_file() { # src dest mode
 }
 
 # -----------------------------------------------------------------------------
-# Proxy (optional) – zuerst, damit dnf/Docker/git den Internetzugang finden
+# Proxy (optional) – zuerst, damit dnf/Podman/git den Internetzugang finden
 PROXY_URL="${PROXY_URL:-}"
 NO_PROXY_LIST="localhost,127.0.0.1,::1,.local,proxy,frontend,backend,keycloak,db,keycloak-db${NO_PROXY_EXTRA:+,${NO_PROXY_EXTRA}}"
 if [[ -n "$PROXY_URL" ]]; then
@@ -147,10 +156,24 @@ echo "Start Härtung: $(date -Is) auf $(hostname -f 2>/dev/null || cat /etc/host
 
 # -----------------------------------------------------------------------------
 step "1. System aktualisieren & Pakete minimieren (OPS.1.1.3, CM-7)"
+# AlmaLinux: "age" (Backup-Verschlüsselung) gibt es nur in EPEL – EPEL einbinden (signiert, Schlüssel im Paket)
+if [[ "$OS_FAMILY" == el ]]; then
+  rpm -q epel-release &>/dev/null || dnf -y install epel-release
+  # einige EPEL-Pakete brauchen Bibliotheken aus CRB (CodeReady Builder)
+  dnf -y install dnf-plugins-core >/dev/null 2>&1 || true
+  dnf config-manager --set-enabled crb 2>/dev/null || dnf config-manager setopt crb.enabled=1 2>/dev/null || true
+  ok "EPEL und CRB aktiv (${OS_ID} ${OS_VER})"
+fi
 dnf -y upgrade --refresh
-BASE_PKGS="policycoreutils-python-utils audit aide chrony firewalld openssh-server age openssl tar jq libpwquality shadow-utils fuse-overlayfs slirp4netns iproute rsync sudo"
-# Log-Server: keine Container-Laufzeit, dafür rsyslog mit TLS (GnuTLS)
-[[ "$SERVER_ROLE" == logserver ]] && BASE_PKGS="${BASE_PKGS/ fuse-overlayfs slirp4netns/} rsyslog rsyslog-gnutls e2fsprogs"
+BASE_PKGS="policycoreutils-python-utils audit aide chrony firewalld openssh-server age openssl tar jq libpwquality shadow-utils iproute rsync sudo"
+# Container-Laufzeit: rootless Podman mit pasta (Netz), Quadlet (systemd) und PyYAML für den Unit-Erzeuger
+CONTAINER_PKGS="podman passt container-selinux python3-pyyaml"
+if [[ "$SERVER_ROLE" == logserver ]]; then
+  # Log-Server: keine Container-Laufzeit, dafür rsyslog mit TLS (GnuTLS)
+  BASE_PKGS="${BASE_PKGS} rsyslog rsyslog-gnutls e2fsprogs"
+elif [[ "$INSTALL_PODMAN" == yes ]]; then
+  BASE_PKGS="${BASE_PKGS} ${CONTAINER_PKGS}"
+fi
 # shellcheck disable=SC2086
 dnf -y install $BASE_PKGS setools-console dnf5-plugin-automatic || dnf -y install $BASE_PKGS dnf-automatic
 for p in telnet telnet-server rsh rsh-server ypbind ypserv tftp tftp-server talk xinetd vsftpd; do
@@ -407,10 +430,10 @@ if [[ -n "${NTP_SERVERS:-}" ]]; then
   sed -i -E 's/^(pool|server)\s/# \1 /' /etc/chrony.conf
   ok "Zeitserver: ${NTP_SERVERS}"
 else
-  # NTP_SERVERS=oeffentlich: eigene Quellen leeren, Fedora-Pool wieder aktivieren
+  # NTP_SERVERS=oeffentlich: eigene Quellen leeren, Pool der Distribution wieder aktivieren
   : > /etc/chrony.d/90-werkbank-sources.conf
   sed -i -E 's/^# (pool|server)\s/\1 /' /etc/chrony.conf
-  ok "Zeitserver: öffentliche (Fedora-Pool)"
+  ok "Zeitserver: öffentliche (Pool der Distribution)"
 fi
 if systemctl enable --now chronyd >/dev/null 2>&1 && systemctl restart chronyd; then ok "chrony aktiv: $(chronyc -n sources 2>/dev/null | grep -c '^\^') Zeitquelle(n)"; else warn "chrony konnte nicht gestartet werden"; fi
 
@@ -440,7 +463,7 @@ fi
   || warn "AIDE-Abgleich konnte nicht eingerichtet werden"
 
 # -----------------------------------------------------------------------------
-step "14. Dienstkonto & rootless Docker (SYS.1.6)"
+step "14. Dienstkonto & rootless Podman (SYS.1.6)"
 if [[ "$SERVER_ROLE" == logserver ]]; then
   ok "Rolle logserver: kein Dienstkonto, keine Container-Laufzeit, kein App-Backup (VM-Sicherung)"
 else
@@ -466,54 +489,43 @@ if [[ ! -f /sys/fs/cgroup/cgroup.controllers ]]; then
   [[ "$IS_WSL" == yes ]] && warn "WSL2: in %UserProfile%\\.wslconfig unter [wsl2] 'kernelCommandLine = cgroup_no_v1=all' setzen, dann 'wsl --shutdown'"
 fi
 
-if [[ "$INSTALL_DOCKER" == "yes" ]]; then
-  # Fedora-Pakete (moby-engine, z. B. aus der WSL-Demo) kollidieren mit Docker CE
-  if rpm -q moby-engine &>/dev/null; then
-    systemctl disable --now docker.service docker.socket >/dev/null 2>&1 || true
-    dnf -y remove moby-engine docker-compose docker-cli >/dev/null 2>&1 || dnf -y remove moby-engine
-    warn "moby-engine (rootful) entfernt – Container/Volumes des Root-Daemons werden nicht übernommen"
+if [[ "$INSTALL_PODMAN" == "yes" ]]; then
+  # Rootless Podman (Quadlet): die Container laufen als systemd-Benutzerdienste des Dienstkontos
+  # (~/.config/containers/systemd/, erzeugt von install/quadlet.py). Kein Daemon, kein Socket mit root-Rechten.
+  # shellcheck disable=SC2086
+  rpm -q $CONTAINER_PKGS &>/dev/null || dnf -y install $CONTAINER_PKGS
+  # Docker aus früheren Installationen (Fedora): nicht automatisch entfernen – dort liegen ggf. noch Daten
+  if rpm -q docker-ce &>/dev/null || rpm -q moby-engine &>/dev/null; then
+    systemctl disable --now docker.service docker.socket containerd.service >/dev/null 2>&1 || true
+    warn "Docker ist noch installiert (Altbestand). Nach dem Datenumzug entfernen: dnf remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras"
   fi
-  if ! rpm -q docker-ce &>/dev/null; then
-    # Paketquelle direkt laden (unabhängig von dnf4/dnf5 config-manager; nutzt ggf. PROXY_URL)
-    curl -fsSL --retry 3 https://download.docker.com/linux/fedora/docker-ce.repo -o /etc/yum.repos.d/docker-ce.repo \
-      || { warn "docker-ce.repo nicht abrufbar – Internet/Proxy prüfen (PROXY_URL)"; exit 1; }
-    # Neue Fedora-Versionen erscheinen bei Docker teils verzögert: auf die neueste verfügbare zurückfallen
-    rel="$(rpm -E %fedora)"; arch="$(uname -m)"; use=""
-    for v in "$rel" $((rel - 1)) $((rel - 2)); do
-      if curl -fsI --retry 2 "https://download.docker.com/linux/fedora/${v}/${arch}/stable/repodata/repomd.xml" >/dev/null; then use="$v"; break; fi
-    done
-    [[ -n "$use" ]] || { warn "Keine Docker-Pakete für Fedora ${rel} gefunden"; exit 1; }
-    if [[ "$use" != "$rel" ]]; then
-      sed -i "s#\$releasever#${use}#g" /etc/yum.repos.d/docker-ce.repo
-      warn "Docker bietet noch keine Pakete für Fedora ${rel} – verwende die für Fedora ${use}"
-    fi
-    dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras
-  fi
-  # Rootful-Daemon deaktivieren – nur rootless Betrieb
-  systemctl disable --now docker.service docker.socket containerd.service >/dev/null 2>&1 || true
+  rm -f /etc/modules-load.d/werkbank-docker.conf
   loginctl enable-linger "$WB_USER"
   sleep 2
   WB_HOME="$(getent passwd "$WB_USER" | cut -d: -f6)"
   # Konfigurationsordner gehören dem Dienstkonto (install -D würde sie als root anlegen)
-  install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "${WB_HOME}/.config" "${WB_HOME}/.config/docker" \
-    "${WB_HOME}/.config/systemd" "${WB_HOME}/.config/systemd/user" "${WB_HOME}/.config/systemd/user/docker.service.d"
-  install -D -m 0644 -o "$WB_USER" -g "$WB_USER" "${FILES}/docker/daemon.json" "${WB_HOME}/.config/docker/daemon.json"
-  install -D -m 0644 -o "$WB_USER" -g "$WB_USER" "${FILES}/docker/rootless-override.conf" "${WB_HOME}/.config/systemd/user/docker.service.d/override.conf"
+  install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "${WB_HOME}/.config" "${WB_HOME}/.config/containers" \
+    "${WB_HOME}/.config/containers/systemd" "${WB_HOME}/.config/systemd" "${WB_HOME}/.config/systemd/user" \
+    "${WB_HOME}/.config/environment.d"
+  # containers.conf: journald-Protokolle, pasta, feste Adressbereiche außerhalb typischer Firmennetze (198.18.0.0/15),
+  # laufende Container bekommen KEINEN Proxy (http_proxy=false)
+  install -m 0644 -o "$WB_USER" -g "$WB_USER" "${FILES}/podman/containers.conf" "${WB_HOME}/.config/containers/containers.conf"
+  # Kurznamen von Images (FROM node:22-alpine) nur gegen Docker Hub auflösen – ohne TTY sonst Abbruch
+  install -m 0644 -o "$WB_USER" -g "$WB_USER" "${FILES}/podman/registries.conf" "${WB_HOME}/.config/containers/registries.conf"
   if [[ -n "$PROXY_URL" ]]; then
-    # Image-Pulls über den Daemon; Builds erhalten den Proxy als Build-Argument (docker-compose.yml,
-    # Umgebung aus /etc/profile.d/90-proxy.sh) – laufende Container bekommen bewusst KEINEN Proxy
-    printf '[Service]\nEnvironment="HTTP_PROXY=%s" "HTTPS_PROXY=%s" "NO_PROXY=%s"\n' "$PROXY_URL" "$PROXY_URL" "$NO_PROXY_LIST" \
-      | install -D -m 0644 -o "$WB_USER" -g "$WB_USER" /dev/stdin "${WB_HOME}/.config/systemd/user/docker.service.d/proxy.conf"
-    ok "Proxy ${PROXY_URL} für Docker (werkbank) gesetzt"
+    # Proxy für Pulls/Builds (systemd-Benutzerdienste und werkbank-ctl); Container selbst erhalten ihn nicht
+    printf 'HTTP_PROXY=%s\nHTTPS_PROXY=%s\nNO_PROXY=%s\nhttp_proxy=%s\nhttps_proxy=%s\nno_proxy=%s\n' \
+      "$PROXY_URL" "$PROXY_URL" "$NO_PROXY_LIST" "$PROXY_URL" "$PROXY_URL" "$NO_PROXY_LIST" \
+      | install -m 0644 -o "$WB_USER" -g "$WB_USER" /dev/stdin "${WB_HOME}/.config/environment.d/90-proxy.conf"
+    ok "Proxy ${PROXY_URL} für Podman (${WB_USER}) gesetzt"
+  else
+    rm -f "${WB_HOME}/.config/environment.d/90-proxy.conf"
   fi
-  # Reparatur früherer Läufe: alles im Home dem Dienstkonto zuordnen, SELinux-Kontext setzen
+  # Reste von rootless Docker (frühere Läufe) entfernen, Daten in ~/.local/share/docker bleiben
+  rm -f "${WB_HOME}/.config/systemd/user/docker.service" "${WB_HOME}/.config/systemd/user/default.target.wants/docker.service"
+  rm -rf "${WB_HOME}/.config/systemd/user/docker.service.d"
   chown -R "$WB_USER:$WB_USER" "${WB_HOME}/.config"
   restorecon -RF "$WB_HOME" 2>/dev/null || true
-  # "icc": false (daemon.json) braucht br_netfilter – dauerhaft laden. Auf dem Host gibt es keine
-  # Bridges (Rootful-Docker aus), wirksam wird das Modul nur im Netz-Namespace der Container.
-  printf '# Admin-Werkbank: Rootless Docker mit "icc": false\nbr_netfilter\n' > /etc/modules-load.d/werkbank-docker.conf
-  chmod 0644 /etc/modules-load.d/werkbank-docker.conf
-  modprobe br_netfilter || warn "br_netfilter konnte nicht geladen werden"
   # Befehle als Dienstkonto mit vollständiger Benutzerumgebung (HOME, D-Bus der User-Session)
   as_wb() {
     runuser -u "$WB_USER" -- env -i HOME="$WB_HOME" USER="$WB_USER" LOGNAME="$WB_USER" \
@@ -522,23 +534,16 @@ if [[ "$INSTALL_DOCKER" == "yes" ]]; then
   }
   systemctl start "user@${WB_UID}.service" 2>/dev/null || true
   for _ in $(seq 1 15); do [[ -S "/run/user/${WB_UID}/bus" ]] && break; sleep 1; done
-  # Wiederholung: vorherige (fehlgeschlagene) Einrichtung entfernen – Daten in ~/.local/share/docker bleiben
-  if [[ -f "${WB_HOME}/.config/systemd/user/docker.service" ]]; then
-    as_wb systemctl --user stop docker >/dev/null 2>&1 || true
-    as_wb systemctl --user reset-failed docker >/dev/null 2>&1 || true
-    as_wb dockerd-rootless-setuptool.sh uninstall --skip-iptables >/dev/null 2>&1 || true
-  fi
-  if ! as_wb dockerd-rootless-setuptool.sh install --skip-iptables >/tmp/werkbank-rootless.log 2>&1; then
-    cat /tmp/werkbank-rootless.log >>"$LOG"
-    warn "dockerd-rootless-setuptool fehlgeschlagen – letzte Zeilen:"
-    tail -n 15 /tmp/werkbank-rootless.log
-    exit 1
-  fi
-  cat /tmp/werkbank-rootless.log >>"$LOG"; rm -f /tmp/werkbank-rootless.log
+  as_wb systemctl --user stop docker >/dev/null 2>&1 || true
   as_wb systemctl --user daemon-reload
-  as_wb systemctl --user enable --now docker
-  as_wb systemctl --user restart docker   # Proxy-/Override-Änderungen übernehmen
-  ok "Rootless Docker für ${WB_USER} aktiv (DOCKER_HOST=unix:///run/user/${WB_UID}/docker.sock)"
+  # neue subuid/subgid-Bereiche übernehmen
+  as_wb podman system migrate >/dev/null 2>&1 || true
+  if ! as_wb podman info >/tmp/werkbank-podman.log 2>&1; then
+    cat /tmp/werkbank-podman.log >>"$LOG"; tail -n 15 /tmp/werkbank-podman.log; rm -f /tmp/werkbank-podman.log
+    warn "podman info als ${WB_USER} fehlgeschlagen"; exit 1
+  fi
+  rm -f /tmp/werkbank-podman.log
+  ok "Rootless Podman $(as_wb podman version --format '{{.Client.Version}}' 2>/dev/null) für ${WB_USER} bereit (Quadlet, Netz pasta, Protokolle journald)"
 fi
 
 # Backup-Timer

@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "0.9"
+version: "1.0"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -132,7 +132,7 @@ Private SSH-Schlüssel werden beim Speichern geprüft (öffentlicher Teil wird a
 
 Nach jedem Neustart geben drei Verwahrende ihren Teil ein, entweder auf der Vault-Seite der Werkbank oder über `scripts/openbao-unseal.sh`.
 
-Weg des Teils bei Eingabe über die Oberfläche: Browser → nginx (TLS 1.2/1.3 nach TR-02102-2) → Backend (internes Docker-Netz `api`) → OpenBao `sys/unseal` (TLS mit eigener CA im Netz `vault`). Das Backend hält den Teil nur für die Dauer der Anfrage im Speicher, schreibt ihn weder in Datenbank, Log noch Protokoll und gibt Fehlermeldungen von OpenBao nicht wörtlich zurück. Requests werden ohne Body geloggt. Restrisiko: JavaScript-Zeichenketten lassen sich nicht gezielt überschreiben, der Teil bleibt bis zur Speicherbereinigung im Prozessspeicher des Backends (Container ohne Swap-Auslagerung, kein Core-Dump). Wer das nicht tragen will, setzt `VAULT_WEB_UNSEAL=0` und nutzt nur das Skript.
+Weg des Teils bei Eingabe über die Oberfläche: Browser → nginx (TLS 1.2/1.3 nach TR-02102-2) → Backend (internes Container-Netz `api`) → OpenBao `sys/unseal` (TLS mit eigener CA im Netz `vault`). Das Backend hält den Teil nur für die Dauer der Anfrage im Speicher, schreibt ihn weder in Datenbank, Log noch Protokoll und gibt Fehlermeldungen von OpenBao nicht wörtlich zurück. Requests werden ohne Body geloggt. Restrisiko: JavaScript-Zeichenketten lassen sich nicht gezielt überschreiben, der Teil bleibt bis zur Speicherbereinigung im Prozessspeicher des Backends (Container ohne Swap-Auslagerung, kein Core-Dump). Wer das nicht tragen will, setzt `VAULT_WEB_UNSEAL=0` und nutzt nur das Skript.
 
 Zugelassen sind nur Konten mit Rolle Admin bei Anmeldung mit zweitem Faktor; je Konto und Vorgang ein Teil (`VAULT_UNSEAL_DISTINCT=1`), höchstens 6 Versuche je Minute. Nach der Nutzung wird der Umschlag neu versiegelt und die neue Siegelnummer notiert. Jede Entsperrung steht im Betriebsbuch.
 
@@ -147,9 +147,9 @@ Das Backend versiegelt nur auf Anfrage eines Admins mit zweitem Faktor und frisc
 Ein Rekey ist nötig bei Ausscheiden oder Wechsel einer verwahrenden Person, bei Verlust oder Offenlegung eines Teils und spätestens alle drei Jahre.
 
 ```bash
-docker compose exec -it openbao bao operator rekey -init -key-shares=5 -key-threshold=3
+sudo werkbank-ctl quadlet-ctl exec openbao bao operator rekey -init -key-shares=5 -key-threshold=3
 # drei Verwahrende geben nacheinander ihren alten Teil ein:
-docker compose exec -it openbao bao operator rekey
+sudo werkbank-ctl quadlet-ctl exec openbao bao operator rekey
 # Ausgabe: fünf neue Teile → verteilen, alte Umschläge vernichten (Protokoll)
 ```
 
@@ -158,7 +158,7 @@ docker compose exec -it openbao bao operator rekey
 Nur für Wartung, die die AppRoles nicht abdecken (z. B. neue `secret_id`, Policy ändern):
 
 ```bash
-docker compose exec -it openbao bao operator generate-root -init
+sudo werkbank-ctl quadlet-ctl exec openbao bao operator generate-root -init
 # drei Verwahrende geben ihren Teil ein, OTP-Verfahren laut Ausgabe
 # … Wartung …
 bao token revoke -self
@@ -216,3 +216,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.7 | Dezember 2026 | Vault-Hygiene: HMAC-SHA256 je Kennwort mit versiegeltem Schlüssel |
 | 0.8 | Dezember 2026 | Zertifikate aus dem Vault ausrollen (Werkbank selbst, Push an das Portal) |
 | 0.9 | Dezember 2026 | Datei-Konverter entfernt; Dokumentation ohne neue Dateien |
+| 1.0 | Dezember 2026 | Container-Netz unter Podman |

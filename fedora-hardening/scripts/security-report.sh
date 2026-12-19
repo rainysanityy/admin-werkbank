@@ -87,18 +87,18 @@ elif systemctl list-unit-files aide-check.service >/dev/null 2>&1; then
   esac
 fi
 
-# Laufende Container prüfen (rootless Docker des Dienstkontos): kein privileged, read-only, cap_drop ALL,
+# Laufende Container prüfen (rootless Podman des Dienstkontos): kein privileged, read-only, cap_drop ALL,
 # no-new-privileges, kein Root-Nutzer im Container
 WB_USER="${WB_USER:-werkbank}"
 if id "$WB_USER" >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   WB_UID=$(id -u "$WB_USER")
-  dk() { runuser -u "$WB_USER" -- env XDG_RUNTIME_DIR="/run/user/$WB_UID" DOCKER_HOST="unix:///run/user/$WB_UID/docker.sock" docker "$@"; }
+  dk() { runuser -u "$WB_USER" -- env XDG_RUNTIME_DIR="/run/user/$WB_UID" podman "$@"; }
   ids=$(dk ps -q 2>/dev/null)
   if [[ -n "$ids" ]]; then
     # shellcheck disable=SC2086
-    dk inspect $ids 2>/dev/null | jq -r '.[] | [ (.Name|ltrimstr("/")), (.HostConfig.Privileged|tostring), (.HostConfig.ReadonlyRootfs|tostring),
-        ((.HostConfig.CapDrop // []) | map(ascii_upcase) | index("ALL") != null | tostring),
-        ((.HostConfig.SecurityOpt // []) | map(select(startswith("no-new-privileges"))) | length > 0 | tostring),
+    dk inspect $ids 2>/dev/null | jq -r '.[] | [ (.Name|ltrimstr("/")), (.HostConfig.Privileged|tostring), ((.HostConfig.ReadonlyRootfs // .Config.ReadOnly // false)|tostring),
+        (((.HostConfig.CapDrop // []) | map(ascii_upcase)) as $d | (($d | index("ALL") != null) or ((["CAP_CHOWN","CAP_DAC_OVERRIDE","CAP_FOWNER","CAP_KILL","CAP_NET_BIND_SERVICE","CAP_SETGID","CAP_SETUID"] - $d) | length == 0)) and ((.HostConfig.CapAdd // []) | length == 0) | tostring),
+        (((.HostConfig.SecurityOpt // []) | map(select(startswith("no-new-privileges"))) | length > 0) or (.Config.NoNewPrivileges // false) | tostring),
         (.Config.User // "") ] | @tsv' |
     while IFS=$'\t' read -r name priv ro capall nnp user; do
       probs=()
@@ -106,7 +106,7 @@ if id "$WB_USER" >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
       [[ $ro != true ]] && probs+=("Dateisystem beschreibbar")
       [[ $capall != true ]] && probs+=("Capabilities nicht entzogen")
       [[ $nnp != true ]] && probs+=("ohne no-new-privileges")
-      [[ -z "$user" || "$user" == root || "$user" == 0 || "$user" == 0:* ]] && probs+=("Prozess als root im Container (durch rootless Docker auf dem Host unprivilegiert)")
+      [[ -z "$user" || "$user" == root || "$user" == 0 || "$user" == 0:* ]] && probs+=("Prozess als root im Container (durch rootless Podman auf dem Host unprivilegiert)")
       if (( ${#probs[@]} == 0 )); then add "Container" "Container $name" pass "read-only, cap_drop ALL, no-new-privileges, Nutzer $user"
       elif [[ ${#probs[@]} -eq 1 && "${probs[0]}" == Prozess* ]]; then add "Container" "Container $name" warn "${probs[0]}"
       else add "Container" "Container $name" fail "$(IFS=', '; echo "${probs[*]}")"; fi

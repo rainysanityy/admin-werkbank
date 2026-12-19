@@ -121,7 +121,7 @@ done
 v="$(sysctl_v net.ipv4.conf.all.rp_filter)"
 case "$v" in 1|2) add "Netz" "Reverse-Path-Filter" pass "rp_filter $v" ;; "") ;; *) add "Netz" "Reverse-Path-Filter" warn "rp_filter $v" ;; esac
 v="$(sysctl_v net.ipv4.ip_forward)"
-[ "$v" = 1 ] && add "Netz" "IP-Weiterleitung" info "an (bei Docker/Router normal)" || add "Netz" "IP-Weiterleitung" pass "aus"
+[ "$v" = 1 ] && add "Netz" "IP-Weiterleitung" info "an (bei Docker, rootful Podman oder Routern normal)" || add "Netz" "IP-Weiterleitung" pass "aus"
 if have ss; then
   p="$(ss -Htlnu 2>/dev/null | awk '{print $1"/"$5}' | grep -vE '(127\.0\.0\.[0-9]+|\[::1\]|%lo):' | sed -E 's#^(tcp|udp)/.*:([0-9]+)$#\2/\1#' | sort -un -t/ -k1,1 | paste -sd' ' -)"
   add "Netz" "Offene Ports (nicht nur localhost)" info "${p:-keine}"

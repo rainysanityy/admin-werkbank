@@ -14,6 +14,7 @@
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+QC="${PWD}/install/quadlet-ctl"   # Podman (Quadlet); ohne Units: docker compose
 set -a; source .env; set +a
 
 # BACKUP_MODE=vm: Sicherung übernimmt die tägliche VM-Sicherung (Hypervisor) – dieses Skript tut nichts
@@ -40,14 +41,14 @@ mkdir -p "$DEST"
 status=ok
 
 echo "→ Sichere Datenbank"
-docker compose exec -T db pg_dump -U postgres -d werkbank --format=custom --compress=6 | enc "${DEST}/werkbank.dump.age"
+"$QC" exec db pg_dump -U postgres -d werkbank --format=custom --compress=6 | enc "${DEST}/werkbank.dump.age"
 
 echo "→ Sichere OpenBao (Raft-Snapshot)"
 # Über die Vault-Seite eingerichtet: Zugangsdaten liegen im Backend-Volume → nach secrets/openbao übernehmen,
 # damit Backup und scripts/restore.sh sie wie beim Skript finden.
 if [[ ! -s secrets/openbao/backup_approle ]]; then
   for n in role_id secret_id backup_approle; do
-    v="$(docker compose exec -T backend cat "/var/lib/werkbank-bao/${n}" 2>/dev/null || true)"
+    v="$("$QC" exec backend cat "/var/lib/werkbank-bao/${n}" 2>/dev/null || true)"
     [[ -n "$v" ]] || continue
     chmod 0600 "secrets/openbao/${n}" 2>/dev/null || true
     printf '%s\n' "$v" > "secrets/openbao/${n}"
@@ -57,7 +58,7 @@ if [[ ! -s secrets/openbao/backup_approle ]]; then
   unset v
 fi
 if [[ -s secrets/openbao/backup_approle ]]; then
-  if docker compose exec -T openbao sh -c '
+  if "$QC" exec openbao sh -c '
       set -e
       read -r role; read -r secret
       export BAO_TOKEN="$(printf "%s" "$secret" | bao write -field=token auth/approle/login role_id="$role" secret_id=-)"

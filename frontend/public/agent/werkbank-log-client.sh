@@ -2,7 +2,8 @@
 # Admin-Werkbank – Protokolle an den zentralen Log-Server senden (Fedora/RHEL/Alma/Rocky, Ubuntu/Debian)
 #
 # rsyslog leitet Journal/Syslog, auditd (über das syslog-Plugin) und – falls vorhanden – Container-Protokolle
-# (Docker json-file, auch rootless) samt OpenBao-Audit-Log per TLS 1.2/1.3 an den Log-Server weiter.
+# (Podman mit journald: ohnehin im Journal; Docker json-file, auch rootless) samt OpenBao-Audit-Log per
+# TLS 1.2/1.3 an den Log-Server weiter.
 # Beide Seiten prüfen das Zertifikat der Gegenseite (eigene Log-CA, Namensprüfung). Fällt der Log-Server aus,
 # puffert rsyslog bis zu 1 GB auf der Platte und sendet nach.
 #
@@ -15,13 +16,14 @@
 #   werkbank-log-client.sh --status              Zustand der Weiterleitung anzeigen
 #   werkbank-log-client.sh --test                Testmeldung senden
 #   werkbank-log-client.sh --entfernen           Weiterleitung abschalten (Zertifikate bleiben liegen)
-#   Option --container-logs auto|aus             Container-Protokolle mitsenden (Standard: auto = wenn Docker da ist)
+#   Option --container-logs auto|aus             Container-Protokolle mitsenden (Standard: auto = wenn Docker oder
+#                                                ein OpenBao-Audit-Log der Werkbank da ist; Podman-Protokolle stehen im Journal)
 #
 # Als root ausführen. Downloads der Werkbank ohne Web-Proxy: curl --noproxy '*' …
 set -euo pipefail
 export LC_ALL=C
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 DIR=/etc/rsyslog.d/werkbank-log              # unterhalb rsyslog.d: SELinux (syslog_conf_t) und AppArmor erlauben das Lesen
 CONF=/etc/rsyslog.d/90-werkbank-remote.conf
@@ -254,7 +256,8 @@ fi
 # ------------------------------------------------------------------------------------------- Container-Protokolle
 container_dirs() {
   local d
-  for d in /var/lib/docker/containers /home/*/.local/share/docker/containers /srv/*/.local/share/docker/containers; do
+  for d in /var/lib/docker/containers /home/*/.local/share/docker/containers /srv/*/.local/share/docker/containers \
+           /home/*/.local/share/containers/storage/volumes/*bao_audit; do
     [[ -d "$d" ]] && echo "$d"
   done
 }
@@ -263,7 +266,8 @@ if [[ "$CONTAINER_LOGS" == auto && -n "$(container_dirs)" ]]; then
   install -d -m 0755 "$(dirname "$SHIP")"
   cat > "${SHIP}.neu" <<'SHIPEOF'
 #!/usr/bin/env bash
-# Admin-Werkbank: Docker-Protokolle (json-file, auch rootless) und das OpenBao-Audit-Log ins Journal geben,
+# Admin-Werkbank: Docker-Protokolle (json-file, auch rootless) und das OpenBao-Audit-Log ins Journal geben
+# (Podman schreibt Container-Protokolle selbst ins Journal, dann bleibt nur das Audit-Log),
 # damit rsyslog sie an den zentralen Log-Server weiterleitet. Kennzeichen: ctr-<container>, openbao-audit.
 # Liest nur (CAP_DAC_READ_SEARCH), schreibt nur ins Journal. Sucht alle 30 s nach neuen/entfernten Containern.
 set -u
@@ -277,7 +281,8 @@ want() {
     printf '%s\tctr-%s\n' "$f" "${n//[^A-Za-z0-9_.-]/_}"
   done
   for f in /home/*/.local/share/docker/volumes/*bao_audit/_data/audit.log /var/lib/docker/volumes/*bao_audit/_data/audit.log \
-           /srv/*/.local/share/docker/volumes/*bao_audit/_data/audit.log; do
+           /srv/*/.local/share/docker/volumes/*bao_audit/_data/audit.log \
+           /home/*/.local/share/containers/storage/volumes/*bao_audit/_data/audit.log; do
     [[ -f "$f" ]] && printf '%s\topenbao-audit\n' "$f"
   done
 }

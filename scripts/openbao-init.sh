@@ -2,7 +2,7 @@
 # =============================================================================
 # Richtet OpenBao für den Vault der Admin-Werkbank ein – EINMALIG nach dem ersten Start.
 #
-#   docker compose up -d openbao && ./scripts/openbao-init.sh
+#   quadlet-ctl up openbao && ./scripts/openbao-init.sh
 #
 # Was passiert:
 #   1. Initialisierung mit Shamir-Teilung: 5 Schlüsselteile, 3 nötig zum Entsperren
@@ -18,10 +18,11 @@
 #
 # Die Schlüsselteile werden NUR auf dem Terminal ausgegeben und nirgends gespeichert.
 # Jeden Teil an eine andere berechtigte Person geben (z. B. versiegelter Umschlag / Vault).
-# Voraussetzungen auf dem Host: docker compose, jq.
+# Voraussetzungen auf dem Host: Podman (install/quadlet-ctl) oder docker compose, jq.
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+QC="${PWD}/install/quadlet-ctl"   # Podman (Quadlet); ohne Units: docker compose
 
 SHARES="${BAO_SHARES:-5}"
 THRESHOLD="${BAO_THRESHOLD:-3}"
@@ -32,9 +33,9 @@ KEY="${BAO_TRANSIT_KEY:-werkbank-tresor}"
 command -v jq >/dev/null || { echo "jq fehlt (sudo dnf install jq)"; exit 1; }
 [[ -d secrets/openbao ]] || { echo "secrets/openbao fehlt – zuerst scripts/init-secrets.sh ausführen"; exit 1; }
 
-bao() { docker compose exec -T openbao bao "$@"; }
+bao() { "$QC" exec openbao bao "$@"; }
 # Befehle mit Root-Token: das Token geht über stdin in den Container, nicht über die Kommandozeile
-bao_root() { printf '%s\n' "$ROOT_TOKEN" | docker compose exec -T openbao sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; exec bao "$@"' sh "$@"; }
+bao_root() { printf '%s\n' "$ROOT_TOKEN" | "$QC" exec openbao sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; exec bao "$@"' sh "$@"; }
 
 status="$(bao status -format=json || true)"
 if [[ "$(jq -r '.initialized' <<<"$status")" == "true" ]]; then
@@ -99,7 +100,7 @@ unset ROOT_TOKEN
 cat <<TXT
 
 ✓ OpenBao ist eingerichtet. Backend neu starten, damit es die AppRole lädt:
-    docker compose up -d --force-recreate backend
+    "$QC" restart backend
 
 ═══════════════════════════════════════════════════════════════════════════════
   SCHLÜSSELTEILE – jetzt verteilen, danach Terminal-Verlauf/Scrollback löschen!

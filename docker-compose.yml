@@ -52,6 +52,12 @@ services:
     ports:
       - "${PROXY_HTTPS_PORT:-8443}:8443"
       - "${PROXY_HTTP_PORT:-8080}:8080"
+    # Betrieb mit Podman (install/quadlet.py): 8443/8080 als systemd-Sockets des Dienstkontos statt
+    # Portweiterleitung – nginx übernimmt sie (fd 3 und 4) und sieht so die echte Client-IP.
+    x-quadlet:
+      sockets: ["0.0.0.0:8443", "0.0.0.0:8080"]
+      environment:
+        NGINX: "3;4;"
     environment:
       WERKBANK_HOSTNAME: ${WERKBANK_HOSTNAME:?WERKBANK_HOSTNAME fehlt}
       KEYCLOAK_ORIGIN: ${KEYCLOAK_ORIGIN:?KEYCLOAK_ORIGIN fehlt}
@@ -80,7 +86,7 @@ services:
       sshgw: { condition: service_healthy }
       rdpgw: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:8443/healthz"]
+      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:9443/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -176,7 +182,7 @@ services:
       KC_ADMIN_SECRET_FILE: /run/secrets/werkbank_kc_admin_secret
       SECURITY_REPORT_FILE: /host-report/report.json
       TLS_DIR: /tls
-      PROXY_TLS_ADDR: proxy:8443
+      PROXY_TLS_ADDR: proxy:9443
       PUBLIC_STATUS_ENABLED: ${PUBLIC_STATUS_ENABLED:-1}
       PUBLIC_STATUS_TITLE: ${PUBLIC_STATUS_TITLE:-IT-Systemstatus}
       # Patch-Stand: Meldung nur von der Server-IP, Fristen für Hinweise

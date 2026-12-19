@@ -36,7 +36,7 @@ sshv() { awk -v k="$1" '$1==k{print tolower($2); exit}' <<<"$SSHD_T"; }
 # Ist-Werte für den Bericht (Werkbank zeigt sie je Prüfung): "Ist: schlüssel=wert, …"
 ist() { local k o=""; for k in "$@"; do o+="${o:+, }$k=$(sshv "$k" | tr -d '"')"; [[ -z "$(sshv "$k")" ]] && o+="(nicht gesetzt)"; done; printf 'Ist: %s' "$o"; }
 
-# Rolle aus harden.sh: werkbank (Standard) oder logserver (zentraler Log-Server, ohne Docker)
+# Rolle aus harden.sh: werkbank (Standard) oder logserver (zentraler Log-Server, ohne Container)
 ROLE=$(awk -F= '$1=="SERVER_ROLE"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null); ROLE="${ROLE:-werkbank}"
 echo "Härtungsprüfung $(hostname -f 2>/dev/null || cat /etc/hostname) – $(date -Is)$([[ $IS_WSL == yes ]] && echo ' – WSL2')"
 sec "SELinux"
@@ -150,9 +150,9 @@ else
   elif [[ -f /etc/werkbank/boot-args.env ]]; then fail "Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)" "gesetzt, aber noch nicht aktiv: ${missing}– Neustart nötig"
   else fail "Kernel-Startparameter (Speicher-Härtung, Audit ab Boot)" "fehlen: ${missing}"; fi
 fi
-skip "Unprivilegierte User-Namespaces sperren" "Nicht gesperrt: rootless Docker braucht sie (darauf beruht, dass Container ohne Root laufen). Kompensation: SELinux, seccomp-Standardprofil, io_uring und unprivilegiertes BPF/userfaultfd gesperrt."
+skip "Unprivilegierte User-Namespaces sperren" "Nicht gesperrt: rootless Podman braucht sie (darauf beruht, dass Container ohne Root laufen). Kompensation: SELinux, seccomp-Standardprofil, io_uring und unprivilegiertes BPF/userfaultfd gesperrt."
 chk "debug-shell gesperrt"                    '[[ $(systemctl is-enabled debug-shell.service 2>/dev/null) == masked ]]'
-skip "Nachladen von Kernelmodulen sperren (kernel.modules_disabled)" "Nicht gesetzt: würde bis zum Neustart jedes Nachladen verhindern (Docker braucht overlay/br_netfilter, Updates neue Treiber). Kompensation: Modul-Sperrliste, SELinux, Secure Boot (falls aktiv) erzwingt signierte Module."
+skip "Nachladen von Kernelmodulen sperren (kernel.modules_disabled)" "Nicht gesetzt: würde bis zum Neustart jedes Nachladen verhindern (Podman braucht overlay/tun, Updates neue Treiber). Kompensation: Modul-Sperrliste, SELinux, Secure Boot (falls aktiv) erzwingt signierte Module."
 if [[ $IS_WSL == yes ]]; then
   chk "USB-Storage gesperrt (modprobe-Blacklist)" 'grep -q "install usb-storage /bin/false" /etc/modprobe.d/90-bsi-blacklist.conf'
 else
@@ -298,7 +298,7 @@ skip "fail2ban / IP-Sperren" "Nicht nötig: SSH nur per Schlüssel (kein Passwor
 opt "USBGuard (USB-Geräte freigeben)" 'systemctl is-active usbguard' \
   "Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren."
 if [[ $(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null) == 1 ]]; then pass "IPv6 deaktiviert"
-else skip "IPv6 deaktiviert" "IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet."; fi
+else skip "IPv6 deaktiviert" "IPv6 bleibt an (Standard der Distribution, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet."; fi
 
 if [[ "$ROLE" == logserver ]]; then
 sec "Log-Server"
@@ -324,16 +324,17 @@ chk "Unnötige Dienste aus (cups/avahi)"       '! systemctl is-active cups avahi
 chk "Keine Container-Laufzeit"                 '! systemctl is-active docker.service podman.socket containerd.service'
 else
 sec "Container"
-chk "Rootful Docker deaktiviert"              '! systemctl is-active docker.service'
-chk "br_netfilter geladen (icc=false)"        '[[ -d /proc/sys/net/bridge ]]'
+chk "Kein Docker-Dienst (rootful)"             '! systemctl is-active docker.service containerd.service'
+chk "Kein rootful Podman-Socket"              '! systemctl is-active podman.socket'
 chk "cgroup-Delegation für Rootless"          'grep -q "Delegate=.*cpu" /etc/systemd/system/user@.service.d/delegate.conf'
-chk "Rootless Docker (werkbank) aktiv"             'runuser -u werkbank -- env XDG_RUNTIME_DIR=/run/user/$(id -u werkbank) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u werkbank)/bus systemctl --user is-active docker'
-chk "Unnötige Dienste aus (cups/avahi)"       '! systemctl is-active cups avahi-daemon'
-WB_HOME="$(getent passwd werkbank | cut -d: -f6)"; DJ="${WB_HOME:-/nonexistent}/.config/docker/daemon.json"
-chk "Docker: no-new-privileges"               'grep -q "\"no-new-privileges\": *true" "$DJ"'
-chk "Docker: keine Kommunikation zwischen Containern (icc=false)" 'grep -q "\"icc\": *false" "$DJ"'
-chk "Docker: Logrotation"                     'grep -q "max-size" "$DJ"'
-skip "Docker: SELinux-Labels für Container" "Rootless Docker unterstützt SELinux-Labels nur eingeschränkt (selinux-enabled=false). Kompensation: Container laufen unter einem unprivilegierten Dienstkonto (User-Namespace), read_only, cap_drop ALL, no-new-privileges; der Host selbst bleibt SELinux-enforcing."
+WB_HOME="$(getent passwd werkbank | cut -d: -f6)"; CC="${WB_HOME:-/nonexistent}/.config/containers"
+wbu() { runuser -u werkbank -- env XDG_RUNTIME_DIR=/run/user/$(id -u werkbank) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u werkbank)/bus "$@"; }
+chk "Rootless Podman (werkbank) einsatzbereit" 'wbu podman info --format "{{.Host.Security.Rootless}}" | grep -qx true'
+chk "Container als systemd-Dienste (Quadlet)"  'ls "$CC"/systemd/*.container >/dev/null 2>&1'
+chk "Podman: Protokolle ins Journal"           'grep -qE "^log_driver *= *\"journald\"" "$CC/containers.conf"'
+chk "Podman: kein Proxy in laufenden Containern" 'grep -qE "^http_proxy *= *false" "$CC/containers.conf"'
+chk "Podman: SELinux-Trennung der Container"   '[[ "$(getenforce 2>/dev/null)" == Enforcing ]] && wbu podman info --format "{{.Host.Security.SELinuxEnabled}}" | grep -qx true'
+chk "Quadlet: alle Units mit no-new-privileges, read-only, ohne Capabilities" '! grep -L "NoNewPrivileges=true" "$CC"/systemd/*.container | grep -q . && ! grep -L "DropCapability=all" "$CC"/systemd/*.container | grep -q . && ! grep -L "ReadOnly=true" "$CC"/systemd/*.container | grep -q .'
 fi
 echo
 na_txt=""; (( nas > 0 )) && na_txt=" – ${nas} Kontrolle(n) nicht anwendbar"

@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
-subtitle: "Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker"
-version: "1.0"
+subtitle: "Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman"
+version: "1.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -9,14 +9,14 @@ audience: "IT-Betrieb, Linux-Administration"
 
 # Überblick
 
-Diese Anleitung führt von einem frisch installierten Fedora Server, bei dem nur der Proxy für `dnf` eingerichtet ist, zur betriebsbereiten Werkbank. Die meiste Arbeit erledigt das Installationsskript `install/werkbank-install.sh`; von Hand bleiben die Konfigurationsdatei, Keycloak, OpenBao (mit den Schlüsselverwahrenden) und das Backup. Reine Arbeitszeit etwa eine Stunde, dazu 20–40 Minuten Laufzeit des Skripts.
+Diese Anleitung führt von einem frisch installierten AlmaLinux 10 (Minimal), bei dem nur der Proxy für `dnf` eingerichtet ist, zur betriebsbereiten Werkbank. Die meiste Arbeit erledigt das Installationsskript `install/werkbank-install.sh`; von Hand bleiben die Konfigurationsdatei, Keycloak, OpenBao (mit den Schlüsselverwahrenden) und das Backup. Reine Arbeitszeit etwa eine Stunde, dazu 20–40 Minuten Laufzeit des Skripts.
 
 | Schritt | Inhalt | Dauer |
 |---|---|---|
 | 1 | Vorbereiten: Admin-Konto mit SSH-Schlüssel, DNS, Firewall, Zertifikate | 15 min |
 | 2 | Repository klonen | 5 min |
 | 3 | `sudo ./install.sh` starten, Fragen beantworten | 10 min |
-| 4 | Installation läuft (Härtung, Docker, Werkbank) | 20–40 min Laufzeit |
+| 4 | Installation läuft (Härtung, Podman, Werkbank) | 20–40 min Laufzeit |
 | 5 | Keycloak einrichten | 5 min |
 | 6 | OpenBao mit den Schlüsselverwahrenden | 20 min |
 | 7 | Backup | 10 min |
@@ -31,18 +31,18 @@ Anhang A beschreibt dieselben Schritte ohne Installationsskript (zum Nachvollzie
 
 | Bereich | Anforderung |
 |---|---|
-| Server | Eigene VM, **nicht** der Portal-Server. 2 vCPU, 4 GB RAM, 40 GB Daten (`/srv`), Fedora Server 41 oder neuer. |
+| Server | Eigene VM, **nicht** der Portal-Server. 2 vCPU, 4 GB RAM, 40 GB Daten (`/srv`), AlmaLinux 10 (Minimal), Fedora 41+ wird übergangsweise noch unterstützt. |
 | Speicher | LUKS2 für `/srv` und Swap (oder Swap aus), getrennte Mountpoints `/var/log`, `/var/log/audit`, `/home`. |
 | Netz | DNS-Name (z. B. `werkbank.example.local`), feste IP im Admin-Netz. |
 | Firewall | Eingehend 443 aus dem Admin-Netz, SSH aus dem Admin-Netz. Ausgehend: Keycloak des Portals (443), Paketquellen, und alle Ziele, die überwacht werden sollen. |
 | Keycloak | Admin-Zugang zum Realm `itportal` des Service-Portals. |
 | PKI | Serverzertifikat für den DNS-Namen, Kette der internen CA. |
-| Werkzeuge | keine; `jq`, `age`, Docker usw. installiert das Skript. Nur der Proxy für `dnf` muss eingerichtet sein. |
+| Werkzeuge | keine; `jq`, `age`, Podman usw. installiert das Skript. Nur der Proxy für `dnf` muss eingerichtet sein. |
 | Personen | Fünf Verwahrende für die OpenBao-Schlüsselteile (siehe Kryptokonzept). |
 
 # Schritt 1 – Vorbereiten
 
-Auf dem Server (Konsole oder SSH, mit dem Konto aus der Fedora-Installation):
+Auf dem Server (Konsole oder SSH, mit dem Konto aus der AlmaLinux-Installation):
 
 1. **Persönliches Admin-Konto mit SSH-Schlüssel.** Nach der Härtung ist SSH nur noch mit Schlüssel möglich; das Skript bricht ab, wenn ein Konto aus `ADMIN_USERS` keinen Schlüssel hat.
    ```bash
@@ -56,7 +56,7 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der Fedora-Installation):
 3. **DNS:** Der Name der Werkbank (z. B. `werkbank.firma.local`) zeigt auf die IP des Servers.
 4. **Firewall im Netz:**
    * eingehend zum Server: TCP 443 (und 80, leitet auf 443 um) aus dem Admin-Netz, TCP 22 aus dem Admin-Netz,
-   * ausgehend vom Server: der Proxy (Docker-Images und npm-Pakete werden darüber geladen: `download.docker.com`, `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `quay.io` mit `*.quay.io`, `registry.npmjs.org`, `dl-cdn.alpinelinux.org`, für `dnf` die Fedora-Spiegel), der Keycloak des Portals (TCP 443) und alle Ziele, die überwacht werden sollen.
+   * ausgehend vom Server: der Proxy (Container-Images und npm-Pakete werden darüber geladen: `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `quay.io` mit `*.quay.io`, `registry.npmjs.org`, `dl-cdn.alpinelinux.org`, für `dnf` die AlmaLinux- und EPEL-Spiegel), der Keycloak des Portals (TCP 443) und alle Ziele, die überwacht werden sollen.
 5. **Zertifikate:** Die CA-Kette der Bw-PKI (PCA3), mit der das Keycloak des Portals signiert ist, ist mitgeliefert (`install/ca/bw-pki-pca3.pem`, Fingerabdrücke in `install/ca/README.md`). Zusätzlich nur bei Bedarf: weitere CAs als PEM (z. B. die der TLS-Inspektion des Proxys) und – falls schon vorhanden – Serverzertifikat und Schlüssel für den Werkbank-Namen als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
 6. **Keycloak des Portals:** Ein Master-Admin-Konto muss bereitstehen. Der Portal-Proxy muss `/auth/admin` und `/auth/realms/master` von der IP der Werkbank zulassen (`ADMIN_ALLOW_CIDR` im Portal, Standard `all`).
 
@@ -69,7 +69,7 @@ git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" \
 cd admin-werkbank
 ```
 
-Der Proxy wird hier nur für diesen einen Befehl aus `/etc/dnf/dnf.conf` übernommen; danach richtet ihn die Installation für git, curl und Docker dauerhaft ein. Wird das Repository einmal privat gestellt, holt der Server es mit einem nur lesenden **Deploy-Key**: `fedora-hardening/scripts/github-zugang.sh`, Anleitung in `fedora-hardening/GITHUB-ZUGANG.md`. Ohne GitHub-Zugang vom Server geht es auch mit dem Paket aus `./scripts/make-release.sh` (`scp`, `sha256sum -c`, `tar xzf`, dann wie unten).
+Der Proxy wird hier nur für diesen einen Befehl aus `/etc/dnf/dnf.conf` übernommen; danach richtet ihn die Installation für git, curl und Podman dauerhaft ein. Wird das Repository einmal privat gestellt, holt der Server es mit einem nur lesenden **Deploy-Key**: `fedora-hardening/scripts/github-zugang.sh`, Anleitung in `fedora-hardening/GITHUB-ZUGANG.md`. Ohne GitHub-Zugang vom Server geht es auch mit dem Paket aus `./scripts/make-release.sh` (`scp`, `sha256sum -c`, `tar xzf`, dann wie unten).
 
 # Schritt 3 – Installation starten
 
@@ -101,14 +101,14 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 
 `install.sh` startet `install/werkbank-install.sh`. Das Skript arbeitet acht Schritte ab und zeigt jeden mit Nummer an:
 
-1. **Vorprüfung:** Fedora, Konfiguration, SSH-Schlüssel der Admins.
-2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Docker (Image-Pulls und Builds des Dienstkontos).
-3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (`/etc/pki/ca-trust/source/anchors/werkbank-bw-pki-pca3.pem`, abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Läuft auch bei `--update`. Über `CA_BUNDLE` vertrauen damit Backend (`NODE_EXTRA_CA_CERTS`) und `keycloak-setup.sh` dem Keycloak des Portals; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker, Docker Hub und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion, aber auch `download.docker.com` selbst), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker-Paketquelle, Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
-4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Docker, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
+1. **Vorprüfung:** AlmaLinux 10 (oder Fedora), Konfiguration, SSH-Schlüssel der Admins.
+2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Podman (Image-Pulls und Builds des Dienstkontos).
+3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (`/etc/pki/ca-trust/source/anchors/werkbank-bw-pki-pca3.pem`, abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Läuft auch bei `--update`. Über `CA_BUNDLE` vertrauen damit Backend (`NODE_EXTRA_CA_CERTS`) und `keycloak-setup.sh` dem Keycloak des Portals; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker Hub, Quay und npm: Bricht der Proxy TLS auf, nennt es den Aussteller (dessen CA gehört in die CA-Datei). Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Dann Test, ob Docker Hub, Quay, npm und Keycloak erreichbar sind. Bricht ab, bevor etwas geändert wird, wenn das Internet über den Proxy nicht geht.
+4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Dienstkonto `werkbank` mit rootless Podman, Backup-Timer, stündlicher Härtungsbericht). Dauert 5–15 Minuten.
 5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
 6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Vault-Schlüssel, Protokoll-Schlüssel, SSH- und RDP-Gateway-Token und die OpenBao-CA.
 7. **TLS-Zertifikat:** eingespielt (Schlüssel und Name werden geprüft) oder vorläufig selbstsigniert.
-8. **Bauen und starten:** `docker compose build` und `up -d`, wartet, bis alle Dienste `healthy` sind (`openbao` bleibt bis Schritt 6 absichtlich `unhealthy`).
+8. **Bauen und starten:** `quadlet-ctl build` (Images mit Podman), `quadlet-ctl units` (erzeugt aus `docker-compose.yml` die systemd-Units) und `quadlet-ctl up`, wartet, bis alle Dienste `healthy` sind (`openbao` bleibt bis Schritt 6 absichtlich `unhealthy`).
 
 Am Ende zeigt das Skript die offenen Schritte. Bricht es ab, steht die Ursache in der letzten Zeile; Protokolle unter `/var/log/werkbank-install.log`, `/var/log/werkbank-hardening.log` und `/var/log/werkbank-build.log`. Nach der Korrektur einfach `sudo ./install.sh` erneut starten: Die Härtung läuft nur einmal (erneut mit `--redo-hardening`), alles andere ist wiederholbar und überschreibt keine Secrets.
 
@@ -116,7 +116,19 @@ Am Ende zeigt das Skript die offenen Schritte. Bricht es ab, steht die Ursache i
 Die SSH-Sitzung während der Installation offen lassen und vor dem Schließen in einem **zweiten** Fenster prüfen, dass die Anmeldung per Schlüssel noch klappt.
 :::
 
-**werkbank-ctl.** Das Dienstkonto `werkbank` hat keine Anmelde-Shell. Alle Befehle für die Container laufen deshalb über `sudo werkbank-ctl …` (wechselt nach `/srv/werkbank/app`, setzt die Umgebung von rootless Docker), z. B. `sudo werkbank-ctl docker compose ps`. Ohne Befehl öffnet es eine Shell als `werkbank`.
+**werkbank-ctl.** Das Dienstkonto `werkbank` hat keine Anmelde-Shell. Alle Befehle für die Container laufen deshalb über `sudo werkbank-ctl …` (wechselt nach `/srv/werkbank/app`, setzt die Umgebung von rootless Podman), z. B. `sudo werkbank-ctl status`. Ohne Befehl öffnet es eine Shell als `werkbank`.
+
+**Container als systemd-Dienste (Quadlet).** Die Container laufen mit rootless Podman unter dem Dienstkonto `werkbank`, jeder als eigener systemd-Benutzerdienst `werkbank-<dienst>.service`. `docker-compose.yml` bleibt die Beschreibung der Dienste; `install/quadlet-ctl` erzeugt daraus die Units unter `~werkbank/.config/containers/systemd/werkbank/` und startet nur, was sich geändert hat (OpenBao wird so nicht unnötig versiegelt). Der Proxy nimmt die Ports 8443/8080 per systemd-Socket an, damit nginx die echte Client-IP sieht. Wichtige Befehle:
+
+| Befehl | Wirkung |
+|---|---|
+| `sudo werkbank-ctl status` | alle Dienste mit Zustand (`healthy`, `starting`, …) |
+| `sudo werkbank-ctl logs backend` | Protokoll eines Dienstes (aus dem Journal) |
+| `sudo werkbank-ctl restart backend` | Dienst neu starten |
+| `sudo werkbank-ctl quadlet-ctl up` | Units neu erzeugen und Geändertes neu starten |
+| `sudo werkbank-ctl quadlet-ctl exec db psql …` | Befehl im Container |
+
+Gewohnte Befehle wie `sudo werkbank-ctl docker compose ps|logs|restart|up|exec` werden auf AlmaLinux automatisch übersetzt.
 
 # Schritt 5 – Keycloak einrichten
 
@@ -146,7 +158,7 @@ Diesen Schritt nur mit den fünf Verwahrenden durchführen. Die Schlüsselteile 
 
 ```bash
 sudo werkbank-ctl ./scripts/openbao-init.sh
-sudo werkbank-ctl docker compose up -d --force-recreate backend
+sudo werkbank-ctl restart backend
 ```
 
 Beide Wege
@@ -185,7 +197,7 @@ sudo systemctl reboot                                     # Kernel-Bootparameter
 sudo werkbank-ctl ./scripts/openbao-unseal.sh
 # einmalig, ebenfalls mit drei Verwahrenden: Versiegeln über die Vault-Seite erlauben
 sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
-sudo werkbank-ctl docker compose ps                       # alle Dienste healthy
+sudo werkbank-ctl status                       # alle Dienste healthy
 sudo /srv/werkbank/app/fedora-hardening/scripts/verify.sh # Exit-Code 0, SKIP = bewusst nicht umgesetzt
 ```
 
@@ -247,7 +259,7 @@ Der Patch-Stand je Server kommt von einem kleinen Agenten auf jedem Server, der 
 2. Firewall: Server → Werkbank **TCP 443** freigeben.
 3. **Vorher das PKI-Zertifikat der Werkbank hochladen** (*Einstellungen → Zertifikat*). Mit dem vorläufigen selbstsignierten Zertifikat brechen curl und PowerShell auf den Servern mit „self-signed certificate“ ab; die Werkbank warnt dann im Dialog. Die Server müssen die ausstellende CA kennen (Bw-PKI: `install/ca/bw-pki-pca3.pem` nach `/etc/pki/ca-trust/source/anchors/`, `update-ca-trust`).
 4. In der Werkbank den Server öffnen → **Agent einrichten**. Das Token wird einmal angezeigt, mit den passenden Befehlen:
-   * **Linux** (Fedora/RHEL/Rocky: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Der Block beginnt mit `sudo bash -s <<'WERKBANK_AGENT'` und läuft als Ganzes als root – komplett einfügen, mit einem sudo-berechtigten Konto. Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
+   * **Linux** (AlmaLinux/RHEL/Rocky/Fedora: dnf; Debian/Ubuntu: apt; SUSE: zypper; benötigt `curl`): Der Block beginnt mit `sudo bash -s <<'WERKBANK_AGENT'` und läuft als Ganzes als root – komplett einfügen, mit einem sudo-berechtigten Konto. Skript nach `/usr/local/sbin/werkbank-patch-agent`, Token nach `/etc/werkbank-agent/token` (0600), `werkbank-patch-agent --install-timer` legt einen gehärteten systemd-Timer an. Interne CA: `WERKBANK_CA=/pfad/ca.pem` in `/etc/werkbank-agent/agent.conf`. Test: `werkbank-patch-agent --dry-run`.
    * **Windows Server** (PowerShell 5.1 als Administrator): Skript und Token nach `C:\ProgramData\WerkbankAgent`, `-Install -Url https://WERKBANK_HOSTNAME` setzt die Rechte (nur SYSTEM und Administratoren) und legt eine stündliche Aufgabe als SYSTEM an.
 5. Nach einigen Minuten steht der Server unter *Sicherheit → Patch-Stand* als *Aktuell*, *Updates offen* usw.
 
@@ -265,7 +277,7 @@ sudo werkbank-patch-agent --install-timer
 sudo werkbank-patch-agent --dry-run | tail -n 30   # zeigt Härtung (Zahl der Prüfungen) und Anmeldungen
 ```
 
-**Ab Agent-Version 1.2** meldet der Agent auf Servern ohne `security-report.sh` das Ergebnis der Härtungsprüfung `/usr/local/sbin/werkbank-security-check` (nur lesend, Fedora/RHEL und Ubuntu/Debian), sofern sie installiert ist. Am einfachsten per Web-SSH mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, oder von Hand:
+**Ab Agent-Version 1.2** meldet der Agent auf Servern ohne `security-report.sh` das Ergebnis der Härtungsprüfung `/usr/local/sbin/werkbank-security-check` (nur lesend, AlmaLinux/RHEL/Fedora und Ubuntu/Debian), sofern sie installiert ist. Am einfachsten per Web-SSH mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, oder von Hand:
 
 ```bash
 sudo curl -fsS --proto '=https' -o /usr/local/sbin/werkbank-security-check https://WERKBANK_HOSTNAME/agent/werkbank-security-check.sh
@@ -295,7 +307,7 @@ Prüfen: `sudo werkbank-patch-agent` meldet ohne Fehler; im Patch-Stand ist *Let
 
 Das Gateway (`sshgw`, eigener Container ohne Datenbankzugang) baut die SSH-Verbindungen auf. Voraussetzungen:
 
-1. `secrets/werkbank_sshgw_token` vorhanden (`init-secrets.sh`), dann `docker compose up -d --build`.
+1. `secrets/werkbank_sshgw_token` vorhanden (`init-secrets.sh`), dann `sudo werkbank-ctl quadlet-ctl build && sudo werkbank-ctl quadlet-ctl up`.
 2. Firewall: Werkbank-Host → Zielserver **TCP 22** (oder abweichender Port) freigeben, nur für die Netze in `SSH_ALLOW_CIDR`.
 3. Auf den Zielservern einen persönlichen oder Funktions-Account mit öffentlichem Schlüssel einrichten; den privaten Schlüssel als Vault-Eintrag *SSH-Schlüssel* ablegen (optional dem Server zuordnen).
 4. Prüfen: Server öffnen → **SSH-Terminal** → Fingerabdruck mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` vergleichen und bestätigen.
@@ -306,12 +318,12 @@ Erlaubte Verfahren (TR-02102-4): Ed25519/ECDSA/RSA ≥ 3072 Bit Host-Schlüssel,
 
 Zwei Container bauen die RDP-Verbindungen auf: `rdpgw` (Gateway, nimmt die WebSocket-Verbindung des Browsers an, ohne Datenbankzugang) und `guacd` (offizielles Image von Apache Guacamole 1.6.0, spricht RDP mit den Servern; erreichbar nur vom Gateway). Voraussetzungen:
 
-1. `secrets/werkbank_rdpgw_token` vorhanden – `init-secrets.sh` legt es an, auch beim Update (`git pull && sudo ./install.sh --update`). Das Image `guacamole/guacd:1.6.0` zieht Docker beim Start über den Proxy von Docker Hub (wie die anderen Basis-Images).
+1. `secrets/werkbank_rdpgw_token` vorhanden – `init-secrets.sh` legt es an, auch beim Update (`git pull && sudo ./install.sh --update`). Das Image `guacamole/guacd:1.6.0` lädt `quadlet-ctl pull` bei Installation und Update über den Proxy von Docker Hub (wie die anderen Basis-Images).
 2. Firewall: Werkbank-Host → Windows-Server **TCP 3389** (oder abweichender Port) freigeben, sowohl für `guacd` (Sitzung) als auch für das Backend (Zertifikatsabruf vor jeder Sitzung). Optional `RDP_ALLOW_CIDR` setzen.
 3. Auf den Windows-Servern: Remotedesktop an, **NLA** an (Standard ab Server 2012), Konten in der Gruppe *Remotedesktopbenutzer* bzw. Administratoren. Die Zugangsdaten als Vault-Eintrag *Kennwort* ablegen (Benutzer `DOMÄNE\name` oder nur `name`, optional dem Server zuordnen). Im Inventar unter *Betriebssystem* „Windows …“ eintragen, dann erscheint der Server unter **RDP**.
 4. Prüfen: **RDP** → Server → Zertifikat mit `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'` (Thumbprint = SHA-1) vergleichen, bestätigen, verbinden.
 
-Einstellungen in `.env` (Standard in Klammern): `RDP_SECURITY` (`nla`; `tls` nur für Altsysteme ohne NLA), `RDP_CLIPBOARD` (`both`; `to-server`, `from-server` oder `off`), `RDP_KEYBOARD` (`de-de-qwertz`), `RDP_RECORDING` (`1`), `RDP_RECORDING_DAYS` (180), `RDP_MAX_RECORDING_MB` (2000 je Sitzung), `RDP_IDLE_MINUTES` (15), `RDP_MAX_HOURS` (8), `RDP_MAX_SESSIONS` (10 gleichzeitig), `RDP_ALLOW_CIDR` (leer = alle Server im Inventar). Abschalten: `secrets/werkbank_rdpgw_token` leeren (nicht löschen) und `docker compose up -d --force-recreate backend rdpgw`.
+Einstellungen in `.env` (Standard in Klammern): `RDP_SECURITY` (`nla`; `tls` nur für Altsysteme ohne NLA), `RDP_CLIPBOARD` (`both`; `to-server`, `from-server` oder `off`), `RDP_KEYBOARD` (`de-de-qwertz`), `RDP_RECORDING` (`1`), `RDP_RECORDING_DAYS` (180), `RDP_MAX_RECORDING_MB` (2000 je Sitzung), `RDP_IDLE_MINUTES` (15), `RDP_MAX_HOURS` (8), `RDP_MAX_SESSIONS` (10 gleichzeitig), `RDP_ALLOW_CIDR` (leer = alle Server im Inventar). Abschalten: `secrets/werkbank_rdpgw_token` leeren (nicht löschen) und `sudo werkbank-ctl restart backend rdpgw`.
 
 Ressourcen: Eine RDP-Sitzung braucht in `guacd` etwa 50–150 MB Arbeitsspeicher und spürbar CPU beim Bildaufbau; das Limit des Containers liegt bei 1,5 GB / 2 CPUs. Aufzeichnungen belegen je nach Bildinhalt etwa 1–20 MB je Stunde in der Datenbank.
 
@@ -337,6 +349,18 @@ Statt eines einzelnen Servers kann die Werkbank auf **zwei Knoten** laufen, die 
 
 **Wichtig:** OpenBao muss nach jedem Neustart auf **jedem** Knoten entsperrt werden (`sudo werkbank-ha entsperren` oder Vault-Seite auf dem aktiven Knoten); ein versiegeltes OpenBao auf dem bereiten Knoten fällt erst bei einer Umschaltung auf. Offene Web-SSH-/RDP-Sitzungen brechen bei einer Umschaltung ab.
 
+# Umstieg von Fedora/Docker auf AlmaLinux 10/Podman
+
+Ab Dezember 2026 ist **AlmaLinux 10 mit rootless Podman** das Zielsystem. Eine Umstellung im laufenden Betrieb gibt es nicht: Die neue Werkbank entsteht auf einer **neuen VM**, die Daten ziehen um, die alte VM wird danach abgeschaltet.
+
+1. Neue VM mit AlmaLinux 10 (Minimal, LUKS2 wie oben), Proxy in `/etc/dnf/dnf.conf`, Repository klonen, `sudo ./install.sh` wie in Schritt 3. Im Bastion-Cluster ist die neue VM `knoten1` (Abschnitt *Bastion-Cluster*); dafür muss der Zeuge laufen, sonst startet die Datenbank nicht.
+2. Auf der **bisherigen** Werkbank (Fedora, Docker) den aktuellen Stand holen (`git pull`) und `sudo ./ha/umzug-export.sh` ausführen. Das Skript erkennt Docker selbst, hält die Werkbank an und schreibt `/root/werkbank-umzug-<datum>.tar` (Datenbank, OpenBao-Daten, Schlüssel, Tokens, Zertifikat).
+3. Datei auf die neue VM kopieren (`scp`) und dort einspielen: `sudo werkbank-ha umzug-import DATEI` (Bastion-Cluster). Wird die neue VM ein **Einzelserver**, stattdessen auf der alten VM ein Backup ziehen (`sudo werkbank-ctl ./scripts/backup.sh`) und auf der neuen VM einspielen: `sudo werkbank-ctl ./scripts/restore.sh <backup-verzeichnis> <age-identity-datei>` (spielt OpenBao auf das leere Volume ein).
+4. OpenBao mit den **bisherigen** Schlüsselteilen entsperren (Vault-Seite oder `openbao-unseal.sh`).
+5. DNS bzw. IP auf die neue VM umstellen, Abnahme wie in Schritt 9, alte VM abschalten (nicht löschen, bis die Abnahme durch ist).
+
+Was sich im Betrieb ändert: Es gibt keinen Docker-Dienst mehr. Jeder Container ist ein systemd-Benutzerdienst des Kontos `werkbank` (`werkbank-backend.service` usw.), Protokolle stehen im Journal, Befehle laufen über `sudo werkbank-ctl status|logs|restart` oder `sudo werkbank-ctl quadlet-ctl …`. Alte `docker compose`-Befehle übersetzt `werkbank-ctl`.
+
 # Schritt 9 – Abnahme
 
 | Prüfung | Erwartung |
@@ -353,7 +377,7 @@ Statt eines einzelnen Servers kann die Werkbank auf **zwei Knoten** laufen, die 
 | Vault öffnen | Sperrbildschirm; nach Einrichtung des TOTP-Codes entsperrt, Restzeit läuft |
 | Vault-Eintrag anlegen, anzeigen, löschen | funktioniert, drei Einträge im Protokoll |
 | „Sperren“, dann falschen Code 5-mal | „Zu viele Fehlversuche“, Einträge `vault.unlock` (denied) im Protokoll |
-| `sudo werkbank-ctl docker compose restart openbao` | Vault zeigt „versiegelt“ mit Fortschritt 0 von 3; nach drei Teilen auf der Vault-Seite (oder `openbao-unseal.sh`) wieder bereit |
+| `sudo werkbank-ctl restart openbao` | Vault zeigt „versiegelt“ mit Fortschritt 0 von 3; nach drei Teilen auf der Vault-Seite (oder `openbao-unseal.sh`) wieder bereit |
 | `sudo werkbank-ctl ./scripts/backup.sh` | `✓ Backup abgeschlossen (ok)` |
 | `sudo fedora-hardening/scripts/verify.sh` | Exit-Code 0 |
 | Patch-Agent auf einem Testserver, `werkbank-patch-agent` | „gemeldet: …“; Server erscheint unter *Patch-Stand* |
@@ -377,7 +401,7 @@ Dieselben Schritte, die `install/werkbank-install.sh` und `install/keycloak-setu
 
 ## A.1 – Server bereitstellen
 
-Fedora Server als Minimalinstallation aufsetzen, Partitionierung mit LUKS2 wie oben. Ein personalisiertes Admin-Konto mit SSH-Public-Key anlegen. Konsolenzugang (VM-Konsole) für den Notfall sicherstellen.
+AlmaLinux 10 als Minimalinstallation aufsetzen, Partitionierung mit LUKS2 wie oben. Ein personalisiertes Admin-Konto mit SSH-Public-Key anlegen. Konsolenzugang (VM-Konsole) für den Notfall sicherstellen.
 
 ## A.2 – Host härten
 
@@ -395,7 +419,7 @@ sudo systemctl reboot
 
 `harden.sh` richtet außerdem die **stündliche Server-Prüfung** für *Einstellungen → Härtung* ein (`werkbank-security-report.timer`, Bericht unter `/var/lib/werkbank-security/report.json`, SELinux-Typ `container_ro_file_t`, für die Werkbank nur lesbar). Nachträglich oder nach Updates: `sudo fedora-hardening/scripts/install-security-report.sh`.
 
-**Heap-Härtung (hardened_malloc):** `harden.sh` (Schritt 14d) und `install.sh --update` bauen GrapheneOS hardened_malloc aus `fedora-hardening/files/hardened_malloc` (braucht kurz `gcc`, `gcc-c++`, `make`, die danach wieder entfernt werden) und binden es in `sshd`, `chronyd`, `rsyslog` und – falls vorhanden – `nginx`, `keepalived`, `patroni-werkbank` ein; die Dienste werden einmal neu gestartet (offene SSH-Sitzungen bleiben). Die Container-Images bringen es selbst mit (`docker compose build`). Stand: `sudo fedora-hardening/scripts/hardened-malloc.sh --status`. Abschalten: `HARDENED_MALLOC=no` in `/root/werkbank-install.conf`.
+**Heap-Härtung (hardened_malloc):** `harden.sh` (Schritt 14d) und `install.sh --update` bauen GrapheneOS hardened_malloc aus `fedora-hardening/files/hardened_malloc` (braucht kurz `gcc`, `gcc-c++`, `make`, die danach wieder entfernt werden) und binden es in `sshd`, `chronyd`, `rsyslog` und – falls vorhanden – `nginx`, `keepalived`, `patroni-werkbank` ein; die Dienste werden einmal neu gestartet (offene SSH-Sitzungen bleiben). Die Container-Images bringen es selbst mit (`quadlet-ctl build`). Stand: `sudo fedora-hardening/scripts/hardened-malloc.sh --status`. Abschalten: `HARDENED_MALLOC=no` in `/root/werkbank-install.conf`.
 
 Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh` setzt sie per `grubby`, Liste in `/etc/werkbank/boot-args.env`; eigene Werte über `BOOT_ARGS=…`). Der stündliche Bericht braucht `jq` (installiert `harden.sh`). Für Ansible: `ansible-galaxy collection install -r ansible/requirements.yml` (jetzt mit `community.general`).
 
@@ -403,7 +427,7 @@ Der Neustart ist auch nötig, damit die Kernel-Bootparameter wirken (`harden.sh`
 
 **Cockpit (optional):** Mit `COCKPIT=yes` gibt `harden.sh` (bzw. der Installer mit `COCKPIT=yes` in `/root/werkbank-install.conf`) die Cockpit-Weboberfläche auf `https://<server>:9090` frei (nur TLS, Anmeldung mit dem lokalen Konto und Kennwort, `root` gesperrt, faillock). Ohne Angabe bleibt Cockpit aus und Port 9090 zu. Optional nur aus einem Netz: `COCKPIT_CIDR=10.10.0.0/24`. Die Einstellung steht in `/etc/werkbank/hardening.env`; `verify.sh` prüft dann TLS und die Root-Sperre statt „Cockpit nicht erreichbar“.
 
-Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Docker an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
+Die Härtung setzt u. a. SELinux enforcing, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates und legt das Dienstkonto `werkbank` mit rootless Podman an. Details stehen in `fedora-hardening/README.md` und im Informationssicherheitskonzept.
 
 ## A.3 – Projekt bereitstellen
 
@@ -476,10 +500,12 @@ Alle Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD` und `/Werkbank-Abteilung
 ## A.7 – Bauen und starten
 
 ```bash
-docker compose build
-docker compose up -d
-docker compose ps
+install/quadlet-ctl build --pull
+install/quadlet-ctl up
+install/quadlet-ctl ps
 ```
+
+(Als Benutzer `werkbank`, z. B. über `sudo werkbank-ctl`. Auf einem Entwicklungsrechner mit Docker gehen weiterhin `docker compose build` und `up -d`.)
 
 OpenBao, Backup, Neustart und Abnahme danach wie in den Schritten 6–9.
 
@@ -509,7 +535,7 @@ Alle Dienste außer `openbao` müssen nach etwa einer Minute `healthy` sein. `op
 | `VAULT_WEB_UNSEAL` | `1` = OpenBao nach Neustart auf der Vault-Seite entsperren (nur Admins mit 2FA), `0` = nur per Skript |
 | `VAULT_UNSEAL_DISTINCT` | `1` = je Konto nur ein Schlüsselteil pro Vorgang (Vier-Augen-Prinzip); `0` nur, wenn eine Person mehrere Teile verwahrt |
 | `BAO_SUBNET` | internes Netz Backend ↔ OpenBao, Standard `172.31.250.0/28` (nur ändern bei Überschneidung) |
-| `WB_NET_PREFIX` | feste Docker-Netze `<prefix>.0/28` bis `.96/28`, Standard `198.18.0` – ändern, wenn Clients in diesem Bereich liegen (sonst hängt der Aufruf beim TLS-Handshake) |
+| `WB_NET_PREFIX` | feste Container-Netze `<prefix>.0/28` bis `.96/28`, Standard `198.18.0` – ändern, wenn Clients in diesem Bereich liegen (sonst hängt der Aufruf beim TLS-Handshake) |
 | `BACKUP_AGE_RECIPIENT` | öffentlicher age-Schlüssel für Backups (Schritt 9) |
 | `AGENT_ALLOW_CIDR` | Servernetze, aus denen **Patch-Agenten** melden und das Agent-Skript laden dürfen (nur `/api/agent/patch-report`, `/api/agent/security-report` und `/agent/`), ein Netz in CIDR-Schreibweise oder `all`. Standard `all` (Schutz über das Token je Server) |
 | `PATCH_STRICT_IP` | `1` = Meldung nur von der im Inventar hinterlegten IP des Servers; Standard `0` (Token genügt) |

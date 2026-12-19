@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.6"
+version: "1.7"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -23,7 +23,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 |---|---|
 | Werkbank-Anwendung (Frontend, Backend), Datenbank, Reverse Proxy | Keycloak des Service-Portals (eigenes ISK des Portals) |
 | OpenBao (Schlüsselverwaltung des Vaults) | Überwachte Zielsysteme |
-| Fedora-Server (Host), rootless Docker | Endgeräte der Admins (Client-Konzept) |
+| AlmaLinux-10-Server (Host), rootless Podman mit Quadlet | Endgeräte der Admins (Client-Konzept) |
 | Backups, Protokollierung, Betriebsprozesse | Netzinfrastruktur außerhalb des Servers |
 
 ## Verantwortlichkeiten
@@ -63,7 +63,7 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | D1 | PostgreSQL 17 | Datenbank `werkbank`, Rollen `werkbank_migrator` und `werkbank_app` |
 | D2 | OpenBao 2.7 | Transit-Engine, Raft-Speicher, Audit-Log |
 | N1 | Reverse Proxy (nginx) | TLS-Terminierung, Sicherheits-Header, Ratenbegrenzung, IP-Filter |
-| S1 | Fedora Server | Host, rootless Docker, SELinux, firewalld |
+| S1 | AlmaLinux 10 | Host, rootless Podman (Quadlet), SELinux, firewalld |
 | S2 | Backup-Ziel | `/srv/backup/werkbank`, mit age verschlüsselt |
 
 ## Kommunikationsbeziehungen
@@ -121,8 +121,8 @@ Verfügbarkeit: Ein Ausfall der Werkbank von bis zu 24 Stunden ist tolerierbar, 
 | APP.3.1 Webanwendungen und Webservices | Frontend, Backend |
 | APP.3.2 Webserver | nginx |
 | APP.4.3 Relationale Datenbanken | PostgreSQL |
-| SYS.1.1 Allgemeiner Server, SYS.1.3 Server unter Linux | Fedora-Host |
-| SYS.1.6 Containerisierung | rootless Docker |
+| SYS.1.1 Allgemeiner Server, SYS.1.3 Server unter Linux | AlmaLinux-Host |
+| SYS.1.6 Containerisierung | rootless Podman |
 | NET.1.1 Netzarchitektur, NET.3.2 Firewall | Netzsegmente, firewalld |
 | DER.1 Detektion, DER.2.1 Behandlung von Sicherheitsvorfällen | Notfall- und Incident-Handling |
 
@@ -206,11 +206,11 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 
 * Fedora-Härtung nach SYS.1.1/SYS.1.3 (Skripte `fedora-hardening/`): SELinux enforcing, SSH nur mit Schlüssel und TR-02102-4-Algorithmen, firewalld-Zone mit Target DROP, sysctl-Härtung, Core-Dumps aus, Modul-Sperrliste, AIDE, auditd mit unveränderlichen Regeln, automatische Sicherheitsupdates, Abmeldung inaktiver Shells (`TMOUT`), cron/at nur für root, restriktive Dateirechte, optional zentraler Log-Server (rsyslog über TLS, `LOG_SERVER`).
 * **Zentrale Protokollierung (OPS.1.1.5.A6, DER.1):** eigener, gehärteter Log-Server (README im Repo `logserver`). Alle Server senden Journal, auditd, Container-Protokolle und das OpenBao-Audit-Log per TLS 1.2/1.3 (GnuTLS, ECDHE + AES-GCM nach TR-02102-2) an Port 6514; beide Seiten prüfen Zertifikate einer eigenen Log-CA (ECDSA P-384), der Log-Server zusätzlich eine Namensliste (Sperren sofort wirksam). Ablage nach Absender-IP, Tagesdateien append-only, abgeschlossene Tage komprimiert, in einer Hash-Kette versiegelt und unveränderlich (`chattr +i`); auditd protokolliert Löschen, Umbenennen, Kürzen und Attributänderungen. Prüfung stündlich (Kette) und wöchentlich (alle Prüfsummen), Ergebnis unter *Sicherheit*. Firewall: nur 6514 aus `LOG_CLIENT_CIDR` und SSH; keine Container, keine Weboberfläche. Restrisiken (root auf dem Log-Server, CA-Schlüssel auf dem Log-Server, Windows-Server noch nicht angebunden) sind im README benannt.
-* **Heap-Härtung mit GrapheneOS hardened_malloc (Dezember 2026, NIST SI-16):** Netz- und Systemdienste laufen mit dem gehärteten Speicher-Allokator von GrapheneOS statt mit dem von glibc: Schutzseiten zwischen Bereichen, Quarantäne freigegebener Speicher, Kanarienwerte, getrennte Bereiche je Größenklasse, Nullen beim Freigeben. Use-after-free, Double-free und Heap-Überläufe führen damit zum sofortigen Abbruch des Prozesses statt zu ausnutzbarem Code. Auf dem Host je Dienst per systemd-Drop-in (`LD_PRELOAD`): `sshd`, `chronyd`, `rsyslog`, `nginx`, `keepalived`, `patroni`/PostgreSQL (Bastion-Cluster) und – auf den jeweiligen Servern – Wazuh. In allen Containern (Backend, Oberfläche, Proxy, SSH-/RDP-Gateway, PostgreSQL, guacd) ist die Bibliothek im Image eingebaut. Gebaut wird aus einer festen, im Repository mitgelieferten Quelle (`fedora-hardening/files/hardened_malloc`, Tag und Commit in `HERKUNFT.md`); Compiler werden nur für den Bau installiert und danach wieder entfernt. **Bewusst nicht global** über `/etc/ld.so.preload`: `dnf`, `systemd`, PAM/Anmeldung, `auditd` (Abbruch würde den Kernel-Fehlermodus auslösen), `journald` und NetworkManager bleiben beim Allokator von glibc, damit ein Fehler im Allokator weder Anmeldung noch Protokollierung oder Netz lahmlegt. Go-Programme (Docker, etcd, OpenBao) nutzen kein `malloc`. Startet ein Dienst mit hardened_malloc nicht, nimmt `hardened-malloc.sh` ihn mit Begründung aus; `verify.sh` weist jeden Dienst und die Container einzeln aus (Abschnitt *Speicherhärtung*), die Werkbank zeigt den Stand je Server unter *Sicherheit → Server-Härtung* (Spalte *Heap-Härtung*). Abschalten nur begründet mit `HARDENED_MALLOC=no` (erscheint als „nicht umgesetzt“).
+* **Heap-Härtung mit GrapheneOS hardened_malloc (Dezember 2026, NIST SI-16):** Netz- und Systemdienste laufen mit dem gehärteten Speicher-Allokator von GrapheneOS statt mit dem von glibc: Schutzseiten zwischen Bereichen, Quarantäne freigegebener Speicher, Kanarienwerte, getrennte Bereiche je Größenklasse, Nullen beim Freigeben. Use-after-free, Double-free und Heap-Überläufe führen damit zum sofortigen Abbruch des Prozesses statt zu ausnutzbarem Code. Auf dem Host je Dienst per systemd-Drop-in (`LD_PRELOAD`): `sshd`, `chronyd`, `rsyslog`, `nginx`, `keepalived`, `patroni`/PostgreSQL (Bastion-Cluster) und – auf den jeweiligen Servern – Wazuh. In allen Containern (Backend, Oberfläche, Proxy, SSH-/RDP-Gateway, PostgreSQL, guacd) ist die Bibliothek im Image eingebaut. Gebaut wird aus einer festen, im Repository mitgelieferten Quelle (`fedora-hardening/files/hardened_malloc`, Tag und Commit in `HERKUNFT.md`); Compiler werden nur für den Bau installiert und danach wieder entfernt. **Bewusst nicht global** über `/etc/ld.so.preload`: `dnf`, `systemd`, PAM/Anmeldung, `auditd` (Abbruch würde den Kernel-Fehlermodus auslösen), `journald` und NetworkManager bleiben beim Allokator von glibc, damit ein Fehler im Allokator weder Anmeldung noch Protokollierung oder Netz lahmlegt. Go-Programme (Podman, conmon-Hilfen, etcd, OpenBao) nutzen kein `malloc`. Startet ein Dienst mit hardened_malloc nicht, nimmt `hardened-malloc.sh` ihn mit Begründung aus; `verify.sh` weist jeden Dienst und die Container einzeln aus (Abschnitt *Speicherhärtung*), die Werkbank zeigt den Stand je Server unter *Sicherheit → Server-Härtung* (Spalte *Heap-Härtung*). Abschalten nur begründet mit `HARDENED_MALLOC=no` (erscheint als „nicht umgesetzt“).
 * **Erweiterte Host-Härtung (Dezember 2026):** Kernel-Bootparameter (`slab_nomerge`, `init_on_alloc/free`, `page_alloc.shuffle`, `randomize_kstack_offset`, `vsyscall=none`, `debugfs=off`, `lockdown=integrity` u. a., per `grubby`, wirksam nach Neustart), weitere sysctl (`vm.mmap_min_addr`, `kernel.io_uring_disabled=2`, ARP-Schutz, `vm.unprivileged_userfaultfd=0`), Paketsignaturen erzwungen (`gpgcheck`, `localpkg_gpgcheck`, `repo_gpgcheck` je Repo), `su` nur für `wheel`, Kennwort-Historie (5), System-Konten ohne Shell, Home-Verzeichnisse ohne Rechte für andere, `debug-shell` maskiert. `verify.sh` prüft zusätzlich SSH-Details (Hostbased, Tunnel, Kompression, StrictModes, Rechte der Host-Schlüssel), SELinux-Domäne `unconfined_service_t`, den neuen Bereich *Dateien* (weltweit beschreibbare Dateien, Verzeichnisse ohne Sticky-Bit, herrenlose Dateien, SUID-Anzahl, Rechte von `passwd`/`group`), `sudo NOPASSWD`, `.rhosts`/`.netrc`. Der Sicherheitsbericht prüft die laufenden Container (privileged, read-only, `CapDrop ALL`, `no-new-privileges`, Nutzer), TLS auf Port 8443 (TLS 1.1 abgelehnt, Restlaufzeit), offene Ports gegen die Freigabeliste und Ergebnis/Alter des letzten Backups.
 * **Live-Prüfungen der Anwendung:** Die Werkbank liest die Sicherheitseinstellungen des Keycloak-Realms (nur lesend über `werkbank-admin-api`, Recht `view-realm`) und bewertet Brute-Force-Schutz, HTTPS-Pflicht, Kennwortlänge ≥ 12, Token-Laufzeit ≤ 10 min, Leerlauf ≤ 60 min, Anmelde-Ereignisprotokoll und ob Standardrollen Werkbank-Rechte geben. Dazu das Alter des letzten signierten Protokoll-Checkpoints (≤ 26 h) und die aktuellen Seiten-Freigaben. Ergebnisse werden 5 Minuten zwischengespeichert.
 * **Prüfung und Nachweis:** `verify.sh` prüft stündlich über 80 Einzelpunkte (u. a. jeden Kernelparameter der Härtungsdatei einzeln) und zeigt sie unter *Einstellungen → Härtung*. Bewusst **nicht umgesetzte** Maßnahmen erscheinen dort mit Status *nicht umgesetzt*, Begründung und Kompensation, statt still zu fehlen (Risikoakzeptanz, siehe Tabelle unten). Werden sie nachgerüstet, erkennt die Prüfung das.
-* Rootless Docker unter eigenem Dienstkonto ohne Login-Shell (SYS.1.6).
+* Rootless Podman unter eigenem Dienstkonto ohne Login-Shell (SYS.1.6).
 * Alle Container: read-only Dateisystem, `cap_drop: ALL`, `no-new-privileges`, Ressourcenlimits, Healthchecks, Nutzer ohne Root-Rechte.
 * Ping ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets.
 * Netze `app`, `data`, `vault` intern. OpenBao ist nur vom Backend aus erreichbar, ohne Web-UI.
@@ -224,7 +224,7 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 | Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei Installation | journald-Limits, auditd hält bei voller Platte an, Plattenplatz-Prüfung |
 | Festplattenverschlüsselung (LUKS) | nur bei Installation, verhindert unbeaufsichtigten Neustart | Hypervisor-/Storage-Verschlüsselung, Vault und Backups zusätzlich verschlüsselt |
 | Secure Boot | nur in Firmware/Hypervisor | AIDE, signierte Pakete |
-| `kernel.modules_disabled` | blockiert Docker-Module und Treiber bis Neustart | Modul-Sperrliste, SELinux |
+| `kernel.modules_disabled` | blockiert Netz-/Container-Module und Treiber bis Neustart | Modul-Sperrliste, SELinux |
 | FIPS-Modus | vom BSI nicht gefordert | Crypto-Policy BSI (TR-02102) |
 | Virenschutz | keine Nutzer-Dateiablage, keine Datei-Uploads, keine E-Mail (OPS.1.1.4 nach Bedarf) | SELinux, `noexec`, AIDE, einzig Zertifikate (.p12) werden angenommen und nur geparst |
 | fail2ban | kein Passwort-Login per SSH | MaxAuthTries 3, Rate-Limit/Admin-Netz, Keycloak-Brute-Force-Schutz |
@@ -232,12 +232,12 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 | IPv6 abschalten | localhost-Dienste brauchen `::1` | firewalld filtert IPv6 gleich, RA/Redirects aus |
 | SSH-Zweitfaktor erzwingen | Notfallzugang ohne Token | FIDO2-Schlüssel zugelassen und erkannt, nur Schlüssel-Login |
 | Passwort-Ablaufdatum | ORP.4 / NIST 800-63B: kein anlassloser Wechsel | Qualitätsregeln, faillock |
-| Docker-SELinux-Labels | rootless nur eingeschränkt | User-Namespace, `read_only`, `cap_drop ALL`, `no-new-privileges` |
+| SELinux-MCS je Container | mit Podman umgesetzt (`container_t`, eigene MCS-Kategorien) | zusätzlich User-Namespace, `ReadOnly`, alle Capabilities entzogen, `NoNewPrivileges` |
 | Zentraler Log-Server | nur wenn der Server angebunden ist (Repo `logserver`, `LOG_SERVER`) | lokal: FSS-Siegel, auditd immutable, Hashkette, Backup; mit Log-Server: TLS mit gegenseitiger Zertifikatsprüfung, append-only, Siegelkette (siehe *Zentrale Protokollierung*) |
-| TLS zur Datenbank | Verbindung nur im internen Docker-Netz ohne Host-Port | Netz `data` mit `internal: true` |
+| TLS zur Datenbank | Verbindung nur im internen Container-Netz ohne Host-Port | Netz `data` mit `internal: true` |
 | WAF | interne, kleine Anwendung | zod-Validierung, CSP, Rate-Limits, Default-Deny |
 | Signaturprüfung der Images | eigene Images lokal gebaut | feste Versionen offizieller Basis-Images |
-| User-Namespaces sperren (`user.max_user_namespaces=0`) | rootless Docker braucht sie | SELinux, `cap_drop ALL`, `no-new-privileges`, `vm.unprivileged_userfaultfd=0` |
+| User-Namespaces sperren (`user.max_user_namespaces=0`) | rootless Podman braucht sie | SELinux, `cap_drop ALL`, `no-new-privileges`, `vm.unprivileged_userfaultfd=0` |
 | Refresh-Token nur einmal verwendbar (Keycloak) | Einstellung des gemeinsamen Realms, betrifft das Service-Portal | kurze Token-Laufzeit, Sitzungs-Leerlauf, Abmeldung bei Rechteänderung |
 
 ## Protokollierung und Überwachung
@@ -246,7 +246,7 @@ Weitere Maßnahmen: Ratenbegrenzung in nginx und Backend (strenger für `reveal`
 |---|---|---|
 | Werkbank-Protokoll | Anlegen, Ändern, Löschen, Anzeigen von Geheimnissen, Exporte, abgewiesene Zugriffe, Einrichten/Entsperren/Sperren/Zurücksetzen der Vault-Sperre inkl. Fehlversuche | 365 Tage (`RETENTION_AUDIT_DAYS`) |
 | OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`, Rotation durch Betrieb |
-| Container-Logs | strukturierte JSON-Logs ohne Token | 5 × 20 MB je Container |
+| Container-Logs | strukturierte JSON-Logs ohne Token | im Journal des Dienstkontos (journald-Rotation), Weiterleitung an den Log-Server |
 | auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
 
 Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschung, jeder Eintrag enthält den Hash des vorherigen. Die Anwendungsrolle hat kein DELETE-Recht. Die Löschung nach Frist erfolgt nur über eine `SECURITY DEFINER`-Funktion und wird selbst protokolliert.
@@ -443,3 +443,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.4 | Dezember 2026 | Wiederkehrende Aufgaben (einmalige Anlage im Cluster), Prüfdatum und Verantwortliche der Doku, Startseite je Rolle (nur Admins) |
 | 1.5 | Dezember 2026 | Offboarding (Rechte, Nachweis, Restrisiko) |
 | 1.6 | Dezember 2026 | Heap-Härtung mit GrapheneOS hardened_malloc (Host-Dienste und Container) |
+| 1.7 | Dezember 2026 | Umstellung auf AlmaLinux 10 und rootless Podman (Quadlet, SELinux-Trennung der Container, Journal) |

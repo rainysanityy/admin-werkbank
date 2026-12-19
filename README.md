@@ -240,21 +240,21 @@ Alle Container laufen rootless, ohne Root-Rechte im Container, mit read-only Dat
 `no-new-privileges` und Ressourcenlimits. Netze `app`, `data` und `vault` sind intern.
 Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ipv4.ping_group_range`).
 
-## Installation (Fedora Server, rootless Docker)
+## Installation (AlmaLinux 10, rootless Podman mit Quadlet)
 
-Für einen frisch installierten Fedora Server, bei dem nur der Proxy für `dnf` eingerichtet ist (Details und Abnahme: [Installationsanleitung](docs/pdf/Installationsanleitung.pdf)):
+Für ein frisch installiertes AlmaLinux 10 (Minimal; Fedora 41+ übergangsweise), bei dem nur der Proxy für `dnf` eingerichtet ist (Details und Abnahme: [Installationsanleitung](docs/pdf/Installationsanleitung.pdf)):
 
 ```bash
 sudo dnf -y install git
 git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git
 cd admin-werkbank && sudo ./install.sh                    # fragt Hostname, Portal, Admins, Netze ab und installiert
 sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden
-sudo werkbank-ctl docker compose up -d --force-recreate backend
+sudo werkbank-ctl restart backend
 sudo systemctl reboot
 # Update:  git pull && sudo ./install.sh --update
 ```
 
-`install.sh` fragt die Angaben ab (mit Vorschlägen) und startet `install/werkbank-install.sh`. Das übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit von Docker Hub, Quay, npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Docker, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Keycloak richtet es am Ende auf Wunsch gleich mit ein. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
+`install.sh` fragt die Angaben ab (mit Vorschlägen) und startet `install/werkbank-install.sh`. Das übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit von Docker Hub, Quay, npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Podman, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Keycloak richtet es am Ende auf Wunsch gleich mit ein. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
 
 ## Anmeldung und zweiter Faktor
 
@@ -283,7 +283,7 @@ Je Eintrag wird ein eigener Schlüssel abgeleitet (Kontext = Eintrags-ID), damit
 | Nachvollziehbarkeit | OpenBao-Audit-Log (Volume `werkbank_bao_audit`, Werte nur als HMAC) zusätzlich zum Werkbank-Protokoll |
 | Speicher | kein Auslagern in Swap (`memswap_limit` = Speicherlimit); Host-Swap verschlüsselt oder aus |
 
-**Nach jedem Neustart** (Host, Docker, Container) ist OpenBao versiegelt. Die Werkbank läuft weiter, nur der Vault
+**Nach jedem Neustart** (Host oder Container) ist OpenBao versiegelt. Die Werkbank läuft weiter, nur der Vault
 zeigt „Vault versiegelt“ und sperrt Anzeigen und Anlegen. Entsperren: jede berechtigte Person gibt ihren Teil ein,
 gemeinsam oder nacheinander:
 

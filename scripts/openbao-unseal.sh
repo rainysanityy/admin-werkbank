@@ -10,9 +10,10 @@
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+QC="${PWD}/install/quadlet-ctl"   # Podman (Quadlet); ohne Units: docker compose
 command -v jq >/dev/null || { echo "jq fehlt (sudo dnf install jq)"; exit 1; }
 
-bao() { docker compose exec -T openbao bao "$@"; }
+bao() { "$QC" exec openbao bao "$@"; }
 
 if [[ "${1:-}" == "--reset" ]]; then
   bao write -format=json sys/unseal reset=true >/dev/null
@@ -22,7 +23,7 @@ fi
 
 while :; do
   st="$(bao status -format=json || true)"
-  [[ -n "$st" ]] || { echo "OpenBao ist nicht erreichbar (docker compose ps openbao)"; exit 1; }
+  [[ -n "$st" ]] || { echo "OpenBao ist nicht erreichbar (sudo werkbank-ctl status)"; exit 1; }
   if [[ "$(jq -r '.initialized' <<<"$st")" != "true" ]]; then
     echo "OpenBao ist noch nicht initialisiert → scripts/openbao-init.sh"; exit 1
   fi

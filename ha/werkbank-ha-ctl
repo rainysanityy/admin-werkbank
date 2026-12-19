@@ -42,7 +42,7 @@ ip_of() { case "$1" in knoten1) echo "$KNOTEN1_IP";; knoten2) echo "$KNOTEN2_IP"
 bestaetigen() { local a; read -r -p "$1 – zum Fortfahren JA eingeben: " a; [[ "$a" == JA ]] || die "Abgebrochen."; }
 
 etcdctl_() {
-  ETCDCTL_API=3 etcdctl --endpoints="https://${KNOTEN1_IP}:2479,https://${KNOTEN2_IP}:2479,https://${ZEUGE_IP}:2479" \
+  ETCDCTL_API=3 "$(command -v etcdctl || echo /usr/local/bin/etcdctl)" --endpoints="https://${KNOTEN1_IP}:2479,https://${KNOTEN2_IP}:2479,https://${ZEUGE_IP}:2479" \
     --cacert="${PKI}/ca.pem" --cert="${PKI}/knoten.pem" --key="${PKI}/knoten.key" --dial-timeout=3s --command-timeout=5s "$@"
 }
 patronictl_() { /opt/patroni/bin/patronictl -c "$PATRONI_CONF" "$@"; }
@@ -50,9 +50,9 @@ pcurl() { curl -fsS --max-time 3 --cacert "${PKI}/ca.pem" --cert "${PKI}/knoten.
 patroni_json() { local ip; for ip in "$MY_IP" "$KNOTEN1_IP" "$KNOTEN2_IP"; do pcurl "https://${ip}:8008/cluster" 2>/dev/null && return 0; done; return 1; }
 ist_leader() { pcurl -o /dev/null "https://${MY_IP}:8008/primary" 2>/dev/null; }
 wb() { /usr/local/sbin/werkbank-ctl "$@"; }
-app_laeuft() { grep -qx backend <<<"$(wb docker compose ps --status running --services 2>/dev/null)"; }
+app_laeuft() { grep -qx backend <<<"$(wb quadlet-ctl running 2>/dev/null)"; }
 proxy_antwortet() { curl -fsSk --max-time 3 -o /dev/null https://127.0.0.1:8443/healthz 2>/dev/null; }
-bao_status() { wb docker compose exec -T openbao bao status -format=json 2>/dev/null || true; }
+bao_status() { wb quadlet-ctl exec openbao bao status -format=json 2>/dev/null || true; }
 
 cmd="${1:-status}"; shift || true
 case "$cmd" in
@@ -118,7 +118,7 @@ waechter)
         echo leader-startet > "${RUN}/rolle"
         if (( $(date +%s) >= fehler_bis )); then
           log "Leader – starte die Werkbank"
-          if wb docker compose up -d --remove-orphans >/dev/null 2>&1; then log "Werkbank gestartet"
+          if wb quadlet-ctl up >/dev/null 2>&1; then log "Werkbank gestartet"
           else log "Start fehlgeschlagen – neuer Versuch in 30 s (sudo werkbank-ctl logs)"; fehler_bis=$(( $(date +%s) + 30 )); fi
         fi
       elif proxy_antwortet; then echo leader-bereit > "${RUN}/rolle"
@@ -129,7 +129,7 @@ waechter)
       # zweimal hintereinander (10 s), damit ein kurzer Aussetzer der Patroni-REST nichts stoppt
       if (( nicht_leader >= 2 )) && app_laeuft; then
         log "nicht (mehr) Leader – stoppe die Werkbank hier"
-        wb docker compose stop "${APP_SVCS[@]}" >/dev/null 2>&1 || log "Stoppen fehlgeschlagen"
+        wb quadlet-ctl stop "${APP_SVCS[@]}" >/dev/null 2>&1 || log "Stoppen fehlgeschlagen"
       fi
     fi
     sleep 5
@@ -152,7 +152,7 @@ wartung-start)
   if ist_leader; then $0 umschalten; fi
   touch "${RUN}/pause"
   for _ in $(seq 1 12); do ist_leader || break; sleep 5; done
-  wb docker compose stop "${APP_SVCS[@]}" >/dev/null 2>&1 || true
+  wb quadlet-ctl stop "${APP_SVCS[@]}" >/dev/null 2>&1 || true
   systemctl stop keepalived && ok "gemeinsame Adresse abgegeben, Werkbank hier gestoppt"
   info "Jetzt z. B.: sudo dnf upgrade && sudo systemctl reboot – danach: sudo werkbank-ha wartung-ende"
   info "Nach einem Neustart OpenBao hier entsperren: sudo werkbank-ha entsperren" ;;
@@ -160,7 +160,7 @@ wartung-ende)
   node_only
   rm -f "${RUN}/pause"
   systemctl start etcd-werkbank patroni-werkbank keepalived werkbank-ha-waechter
-  wb docker compose up -d openbao >/dev/null 2>&1 || true
+  wb quadlet-ctl up openbao >/dev/null 2>&1 || true
   sleep 5
   $0 status ;;
 entsperren)
@@ -174,7 +174,7 @@ knoten-zertifikat)
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   ( umask 077; openssl ecparam -name secp384r1 -genkey -noout -out "${tmp}/k.key" )
   openssl req -new -key "${tmp}/k.key" -subj "/CN=werkbank-${rolle}/O=Werkbank-Bastion-Cluster" -out "${tmp}/k.csr"
-  printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=DNS:%s,DNS:localhost,IP:%s,IP:127.0.0.1\n' \
+  printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=DNS:%s,DNS:localhost,DNS:host.containers.internal,IP:%s,IP:127.0.0.1\n' \
     "$rolle" "$ip" > "${tmp}/ext"
   openssl x509 -req -in "${tmp}/k.csr" -CA "${PKI}/ca.pem" -CAkey "${PKI}/ca.key" -CAcreateserial -sha384 -days 825 \
     -extfile "${tmp}/ext" -out "${tmp}/k.pem" 2>/dev/null
@@ -196,7 +196,7 @@ paket)
     # über die Vault-Seite eingerichteter OpenBao-Zugang liegt im Backend-Volume → als Datei mitgeben
     if app_laeuft; then
       for f in role_id secret_id; do
-        v="$(wb docker compose exec -T backend cat "/var/lib/werkbank-bao/${f}" 2>/dev/null || true)"
+        v="$(wb quadlet-ctl exec backend cat "/var/lib/werkbank-bao/${f}" 2>/dev/null || true)"
         [[ -n "$v" ]] && printf '%s\n' "$v" > "${tmp}/app/secrets/openbao/${f}"
       done
     fi
@@ -220,7 +220,7 @@ umzug-import)
   echo "Der Partnerknoten (falls schon eingerichtet) sollte dafür in Wartung sein: dort sudo werkbank-ha wartung-start"
   bestaetigen "Umzug einspielen"
   touch "${RUN}/pause"
-  wb docker compose stop "${APP_SVCS[@]}" openbao >/dev/null 2>&1 || true
+  wb quadlet-ctl stop "${APP_SVCS[@]}" openbao >/dev/null 2>&1 || true
   info "Werkbank und OpenBao hier gestoppt"
   # 1. Secrets: Schlüssel und Tokens der alten Werkbank (Tresor-, Protokoll-Schlüssel, Gateways, Keycloak, OpenBao-Zugang)
   install -d -m 0700 "${tmp}/sec"; tar -xf "${tmp}/secrets.tar" -C "${tmp}/sec" --no-same-owner
@@ -265,9 +265,9 @@ storage_destination "postgresql" {
 cluster_addr = "https://127.0.0.1:8201"
 EOF
     ); chown "$WB_USER:$WB_USER" "${W}/migrate.hcl"
-    img="$(wb docker compose config --format json | jq -r '.services.openbao.image')"
-    net="$(wb docker compose config --format json | jq -r '.networks.baodb.name')"
-    wb docker run --rm --user 0:0 --network "$net" --entrypoint bao \
+    img="$(wb quadlet-ctl image openbao)"
+    net="$(wb quadlet-ctl network baodb)"
+    wb podman run --rm --user 0:0 --network "$net" --entrypoint bao \
       -v "${W}/raft:/raft" -v "${W}/migrate.hcl:/migrate.hcl:ro" -v "${S}/werkbank_ha_ca:/run/secrets/werkbank_ha_ca:ro" \
       "$img" operator migrate -config /migrate.hcl || { rm -rf "$W"; die "OpenBao-Migration fehlgeschlagen (Ausgabe oben)"; }
     rm -rf "$W"
@@ -275,14 +275,14 @@ EOF
   else info "kein OpenBao im Umzugspaket (bisherige Werkbank nutzte nur die lokale Schlüsseldatei)"; fi
   # 4. Zertifikat (Einstellungen → Zertifikat): ins Volume, das Backend spiegelt es in die Datenbank (für den Partner)
   if [[ -s "${tmp}/tls.tar" ]]; then
-    vol="$(wb docker compose config --format json | jq -r '.volumes.werkbank_tls.name')"
-    img="$(wb docker compose config --format json | jq -r '.services.backend.image')"
-    wb docker volume create "$vol" >/dev/null
-    wb docker run --rm -i --user 0:0 --entrypoint sh -v "${vol}:/tls" "$img" -c 'cd /tls && tar -xf - && chown -R 65532:101 . && chmod 0750 . && chmod 0644 ./*' < "${tmp}/tls.tar" \
+    vol="$(wb quadlet-ctl volume werkbank_tls)"
+    img="$(wb quadlet-ctl image backend)"
+    wb podman volume create --ignore "$vol" >/dev/null
+    wb podman run --rm -i --user 0:0 --entrypoint sh -v "${vol}:/tls" "$img" -c 'cd /tls && tar -xf - && chown -R 65532:101 . && chmod 0750 . && chmod 0644 ./*' < "${tmp}/tls.tar" \
       && ok "hochgeladenes Zertifikat übernommen" || bad "Zertifikat konnte nicht übernommen werden – unter Einstellungen → Zertifikat erneut ausrollen"
   fi
   rm -f "${RUN}/pause"
-  wb docker compose up -d openbao >/dev/null 2>&1 || true
+  wb quadlet-ctl up openbao >/dev/null 2>&1 || true
   ok "Fertig. Der Wächter startet die Werkbank (Migrationen laufen dabei)."
   info "Jetzt OpenBao entsperren – auf JEDEM Knoten: sudo werkbank-ha entsperren (oder auf der Vault-Seite)"
   info "Umzugspaket löschen: shred -u ${src}" ;;

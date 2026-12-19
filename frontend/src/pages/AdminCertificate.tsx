@@ -121,7 +121,7 @@ export function CertificateAdmin() {
   const s = status.data;
   const localError = error instanceof Error && !(error as { status?: number }).status
     ? (error.message === 'size' ? 'Die Datei ist größer als 64 KB – ist das wirklich eine .p12-Datei?'
-      : error.message === 'timeout' ? 'Der Proxy hat das Zertifikat noch nicht übernommen. Logs prüfen: docker compose logs proxy' : null)
+      : error.message === 'timeout' ? 'Der Proxy hat das Zertifikat noch nicht übernommen. Logs prüfen: sudo werkbank-ctl logs proxy' : null)
     : null;
 
   return (

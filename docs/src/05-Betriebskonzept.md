@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.7"
+version: "1.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -85,7 +85,8 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `/var/lib/werkbank-security/report.json` | Härtungsbericht (root-Timer `werkbank-security-report.timer`, stündlich; im Backend nur lesend) |
 | `/usr/local/libexec/werkbank/` | `verify.sh` und `security-report.sh` (root-eigen) |
 | `/srv/werkbank/app/secrets/werkbank_kc_admin_secret` | Secret des Clients `werkbank-admin-api` (leer = Nutzerverwaltung aus) |
-| `~werkbank/.local/share/docker/volumes/` | Volumes (Datenbank, OpenBao) |
+| `~werkbank/.local/share/containers/storage/volumes/` | Volumes (Datenbank, OpenBao) |
+| `~werkbank/.config/containers/systemd/werkbank/` | systemd-Units der Container (Quadlet, von `quadlet-ctl` aus `docker-compose.yml` erzeugt, nicht von Hand ändern) |
 
 # Laufender Betrieb
 
@@ -144,7 +145,7 @@ Updates von `guacd`: neue Version nur mit einem Werkbank-Release (feste Version 
 
 ## Web-SSH
 
-Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gateway trennt Sitzungen nach `SSH_IDLE_MINUTES` Leerlauf und spätestens nach `SSH_MAX_HOURS`; höchstens `SSH_MAX_SESSIONS` gleichzeitig. Host-Schlüssel werden beim ersten Verbinden bestätigt (TOFU) und danach fest geprüft. Nach einer geplanten Neuinstallation eines Servers den gespeicherten Host-Schlüssel unter *Inventar → Server → SSH* zurücksetzen – bei einem **unerwarteten** Wechsel nicht zurücksetzen, sondern wie einen Sicherheitsvorfall behandeln. Aufzeichnungen sind verschlüsselt (Transit) und nur für Admins abspielbar; jeder Abruf wird protokolliert. Bei Störung des Gateways: `docker compose logs sshgw`, `docker compose up -d --force-recreate sshgw`.
+Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gateway trennt Sitzungen nach `SSH_IDLE_MINUTES` Leerlauf und spätestens nach `SSH_MAX_HOURS`; höchstens `SSH_MAX_SESSIONS` gleichzeitig. Host-Schlüssel werden beim ersten Verbinden bestätigt (TOFU) und danach fest geprüft. Nach einer geplanten Neuinstallation eines Servers den gespeicherten Host-Schlüssel unter *Inventar → Server → SSH* zurücksetzen – bei einem **unerwarteten** Wechsel nicht zurücksetzen, sondern wie einen Sicherheitsvorfall behandeln. Aufzeichnungen sind verschlüsselt (Transit) und nur für Admins abspielbar; jeder Abruf wird protokolliert. Bei Störung des Gateways: `docker compose logs sshgw`, `docker compose restart sshgw`.
 
 ## Dokumentation
 
@@ -171,31 +172,31 @@ Der stündliche Hinweis-Job meldet fällige (morgen, heute) und überfällige Au
 
 ## Wichtige Befehle
 
-Das Dienstkonto `werkbank` hat keine Anmelde-Shell (Härtung). Befehle für die Container laufen deshalb über `sudo werkbank-ctl …`; das Werkzeug wechselt in `/srv/werkbank/app` und setzt die Umgebung von rootless Docker. Ohne Befehl öffnet es eine Shell als `werkbank`.
+Das Dienstkonto `werkbank` hat keine Anmelde-Shell (Härtung). Befehle für die Container laufen deshalb über `sudo werkbank-ctl …`; das Werkzeug wechselt in `/srv/werkbank/app` und setzt die Umgebung von rootless Podman. Ohne Befehl öffnet es eine Shell als `werkbank`.
 
 ```bash
-sudo werkbank-ctl docker compose ps                         # Zustand
-sudo werkbank-ctl docker compose logs -f --tail=100 backend # Logs
-sudo werkbank-ctl docker compose restart backend            # Neustart einzelner Dienst
+sudo werkbank-ctl status                         # Zustand
+sudo werkbank-ctl logs -f --tail=100 backend # Logs
+sudo werkbank-ctl quadlet-ctl restart backend            # Neustart einzelner Dienst
 sudo werkbank-ctl ./scripts/openbao-unseal.sh               # Vault entsperren
 sudo werkbank-ctl ./scripts/backup.sh                       # Backup sofort
-sudo werkbank-ctl docker compose exec openbao bao status    # OpenBao-Zustand
+sudo werkbank-ctl quadlet-ctl exec openbao bao status    # OpenBao-Zustand
 systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
 sudo systemctl start werkbank-security-report.service       # Härtungsbericht sofort neu
 ```
 
-In den folgenden Abschnitten steht `docker compose …` und `./scripts/…` kurz für `sudo werkbank-ctl docker compose …` bzw. `sudo werkbank-ctl ./scripts/…`.
+In den folgenden Abschnitten steht `docker compose …` und `./scripts/…` kurz für `sudo werkbank-ctl docker compose …` bzw. `sudo werkbank-ctl ./scripts/…`. Auf AlmaLinux mit Podman übersetzt `werkbank-ctl` die Befehle `ps`, `logs`, `up`, `restart`, `stop`, `start`, `down` und `exec` automatisch in `quadlet-ctl` (systemd-Benutzerdienste `werkbank-<dienst>.service`); kurz geht es mit `sudo werkbank-ctl status|logs|restart`.
 
 ## Monitoring und Logging
 
 * Die Werkbank überwacht sich selbst: Monitor „Werkbank“ auf `https://WERKBANK_HOSTNAME/healthz` und Monitor „Werkbank-Zertifikat“ (Art *Zertifikat*, Port 443).
 * Zusätzlich empfiehlt sich eine Überwachung von außen (z. B. durch das Monitoring des Portals), damit ein Ausfall des Werkbank-Servers auffällt.
 * `docker compose ps` zeigt `openbao` als `unhealthy`, solange OpenBao versiegelt ist.
-* Logs: `journalctl` für den Host, `docker compose logs` für die Container, `werkbank-backup` im Journal für das Backup.
+* Logs: `journalctl` für den Host, `docker compose logs` (bzw. `sudo werkbank-ctl logs <dienst>`, liegt im Journal des Kontos `werkbank`) für die Container, `werkbank-backup` im Journal für das Backup.
 
 ## OpenBao entsperren
 
-Nach **jedem** Neustart von Server, Docker oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Vault und CSV-Export sind gesperrt.
+Nach **jedem** Neustart von Server oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Vault und CSV-Export sind gesperrt.
 
 **Über die Oberfläche (Normalfall):** Drei Schlüsselverwahrende mit Rolle Admin melden sich an (mit zweitem Faktor), öffnen **Vault** und geben dort je ihren Teil ein. Fortschritt und Namen sind für alle sichtbar; ein Konto kann je Vorgang nur einen Teil geben (`VAULT_UNSEAL_DISTINCT=1`). Danach Umschläge neu versiegeln und im Betriebsbuch vermerken. Das Protokoll enthält `vault.unseal.share` je Teil und `vault.unseal` beim Abschluss.
 
@@ -224,7 +225,7 @@ Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL
 
 ```bash
 sudo werkbank-ctl ./scripts/openbao-seal-recht.sh            # einrichten (3 Teile, Root-Token wird sofort widerrufen)
-sudo werkbank-ctl docker compose restart backend             # sofort wirksam (sonst nach spätestens 1 h)
+sudo werkbank-ctl quadlet-ctl restart backend             # sofort wirksam (sonst nach spätestens 1 h)
 sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --pruefen  # Stand anzeigen (ohne Teile)
 sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --entfernen # Recht wieder entziehen (3 Teile)
 ```
@@ -275,7 +276,7 @@ und den Timer abschalten: `sudo systemctl disable --now werkbank-backup.timer`. 
 
 Bedingungen und Grenzen:
 
-* Die VM-Sicherung muss alle Platten der VM umfassen (Datenbank, OpenBao und Schlüssel liegen in den Docker-Volumes unter `/home/werkbank/.local/share/docker`).
+* Die VM-Sicherung muss alle Platten der VM umfassen (Datenbank, OpenBao und Schlüssel liegen in den Podman-Volumes unter `/home/werkbank/.local/share/containers`).
 * Eine VM-Sicherung im laufenden Betrieb ist **absturzkonsistent**: PostgreSQL und OpenBao (Raft) starten danach wie nach einem Stromausfall und stellen sich selbst wieder her. Sicherer ist ein Snapshot mit Gastagent (Quiescing, z. B. VMware Tools); ein Probe-Restore in ein isoliertes Netz gehört in die Abnahme (Anhang, Punkt 7).
 * Einzelne Daten (z. B. ein versehentlich gelöschter Vault-Eintrag) lassen sich nur durch Zurückspielen der ganzen VM bzw. durch einen Restore in eine Kopie zurückholen. Wer das braucht, lässt zusätzlich `BACKUP_MODE=app` mit age-Schlüssel laufen.
 * Nach dem Zurückspielen ist OpenBao versiegelt: **drei Schlüsselteile** sind weiterhin nötig.
@@ -320,7 +321,7 @@ Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lok
 
 | Art | Vorgehen | Ausfall |
 |---|---|---|
-| Fedora-Sicherheitsupdates | automatisch (dnf-automatic), Neustart nach Ankündigung | Neustart: Vault danach entsperren |
+| Sicherheitsupdates des Betriebssystems (AlmaLinux) | automatisch (dnf-automatic), Neustart nach Ankündigung | Neustart: Vault danach entsperren |
 | Werkbank-Version | `git pull`, Build, Start (siehe unten) | ca. 1 Minute |
 | PostgreSQL-Minor (17.x) | Image neu ziehen, `docker compose up -d db` | ca. 30 Sekunden |
 | OpenBao-Version | Versionshinweise lesen, Backup, `OPENBAO_IMAGE` in `.env` anpassen, `docker compose up -d openbao`, **entsperren** | bis zur Entsperrung |
@@ -346,7 +347,7 @@ Ohne GitHub-Zugang: Paket aus `scripts/make-release.sh` kopieren, `sha256sum -c`
 
 ## Zertifikate und Secrets
 
-Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` getauscht (Prüfung vor dem Aktivieren, Übernahme durch den Proxy ohne Unterbrechung, Protokolleintrag `admin.tls.install`). Übernimmt der Proxy es nicht: `docker compose logs proxy | grep tls:` – bei Fehlern bleibt das bisherige Zertifikat aktiv. Rückfall: *Server-Zertifikat wiederherstellen* oder Volume leeren (`docker compose run --rm --entrypoint sh backend -c 'rm -f /tls/meta.json /tls/tls.*'`). Das Volume `werkbank_tls` gehört ins Backup.
+Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` getauscht (Prüfung vor dem Aktivieren, Übernahme durch den Proxy ohne Unterbrechung, Protokolleintrag `admin.tls.install`). Übernimmt der Proxy es nicht: `docker compose logs proxy | grep tls:` – bei Fehlern bleibt das bisherige Zertifikat aktiv. Rückfall: *Server-Zertifikat wiederherstellen* oder Volume leeren (`docker compose exec backend sh -c 'rm -f /tls/meta.json /tls/tls.*'`, danach `docker compose restart proxy`). Das Volume `werkbank_tls` gehört ins Backup.
 
 
 | Objekt | Gültigkeit | Erneuerung |
@@ -355,7 +356,7 @@ Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zerti
 | OpenBao-TLS und -CA | 825 Tage / 10 Jahre | `secrets/openbao/ca.*` und `tls.*` löschen, `init-secrets.sh` (erzeugt CA und Zertifikat neu), `docker compose up -d --force-recreate openbao backend`, entsperren |
 | AppRole-`secret_id` | unbegrenzt | bei Verdacht: mit Quorum-Token neu erzeugen (Kryptokonzept) |
 | Gateway-Token `werkbank_sshgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `docker compose up -d --force-recreate backend sshgw` |
-| Gateway-Token `werkbank_rdpgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `docker compose up -d --force-recreate backend rdpgw` |
+| Gateway-Token `werkbank_rdpgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `sudo werkbank-ctl restart backend rdpgw` |
 | Agent-Token je Server | bis Widerruf | bei Verdacht oder Serveraustausch: unter *Patch-Stand* widerrufen und neu ausstellen |
 | Datenbankkennwörter | – | bei Verdacht: `ALTER ROLE … PASSWORD`, Datei in `secrets/` anpassen, Neustart |
 
@@ -411,11 +412,11 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `docker compose up -d --force-recreate backend sshgw` |
 | Web-SSH: „Host-Schlüssel geändert“ | Neuinstallation – oder Angriff | Vor dem Zurücksetzen mit der zuständigen Person klären; ungeklärt: ISB, Priorität 1 |
 | Web-SSH: Aufzeichnung lässt sich nicht abspielen | Vault versiegelt | OpenBao entsperren |
-| Web-RDP: „nicht eingerichtet“ | Gateway-Token leer | Datei `secrets/werkbank_rdpgw_token` löschen, `init-secrets.sh`, `docker compose up -d --force-recreate backend rdpgw` |
+| Web-RDP: „nicht eingerichtet“ | Gateway-Token leer | Datei `secrets/werkbank_rdpgw_token` löschen, `init-secrets.sh`, `sudo werkbank-ctl restart backend rdpgw` |
 | Web-RDP: Zertifikat „geändert“ | Windows hat das selbst signierte Zertifikat erneuert – oder Angriff | Fingerabdruck auf dem Server prüfen (`Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`); ungeklärt: nicht bestätigen, ISB |
 | Web-RDP: „nicht erreichbar“ / Zeitüberschreitung | Firewall TCP 3389, Server aus | vom Host `nc -vz <ip> 3389`; Netz `rdp` braucht Ausgang |
 | Web-RDP: „Anmeldung fehlgeschlagen“ | Kennwort im Vault veraltet, Konto gesperrt oder nicht in *Remotedesktopbenutzer* | AD prüfen; das RDP-Kennwort ist nicht anzeigbar: neues Kennwort im Vault über *Bearbeiten* setzen |
-| `docker compose` hängt nach Neustart | rootless Docker nicht gestartet | `systemctl --user status docker` als `werkbank` (Lingering aktiv?) |
+| Dienste starten nach Neustart nicht | Benutzer-systemd von `werkbank` läuft nicht | `loginctl show-user werkbank -p Linger` (muss `yes` sein), `sudo werkbank-ctl status`, `sudo werkbank-ctl logs <dienst>` |
 
 # Anhang
 
@@ -463,3 +464,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.5 | Dezember 2026 | Wiederkehrende Aufgaben (stündlicher Lauf, jährliche Durchsicht), monatliche Doku-Überprüfung |
 | 1.6 | Dezember 2026 | Offboarding beim Austritt, wöchentliche Durchsicht, Löschlauf nach 400 Tagen |
 | 1.7 | Dezember 2026 | Heap-Härtung (hardened_malloc): Kontrolle nach Updates, Abbruch als Sicherheitsvorfall |
+| 1.8 | Dezember 2026 | Betrieb mit AlmaLinux 10 und Podman/Quadlet (werkbank-ctl status/logs/restart, Pfade, Störungen) |

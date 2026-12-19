@@ -1,13 +1,13 @@
 ---
 # =============================================================================
-#  Fedora Server Härtung (BSI IT-Grundschutz / NIST SP 800-53) – Ansible
+#  AlmaLinux 10 / Fedora Server Härtung (BSI IT-Grundschutz / NIST SP 800-53) – Ansible
 #  Aufruf:
 #    ansible-playbook -i inventory.ini site.yml --check --diff   # Trockenlauf
 #    ansible-playbook -i inventory.ini site.yml
 #  Tags: packages, services, selinux, crypto, accounts, ssh, firewall, sysctl,
-#        filesystems, logging, time, updates, aide, docker, backup
+#        filesystems, logging, time, updates, aide, podman, backup
 # =============================================================================
-- name: Fedora Server für das Admin-Werkbank härten
+- name: AlmaLinux-/Fedora-Server für die Admin-Werkbank härten
   hosts: werkbank_servers
   become: true
   gather_facts: true
@@ -17,10 +17,18 @@
     files_dir: "{{ playbook_dir }}/../files"
 
   pre_tasks:
-    - name: Nur Fedora unterstützt
+    - name: Nur AlmaLinux/Rocky/RHEL ab 10 oder Fedora unterstützt
       ansible.builtin.assert:
-        that: ansible_distribution == "Fedora"
-        fail_msg: "Dieses Playbook ist für Fedora Server vorgesehen"
+        that: >-
+          ansible_distribution == "Fedora" or
+          (ansible_distribution in ["AlmaLinux", "Rocky", "RedHat"] and ansible_distribution_major_version | int >= 10)
+        fail_msg: "Dieses Playbook ist für AlmaLinux 10 (bzw. Rocky/RHEL 10) oder Fedora Server vorgesehen"
+    - name: EPEL (age) und CRB auf AlmaLinux
+      ansible.builtin.shell: |
+        rpm -q epel-release || dnf -y install epel-release
+        dnf config-manager --set-enabled crb
+      when: ansible_distribution != "Fedora"
+      changed_when: false
 
   handlers:
     - name: reload sshd
@@ -254,70 +262,64 @@
       loop: [aide-check.timer, aide-nach-update.path]
       tags: [aide]
 
-    # ------------------------------------------------------------ Docker rootless
+    # ------------------------------------------------------------ Podman rootless (Quadlet)
     - name: Dienstkonto
       ansible.builtin.user: { name: "{{ wb_user }}", system: true, create_home: true, shell: /sbin/nologin }
-      tags: [docker]
+      tags: [podman]
     - name: subuid/subgid
       ansible.builtin.lineinfile: { path: "{{ item }}", regexp: "^{{ wb_user }}:", line: "{{ wb_user }}:200000:65536" }
       loop: [/etc/subuid, /etc/subgid]
-      tags: [docker]
+      tags: [podman]
     - name: cgroup-Delegation für Rootless-Container (Ressourcenlimits)
       ansible.builtin.copy:
         src: "{{ files_dir }}/systemd/user-delegate.conf"
         dest: /etc/systemd/system/user@.service.d/delegate.conf
         mode: "0644"
       register: wb_delegate
-      tags: [docker]
+      tags: [podman]
     - name: systemd neu laden (Delegation)
       ansible.builtin.systemd: { daemon_reload: true }
       when: wb_delegate.changed
-      tags: [docker]
+      tags: [podman]
     - name: Verzeichnisse
       ansible.builtin.file: { path: "{{ item.p }}", state: directory, owner: "{{ wb_user }}", group: "{{ wb_user }}", mode: "{{ item.m }}" }
       loop:
         - { p: /srv/werkbank, m: "0750" }
         - { p: "{{ wb_app_dir }}", m: "0750" }
         - { p: /srv/backup/werkbank, m: "0700" }
-      tags: [docker, backup]
-    - name: Docker-CE-Repository
-      ansible.builtin.get_url:
-        url: https://download.docker.com/linux/fedora/docker-ce.repo
-        dest: /etc/yum.repos.d/docker-ce.repo
-        mode: "0644"
-      when: wb_install_docker
-      tags: [docker]
-    - name: Docker CE + rootless extras
+      tags: [podman, backup]
+    - name: Podman, pasta, Quadlet, PyYAML (Unit-Erzeuger)
       ansible.builtin.dnf:
-        name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin, docker-ce-rootless-extras]
+        name: [podman, passt, container-selinux, python3-pyyaml]
         state: present
-      when: wb_install_docker
-      tags: [docker]
-    - name: Rootful Docker deaktivieren
+      when: wb_install_podman | default(wb_install_docker | default(true))
+      tags: [podman]
+    - name: Docker-Dienste aus (falls noch vorhanden)
       ansible.builtin.systemd: { name: "{{ item }}", state: stopped, enabled: false }
-      loop: [docker.service, docker.socket]
+      loop: [docker.service, docker.socket, containerd.service]
       failed_when: false
-      tags: [docker]
+      tags: [podman]
     - name: Linger für Dienstkonto
       ansible.builtin.command: "loginctl enable-linger {{ wb_user }}"
       args: { creates: "/var/lib/systemd/linger/{{ wb_user }}" }
-      tags: [docker]
-    - name: Rootless-Docker-Konfiguration
+      tags: [podman]
+    - name: Podman-Konfigurationsordner
+      ansible.builtin.file: { path: "/home/{{ wb_user }}/.config/containers/systemd", state: directory, owner: "{{ wb_user }}", group: "{{ wb_user }}", mode: "0750" }
+      tags: [podman]
+    - name: Rootless-Podman-Konfiguration (journald, pasta, feste Adressbereiche, kein Proxy in Containern)
       ansible.builtin.copy: { src: "{{ files_dir }}/{{ item.src }}", dest: "/home/{{ wb_user }}/{{ item.dest }}", owner: "{{ wb_user }}", group: "{{ wb_user }}", mode: "0644" }
       loop:
-        - { src: docker/daemon.json, dest: .config/docker/daemon.json }
-        - { src: docker/rootless-override.conf, dest: .config/systemd/user/docker.service.d/override.conf }
-      tags: [docker]
-    - name: Rootless Docker einrichten
+        - { src: podman/containers.conf, dest: .config/containers/containers.conf }
+        - { src: podman/registries.conf, dest: .config/containers/registries.conf }
+      tags: [podman]
+    - name: Podman prüfen
       ansible.builtin.shell: |
         export XDG_RUNTIME_DIR=/run/user/$(id -u)
-        dockerd-rootless-setuptool.sh install --skip-iptables
-        systemctl --user daemon-reload
-        systemctl --user enable --now docker
+        podman system migrate
+        podman info >/dev/null
       become_user: "{{ wb_user }}"
-      args: { creates: "/home/{{ wb_user }}/.config/systemd/user/docker.service" }
-      when: wb_install_docker
-      tags: [docker]
+      changed_when: false
+      tags: [podman]
 
     # ------------------------------------------------------------ Weitere Maßnahmen (harden.sh Schritt 14b)
     - name: Inaktive Shells abmelden (TMOUT)

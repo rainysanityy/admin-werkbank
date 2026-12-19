@@ -97,10 +97,12 @@ trap 'shred -u "$ENVTMP" 2>/dev/null || rm -f "$ENVTMP"; rm -f "$CA"' EXIT
   [[ -n "${CA_FILE:-}" ]] && cat "$CA_FILE"
 } > "$CA"
 chmod 0644 "$CA"
-werkbank-ctl docker run --rm --network bridge --env-file "$ENVTMP" \
+# Podman (AlmaLinux) oder – bei einer früheren Installation – Docker; z = SELinux-Etikett für Container
+if command -v podman >/dev/null 2>&1; then RT=(podman run); NET=(); Z=",z"; else RT=(docker run); NET=(--network bridge); Z=""; fi
+werkbank-ctl "${RT[@]}" --rm "${NET[@]}" --env-file "$ENVTMP" \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  -v "${APP_DIR}/scripts/keycloak-client.mjs:/work/keycloak-client.mjs:ro" \
-  -v "${APP_DIR}/secrets:/work/secrets" -v "${CA}:/ca.pem:ro" -w /work \
+  -v "${APP_DIR}/scripts/keycloak-client.mjs:/work/keycloak-client.mjs:ro${Z}" \
+  -v "${APP_DIR}/secrets:/work/secrets${Z:+:z}" -v "${CA}:/ca.pem:ro${Z}" -w /work \
   "$NODE_IMAGE" node keycloak-client.mjs
 
 # Erfolgreich: Anmeldenamen und Stand des Skripts merken. install.sh fragt danach nur noch,
@@ -111,7 +113,7 @@ printf 'M_USER=%q\nM_ADD=%q\nM_UA=%q\nM_SCRIPT=%q\n' "$KC_USER" "$ADD" "$UA" \
   "$(sha256sum "${APP_DIR}/scripts/keycloak-client.mjs" | cut -c1-64)" > "$MEM"
 
 if [[ "$UA" == 1 ]]; then
-  werkbank-ctl docker compose up -d backend >/dev/null
+  werkbank-ctl restart backend >/dev/null
   echo "✓ Backend neu gestartet (Nutzerverwaltung aktiv)"
 fi
 cat <<EOF

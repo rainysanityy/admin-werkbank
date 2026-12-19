@@ -16,10 +16,11 @@
 #   3. Die AppRole „werkbank“ bekommt diese Policy zusätzlich zu „werkbank-tresor“.
 #   4. Das Root-Token wird sofort widerrufen.
 # Danach greift das Recht nach spätestens einer Stunde (Token-Laufzeit) oder sofort mit
-#   sudo werkbank-ctl docker compose restart backend
+#   sudo werkbank-ctl restart backend
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+QC="${PWD}/install/quadlet-ctl"   # Podman (Quadlet); ohne Units: docker compose
 command -v jq >/dev/null || { echo "jq fehlt (sudo dnf install jq)"; exit 1; }
 
 MODE=add
@@ -31,10 +32,10 @@ case "${1:-}" in
   *) echo "Unbekannte Option: $1 (--pruefen, --entfernen)"; exit 1 ;;
 esac
 
-bao() { docker compose exec -T openbao bao "$@"; }
+bao() { "$QC" exec openbao bao "$@"; }
 ROOT_TOKEN=""
 # Befehle mit Root-Token: das Token geht über stdin in den Container, nicht über die Kommandozeile
-bao_root() { printf '%s\n' "$ROOT_TOKEN" | docker compose exec -T openbao sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; exec bao "$@"' sh "$@"; }
+bao_root() { printf '%s\n' "$ROOT_TOKEN" | "$QC" exec openbao sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; exec bao "$@"' sh "$@"; }
 
 cleanup() {
   if [[ -n "$ROOT_TOKEN" ]]; then
@@ -52,7 +53,7 @@ st="$(bao status -format=json || true)"
 
 if [[ "$MODE" == check ]]; then
   # Prüfen mit dem Token der Werkbank selbst (AppRole, an das interne Netz gebunden → aus dem Backend-Container)
-  caps="$(docker compose exec -T backend node -e '
+  caps="$("$QC" exec backend node -e '
     const fs = require("fs"), https = require("https"), e = process.env;
     const rd = (f) => fs.readFileSync(f, "utf8").trim(); const ca = e.BAO_CA_FILE ? fs.readFileSync(e.BAO_CA_FILE) : undefined;
     const req = (m, p, b, t) => new Promise((ok, no) => { const d = b ? JSON.stringify(b) : undefined;
@@ -111,7 +112,7 @@ if [[ "$MODE" == add ]]; then
     bao_root write auth/approle/role/werkbank token_policies="${current:+${current},}werkbank-seal" >/dev/null
   fi
   echo "✓ Die Werkbank darf OpenBao jetzt versiegeln (Knopf „Versiegeln“ auf der Vault-Seite, nur Admins mit Vault-Code)."
-  echo "  Sofort wirksam nach: sudo werkbank-ctl docker compose restart backend"
+  echo "  Sofort wirksam nach: sudo werkbank-ctl restart backend"
 else
   echo "→ Entziehe werkbank-seal …"
   newp="$(tr ',' '\n' <<<"$current" | grep -vx 'werkbank-seal' | paste -sd, -)"

@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "1.6"
+version: "1.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -232,7 +232,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
 | Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | OpenBao-Audit-Log | 365 Tage | Rotation durch Betrieb (Betriebskonzept) |
-| Container-Logs | ca. 100 MB je Container | Rotation durch Docker |
+| Container-Logs | im Journal des Dienstkontos | Rotation durch journald (`SystemMaxUse`) |
 
 # Betroffenenrechte
 
@@ -317,3 +317,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 1.4 | Dezember 2026 | Besprechungen (Teilnahme je Person) und Anwesenheit & Vertretung (ohne Gesundheitsdaten, Löschung nach 400 Tagen) |
 | 1.5 | Dezember 2026 | Wiederkehrende Aufgaben, Verantwortliche und Überprüfungen der Doku, Startseite je Rolle; *Heute im Team* auf der Startseite nur mit Freigabe *Anwesenheit* |
 | 1.6 | Dezember 2026 | Offboarding: Daten (Inventar wird nicht gespeichert, nur live gelesen), Betroffene, Löschung 400 Tage nach Abschluss |
+| 1.7 | Dezember 2026 | Container-Protokolle im Journal (Podman) |

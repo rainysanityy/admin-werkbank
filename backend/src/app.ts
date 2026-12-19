@@ -186,7 +186,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   try { tlsHost = new URL(opts.publicOrigin).hostname; } catch { tlsHost = null; }
   const rollout = new CertRollout({
     pool: opts.pool, crypto: opts.vaultCrypto, log: app.log,
-    self: { hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' },
+    self: { hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:9443' },
     pullTargets: opts.deployTargets ?? [], portal: opts.certRollout?.portal ?? null, auto: opts.certRollout?.auto ?? true,
     verifySeconds: opts.certRollout?.verifySeconds ?? 120, probe: opts.certRollout?.probe, fetchImpl: opts.certRollout?.fetchImpl,
   });
@@ -229,7 +229,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(recordingRoutes, { pool: opts.pool, defaults: opts.recordings ?? { sshDays: 180, rdpDays: 180, maxMb: 20480, sshMaxHours: 8, rdpMaxHours: 8 } });
   await app.register(rdpRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.rdp ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '', security: 'nla', clipboard: 'both', keyboard: 'de-de-qwertz', recording: true, maxRecordingMb: 2000 }) });
-  await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:8443' });
+  await app.register(tlsRoutes, { pool: opts.pool, hostname: tlsHost, dir: opts.tls?.dir ?? '/tls', proxyAddr: opts.tls?.proxyAddr ?? 'proxy:9443' });
   // Kopplung mit dem Service-Portal nur, wenn eingeschaltet (INTEGRATION_ENABLED=1)
   if (opts.auth.integration) await app.register(integrationRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, targets: opts.deployTargets ?? [], rollout });
 

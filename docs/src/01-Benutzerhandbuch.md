@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.0"
+version: "1.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -391,7 +391,7 @@ Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* 
 
 | Angabe | Woher (Linux / Windows) |
 |---|---|
-| **Hinweis** je Paket (z. B. `RHSA-2026:1234`, `FEDORA-2026-…`) und **Schweregrad** *Kritisch / Wichtig / Mittel / Niedrig* | `dnf updateinfo` bzw. `dnf advisory` / MSRC-Schweregrad |
+| **Hinweis** je Paket (z. B. `ALSA-2026:1234`, `RHSA-2026:1234`, `FEDORA-2026-…`) und **Schweregrad** *Kritisch / Wichtig / Mittel / Niedrig* | `dnf updateinfo` bzw. `dnf advisory` / MSRC-Schweregrad |
 | **CVEs**, die das Update behebt (Zähler oben, je Paket die ersten zwei, alle beim Überfahren) | `dnf … --with-cve` / Windows Update |
 | **Quelle** je Paket (Repository bzw. Update-Kategorie, Windows: Titel des Updates) | dnf, apt, zypper / Windows Update |
 | **Grund für den Neustart** (neuer Kernel, seit dem Start aktualisierte Kernbibliotheken, verlangende Pakete) | `needs-restarting -r`, `/var/run/reboot-required.pkgs` / Registry |
@@ -461,7 +461,7 @@ Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
 
 ![SSH → Schnellbefehle](../screenshots/145-ssh-schnellbefehle-verwalten.png)
 
-**Platzhalter:** `{{Name}}` in einem Befehl wird vor dem Ausführen abgefragt (z. B. `journalctl -u {{Dienst}} -n 50`). `{{WERKBANK_URL}}`, `{{WERKBANK_HOST}}`, `{{WERKBANK_NAME}}` und `{{WERKBANK_SHA256}}` (Fingerabdruck des aktiven Werkbank-Zertifikats) setzt die Werkbank selbst ein. Platzhalter beginnen mit einem Großbuchstaben; Docker-Vorlagen wie `{{.Names}}` bleiben unverändert.
+**Platzhalter:** `{{Name}}` in einem Befehl wird vor dem Ausführen abgefragt (z. B. `journalctl -u {{Dienst}} -n 50`). `{{WERKBANK_URL}}`, `{{WERKBANK_HOST}}`, `{{WERKBANK_NAME}}` und `{{WERKBANK_SHA256}}` (Fingerabdruck des aktiven Werkbank-Zertifikats) setzt die Werkbank selbst ein. Platzhalter beginnen mit einem Großbuchstaben; Go-Vorlagen von Docker/Podman wie `{{.Names}}` bleiben unverändert.
 
 ![Wert für einen Platzhalter](../screenshots/150-ssh-schnellbefehl-platzhalter.png)
 
@@ -474,11 +474,11 @@ Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
 | Patch-Agent jetzt melden | meldet sofort, ohne auf den Timer zu warten |
 | Patch-Agent: Status und Timer | Version, nächster Lauf, letzte Ausgabe, Quelle des Härtungsberichts |
 | Patch-Agent: Probelauf | zeigt, was gemeldet würde, ohne zu senden |
-| Werkbank-Zertifikat vertrauen | holt die **CA-Kette** des Werkbank-Zertifikats (z. B. Bw-PKI) von `/api/agent/ca.pem`, vergleicht ihre SHA-256-Prüfsumme automatisch mit der Werkbank und nimmt sie nur bei Übereinstimmung in den Zertifikatsspeicher auf (Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`); entfernt dabei das alte selbstsignierte Werkbank-Zertifikat und einen veralteten `WERKBANK_CA`-Eintrag |
+| Werkbank-Zertifikat vertrauen | holt die **CA-Kette** des Werkbank-Zertifikats (z. B. Bw-PKI) von `/api/agent/ca.pem`, vergleicht ihre SHA-256-Prüfsumme automatisch mit der Werkbank und nimmt sie nur bei Übereinstimmung in den Zertifikatsspeicher auf (AlmaLinux/RHEL/Fedora `update-ca-trust`, Debian/Ubuntu `update-ca-certificates`); entfernt dabei das alte selbstsignierte Werkbank-Zertifikat und einen veralteten `WERKBANK_CA`-Eintrag |
 | Patch-Agent auf neues Werkbank-Zertifikat umstellen | für schon eingerichtete Server nach dem Zertifikatswechsel: wie oben, danach sofort melden; geht auch unter *Mehrere Server* für bis zu 10 Server auf einmal |
 | Selbstsigniertes Werkbank-Zertifikat vertrauen | nur solange die Werkbank ihr vorläufiges selbstsigniertes Zertifikat nutzt: vergleicht den Fingerabdruck und übernimmt dieses Zertifikat |
-| Härtungsprüfung laden, ausführen und melden | lädt die Härtungsprüfung der Werkbank auf den Server (Fedora/RHEL, Ubuntu/Debian; **ändert nichts**), zeigt das Ergebnis im Terminal und meldet es über den Patch-Agent an *Sicherheit → Härtung aller Server*; danach stündlich automatisch |
-| Härtung: Schnellcheck | nur lesend, auf Fedora und Ubuntu: SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart – je Zeile *OK* oder *OFFEN* |
+| Härtungsprüfung laden, ausführen und melden | lädt die Härtungsprüfung der Werkbank auf den Server (AlmaLinux/RHEL/Fedora, Ubuntu/Debian; **ändert nichts**), zeigt das Ergebnis im Terminal und meldet es über den Patch-Agent an *Sicherheit → Härtung aller Server*; danach stündlich automatisch |
+| Härtung: Schnellcheck | nur lesend, auf AlmaLinux/RHEL/Fedora und Ubuntu: SSH-Vorgaben, Firewall, automatische Updates, auditd, SELinux/AppArmor, Zeit, Konten, sudo, Neustart – je Zeile *OK* oder *OFFEN* |
 | Härtung: Gesamtprüfung (verify.sh) | alle Prüfungen der BSI-Härtung; nur auf Servern, die mit `harden.sh` gehärtet sind |
 | SSH-Konfiguration, Firewall, Offene Ports, Fehlgeschlagene SSH-Anmeldungen | nur lesend |
 
@@ -666,7 +666,7 @@ Danach werden neue Einträge über OpenBao verschlüsselt; bestehende bleiben mi
 
 ## Vault nach Neustart entsperren (OpenBao)
 
-Nach jedem Neustart von Server, Docker oder OpenBao ist der Vault **versiegelt**. Dann zeigt die Vault-Seite statt der Code-Abfrage die Karte **Vault versiegelt**. Gebraucht werden 3 der 5 Schlüsselteile aus der Ersteinrichtung.
+Nach jedem Neustart von Server oder OpenBao ist der Vault **versiegelt**. Dann zeigt die Vault-Seite statt der Code-Abfrage die Karte **Vault versiegelt**. Gebraucht werden 3 der 5 Schlüsselteile aus der Ersteinrichtung.
 
 ![Vault versiegelt](../screenshots/109-vault-versiegelt.png)
 
@@ -860,7 +860,7 @@ Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konte
 Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Ab **Version 1.2** melden auch Server ohne `harden.sh` (z. B. Ubuntu): Der Agent führt dort die **Härtungsprüfung** `werkbank-security-check` aus (nur lesend, angelehnt an SYS.1.3 und TR-02102-4: SSH-Vorgaben und -Algorithmen, Paketfilter, Netz-Kernelparameter, automatische Updates, Neustart, auditd, Journal, Konten und sudo, SELinux/AppArmor, Kernel-Schutz, `/tmp`, Zeit, Plattenplatz, Fehlanmeldungen). Eingerichtet wird sie mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, mit *Patch-Agent neu laden* oder automatisch bei *Patch-Agent installieren*. Gibt es einen Bericht von `harden.sh`, hat dieser Vorrang. Server ohne beides stehen als *ohne Bericht*.
 
 ::: note
-Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit `harden.sh` ist auf Werkbank- und Portal-Server zugeschnitten (rootless Docker, eigene Firewall-Zone, Portweiterleitung) und wird deshalb nicht per Schnellbefehl auf beliebige Server verteilt.
+Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit `harden.sh` ist auf Werkbank- und Portal-Server zugeschnitten (rootless Podman, eigene Firewall-Zone, Portweiterleitung) und wird deshalb nicht per Schnellbefehl auf beliebige Server verteilt.
 :::
 
 ![Härtung aller Server](../screenshots/133-sicherheit-haertung-alle.png)

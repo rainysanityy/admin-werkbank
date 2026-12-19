@@ -171,15 +171,68 @@ jobs:
           if PGUSER=werkbank_app PGPASSWORD=apppw psql -v ON_ERROR_STOP=1 -c "SET search_path TO werkbank; DELETE FROM audit_log;"; then
             echo "::error::werkbank_app darf das Protokoll löschen"; exit 1; fi
 
+  quadlet-alma:
+    name: Quadlet-Units auf AlmaLinux 10 (Podman 5)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Units aus Compose erzeugen (Einzelserver und HA)
+        run: |
+          pip install pyyaml >/dev/null
+          mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token werkbank_rdpgw_token; do echo x > secrets/$f; done
+          for f in ca.crt tls.crt tls.key role_id secret_id; do : > secrets/openbao/$f; done
+          export WERKBANK_HOSTNAME=wb.example.local KEYCLOAK_ORIGIN=https://kc.example.local CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+          python3 install/quadlet.py --project werkbank --out /tmp/q/einzeln units
+          COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml python3 install/quadlet.py --project werkbank --out /tmp/q/ha units
+          ls /tmp/q/einzeln /tmp/q/ha
+          grep -q '^ListenStream=0.0.0.0:8443' /tmp/q/einzeln/werkbank-proxy.socket
+          grep -q '^Notify=healthy' /tmp/q/einzeln/werkbank-backend.container
+          ! grep -q '^WantedBy' /tmp/q/ha/werkbank-backend.container
+          grep -q '^WantedBy' /tmp/q/ha/werkbank-openbao.container
+      - name: Quadlet-Generator von AlmaLinux 10 prüft die Units
+        run: |
+          docker run --rm -v /tmp/q:/q:ro docker.io/library/almalinux:10 bash -euc '
+            dnf -y -q install podman >/dev/null
+            podman --version
+            for v in einzeln ha; do
+              mkdir -p /tmp/u/$v && cp /q/$v/*.container /q/$v/*.network /q/$v/*.volume /tmp/u/$v/
+              QUADLET_UNIT_DIRS=/tmp/u/$v /usr/libexec/podman/quadlet -dryrun -user >/tmp/$v.out 2>/tmp/$v.err
+              if grep -v "Loading source unit file" /tmp/$v.err | grep -Ei "unsupported|error|invalid|unknown"; then echo "Fehler in $v"; exit 1; fi
+              n=$(grep -c "^---.*[.]service---$" /tmp/$v.out || true)
+              echo "✓ $v: $n Dienste erzeugt"
+              [ "$n" -gt 5 ]
+            done'
+
+      - name: Proxy mit systemd-Socket-Aktivierung sieht die echte Client-IP (Podman)
+        run: |
+          set -e
+          mkdir -p /tmp/pc && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=wb.test \
+            -keyout /tmp/pc/tls.key -out /tmp/pc/tls.crt -days 1 && chmod 644 /tmp/pc/tls.key
+          sudo podman build -q --build-context hardened_malloc=fedora-hardening/files/hardened_malloc -t localhost/wb-proxy proxy
+          IP=$(hostname -I | awk '{print $1}')
+          (sudo timeout 120 systemd-socket-activate -l 0.0.0.0:8443 -l 0.0.0.0:8080 -E NGINX='3;4;' \
+            podman run --rm --name sat -e NGINX --network none \
+              --add-host frontend:127.0.0.1 --add-host backend:127.0.0.1 --add-host sshgw:127.0.0.1 --add-host rdpgw:127.0.0.1 \
+              -e WERKBANK_HOSTNAME=wb.test -e KEYCLOAK_ORIGIN=https://kc.test -e ALLOW_CIDR=0.0.0.0/0 -e SHARE_ALLOW_CIDR=10.0.0.0/8 \
+              -e STATUS_ALLOW_CIDR=0.0.0.0/0 -e INTEGRATION_ALLOW_CIDR=10.2.0.5/32 -e AGENT_ALLOW_CIDR=10.3.0.0/16 \
+              -v /tmp/pc/tls.crt:/etc/nginx/certs/tls.crt:ro -v /tmp/pc/tls.key:/etc/nginx/certs/tls.key:ro \
+              localhost/wb-proxy > /tmp/sat.log 2>&1 &)
+          sleep 1
+          curl --noproxy '*' -sk -m 60 --resolve wb.test:8443:$IP -o /dev/null -w '%{http_code}\n' https://wb.test:8443/healthz | grep -qx 200
+          curl --noproxy '*' -sk -m 10 --resolve wb.test:8443:$IP -o /dev/null https://wb.test:8443/api/x || true
+          grep "\"remote\":\"$IP\"" /tmp/sat.log && echo "✓ echte Client-IP $IP im Proxy-Protokoll"
+          sudo podman exec sat wget -qO- --no-check-certificate https://127.0.0.1:9443/healthz | grep -q ok && echo "✓ interner Port 9443"
+          sudo podman rm -f sat >/dev/null || true
+
   scripts:
     name: Skripte und Compose prüfen
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Shell-Syntax
-        run: for f in install.sh scripts/*.sh fedora-hardening/scripts/*.sh db/init/*.sh install/*.sh install/werkbank-ctl ha/*.sh ha/werkbank-ha-ctl ha/files/*.sh; do bash -n "$f"; done
+        run: for f in install.sh scripts/*.sh fedora-hardening/scripts/*.sh db/init/*.sh install/*.sh install/werkbank-ctl install/quadlet-ctl ha/*.sh ha/werkbank-ha-ctl ha/files/*.sh; do bash -n "$f"; done
       - name: ShellCheck
-        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -S warning install.sh install/*.sh install/werkbank-ctl && shellcheck -S warning frontend/public/agent/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
+        run: shellcheck -S error scripts/*.sh fedora-hardening/scripts/*.sh && shellcheck -S warning install.sh install/*.sh install/werkbank-ctl install/quadlet-ctl && shellcheck -S warning frontend/public/agent/*.sh && shellcheck -s sh -S warning proxy/entrypoint/*.sh
       - name: docker compose config
         run: |
           mkdir -p secrets/openbao && for f in postgres_superuser_password werkbank_migrator_db_password werkbank_app_db_password werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token werkbank_rdpgw_token; do echo x > secrets/$f; done

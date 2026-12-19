@@ -3,28 +3,47 @@
 #  Aktiv über .env: COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml (setzt ha/werkbank-ha.sh)
 #
 #  - Keine Datenbank im Container: PostgreSQL läuft auf dem Host unter Patroni (synchrone Kopie auf dem
-#    Partnerknoten). Backend und Migrator erreichen sie über die Adresse des eigenen Hosts (HA_EIGENE_IP).
+#    Partnerknoten). Backend und Migrator erreichen sie über host.containers.internal (eigener Host).
 #    Der Wächter (werkbank-ha waechter) startet Backend & Co. nur auf dem Knoten mit der Leader-Datenbank.
 #  - OpenBao speichert in der Cluster-Datenbank (aktiv/bereit) statt in Raft; Weiterleitung zwischen den
 #    Knoten über 8200/8201 (Firewall: nur der Partner).
+#  - Betrieb mit rootless Podman (install/quadlet.py): Container erreichen den eigenen Host nur über
+#    host.containers.internal (pasta) – die eigene Adresse zeigt im Container-Netz nicht auf den Host.
 #  - Das hochgeladene TLS-Zertifikat wird verschlüsselt in der Datenbank gespiegelt (HA_TLS_SPIEGEL), damit
 #    der Partner nach einer Umschaltung dasselbe Zertifikat ausliefert.
 # =============================================================================
+x-ha-kein-autostart: &ha-kein-autostart
+  # Podman/Quadlet: nicht beim Booten starten – das macht der Wächter (werkbank-ha waechter) auf dem Leader
+  autostart: false
+
 services:
+  proxy:
+    x-quadlet: *ha-kein-autostart
+  frontend:
+    x-quadlet: *ha-kein-autostart
+  sshgw:
+    x-quadlet: *ha-kein-autostart
+  rdpgw:
+    x-quadlet: *ha-kein-autostart
+  guacd:
+    x-quadlet: *ha-kein-autostart
+
   db:
     # im Cluster nicht benutzt (Patroni auf dem Host)
     profiles: ["einzelserver"]
 
   migrate:
+    x-quadlet: *ha-kein-autostart
     environment:
-      DB_HOST: ${HA_EIGENE_IP:?HA_EIGENE_IP fehlt}
+      DB_HOST: host.containers.internal
       DB_SSLMODE: require
     networks: !override [probe]
     depends_on: !reset {}
 
   backend:
+    x-quadlet: *ha-kein-autostart
     environment:
-      DB_HOST: ${HA_EIGENE_IP:?HA_EIGENE_IP fehlt}
+      DB_HOST: host.containers.internal
       DB_SSLMODE: require
       HA_TLS_SPIEGEL: "1"
       HA_ROLLE: ${HA_ROLLE:-}
