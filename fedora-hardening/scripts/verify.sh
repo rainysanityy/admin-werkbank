@@ -292,6 +292,26 @@ else
     "Nicht automatisch gesetzt: das Passwort wird interaktiv vergeben (sudo grub2-setpassword) und darf nicht im Skript stehen. Schützt nur bei physischem Zugriff bzw. Zugriff auf die VM-Konsole – dieser ist über Rechenzentrum/Hypervisor-Rechte abgesichert."
   chk "grub.cfg nur für root"                 '[[ ! -f /boot/grub2/grub.cfg || $(stat -c %a /boot/grub2/grub.cfg) == 600 ]]'
 fi
+# Geheimnisse der Anwendung verschlüsselt auf der Platte (geheimnisse.sh: systemd-creds, TPM), im Betrieb nur im Arbeitsspeicher
+GH_TITLE="Geheimnisse verschlüsselt abgelegt (TPM)"
+gh_confs=(/etc/geheimnisse/*.conf); [[ -e "${gh_confs[0]}" ]] || gh_confs=()
+if (( ${#gh_confs[@]} )); then
+  gh_bad=""; gh_host=""
+  for c in "${gh_confs[@]}"; do
+    n=$(basename "$c" .conf); o=$(awk -F= '$1=="ORDNER"{print $2}' "$c" | tr -d "'\"")
+    { [[ -L "$o" ]] && mountpoint -q "/run/geheimnisse/$n"; } || gh_bad+=" $n"
+    grep -q '^MIT_TPM=ja' "$c" || gh_host+=" $n"
+  done
+  if [[ -n "$gh_bad" ]]; then fail "$GH_TITLE" "nicht bereit:${gh_bad} – sudo systemctl status geheimnisse@NAME, Zustand: sudo geheimnisse status"
+  elif [[ -n "$gh_host" ]]; then warn "$GH_TITLE" "nur mit Host-Schlüssel (Testbetrieb):${gh_host} – mit TPM neu einrichten"
+  else pass "$GH_TITLE" "$(for c in "${gh_confs[@]}"; do basename "$c" .conf; done | paste -sd, - | sed 's/,/, /g'): auf der Platte nur verschlüsselt (TPM + Host-Schlüssel), im Betrieb im Arbeitsspeicher"; fi
+elif [[ "$ROLE" == logserver ]]; then
+  na "$GH_TITLE" "Log-Server ohne Anwendungsgeheimnisse (Log-CA-Schlüssel nur für root, eigene Prüfung)"
+elif systemd-creds has-tpm2 &>/dev/null; then
+  warn "$GH_TITLE" "TPM vorhanden, Geheimnisse liegen noch als Klartext (nur für das Dienstkonto lesbar). Umstellen: sudo geheimnisse einrichten werkbank /srv/werkbank/app/secrets werkbank --notfall <age1…> (siehe Installationsanleitung)"
+else
+  skip "$GH_TITLE" "Kein TPM 2.0 (VM ohne vTPM): ohne TPM läge der Schlüssel auf derselben Platte. Kompensation: secrets/ nur für das Dienstkonto (0700), Sicherungen mit age verschlüsselt, VM-Sicherung mit Zugriffsschutz. Nachrüsten: vTPM in VMware hinzufügen, dann sudo geheimnisse einrichten …"
+fi
 skip "FIPS-Modus" "Vom BSI nicht gefordert. Die Crypto-Policy erzwingt TR-02102-konforme Verfahren; der FIPS-Modus würde Container-Images und Node.js-Kryptografie einschränken (z. B. yescrypt, Ed25519 in älteren Modulen)."
 
 sec "Schutz vor Schadprogrammen & Angriffen"

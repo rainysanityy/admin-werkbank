@@ -66,6 +66,9 @@ HARDENED_MALLOC=yes
 # Anwendungskontrolle (fapolicyd): beobachten (Standard, sperrt nichts, meldet nur) | erzwingen | aus
 # leer = bisheriger Modus. Scharf schalten erst, wenn "sudo anwendungskontrolle bericht" einige Tage leer ist.
 ANWENDUNGSKONTROLLE=
+# Geheimnisse (secrets/) verschlüsselt ablegen (systemd-creds, an das TPM gebunden; im Betrieb nur im Arbeitsspeicher):
+# auto (Standard) = wenn die VM ein TPM/vTPM hat und BACKUP_AGE_RECIPIENT gesetzt ist (Notfallkopie) | ja | nein
+GEHEIMNISSE=auto
 # Köderdatei mit Lockzugang svc-sicherung unter /root, jeder Lesezugriff = Alarm in der Werkbank: yes (Standard) | no
 KOEDER=
 # Öffentlicher age-Schlüssel für Backups (age1…); privater Schlüssel bleibt offline

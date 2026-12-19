@@ -535,6 +535,24 @@ done_mark app
 ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 
 # -----------------------------------------------------------------------------
+# Geheimnisse (secrets/) verschlüsselt ablegen: systemd-creds mit TPM, im Betrieb nur im Arbeitsspeicher
+# (fedora-hardening/scripts/geheimnisse.sh). auto = nur mit TPM und BACKUP_AGE_RECIPIENT (Notfallkopie).
+GEHEIMNISSE="${GEHEIMNISSE:-auto}"
+if [[ -L "${APP_DIR}/secrets" ]]; then
+  ok "Geheimnisse liegen verschlüsselt (TPM), im Betrieb im Arbeitsspeicher"
+  install -m 0755 -o root -g root "${SRC}/fedora-hardening/scripts/geheimnisse.sh" /usr/local/sbin/geheimnisse; restorecon -F /usr/local/sbin/geheimnisse 2>/dev/null || true
+elif [[ "$GEHEIMNISSE" =~ ^(nein|no|aus)$ ]]; then
+  :
+elif ! systemd-creds has-tpm2 &>/dev/null; then
+  [[ "$GEHEIMNISSE" =~ ^(ja|yes)$ ]] && warn "GEHEIMNISSE=ja, aber kein TPM 2.0 – Geheimnisse bleiben im geschützten Ordner (vTPM der VM hinzufügen, dann --update)"
+elif [[ -z "$BACKUP_AGE_RECIPIENT" || "$BACKUP_AGE_RECIPIENT" == age1replace* ]]; then
+  HINTS+=("TPM vorhanden: Geheimnisse können verschlüsselt abgelegt werden. Dazu BACKUP_AGE_RECIPIENT in ${CONF} setzen (Notfallkopie) und erneut mit --update.")
+else
+  "${SRC}/fedora-hardening/scripts/geheimnisse.sh" einrichten werkbank "${APP_DIR}/secrets" "$WB_USER" --notfall "$BACKUP_AGE_RECIPIENT" \
+    || warn "Geheimnisse konnten nicht verschlüsselt abgelegt werden – bleiben im geschützten Ordner"
+fi
+
+# -----------------------------------------------------------------------------
 bao_ready=no
 [[ -s "${APP_DIR}/secrets/openbao/role_id" ]] && bao_ready=yes
 # oder über die Vault-Seite eingerichtet (Zugangsdaten im Backend-Volume)

@@ -66,7 +66,8 @@ bao_cred="$(vol werkbank_bao_cred)"
 install -d -m 0700 "${tmp}/sec/bao_cred"
 run --rm --user 0:0 --entrypoint sh -v "${bao_cred}:/c:ro" "$img" -c 'cd /c && tar -cf - .' 2>/dev/null \
   | tar -xf - -C "${tmp}/sec/bao_cred" 2>/dev/null || true
-tar -C "$APP_DIR" -cf - secrets | tar -xf - -C "${tmp}/sec"
+# -h: secrets/ kann ein Verweis in den Arbeitsspeicher sein (verschlüsselte Ablage, geheimnisse.sh)
+tar -C "$APP_DIR" -chf - secrets | tar -xf - -C "${tmp}/sec"
 tar -C "${tmp}/sec" -cf "${tmp}/secrets.tar" .
 ok "Schlüssel und Tokens gesichert"
 
