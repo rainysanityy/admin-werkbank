@@ -1,8 +1,8 @@
 /**
- * Sicherheit → Honeypod (Honeytokens, nur Admins): Zugangsdaten, die niemand braucht. Jede Benutzung ist ein Alarm.
- *  - Honeypod-Konten: Anmeldeversuch mit diesem Kontonamen an einem Server (Patch-Agent meldet das Journal)
- *  - Honeypod im Vault: Eintrag anzeigen, Zertifikat laden, bereitstellen, SSH/RDP damit
- *  - Honeypod-Datei der Server (koeder.sh der Härtung): jeder Lesezugriff (auditd, Patch-Agent ab 1.4)
+ * Sicherheit → Honeypot (Honeytokens, nur Admins): Zugangsdaten, die niemand braucht. Jede Benutzung ist ein Alarm.
+ *  - Honeypot-Konten: Anmeldeversuch mit diesem Kontonamen an einem Server (Patch-Agent meldet das Journal)
+ *  - Honeypot im Vault: Eintrag anzeigen, Zertifikat laden, bereitstellen, SSH/RDP damit
+ *  - Honeypot-Datei der Server (koeder.sh der Härtung): jeder Lesezugriff (auditd, Patch-Agent ab 1.4)
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,7 +12,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 
-const HIT_LABEL: Record<HoneytokenHit['kind'], string> = { ssh_user: 'Honeypod-Konto', vault: 'Honeypod im Vault', file: 'Honeypod-Datei' };
+const HIT_LABEL: Record<HoneytokenHit['kind'], string> = { ssh_user: 'Honeypot-Konto', vault: 'Honeypot im Vault', file: 'Honeypot-Datei' };
 const HIT_ICON: Record<HoneytokenHit['kind'], string> = { ssh_user: 'person', vault: 'key', file: 'file_text' };
 
 export function SecurityDecoys() {
@@ -32,10 +32,10 @@ export function SecurityDecoys() {
         <div className={`kpi ${data.open ? 'tone-error' : 'tone-success'}`}><Icon name="alarm" size={28} />
           <div><div className="value">{data.open}</div><div className="label">offene Alarme</div></div></div>
         <div className="kpi tone-neutral"><Icon name="flag" size={28} /><div><div className="value">{last30}</div><div className="label">Treffer in 30 Tagen</div></div></div>
-        <div className="kpi tone-primary"><Icon name="bug" size={28} /><div><div className="value">{data.tokens.length}</div><div className="label">ausgelegte Honeypod</div></div></div>
+        <div className="kpi tone-primary"><Icon name="bug" size={28} /><div><div className="value">{data.tokens.length}</div><div className="label">ausgelegte Honeypot</div></div></div>
       </div>
-      <p className="body-m muted mt-0">Honeypods sind Zugangsdaten, die niemand braucht. Wer sie benutzt, sucht nach Zugangsdaten: Jede Benutzung löst sofort
-        einen roten Alarm in der Glocke aus und steht im Protokoll. Dazu kommt auf jedem gehärteten Server eine Honeypod-Datei unter <span className="mono">/root</span> (Lockzugang <span className="mono">svc-sicherung</span>);
+      <p className="body-m muted mt-0">Honeypots sind Zugangsdaten, die niemand braucht. Wer sie benutzt, sucht nach Zugangsdaten: Jede Benutzung löst sofort
+        einen roten Alarm in der Glocke aus und steht im Protokoll. Dazu kommt auf jedem gehärteten Server eine Honeypot-Datei unter <span className="mono">/root</span> (Lockzugang <span className="mono">svc-sicherung</span>);
         den Lesezugriff meldet der Patch-Agent ab Version 1.4 mit dem nächsten Lauf.</p>
 
       <div className="row between wrap">
@@ -46,10 +46,10 @@ export function SecurityDecoys() {
         </div>
       </div>
       {!hits.length ? <EmptyState icon="shield_check" title={show === 'open' ? 'Keine offenen Alarme' : 'Noch keine Treffer'}>
-        <p className="muted">Hier erscheint jede Benutzung eines Honeypods. Zum Testen z. B. auf einem Server <span className="mono">sudo cat</span> auf die Honeypod-Datei.</p></EmptyState> : (
+        <p className="muted">Hier erscheint jede Benutzung eines Honeypots. Zum Testen z. B. auf einem Server <span className="mono">sudo cat</span> auf die Honeypot-Datei.</p></EmptyState> : (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Zeitpunkt</th><th>Honeypod</th><th>Server</th><th>Wer</th><th>Was</th><th>Quelle</th><th aria-label="Aktion" /></tr></thead>
+            <thead><tr><th>Zeitpunkt</th><th>Honeypot</th><th>Server</th><th>Wer</th><th>Was</th><th>Quelle</th><th aria-label="Aktion" /></tr></thead>
             <tbody>{hits.map((h) => (
               <tr key={h.id} className={h.acknowledged_at ? 'muted' : ''}>
                 <td className="nowrap">{fmtDateTime(h.at)}</td>
@@ -69,8 +69,8 @@ export function SecurityDecoys() {
       )}
 
       <div className="row between wrap">
-        <h3 className="title-m mt-0 mb-0">Ausgelegte Honeypods</h3>
-        <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Honeypod auslegen</button>
+        <h3 className="title-m mt-0 mb-0">Ausgelegte Honeypots</h3>
+        <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Honeypot auslegen</button>
       </div>
       <div className="card outlined">
         <ul className="plain-list">
@@ -83,15 +83,15 @@ export function SecurityDecoys() {
               </div>
               <div className="row gap-sm">
                 <span className={`chip ${t.hits ? 'tone-error' : 'tone-neutral'}`}>{t.hits ? `${t.hits} Treffer, zuletzt ${fmtRelative(t.last_hit!)}` : 'kein Treffer'}</span>
-                <button className="btn text" aria-label="Honeypod entfernen" title="Entfernen"
-                  onClick={() => void act(() => api.del(`/api/security/decoys/${t.id}`), 'Honeypod entfernt')}><Icon name="delete" size={18} /></button>
+                <button className="btn text" aria-label="Honeypot entfernen" title="Entfernen"
+                  onClick={() => void act(() => api.del(`/api/security/decoys/${t.id}`), 'Honeypot entfernt')}><Icon name="delete" size={18} /></button>
               </div>
             </li>
           ))}
           <li className="row gap-sm wrap">
             <span className="chip tone-primary"><Icon name="file_text" size={16} /> Datei</span>
             <span className="mono">/root/zugang-sicherung-alt.txt</span>
-            <span className="body-s muted">auf jedem Server mit der Härtung (koeder.sh), Prüfung „Honeypod-Datei mit Alarm“ unter Server-Härtung</span>
+            <span className="body-s muted">auf jedem Server mit der Härtung (koeder.sh), Prüfung „Honeypot-Datei mit Alarm“ unter Server-Härtung</span>
           </li>
         </ul>
       </div>
@@ -114,16 +114,16 @@ function AddDecoy({ open, onClose, onDone }: { open: boolean; onClose: () => voi
     setBusy(true);
     try {
       await api.post('/api/security/decoys', kind === 'vault' ? { kind, vault_item_id: vaultId, note } : { kind, username: username.trim(), note });
-      snack('Honeypod ausgelegt'); setUsername(''); setVaultId(''); setNote(''); onDone();
+      snack('Honeypot ausgelegt'); setUsername(''); setVaultId(''); setNote(''); onDone();
     } catch (e) { snack(e instanceof Error ? e.message : 'Fehler', true); } finally { setBusy(false); }
   };
   const can = kind === 'vault' ? !!vaultId : /^[A-Za-z0-9._@$-]{1,64}$/.test(username.trim());
   return (
-    <Dialog open={open} title="Honeypod auslegen" onClose={onClose}
+    <Dialog open={open} title="Honeypot auslegen" onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={!can || busy} onClick={() => void save()}>Auslegen</button></>}>
       <div className="stack">
         <Segmented<'ssh_user' | 'vault'> value={kind} onChange={setKind} label="Art"
-          options={[{ value: 'ssh_user', label: 'Honeypod-Konto' }, { value: 'vault', label: 'Honeypod im Vault' }]} />
+          options={[{ value: 'ssh_user', label: 'Honeypot-Konto' }, { value: 'vault', label: 'Honeypot im Vault' }]} />
         {kind === 'ssh_user' ? (
           <>
             <p className="body-s muted mt-0">Ein Kontoname, den es auf keinem Server gibt. Jeder Anmeldeversuch damit (SSH, sudo) an einem Server mit Patch-Agent ist ein Treffer.

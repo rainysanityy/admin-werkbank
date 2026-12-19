@@ -39,7 +39,7 @@ export const LOCKED_PAGES = [
   { id: 'tresor', name: 'Vault', reason: 'Geheimnisse; Entsperrung mit persönlichem TOTP und OpenBao nur für Admins vorgesehen.' },
   { id: 'protokoll', name: 'Protokoll', reason: 'Enthält alle Aktionen aller Personen (personenbezogen, Revision).' },
   { id: 'einstellungen', name: 'Einstellungen', reason: 'Nutzer, Rollen, Zertifikat: wer hier ändern darf, kann sich selbst mehr Rechte geben.' },
-  { id: 'sicherheit', name: 'Sicherheit', reason: 'Härtung, Patch-Stand, Anmeldungen mit Quell-IP, Zugriffsprüfung (alle Keycloak-Rollen), Honeypod und Sitzungsaufzeichnungen: nur Admins (Entscheidung Dezember 2026).' },
+  { id: 'sicherheit', name: 'Sicherheit', reason: 'Härtung, Patch-Stand, Anmeldungen mit Quell-IP, Zugriffsprüfung (alle Keycloak-Rollen), Honeypot und Sitzungsaufzeichnungen: nur Admins (Entscheidung Dezember 2026).' },
   { id: 'ssh', name: 'SSH (auch Mehrere Server)', reason: 'Anmeldung auf Servern mit eigenem Schlüssel aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
   { id: 'rdp', name: 'Remote Desktop', reason: 'Anmeldung auf Servern mit eigenen Zugangsdaten aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
 ] as const;

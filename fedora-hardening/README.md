@@ -59,7 +59,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Zentrale Protokolle (optional) | `LOG_SERVER=host:port` → rsyslog leitet per TCP weiter (1 GB Puffer bei Ausfall) | OPS.1.1.5 | AU-4, AU-9(2) |
 | Heap-Härtung | GrapheneOS **hardened_malloc** (feste Quelle in `files/hardened_malloc`, Bau ohne bleibende Compiler) je Dienst per systemd-Drop-in für `sshd`, `chronyd`, `rsyslog`, `nginx`, `keepalived`, `patroni`, Wazuh; in den Container-Images eingebaut; `vm.max_map_count=1048576`; Dienste, die damit nicht starten, werden mit Begründung ausgenommen (`hardened-malloc.sh`, `HARDENED_MALLOC=no` schaltet ab) | SYS.1.3 | SI-16 |
 | Anwendungskontrolle | **fapolicyd**: nur Programme, Bibliotheken und Skripte aus signierten Paketen oder der Vertrauensliste (`/usr/local`, `/opt`, Anwendungsordner); Start im Beobachtungsmodus, scharf mit `sudo anwendungskontrolle erzwingen` (`anwendungskontrolle.sh`, `ANWENDUNGSKONTROLLE=beobachten/erzwingen/aus`) | SYS.1.3.A10, OPS.1.1.4 | CM-7(5), SI-7 |
-| Honeypod (Honeytoken) | Datei mit scheinbar altem Notfallzugang unter `/root`, auditd meldet jeden Lesezugriff (Schlüssel `werkbank-koeder`), der Patch-Agent schickt ihn als Alarm an die Werkbank; Anmeldeversuche mit dem Honeypod-Konto ebenso (`koeder.sh`, `KOEDER=no` schaltet ab) | DER.1, OPS.1.1.5 | SI-4(24), SC-26 |
+| Honeypot (Honeytoken) | Datei mit scheinbar altem Notfallzugang unter `/root`, auditd meldet jeden Lesezugriff (Schlüssel `werkbank-koeder`), der Patch-Agent schickt ihn als Alarm an die Werkbank; Anmeldeversuche mit dem Honeypot-Konto ebenso (`koeder.sh`, `KOEDER=no` schaltet ab) | DER.1, OPS.1.1.5 | SI-4(24), SC-26 |
 | Geheimnisse | `secrets/` der Anwendung mit **systemd-creds** verschlüsselt (TPM 2.0 + Host-Schlüssel), beim Start nach `/run` (tmpfs) entschlüsselt, Änderungen sofort neu verschlüsselt, age-Notfallkopie (`geheimnisse.sh`, nur mit TPM/vTPM) | CON.1, SYS.1.1 | SC-28, SC-12 |
 
 ## Bewusst nicht umgesetzt (mit Begründung)
@@ -120,7 +120,7 @@ Hinweise: Alle WSL-Distributionen teilen sich einen Kernel – sysctl-Werte wie 
 anderen Distributionen (z. B. Docker Desktop). Ressourcenlimits für rootless Container brauchen cgroup v2; falls `harden.sh`
 davor warnt, in `%UserProfile%\.wslconfig` unter `[wsl2]` die Zeile `kernelCommandLine = cgroup_no_v1=all` ergänzen.
 
-## Anwendungskontrolle, Honeypod, Geheimnisse
+## Anwendungskontrolle, Honeypot, Geheimnisse
 
 **Anwendungskontrolle (fapolicyd).** `harden.sh` richtet fapolicyd im **Beobachtungsmodus** ein: nichts wird gesperrt, jede Sperre, die es im scharfen Modus gäbe, steht im Journal. Nach einigen Tagen Normalbetrieb (inkl. Updates und Sicherung):
 
@@ -133,7 +133,7 @@ sudo anwendungskontrolle beobachten                     # zurück, falls etwas k
 
 Pakete aus dnf vertraut fapolicyd über die RPM-Datenbank. Eigene Programme (hardened_malloc, etcd, Patroni, `/usr/local/sbin/*`) stehen in `/etc/fapolicyd/trust.d/werkbank`; die Installer bauen diese Liste nach jeder Änderung neu (`anwendungskontrolle vertrauen`). Container laufen auf overlay-Dateisystemen, die fapolicyd nicht überwacht – dort wirken SELinux, read-only-Images und no-new-privileges.
 
-**Honeypod-Datei.** `/root/zugang-sicherung-alt.txt` enthält einen erfundenen Zugang (`svc-sicherung`). Niemand braucht die Datei; jeder Lesezugriff (außer durch AIDE) ist ein starkes Signal für einen Angreifer, der nach Zugangsdaten sucht. Die Audit-Regeln sind nach der Härtung unveränderlich (`-e 2`) – eine neu eingerichtete Regel greift erst nach dem nächsten Neustart (`verify.sh` zeigt solange WARN). Weitere Honeypods (Vault-Einträge, Konten) legen Admins in der Werkbank unter *Sicherheit → Honeypod* an.
+**Honeypot-Datei.** `/root/zugang-sicherung-alt.txt` enthält einen erfundenen Zugang (`svc-sicherung`). Niemand braucht die Datei; jeder Lesezugriff (außer durch AIDE) ist ein starkes Signal für einen Angreifer, der nach Zugangsdaten sucht. Die Audit-Regeln sind nach der Härtung unveränderlich (`-e 2`) – eine neu eingerichtete Regel greift erst nach dem nächsten Neustart (`verify.sh` zeigt solange WARN). Weitere Honeypots (Vault-Einträge, Konten) legen Admins in der Werkbank unter *Sicherheit → Honeypot* an.
 
 **Geheimnisse mit TPM.** Hat die VM ein TPM 2.0 (VMware: *vTPM hinzufügen*, setzt einen Key Provider voraus), liegen die Dateien in `secrets/` nur noch verschlüsselt auf der Platte und damit auch in jeder VM-Sicherung:
 

@@ -338,13 +338,13 @@ else
     warn "Anwendungskontrolle (fapolicyd)" "Beobachtungsmodus: ${ak_n} Zugriff(e) wären in 7 Tagen gesperrt worden (${ak_top}). Prüfen: sudo anwendungskontrolle bericht"
   fi
 fi
-# Honeypod-Datei (koeder.sh): Lesezugriff = Alarm in der Werkbank
+# Honeypot-Datei (koeder.sh): Lesezugriff = Alarm in der Werkbank
 KD=$(awk -F= '$1=="KOEDER_DATEI"{print $2}' /etc/werkbank-koeder/koeder.env 2>/dev/null)
-if [[ $IS_WSL == yes ]]; then na "Honeypod-Datei mit Alarm" "auditd im WSL-Kernel nicht verfügbar"
-elif [[ -f /etc/werkbank-koeder/aus ]]; then skip "Honeypod-Datei mit Alarm" "Bewusst aus (KOEDER=no). Kompensation: Anmeldeüberwachung in der Werkbank, auditd-Regeln für Zugangsdaten."
-elif [[ -z "$KD" || ! -s "$KD" ]]; then fail "Honeypod-Datei mit Alarm" "nicht eingerichtet – Härtung erneut anwenden oder sudo ./koeder.sh --einrichten (fedora-hardening/scripts)"
-elif auditctl -l 2>/dev/null | grep -q 'werkbank-koeder'; then pass "Honeypod-Datei mit Alarm" "${KD}, jeder Lesezugriff wird gemeldet"
-else warn "Honeypod-Datei mit Alarm" "${KD} angelegt, die Audit-Regel greift nach dem nächsten Neustart (Regeln sind unveränderlich)"; fi
+if [[ $IS_WSL == yes ]]; then na "Honeypot-Datei mit Alarm" "auditd im WSL-Kernel nicht verfügbar"
+elif [[ -f /etc/werkbank-koeder/aus ]]; then skip "Honeypot-Datei mit Alarm" "Bewusst aus (KOEDER=no). Kompensation: Anmeldeüberwachung in der Werkbank, auditd-Regeln für Zugangsdaten."
+elif [[ -z "$KD" || ! -s "$KD" ]]; then fail "Honeypot-Datei mit Alarm" "nicht eingerichtet – Härtung erneut anwenden oder sudo ./koeder.sh --einrichten (fedora-hardening/scripts)"
+elif auditctl -l 2>/dev/null | grep -q 'werkbank-koeder'; then pass "Honeypot-Datei mit Alarm" "${KD}, jeder Lesezugriff wird gemeldet"
+else warn "Honeypot-Datei mit Alarm" "${KD} angelegt, die Audit-Regel greift nach dem nächsten Neustart (Regeln sind unveränderlich)"; fi
 if [[ $(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null) == 1 ]]; then pass "IPv6 deaktiviert"
 else skip "IPv6 deaktiviert" "IPv6 bleibt an (Standard der Distribution, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet."; fi
 

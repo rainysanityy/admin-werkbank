@@ -112,7 +112,7 @@ export function demoSecurity(method: string, path: string, q: URLSearchParams, b
     const h = (id: string) => ctx.hosts.find((x) => x.id === id) ?? ctx.hosts[0]!;
     return {
       tokens: [
-        { id: 'k1', kind: 'ssh_user', username: 'svc-sicherung', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Lockzugang aus der Honeypod-Datei der Server-Härtung (koeder.sh, KOEDER_KONTO)', created_by: 'system', created_at: ago(60 * 24 * 2), hits: 2, last_hit: ago(47) },
+        { id: 'k1', kind: 'ssh_user', username: 'svc-sicherung', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Lockzugang aus der Honeypot-Datei der Server-Härtung (koeder.sh, KOEDER_KONTO)', created_by: 'system', created_at: ago(60 * 24 * 2), hits: 2, last_hit: ago(47) },
         { id: 'k2', kind: 'vault', username: null, vault_item_id: 'v-koeder', vault_name: 'Domänen-Admin (alt, nicht mehr nutzen)', vault_kind: 'password', note: 'Im Vault, Kategorie Windows', created_by: 'mbeispiel', created_at: ago(60 * 24), hits: 0, last_hit: null },
         { id: 'k3', kind: 'ssh_user', username: 'adm-notfall', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Doku-Seite „Notfallzugänge 2023“', created_by: 'mbeispiel', created_at: ago(60 * 24 * 5), hits: 0, last_hit: null },
       ],

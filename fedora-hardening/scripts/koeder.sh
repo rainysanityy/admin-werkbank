@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Honeypod-Datei (Honeytoken) auf dem Server (BSI OPS.1.1.5, DER.1; NIST SI-4(24), SC-26)
+#  Honeypot-Datei (Honeytoken) auf dem Server (BSI OPS.1.1.5, DER.1; NIST SI-4(24), SC-26)
 #
 #  Legt unter /root eine Datei mit einem scheinbar alten Notfallzugang an (Konto svc-sicherung, Zufallskennwort).
 #  Niemand braucht diese Datei – jeder Lesezugriff ist verdächtig (Angreifer sucht Zugangsdaten). auditd erfasst
 #  jeden Lesezugriff (Schlüssel werkbank-koeder, AIDE ausgenommen), der Patch-Agent meldet ihn an die Werkbank,
-#  dort gibt es sofort einen Alarm (Sicherheit → Honeypod). Das Konto selbst gibt es nirgends: Jeder Anmeldeversuch
-#  damit an einem Server oder Ähnliches meldet die Werkbank ebenfalls als Honeypod-Treffer.
+#  dort gibt es sofort einen Alarm (Sicherheit → Honeypot). Das Konto selbst gibt es nirgends: Jeder Anmeldeversuch
+#  damit an einem Server oder Ähnliches meldet die Werkbank ebenfalls als Honeypot-Treffer.
 #
 #    sudo ./koeder.sh --einrichten    Datei und Audit-Regel anlegen (bestehende Datei bleibt unverändert)
 #    sudo ./koeder.sh --entfernen     Datei und Regel entfernen (bleibt gespeichert: KOEDER=no in harden.sh)
@@ -37,7 +37,7 @@ ok()   { printf '   \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '   \033[33m!\033[0m %s\n' "$*"; }
 
 rules_text() {
-  printf '## Honeypod-Datei: jeder Lesezugriff ist ein Alarm (Patch-Agent meldet an die Werkbank). AIDE liest sie beim Prüfen.\n'
+  printf '## Honeypot-Datei: jeder Lesezugriff ist ein Alarm (Patch-Agent meldet an die Werkbank). AIDE liest sie beim Prüfen.\n'
   local arch
   for arch in b64 b32; do
     printf -- '-a always,exit -F arch=%s -F path=%s -F perm=r -F exe!=/usr/sbin/aide -k %s\n' "$arch" "$KOEDER_DATEI" "$KEY"
@@ -66,9 +66,9 @@ Server:    ${host}, sicherung01, sicherung02
 EOF
     chmod 0600 "$KOEDER_DATEI"; chown root:root "$KOEDER_DATEI"
     restorecon -F "$KOEDER_DATEI" 2>/dev/null || true
-    ok "Honeypod-Datei ${KOEDER_DATEI} angelegt (Lockzugang ${KOEDER_KONTO})"
+    ok "Honeypot-Datei ${KOEDER_DATEI} angelegt (Lockzugang ${KOEDER_KONTO})"
   else
-    ok "Honeypod-Datei ${KOEDER_DATEI} vorhanden"
+    ok "Honeypot-Datei ${KOEDER_DATEI} vorhanden"
   fi
   printf 'KOEDER_KONTO=%s\nKOEDER_DATEI=%s\n' "$KOEDER_KONTO" "$KOEDER_DATEI" > "$ENV_FILE"; chmod 0600 "$ENV_FILE"
   # AIDE: die Datei ist gewollt (keine Abweichung)
@@ -80,9 +80,9 @@ EOF
     else rm -f "${RULES}.neu"; fi
     if rule_loaded; then ok "Lesezugriffe werden von auditd erfasst (Schlüssel ${KEY})"
     elif augenrules --load >/dev/null 2>&1 && rule_loaded; then ok "Audit-Regel geladen (Schlüssel ${KEY})"
-    else warn "Audit-Regeln sind unveränderlich (-e 2) – Überwachung der Honeypod-Datei greift nach dem nächsten Neustart"; fi
+    else warn "Audit-Regeln sind unveränderlich (-e 2) – Überwachung der Honeypot-Datei greift nach dem nächsten Neustart"; fi
   else
-    warn "auditd fehlt – Lesezugriffe auf die Honeypod-Datei werden nicht erfasst"
+    warn "auditd fehlt – Lesezugriffe auf die Honeypot-Datei werden nicht erfasst"
   fi
 }
 
@@ -93,12 +93,12 @@ entfernen() {
   # Datei nur löschen, wenn sie von hier stammt (Kopfzeile)
   if [[ -f "$KOEDER_DATEI" ]] && grep -q '^# Notfallzugang Sicherung (alt' <<<"$(head -1 "$KOEDER_DATEI")"; then rm -f "$KOEDER_DATEI"; fi
   augenrules --load >/dev/null 2>&1 || true
-  warn "Honeypod-Datei entfernt (bleibt aus). Audit-Regel verschwindet spätestens nach dem nächsten Neustart."
+  warn "Honeypot-Datei entfernt (bleibt aus). Audit-Regel verschwindet spätestens nach dem nächsten Neustart."
 }
 
 status() {
-  if [[ -f "${STATE}/aus" ]]; then echo "Honeypod-Datei: bewusst aus"; return 0; fi
-  echo "Honeypod-Datei: ${KOEDER_DATEI} ($([[ -s "$KOEDER_DATEI" ]] && echo vorhanden || echo fehlt)), Lockzugang ${KOEDER_KONTO}"
+  if [[ -f "${STATE}/aus" ]]; then echo "Honeypot-Datei: bewusst aus"; return 0; fi
+  echo "Honeypot-Datei: ${KOEDER_DATEI} ($([[ -s "$KOEDER_DATEI" ]] && echo vorhanden || echo fehlt)), Lockzugang ${KOEDER_KONTO}"
   echo "Audit-Regel: $(rule_loaded && echo aktiv || echo 'nicht geladen (Neustart nötig?)')"
   local n; n="$(ausearch -k "$KEY" -ts week-ago 2>/dev/null | grep -c '^type=SYSCALL' || true)"
   echo "Zugriffe in 7 Tagen: ${n}"

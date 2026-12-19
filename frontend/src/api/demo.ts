@@ -521,7 +521,7 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
 
 /* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
 const NOTICES: Notice[] = [
-  { id: '13', kind: 'honeytoken.hit', severity: 'error', title: 'ALARM srv-web02: Honeypod-Datei gelesen (tadmin)', body: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', link: '/sicherheit/koeder', created_at: ago(12), read: false },
+  { id: '13', kind: 'honeytoken.hit', severity: 'error', title: 'ALARM srv-web02: Honeypot-Datei gelesen (tadmin)', body: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', link: '/sicherheit/koeder', created_at: ago(12), read: false },
   { id: '12', kind: 'login.burst', severity: 'error', title: 'srv-web02: 14 fehlgeschlagene Anmeldungen in 15 Minuten', body: 'Quellen: 10.20.50.7, 10.20.50.9 · Konten: root, admin, oracle, test, ubuntu', link: '/sicherheit/anmeldungen?host=h4', created_at: ago(95), read: false },
   { id: '11', kind: 'access_review.due', severity: 'warning', title: 'Zugriffsüberprüfung 2026-Q4 fällig', body: 'Einmal im Quartal prüfen, wer in Werkbank, Service-Portal und Keycloak welche Rolle hat.', link: '/sicherheit/zugriffe', created_at: ago(60 * 26), read: true },
   { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
@@ -629,7 +629,7 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Schutz vor Schadprogrammen & Angriffen', 'fail2ban / IP-Sperren', 'skip', 'Nicht nötig: SSH nur per Schlüssel (kein Passwortraten möglich), MaxAuthTries 3, Rate-Limit bzw. nur Admin-Netz in firewalld; Web-Anmeldung über Keycloak mit Brute-Force-Erkennung und Rate-Limits im nginx.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'USBGuard (USB-Geräte freigeben)', 'skip', 'Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'Anwendungskontrolle (fapolicyd)', 'warn', 'Beobachtungsmodus, keine möglichen Sperren in 7 Tagen – jetzt scharf schalten: sudo anwendungskontrolle erzwingen'),
-  H('Schutz vor Schadprogrammen & Angriffen', 'Honeypod-Datei mit Alarm', 'pass', '/root/zugang-sicherung-alt.txt, jeder Lesezugriff wird gemeldet'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'Honeypot-Datei mit Alarm', 'pass', '/root/zugang-sicherung-alt.txt, jeder Lesezugriff wird gemeldet'),
   H('Schutz vor Schadprogrammen & Angriffen', 'IPv6 deaktiviert', 'skip', 'IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet.'),
   H('Container', 'Kein Docker-Dienst (rootful)', 'pass', ''),
   H('Container', 'Kein rootful Podman-Socket', 'pass', ''),

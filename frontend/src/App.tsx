@@ -83,8 +83,9 @@ const securityRoutes = (
     <Route path="/sicherheit/patches" element={<Security tab="patches" />} />
     <Route path="/sicherheit/anmeldungen" element={<Security tab="logins" />} />
     <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
-    <Route path="/sicherheit/honeypod" element={<Security tab="decoys" />} />
-    <Route path="/sicherheit/koeder" element={<Navigate to="/sicherheit/honeypod" replace />} />
+    <Route path="/sicherheit/honeypot" element={<Security tab="decoys" />} />
+    <Route path="/sicherheit/koeder" element={<Navigate to="/sicherheit/honeypot" replace />} />
+    <Route path="/sicherheit/honeypod" element={<Navigate to="/sicherheit/honeypot" replace />} />
     <Route path="/sicherheit/ssh-sitzungen" element={<Security tab="ssh" />} />
     <Route path="/sicherheit/rdp-sitzungen" element={<Security tab="rdp" />} />
   </>

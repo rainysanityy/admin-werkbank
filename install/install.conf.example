@@ -69,7 +69,7 @@ ANWENDUNGSKONTROLLE=
 # Geheimnisse (secrets/) verschlüsselt ablegen (systemd-creds, an das TPM gebunden; im Betrieb nur im Arbeitsspeicher):
 # auto (Standard) = wenn die VM ein TPM/vTPM hat und BACKUP_AGE_RECIPIENT gesetzt ist (Notfallkopie) | ja | nein
 GEHEIMNISSE=auto
-# Honeypod-Datei mit Lockzugang svc-sicherung unter /root, jeder Lesezugriff = Alarm in der Werkbank: yes (Standard) | no
+# Honeypot-Datei mit Lockzugang svc-sicherung unter /root, jeder Lesezugriff = Alarm in der Werkbank: yes (Standard) | no
 KOEDER=
 # Öffentlicher age-Schlüssel für Backups (age1…); privater Schlüssel bleibt offline
 BACKUP_AGE_RECIPIENT=
