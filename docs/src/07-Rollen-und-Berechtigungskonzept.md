@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "2.5"
+version: "2.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -73,15 +73,17 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 
 ## Dienststellen
 
-Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 059). Genau eine Dienststelle ist die Haupt-Dienststelle.
+Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 060). Genau eine Dienststelle ist die Haupt-Dienststelle.
 
-* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
-* **Alle anderen:** sehen nur Lager, Transponder, Server, Netze, Uptime, Wartung, Zertifikats-Ablauf, Vault und Protokoll der eigenen Dienststelle, nichts von der Haupt-Dienststelle.
-* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (SSH/RDP, Patch-Stand, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer, Rollen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
+* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime, Patch-Stand, Sicherheit, SSH-/RDP-Aufzeichnungen und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
+* **Alle anderen:** sehen nur Lager, Transponder, Server, Netze, Uptime, Wartung, Zertifikats-Ablauf, Vault und Protokoll der eigenen Dienststelle, Admins dazu SSH, RDP, Patch-Stand und Sicherheit, nichts von der Haupt-Dienststelle.
+* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Aufbewahrung der Aufzeichnungen, Zugriffsprüfung, Zertifikat der Werkbank, Aufgaben, Doku, Besprechungen, Nutzer, Rollen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
 * **Vault:** nur Admins der Dienststelle, dazu eigene SSH-Schlüssel und RDP-Zugänge. User-Help-Desk, Abteilungsleiter und Externe haben keinen Zugang.
 * **Bestand:** Beim Update gehören alle Daten zum *Hauptstandort* und alle bekannten Personen zu beiden Dienststellen. Die IT-Leitung passt die Zuordnung danach an; erst dann wirkt die Trennung.
 * **Statusseite:** Welche Dienste und Wartungen öffentlich erscheinen, legt nur die Haupt-Dienststelle fest.
 * **Grenze der Trennung bei Uptime:** Die Werkbank prüft alle Monitore von ihrem eigenen Server aus. Wer Monitore anlegen darf, kann damit auch testen, ob ein Ziel einer anderen Dienststelle antwortet, sofern die Firewall es zulässt. Dokumentierte Server und Monitore der anderen sieht er nicht.
+* **SSH und RDP:** Verbinden nur zu Servern der eigenen Dienststelle. Ist die IP-Adresse eines Servers auch bei der Haupt-Dienststelle eingetragen, lehnt das Backend die Verbindung ab (403 `host_ip_shared`).
+* **Honeypot-Konten** der Haupt-Dienststelle gelten auf allen Servern. Einen Treffer sehen die Dienststelle des Servers und die Haupt-Dienststelle; dabei wird der Kontoname sichtbar.
 * **Neue Personen** ohne Zuordnung sehen keine Daten. Die Admins der Haupt-Dienststelle werden benachrichtigt.
 * **Zuordnen:** Niemand kann sich selbst zu einer Dienststelle hinzufügen, die schon Admins hat. Entfernen dürfen nur Admins der Dienststelle, den letzten bei vorhandenen Vault-Einträgen niemand. Jede Änderung steht im Protokoll und in der Glocke.
 * **Notfall:** Hat die Haupt-Dienststelle keinen Admin, sehen alle Admins alles.
@@ -290,3 +292,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 2.2 | Dezember 2026 | Vault je Dienststelle (Zuordnung der Admins, Migration 057), Übergabe zwischen Dienststellen |
 | 2.4 | Dezember 2026 | Lager und Protokoll je Dienststelle, Mitglieder, Sperre aller übrigen Bereiche außerhalb der Haupt-Dienststelle (Migration 058) |
 | 2.5 | Dezember 2026 | Server, Netze, Uptime, Wartungsfenster und Zertifikats-Ablauf je Dienststelle (Migration 059); Statusseite nur Haupt-Dienststelle |
+| 2.6 | Dezember 2026 | SSH, RDP, Patch-Stand, Härtung, Anmeldungen und Honeypot je Dienststelle (Migration 060) |

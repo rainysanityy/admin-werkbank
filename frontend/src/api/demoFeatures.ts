@@ -49,14 +49,21 @@ const DOC_REVIEWS: Record<string, DocReviewRow[]> = {
     { id: 'rv0', version: 3, reviewed_by: 'Lara Muster', reviewed_at: ago(60 * 24 * 540), note: '', next_due: null }],
   d5: [{ id: 'rv2', version: 2, reviewed_by: 'Max Beispiel', reviewed_at: ago(60 * 24 * 178), note: 'Telefonnummern geprüft', next_due: null }],
 };
+/** Dienststelle ergänzen: ohne Angabe Hauptstandort (st1) */
+type Sited<T> = Omit<T, 'site_id' | 'site_name'> & { site_id?: string };
+const SITE_NAMES: Record<string, string> = { st1: 'Hauptstandort', st2: 'Nebenstandort', st3: 'Außenstelle Nord' };
+const sited = <T extends { site_id?: string }>(x: T) => ({ ...x, site_id: x.site_id ?? 'st1', site_name: SITE_NAMES[x.site_id ?? 'st1']! });
+const seenBy = (list: { site_id?: string }[], ctx: DemoCtx, at: string | null) =>
+  list.map(sited).filter((x) => (at ? x.site_id === at : !ctx.sites || ctx.sites.includes(x.site_id)));
 const RDP_FP = 'a4:71:0e:c2:9b:3d:58:f6:11:e0:7a:4c:d9:62:85:3b:fe:20:c7:91:5a:0d:b4:36:e8:13:9f:6c:27:d5:40:8b';
 const RDP_PINNED = new Set<string>(['h2']);
-const RDP_HOST_ID: Record<string, string> = { dc01: 'h3', dc02: 'h10', 'srv-file01': 'h2' };
-const rdpS = (id: string, who: string, host: string, ip: string, login: string, domain: string, cred: string, startMin: number, lenMin: number | null, status: RdpSession['status'], reason = '', rec = 0): RdpSession => ({
+const RDP_HOST_ID: Record<string, string> = { dc01: 'h3', dc02: 'h10', 'srv-file01': 'h2', 'nord-file01': 'h32' };
+const rdpS = (id: string, who: string, host: string, ip: string, login: string, domain: string, cred: string, startMin: number, lenMin: number | null, status: RdpSession['status'], reason = '', rec = 0): Sited<RdpSession> => ({
   id, username: who.toLowerCase().replace(/[^a-z]/g, ''), display_name: who, host_id: RDP_HOST_ID[host] ?? null, hostname: host, target_ip: ip, port: 3389, login_user: login, login_domain: domain, vault_name: cred,
   client_ip: '10.20.0.15', status, kill_requested: false, cert_sha256: RDP_FP, created_at: ago(startMin), started_at: ago(startMin), ended_at: lenMin === null ? null : ago(startMin - lenMin),
   end_reason: reason, bytes_out: rec * 3, rec_chunks: rec ? Math.ceil(rec / 400000) : 0, rec_bytes: rec, width: 1600, height: 900 });
-const RDP_SESSIONS: RdpSession[] = [
+const RDP_SESSIONS: Sited<RdpSession>[] = [
+  { ...rdpS('r5', 'Tom Muster', 'nord-file01', '10.40.0.20', 'Administrator', '', 'Lokaler Admin nord-file01', 60 * 4, 26, 'ended', 'Browser getrennt', 4_900_000), client_ip: '10.40.1.12', site_id: 'st3' },
   rdpS('r1', 'Lara Muster', 'dc01', '10.20.30.5', 'adm-lmuster', 'ZSAN', 'Domänen-Admin (Tier 1)', 12, null, 'active', '', 3_400_000),
   rdpS('r2', 'Max Beispiel', 'srv-file01', '10.20.30.20', 'Administrator', '', 'Lokaler Admin srv-file01', 60 * 5, 34, 'ended', 'Browser getrennt', 18_700_000),
   rdpS('r3', 'Max Beispiel', 'dc02', '10.20.30.6', 'adm-mbeispiel', 'ZSAN', 'Domänen-Admin (Tier 1)', 60 * 26, 1, 'failed', 'Anmeldung fehlgeschlagen'),
@@ -90,6 +97,9 @@ const P = (name: string, from: string, to: string, security = false, x: Partial<
 const hist = (...counts: number[]) => counts.map((c, i) => ({ date: new Date(Date.now() - (counts.length - i) * 7 * 86400_000).toISOString().slice(0, 10), count: c }));
 type Rep = Partial<PatchHost> & { packages?: PatchPackage[]; details?: PatchHostDetails };
 const REPORTS: Record<string, Rep> = {
+  h31: { token_hint: 'Nd4r', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
+    reboot_required: false, updates_total: 2, updates_security: 1, security_since: ago(60 * 24 * 2), last_update_at: ago(60 * 24 * 9), uptime_s: 86400 * 9, reported_at: ago(17),
+    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true, { repo: 'baseos', severity: 'important', cves: ['CVE-2026-31790'] }), P('curl', '8.12.1-2.el10', '8.12.1-3.el10', false, { repo: 'appstream' })] },
   h1: { token_hint: 'Q2x9', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
     reboot_required: true, updates_total: 3, updates_security: 0, last_update_at: ago(60 * 30), uptime_s: 86400 * 12, reported_at: ago(14),
     packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-7c1e0a4b2d' }), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-3f9a1d0e55' }),
@@ -128,6 +138,7 @@ const REPORTS: Record<string, Rep> = {
 function patchHost(h: HostItem): PatchHost {
   const r = REPORTS[h.id] ?? {};
   return {
+    site_id: h.site_id ?? 'st1', site_name: SITE_NAMES[h.site_id ?? 'st1']!,
     host_id: h.id, hostname: h.hostname, ip: h.ip, os: h.os, environment: h.environment, kind: h.kind,
     token_hint: r.token_hint ?? null, agent_since: r.token_hint ? ago(60 * 24 * 30) : null, last_seen_at: r.reported_at ?? null, last_ip: r.reported_at ? h.ip : null,
     reported_at: r.reported_at ?? null, os_name: r.os_name ?? null, os_version: r.os_version ?? null, pkg_manager: r.pkg_manager ?? null,
@@ -138,7 +149,10 @@ function patchHost(h: HostItem): PatchHost {
 }
 
 /* ---------------------------------------------------------------- SSH */
-const SESSIONS: SshSession[] = [
+const SESSIONS: Sited<SshSession>[] = [
+  { id: 's5', username: 'tmuster', display_name: 'Tom Muster', host_id: 'h31', hostname: 'nord-app01', target_ip: '10.40.0.11', port: 22, login_user: 'admin', vault_name: 'Admin-Schlüssel Nord',
+    client_ip: '10.40.1.12', status: 'ended', kill_requested: false, host_key_fp: 'SHA256:Kd7wQm2ZrT5vXc9bNp1sLf4hGj8uYe3aRi6oWq0tBzM', created_at: ago(60 * 2), started_at: ago(60 * 2), ended_at: ago(60 * 2 - 9), end_reason: 'Vom Nutzer beendet',
+    bytes_out: 22870, rec_chunks: 5, rec_bytes: 4310, cols: 120, rows: 32, site_id: 'st3' },
   { id: 's1', username: 'mbeispiel', display_name: 'Max Beispiel', host_id: 'h6', hostname: 'srv-db01', target_ip: '10.20.30.30', port: 22, login_user: 'admin', vault_name: 'Admin-Schlüssel Linux',
     client_ip: '10.20.10.15', status: 'active', kill_requested: false, host_key_fp: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8', created_at: ago(12), started_at: ago(12), ended_at: null, end_reason: '',
     bytes_out: 48211, rec_chunks: 9, rec_bytes: 9120, cols: 120, rows: 32 },
@@ -303,8 +317,8 @@ export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
     docs: DOCS.filter((d) => d.tags.some((t) => t.toLowerCase() === lc || t === h.ip) || d.title.toLowerCase().includes(lc))
       .map((d) => ({ id: d.id, title: d.title, kind: d.kind, status: d.status, classification: d.classification, updated_at: d.updated_at, folder: FOLDERS.find((f) => f.id === d.folder_id)?.name ?? null })),
     sessions: {
-      ssh: SESSIONS.filter((x) => x.host_id === h.id || x.hostname === h.hostname).slice(0, 5),
-      rdp: RDP_SESSIONS.filter((x) => x.hostname === h.hostname).slice(0, 5),
+      ssh: SESSIONS.filter((x) => x.host_id === h.id || x.hostname === h.hostname).map(sited).slice(0, 5),
+      rdp: RDP_SESSIONS.filter((x) => x.hostname === h.hostname).map(sited).slice(0, 5),
     },
   };
 }
@@ -347,7 +361,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     return { ok: true };
   }
   // Patches
-  if (path === '/api/patches') return { hosts: ctx.hosts.map(patchHost), staleHours: 48, securityDays: 7, strictIp: true };
+  if (path === '/api/patches') return { hosts: ctx.hosts.filter((h) => !q.get('site') || (h.site_id ?? 'st1') === q.get('site')).map(patchHost), staleHours: 48, securityDays: 7, strictIp: true };
   m = /^\/api\/patches\/([^/]+)(\/token)?$/.exec(path);
   if (m) {
     const h = ctx.hosts.find((x) => x.id === m![1]);
@@ -384,7 +398,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   // Schnellbefehle
   if (path === '/api/ssh/snippets' && method === 'GET') {
     const hid = q.get('host_id');
-    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.toLowerCase().localeCompare(b.category.toLowerCase()) || a.sort - b.sort);
+    return SNIPPETS.filter((x) => !x.host_id || ctx.hosts.some((h) => h.id === x.host_id)).filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.toLowerCase().localeCompare(b.category.toLowerCase()) || a.sort - b.sort);
   }
   if (path === '/api/ssh/snippets' && method === 'POST') {
     const b = body as SshSnippet;
@@ -437,7 +451,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   if (path === '/api/ssh/keys') return [{ id: 'v7', name: 'Deploy-Schlüssel Backup', username: 'borg', host_id: 'h5', host_name: 'srv-backup01' }, { id: 'v8', name: 'Admin-Schlüssel Linux', username: 'admin', host_id: null, host_name: null }];
   m = /^\/api\/ssh\/hostkeys\/([^/]+)$/.exec(path);
   if (m) return m[1] === 'h6' || m[1] === 'h1' ? [{ key_type: 'ssh-ed25519', fingerprint: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8', accepted_by: 'mbeispiel', accepted_at: ago(60 * 24 * 20) }] : [];
-  if (path === '/api/ssh/sessions' && method === 'GET') return SESSIONS;
+  if (path === '/api/ssh/sessions' && method === 'GET') return seenBy(SESSIONS, ctx, q.get('site'));
   if (path === '/api/ssh/sessions' && method === 'POST') return { id: 'demo', ticket: 'wbs_demo' };
   m = /^\/api\/ssh\/sessions\/([^/]+)\/(recording|terminate)$/.exec(path);
   if (m && m[2] === 'recording') { const s = SESSIONS.find((x) => x.id === m![1])!; return { cols: s.cols, rows: s.rows, hostname: s.hostname, login_user: s.login_user, username: s.username, events: REC_EVENTS }; }
@@ -457,7 +471,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   if (m && method === 'POST') { RDP_PINNED.add(m[1]!); return { ok: true }; }
   if (m && method === 'DELETE') { RDP_PINNED.delete(m[1]!); return { removed: 1 }; }
-  if (path === '/api/rdp/sessions' && method === 'GET') return RDP_SESSIONS;
+  if (path === '/api/rdp/sessions' && method === 'GET') return seenBy(RDP_SESSIONS, ctx, q.get('site'));
   if (path === '/api/rdp/sessions' && method === 'POST') return { id: 'demo', ticket: 'wbr_demo' };
   m = /^\/api\/rdp\/sessions\/([^/]+)\/terminate$/.exec(path);
   if (m) { const s = RDP_SESSIONS.find((x) => x.id === m![1]); if (s) { s.status = 'ended'; s.ended_at = new Date().toISOString(); s.end_reason = 'Von einer Admin-Person beendet'; } return { ok: true }; }

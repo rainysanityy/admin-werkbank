@@ -1,7 +1,7 @@
 /**
  * Tür für alle, die nicht zur Haupt-Dienststelle gehören.
  *
- * Nur die Bereiche dieser Liste sind je Dienststelle getrennt. Alles andere (SSH, RDP, Patches, Aufgaben, Doku,
+ * Nur die Bereiche dieser Liste sind je Dienststelle getrennt. Alles andere (Aufgaben, Doku, Besprechungen,
  * Benutzerverwaltung …) kennt noch keine Dienststelle und ist deshalb für sie gesperrt, auch neue Routen (Default-Deny).
  * Wird ein Bereich getrennt, kommt er hier dazu. Die Haupt-Dienststelle ist davon nicht betroffen.
  */
@@ -17,6 +17,7 @@ const OPEN = [
   '/api/me', '/api/home', '/api/search', '/api/links', '/api/links/', '/api/notifications', '/api/notifications/',
   '/api/stock/', '/api/vault', '/api/vault/', '/api/sites', '/api/sites/', '/api/audit', '/api/audit/',
   '/api/hosts', '/api/hosts/', '/api/subnets', '/api/subnets/', '/api/monitors', '/api/monitors/', '/api/dashboard', '/api/maintenance', '/api/maintenance/', '/api/certs',
+  '/api/patches', '/api/patches/', '/api/ssh/', '/api/rdp/', '/api/security/hosts', '/api/security/hosts/', '/api/security/logins', '/api/security/decoys', '/api/security/decoys/',
   '/api/tools/access', '/api/tools/x509', '/api/onboarding/mine', '/api/onboarding/mine/',
 ];
 /** Ausnahmen: betreffen die ganze Werkbank (Zertifikat der Werkbank und des Portals, Versiegeln und Entsperren von OpenBao, Startseiten je Rolle) */

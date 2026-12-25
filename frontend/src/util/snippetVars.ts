@@ -35,7 +35,7 @@ export async function autoValues(names: string[]): Promise<Record<string, string
   if (names.includes('WERKBANK_NAME')) v.WERKBANK_NAME = loc.hostname;
   if (names.includes('WERKBANK_SHA256') || names.includes('WERKBANK_CA_SHA256')) {
     try {
-      const tls = await api.get<{ active: { fingerprint256?: string } | null; caChain?: { sha256: string } | null }>('/api/admin/tls');
+      const tls = await api.get<{ active: { fingerprint256?: string } | null; caChain?: { sha256: string } | null }>('/api/patches/tls');
       if (names.includes('WERKBANK_SHA256') && tls.active?.fingerprint256) v.WERKBANK_SHA256 = tls.active.fingerprint256.toUpperCase();
       if (names.includes('WERKBANK_CA_SHA256') && tls.caChain?.sha256) v.WERKBANK_CA_SHA256 = tls.caChain.sha256.toLowerCase();
     } catch { /* bleibt offen und wird abgefragt */ }
