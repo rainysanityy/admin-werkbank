@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.4"
+version: "2.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -106,7 +106,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | User-Help-Desk mit Rolle `werkbank-uhd` | Lager (Bestand, Geräte, Journal) sowie von Admins freigegebene Seiten (*Einstellungen → Rollen*) und Werkzeuge |
 | Abteilungsleiter mit Rolle `werkbank-abteilungsleiter` | von Admins freigegebene Seiten (z. B. Aufgaben, Uptime lesend) und Werkzeuge (z. B. Whiteboard, CSV-Ersteller ohne Änderung der festen Felder), eigene Links und Benachrichtigungen |
 | Beschäftigte im Nutzernetz (ohne Konto) | nur die öffentliche Statusseite |
-| Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person, bei der antragstellenden Person auch deren Keycloak-ID und Anmeldename, und Ticketnummer landen im Journal), zu einem Ticket lesen, was ausgegeben wurde und was die antragstellende Person gerade hat (nur für UHD/Admin im Portal sichtbar), freigegebenes TLS-Zertifikat abholen |
+| Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person, bei der antragstellenden Person auch deren Keycloak-ID und Anmeldename, und Ticketnummer landen im Journal), zu einem Ticket lesen, was ausgegeben wurde und was die antragstellende Person gerade hat (nur für UHD/Admin im Portal sichtbar), freigegebenes TLS-Zertifikat abholen; für die Terminbuchung beim UHD die Tage, an denen Personen nicht vor Ort sind (Keycloak-ID, ohne Konto der Name), **ohne** Art, Bezeichnung, Vertretung oder Bemerkung. Das Portal speichert sie nicht dauerhaft und zeigt nur, wie viele Personen da sind |
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
 | Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
 | Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
@@ -330,3 +330,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 2.2 | Dezember 2026 | Anwesenheit: eigene Kategorie mit frei eingegebener Bezeichnung (Hinweis auf Gesundheitsangaben, nicht im Protokoll) |
 | 2.3 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Wochentage, Abstand, Ende, ausgefallene Tage; Anzeige höchstens 400 Tage zurück) |
 | 2.4 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt; bis dahin gespeicherte Zuordnungen bleiben unbenutzt erhalten |
+| 2.5 | Dezember 2026 | Fehlzeiten für die Terminbuchung im Service-Portal (nur Tage, ohne Art oder Grund) |
