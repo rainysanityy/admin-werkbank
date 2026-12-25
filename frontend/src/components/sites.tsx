@@ -22,6 +22,14 @@ export function SitePickProvider({ children }: { children: ReactNode }) {
   return <PickCtx.Provider value={value}>{children}</PickCtx.Provider>;
 }
 
+/** Für Seiten, die immer genau eine Dienststelle zeigen (Abteilungs-Links): die gewählte, sonst die erste eigene */
+export function useOneSite(): { sites: Site[]; cur: Site | undefined; setSite: (id: string) => void } {
+  const ctx = useContext(PickCtx);
+  if (!ctx) throw new Error('SitePickProvider fehlt');
+  const sites = useAuth().me.sites ?? [];
+  return { sites, setSite: ctx.setSite, cur: sites.find((s) => s.id === ctx.picked) ?? sites.find((s) => s.write && s.active) ?? sites[0] };
+}
+
 export interface SiteCtx {
   sites: Site[]; site: string; setSite: (id: string) => void;
   /** für api.get: { site } oder {} (alle sichtbaren) */

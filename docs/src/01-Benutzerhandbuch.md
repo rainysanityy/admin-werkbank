@@ -998,8 +998,10 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 | Patch-Stand, Härtung, Anmeldungen, Honeypot (Admins) | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
 | Aufbewahrung der Aufzeichnungen, Zugriffsprüfung | verwalten | – |
 | Aufgaben, Projekte, wiederkehrende Aufgaben | alle ansehen, ändern nur bei eigener Zuordnung; Spalten des Boards einstellen | nur eigene |
-| Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
-| Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
+| Dokumentation | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Abteilungs-Links | je Dienststelle eine eigene Liste, andere nach Auswahl ansehen | nur eigene |
+| Besprechungen, Anwesenheit, On- und Offboarding, Whiteboard, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
+| Werkzeuge | alle freigegebenen | Dokumentation, *Zertifikat erstellen* und *Firewall-Antrag* |
 
 Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
 
@@ -1222,6 +1224,15 @@ Die Beschränkung gilt für **alle Unterordner und Dokumente** darin. Ein beschr
 
 Wer kein Admin ist, aber die Dokumentation bearbeiten darf, kann Dokumente und Ordner nur dorthin verschieben, wo höchstens dieselben Gruppen Zugriff haben; so wird nichts aus Versehen für mehr Leute sichtbar. Jede Änderung der Ordnerrechte steht im Protokoll (*doc.folder.access*, vorher/nachher).
 
+## Dokumentation je Dienststelle
+
+Jeder Ordner und jedes Dokument gehört zu einer **Dienststelle**. Alles in einem Ordner gehört zur Dienststelle des Ordners. Die Haupt-Dienststelle sieht alle und wählt oben, welche; ändern kann man nur dort, wo man eingetragen ist. Alle anderen sehen nur ihre eigene Dokumentation.
+
+* **Verantwortlich** können nur Personen sein, die an der Dienststelle des Dokuments eingetragen sind. Ohne Person gehen die Erinnerungen an deren Admins.
+* **Übergeben:** Admins, die an beiden Dienststellen eingetragen sind, ändern unter *Eigenschaften* das Feld **Dienststelle**. Die neue Dienststelle sieht dann auch alle früheren Versionen, die alte das Dokument nicht mehr (außer sie ist die Haupt-Dienststelle).
+* **Ordner** bleiben bei ihrer Dienststelle, verschieben lassen sich nur einzelne Dokumente.
+* Die **mitgelieferte Dokumentation** liegt bei der Haupt-Dienststelle. Andere Dienststellen sehen sie nicht; das Benutzerhandbuch kann man ihnen als PDF geben.
+
 ## Mitgelieferte Dokumentation
 
 Der Ordner **Werkbank-Dokumentation** füllt sich von selbst: Beim Start spielt die Werkbank das **Benutzerhandbuch**, die **Installationsanleitung** und die Konzepte (**Informationssicherheits-**, **Datenschutz-**, **Betriebs-**, **Krypto-** sowie **Rollen- und Berechtigungskonzept**) in der Fassung ein, die zum installierten Stand gehört. Sie tragen den Chip **Mitgeliefert**, sind freigegeben und haben die Einstufung aus ihrem Dokumentkopf (ISK und Kryptokonzept *vertraulich*, die übrigen *intern*).
@@ -1274,7 +1285,7 @@ Unter **Links** gibt es zwei Reiter: **Abteilung** mit den gemeinsamen Links fü
 
 ## Abteilungs-Links
 
-Die Abteilungs-Links sehen **alle** Personen mit Zugang zur Werkbank (Admins, User-Help-Desk, Abteilungsleitung) gleich, auf der Seite *Links* und oben auf der Startseite. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
+Jede Dienststelle hat ihre eigenen Abteilungs-Links mit eigenen Kategorien. **Alle** Personen der Dienststelle (Admins, User-Help-Desk, Abteilungsleitung) sehen sie gleich, auf der Seite *Links* und oben auf der Startseite. Wer zur Haupt-Dienststelle gehört, kann oben auch die Links einer anderen ansehen. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** dieser Dienststelle pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
 
 ![Abteilungs-Links](../screenshots/101-links-abteilung.png)
 

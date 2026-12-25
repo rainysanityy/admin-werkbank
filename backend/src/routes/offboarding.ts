@@ -365,7 +365,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
         if (!p) throw new HttpError(400, 'Die Nachfolge hat (noch) keinen Werkbank-Zugang.', 'offboarding_successor');
         to = p;
       }
-      // Nur Aufgaben der Dienststellen, an denen die Nachfolge eingetragen ist und die übertragende Person ändern darf; der Rest bleibt in der Liste
+      // Nur Aufgaben und Dokumente der Dienststellen, an denen die Nachfolge eingetragen ist und die übertragende Person ändern darf; der Rest bleibt in der Liste
       const mine = (await assignedSites(c, u)).map((s) => s.id);
       const sites = (await c.query<{ id: string }>(`SELECT s.id FROM sites s JOIN werkbank_people p ON p.sub = $1 WHERE s.id = ANY($2::uuid[]) AND ${personAtSite('s.id')}`, [o.successor_sub, mine])).rows.map((s) => s.id);
       if (what.has('tasks')) {
@@ -387,8 +387,8 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
       if (what.has('docs')) {
         const names = await namesOf(c, o);
         const r = await c.query(`UPDATE docs d SET owner = $3, owner_sub = $4, updated_by = $5, updated_at = now()
-           WHERE (d.owner_sub = $1 OR (d.owner_sub IS NULL AND d.owner <> '' AND lower(btrim(d.owner)) = ANY($2::text[]))) AND doc_folder_visible(d.folder_id, $6)`,
-          [o.person_sub, names, to.name.slice(0, 120), to.sub, u.name, u.role]);
+           WHERE (d.owner_sub = $1 OR (d.owner_sub IS NULL AND d.owner <> '' AND lower(btrim(d.owner)) = ANY($2::text[]))) AND doc_folder_visible(d.folder_id, $6) AND d.site_id = ANY($7::uuid[])`,
+          [o.person_sub, names, to.name.slice(0, 120), to.sub, u.name, u.role, sites]);
         out.docs = r.rowCount ?? 0;
       }
       const n = out.tasks + out.recurrences + out.docs;

@@ -1,4 +1,5 @@
 /** Demo-Daten: Meine Links und Abteilungs-Links mit Kategorien/Unterkategorien (nur im Demo-Modus) */
+import { ctx } from './demoTaskSites';
 import type { LinkCategory, LinkItem } from './types';
 
 type RawLink = Omit<LinkItem, 'group_name' | 'color' | 'tone_key'>;
@@ -60,6 +61,16 @@ const TEAM: Store = {
   ],
 };
 
+const EMPTY_SITE: Store = { cats: [], links: [] };
+const NORD: Store = {
+  cats: [cat('n-c1', 'Tägliche Arbeit', 1, 'primary'), cat('n-c2', 'Infrastruktur', 2, 'tertiary')],
+  links: [
+    lk('nl1', 'n-c1', 'phone', 'Leitstelle Nord', 'https://leitstelle.nord.example.local', '', 1),
+    lk('nl2', 'n-c1', 'calendar', 'Dienstplan Außenstelle', 'https://plan.nord.example.local', '', 2),
+    lk('nl3', 'n-c2', 'firewall', 'Firewall Außenstelle', 'https://fw-nord.example.local', 'nur aus dem Admin-Netz', 1),
+  ],
+};
+
 /** Wie die API: Links samt Kategoriepfad und (geerbter) Farbe, in Kategorie-Reihenfolge */
 function view(s: Store): LinkItem[] {
   const byId = new Map(s.cats.map((c) => [c.id, c]));
@@ -73,9 +84,10 @@ function view(s: Store): LinkItem[] {
     .map(({ l, c, p }) => ({ ...l, group_name: c ? (p ? `${p.name} / ${c.name}` : c.name) : '', color: c?.color || p?.color || '', tone_key: (p ?? c)?.name ?? '' }));
 }
 
-export function demoLinks(method: string, path: string, body: unknown, role: string): unknown {
+export function demoLinks(method: string, path: string, body: unknown, role: string, site?: string | null): unknown {
   const team = path.startsWith('/api/team-links');
-  const s = team ? TEAM : role === 'uhd' ? UHD : role === 'extern' ? EXTERN : ADMIN;
+  const at = site ?? (body as { site_id?: string } | null)?.site_id ?? ctx.sites[0];
+  const s = team ? (at === 'st1' ? TEAM : at === 'st3' ? NORD : EMPTY_SITE) : role === 'uhd' ? UHD : role === 'extern' ? EXTERN : ADMIN;
   const base = team ? '/api/team-links' : '/api/links';
   const rest = path.slice(base.length);
   if (method !== 'GET' && team && role !== 'admin') throw new Error('Nur Admins pflegen die Abteilungs-Links');

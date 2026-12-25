@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { api } from '../api/client';
 import type { LinkCategory, LinkItem } from '../api/types';
 import { Icon } from '../components/Icon';
+import { SiteRequired, useOneSite } from '../components/sites';
 import { TABLER } from '../components/tabler-icons';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 
@@ -90,8 +91,8 @@ function CategorySelect({ id, value, cats, onChange, none = 'Ohne Kategorie' }: 
 
 const EMPTY = { title: '', url: 'https://', category_id: null as string | null, note: '', icon: '' };
 
-function LinkDialog({ open, link, preset, picked, cats, base, team, onClose, onSaved, onNewCategory }: {
-  open: boolean; link: LinkItem | null; preset: string | null; cats: LinkCategory[]; base: string; team: boolean;
+function LinkDialog({ open, link, preset, picked, cats, base, team, siteId, onClose, onSaved, onNewCategory }: {
+  open: boolean; link: LinkItem | null; preset: string | null; cats: LinkCategory[]; base: string; team: boolean; siteId?: string;
   /** gerade neu angelegte Kategorie, die vorgewählt werden soll (n zählt hoch) */
   picked: { id: string; n: number } | null;
   onClose: () => void; onSaved: () => void; onNewCategory: () => void;
@@ -115,7 +116,7 @@ function LinkDialog({ open, link, preset, picked, cats, base, team, onClose, onS
         <span className="grow" />
         <button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !valid}
-          onClick={() => void save(() => (link ? api.put(`${base}/${link.id}`, v) : api.post(base, v)), link ? 'Link gespeichert' : 'Link hinzugefügt', onSaved)}>Speichern</button>
+          onClick={() => void save(() => (link ? api.put(`${base}/${link.id}`, v) : api.post(base, { ...v, site_id: siteId })), link ? 'Link gespeichert' : 'Link hinzugefügt', onSaved)}>Speichern</button>
       </>}>
       <ErrorBanner error={error} />
       <div className="field"><label htmlFor="l-title">Titel <span className="req">*</span></label>
@@ -130,7 +131,7 @@ function LinkDialog({ open, link, preset, picked, cats, base, team, onClose, onS
           <input id="l-note" className="input" maxLength={200} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="z. B. nur aus dem Admin-Netz" /></div>
       </div>
       <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
-      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle mit Zugang zur Werkbank (Admins, UHD, Abteilungsleiter), nicht aber Externe. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Vault.</p>
+      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle an dieser Dienststelle (Admins, UHD, Abteilungsleiter), nicht aber Externe. Personen der Haupt-Dienststelle können sie ebenfalls ansehen. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Vault.</p>
     </Dialog>
   );
 }
@@ -153,8 +154,8 @@ function ColorPicker({ value, auto, onChange }: { value: string; auto: string; o
   );
 }
 
-function CategoryDialog({ open, cat, parentPreset, cats, base, team, onClose, onSaved }: {
-  open: boolean; cat: LinkCategory | null; parentPreset: string | null; cats: LinkCategory[]; base: string; team: boolean; onClose: () => void; onSaved: (id?: string) => void;
+function CategoryDialog({ open, cat, parentPreset, cats, base, team, siteId, onClose, onSaved }: {
+  open: boolean; cat: LinkCategory | null; parentPreset: string | null; cats: LinkCategory[]; base: string; team: boolean; siteId?: string; onClose: () => void; onSaved: (id?: string) => void;
 }) {
   const [v, setV] = useState({ name: '', color: '', parent_id: null as string | null });
   const [shownFor, setShownFor] = useState<string | null>(null);
@@ -182,7 +183,7 @@ function CategoryDialog({ open, cat, parentPreset, cats, base, team, onClose, on
         <button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !v.name.trim()}
           onClick={() => void save(async () => {
-            if (cat) { await api.put(`${base}/categories/${cat.id}`, v); onSaved(); } else { const r = await api.post<{ id: string }>(`${base}/categories`, v); onSaved(r.id); }
+            if (cat) { await api.put(`${base}/categories/${cat.id}`, v); onSaved(); } else { const r = await api.post<{ id: string }>(`${base}/categories`, { ...v, site_id: siteId }); onSaved(r.id); }
           }, cat ? 'Kategorie gespeichert' : 'Kategorie angelegt')}>Speichern</button>
       </>}>
       <ErrorBanner error={error} />
@@ -198,7 +199,7 @@ function CategoryDialog({ open, cat, parentPreset, cats, base, team, onClose, on
       </div>
       <ColorPicker value={v.color} auto={autoLabel} onChange={(color) => setV({ ...v, color })} />
       <h3 className={`link-group ${preview.className}`} style={preview.style}><span className="link-group-dot" aria-hidden="true" />{v.name || 'Vorschau'}</h3>
-      <p className="body-s muted mt-0">{team ? 'Kategorien der Abteilungs-Links sehen alle mit Zugang; ändern können sie nur Admins (protokolliert).' : 'Ihre Kategorien sieht nur Ihr Konto.'} Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie.</p>
+      <p className="body-s muted mt-0">{team ? 'Kategorien der Abteilungs-Links sehen alle an dieser Dienststelle; ändern können sie nur deren Admins (protokolliert).' : 'Ihre Kategorien sieht nur Ihr Konto.'} Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie.</p>
     </Dialog>
   );
 }
@@ -244,13 +245,16 @@ function CategoryManager({ open, cats, base, onClose, onEdit, onAdd, reload }: {
   );
 }
 
-export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
+function LinkPage({ scope = 'own' }: { scope?: 'own' | 'team' }) {
   const { me } = useAuth();
   const team = scope === 'team';
   const base = team ? '/api/team-links' : '/api/links';
-  const canEdit = !team || me.role === 'admin';
-  const { data, error, loading, reload } = useApi(() => api.get<LinkItem[]>(base), [base]);
-  const catsApi = useApi(() => api.get<LinkCategory[]>(`${base}/categories`), [base]);
+  const one = useOneSite();
+  const siteId = team ? one.cur?.id : undefined;
+  const canEdit = !team || (me.role === 'admin' && !!one.cur?.write && one.cur.active);
+  const query = siteId ? { site: siteId } : {};
+  const { data, error, loading, reload } = useApi(() => (team && !siteId ? Promise.resolve([] as LinkItem[]) : api.get<LinkItem[]>(base, query)), [base, siteId]);
+  const catsApi = useApi(() => (team && !siteId ? Promise.resolve([] as LinkCategory[]) : api.get<LinkCategory[]>(`${base}/categories`, query)), [base, siteId]);
   const cats = useMemo(() => catsApi.data ?? [], [catsApi.data]);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<{ link: LinkItem | null; preset: string | null } | null>(null);
@@ -288,14 +292,23 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
 
   return (
     <>
-      <PageHead title="Links" sub={team ? 'Gemeinsame Links der Abteilung – für alle gleich, gepflegt von den Admins' : 'Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten'}>
+      <PageHead title="Links" sub={team ? 'Gemeinsame Links je Dienststelle – dort für alle gleich, gepflegt von den Admins' : 'Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten'}>
         {canEdit ? <button className="btn tonal" onClick={() => setManage(true)}><Icon name="category" size={20} /> Kategorien</button> : null}
         {canEdit ? <button className="btn filled" onClick={() => setEdit({ link: null, preset: null })}><Icon name="add" size={20} /> Link hinzufügen</button> : null}
       </PageHead>
-      {me.role === 'extern' || !me.main ? null : <nav className="tabs" aria-label="Linklisten">
+      {me.role === 'extern' ? null : <nav className="tabs" aria-label="Linklisten">
         <NavLink to="/links/abteilung" className="tab"><Icon name="users_group" size={20} /> Abteilung</NavLink>
         <NavLink to="/links" end className="tab"><Icon name="bookmark" size={20} /> Meine Links</NavLink>
       </nav>}
+      {team && one.cur && one.sites.length > 1 ? (
+        <div className="row wrap site-pick">
+          <Icon name="map_pin" size={20} />
+          <select className="select" aria-label="Dienststelle" value={one.cur.id} onChange={(e) => one.setSite(e.target.value)}>
+            {one.sites.map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? '' : ' (inaktiv)'}</option>)}
+          </select>
+          {!one.cur.write ? <span className="chip tone-neutral"><Icon name="eye" size={16} /> nur ansehen</span> : null}
+        </div>
+      ) : null}
       <ErrorBanner error={error ?? catsApi.error} />
       {(data ?? []).length > 6 ? (
         <div className="row links-search"><input className="input search-input" type="search" placeholder="Links durchsuchen" aria-label="Links durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -342,12 +355,12 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
       </div>
       {canEdit ? <>
         {/* Fenster liegen übereinander: das Kategorie-Fenster öffnet sich über dem Link-Fenster bzw. der Kategorienliste */}
-        <LinkDialog open={edit !== null} link={edit?.link ?? null} preset={edit?.preset ?? null} picked={picked} cats={cats} base={base} team={team}
+        <LinkDialog open={edit !== null} link={edit?.link ?? null} preset={edit?.preset ?? null} picked={picked} cats={cats} base={base} team={team} siteId={siteId}
           onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadAll(); }}
           onNewCategory={() => setCatEdit({ cat: null, parent: null, fromLink: true })} />
         <CategoryManager open={manage} cats={cats} base={base} reload={catsApi.reload} onClose={() => setManage(false)}
           onEdit={(c) => setCatEdit({ cat: c, parent: null, fromLink: false })} onAdd={(parent) => setCatEdit({ cat: null, parent, fromLink: false })} />
-        <CategoryDialog open={catEdit !== null} cat={catEdit?.cat ?? null} parentPreset={catEdit?.parent ?? null} cats={cats} base={base} team={team}
+        <CategoryDialog open={catEdit !== null} cat={catEdit?.cat ?? null} parentPreset={catEdit?.parent ?? null} cats={cats} base={base} team={team} siteId={siteId}
           onClose={() => setCatEdit(null)}
           onSaved={(id) => {
             // aus dem Link-Fenster heraus angelegt: neue Kategorie gleich für den Link vorwählen
@@ -357,4 +370,8 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
       </> : null}
     </>
   );
+}
+
+export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
+  return scope === 'team' ? <SiteRequired><LinkPage scope="team" /></SiteRequired> : <LinkPage />;
 }
