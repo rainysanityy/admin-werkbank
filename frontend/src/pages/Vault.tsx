@@ -477,7 +477,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       </div>
       {loading && !data ? <ListSkeleton /> : null}
       {data && shown.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
-      <div className="list">
+      <div className="list list-cols">
         {shown.map((i) => (
           <button key={i.id} type="button" className="list-item" onClick={() => setParams({ id: i.id })}>
             <span className={`avatar ${i.kind === 'password' ? 'tone-primary' : i.kind === 'note' ? 'tone-neutral' : 'tone-tertiary'}`}><Icon name={VAULT_KIND_ICON[i.kind] ?? 'lock'} size={20} /></span>

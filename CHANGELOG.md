@@ -21,6 +21,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Lesbarkeit:** Kontrast mindestens 4,5:1 bei Zeitstrahl, Anwesenheit, Schlagworten, Kennzahlen und ausgegrauten Zeilen; Spaltenköpfe, Kürzel und Überschriften für Screenreader ergänzt.
 
 ### Geändert
+- **Breite Bildschirme werden ausgenutzt:** Der Inhalt ist nicht mehr auf 1360 px begrenzt. Tabellen, Kacheln, Kanban und Zeitstrahl wachsen mit; ab 1800 px stehen Startseite, Links, Vault, Schnellbefehle, Härtung, Besprechungen, Wartung, wiederkehrende Aufgaben, On- und Offboarding mehrspaltig, die Dokumentenliste ab 2000 px. Fließtext und Suchfelder behalten eine lesbare Breite. Laptop und Handy bleiben wie bisher; Vorlagen, CSV-Ersteller und Monitor-Seite laufen am Handy nicht mehr über den Rand.
 - **Browser-Tabs heißen nach der Seite** („Server & IPs – Werkbank“, bei Servern, Monitoren, Netzen, Dokumenten, Besprechungen, SSH und RDP nach dem Eintrag). Die Vault-Titel für KeePass sind unverändert.
 - CI: Frontend-Tests, alle Datenbanktests (bisher fehlte Offboarding), `npm audit` stoppt bei hohen Lücken, auch bei den Gateways. Dependabot eingerichtet.
 - Reste der entfernten Datei-Uploads im Proxy gelöscht, veraltete Fastify-Einstellung `maxParamLength` ersetzt. BK 2.0.
