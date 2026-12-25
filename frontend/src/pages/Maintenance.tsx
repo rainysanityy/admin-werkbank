@@ -155,11 +155,11 @@ export default function Maintenance() {
           <p className="muted">Planen Sie z. B. den Patchday: Die gewählten Monitore melden in der Zeit keine Ausfälle, und die Statusseite kündigt die Wartung an.</p>
         </EmptyState>
       ) : null}
-      <div className="stack">{open.map((w) => <Row key={w.id} w={w} />)}</div>
+      <div className="stack mw-list">{open.map((w) => <Row key={w.id} w={w} />)}</div>
       {past.length ? (
         <>
           <h2 className="title-m mw-section">Letzte 30 Tage</h2>
-          <div className="stack">{past.map((w) => <Row key={w.id} w={w} />)}</div>
+          <div className="stack mw-list">{past.map((w) => <Row key={w.id} w={w} />)}</div>
         </>
       ) : null}
       <MaintenanceForm open={!!form} edit={form?.edit ?? null} monitors={mons.data ?? []} onClose={() => setForm(null)} onSaved={() => { setForm(null); reload(); }} />

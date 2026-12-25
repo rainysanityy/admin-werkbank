@@ -1039,7 +1039,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
   border: 2px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface); color: inherit; font: inherit; }
 .onb-role-card[aria-checked="true"] { border-color: var(--onb-accent); background: var(--onb-soft); color: var(--onb-on-soft); }
 .onb-role-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--onb-soft); color: var(--onb-on-soft); }
-.onb-tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; margin-top: 14px; }
+.onb-tpl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 14px; margin-top: 14px; }
 .onb-tpl-phase h2 { display: flex; align-items: center; gap: 8px; }
 .onb-tpl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .onb-tpl-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
@@ -1054,6 +1054,9 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
   .onb-phase::before { display: none; }
   .onb-phase-head { margin-left: 0; }
   .onb-step { flex-wrap: wrap; }
+  .onb-tpl-list li { flex-wrap: wrap; }
+  .onb-tpl-title { flex-basis: 60%; }
+  .onb-tpl-list li > .row { margin-left: auto; }
 }
 
 /* OpenBao entsperren: Fortschritt x von 3 */
@@ -1637,3 +1640,67 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .session-banner > .btn { flex: none; color: inherit; }
 @media (max-width: 840px) { .session-banner-host { bottom: 92px; } }
 @media print { .session-banner-host { display: none; } }
+
+/* ---------------------------------------------------------------- Breite Bildschirme
+   Der Inhalt nutzt die ganze Fensterbreite (.content ohne Obergrenze). Tabellen, Kacheln, Kanban und Zeitstrahl wachsen
+   von selbst mit; Listen, Karten und Checklisten bekommen hier mehr Spalten, Fließtext und Suchfelder behalten ein lesbares Maß. */
+@media (min-width: 1600px) { .content p { max-width: 130ch; } }
+.wb-toolbar .search, .links-search .search-input { max-width: 760px; }
+.snip-groups > .snip-group { margin-bottom: 28px; }
+@media (min-width: 1200px) {
+  .row:has(> .user-search) { flex-wrap: nowrap; }
+  .row:has(> .user-search) > p { flex: 1 1 0; }
+  .user-search { flex: none; flex-wrap: nowrap; }
+  .user-search .search-input { width: 380px; }
+}
+@media (min-width: 1800px) {
+  /* Startseite: dense füllt Lücken vor Karten mit voller Breite */
+  .home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; }
+
+  .rec-list, .mt-list, .mw-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* ungleich hohe Gruppen: Spaltensatz statt Raster, damit keine Löcher entstehen */
+  .link-sections:has(> :nth-child(2)), .snip-groups:has(> :nth-child(2)) { columns: 2; column-gap: 32px; }
+  .snip-groups { column-gap: 16px; }
+  .snip-groups > .snip-group { margin-bottom: 16px; }
+  .link-section, .snip-groups > .snip-group { break-inside: avoid; }
+
+  .hard-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .hard-item:nth-child(2) { border-top: 0; }
+  dialog .hard-list { grid-template-columns: minmax(0, 1fr); }
+
+  .list-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-look='prism'] .list-cols > .list-item:nth-child(2) { border-top: none; }
+  :root[data-look='prism'] .list-cols > .list-item:nth-child(odd):not(:last-child) { border-right: 1px solid var(--prism-line); }
+
+  /* Checklisten: Phasen nebeneinander, Nummern geben die Reihenfolge */
+  .onb-timeline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; align-items: start; }
+  .onb-phase:nth-last-child(2):nth-child(odd)::before { display: none; }
+  .onb-tpl:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .off-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+
+  .mt-main .form-grid.three { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  /* Doku: Text in lesbarer Zeilenlänge, Inhaltsverzeichnis und Eigenschaften nebeneinander */
+  .doc-body:has(.doc-toc) { grid-template-columns: minmax(0, 1100px) minmax(520px, 1fr); }
+  .doc-side:has(.doc-toc) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); align-items: start; }
+  .doc-side > .doc-toc { grid-row: 1 / span 3; }
+}
+@media (min-width: 2000px) {
+  .doc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .doc-list .doc-row { height: 100%; }
+}
+@media (min-width: 2400px) {
+  .split { grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); }
+  .onb-timeline:not(.off-layout *) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .onb-phase:not(.off-layout *)::before { display: none; }
+}
+@media (min-width: 2700px) {
+  .home-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rec-list, .mt-list, .mw-list, .doc-list, .hard-list, .list-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .link-sections:has(> :nth-child(3)), .snip-groups:has(> :nth-child(3)) { columns: 3; }
+  .hard-item:nth-child(3) { border-top: 0; }
+  :root[data-look='prism'] .list-cols > .list-item { border-right: 1px solid var(--prism-line); }
+  :root[data-look='prism'] .list-cols > .list-item:nth-child(3) { border-top: none; }
+  .onb-tpl:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

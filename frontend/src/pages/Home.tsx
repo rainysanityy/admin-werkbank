@@ -525,7 +525,7 @@ export default function Home() {
                 <span className="row nowrap">
                   <button type="button" className="icon-btn small" disabled={i === 0} onClick={() => move(s.id, -1)} aria-label={`${w.title} nach vorn`} title="Nach vorn"><Icon name="arrow_up" size={18} /></button>
                   <button type="button" className="icon-btn small" disabled={i === visible.length - 1} onClick={() => move(s.id, 1)} aria-label={`${w.title} nach hinten`} title="Nach hinten"><Icon name="arrow_down" size={18} /></button>
-                  <button type="button" className="btn text small" onClick={() => patch(s.id, { wide: !s.wide })} aria-pressed={s.wide}>{s.wide ? 'Halbe Breite' : 'Volle Breite'}</button>
+                  <button type="button" className="btn text small" onClick={() => patch(s.id, { wide: !s.wide })} aria-pressed={s.wide}>{s.wide ? 'Eine Spalte' : 'Volle Breite'}</button>
                   <button type="button" className="icon-btn small" onClick={() => patch(s.id, { hidden: true })} aria-label={`${w.title} ausblenden`} title="Ausblenden"><Icon name="close" size={18} /></button>
                 </span>
               </div>

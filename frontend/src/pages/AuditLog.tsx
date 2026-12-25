@@ -99,7 +99,7 @@ export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
       {embedded ? <p className="body-m muted mt-0">Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet.</p>
         : <PageHead title="Protokoll" sub="Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet." />}
       <ChainPanel onChecked={() => { if (page === 1) reload(); }} />
-      <div className="row">
+      <div className="wb-toolbar">
         <select className="select" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} aria-label="Bereich">
           {AREAS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
       </div>

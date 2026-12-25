@@ -107,7 +107,7 @@ export default function SshSnippetsPage() {
         </EmptyState>
       ) : null}
       {items.length && !shown.length ? <p className="body-m muted">Nichts gefunden.</p> : null}
-      <div className="stack">
+      <div className="snip-groups">
         {groups.map(([cat, group]) => (
           <section key={cat || '-'} className="card outlined snip-group">
             <div className="row between snip-group-head">
