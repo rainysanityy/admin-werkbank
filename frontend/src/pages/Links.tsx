@@ -309,6 +309,7 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
           {canEdit ? <button className="btn filled" onClick={() => setEdit({ link: null, preset: null })}><Icon name="add" size={20} /> Ersten Link anlegen</button> : null}
         </EmptyState>
       ) : null}
+      <div className="link-sections">
       {data ? tree(cats).map(({ cat, subs }) => {
         const own = byCat.get(cat.id) ?? [];
         const subItems = subs.map((s) => ({ s, items: byCat.get(s.id) ?? [] }));
@@ -338,6 +339,7 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
           {grid(loose)}
         </section>
       ) : null}
+      </div>
       {canEdit ? <>
         {/* Fenster liegen übereinander: das Kategorie-Fenster öffnet sich über dem Link-Fenster bzw. der Kategorienliste */}
         <LinkDialog open={edit !== null} link={edit?.link ?? null} preset={edit?.preset ?? null} picked={picked} cats={cats} base={base} team={team}
