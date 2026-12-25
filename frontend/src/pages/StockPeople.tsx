@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { AccountState, PersonPick, PersonSearch, StockDevice, StockHistoryItem, StockMeta, StockPerson, StockPersonDetail, StockTicket } from '../api/types';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver } from '../components/ui';
@@ -21,12 +22,15 @@ export const personPayload = (p: PersonPick) => ({ person: p.name.trim(), person
 export const personKeyOf = (sub: string | null | undefined, name: string) => (sub ? `sub:${sub}` : `name:${name.trim().toLowerCase()}`);
 
 let metaPromise: Promise<StockMeta> | null = null;
+let metaSub = '';
 export function useStockMeta(): StockMeta | null {
   const [m, setM] = useState<StockMeta | null>(null);
+  const { sub } = useAuth().me;
   useEffect(() => {
+    if (metaSub !== sub) { metaSub = sub; metaPromise = null; }
     metaPromise ??= api.get<StockMeta>('/api/stock/meta').catch(() => { metaPromise = null; return { portalUrl: null, accounts: false, sites: [] }; });
     void metaPromise.then(setM);
-  }, []);
+  }, [sub]);
   return m;
 }
 export const portalTicketUrl = (portal: string, ticket: string) => `${portal.replace(/\/$/, '')}/support?view=all&q=${encodeURIComponent(ticket)}`;

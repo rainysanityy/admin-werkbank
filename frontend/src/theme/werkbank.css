@@ -70,8 +70,13 @@ table.data tr.clickable { cursor: pointer; }
 table.data tr.clickable:hover td { background: var(--md-sys-color-surface-container); }
 .tag { display: inline-block; padding: 2px 8px; margin: 0 4px 2px 0; border-radius: 8px; font-size: 12px; background: var(--md-sys-color-surface-container-highest); }
 .form-grid.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-.demo-ribbon { position: fixed; right: 12px; bottom: 12px; z-index: 50; }
-@media (max-width: 860px) { .demo-ribbon { bottom: 92px; } }
+.demo-accounts { position: fixed; right: 12px; bottom: 12px; z-index: 50; }
+.demo-ribbon { display: inline-flex; align-items: center; gap: 6px; border: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 36px; padding: 0 14px; box-shadow: 0 2px 8px rgb(0 0 0 / .18); }
+.demo-accounts .menu-pop { top: auto; bottom: 44px; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 120px); overflow-y: auto; }
+.demo-accounts .menu-item > span { display: grid; gap: 2px; min-width: 0; }
+.demo-accounts .menu-item > svg, .demo-ribbon > svg { flex: none; }
+.demo-accounts [aria-checked="true"] { background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent); }
+@media (max-width: 860px) { .demo-accounts { bottom: 92px; } .demo-accounts .menu-pop { max-height: calc(100vh - 200px); } }
 .mon-card .mon-head > .grow { flex: 1; min-width: 0; }
 .mon-card .mon-head .chip { flex: none; }
 button.list-item { border: none; font: inherit; text-align: left; width: 100%; cursor: pointer; }
