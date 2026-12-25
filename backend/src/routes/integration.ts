@@ -4,7 +4,7 @@
  *  - Zugang nur mit Dienstkonto-Token (Keycloak Client-Credentials, eigene azp und Realm-Rolle),
  *    nur auf /api/integration/*, im Proxy zusätzlich auf INTEGRATION_ALLOW_CIDR beschränkt.
  *  - Lager: Bestand lesen, Geräte/Mengen mit Ticketnummer ausbuchen (idempotent über "ref").
- *  - Standorte: das Portal schickt seine Liste (Namen, Aktivstatus), nie Zuordnungen von Personen.
+ *  - Dienststellen: das Portal schickt seine Liste (Namen, Aktivstatus), nie Zuordnungen von Personen.
  *  - Zertifikate: Standard ist jetzt der Push durch die Werkbank (certRollout.ts). Die Abholung (Pull) bleibt für Ziele,
  *    die den Empfang nicht eingeschaltet haben.
  * Jeder Zugriff steht im Protokoll.
@@ -20,19 +20,19 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { privateKeyPem } from './shares.js';
 import type { CertRollout } from '../certRollout.js';
 import { registerSiteSync } from './sites.js';
-import { canSeeItem } from '../sites.js';
+import { canSeeItem, vaultNameCheck } from '../sites.js';
 
 const targetParam = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
 /** Admin-Seite (im Vault-Plugin registriert, Vault muss entsperrt sein): Zertifikat Zielen zuweisen, ausrollen, zurückrollen. */
 export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, rollout: CertRollout): void {
-  app.get('/api/vault/deploy-targets', async () => rollout.overview());
+  app.get('/api/vault/deploy-targets', async (req) => rollout.overview(await vaultNameCheck(pool, mustUser(req))));
 
-  // Ein Ziel, das gerade ein Zertifikat eines anderen Standorts nutzt, ändern nur dessen Admins
+  // Ein Ziel, das gerade ein Zertifikat einer anderen Dienststelle nutzt, ändern nur deren Admins
   const assertTargetSite = async (target: string, sub: string) => {
     const cur = (await pool.query<{ vault_item_id: string }>('SELECT vault_item_id FROM cert_deployments WHERE target = $1', [target])).rows[0];
     if (cur && !(await canSeeItem(pool, cur.vault_item_id, sub))) {
-      throw new HttpError(403, `„${target}“ nutzt ein Zertifikat eines anderen Standorts. Ändern können es nur dessen Admins.`, 'deploy_site');
+      throw new HttpError(403, `„${target}“ nutzt ein Zertifikat einer anderen Dienststelle. Ändern können es nur deren Admins.`, 'deploy_site');
     }
   };
 
@@ -89,10 +89,10 @@ export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, r
 }
 
 /** Übersicht für Einstellungen → Zertifikat (nur Admins, ohne Geheimnisse; Tresor muss dafür nicht entsperrt sein). */
-export function registerRolloutOverview(app: FastifyInstance, rollout: CertRollout): void {
+export function registerRolloutOverview(app: FastifyInstance, pool: pg.Pool, rollout: CertRollout): void {
   app.get('/api/admin/cert-rollouts', async (req) => {
     if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
-    return rollout.overview();
+    return rollout.overview(await vaultNameCheck(pool, mustUser(req)));
   });
   // Verbindung zum Portal prüfen (ohne Zertifikat, ohne Vault)
   app.post('/api/admin/cert-rollouts/portal/check', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
@@ -112,6 +112,7 @@ const issueBody = z.object({
   deviceId: uuid.optional(),            // bei Geräten mit Seriennummer Pflicht
   quantity: z.number().int().min(1).max(100).default(1),
   note: line(0, 300).default(''),
+  siteId: uuid.optional(),              // Dienststelle des Tickets (Kennung im Portal); passt der Artikel nicht dazu, wird nicht gebucht
 });
 
 export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; targets: string[]; rollout?: CertRollout }): Promise<void> {
@@ -120,34 +121,52 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
   registerSiteSync(app, pool);
 
   // ---------------------------------------------------------------- Lager
-  app.get('/api/integration/stock', async () => {
+  // siteId = Kennung der Dienststelle im Portal. Ohne siteId wie vor der Einführung der Dienststellen: alles, sobald das Portal
+  // seine Liste geschickt hat aber ohne die reinen Werkbank-Dienststellen (die gehen das Portal nichts an).
+  const portalSite = async (siteId: string | undefined): Promise<string | null> => {
+    if (!siteId) return null;
+    const r = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE portal_id = $1', [siteId])).rows[0];
+    if (!r) throw new HttpError(404, 'Diese Dienststelle kennt die Werkbank noch nicht', 'site_unknown');
+    return r.id;
+  };
+  const KNOWN = `(SELECT id FROM sites WHERE portal_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM sites WHERE portal_id IS NOT NULL))`;
+  const siteQuery = z.object({ siteId: uuid.optional() });
+
+  app.get('/api/integration/stock', async (req) => {
+    const site = await portalSite(siteQuery.parse(req.query).siteId);
     const { rows } = await pool.query(
       `SELECT a.id, a.category, a.manufacturer, a.name, a.serialized, a.min_quantity,
-              CASE WHEN a.serialized THEN (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status = 'stock') ELSE a.quantity END AS in_stock
-         FROM stock_articles a ORDER BY a.category, lower(a.manufacturer), lower(a.name)`);
+              CASE WHEN a.serialized THEN (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status = 'stock') ELSE a.quantity END AS in_stock,
+              s.portal_id AS "siteId"
+         FROM stock_articles a JOIN sites s ON s.id = a.site_id WHERE ($1::uuid IS NULL OR a.site_id = $1) AND a.site_id IN ${KNOWN}
+        ORDER BY a.category, lower(a.manufacturer), lower(a.name)`, [site]);
     return rows.map((r: { in_stock: number; min_quantity: number }) => ({ ...r, low: r.min_quantity > 0 && r.in_stock < r.min_quantity, empty: r.in_stock === 0 }));
   });
 
   app.get('/api/integration/stock/:id/devices', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    const site = await portalSite(siteQuery.parse(req.query).siteId);
     const { rows } = await pool.query(
-      `SELECT id, serial_no, ''::text AS asset_tag, NULL::date AS warranty_until FROM stock_devices WHERE article_id = $1 AND status = 'stock' ORDER BY lower(serial_no)`, [id]);
+      `SELECT id, serial_no, ''::text AS asset_tag, NULL::date AS warranty_until FROM stock_devices WHERE article_id = $1 AND status = 'stock'
+          AND article_id IN (SELECT id FROM stock_articles WHERE ($2::uuid IS NULL OR site_id = $2) AND site_id IN ${KNOWN}) ORDER BY lower(serial_no)`, [id, site]);
     return rows;
   });
 
   app.post('/api/integration/stock/issue', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = issueBody.parse(req.body);
     const by = `portal:${b.actor || 'unbekannt'}`.slice(0, 120);
+    const site = await portalSite(b.siteId);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       // Wiederholung derselben Ticketposition → vorhandene Buchung zurückgeben
       const dup = await client.query('SELECT id, kind, quantity, serial_no FROM stock_movements WHERE external_ref = $1', [b.ref]);
       if (dup.rows[0]) { await client.query('ROLLBACK'); return { duplicate: true, movement: dup.rows[0] }; }
-      const { rows: arts } = await client.query<{ name: string; serialized: boolean; quantity: number }>(
-        'SELECT name, serialized, quantity FROM stock_articles WHERE id = $1 FOR UPDATE', [b.articleId]);
+      const { rows: arts } = await client.query<{ name: string; serialized: boolean; quantity: number; site_id: string }>(
+        `SELECT name, serialized, quantity, site_id FROM stock_articles WHERE id = $1 AND site_id IN ${KNOWN} FOR UPDATE`, [b.articleId]);
       const a = arts[0];
       if (!a) throw notFound();
+      if (site && a.site_id !== site) throw new HttpError(409, 'Dieser Artikel gehört zum Lager einer anderen Dienststelle', 'stock_site');
       let serial = '';
       if (a.serialized) {
         if (!b.deviceId) throw new HttpError(400, 'Für diesen Artikel muss ein Gerät (Seriennummer) gewählt werden', 'stock_device_required');
@@ -164,9 +183,9 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
         await client.query('UPDATE stock_articles SET quantity = quantity - $2, updated_by = $3, updated_at = now() WHERE id = $1', [b.articleId, b.quantity, by]);
       }
       const { rows: mv } = await client.query(
-        `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, person_sub, ticket, note, created_by, external_ref)
-         VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,$10,$11) RETURNING id, kind, quantity, serial_no`,
-        [b.articleId, a.serialized ? b.deviceId : null, a.name, serial, a.serialized ? -1 : -b.quantity, b.person, b.personSub ?? null, b.ticket, b.note, by, b.ref]);
+        `INSERT INTO stock_movements (article_id, device_id, article_name, serial_no, kind, quantity, person, person_sub, ticket, note, created_by, external_ref, site_id)
+         VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, kind, quantity, serial_no`,
+        [b.articleId, a.serialized ? b.deviceId : null, a.name, serial, a.serialized ? -1 : -b.quantity, b.person, b.personSub ?? null, b.ticket, b.note, by, b.ref, a.site_id]);
       await client.query('COMMIT');
       await writeAudit(pool, req, { action: 'stock.integration.out', entityType: 'stock', entityId: b.deviceId ?? b.articleId,
         details: { name: a.name, serial, quantity: a.serialized ? 1 : b.quantity, person: b.person, ticket: b.ticket, actor: b.actor, ref: b.ref } });
@@ -180,19 +199,22 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
 
   // Für die Ticketansicht im Portal: was zu diesem Ticket ausgegeben wurde und was die anfragende Person noch hat
   app.get('/api/integration/stock/issued', async (req) => {
-    const q = z.object({ ticket: line(1, 60), sub: z.string().regex(/^[A-Za-z0-9._:@-]{1,64}$/).optional() }).parse(req.query);
+    const q = z.object({ ticket: line(1, 60), sub: z.string().regex(/^[A-Za-z0-9._:@-]{1,64}$/).optional(), siteId: uuid.optional() }).parse(req.query);
+    const site = await portalSite(q.siteId);
     const t = q.ticket.toLowerCase();
     const ticket = (await pool.query(
       `SELECT m.created_at, m.kind, m.article_name, m.serial_no, abs(m.quantity)::int AS quantity, m.person,
               CASE WHEN m.device_id IS NULL THEN NULL ELSE d.status END AS status_now,
               (d.status = 'issued' AND lower(d.assigned_ticket) = $1) AS still_out
          FROM stock_movements m LEFT JOIN stock_devices d ON d.id = m.device_id
-        WHERE lower(m.ticket) = $1 AND m.kind IN ('out','return') ORDER BY m.created_at DESC, m.id DESC LIMIT 100`, [t])).rows;
+        WHERE lower(m.ticket) = $1 AND m.kind IN ('out','return') AND ($2::uuid IS NULL OR m.site_id = $2) AND m.site_id IN ${KNOWN}
+        ORDER BY m.created_at DESC, m.id DESC LIMIT 100`, [t, site])).rows;
     const person = q.sub ? [
       ...(await pool.query(`SELECT 'device' AS type, a.name AS article_name, a.manufacturer, d.serial_no, d.assigned_at AS since, d.assigned_ticket AS ticket
-           FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE d.status = 'issued' AND d.assigned_sub = $1 ORDER BY d.assigned_at DESC`, [q.sub])).rows,
+           FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE d.status = 'issued' AND d.assigned_sub = $1
+            AND ($2::uuid IS NULL OR a.site_id = $2) AND a.site_id IN ${KNOWN} ORDER BY d.assigned_at DESC`, [q.sub, site])).rows,
       ...(await pool.query(`SELECT 'transponder' AS type, 'Transponder ' || number AS article_name, '' AS manufacturer, number AS serial_no, issued_at AS since, ticket
-           FROM transponders WHERE status IN ('issued','lost') AND holder_sub = $1 ORDER BY lower(number)`, [q.sub])).rows,
+           FROM transponders WHERE status IN ('issued','lost') AND holder_sub = $1 AND ($2::uuid IS NULL OR site_id = $2) AND site_id IN ${KNOWN} ORDER BY lower(number)`, [q.sub, site])).rows,
     ] : [];
     return { ticket, person };
   });

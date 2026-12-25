@@ -16,8 +16,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
+import { mustUser } from '../auth.js';
 import { notify } from '../notify.js';
-import { vaultVisible } from '../sites.js';
+import { HIDDEN, isMainPerson, siteAndMain, vaultNameCheck, vaultVisible } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 
@@ -29,6 +30,8 @@ type Db = pg.Pool | pg.PoolClient;
 export async function recordHit(db: Db, req: FastifyRequest | null, h: {
   tokenId: string | null; kind: 'ssh_user' | 'vault' | 'file'; at?: Date; hostId?: string | null; hostname?: string;
   actor: string; ip?: string | null; detail: string; fp?: Buffer | null;
+  /** Honeypot im Vault: dessen Dienststelle. Gemeldet wird dann nur ihr und der Haupt-Dienststelle. */
+  siteId?: string;
 }): Promise<boolean> {
   const ip = h.ip && isIP(h.ip) ? h.ip : null;
   const r = await db.query<{ id: string }>(
@@ -40,11 +43,11 @@ export async function recordHit(db: Db, req: FastifyRequest | null, h: {
   if (!id) return false;
   const where = h.hostname ? `${h.hostname}: ` : '';
   const what = h.kind === 'vault' ? 'Honeypot im Vault benutzt' : h.kind === 'file' ? 'Honeypot-Datei gelesen' : 'Anmeldeversuch mit Honeypot-Konto';
-  await notify(db, { audience: 'admin', kind: 'honeytoken.hit', severity: 'error',
+  for (const audience of h.siteId ? siteAndMain(h.siteId) : ['admin' as const]) await notify(db, { audience, kind: 'honeytoken.hit', severity: 'error',
     title: `ALARM ${where}${what}${h.actor ? ` (${h.actor})` : ''}`,
     body: [h.detail, ip ? `von ${ip}` : ''].filter(Boolean).join(' · '),
-    link: '/sicherheit/honeypot', dedupeKey: `honeytoken:${id}` });
-  await writeAudit(db, req, { action: 'honeytoken.hit', entityType: 'honeytoken', entityId: h.tokenId ?? undefined, outcome: 'denied',
+    link: '/sicherheit/honeypot', dedupeKey: `honeytoken:${id}:${audience}` });
+  await writeAudit(db, req, { action: 'honeytoken.hit', entityType: 'honeytoken', entityId: h.tokenId ?? undefined, siteId: h.siteId, outcome: 'denied',
     details: { kind: h.kind, host: h.hostname ?? '', actor: h.actor, ip: ip ?? '', detail: h.detail } });
   const entry = { honeytoken: { kind: h.kind, host: h.hostname ?? '', actor: h.actor, ip, detail: h.detail } };
   if (req) req.log.warn(entry, 'HONEYTOKEN HIT'); else console.warn(JSON.stringify({ level: 40, msg: 'HONEYTOKEN HIT', ...entry }));
@@ -57,11 +60,11 @@ export async function recordHit(db: Db, req: FastifyRequest | null, h: {
  */
 export async function vaultDecoyCheck(db: Db, req: FastifyRequest | null, itemId: string, what: string): Promise<void> {
   try {
-    const t = await db.query<{ id: string; name: string }>(
-      `SELECT h.id::text, v.name FROM honeytokens h JOIN vault_items v ON v.id = h.vault_item_id WHERE h.kind = 'vault' AND h.vault_item_id = $1`, [itemId]);
+    const t = await db.query<{ id: string; name: string; site_id: string }>(
+      `SELECT h.id::text, v.name, v.site_id FROM honeytokens h JOIN vault_items v ON v.id = h.vault_item_id WHERE h.kind = 'vault' AND h.vault_item_id = $1`, [itemId]);
     if (!t.rows[0]) return;
     const u = req?.user;
-    await recordHit(db, req, { tokenId: t.rows[0].id, kind: 'vault', actor: u ? (u.name || u.username) : 'unbekannt',
+    await recordHit(db, req, { tokenId: t.rows[0].id, siteId: t.rows[0].site_id, kind: 'vault', actor: u ? (u.name || u.username) : 'unbekannt',
       ip: req?.ip ?? null, detail: `${what}: „${t.rows[0].name}“` });
   } catch (err) {
     if (req) req.log.error({ err }, 'honeytoken check failed'); else console.error('honeytoken check failed', err);
@@ -112,7 +115,10 @@ const createBody = z.discriminatedUnion('kind', [
 export async function honeytokenRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
 
-  app.get('/api/security/decoys', { preHandler: requireAdmin }, async () => {
+  app.get('/api/security/decoys', { preHandler: requireAdmin }, async (req) => {
+    // Honeypots im Vault einer Dienststelle, die die Person nicht sehen darf: nur dass es sie gibt
+    const canSee = await vaultNameCheck(pool, mustUser(req));
+    const main = await isMainPerson(pool, mustUser(req));
     const tokens = await pool.query(
       `SELECT h.id, h.kind, h.username, h.vault_item_id, v.name AS vault_name, v.kind AS vault_kind, h.note, h.created_by, h.created_at,
               (SELECT count(*)::int FROM honeytoken_hits x WHERE x.token_id = h.id) AS hits,
@@ -121,11 +127,15 @@ export async function honeytokenRoutes(app: FastifyInstance, opts: { pool: pg.Po
         ORDER BY h.kind, lower(coalesce(h.username, v.name))`);
     const hits = await pool.query(
       `SELECT x.id::text, x.token_id, x.kind, x.at, x.host_id, x.hostname, x.actor, host(x.src_ip) AS src_ip, x.detail,
-              x.acknowledged_at, x.acknowledged_by, coalesce(h.username, v.name) AS token_label
+              x.acknowledged_at, x.acknowledged_by, coalesce(h.username, v.name) AS token_label, h.vault_item_id
          FROM honeytoken_hits x LEFT JOIN honeytokens h ON h.id = x.token_id LEFT JOIN vault_items v ON v.id = h.vault_item_id
         ORDER BY x.at DESC LIMIT 300`);
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM honeytoken_hits WHERE acknowledged_at IS NULL`);
-    return { tokens: tokens.rows, hits: hits.rows, open: open.rows[0]?.n ?? 0, retentionDays: HIT_RETENTION_DAYS };
+    return {
+      tokens: tokens.rows.map((t) => (t.kind !== 'vault' || canSee(t.vault_item_id) ? t : { ...t, vault_item_id: null, vault_name: HIDDEN, note: '', created_by: '' })),
+      hits: hits.rows.map(({ vault_item_id, ...x }) => (x.kind !== 'vault' || main || canSee(vault_item_id) ? x : { ...x, token_label: HIDDEN, actor: '', src_ip: null, detail: '' })),
+      open: open.rows[0]?.n ?? 0, retentionDays: HIT_RETENTION_DAYS,
+    };
   });
 
   app.post('/api/security/decoys', { preHandler: requireAdmin }, async (req, reply) => {

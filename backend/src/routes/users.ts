@@ -156,8 +156,10 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     const bastionRevoked = bastion && access === 'none' ? (await k.userGroups(id)).filter((p) => p === bastion.group || p.startsWith(`${bastion.group}/`)) : [];
     for (const path of bastionRevoked) await k.removeFromGroup(id, path);
     const revokedNames = bastionRevoked.map((p) => p.slice(p.lastIndexOf('/') + 1));
-    // Kein Admin mehr: auch keine Standorte im Vault (bei erneuter Vergabe neu zuordnen)
+    // Kein Admin mehr: auch keine Dienststellen im Vault (bei erneuter Vergabe neu zuordnen)
     if (before === 'admin') await pool.query('DELETE FROM site_admins WHERE sub = $1', [id]);
+    // Admins haben eigene Zuordnungen, ohne Zugang braucht es keine
+    if (access === 'admin' || access === 'none') await pool.query('DELETE FROM site_members WHERE sub = $1', [id]);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
     await k.logout(id).catch(() => undefined);
     const otpRequired = access !== 'none' ? await k.requireOtpSetup(id).catch(() => false) : false;
@@ -268,6 +270,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               o AS (DELETE FROM vault_totp WHERE sub = $1 RETURNING 1),
               u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
               sa AS (DELETE FROM site_admins WHERE sub = $1 RETURNING 1),
+              sm AS (DELETE FROM site_members WHERE sub = $1 RETURNING 1),
               p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),
               k AS (DELETE FROM vault_items WHERE (kind = 'ssh' OR rdp_only) AND owner_sub = $1 RETURNING 1),
               sn AS (DELETE FROM ssh_snippets WHERE owner_sub = $1 RETURNING 1),

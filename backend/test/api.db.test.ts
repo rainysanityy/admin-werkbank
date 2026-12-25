@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import pg from 'pg';
+import { allSites } from './siteHelper.js';
 import { mkdtempSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +42,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
     pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
+    await allSites(pool, 'sub-anna', 'sub-ben', 'sub-lea', 'sub-udo', 'sub-uhd');
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, auditKey: AUDIT_KEY, tls: { dir: TLS_DIR, proxyAddr: '127.0.0.1:1' },
       vaultCrypto: createVaultCrypto(null, null, null),

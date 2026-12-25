@@ -3,6 +3,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type pg from 'pg';
 import { cleanLine, forbidden, HttpError } from './util.js';
+import { notify } from './notify.js';
+import { siteOpen } from './siteGate.js';
+import { seesAll } from './sites.js';
 import { writeAudit } from './audit.js';
 
 export interface AuthUser {
@@ -15,6 +18,8 @@ export interface AuthUser {
   /** admin: alles; uhd: User-Help-Desk (Lager + freigegebene Werkzeuge); lead: Abteilungsleiter (nur freigegebene Werkzeuge);
    *  integration: Dienstkonto des Service-Portals */
   role: WerkbankRole;
+  /** Gehört zur Haupt-Dienststelle und sieht die ganze Werkbank; sonst nur die je Dienststelle getrennten Bereiche (siteGate.ts) */
+  main: boolean;
 }
 
 export type WerkbankRole = 'admin' | 'uhd' | 'lead' | 'extern' | 'integration';
@@ -133,7 +138,7 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
   const sid = typeof payload['sid'] === 'string' ? payload['sid'].slice(0, 100) : '';
   const roles = realmRoles(payload);
   if (isIntegration) {
-    return { user: { sub, username: `dienst:${username}`.slice(0, 120), name: 'Service-Portal (Kopplung)', email: null, sid: '', role: 'integration' },
+    return { user: { sub, username: `dienst:${username}`.slice(0, 120), name: 'Service-Portal (Kopplung)', email: null, sid: '', role: 'integration', main: false },
       allowed: roles.includes(opts.integration!.role), mfa: true };
   }
   // Bei mehreren Rollen gilt die weitreichendste: Admin vor UHD vor Abteilungsleiter
@@ -141,7 +146,7 @@ export async function verifyAccessToken(token: string, opts: AuthOptions): Promi
     : opts.uhdRole && roles.includes(opts.uhdRole) ? 'uhd'
       : opts.leadRole && roles.includes(opts.leadRole) ? 'lead'
         : opts.externRole && roles.includes(opts.externRole) ? 'extern' : null;
-  return { user: { sub, username, name, email, sid, role: role ?? 'uhd' }, allowed: role !== null, mfa: hasMfa(payload) };
+  return { user: { sub, username, name, email, sid, role: role ?? 'uhd', main: false }, allowed: role !== null, mfa: hasMfa(payload) };
 }
 
 /**
@@ -161,9 +166,16 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
     seen.set(key, now);
     pool.query(
       `INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1,$2,$3,$4)
-       ON CONFLICT (sub) DO UPDATE SET username = EXCLUDED.username, name = EXCLUDED.name, role = EXCLUDED.role, last_seen_at = now()`,
+       ON CONFLICT (sub) DO UPDATE SET username = EXCLUDED.username, name = EXCLUDED.name, role = EXCLUDED.role, last_seen_at = now()
+       RETURNING (xmax = 0) AS fresh`,
       [u.sub.slice(0, 100), u.username.slice(0, 120) || u.sub.slice(0, 100), u.name.slice(0, 160) || u.username.slice(0, 160), u.role],
-    ).catch((err: Error) => { seen.delete(key); app.log.warn({ err: err.name }, 'werkbank_people update failed'); });
+    ).then(async (res) => {
+      // Neue Person: ohne Dienststelle sieht sie weder Lager noch Vault, die Haupt-Dienststelle ordnet sie zu
+      if (res.rows[0]?.fresh && !(await pool.query('SELECT 1 FROM site_admins WHERE sub = $1 UNION ALL SELECT 1 FROM site_members WHERE sub = $1', [u.sub])).rowCount) {
+        await notify(pool, { audience: 'admin', kind: 'site.person', severity: 'info', title: `${u.name} ist noch keiner Dienststelle zugeordnet`,
+          body: 'Neu angemeldet. Unter Einstellungen → Dienststellen eintragen.', link: '/einstellungen/standorte', dedupeKey: `site.person:${u.sub}` });
+      }
+    }).catch((err: Error) => { seen.delete(key); app.log.warn({ err: err.name }, 'werkbank_people update failed'); });
   };
 
   app.addHook('onRequest', async (req: FastifyRequest) => {
@@ -223,6 +235,15 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
       }
     }
     remember(result.user);
+    if (r === 'integration') return;
+    result.user.main = await seesAll(pool, result.user);
+    if (!result.user.main && !siteOpen(req.method, req.url)) {
+      await writeAudit(pool, req, {
+        action: 'auth.denied', entityType: 'user', entityId: result.user.username, outcome: 'denied',
+        details: { reason: 'site_scope', role: r, route: req.routeOptions.url ?? req.url },
+      });
+      throw new HttpError(403, 'Dieser Bereich ist nur für die Haupt-Dienststelle freigegeben.', 'site_scope');
+    }
   });
 }
 

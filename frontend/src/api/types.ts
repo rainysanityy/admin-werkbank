@@ -70,10 +70,10 @@ export interface VaultItem {
   owner_name?: string | null; mine?: boolean;
   /** Kennwort für Remotedesktop gesperrt: nie mehr anzeigbar, nur das RDP-Gateway bekommt es */
   rdp_only?: boolean;
-  /** Standort: nur dessen Admins sehen den Eintrag */
+  /** Dienststelle: nur deren Admins sehen den Eintrag */
   site_id: string; site_name: string;
 }
-/** Vault: eigene Standorte und mögliche Ziele für eine Übergabe */
+/** Vault: eigene Dienststellen und mögliche Ziele für eine Übergabe */
 export interface VaultSites { mine: { id: string; name: string; active: boolean }[]; targets: { id: string; name: string; has_admins: boolean }[] }
 export type TransferStatus = 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired';
 export interface VaultTransfer {

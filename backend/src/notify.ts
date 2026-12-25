@@ -4,9 +4,10 @@ import { PATCH_NOTICE_SQL } from './routes/patches.js';
 import { DOC_REVIEW_SQL } from './routes/docs.js';
 import { CERT_SQL, certLink, certStep } from './routes/certs.js';
 import type { DbClient } from './db.js';
+import { vaultAudience } from './sites.js';
 import { cleanLine, cleanText } from './util.js';
 
-export type Audience = 'admin' | 'stock' | `site:${string}` | `user:${string}`;
+export type Audience = 'admin' | `stock:${string}` | `site:${string}` | `main:${string}` | `user:${string}`;
 export type Severity = 'info' | 'success' | 'warning' | 'error';
 
 export interface Notice {
@@ -22,7 +23,7 @@ export interface Notice {
 
 /** Artikel mit Mindestbestand > 0 und aktuellem Bestand (auch von der Startseite genutzt) */
 export const LOW_STOCK_SQL = `
-  SELECT a.id, a.name, a.category, a.min_quantity AS min_stock,
+  SELECT a.id, a.site_id, a.name, a.category, a.min_quantity AS min_stock,
          CASE WHEN a.serialized THEN (SELECT count(*)::int FROM stock_devices d WHERE d.article_id = a.id AND d.status = 'stock')
               ELSE a.quantity END AS available
     FROM stock_articles a WHERE a.min_quantity > 0`;
@@ -39,11 +40,11 @@ export async function notify(db: DbClient, n: Notice): Promise<void> {
   );
 }
 
-/** Zielgruppen, die eine Person sieht */
-export function audiencesFor(user: { role: string; username: string }, pages: { lager?: string } = {}): string[] {
+/** Zielgruppen, die eine Person sieht (Hinweise je Dienststelle: siteAudiences und stockAudiences in sites.ts) */
+/** „admin“ meint die ganze Werkbank (Server, Monitore, Anmeldungen) und geht deshalb nur an Admins der Haupt-Dienststelle. */
+export function audiencesFor(user: { role: string; username: string; main: boolean }): string[] {
   const own = `user:${user.username}`;
-  // Lager-Hinweise für alle Rollen, denen das Lager freigegeben ist (Rollenverwaltung)
-  return user.role === 'admin' ? ['admin', 'stock', own] : pages.lager ? ['stock', own] : [own];
+  return user.role === 'admin' && user.main ? ['admin', own] : [own];
 }
 
 /**
@@ -85,16 +86,16 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
     }
   }
   // Zertifikate: Vault, TLS-Monitore, gepinnte RDP-Zertifikate – Hinweis 30, 14 und 7 Tage vorher und nach Ablauf (je Stufe einmal)
-  const certs = await db.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string; name: string; host_name: string | null; days: number; site_id: string | null; site_name: string | null; site_admins: boolean }>(
+  const certs = await db.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string; name: string; host_name: string | null; days: number; site_id: string | null; site_name: string | null; }>(
     `SELECT x.source, x.id, x.name, x.host_name, x.site_id, s.name AS site_name,
-            EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = x.site_id) AS site_admins, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days
+            floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days
        FROM (${CERT_SQL}) x LEFT JOIN sites s ON s.id = x.site_id WHERE x.not_after < now() + interval '31 days'`);
   for (const c of certs.rows) {
     const step = certStep(c.days);
     if (!step) continue;
     await notify(db, {
-      // Vault-Zertifikate: nur die Admins des Standorts (hat er keine, alle Admins)
-      audience: c.site_id && c.site_admins ? `site:${c.site_id}` : 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
+      // Vault-Zertifikate: nur die Admins der Dienststelle (hat sie keine, die der Haupt-Dienststelle)
+      audience: c.source === 'vault' ? await vaultAudience(db, c.id) : 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
       title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tag${c.days === 1 ? '' : 'en'} ab: ${c.name}`,
       body: c.source === 'vault' ? `Eintrag im Vault (${c.site_name})` : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
       link: certLink(c),
@@ -112,38 +113,42 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
       link: `/werkzeuge/doku/${d.id}`, dedupeKey: soon ? `doc:review-soon:${d.id}:${d.due}` : `doc:review:${d.id}:${d.due}:${isoWeek(new Date())}` });
     count++;
   }
-  const low = await db.query<{ id: string; name: string; available: number; min_stock: number }>(`${LOW_STOCK_SQL}`);
+  // Lager: an die Leute der Dienststelle (hat sie keine, an die Haupt-Dienststelle)
+  const staffed = new Set((await db.query<{ site_id: string }>('SELECT site_id FROM site_admins UNION SELECT site_id FROM site_members')).rows.map((r) => r.site_id));
+  const main = (await db.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]?.id;
+  const stockAudience = (site: string): Audience => (staffed.has(site) ? `stock:${site}` : main && staffed.has(main) ? `stock:${main}` : 'admin');
+  const low = await db.query<{ id: string; site_id: string; name: string; available: number; min_stock: number }>(`${LOW_STOCK_SQL}`);
   const day = new Date().toISOString().slice(0, 10);
   for (const a of low.rows) {
     if (a.available >= a.min_stock) continue;
     await notify(db, {
-      audience: 'stock', kind: 'stock.low', severity: a.available === 0 ? 'error' : 'warning',
+      audience: stockAudience(a.site_id), kind: 'stock.low', severity: a.available === 0 ? 'error' : 'warning',
       title: a.available === 0 ? `Lager leer: ${a.name}` : `Lager knapp: ${a.name} (${a.available} von mind. ${a.min_stock})`,
       link: '/lager', dedupeKey: `stock:${a.id}:${a.available === 0 ? 'leer' : 'knapp'}:${day}`,
     });
     count++;
   }
   // Prognose: Artikel, die in den nächsten 14 Tagen voraussichtlich leer werden (einmal pro Woche)
-  const fc = await db.query<{ id: string; name: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(FORECAST_SQL);
+  const fc = await db.query<{ id: string; site_id: string; name: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(FORECAST_SQL);
   for (const a of fc.rows) {
     if (a.available === 0 || (a.min_quantity > 0 && a.available < a.min_quantity)) continue; // meldet schon „leer/knapp“
     const f = forecast({ available: a.available, min: a.min_quantity, used30: a.used30, used120: a.used120, outs: a.outs });
     if (f.daysLeft === null || f.daysLeft > 14) continue;
-    await notify(db, { audience: 'stock', kind: 'stock.forecast', severity: 'warning',
+    await notify(db, { audience: stockAudience(a.site_id), kind: 'stock.forecast', severity: 'warning',
       title: `Lager: ${a.name} reicht voraussichtlich nur noch ${f.daysLeft} Tag${f.daysLeft === 1 ? '' : 'e'}`,
       body: `Bestand ${a.available}, Verbrauch etwa ${f.perWeek.toLocaleString('de-DE')} pro Woche – rechtzeitig nachbestellen.`,
       link: '/lager/prognose', dedupeKey: `stock:forecast:${a.id}:${isoWeek(new Date())}` });
     count++;
   }
-  const tp = await db.query<{ id: string; number: string; holder: string; lost_unblocked: boolean; overdue: boolean; due_back: string | null }>(TRANSPONDER_NOTICE_SQL);
+  const tp = await db.query<{ id: string; site_id: string; number: string; holder: string; lost_unblocked: boolean; overdue: boolean; due_back: string | null }>(TRANSPONDER_NOTICE_SQL);
   for (const t of tp.rows) {
     if (t.lost_unblocked) {
-      await notify(db, { audience: 'stock', kind: 'transponder.lost', severity: 'error', title: `Transponder ${t.number} verloren – im Schließsystem sperren`,
+      await notify(db, { audience: stockAudience(t.site_id), kind: 'transponder.lost', severity: 'error', title: `Transponder ${t.number} verloren – im Schließsystem sperren`,
         body: t.holder ? `Zuletzt bei ${t.holder}. Nach dem Sperren „Gesperrt bestätigen“.` : 'Nach dem Sperren „Gesperrt bestätigen“.',
         link: '/lager/transponder', dedupeKey: `transponder:lost:${t.id}:${day}` });
       count++;
     } else if (t.overdue) {
-      await notify(db, { audience: 'stock', kind: 'transponder.overdue', severity: 'warning', title: `Transponder ${t.number}: Rückgabe überfällig`,
+      await notify(db, { audience: stockAudience(t.site_id), kind: 'transponder.overdue', severity: 'warning', title: `Transponder ${t.number}: Rückgabe überfällig`,
         body: t.holder ? `Ausgegeben an ${t.holder}` : '', link: '/lager/transponder', dedupeKey: `transponder:overdue:${t.id}:${isoWeek(new Date())}` });
       count++;
     }

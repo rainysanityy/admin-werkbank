@@ -210,7 +210,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | TOTP-Einrichtung eines Admins | bis zum Zurücksetzen bzw. Entzug der Rolle | Zurücksetzen in der Oberfläche |
 | Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage); stündlicher Löschlauf | automatisch |
 | Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | täglicher Löschlauf |
-| Übergaben zwischen Standorten: Metadaten (Absender, Entscheidung, Zweck, Zeiten) | 365 Tage nach der Übergabe | Löschlauf jede Minute; der verschlüsselte Inhalt sofort bei Abschluss |
+| Übergaben zwischen Dienststellen: Metadaten (Absender, Entscheidung, Zweck, Zeiten) | 365 Tage nach der Übergabe | Löschlauf jede Minute; der verschlüsselte Inhalt sofort bei Abschluss |
 | Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist (Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt); im Journal bis zur Löschung des Systems | Journal ist revisionssicher; bei Austritt Geräte zurücknehmen (Reiter *Personen*, Kachel *Rücknahme klären* zeigt gesperrte/gelöschte Konten mit Geräten); jährliche Durchsicht |
 | Übernahmeprotokolle mit Unterschrift | Nachweis über die Übergabe von Betriebsmitteln (Art. 6 Abs. 1 lit. b/c DSGVO i. V. m. § 26 BDSG bzw. Dienstvereinbarung); unveränderlich gespeichert, solange das Gerät im Bestand ist, danach Löschung im Rahmen der jährlichen Durchsicht | Unterschrift wird nur als Bild gespeichert (keine biometrischen Schreibdaten wie Druck/Geschwindigkeit), Zugriff nur mit Lager-Freigabe, Abruf protokolliert |
 | Türtransponder: aktuelle Ausgabe | solange der Transponder ausgegeben ist; bei Rückgabe wird die Person am Transponder entfernt | automatisch bei *Zurücknehmen* |
@@ -325,4 +325,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 1.6 | Dezember 2026 | Offboarding: Daten (Inventar wird nicht gespeichert, nur live gelesen), Betroffene, Löschung 400 Tage nach Abschluss |
 | 1.7 | Dezember 2026 | Container-Protokolle im Journal (Podman) |
 | 1.8 | Dezember 2026 | Honeypot-Treffer (Zweck, Daten, 365 Tage, nur Admins) |
-| 1.9 | Dezember 2026 | Übergaben zwischen Standorten: Metadaten 365 Tage |
+| 1.9 | Dezember 2026 | Übergaben zwischen Dienststellen: Metadaten 365 Tage |

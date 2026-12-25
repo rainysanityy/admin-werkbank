@@ -62,13 +62,13 @@ Das per Oberfläche hochgeladene Zertifikat kommt als PKCS#12 (.p12/.pfx). Akzep
 
 # Vault-Verschlüsselung im Detail
 
-## Austausch zwischen Standorten
+## Austausch zwischen Dienststellen
 
-Übergibt ein Standort einen Eintrag an einen anderen, entschlüsselt das Backend ihn im Arbeitsspeicher und versiegelt ihn zusammen mit den beschreibenden Feldern (Benutzer, URL, Beschreibung, Zertifikatsdaten) sofort neu. Es gelten dieselben Verfahren und derselbe Schlüssel wie für Vault-Einträge (OpenBao Transit bzw. AES-256-GCM), aber ein **eigener Kontext** `transfer:<Übergabe-ID>`: Das Paket lässt sich nicht als Vault-Eintrag entschlüsseln und keiner anderen Übergabe unterschieben. Beim Annehmen wird es unter der ID des neuen Eintrags erneut versiegelt.
+Übergibt eine Dienststelle einen Eintrag an eine andere, entschlüsselt das Backend ihn im Arbeitsspeicher und versiegelt ihn zusammen mit den beschreibenden Feldern (Benutzer, URL, Beschreibung, Zertifikatsdaten) sofort neu. Es gelten dieselben Verfahren und derselbe Schlüssel wie für Vault-Einträge (OpenBao Transit bzw. AES-256-GCM), aber ein **eigener Kontext** `transfer:<Übergabe-ID>`: Das Paket lässt sich nicht als Vault-Eintrag entschlüsseln und keiner anderen Übergabe unterschieben. Beim Annehmen wird es unter der ID des neuen Eintrags erneut versiegelt.
 
 * Das Paket besteht höchstens 7 Tage. Mit Annahme, Ablehnung, Widerruf oder Ablauf (Prüfung jede Minute) wird das Chiffrat gelöscht; eine Bedingung in der Datenbank (`vault_transfers`) erzwingt das. In vorhandenen Datenbanksicherungen bleibt es bis zu deren Löschung verschlüsselt enthalten.
 * Name, Art, Zweck, Absender und Frist stehen im Klartext, damit der Zielstandort entscheiden kann.
-* **Grenze:** Die Trennung nach Standorten ist eine Zugriffsregel der Anwendung, keine eigene Verschlüsselung je Standort. Wer Server und Transit-Schlüssel beherrscht, könnte Einträge aller Standorte entschlüsseln.
+* **Grenze:** Die Trennung nach Dienststellen ist eine Zugriffsregel der Anwendung, keine eigene Verschlüsselung je Dienststelle. Wer Server und Transit-Schlüssel beherrscht, könnte Einträge aller Dienststellen entschlüsseln.
 
 ## Zertifikate aus dem Vault ausrollen
 
@@ -229,4 +229,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 0.9 | Dezember 2026 | Datei-Konverter entfernt; Dokumentation ohne neue Dateien |
 | 1.0 | Dezember 2026 | Container-Netz unter Podman |
 | 1.1 | Dezember 2026 | Geheimnisse mit systemd-creds/TPM, age-Notfallkopie |
-| 1.2 | Dezember 2026 | Austausch von Vault-Einträgen zwischen Standorten (eigener Kontext, Löschung bei Abschluss) |
+| 1.2 | Dezember 2026 | Austausch von Vault-Einträgen zwischen Dienststellen (eigener Kontext, Löschung bei Abschluss) |

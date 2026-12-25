@@ -85,7 +85,7 @@ function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites
           <input id="v-name" className="input" value={n.name} onChange={(e) => set('name', e.target.value)}
             placeholder={n.kind === 'smime' ? 'z. B. Funktionspostfach IT' : n.kind === 'tls' ? 'z. B. intranet.example.local' : 'z. B. iDRAC srv-db01'} /></div>
         {sites.length > 1 ? (
-          <div className="field"><label htmlFor="v-site">Standort</label>
+          <div className="field"><label htmlFor="v-site">Dienststelle</label>
             <select id="v-site" className="select" value={siteId} onChange={(e) => set('siteId', e.target.value)}>
               {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         ) : null}
@@ -253,7 +253,7 @@ function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred 
         }}><Icon name="delete" size={20} /> Löschen</button>
         <span className="grow" />
         <button className="btn outlined" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
-        {canTransfer(item) && sites?.targets.some((s) => s.id !== item.site_id) ? <button className="btn tonal" onClick={() => setHanding(true)}><Icon name="arrows_exchange" size={20} /> An Standort übergeben</button> : null}
+        {canTransfer(item) && sites?.targets.some((s) => s.id !== item.site_id) ? <button className="btn tonal" onClick={() => setHanding(true)}><Icon name="arrows_exchange" size={20} /> An Dienststelle übergeben</button> : null}
         {isCert ? <button className="btn tonal" onClick={() => setSharing(true)} title="Per Einmal-Link und PIN an Personen ohne Konto geben"><Icon name="share" size={20} /> Bereitstellen</button> : null}
         {isCert ? <button className="btn outlined" onClick={() => void api.download(`/api/vault/${item.id}/cert.pem`, undefined, `${item.name}.pem`)}><Icon name="download" size={20} /> Zertifikat (.pem)</button> : null}
         <button className="btn filled" onClick={onClose}>Schließen</button>
@@ -262,7 +262,7 @@ function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred 
         {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> RDP-Zugang</span> : null}
         {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
       <dl className="kv">
-        <dt>Standort</dt><dd>{item.site_name}</dd>
+        <dt>Dienststelle</dt><dd>{item.site_name}</dd>
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
         {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
         {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
@@ -440,10 +440,10 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       <nav className="tabs" aria-label="Bereiche">
         <Link to="/vault" className="tab" aria-current={exchange ? undefined : 'page'}><Icon name="lock" size={20} /> Einträge</Link>
         <Link to="/vault?bereich=austausch" className="tab" aria-current={exchange ? 'page' : undefined}><Icon name="arrows_exchange" size={20} /> Austausch
-          {waiting ? <span className="chip tone-primary" title="Übergaben, die auf deinen Standort warten">{waiting}</span> : null}</Link>
+          {waiting ? <span className="chip tone-primary" title="Übergaben, die auf deine Dienststelle warten">{waiting}</span> : null}</Link>
       </nav>
-      {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keinem Standort zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
-        {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Standorte</Link> ein.</div></div> : null}
+      {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keiner Dienststelle zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
+        {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Dienststellen</Link> ein.</div></div> : null}
       {exchange ? <ExchangeView list={transfers} onChanged={reload} onOpenItem={(id) => setParams({ id })} /> : <>
       <VaultStatusBanner status={status} />
       <BaoSetup status={status} onDone={onSealed} />
@@ -471,8 +471,8 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         <Segmented<Filter> label="Art" value={filter} onChange={setFilter} options={[
           { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
         {mySites.length > 1 ? (
-          <select className="select site-filter" aria-label="Standort" value={site} onChange={(e) => setSite(e.target.value)}>
-            <option value="">Alle Standorte</option>{mySites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <select className="select site-filter" aria-label="Dienststelle" value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="">Alle Dienststellen</option>{mySites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         ) : null}
       </div>
       {loading && !data ? <ListSkeleton /> : null}

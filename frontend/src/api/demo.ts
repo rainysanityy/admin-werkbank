@@ -117,7 +117,7 @@ const VAULT: VaultItem[] = [
   v({ id: 'v8', kind: 'note', name: 'Notfallhandbuch: Wiederanlauf Portal', secret_fields: ['text'], tags: ['notfall'], description: 'Reihenfolge und Zugangsdaten für den Wiederanlauf' }),
 ];
 
-// Standorte und Austausch
+// Dienststellen und Austausch
 const SITES: SiteEntry[] = [
   { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, admins: [
     { sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel', added_by: 'system', added_at: ago(60 * 24 * 9) }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster', added_by: 'system', added_at: ago(60 * 24 * 9) }] },

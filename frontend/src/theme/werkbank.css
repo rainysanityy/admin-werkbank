@@ -1159,7 +1159,7 @@ tr.nhs-act-archivieren td:first-child { box-shadow: inset 4px 0 0 var(--md-sys-c
   box-shadow: var(--md-sys-elevation-2, 0 2px 8px rgba(0,0,0,.25)); overflow: auto; }
 
 /* ---------------------------------------------------------------- Vault-Hygiene */
-/* Vault: Austausch zwischen Standorten */
+/* Vault: Austausch zwischen Dienststellen */
 .transfer-row > div { min-width: 0; }
 .transfer-row > .row { flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 700px) {

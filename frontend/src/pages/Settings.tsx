@@ -501,11 +501,11 @@ function pubKey(m: StatusPageMonitor) { return [m.id, m.public_name, m.public_gr
 export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 'sites' | 'hardening' | 'status' | 'certificate' | 'audit' }) {
   return (
     <>
-      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Standorte, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
+      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Dienststellen, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/einstellungen" end className="tab"><Icon name="users_group" size={20} /> Nutzer</NavLink>
         <NavLink to="/einstellungen/rollen" className="tab"><Icon name="shield_lock" size={20} /> Rollen</NavLink>
-        <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Standorte</NavLink>
+        <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Dienststellen</NavLink>
         <NavLink to="/einstellungen/protokoll" className="tab"><Icon name="history" size={20} /> Protokoll</NavLink>
         <NavLink to="/einstellungen/haertung" className="tab"><Icon name="shield_check" size={20} /> Härtung</NavLink>
         <NavLink to="/einstellungen/statusseite" className="tab"><Icon name="world" size={20} /> Statusseite</NavLink>

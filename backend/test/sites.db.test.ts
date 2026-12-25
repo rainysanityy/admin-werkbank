@@ -1,6 +1,6 @@
 /**
  * Standorte, Trennung im Vault und Austausch gegen eine echte PostgreSQL.
- * Anna gehört zu A, Ben zu B, Cora zu keinem Standort. Läuft nur mit TEST_DB_HOST (CI-Job „Datenbank“).
+ * Anna gehört zu A, Ben zu B, Cora zu keiner Dienststelle, Gina zur Haupt-Dienststelle. Läuft nur mit TEST_DB_HOST (CI-Job „Datenbank“).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
@@ -22,7 +22,7 @@ const tag = `o${Date.now().toString(36)}`;
 const p12 = readFileSync(join(__dirname, 'fixtures/ec-aes.p12')).toString('base64');
 type Row = Record<string, unknown> & { id: string; name: string };
 
-describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
+describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () => {
   let app: FastifyInstance;
   let pool: pg.Pool;
   let key: KeyLike;
@@ -54,6 +54,12 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
   const bell = async (who: string) => ((await call(who, 'GET', '/api/notifications?limit=100')).body.items as { title: string }[]).map((n) => n.title);
   const enc = async (id: string) => (await pool.query('SELECT status, enc_data, enc_key_id, source_deleted FROM vault_transfers WHERE id = $1', [id])).rows[0];
 
+  /** Aktion als Mitglied der Haupt-Dienststelle (Server, Honeypots und Ausrollen gibt es nur dort) */
+  const asMain = async <T>(who: string, fn: () => Promise<T>): Promise<T> => {
+    await pool.query(`INSERT INTO site_admins (site_id, sub, added_by) SELECT id, $1, 'test' FROM sites WHERE is_main`, [sub(who)]);
+    try { return await fn(); } finally { await pool.query('DELETE FROM site_admins WHERE sub = $1 AND site_id = (SELECT id FROM sites WHERE is_main)', [sub(who)]); }
+  };
+
   beforeAll(async () => {
     const kp = await generateKeyPair('RS256'); key = kp.privateKey;
     const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
@@ -61,12 +67,13 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 6, options: '-c search_path=werkbank' });
     const mk = async (n: string) => (await pool.query<{ id: string }>('INSERT INTO sites (name, sort_order) VALUES ($1, 90) RETURNING id', [`${n} ${tag}`])).rows[0]!.id;
     A = await mk('A'); B = await mk('B'); C = await mk('C');
-    for (const w of ['anna', 'ben', 'cora', 'dora']) {
+    for (const w of ['anna', 'ben', 'cora', 'dora', 'gina']) {
       await pool.query(`INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1, $2, $3, 'admin')`, [sub(w), `${w}-${tag}`, `${w} ${tag}`]);
       await unlock(w);
     }
     await unlock('uhd');
     await pool.query(`INSERT INTO site_admins (site_id, sub, added_by) VALUES ($1, $2, 'test'), ($3, $4, 'test')`, [A, sub('anna'), B, sub('ben')]);
+    await pool.query(`INSERT INTO site_admins (site_id, sub, added_by) SELECT id, $1, 'test' FROM sites WHERE is_main`, [sub('gina')]);
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, vaultCrypto: crypto, vaultLock: { required: true, minutes: 10 },
       tls: { dir: mkdtempSync(join(tmpdir(), 'wb-tls-')), proxyAddr: '127.0.0.1:1' }, deployTargets: [`ziel-${tag}`],
@@ -91,7 +98,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
         ['PUT', `/api/vault/${id}/deploy`, { targets: [`ziel-${tag}`] }], ['POST', `/api/vault/${id}/transfers`, { to_site: B, purpose: 'x' }],
         ['DELETE', `/api/vault/shares/${share.body.id}`], ['POST', '/api/security/decoys', { kind: 'vault', vault_item_id: id }],
       ] as ['GET' | 'POST' | 'PUT' | 'DELETE', string, unknown?][]) {
-        expect({ url, who, status: (await call(who, m, url, body)).status }).toEqual({ url, who, status: 404 });
+        expect({ url, who, status: (await call(who, m, url, body)).status }).toEqual({ url, who, status: /deploy|decoys/.test(url) ? 403 : 404 });
       }
       const text = JSON.stringify([(await call(who, 'GET', `/api/search?q=${tag}`)).body, (await call(who, 'GET', '/api/certs')).body, (await call(who, 'GET', '/api/home')).body.certs,
         (await call(who, 'GET', '/api/dashboard')).body.expiringCerts, (await call(who, 'GET', '/api/vault/hygiene')).body]);
@@ -102,7 +109,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
     expect((await call('uhd', 'GET', '/api/vault/transfers')).status).toBe(403);
     expect((await call('uhd', 'GET', '/api/sites')).status).toBe(403);
     expect((await pool.query('SELECT name, updated_at FROM vault_items WHERE id = $1', [id])).rows[0]).toEqual(before);
-    expect(JSON.stringify((await call('anna', 'GET', '/api/certs')).body)).toContain(`Zert ${tag}`);
+    expect(JSON.stringify((await asMain('anna', () => call('anna', 'GET', '/api/certs'))).body)).toContain(`Zert ${tag}`);
     expect((await call('anna', 'DELETE', `/api/vault/shares/${share.body.id}`)).status).toBe(200);
   });
 
@@ -118,7 +125,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
 
   it('selbst angelegtes Kennwort ist nach dem Ausscheiden aus dem Standort nicht mehr für RDP nutzbar', async () => {
     const id = await pw('ben', 'RDP-Wahl', B);
-    const creds = async () => ((await call('ben', 'GET', '/api/rdp/credentials')).body as Row[]).map((x) => x.id);
+    const creds = async () => ((await asMain('ben', () => call('ben', 'GET', '/api/rdp/credentials'))).body as Row[]).map((x) => x.id);
     expect(await creds()).toContain(id);
     await pool.query('UPDATE vault_items SET site_id = $2 WHERE id = $1', [id, A]);
     expect(await creds()).not.toContain(id);
@@ -187,9 +194,12 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
     for (const k of ['cert_sha256', 'cert_not_after', 'cert_not_before', 'cert_subject', 'secret_fields']) expect(got[k]).toEqual(zert[k]);
     expect((await call('ben', 'GET', `/api/vault/${got.id}/cert.pem`)).body).toContain('BEGIN CERTIFICATE');
     expect((await pool.query('SELECT vault_item_id FROM cert_deployments WHERE target = $1', [`ziel-${tag}`])).rows[0].vault_item_id).toBe(zert.id);
-    expect((await call('ben', 'PUT', `/api/vault/${got.id}/deploy`, { targets: [`ziel-${tag}`] })).body.error).toBe('deploy_site');
-    expect((await call('ben', 'POST', `/api/vault/deploy/ziel-${tag}/retry`)).body.error).toBe('deploy_site');
-    expect((await call('ben', 'POST', `/api/vault/deploy/ziel-${tag}/rollback`)).body.error).toBe('deploy_site');
+    expect((await call('ben', 'POST', `/api/vault/deploy/ziel-${tag}/retry`)).body.error).toBe('site_scope');
+    await asMain('ben', async () => {
+      expect((await call('ben', 'PUT', `/api/vault/${got.id}/deploy`, { targets: [`ziel-${tag}`] })).body.error).toBe('deploy_site');
+      expect((await call('ben', 'POST', `/api/vault/deploy/ziel-${tag}/retry`)).body.error).toBe('deploy_site');
+      expect((await call('ben', 'POST', `/api/vault/deploy/ziel-${tag}/rollback`)).body.error).toBe('deploy_site');
+    });
     await pool.query('DELETE FROM cert_deployments WHERE target = $1', [`ziel-${tag}`]);
 
     const del = async (change: boolean) => {
@@ -247,18 +257,53 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
   it('Zuordnung: nicht sich selbst, entfernen nur als Admin des Standorts, letzter Admin bleibt', async () => {
     const add = (who: string, site: string, whom: string) => call(who, 'POST', `/api/sites/${site}/admins`, { sub: sub(whom) });
     const del = (who: string, site: string, whom: string) => call(who, 'DELETE', `/api/sites/${site}/admins/${sub(whom)}`);
-    expect((await add('cora', A, 'cora')).body.error).toBe('site_self');
+    expect((await add('cora', A, 'cora')).body.error).toBe('site_forbidden');
+    expect((await add('gina', A, 'gina')).body.error).toBe('site_self');
     expect((await del('cora', A, 'anna')).body.error).toBe('site_forbidden');
     expect((await del('anna', A, 'anna')).body.error).toBe('site_last_admin');
     expect((await add('anna', A, 'uhd')).body.error).toBe('site_not_admin');
-    // leerer Standort lässt sich übernehmen, danach nicht mehr
-    expect((await add('dora', C, 'dora')).status).toBe(201);
-    expect((await add('cora', C, 'cora')).body.error).toBe('site_self');
+    // leere Dienststelle: nur die Haupt-Dienststelle ordnet zu, auch sich selbst
+    expect((await add('dora', C, 'dora')).body.error).toBe('site_forbidden');
+    expect((await add('gina', C, 'gina')).status).toBe(201);
+    // niemand trägt über Bande jemanden in der Haupt-Dienststelle ein
+    const main = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]!.id;
+    expect((await add('ben', main, 'anna')).body.error).toBe('site_forbidden');
+    expect((await call('ben', 'POST', '/api/sites', { name: `X ${tag}` })).body.error).toBe('site_main_only');
+    const seen = (await call('ben', 'GET', '/api/sites')).body;
+    expect(seen.sites.map((s: Row) => s.id)).toEqual([B]);
+    expect(seen.main).toBe(false);
+    expect((await call('gina', 'GET', '/api/sites')).body.sites.length).toBeGreaterThan(3);
     expect((await add('anna', A, 'cora')).status).toBe(201);
-    expect(await bell('ben')).toContain(`cora ${tag} ist jetzt Admin am Standort A ${tag}`);
+    for (const w of ['anna', 'gina']) expect(await bell(w)).toContain(`cora ${tag} ist jetzt Admin an der Dienststelle A ${tag}`);
+    expect(await bell('ben')).not.toContain(`cora ${tag} ist jetzt Admin an der Dienststelle A ${tag}`);
     expect((await names('cora')).length).toBeGreaterThan(0);
     expect((await del('cora', A, 'cora')).status).toBe(200);
     expect((await pool.query(`SELECT 1 FROM audit_log WHERE action IN ('site.admin.add','site.admin.remove') AND entity_id = $1`, [A])).rowCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('Protokoll, Ausrollen und Honeypots nennen fremden Admins keine Einträge; die Haupt-Dienststelle sieht das Protokoll ganz', async () => {
+    const id = await pw('anna', 'Verborgen', A);
+    await call('anna', 'POST', `/api/vault/${id}/reveal`);
+    const dep = ((await call('anna', 'GET', '/api/vault')).body as Row[]).find((x) => x.name === `Zert ${tag}`)!;
+    await pool.query('INSERT INTO cert_deployments (target, vault_item_id, assigned_by) VALUES ($1, $2, $3)', [`ziel-${tag}`, dep.id, 'test']);
+    await pool.query(`INSERT INTO cert_rollouts (id, target, vault_item_id, item_name, sha256, kind, status, message, started_by) VALUES ($1, $2, $3, $4, '', 'manual', 'ok', $4, 'anna')`,
+      [randomUUID(), `ziel-${tag}`, dep.id, `Zert ${tag}`]);
+    expect((await asMain('anna', () => call('anna', 'POST', '/api/security/decoys', { kind: 'vault', vault_item_id: id }))).status).toBe(201);
+    await call('anna', 'POST', `/api/vault/${id}/reveal`);
+    const read = async (who: string) => JSON.stringify([(await call(who, 'GET', '/api/audit?pageSize=100')).body, (await call(who, 'GET', '/api/audit?pageSize=100&entity=vault')).body,
+      (await call(who, 'GET', '/api/admin/cert-rollouts')).body, (await call(who, 'GET', '/api/security/decoys')).body, (await call(who, 'GET', '/api/home')).body, await bell(who)]);
+    for (const who of ['anna', 'gina']) expect(await read(who)).toContain(`Verborgen ${tag}`);
+    // „iDRAC“ hat A an B übergeben, den eigenen Eintrag darf B kennen
+    for (const who of ['ben', 'cora']) for (const secret of ['Verborgen', 'Regeln']) expect(await read(who)).not.toContain(`${secret} ${tag}`);
+    expect(await read('ben')).toContain(`iDRAC ${tag}`);
+    expect(await read('cora')).not.toContain(`Zert ${tag}`);
+    expect((await call('ben', 'GET', '/api/audit')).body.limited).toBe(true);
+    expect((await call('ben', 'GET', '/api/audit/export')).body.error).toBe('site_main_only');
+    expect((await call('gina', 'GET', '/api/audit/export')).status).toBe(200);
+    // Vault-Inhalte bleiben auch für die Haupt-Dienststelle getrennt
+    expect((await call('gina', 'POST', `/api/vault/${id}/reveal`)).status).toBe(404);
+    await pool.query('DELETE FROM honeytokens WHERE vault_item_id = $1', [id]);
+    await pool.query('DELETE FROM cert_deployments WHERE target = $1', [`ziel-${tag}`]);
   });
 
   it('Zertifikatswarnung geht nur an die Admins des Standorts', async () => {
@@ -269,9 +314,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
     expect(hit(await bell('cora'))).toBe(false);
   });
 
-  it('Portal schickt die Standortliste: stabile Kennung, Umbenennen, Namenstausch, Wegfall; Zuordnungen bleiben', async () => {
-    expect((await call('anna', 'POST', '/api/sites', { name: `D ${tag}` })).status).toBe(201);
-    expect((await call('anna', 'POST', '/api/sites', { name: `d ${tag}` })).body.error).toBe('site_exists');
+  it('Portal schickt die Liste der Dienststellen: stabile Kennung, Umbenennen, Namenstausch, Wegfall; Zuordnungen bleiben', async () => {
+    expect((await call('gina', 'POST', '/api/sites', { name: `D ${tag}` })).status).toBe(201);
+    expect((await call('gina', 'POST', '/api/sites', { name: `d ${tag}` })).body.error).toBe('site_exists');
     expect((await call('anna', 'POST', '/api/integration/sites', { sites: [{ id: randomUUID(), name: 'x', active: true }] })).status).toBe(403);
     // alle vorhandenen Standorte mitschicken, damit andere Tests weiterlaufen
     const cur = (await pool.query<{ name: string; active: boolean }>('SELECT name, active FROM sites')).rows.map((s) => ({ id: randomUUID(), ...s }));
@@ -279,8 +324,21 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
       expect((await portal({ sites: [] })).status).toBe(400);
       expect((await portal({ sites: cur })).status).toBe(200);
       expect((await portal({ sites: cur })).body.changed).toBe(0);
-      expect((await call('anna', 'POST', '/api/sites', { name: `E ${tag}` })).body.error).toBe('site_portal');
-      expect((await call('anna', 'PUT', `/api/sites/${A}`, { name: `Z ${tag}` })).body.error).toBe('site_portal');
+      // reine Werkbank-Dienststelle: das Portal kennt sie nicht und lässt sie in Ruhe
+      const own = (await call('gina', 'POST', '/api/sites', { name: `Eigen ${tag}` })).body.id as string;
+      expect((await portal({ sites: cur })).body.changed).toBe(0);
+      expect((await call('gina', 'GET', '/api/sites')).body.sites.find((x: Row) => x.id === own)).toMatchObject({ portal: false, active: true });
+      expect((await call('gina', 'PUT', `/api/sites/${own}`, { name: `Eigen2 ${tag}` })).status).toBe(200);
+      // im Portal auf denselben Namen umbenannt: beide bleiben; neu angelegt mit gleichem Namen: verbunden
+      const toOwn = cur.map((x) => (x.name === `C ${tag}` ? { ...x, name: `Eigen2 ${tag}` } : x));
+      expect((await portal({ sites: toOwn })).status).toBe(200);
+      expect((await portal({ sites: toOwn })).body.changed).toBe(0);
+      expect((await pool.query('SELECT name FROM sites WHERE id = $1', [C])).rows[0].name).toBe(`Eigen2 ${tag} (Portal)`);
+      const linked = { id: randomUUID(), name: ` eigen2 ${tag}`, active: true };
+      expect((await portal({ sites: [...cur, linked] })).status).toBe(200);
+      expect((await pool.query('SELECT portal_id FROM sites WHERE id = $1', [own])).rows[0].portal_id).toBe(linked.id);
+      cur.push({ ...linked, name: linked.name.trim() });
+      expect((await call('gina', 'PUT', `/api/sites/${A}`, { name: `Z ${tag}` })).body.error).toBe('site_portal');
       const swap = cur.filter((s) => s.name !== `D ${tag}`).map((s) => ({ ...s, name: s.name === `A ${tag}` ? `B ${tag}` : s.name === `B ${tag}` ? `A ${tag}` : s.name }));
       expect((await portal({ sites: [...swap, { id: randomUUID(), name: `D ${tag}`, active: true }] })).status).toBe(200);
       const rows = (await pool.query<Row & { active: boolean }>('SELECT id, name, active FROM sites WHERE name LIKE $1', [`%${tag}%`])).rows;
@@ -290,5 +348,27 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Standorte und Austausch', () => {
       expect((await pool.query('SELECT sub FROM site_admins WHERE site_id = $1', [A])).rows).toEqual([{ sub: sub('anna') }]);
       expect(await names('ben')).not.toEqual(await names('anna'));
     } finally { await pool.query('UPDATE sites SET portal_id = NULL'); }
+  });
+
+  it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
+    const routes: string[] = ['/api/hosts', '/api/subnets', '/api/monitors', '/api/dashboard', '/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
+      '/api/patches', '/api/security/hosts', '/api/security/logins', '/api/security/decoys', '/api/recordings', '/api/rdp/credentials', '/api/ssh/keys', '/api/certs', '/api/maintenance', '/api/access-reviews',
+      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/hosts/export.csv',
+      '/api/vault/openbao', '/api/vault/../hosts', '/api/vault/%2e%2e/hosts', '/api//hosts', '/api/gibt-es-nicht'];
+    for (const url of routes) for (const who of ['ben', 'cora']) expect({ url, status: (await call(who, 'GET', url)).status }).toEqual({ url, status: 403 });
+    expect((await call('gina', 'GET', '/api/hosts')).status).toBe(200);
+    await pool.query(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, '10.98.0.9', 'vm')`, [`geheim-${tag}`]);
+    await pool.query(`INSERT INTO notifications (audience, kind, title) VALUES ('admin', 'monitor.down', $1)`, [`Ausfall ${tag}`]);
+    const found = async (who: string) => ((await call(who, 'GET', `/api/search?q=geheim-${tag}`)).body.results as unknown[]).length;
+    expect([await found('gina'), await found('ben')]).toEqual([1, 0]);
+    expect(await bell('gina')).toContain(`Ausfall ${tag}`);
+    expect(await bell('ben')).not.toContain(`Ausfall ${tag}`);
+    const home = (await call('ben', 'GET', '/api/home')).body;
+    for (const k of ['monitors', 'inventory', 'hardening', 'tasks', 'meetings', 'team_today', 'team_tasks', 'doc_reviews']) expect(home[k] ?? null).toBeNull();
+    expect(home.main).toBe(false);
+    // Personenauswahl und Vault-Codes: niemand von anderen Dienststellen
+    const people = (await call('ben', 'GET', '/api/sites')).body;
+    expect(JSON.stringify([people.people, people.staff])).not.toContain(`gina-${tag}`);
+    await pool.query('DELETE FROM hosts WHERE hostname = $1', [`geheim-${tag}`]);
   });
 });

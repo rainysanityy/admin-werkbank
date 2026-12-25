@@ -33,10 +33,8 @@ describe('Härtungsübersicht', () => {
 
 describe('Glocke', () => {
   it('Zielgruppen je Rolle', () => {
-    expect(audiencesFor({ role: 'admin', username: 'a' })).toEqual(['admin', 'stock', 'user:a']);
-    expect(audiencesFor({ role: 'uhd', username: 'u' }, { lager: 'write' })).toEqual(['stock', 'user:u']);
-    expect(audiencesFor({ role: 'lead', username: 'l' }, { lager: 'read' })).toEqual(['stock', 'user:l']);
-    expect(audiencesFor({ role: 'uhd', username: 'u' })).toEqual(['user:u']);
+    expect(audiencesFor({ role: 'admin', username: 'a', main: true })).toEqual(['admin', 'user:a']);
+    expect(audiencesFor({ role: 'uhd', username: 'u', main: true })).toEqual(['user:u']);
   });
 });
 

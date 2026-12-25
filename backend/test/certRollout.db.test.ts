@@ -193,12 +193,13 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
   it('Ziel mit Zertifikat eines anderen Standorts: kein automatisches Umstellen, kein Zurückrollen', async () => {
     const own = (await pool.query<{ id: string }>(`SELECT id FROM vault_items WHERE name = 'Portal 2027' ORDER BY created_at DESC LIMIT 1`)).rows[0]!.id;
     const site = (await pool.query<{ id: string }>(`INSERT INTO sites (name) VALUES ($1) RETURNING id`, [`Fremd ${Date.now()}`])).rows[0]!.id;
+    const main = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]!.id;
     // ein fremder Standort ohne diese Person; dessen Zertifikat ist auf beiden Zielen und schon abgelaufen (ein neues wäre „neuer“)
     await pool.query(`UPDATE vault_items SET site_id = $2, cert_not_after = now() - interval '1 day' WHERE id = $1`, [own, site]);
     for (const t of ['werkbank', 'portal']) {
       await pool.query(`INSERT INTO cert_deployments (target, vault_item_id, assigned_by) VALUES ($1, $2, 'test') ON CONFLICT (target) DO UPDATE SET vault_item_id = EXCLUDED.vault_item_id`, [t, own]);
     }
-    const upload = () => call('POST', '/api/vault', { kind: 'tls', name: 'Portal neu', secret: { p12: fixture('ec-aes.p12'), p12Password: 'Geheim123!' } });
+    const upload = () => call('POST', '/api/vault', { kind: 'tls', name: 'Portal neu', site_id: main, secret: { p12: fixture('ec-aes.p12'), p12Password: 'Geheim123!' } });
     expect((await upload()).body.rollout).toEqual([]);
     expect((await call('POST', '/api/vault/deploy/portal/rollback', {})).body.error).toBe('deploy_site');
     expect((await call('POST', '/api/vault/deploy/portal/retry', {})).body.error).toBe('deploy_site');
