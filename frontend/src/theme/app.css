@@ -294,7 +294,7 @@ dl.kv dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
 .tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--md-sys-color-outline-variant); margin-bottom: 24px; }
 .tab { position: relative; padding: 14px 20px; color: var(--md-sys-color-on-surface-variant); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; display: inline-flex; gap: 8px; align-items: center; }
 .tab[aria-current='page'] { color: var(--md-sys-color-primary); }
-.tab[aria-current='page']::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-sys-color-primary); }
+.tab[aria-current='page']::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-sys-color-primary); }
 
 /* ---------------- Skeleton / Fortschritt ----------------------------------- */
 .skeleton { position: relative; overflow: hidden; background: var(--md-sys-color-surface-container-high); border-radius: var(--md-sys-shape-corner-medium); }
