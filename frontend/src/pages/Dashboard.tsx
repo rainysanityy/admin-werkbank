@@ -1,4 +1,4 @@
-import { useCanEdit } from '../auth/AuthProvider';
+import { SitePicker, SiteRequired, useSites } from '../components/sites';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -11,7 +11,7 @@ import { MonitorForm } from './MonitorForm';
 
 type Filter = 'all' | 'problems';
 
-function MonitorCard({ m }: { m: MonitorListItem }) {
+function MonitorCard({ m, showSite }: { m: MonitorListItem; showSite: boolean }) {
   return (
     <Link to={`/monitore/${m.id}`} className={`card outlined interactive mon-card ${m.status === 'down' ? 'is-down' : ''}`}>
       <div className="mon-head">
@@ -19,6 +19,7 @@ function MonitorCard({ m }: { m: MonitorListItem }) {
         <div className="grow">
           <div className="mon-name">{m.name}</div>
           <div className="mon-target mono">{m.target}{m.port ? `:${m.port}` : ''}</div>
+          {showSite ? <div className="body-s muted">{m.site_name}</div> : null}
         </div>
         <span className="chip tone-neutral">{KIND_LABEL[m.kind]}</span>
       </div>
@@ -35,9 +36,9 @@ export default function Dashboard() {
   const nav = useNavigate();
   const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
-  const canEdit = useCanEdit('uptime');
-  const { data, error, loading, reload } = useApi(() => api.get<DashboardData>('/api/dashboard'), []);
-  const mw = useApi(() => api.get<MaintenanceWindow[]>('/api/maintenance'), []);
+  const { canCreate: canEdit, query, site, showSite } = useSites('uptime');
+  const { data, error, loading, reload } = useApi(() => api.get<DashboardData>('/api/dashboard', query), [site]);
+  const mw = useApi(() => api.get<MaintenanceWindow[]>('/api/maintenance', query), [site]);
   const openWindows = (mw.data ?? []).filter((w) => w.state === 'active' || w.state === 'planned');
 
   // alle 30 s aktualisieren, solange die Seite sichtbar ist
@@ -69,6 +70,8 @@ export default function Dashboard() {
         <Link className="btn tonal" to="/uptime/wartung"><Icon name="tool" size={20} /> Wartungsfenster</Link>
         {canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Monitor hinzufügen</button> : null}
       </PageHead>
+      <SiteRequired>
+      <SitePicker page="uptime" />
       <ErrorBanner error={error} />
 
       <div className="kpi-row">
@@ -94,7 +97,7 @@ export default function Dashboard() {
           {groups.map(([group, items]) => (
             <div key={group}>
               <h2 className="title-m mon-group">{group} <span className="muted body-m">· {items.length}</span></h2>
-              <div className="mon-grid">{items.map((m) => <MonitorCard key={m.id} m={m} />)}</div>
+              <div className="mon-grid">{items.map((m) => <MonitorCard key={m.id} m={m} showSite={showSite} />)}</div>
             </div>
           ))}
         </section>
@@ -155,6 +158,7 @@ export default function Dashboard() {
           </div>
         </aside>
       </div>
+      </SiteRequired>
       <MonitorForm open={adding} onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); if (id) nav(`/monitore/${id}`); else reload(); }} />
     </>
   );

@@ -64,7 +64,7 @@ const RDP_SESSIONS: RdpSession[] = [
 ];
 const at = (min: number) => new Date(now + min * 60_000).toISOString();
 
-export interface DemoCtx { hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' | 'extern' }
+export interface DemoCtx { sites?: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' | 'extern' }
 
 /* ---------------------------------------------------------------- Wartung */
 let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string; updated_by: string | null; updated_at: string; cancelled_at: string | null })[] = [
@@ -72,6 +72,8 @@ let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string
     public: false, announce_hours: 0, created_by: 'mbeispiel', created_at: ago(60 * 26), updated_by: null, updated_at: ago(60 * 26), cancelled_at: null },
   { id: 'w2', title: 'Wartung Service-Portal', description: 'Einspielen der neuen Version. Das Portal ist bis zu 30 Minuten nicht erreichbar.', starts_at: at(60 * 44), ends_at: at(60 * 45),
     all_monitors: false, monitor_ids: ['m1', 'm2'], public: true, announce_hours: 72, created_by: 'mbeispiel', created_at: ago(60 * 5), updated_by: null, updated_at: ago(60 * 5), cancelled_at: null },
+  { id: 'w5', title: 'Update Fachanwendung Leitstelle', description: '', starts_at: at(60 * 50), ends_at: at(60 * 51), all_monitors: false, monitor_ids: ['m31'],
+    public: false, announce_hours: 48, created_by: 'tmuster', created_at: ago(60 * 3), updated_by: null, updated_at: ago(60 * 3), cancelled_at: null, site_id: 'st3' },
   { id: 'w3', title: 'Stromwartung Rechenzentrum 1', description: 'USV-Prüfung durch den Hersteller.', starts_at: ago(60 * 24 * 9), ends_at: ago(60 * 24 * 9 - 120), all_monitors: true, monitor_ids: [],
     public: true, announce_hours: 168, created_by: 'tadmin', created_at: ago(60 * 24 * 20), updated_by: null, updated_at: ago(60 * 24 * 20), cancelled_at: null },
 ];
@@ -325,7 +327,10 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   // Wartung
   if (path === '/api/maintenance' && method === 'GET') {
-    return MW.map((w) => ({ ...w, state: mwState(w), monitors: w.monitor_ids.map((id) => ({ id, name: ctx.monitors.find((m) => m.id === id)?.name ?? id })) }))
+    const at = q.get('site');
+    return MW.map((w) => ({ ...w, site_id: w.site_id ?? 'st1', site_name: { st2: 'Nebenstandort', st3: 'Außenstelle Nord' }[w.site_id ?? ''] ?? 'Hauptstandort' }))
+      .filter((w) => (at ? w.site_id === at : !ctx.sites || ctx.sites.includes(w.site_id)))
+      .map((w) => ({ ...w, state: mwState(w), monitors: w.monitor_ids.map((id) => ({ id, name: ctx.monitors.find((m) => m.id === id)?.name ?? id })) }))
       .sort((a, b) => ['active', 'planned', 'done', 'cancelled'].indexOf(a.state) - ['active', 'planned', 'done', 'cancelled'].indexOf(b.state) || a.starts_at.localeCompare(b.starts_at));
   }
   if (path === '/api/maintenance' && method === 'POST') {

@@ -7,7 +7,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { sitePages, SITE_TOOLS } from '../siteGate.js';
-import { stockSites } from '../sites.js';
+import { visibleSites } from '../sites.js';
 import { mustUser } from '../auth.js';
 import { APP_VERSION } from '../config.js';
 import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES, READ_ONLY_PAGES } from '../pageAccess.js';
@@ -53,8 +53,8 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     }
     const p = await pages.pagesFor(u.role);
     const t = await tools.allowedFor(u.role);
-    const sites = u.main ? 1 : (await stockSites(pool, u)).length;
-    return { ...u, version: APP_VERSION, pages: u.main ? p : sitePages(p), tools: u.main ? t : t.filter((x) => (SITE_TOOLS as string[]).includes(x)), hasSite: sites > 0, bastion: bastionInfo };
+    const sites = await visibleSites(pool, u);
+    return { ...u, version: APP_VERSION, pages: u.main ? p : sitePages(p), tools: u.main ? t : t.filter((x) => (SITE_TOOLS as string[]).includes(x)), sites, hasSite: u.main || sites.length > 0, bastion: bastionInfo };
   });
 
   app.get('/api/admin/roles', { preHandler: requireAdmin }, async () => {

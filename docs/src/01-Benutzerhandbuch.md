@@ -112,8 +112,8 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 
 | Meldung | Wer sieht sie |
 |---|---|
-| Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
-| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins; bei Vault-Zertifikaten nur die Admins der Dienststelle |
+| Ausfall, Warnung, wieder erreichbar (Monitor) | Admins der Dienststelle und der Haupt-Dienststelle |
+| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins der Dienststelle; bei TLS-Prüfungen und RDP auch die der Haupt-Dienststelle |
 | Übergabe an eine Dienststelle (neu, angenommen, abgelehnt, zurückgezogen, abgelaufen) | Admins der betroffenen Dienststelle |
 | Person einer Dienststelle zugeordnet oder entfernt, neue Dienststelle aus dem Portal, neue Person ohne Dienststelle | Admins der Haupt-Dienststelle; bei Zuordnungen auch die Admins der Dienststelle |
 | Lager knapp oder leer | Admins und UHD der Dienststelle |
@@ -338,12 +338,12 @@ Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CID
 
 ## Server
 
-Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Standort und Verantwortliche.
+Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Ort und Verantwortliche. Gehört die Person zu mehreren Dienststellen oder zur Haupt-Dienststelle, wählt sie oben die Dienststelle oder *Alle Dienststellen*.
 
 ![Server-Liste](../screenshots/05-server-liste.png)
 
 * **Suchen** durchsucht alle Felder.
-* **Server hinzufügen** legt einen Eintrag an. Jede IP-Adresse darf nur einmal vorkommen. Eine doppelte Adresse wird abgelehnt.
+* **Server hinzufügen** legt einen Eintrag an. Jede IP-Adresse darf an einer Dienststelle nur einmal vorkommen. Eine doppelte Adresse wird abgelehnt.
 * **CSV** lädt die Liste für Excel herunter (Semikolon, UTF-8).
 
 ![Server anlegen](../screenshots/06-server-anlegen.png)
@@ -356,7 +356,7 @@ Ein Klick auf einen Server in der Liste öffnet seinen **Steckbrief**: alles zu 
 * **Patch-Stand**: offene Updates und Sicherheitsupdates, Neustartbedarf, Kernel, letzte Meldung. Ein roter Hinweis erscheint, wenn Sicherheitsupdates länger als die eingestellte Frist (Standard 7 Tage) offen sind oder der Agent sich nicht meldet,
 * **Dokumentation**: Doku-Seiten, die den Hostnamen oder die IP-Adresse als **Schlagwort** tragen oder im Titel nennen,
 * **Letzte Sitzungen**: die letzten fünf SSH- und RDP-Sitzungen (nur Admins),
-* **Stammdaten**: Zweck, Netz und VLAN, MAC, Standort, Verantwortliche, Schlagwörter, Notizen,
+* **Stammdaten**: Zweck, Netz und VLAN, MAC, Ort, Verantwortliche, Schlagwörter, Notizen,
 * **Wartungsfenster**, die gerade laufen oder geplant sind und einen Monitor dieses Servers betreffen,
 * **Zertifikate** des Servers (aus Vault, TLS-Prüfung und Remotedesktop) mit Restlaufzeit (nur Admins),
 * **Offene Aufgaben** zum Server; *+ Aufgabe* legt eine neue mit diesem Server an.
@@ -974,27 +974,37 @@ Mehrere Dienststellen nutzen dieselbe Werkbank, ohne die Daten der anderen zu se
 
 ![Dienststellen, ihre Admins und Mitglieder](../screenshots/233-standorte.png)
 
-Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen ändern** trägt Personen ein und aus, **Lager öffnen** springt in das Lager dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
+Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Servern, gestörten Diensten, Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen ändern** trägt Personen ein und aus, **Lager öffnen** und **Server öffnen** springen in den Bereich dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
 
 **Wer sieht was**
 
 | | Haupt-Dienststelle | alle anderen Dienststellen |
 |---|---|---|
 | Lager, Transponder, Auswertungen | alle ansehen, buchen nur bei eigener Zuordnung | nur eigene |
+| Server & IPs, Netze, Uptime, Wartungsfenster, Zertifikats-Ablauf | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
 | Vault | nur eigene Dienststellen | nur eigene Dienststellen |
 | Protokoll | alles | nur Einträge der eigenen Dienststelle und eigene Handlungen |
-| Server & IPs, Uptime, SSH, RDP, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
+| Öffentliche Statusseite | verwalten und Wartungen ankündigen | – |
+| SSH, RDP, Patch-Stand, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
 | Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
 
 Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
 
 ![Ansicht einer Dienststelle, die nur die Werkbank nutzt](../screenshots/236-dienststelle-ansicht.png)
 
-**Nach dem Update** gehören Lager, Buchungen, Transponder und Vault-Einträge zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
+**Server und Uptime je Dienststelle:** Server, Netze, Monitore und Wartungsfenster gehören zu einer Dienststelle. Zwei Dienststellen dürfen denselben Adressbereich nutzen. Ein Monitor gehört immer zur Dienststelle seines Servers, und *Alle Monitore* in einem Wartungsfenster meint nur die der eigenen Dienststelle.
+
+![Server aller Dienststellen](../screenshots/238-server-dienststellen.png)
+
+Vorhandene Server ordnet man über **Netze → Bearbeiten → Dienststelle** zu: Auf Wunsch wandern alle Server des Netzes samt Monitoren mit. Einzelne Server wechseln über **Stammdaten → Dienststelle**. Das geht nur zwischen Dienststellen, an denen man selbst eingetragen ist. Vault-Einträge bleiben, wo sie sind.
+
+![Netz mit seinen Servern in eine andere Dienststelle verschieben](../screenshots/239-netz-verschieben.png)
+
+**Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore und Wartungsfenster zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 
 **Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
 
-1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
+1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault sowie leere Listen für Server und Uptime und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
 2. Den ersten Admin eintragen, UHD und andere Rollen als Mitglieder.
 3. Wer dort arbeitet, darf nicht zusätzlich in der Haupt-Dienststelle stehen, sonst sieht die Person die ganze Werkbank.
 

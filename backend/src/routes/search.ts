@@ -33,21 +33,22 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
     const jobs: Promise<SearchHit[]>[] = [];
     const run = (sql: string, params: unknown[]) => jobs.push(pool.query<SearchHit>(sql, params).then((r) => r.rows));
 
+    const sites = (await visibleSites(pool, u)).map((s) => s.id);
     if (pages.server) {
       run(`SELECT 'host' AS type, id::text, hostname AS title, concat_ws(' · ', host(ip), nullif(os, ''), nullif(purpose, '')) AS subtitle,
                   '/inventar?host=' || id AS link
-             FROM hosts WHERE hostname ILIKE $1 OR host(ip) ILIKE $1 OR os ILIKE $1 OR purpose ILIKE $1 OR responsible ILIKE $1
-                  OR array_to_string(tags, ' ') ILIKE $1 OR ($2::inet IS NOT NULL AND ip = $2::inet)
-            ORDER BY (lower(hostname) = lower($3)) DESC, lower(hostname) LIMIT ${PER_TYPE}`, [like, ip, q]);
+             FROM hosts WHERE site_id = ANY($4::uuid[]) AND (hostname ILIKE $1 OR host(ip) ILIKE $1 OR os ILIKE $1 OR purpose ILIKE $1 OR responsible ILIKE $1
+                  OR array_to_string(tags, ' ') ILIKE $1 OR ($2::inet IS NOT NULL AND ip = $2::inet))
+            ORDER BY (lower(hostname) = lower($3)) DESC, lower(hostname) LIMIT ${PER_TYPE}`, [like, ip, q, sites]);
       run(`SELECT 'subnet' AS type, id::text, name AS title, concat_ws(' · ', cidr::text, 'VLAN ' || vlan, nullif(location, '')) AS subtitle,
                   '/inventar/netze/' || id AS link
-             FROM subnets WHERE name ILIKE $1 OR cidr::text ILIKE $1 OR vlan::text = $3 OR location ILIKE $1
-                  OR ($2::inet IS NOT NULL AND cidr >>= $2::inet)
-            ORDER BY masklen(cidr) DESC LIMIT ${PER_TYPE}`, [like, ip, q]);
+             FROM subnets WHERE site_id = ANY($4::uuid[]) AND (name ILIKE $1 OR cidr::text ILIKE $1 OR vlan::text = $3 OR location ILIKE $1
+                  OR ($2::inet IS NOT NULL AND cidr >>= $2::inet))
+            ORDER BY masklen(cidr) DESC LIMIT ${PER_TYPE}`, [like, ip, q, sites]);
     }
     if (pages.uptime) {
       run(`SELECT 'monitor' AS type, id::text, name AS title, concat_ws(' · ', target, status) AS subtitle, '/monitore/' || id AS link
-             FROM monitors WHERE name ILIKE $1 OR target ILIKE $1 OR group_name ILIKE $1 ORDER BY lower(name) LIMIT ${PER_TYPE}`, [like]);
+             FROM monitors WHERE site_id = ANY($2::uuid[]) AND (name ILIKE $1 OR target ILIKE $1 OR group_name ILIKE $1) ORDER BY lower(name) LIMIT ${PER_TYPE}`, [like, sites]);
     }
     if (pages.aufgaben) {
       run(`SELECT 'task' AS type, id::text, title, concat_ws(' · ', '#' || number, nullif(ticket, ''), status, assignee_name) AS subtitle,
@@ -56,7 +57,6 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
             ORDER BY (status = 'done'), updated_at DESC LIMIT ${PER_TYPE}`, [like, q]);
     }
     if (pages.lager) {
-      const sites = (await visibleSites(pool, u)).map((s) => s.id);
       run(`SELECT 'device' AS type, d.id::text, a.name AS title, concat_ws(' · ', 'SN ' || d.serial_no, nullif(d.assigned_to, ''),
                             nullif(concat_ws(', ', nullif(d.location, ''), 'Raum ' || nullif(d.room, ''), 'Regal ' || nullif(d.shelf, ''), 'Fach ' || nullif(d.bin, '')), '')) AS subtitle,
                   '/lager/geraete?q=' || d.serial_no AS link

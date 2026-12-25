@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import type { KeycloakAdmin, KcUser } from '../keycloakAdmin.js';
-import { stockScope, visibleSites } from '../sites.js';
+import { siteScope, visibleSites } from '../sites.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 import { DEVICE_SQL, SIGNATURE_BODY, moveDevice, personFields } from './stock.js';
 import { transponderAction } from './transponders.js';
@@ -119,7 +119,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
   // Personen mit Geräten/Transpondern (aktueller Stand)
   app.get('/api/stock/people', async (req) => {
     const { rows } = await pool.query<{ key: string; name: string; sub: string | null; username: string; type: 'device' | 'transponder' | 'lost'; since: Date | null; ticket: string }>(
-      `${HOLDINGS_SQL} ORDER BY since DESC NULLS LAST`, [await stockScope(pool, req)]);
+      `${HOLDINGS_SQL} ORDER BY since DESC NULLS LAST`, [await siteScope(pool, req)]);
     const by = new Map<string, { key: string; name: string; sub: string | null; username: string; devices: number; transponders: number; lost: number; since: Date | null; tickets: string[] }>();
     for (const r of rows) {
       let p = by.get(r.key);
@@ -146,7 +146,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
          SELECT assigned_to AS name, assigned_sub AS sub, assigned_username AS username, updated_at AS at FROM stock_devices WHERE assigned_to <> '' AND article_id IN (SELECT id FROM stock_articles WHERE site_id = ANY($2::uuid[]))
          UNION ALL SELECT person, person_sub, '', created_at FROM stock_movements WHERE person <> '' AND kind IN ('out','return') AND created_at > now() - interval '2 years' AND site_id = ANY($2::uuid[])
          UNION ALL SELECT holder, holder_sub, holder_username, updated_at FROM transponders WHERE holder <> '' AND site_id = ANY($2::uuid[])
-       ) x WHERE name ILIKE $1 OR username ILIKE $1 ORDER BY lower(btrim(name)), sub, at DESC LIMIT 15`, [like, await stockScope(pool, req)])).rows;
+       ) x WHERE name ILIKE $1 OR username ILIKE $1 ORDER BY lower(btrim(name)), sub, at DESC LIMIT 15`, [like, await siteScope(pool, req)])).rows;
     let found: { sub: string; username: string; name: string; email: string | null; enabled: boolean }[] = [];
     let error: string | null = null;
     if (kc && mustUser(req).main) {   // Konten aller Dienststellen: nur Haupt-Dienststelle
@@ -161,7 +161,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
   // Eine Person: aktuelle Geräte, Transponder, Zubehör (2 Jahre), Verlauf, Konto, Vorschläge zum Verknüpfen
   app.get('/api/stock/people/detail', async (req) => {
     const { key } = z.object({ key: keySchema }).parse(req.query);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const k = parseKey(key);
     // Namen, unter denen die Person im Lager steht (für Altbuchungen ohne Konto)
     let names: string[] = k.name ? [k.name] : [];
@@ -225,7 +225,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
       const a = await accounts.get(b.person_sub);
       if (a.state === 'deleted') throw new HttpError(400, 'Dieses Konto gibt es nicht (mehr)', 'stock_account');
     }
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     let devs: { id: string; serial_no: string; article_id: string; name: string; assigned_ticket: string; site_id: string }[] = [];
     let trs: { id: string; number: string; ticket: string; site_id: string }[] = [];
@@ -259,7 +259,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
     const id = uuid.parse((req.params as { id: string }).id);
     const b = holderBody.parse(req.body);
     if (b.person.length < 2) throw new HttpError(400, 'Bitte angeben, wer das Gerät hat', 'stock_person');
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     let before: { assigned_to: string; assigned_ticket: string; serial_no: string; name: string };
     try {
@@ -288,7 +288,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
     const u = mustUser(req);
     const b = returnBody.parse(req.body);
     if (!b.device_ids.length && !b.transponder_ids.length) throw new HttpError(400, 'Bitte mindestens ein Gerät oder einen Transponder wählen', 'stock_empty');
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     const done: { devices: Record<string, unknown>[]; transponders: Record<string, unknown>[] } = { devices: [], transponders: [] };
     try {
@@ -311,7 +311,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
   // Ticket: was wurde dazu ausgegeben/zurückgenommen, was ist noch draußen
   app.get('/api/stock/tickets/:ticket', async (req) => {
     const ticket = line(1, 60).parse((req.params as { ticket: string }).ticket);
-    const args = [ticket.toLowerCase(), await stockScope(pool, req)];
+    const args = [ticket.toLowerCase(), await siteScope(pool, req)];
     const devices = (await pool.query(`${DEVICE_SQL} WHERE d.status = 'issued' AND lower(d.assigned_ticket) = $1 AND a.site_id = ANY($2::uuid[]) ORDER BY d.assigned_at DESC`, args)).rows;
     const transponders = (await pool.query(`${TRANSPONDER_SQL} WHERE t.status IN ('issued','lost') AND lower(t.ticket) = $1 AND t.site_id = ANY($2::uuid[]) ORDER BY lower(t.number)`, args)).rows;
     const movements = (await pool.query(`SELECT m.id::text, m.created_at, m.kind, m.article_name, m.serial_no, m.quantity, m.person, m.person_sub, m.ticket, m.note, m.created_by,

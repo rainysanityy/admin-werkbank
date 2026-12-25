@@ -13,11 +13,13 @@ export interface AuditEntry {
   siteId?: string;
 }
 
-/** Dienststelle eines Eintrags aus Vault oder Lager bzw. die Dienststelle selbst ($10 = Kennung, $5 = Art) */
+/** Dienststelle eines Eintrags (Vault, Lager, Server, Netz, Monitor, Wartung) bzw. die Dienststelle selbst ($10 = Kennung, $5 = Art) */
 const SITE_SQL = `SELECT x.site_id FROM (
     SELECT id, site_id, 'vault' AS t FROM vault_items UNION ALL SELECT id, site_id, 'stock' FROM stock_articles
     UNION ALL SELECT d.id, a.site_id, 'stock' FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
-    UNION ALL SELECT id, site_id, 'stock' FROM transponders UNION ALL SELECT id, id, 'site' FROM sites) x
+    UNION ALL SELECT id, site_id, 'stock' FROM transponders UNION ALL SELECT id, id, 'site' FROM sites
+    UNION ALL SELECT id, site_id, 'host' FROM hosts UNION ALL SELECT id, site_id, 'subnet' FROM subnets
+    UNION ALL SELECT id, site_id, 'monitor' FROM monitors UNION ALL SELECT id, site_id, 'maintenance' FROM maintenance_windows) x
   WHERE x.id = $10::uuid AND x.t = $5 LIMIT 1`;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 

@@ -10,6 +10,8 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mustUser } from '../auth.js';
 import type { PageAccess } from '../pageAccess.js';
+import { sitePages } from '../siteGate.js';
+import { requireSite, visibleSites } from '../sites.js';
 import { notFound, uuid } from '../util.js';
 import { CERT_SQL, certLink, certVisible } from './certs.js';
 import { HOST_SELECT } from './inventory.js';
@@ -22,9 +24,11 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
   app.get('/api/hosts/:id/profile', async (req) => {
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'hosts', id);
     const host = (await pool.query(`${HOST_SELECT} WHERE h.id = $1`, [id])).rows[0] as { hostname: string; ip: string } | undefined;
     if (!host) throw notFound();
-    const pages = await opts.pages.pagesFor(u.role);
+    const granted = await opts.pages.pagesFor(u.role);
+    const pages = u.main ? granted : sitePages(granted);
     const admin = u.role === 'admin';
 
     const monitors = pages.uptime ? (await pool.query(
@@ -39,7 +43,7 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
     const maintenance = pages.uptime ? (await pool.query(
       `SELECT w.id, w.title, w.starts_at, w.ends_at, w.all_monitors, CASE WHEN now() >= w.starts_at THEN 'active' ELSE 'planned' END AS state
          FROM maintenance_windows w
-        WHERE w.cancelled_at IS NULL AND w.ends_at > now()
+        WHERE w.cancelled_at IS NULL AND w.ends_at > now() AND w.site_id = (SELECT site_id FROM hosts WHERE id = $1)
           AND (w.all_monitors OR EXISTS (SELECT 1 FROM monitors m WHERE m.host_id = $1 AND m.id = ANY(w.monitor_ids)))
         ORDER BY w.starts_at LIMIT 10`, [id])).rows : null;
 
@@ -66,10 +70,11 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
         ORDER BY (d.status = 'veraltet'), d.updated_at DESC LIMIT 20`, [host.hostname, host.ip, u.role])).rows : null;
 
     const certs = pages.zertifikate ? (await pool.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string }>(
-      `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 AND ${certVisible(u.role, '$2')} ORDER BY x.not_after`, [id, u.sub]))
+      `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 AND ${certVisible(u.role, '$2', '$3')} ORDER BY x.not_after`, [id, u.sub, (await visibleSites(pool, u)).map((s) => s.id)]))
       .rows.map((c) => ({ ...c, link: certLink(c) })) : null;
 
-    const sessions = admin ? {
+    // Sitzungen nennen Personen und Vault-Einträge: vorerst nur für die Haupt-Dienststelle, wie die Seiten SSH und RDP
+    const sessions = admin && u.main ? {
       ssh: (await pool.query(
         `SELECT id, username, display_name, login_user, vault_name, created_at, started_at, ended_at, end_reason, rec_chunks,
                 CASE WHEN status = 'pending' AND ticket_expires < now() THEN 'expired' ELSE status END AS status

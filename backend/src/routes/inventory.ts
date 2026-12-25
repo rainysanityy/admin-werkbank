@@ -1,10 +1,12 @@
-import { vaultVisible } from '../sites.js';
 import type { FastifyInstance } from 'fastify';
 import { isIP } from 'node:net';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
+import { mustUser } from '../auth.js';
+import { withTx } from '../db.js';
 import { freeAddresses, parseCidr } from '../ipv4.js';
+import { requireSite, siteForNew, siteScope, vaultVisible } from '../sites.js';
 import { conflict, HttpError, line, notFound, text, uuid } from '../util.js';
 
 const ip = z.string().trim().refine((v) => isIP(v) !== 0, 'Ungültige IP-Adresse');
@@ -19,6 +21,10 @@ const subnetBody = z.object({
   dns_servers: line(0, 200).default(''),
   location: line(0, 120).default(''),
   notes: text(0, 2000).default(''),
+  // Dienststelle; beim Ändern ohne Angabe unverändert
+  site_id: uuid.optional(),
+  // Beim Wechsel der Dienststelle die Server des Netzes samt Monitoren mitnehmen
+  move_hosts: z.boolean().default(false),
 });
 
 const hostBody = z.object({
@@ -33,12 +39,13 @@ const hostBody = z.object({
   responsible: line(0, 120).default(''),
   tags,
   notes: text(0, 4000).default(''),
+  site_id: uuid.optional(),
 });
 
 function pgError(e: unknown): never {
   const err = e as { code?: string; constraint?: string };
-  if (err.code === '23505' && err.constraint === 'hosts_ip_uniq') throw conflict('Diese IP-Adresse ist bereits einem anderen Eintrag zugeordnet.');
-  if (err.code === '23505') throw conflict('Dieses Netz ist bereits erfasst.');
+  if (err.code === '23505' && err.constraint === 'hosts_ip_uniq') throw conflict('Diese IP-Adresse ist an dieser Dienststelle bereits einem anderen Eintrag zugeordnet.');
+  if (err.code === '23505') throw conflict('Dieses Netz ist an dieser Dienststelle bereits erfasst.');
   if (err.code === '22P02' || err.code === '23514') throw new HttpError(400, 'Eingaben ungültig', 'validation_error');
   throw e;
 }
@@ -52,32 +59,44 @@ function csvCell(v: unknown): string {
 
 /** Server mit Netz und schlechtestem Monitor-Status (Liste, Einzelansicht, Steckbrief) */
 export const HOST_SELECT = `SELECT h.id, h.hostname, host(h.ip) AS ip, h.mac::text AS mac, h.kind, h.environment, h.os, h.purpose, h.location,
-       h.responsible, h.tags, h.notes, h.updated_by, h.updated_at,
-       (SELECT s.id FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
-       (SELECT s.name FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
-       (SELECT s.vlan FROM subnets s WHERE h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
+       h.responsible, h.tags, h.notes, h.updated_by, h.updated_at, h.site_id, (SELECT x.name FROM sites x WHERE x.id = h.site_id) AS site_name,
+       (SELECT s.id FROM subnets s WHERE s.site_id = h.site_id AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
+       (SELECT s.name FROM subnets s WHERE s.site_id = h.site_id AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
+       (SELECT s.vlan FROM subnets s WHERE s.site_id = h.site_id AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
        (SELECT m.status FROM monitors m WHERE m.host_id = h.id AND m.enabled
           ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END LIMIT 1) AS monitor_status
      FROM hosts h`;
+
+/**
+ * Server an eine andere Dienststelle geben: ihre Monitore gehen mit. Vault-Einträge bleiben, wo sie sind; gehören sie zu einer
+ * dritten Dienststelle, verlieren sie den Verweis auf den Server, damit dort kein fremder Name steht.
+ */
+async function moveHosts(c: pg.PoolClient, ids: string[], site: string): Promise<void> {
+  if (!ids.length) return;
+  await c.query('UPDATE hosts SET site_id = $2, updated_at = now() WHERE id = ANY($1::uuid[])', [ids, site]);
+  await c.query('UPDATE monitors SET site_id = $2, updated_at = now() WHERE host_id = ANY($1::uuid[])', [ids, site]);
+  await c.query('UPDATE vault_items v SET host_id = NULL FROM sites s WHERE s.id = v.site_id AND NOT s.is_main AND v.site_id <> $2 AND v.host_id = ANY($1::uuid[])', [ids, site]);
+}
 
 export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
 
   // ---------------- Netze ----------------
-  app.get('/api/subnets', async () => {
+  app.get('/api/subnets', async (req) => {
     const { rows } = await pool.query(`
-      SELECT s.*, host(s.gateway) AS gateway, (SELECT count(*)::int FROM hosts h WHERE h.ip << s.cidr) AS used
-        FROM subnets s ORDER BY s.vlan NULLS LAST, s.cidr`);
+      SELECT s.*, host(s.gateway) AS gateway, x.name AS site_name, (SELECT count(*)::int FROM hosts h WHERE h.site_id = s.site_id AND h.ip << s.cidr) AS used
+        FROM subnets s JOIN sites x ON x.id = s.site_id WHERE s.site_id = ANY($1::uuid[]) ORDER BY s.vlan NULLS LAST, s.cidr`, [await siteScope(pool, req)]);
     return rows.map((r: { cidr: string }) => ({ ...r, size: parseCidr(r.cidr)?.size ?? null }));
   });
 
   app.get('/api/subnets/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
-    const s = await pool.query('SELECT *, host(gateway) AS gateway FROM subnets WHERE id = $1', [id]);
+    const site = await requireSite(pool, req, 'subnets', id);
+    const s = await pool.query('SELECT s.*, host(s.gateway) AS gateway, x.name AS site_name FROM subnets s JOIN sites x ON x.id = s.site_id WHERE s.id = $1', [id]);
     const subnet = s.rows[0] as { cidr: string; gateway: string | null } | undefined;
     if (!subnet) throw notFound();
     const hosts = await pool.query(`SELECT id, hostname, host(ip) AS ip, kind, environment, os, purpose, responsible
-                                      FROM hosts WHERE ip << $1::cidr ORDER BY ip`, [subnet.cidr]);
+                                      FROM hosts WHERE ip << $1::cidr AND site_id = $2 ORDER BY ip`, [subnet.cidr, site]);
     const used = hosts.rows.map((h: { ip: string }) => h.ip);
     if (subnet.gateway) used.push(subnet.gateway);
     const range = parseCidr(subnet.cidr);
@@ -86,11 +105,12 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
 
   app.post('/api/subnets', async (req, reply) => {
     const b = subnetBody.parse(req.body);
+    const site = await siteForNew(pool, mustUser(req), b.site_id);
     try {
       const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO subnets (cidr, name, vlan, gateway, dns_servers, location, notes, updated_by)
-         VALUES ($1::cidr,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [b.cidr, b.name, b.vlan, b.gateway, b.dns_servers, b.location, b.notes, req.user!.username]);
+        `INSERT INTO subnets (cidr, name, vlan, gateway, dns_servers, location, notes, updated_by, site_id)
+         VALUES ($1::cidr,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [b.cidr, b.name, b.vlan, b.gateway, b.dns_servers, b.location, b.notes, req.user!.username, site]);
       await writeAudit(pool, req, { action: 'subnet.create', entityType: 'subnet', entityId: rows[0]!.id, details: { cidr: b.cidr, name: b.name } });
       reply.code(201);
       return rows[0];
@@ -103,31 +123,41 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
   app.put('/api/subnets/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const b = subnetBody.parse(req.body);
+    const from = await requireSite(pool, req, 'subnets', id);
+    const to = b.site_id && b.site_id !== from ? await siteForNew(pool, mustUser(req), b.site_id) : from;
+    let moved = 0;
     try {
-      const r = await pool.query(
-        `UPDATE subnets SET cidr=$1::cidr, name=$2, vlan=$3, gateway=$4, dns_servers=$5, location=$6, notes=$7, updated_by=$8, updated_at=now() WHERE id=$9`,
-        [b.cidr, b.name, b.vlan, b.gateway, b.dns_servers, b.location, b.notes, req.user!.username, id]);
-      if (!r.rowCount) throw notFound();
+      moved = await withTx(pool, async (c) => {
+        const hosts = to !== from && b.move_hosts
+          ? (await c.query<{ id: string }>('SELECT h.id FROM hosts h JOIN subnets s ON s.id = $1 AND h.site_id = s.site_id AND h.ip << s.cidr FOR UPDATE OF h', [id])).rows.map((h) => h.id) : [];
+        const r = await c.query(
+          `UPDATE subnets SET cidr=$1::cidr, name=$2, vlan=$3, gateway=$4, dns_servers=$5, location=$6, notes=$7, updated_by=$8, updated_at=now(), site_id=$10 WHERE id=$9`,
+          [b.cidr, b.name, b.vlan, b.gateway, b.dns_servers, b.location, b.notes, req.user!.username, id, to]);
+        if (!r.rowCount) throw notFound();
+        await moveHosts(c, hosts, to);
+        return hosts.length;
+      });
     } catch (e) { if (e instanceof HttpError) throw e; pgError(e); }
-    await writeAudit(pool, req, { action: 'subnet.update', entityType: 'subnet', entityId: id, details: { cidr: b.cidr, name: b.name } });
-    return { ok: true };
+    await writeAudit(pool, req, { action: 'subnet.update', entityType: 'subnet', entityId: id, details: { cidr: b.cidr, name: b.name, ...(to !== from ? { moved_site: true, hosts: moved } : {}) } });
+    return { ok: true, moved };
   });
 
   app.delete('/api/subnets/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    const siteId = await requireSite(pool, req, 'subnets', id);
     const r = await pool.query<{ cidr: string }>('DELETE FROM subnets WHERE id = $1 RETURNING cidr::text', [id]);
     if (!r.rows[0]) throw notFound();
-    await writeAudit(pool, req, { action: 'subnet.delete', entityType: 'subnet', entityId: id, details: { cidr: r.rows[0].cidr } });
+    await writeAudit(pool, req, { action: 'subnet.delete', entityType: 'subnet', entityId: id, siteId, details: { cidr: r.rows[0].cidr } });
     return { ok: true };
   });
 
   // ---------------- Server / Geräte ----------------
 
-  app.get('/api/hosts', async () => (await pool.query(`${HOST_SELECT} ORDER BY h.ip`)).rows);
+  app.get('/api/hosts', async (req) => (await pool.query(`${HOST_SELECT} WHERE h.site_id = ANY($1::uuid[]) ORDER BY h.ip`, [await siteScope(pool, req)])).rows);
 
   app.get('/api/hosts/export.csv', async (req, reply) => {
-    const { rows } = await pool.query(`${HOST_SELECT} ORDER BY h.ip`);
-    const cols = ['hostname', 'ip', 'mac', 'kind', 'environment', 'os', 'purpose', 'location', 'responsible', 'subnet_name', 'vlan', 'tags', 'notes'];
+    const { rows } = await pool.query(`${HOST_SELECT} WHERE h.site_id = ANY($1::uuid[]) ORDER BY h.ip`, [await siteScope(pool, req)]);
+    const cols = ['site_name', 'hostname', 'ip', 'mac', 'kind', 'environment', 'os', 'purpose', 'location', 'responsible', 'subnet_name', 'vlan', 'tags', 'notes'];
     const body = [cols.join(';'), ...rows.map((r: Record<string, unknown>) => cols.map((c) => csvCell(r[c])).join(';'))].join('\r\n') + '\r\n';
     await writeAudit(pool, req, { action: 'host.export', entityType: 'host', details: { count: rows.length } });
     reply.header('Content-Type', 'text/csv; charset=utf-8');
@@ -137,6 +167,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
 
   app.get('/api/hosts/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'hosts', id);
     const h = await pool.query(`${HOST_SELECT} WHERE h.id = $1`, [id]);
     if (!h.rows[0]) throw notFound();
     const admin = req.user?.role === 'admin'; // Vault-Einträge am Server sehen nur Admins
@@ -151,10 +182,11 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
 
   app.post('/api/hosts', async (req, reply) => {
     const b = hostBody.parse(req.body);
+    const site = await siteForNew(pool, mustUser(req), b.site_id);
     try {
       const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO hosts (hostname, ip, mac, kind, environment, os, purpose, location, responsible, tags, notes, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [...hostValues(b), req.user!.username]);
+        `INSERT INTO hosts (hostname, ip, mac, kind, environment, os, purpose, location, responsible, tags, notes, updated_by, site_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [...hostValues(b), req.user!.username, site]);
       await writeAudit(pool, req, { action: 'host.create', entityType: 'host', entityId: rows[0]!.id, details: { hostname: b.hostname, ip: b.ip } });
       reply.code(201);
       return rows[0];
@@ -164,21 +196,27 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
   app.put('/api/hosts/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const b = hostBody.parse(req.body);
+    const from = await requireSite(pool, req, 'hosts', id);
+    const to = b.site_id && b.site_id !== from ? await siteForNew(pool, mustUser(req), b.site_id) : from;
     try {
-      const r = await pool.query(
-        `UPDATE hosts SET hostname=$1, ip=$2, mac=$3, kind=$4, environment=$5, os=$6, purpose=$7, location=$8, responsible=$9, tags=$10,
-                notes=$11, updated_by=$12, updated_at=now() WHERE id=$13`, [...hostValues(b), req.user!.username, id]);
-      if (!r.rowCount) throw notFound();
+      await withTx(pool, async (c) => {
+        const r = await c.query(
+          `UPDATE hosts SET hostname=$1, ip=$2, mac=$3, kind=$4, environment=$5, os=$6, purpose=$7, location=$8, responsible=$9, tags=$10,
+                  notes=$11, updated_by=$12, updated_at=now(), site_id=$14 WHERE id=$13`, [...hostValues(b), req.user!.username, id, to]);
+        if (!r.rowCount) throw notFound();
+        if (to !== from) await moveHosts(c, [id], to);
+      });
     } catch (e) { if (e instanceof HttpError) throw e; pgError(e); }
-    await writeAudit(pool, req, { action: 'host.update', entityType: 'host', entityId: id, details: { hostname: b.hostname, ip: b.ip } });
+    await writeAudit(pool, req, { action: 'host.update', entityType: 'host', entityId: id, details: { hostname: b.hostname, ip: b.ip, ...(to !== from ? { moved_site: true } : {}) } });
     return { ok: true };
   });
 
   app.delete('/api/hosts/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    const siteId = await requireSite(pool, req, 'hosts', id);
     const r = await pool.query<{ hostname: string; ip: string }>('DELETE FROM hosts WHERE id = $1 RETURNING hostname, host(ip) AS ip', [id]);
     if (!r.rows[0]) throw notFound();
-    await writeAudit(pool, req, { action: 'host.delete', entityType: 'host', entityId: id, details: r.rows[0] });
+    await writeAudit(pool, req, { action: 'host.delete', entityType: 'host', entityId: id, siteId, details: r.rows[0] });
     return { ok: true };
   });
 }

@@ -37,6 +37,10 @@ const MON: M[] = [
   { id: 'm9', name: 'Firewall extern', group_name: 'Netzwerk', kind: 'ping', target: '10.20.0.254', port: null, interval_s: 30, enabled: true, status: 'up', last_message: 'Antwort in 3 ms', last_latency_ms: 3, cert_expires_at: null, host_id: 'h8', host_name: 'fw01', base: 3, flaky: 0.05 },
   { id: 'm10', name: 'Mailserver SMTP', group_name: 'Netzwerk', kind: 'tcp', target: 'mail.example.local', port: 25, interval_s: 60, enabled: true, status: 'up', last_message: 'Port 25 erreichbar', last_latency_ms: 12, cert_expires_at: null, host_id: null, host_name: null, base: 12 },
   { id: 'm11', name: 'Drucker 2. OG', group_name: 'Netzwerk', kind: 'ping', target: '10.20.40.21', port: null, interval_s: 300, enabled: false, status: 'paused', last_message: 'Pausiert', last_latency_ms: null, cert_expires_at: null, host_id: null, host_name: null, base: 5 },
+  { id: 'm21', name: 'Dateiablage Nebenstandort', group_name: 'Nebenstandort', kind: 'tcp', target: '10.30.0.20', port: 445, interval_s: 60, enabled: true, status: 'up', last_message: 'Port 445 erreichbar', last_latency_ms: 6, cert_expires_at: null, host_id: 'h21', host_name: 'nst-file01', base: 6, site_id: 'st2' },
+  { id: 'm31', name: 'Fachanwendung Leitstelle', group_name: 'Anwendungen', kind: 'http', target: 'https://leitstelle.nord.example.local/', port: null, interval_s: 60, enabled: true, status: 'warn', last_message: 'HTTP 200 · Zertifikat läuft in 12 Tag(en) ab', last_latency_ms: 74, cert_expires_at: inDays(12), host_id: 'h31', host_name: 'nord-app01', base: 74, site_id: 'st3' },
+  { id: 'm32', name: 'Dateiablage', group_name: 'Infrastruktur', kind: 'tcp', target: '10.40.0.20', port: 445, interval_s: 60, enabled: true, status: 'up', last_message: 'Port 445 erreichbar', last_latency_ms: 3, cert_expires_at: null, host_id: 'h32', host_name: 'nord-file01', base: 3, site_id: 'st3' },
+  { id: 'm33', name: 'Router Außenstelle', group_name: 'Infrastruktur', kind: 'ping', target: '10.40.0.1', port: null, interval_s: 60, enabled: true, status: 'up', last_message: 'Antwort in 2 ms', last_latency_ms: 2, cert_expires_at: null, host_id: null, host_name: null, base: 2, site_id: 'st3' },
 ];
 
 function recent(m: M): [string, number | null][] {
@@ -69,6 +73,8 @@ const SUBNETS: Subnet[] = [
   { id: 's2', cidr: '10.20.30.0/24', name: 'Servernetz RZ 1', vlan: 30, gateway: '10.20.30.1', dns_servers: '10.20.30.5, 10.20.30.6', location: 'RZ 1', notes: 'Nur statische Adressen, kein DHCP.' },
   { id: 's3', cidr: '10.20.40.0/26', name: 'Drucker', vlan: 40, gateway: '10.20.40.1', dns_servers: '10.20.30.5', location: 'Gebäude A', notes: '' },
   { id: 's4', cidr: '10.20.50.0/28', name: 'DMZ', vlan: 50, gateway: '10.20.50.1', dns_servers: '', location: 'RZ 1', notes: '' },
+  { id: 's21', cidr: '10.30.0.0/24', name: 'Servernetz Nebenstandort', vlan: 130, gateway: '10.30.0.1', dns_servers: '10.20.30.5', location: 'Gebäude C', notes: '', site_id: 'st2' },
+  { id: 's31', cidr: '10.40.0.0/24', name: 'Servernetz Nord', vlan: 20, gateway: '10.40.0.1', dns_servers: '10.40.0.5', location: 'Technikraum EG', notes: '', site_id: 'st3' },
 ];
 
 const HOSTS: HostItem[] = [
@@ -84,12 +90,19 @@ const HOSTS: HostItem[] = [
   { id: 'h4', hostname: 'srv-web02', ip: '10.20.30.51', mac: '52:54:00:aa:10:51', kind: 'vm', environment: 'prod', os: 'Debian 13', purpose: 'Intranet', location: 'RZ 1, Cluster 1', responsible: 'B. Test', tags: ['web'], notes: '' },
   { id: 'h11', hostname: 'srv-test01', ip: '10.20.30.200', mac: null, kind: 'vm', environment: 'test', os: 'Fedora Server 43', purpose: 'Testumgebung Updates', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: [], notes: '' },
   { id: 'h12', hostname: 'prn-2og-01', ip: '10.20.40.21', mac: '00:80:77:12:34:56', kind: 'printer', environment: 'prod', os: '', purpose: 'Multifunktionsdrucker 2. OG', location: 'Gebäude A, 2. OG', responsible: 'UHD', tags: [], notes: '' },
+  { id: 'h21', hostname: 'nst-file01', ip: '10.30.0.20', mac: null, kind: 'server', environment: 'prod', os: 'Windows Server 2025', purpose: 'Dateiablage Nebenstandort', location: 'Gebäude C, Rack 1', responsible: 'A. Muster', tags: [], notes: '', site_id: 'st2' },
+  { id: 'h22', hostname: 'nst-print01', ip: '10.30.0.31', mac: null, kind: 'vm', environment: 'prod', os: 'Windows Server 2025', purpose: 'Druckserver', location: 'Gebäude C, Rack 1', responsible: 'A. Muster', tags: [], notes: '', site_id: 'st2' },
+  { id: 'h31', hostname: 'nord-app01', ip: '10.40.0.11', mac: null, kind: 'vm', environment: 'prod', os: 'AlmaLinux 10.3', purpose: 'Fachanwendung Leitstelle', location: 'Technikraum EG', responsible: 'T. Muster', tags: [], notes: '', site_id: 'st3' },
+  { id: 'h32', hostname: 'nord-file01', ip: '10.40.0.20', mac: null, kind: 'server', environment: 'prod', os: 'Windows Server 2025', purpose: 'Dateiablage', location: 'Technikraum EG', responsible: 'T. Muster', tags: [], notes: '', site_id: 'st3' },
 ];
 const ipNum = (ip: string) => ip.split('.').reduce((a, b) => a * 256 + Number(b), 0);
 const inNet = (ip: string, cidr: string) => {
   const [n, p] = cidr.split('/'); const size = 2 ** (32 - Number(p));
   return ipNum(ip) >= ipNum(n!) && ipNum(ip) < ipNum(n!) + size;
 };
+for (const x of [...HOSTS, ...SUBNETS, ...MONITORS]) {
+  x.site_id ??= 'st1'; x.site_name = { st1: 'Hauptstandort', st2: 'Nebenstandort' }[x.site_id] ?? 'Außenstelle Nord';
+}
 for (const h of HOSTS) {
   const s = SUBNETS.find((x) => inNet(h.ip, x.cidr));
   h.subnet_id = s?.id ?? null; h.subnet_name = s?.name ?? null; h.vlan = s?.vlan ?? null;
@@ -120,11 +133,11 @@ const VAULT: VaultItem[] = [
 // Dienststellen und Austausch
 const person = (sub: string, name: string, username: string, days: number) => ({ sub, name, username, added_by: 'mbeispiel', added_at: ago(60 * 24 * days) });
 const SITES: SiteEntry[] = [
-  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
+  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
     members: [person('demo-uhd', 'Lena Weber', 'uhd.weber', 9), person('demo-lead', 'Sabine Hoffmann', 'al.hoffmann', 9)] },
-  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
+  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
     members: [person('u2', 'Jan Krause', 'uhd.krause', 2)] },
-  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
+  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
 const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u2', name: 'Jan Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }];
 const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
@@ -363,6 +376,8 @@ function seedHandovers() {
   for (const id of [9, 8, 7]) { const mv = MOVES.find((x) => x.id === id); if (mv) demoHandover(mv, 'out', 'Erika Muster', sig, mv.created_by); }
 }
 /** Lager in der Demo: Haupt-Dienststelle sieht alle, bucht an den eigenen */
+/** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
+const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
 const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine }));
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
@@ -415,7 +430,7 @@ function holdings() {
   ];
 }
 function demoPeople(method: string, path: string, query: URLSearchParams, b: Record<string, unknown>, user: string): unknown {
-  if (path === '/api/stock/meta') return { portalUrl: 'https://servicerequest.firma.de', accounts: true, sites: demoSites() };
+  if (path === '/api/stock/meta') return { portalUrl: 'https://servicerequest.firma.de', accounts: true };
   if (path === '/api/stock/people' && method === 'GET') {
     const by = new Map<string, StockPerson>();
     for (const h of holdings()) {
@@ -766,19 +781,19 @@ const PUBLIC_DAILY = (id: string) => Array.from({ length: 30 }, (_, i) => {
 
 /* ---------------------------------------------------------------- Zertifikats-Ablauf, Vault-Hygiene, Server-Steckbrief */
 const hostIdByName = (n: string | null | undefined) => HOSTS.find((h) => h.hostname === n)?.id ?? null;
-function demoCerts(): CertEntry[] {
+function demoCerts(site?: string | null): CertEntry[] {
   const days = (iso: string) => Math.floor((Date.parse(iso) - Date.now()) / 86_400_000);
   const list: CertEntry[] = [
-    ...VAULT.filter((x) => x.cert_not_after).map((x) => ({ source: 'vault' as const, id: x.id, name: x.name, subject: x.cert_subject ?? '', issuer: x.cert_issuer ?? '', detail: x.kind,
+    ...ofSite(VAULT, site).filter((x) => x.cert_not_after).map((x) => ({ source: 'vault' as const, id: x.id, name: x.name, subject: x.cert_subject ?? '', issuer: x.cert_issuer ?? '', detail: x.kind,
       host_id: hostIdByName(x.host_name), host_name: x.host_name ?? null, not_after: x.cert_not_after!, days: days(x.cert_not_after!), link: `/vault?id=${x.id}` })),
-    ...MONITORS.filter((m) => m.cert_expires_at && m.enabled).map((m) => ({ source: 'monitor' as const, id: m.id, name: m.name, subject: '', issuer: '', detail: m.target,
+    ...ofSite(MONITORS, site).filter((m) => m.cert_expires_at && m.enabled).map((m) => ({ source: 'monitor' as const, id: m.id, name: m.name, subject: '', issuer: '', detail: m.target,
       host_id: m.host_id, host_name: m.host_name, not_after: m.cert_expires_at!, days: days(m.cert_expires_at!), link: `/monitore/${m.id}` })),
     { source: 'rdp', id: 'h2', name: 'RDP srv-file01', subject: 'CN=srv-file01.zsan.local', issuer: 'CN=srv-file01.zsan.local', detail: 'confirmed', host_id: 'h2', host_name: 'srv-file01',
       not_after: inDays(13.4), days: 13, link: '/inventar/server/h2' },
     { source: 'rdp', id: 'h3', name: 'RDP dc01', subject: 'CN=dc01.zsan.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', detail: 'ca', host_id: 'h3', host_name: 'dc01',
       not_after: inDays(162.5), days: 162, link: '/inventar/server/h3' },
   ];
-  return list.sort((a, b) => a.not_after.localeCompare(b.not_after));
+  return list.filter((x) => x.source !== 'rdp' || (!isNord && (!site || site === 'st1'))).sort((a, b) => a.not_after.localeCompare(b.not_after));
 }
 function demoHygiene(): HygieneReport {
   const it = (id: string, days: number): HygieneItem => { const x = VAULT.find((y) => y.id === id)!; return { id, name: x.name, username: x.username, host_name: x.host_name ?? null,
@@ -789,7 +804,7 @@ function demoHygiene(): HygieneReport {
 function demoProfile(id: string) {
   const h = HOSTS.find((x) => x.id === id);
   if (!h) throw Object.assign(new Error('Nicht gefunden'), { status: 404 });
-  const pages = demoPages();
+  const pages = isNord ? { uptime: 'write', aufgaben: undefined, doku: undefined } : demoPages();
   const admin = demoRole === 'admin';
   const parts = demoProfileParts(h, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
   const monitors = MONITORS.filter((m) => m.host_id === id).map((m) => ({ id: m.id, name: m.name, kind: m.kind, target: m.target, port: m.port, status: m.status,
@@ -800,14 +815,14 @@ function demoProfile(id: string) {
   return {
     host: h, monitors: pages.uptime ? monitors : null, maintenance: pages.uptime ? parts.maintenance : null, patch: parts.patch,
     tasks: pages.aufgaben ? tasks : null, docs: pages.doku ? parts.docs : null, certs: admin ? demoCerts().filter((c) => c.host_id === id) : null,
-    sessions: admin ? parts.sessions : null, securityDays: 7, staleHours: 48,
+    sessions: admin && !isNord ? parts.sessions : null, securityDays: 7, staleHours: 48,
   };
 }
 
 function demoExtras(method: string, path: string, body: unknown): unknown {
   const pm = /^\/api\/hosts\/([^/]+)\/profile$/.exec(path);
   if (pm) return demoProfile(pm[1]!);
-  if (path === '/api/certs') return { items: demoCerts(), steps: [30, 14, 7] };
+  if (path === '/api/certs') return { items: demoCerts(new URLSearchParams(demoLastQuery).get('site')), steps: [30, 14, 7] };
   if (path === '/api/vault/hygiene') return demoHygiene();
   if (path === '/api/home' && method === 'PUT') { const l = (body as { layout: unknown[] }).layout; demoHomeLayout = l.length ? l : null; return { ok: true }; }
   if (path === '/api/home/rollen' && method === 'GET') return (['admin', 'uhd', 'lead', 'extern'] as const).map((r) => ({ role: r, layout: demoRoleLayouts[r]?.layout ?? null,
@@ -820,8 +835,12 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     return { ok: true, reset_personal: b.reset_personal ? (rl[1] === 'lead' ? 1 : rl[1] === 'admin' ? 2 : 0) : 0 };
   }
   if (path === '/api/home' && isNord) {
+    const mon = ofSite(MONITORS);
     const ok = new Set(demoSites().map((x) => x.id)); const s = stockArticles().filter((x) => ok.has(x.site_id)); const d = DEVICES.filter((x) => ok.has(x.site_id));
-    return { role: 'admin', main: false, tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: [], shares: { active: 0 }, audit: [],
+    return { role: 'admin', main: false, tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
+      inventory: { hosts: ofSite(HOSTS).length, subnets: ofSite(SUBNETS).length, vault: ofSite(VAULT).length },
+      monitors: { total: mon.length, up: mon.filter((x) => x.status === 'up').length, warn: mon.filter((x) => x.status === 'warn').length, down: 0, pending: 0, paused: 0,
+        problems: mon.filter((x) => x.status === 'warn').map((x) => ({ id: x.id, name: x.name, group_name: x.group_name, status: x.status, status_since: x.status_since, last_message: x.last_message })) },
       stock: { low: lowStock().filter((x) => s.some((a) => a.id === x.id)), movements: [], articles: s.length, devices: d.filter((x) => x.status === 'stock').length, issued: 0 } };
   }
   if (path === '/api/home') {
@@ -1077,7 +1096,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   }
   if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (t !== undefined) return r(t); }
   if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs|recordings)\b/.test(path)) {
-    const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
+    const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: ofSite(HOSTS), monitors: ofSite(MONITORS), role: demoRole, sites: demoSites().map((x) => x.id) });
     if (f !== undefined) return r(f);
   }
   if (path.startsWith('/api/whiteboards')) { const w = await demoWhiteboard(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (w !== undefined) return r(w); }
@@ -1139,7 +1158,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead', bastion: demoBastionFor('lead') }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern', bastion: demoBastionFor('extern') }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
@@ -1166,18 +1185,20 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     demoPageGrants = g.map((x) => { const old = demoPageGrants.find((y) => y.page === x.page && y.role === x.role); return old && old.level === x.level ? old : { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() }; });
     return r({ ok: true, changes: [] });
   }
-  if (path === '/api/dashboard') return r({ monitors: MONITORS, events: EVENTS, expiringCerts: [
+  const at = new URLSearchParams(demoLastQuery).get('site');
+  const seen = ofSite(MONITORS, at);
+  if (path === '/api/dashboard') return r({ monitors: seen, events: EVENTS.filter((e) => seen.some((x) => x.id === e.monitor_id)), expiringCerts: isNord ? [{ source: 'monitor', id: 'm31', name: 'Fachanwendung Leitstelle', not_after: inDays(12) }] : [
     { source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) },
     { source: 'vault', id: 'v3', name: 'intranet.example.local', not_after: inDays(9) },
     { source: 'vault', id: 'v5', name: 'Funktionspostfach IT-Leitstelle', not_after: inDays(24) },
   ] });
-  if (path === '/api/monitors') return r(MONITORS);
+  if (path === '/api/monitors') return r(seen);
   let m = /^\/api\/monitors\/([^/]+)\/check$/.exec(path);
   if (m) return r({ status: MONITORS.find((x) => x.id === m![1])?.status ?? 'up', message: MONITORS.find((x) => x.id === m![1])?.last_message ?? '', latencyMs: 12 });
   m = /^\/api\/monitors\/([^/]+)$/.exec(path);
   if (m && method === 'GET') return r(monitorDetail(m[1]!));
-  if (path === "/api/hosts") return r([...HOSTS].sort((a, b) => ipNum(a.ip) - ipNum(b.ip)));
-  if (path === '/api/subnets') return r([...SUBNETS].sort((a, b) => (a.vlan ?? 9999) - (b.vlan ?? 9999)).map((s) => ({ ...s, used: HOSTS.filter((h) => inNet(h.ip, s.cidr)).length, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 })));
+  if (path === "/api/hosts") return r(ofSite(HOSTS, at).sort((a, b) => ipNum(a.ip) - ipNum(b.ip)));
+  if (path === '/api/subnets') return r(ofSite(SUBNETS, at).sort((a, b) => (a.vlan ?? 9999) - (b.vlan ?? 9999)).map((s) => ({ ...s, used: HOSTS.filter((h) => inNet(h.ip, s.cidr)).length, size: 2 ** (32 - Number(s.cidr.split('/')[1])) - 2 })));
   m = /^\/api\/subnets\/([^/]+)$/.exec(path);
   if (m && method === 'GET') {
     const s = SUBNETS.find((x) => x.id === m![1]) ?? SUBNETS[1]!;
@@ -1257,12 +1278,13 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
       ...(t.item_kind === 'tls' ? { cert_subject: `CN=${t.item_name}`, cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: `DNS:${t.item_name}`, cert_not_before: inDays(-2), cert_not_after: inDays(363) } : {}) }));
     return r({ ok: true, id });
   }
-  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.filter((x) => !isNord || x.mine).map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length, articles: ARTICLES.filter((y) => y.site_id === x.id).length,
+  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.filter((x) => !isNord || x.mine).map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length, hosts: HOSTS.filter((y) => y.site_id === x.id).length,
+    down: MONITORS.filter((y) => y.site_id === x.id && (y.status === 'down' || y.status === 'warn')).length, articles: ARTICLES.filter((y) => y.site_id === x.id).length,
     low: stockArticles().filter((y) => y.site_id === x.id && y.in_stock < y.min_quantity).length, lent: DEVICES.filter((y) => y.site_id === x.id && y.status === 'issued').length,
     expiring: VAULT.filter((y) => y.site_id === x.id && y.cert_not_after && +new Date(y.cert_not_after) < Date.now() + 30 * 86_400_000).length,
     waiting: TRANSFERS.filter((y) => y.to_name === x.name && y.status === 'pending').length,
     see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
-  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
+  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)$/.exec(path);
   if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)\/(?:admins|members)(?:\/([^/]+))?$/.exec(path);
