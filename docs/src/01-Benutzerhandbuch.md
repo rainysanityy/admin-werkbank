@@ -117,7 +117,7 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Person einer Dienststelle zugeordnet oder entfernt, neue Dienststelle aus dem Portal, neue Person ohne Dienststelle | Admins der Haupt-Dienststelle; bei Zuordnungen auch die Admins der Dienststelle |
 | Lager knapp oder leer | Admins und UHD der Dienststelle |
 | Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD der Dienststelle |
-| Abweichungen bei der Server-Härtung | Admins |
+| Abweichungen bei der Härtung, auffällige Anmeldungen, Honeypot-Treffer, überfällige Updates, geänderte Host-Schlüssel und RDP-Zertifikate eines Servers | Admins der Dienststelle und der Haupt-Dienststelle |
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
 Meldungen werden nach 90 Tagen gelöscht.
@@ -984,7 +984,10 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 | Vault | nur eigene Dienststellen | nur eigene Dienststellen |
 | Protokoll | alles | nur Einträge der eigenen Dienststelle und eigene Handlungen |
 | Öffentliche Statusseite | verwalten und Wartungen ankündigen | – |
-| SSH, RDP, Patch-Stand, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
+| SSH und RDP (Admins) | Sitzungen und Aufzeichnungen aller ansehen, verbinden und beenden nur bei eigener Zuordnung | nur eigene Server und Sitzungen |
+| Patch-Stand, Härtung, Anmeldungen, Honeypot (Admins) | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Aufbewahrung der Aufzeichnungen, Zugriffsprüfung | verwalten | – |
+| Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
 | Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
 
 Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
@@ -999,7 +1002,13 @@ Vorhandene Server ordnet man über **Netze → Bearbeiten → Dienststelle** zu:
 
 ![Netz mit seinen Servern in eine andere Dienststelle verschieben](../screenshots/239-netz-verschieben.png)
 
-**Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore und Wartungsfenster zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
+**SSH, RDP und Sicherheit je Dienststelle:** Verbinden geht nur zu Servern der eigenen Dienststellen. Eine Sitzung bleibt bei der Dienststelle, in der sie stattfand, auch wenn der Server später umzieht. Patch-Stand, Härtungsbericht und Anmeldungen wandern dagegen mit dem Server mit, samt der bisherigen Einträge. Ein Honeypot-Konto der Haupt-Dienststelle gilt auf allen Servern, jedes andere nur auf den eigenen; die anderen sehen es nicht in ihrer Liste, einen Treffer auf ihrem Server aber schon.
+
+Hat ein Server dieselbe IP-Adresse wie ein Server der Haupt-Dienststelle, lehnt die Werkbank SSH und RDP dorthin ab, denn sie erreicht unter einer Adresse nur einen Rechner.
+
+![Patch-Stand aller Dienststellen](../screenshots/139-sicherheit-patch-stand.png)
+
+**Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore, Wartungsfenster, Sitzungen und Honeypots zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 
 **Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
 

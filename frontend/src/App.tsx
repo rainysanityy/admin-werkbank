@@ -162,7 +162,6 @@ export default function App() {
             {uptimeRoutes}
             {serverRoutes}
             {securityRoutes}
-          <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
             <Route path="/zertifikate" element={<Certificates />} />
             <Route path="/vault" element={<Vault />} />
             <Route path="/tresor" element={<TresorRedirect />} />
