@@ -7,12 +7,13 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { SearchHit } from '../api/types';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
+import { infraIcon } from '../pages/Infrastructure';
 import { TOOLS } from '../pages/Tools';
 import { Icon } from './Icon';
 
 interface Entry { key: string; title: string; subtitle: string; icon: string; link: string; group: string }
 
-const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPage?: PageId; admin?: boolean; words?: string }[] = [
+const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPage?: PageId; admin?: boolean; bastion?: boolean; words?: string }[] = [
   { title: 'Startseite', link: '/', icon: 'home' },
   { title: 'Aufgaben', link: '/aufgaben', icon: 'list_check', page: 'aufgaben' },
   { title: 'Uptime', link: '/uptime', icon: 'activity', page: 'uptime', words: 'monitore überwachung' },
@@ -24,6 +25,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'RDP (Remotedesktop)', link: '/rdp', icon: 'desktop', admin: true, words: 'windows remotedesktop fernzugriff' },
   { title: 'RDP-Sitzungen', link: '/sicherheit/rdp-sitzungen', icon: 'desktop', admin: true, words: 'aufzeichnung remotedesktop' },
   { title: 'Vault', link: '/vault', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
+  { title: 'Infrastruktur', link: '/infrastruktur', icon: 'server2', bastion: true, words: 'bastion management verwaltungsoberflächen' },
   { title: 'Sicherheit: Härtung aller Server', link: '/sicherheit', icon: 'shield_check', admin: true, words: 'bsi härtung server bericht pdf' },
   { title: 'Sicherheit: Anmeldungen', link: '/sicherheit/anmeldungen', icon: 'fingerprint', admin: true, words: 'ssh sudo fehlversuche login brute force' },
   { title: 'Zugriffsüberprüfung', link: '/sicherheit/zugriffe', icon: 'user_check', admin: true, words: 'rezertifizierung rollen quartal rechte' },
@@ -50,6 +52,9 @@ const TYPE: Record<string, { label: string; icon: string }> = {
   doc: { label: 'Dokumentation', icon: 'file_text' }, vault: { label: 'Vault', icon: 'lock' }, whiteboard: { label: 'Whiteboards', icon: 'chalkboard' },
   link: { label: 'Meine Links', icon: 'bookmark' },
 };
+
+/** Suchbegriffe, die nicht im Titel der Oberfläche stehen */
+const infraWords = (name: string) => (name === 'vcenter' ? 'vmware esxi vsphere' : /^isp/.test(name) ? 'isp backup sicherung storage protect' : /proxy/.test(name) ? 'squid' : '');
 
 export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -85,7 +90,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   const entries = useMemo<Entry[]>(() => {
     const needle = q.trim().toLowerCase();
-    const okPage = (p: (typeof PAGES)[number]) => me.role === 'admin' || (!p.admin && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage))));
+    const okPage = (p: (typeof PAGES)[number]) => (p.bastion ? !!me.bastion?.apps.length : me.role === 'admin' || (!p.admin && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage)))));
     const pages = PAGES.filter(okPage)
       .filter((p) => !needle || `${p.title} ${p.words ?? ''}`.toLowerCase().includes(needle))
       .slice(0, needle ? 5 : 8)
@@ -94,8 +99,12 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
       .filter((t) => needle && `${t.name} ${t.desc}`.toLowerCase().includes(needle))
       .slice(0, 4)
       .map((t) => ({ key: `t:${t.id}`, title: t.name, subtitle: 'Werkzeug', icon: t.icon, link: `/werkzeuge/${t.id}`, group: 'Werkzeuge' }));
+    // Freigegebene Oberflächen am vCenter-Bastion: öffnen direkt in einem neuen Tab
+    const infra = (me.bastion?.apps ?? [])
+      .filter((a) => needle && `${a.title} ${a.name} ${infraWords(a.name)}`.toLowerCase().includes(needle))
+      .map((a) => ({ key: `b:${a.name}`, title: a.title, subtitle: 'öffnet in neuem Tab', icon: infraIcon(a.name), link: a.url, group: 'Infrastruktur' }));
     const data = hits.map((h) => ({ key: `${h.type}:${h.id}`, title: h.title, subtitle: h.subtitle, icon: TYPE[h.type]?.icon ?? 'search', link: h.link, group: TYPE[h.type]?.label ?? h.type }));
-    return [...pages, ...tools, ...data];
+    return [...pages, ...infra, ...tools, ...data];
   }, [q, hits, me]);
 
   useEffect(() => { setSel(0); }, [entries.length]);

@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.3"
+version: "1.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -15,6 +15,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen, auf Wunsch mit öffentlicher **Statusseite** für alle Beschäftigten.
 * **Server & IPs:** Netze und Server mit festen IP-Adressen dokumentieren.
 * **Vault:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
+* **Infrastruktur:** vCenter, ISP, ISP Plus und Proxy im Management-Netz öffnen, sofern freigegeben.
 * **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
 * **Sicherheit:** Härtung aller Server, auffällige Anmeldungen (SSH, sudo) und die Zugriffsüberprüfung je Quartal.
@@ -884,6 +885,18 @@ Die empfangende Person öffnet den Link, gibt die PIN ein und bekommt die Datei.
 
 Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *Abgelaufen*, *Zurückgezogen*, *Gesperrt*). **Zurückziehen** macht einen offenen Link sofort unbrauchbar. Nach fünf falschen PINs ist die Bereitstellung gesperrt. Dann eine neue anlegen.
 
+# Infrastruktur
+
+Unter **Infrastruktur** liegen die Verwaltungsoberflächen des Management-Netzes als Kacheln, zum Beispiel vCenter, ISP, ISP Plus und Proxy. Der Menüpunkt erscheint nur, wenn für Ihr Konto mindestens eine Oberfläche freigegeben ist, und zeigt nur die freigegebenen.
+
+![Infrastruktur](../screenshots/234-infrastruktur.png)
+
+1. Kachel anklicken. Die Oberfläche öffnet sich in einem **neuen Tab**.
+2. Am vCenter-Bastion mit Kennwort und zweitem Faktor anmelden.
+3. Danach in der Oberfläche selbst wie gewohnt anmelden.
+
+Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins unter *Einstellungen → Nutzer* (Abschnitt *Oberflächen am vCenter-Bastion*).
+
 # Sicherheit (nur Admins)
 
 Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, den **Patch-Stand**, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und die aufgezeichneten **SSH- und RDP-Sitzungen**. Er ist nur für Admins und lässt sich unter *Einstellungen → Rollen* nicht freigeben. Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
@@ -1478,10 +1491,10 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier fest:
 
 1. *Einstellungen → Nutzer*, in der Zeile der Person die Spalte der Oberfläche anhaken und bestätigen. Die Person braucht einen Werkbank-Zugang; am eigenen Konto geht es nicht, das übernimmt eine andere Admin-Person.
-2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) links im Menü. Ein Klick öffnet sie in einem **neuen Tab**.
+2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) unter **Infrastruktur** im Menü. Ein Klick auf die Kachel öffnet sie in einem **neuen Tab**.
 3. Am Bastion meldet sie sich mit Kennwort und zweitem Faktor an, danach im vCenter selbst wie gewohnt.
 
-Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
+Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt *Infrastruktur* oder die Kachel oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
 
 ### Nutzer anlegen
 
