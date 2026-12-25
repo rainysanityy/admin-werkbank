@@ -361,7 +361,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     expect(main.see_all).toHaveLength(1);
     expect(await of('ben')).toMatchObject({ articles: 2, low: 1, see_all: [] });
     await pool.query('DELETE FROM stock_articles WHERE site_id = $1', [site]);
-    await pool.query('DELETE FROM sites WHERE id = $1', [site]);
+    await pool.query('DELETE FROM site_admins WHERE site_id = $1', [site]);
   });
 
   it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
