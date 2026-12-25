@@ -98,7 +98,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
         ['PUT', `/api/vault/${id}/deploy`, { targets: [`ziel-${tag}`] }], ['POST', `/api/vault/${id}/transfers`, { to_site: B, purpose: 'x' }],
         ['DELETE', `/api/vault/shares/${share.body.id}`], ['POST', '/api/security/decoys', { kind: 'vault', vault_item_id: id }],
       ] as ['GET' | 'POST' | 'PUT' | 'DELETE', string, unknown?][]) {
-        expect({ url, who, status: (await call(who, m, url, body)).status }).toEqual({ url, who, status: /deploy|decoys/.test(url) ? 403 : 404 });
+        expect({ url, who, status: (await call(who, m, url, body)).status }).toEqual({ url, who, status: /deploy/.test(url) ? 403 : 404 });
       }
       const text = JSON.stringify([(await call(who, 'GET', `/api/search?q=${tag}`)).body, (await call(who, 'GET', '/api/certs')).body, (await call(who, 'GET', '/api/home')).body.certs,
         (await call(who, 'GET', '/api/dashboard')).body.expiringCerts, (await call(who, 'GET', '/api/vault/hygiene')).body]);
@@ -366,7 +366,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
 
   it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
     const routes: string[] = ['/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
-      '/api/patches', '/api/security/hosts', '/api/security/logins', '/api/security/decoys', '/api/recordings', '/api/rdp/credentials', '/api/ssh/keys', '/api/access-reviews',
+      '/api/recordings', '/api/recordings/retention', '/api/access-reviews', '/api/admin/tls',
       '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/vault/openbao', '/api/vault/../tasks', '/api/vault/%2e%2e/tasks', '/api//tasks', '/api/gibt-es-nicht'];
     for (const url of routes) for (const who of ['ben', 'cora']) expect({ url, status: (await call(who, 'GET', url)).status }).toEqual({ url, status: 403 });
     expect((await call('gina', 'GET', '/api/hosts')).status).toBe(200);

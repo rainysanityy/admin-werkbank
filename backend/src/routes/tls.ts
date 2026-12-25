@@ -171,6 +171,15 @@ export async function tlsRoutes(app: FastifyInstance, opts: TlsOptions) {
     return c.pem;
   });
 
+  // Angaben zum Einrichten von Agenten und Vertrauen auf den Servern: für Admins aller Dienststellen, ohne Stand der Ablage
+  app.get('/api/patches/tls', { preHandler: admin }, async () => {
+    const [active, chain] = hostname ? await Promise.all([activeCertificate(proxyAddr, hostname), caChain()]) : [null, null];
+    return {
+      active: active ? { selfSigned: active.selfSigned, fingerprint256: active.fingerprint256 } : null,
+      caChain: chain ? { sha256: chain.sha256, trusted: chain.trusted, certs: chain.certs } : null,
+    };
+  });
+
   app.get('/api/admin/tls', { preHandler: admin }, async () => {
     const [meta, canWrite, active] = await Promise.all([
       readMeta(), writable(), hostname ? activeCertificate(proxyAddr, hostname) : Promise.resolve(null),

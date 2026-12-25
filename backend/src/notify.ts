@@ -40,6 +40,13 @@ export async function notify(db: DbClient, n: Notice): Promise<void> {
   );
 }
 
+/** Hinweis zu einer Dienststelle: an ihre Admins und die der Haupt-Dienststelle (wer zu beiden gehört, bekommt ihn einmal). */
+export async function notifySite(db: DbClient, siteId: string, n: Omit<Notice, 'audience'>): Promise<void> {
+  for (const audience of siteAndMain(siteId)) {
+    await notify(db, { ...n, audience, dedupeKey: n.dedupeKey && audience.startsWith('main:') ? `${n.dedupeKey}:main` : n.dedupeKey });
+  }
+}
+
 /** Zielgruppen, die eine Person sieht (Hinweise je Dienststelle: siteAudiences und stockAudiences in sites.ts) */
 /** „admin“ meint die ganze Werkbank (Server, Monitore, Anmeldungen) und geht deshalb nur an Admins der Haupt-Dienststelle. */
 export function audiencesFor(user: { role: string; username: string; main: boolean }): string[] {
@@ -64,22 +71,22 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
   let count = 0;
   if (opts.patches) {
     const week = isoWeek(new Date());
-    const rows = await db.query<{ id: string; hostname: string; updates_security: number | null; reboot_required: boolean | null; overdue: boolean; stale: boolean }>(
+    const rows = await db.query<{ id: string; site_id: string; hostname: string; updates_security: number | null; reboot_required: boolean | null; overdue: boolean; stale: boolean }>(
       PATCH_NOTICE_SQL, [opts.patches.securityDays, opts.patches.staleHours]);
     for (const h of rows.rows) {
       if (h.overdue) {
-        await notify(db, { audience: 'admin', kind: 'patch.security', severity: 'error',
+        await notifySite(db, h.site_id, { kind: 'patch.security', severity: 'error',
           title: `${h.hostname}: ${h.updates_security} Sicherheitsupdate${h.updates_security === 1 ? '' : 's'} seit über ${opts.patches.securityDays} Tagen offen`,
           link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:sec:${h.id}:${week}` });
         count++;
       }
       if (h.reboot_required) {
-        await notify(db, { audience: 'admin', kind: 'patch.reboot', severity: 'warning', title: `${h.hostname}: Neustart nötig (Kernel oder Bibliotheken aktualisiert)`,
+        await notifySite(db, h.site_id, { kind: 'patch.reboot', severity: 'warning', title: `${h.hostname}: Neustart nötig (Kernel oder Bibliotheken aktualisiert)`,
           link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:reboot:${h.id}:${week}` });
         count++;
       }
       if (h.stale) {
-        await notify(db, { audience: 'admin', kind: 'patch.stale', severity: 'warning', title: `${h.hostname}: Patch-Agent meldet sich nicht (über ${opts.patches.staleHours} h)`,
+        await notifySite(db, h.site_id, { kind: 'patch.stale', severity: 'warning', title: `${h.hostname}: Patch-Agent meldet sich nicht (über ${opts.patches.staleHours} h)`,
           link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:stale:${h.id}:${week}` });
         count++;
       }

@@ -20,7 +20,8 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
-import { notify } from '../notify.js';
+import { notifySite } from '../notify.js';
+import { assertOwnTarget, requireSite, siteScope, visibleSites } from '../sites.js';
 import { claimLegacySshKeys } from '../sshOwner.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, notFound, uuid } from '../util.js';
@@ -98,7 +99,7 @@ const endBody = z.object({ reason: z.string().max(200).default(''), bytes_out: z
 interface SessionRow {
   id: string; sub: string; sid: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string;
   port: number; login_user: string; vault_id: string | null; vault_name: string; client_ip: string | null; status: string;
-  kill_requested: boolean; rec_bytes: string; cols: number; rows: number;
+  kill_requested: boolean; rec_bytes: string; cols: number; rows: number; site_id: string;
 }
 
 export function parseCidrs(list: string): BlockList | null {
@@ -132,8 +133,9 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     await assertUnlocked(pool, req, opts.requireUnlock);
     await claimLegacySshKeys(pool, req, mustUser(req));
     const { rows } = await pool.query(
-      `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
-        WHERE v.kind = 'ssh' AND 'privateKey' = ANY(v.secret_fields) AND v.owner_sub = $1 ORDER BY lower(v.name)`, [mustUser(req).sub]);
+      `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id AND h.site_id = ANY($2::uuid[])
+        WHERE v.kind = 'ssh' AND 'privateKey' = ANY(v.secret_fields) AND v.owner_sub = $1 ORDER BY lower(v.name)`,
+      [mustUser(req).sub, (await visibleSites(pool, mustUser(req))).map((s) => s.id)]);
     return rows;
   });
 
@@ -144,6 +146,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     if (!enabled) throw new HttpError(503, 'Das SSH-Gateway ist nicht eingerichtet (secrets/werkbank_sshgw_token).', 'ssh_disabled');
     await assertUnlocked(pool, req, opts.requireUnlock);
     const b = batchBody.parse(req.body);
+    for (const h of b.host_ids) await requireSite(pool, req, 'hosts', h);
     const hosts = (await pool.query<{ id: string; hostname: string }>('SELECT id, hostname FROM hosts WHERE id = ANY($1::uuid[]) ORDER BY lower(hostname)', [b.host_ids])).rows;
     if (hosts.length !== b.host_ids.length) throw notFound();
     const risky = isRiskyCommand(b.command);
@@ -162,12 +165,14 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     if (!enabled) throw new HttpError(503, 'Das SSH-Gateway ist nicht eingerichtet (secrets/werkbank_sshgw_token).', 'ssh_disabled');
     await assertUnlocked(pool, req, opts.requireUnlock);
     const b = startBody.parse(req.body);
+    const site = await requireSite(pool, req, 'hosts', b.host_id);
     const host = (await pool.query<{ hostname: string; ip: string }>('SELECT hostname, host(ip) AS ip FROM hosts WHERE id = $1', [b.host_id])).rows[0];
     if (!host) throw notFound();
     if (allow && !allow.check(host.ip, isIPv4(host.ip) ? 'ipv4' : 'ipv6')) {
       await writeAudit(pool, req, { action: 'ssh.session.create', entityType: 'host', entityId: b.host_id, outcome: 'denied', details: { reason: 'target_not_allowed', ip: host.ip } });
       throw new HttpError(403, `Ziel ${host.ip} liegt nicht in SSH_ALLOW_CIDR.`, 'ssh_target_denied');
     }
+    await assertOwnTarget(pool, b.host_id);
     const key = (await pool.query<{ name: string; kind: string; fields: string[]; owner_sub: string | null }>('SELECT name, kind, secret_fields AS fields, owner_sub FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
     if (!key || key.kind !== 'ssh' || !key.fields.includes('privateKey')) throw new HttpError(400, 'Bitte einen SSH-Schlüssel aus dem Vault wählen', 'ssh_key_invalid');
     if (key.owner_sub !== u.sub) {
@@ -185,9 +190,9 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     const ticket = `wbs_${randomBytes(32).toString('base64url')}`;
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO ssh_sessions (ticket_hash, ticket_expires, sub, sid, username, display_name, host_id, hostname, target_ip, port, login_user,
-                                 vault_id, vault_name, client_ip, cols, rows)
-       VALUES ($1, now() + interval '30 seconds', $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-      [sha(ticket), u.sub, u.sid, u.username, u.name, b.host_id, host.hostname, host.ip, b.port, b.login_user, b.vault_id, key.name, req.ip, b.cols, b.rows]);
+                                 vault_id, vault_name, client_ip, cols, rows, site_id)
+       VALUES ($1, now() + interval '30 seconds', $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+      [sha(ticket), u.sub, u.sid, u.username, u.name, b.host_id, host.hostname, host.ip, b.port, b.login_user, b.vault_id, key.name, req.ip, b.cols, b.rows, site]);
     const id = rows[0]!.id;
     await writeAudit(pool, req, { action: 'ssh.session.create', entityType: 'ssh', entityId: id,
       details: { host: host.hostname, ip: host.ip, port: b.port, login: b.login_user, key: key.name } });
@@ -198,17 +203,19 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
 
   const LIST = `SELECT s.id, s.username, s.display_name, s.host_id, s.hostname, host(s.target_ip) AS target_ip, s.port, s.login_user, s.vault_name,
       host(s.client_ip) AS client_ip, CASE WHEN s.status = 'pending' AND s.ticket_expires < now() THEN 'expired' ELSE s.status END AS status,
-      s.kill_requested, s.host_key_fp, s.created_at, s.started_at, s.ended_at, s.end_reason, s.bytes_out, s.rec_chunks, s.rec_bytes, s.cols, s.rows
-    FROM ssh_sessions s`;
+      s.kill_requested, s.host_key_fp, s.created_at, s.started_at, s.ended_at, s.end_reason, s.bytes_out, s.rec_chunks, s.rec_bytes, s.cols, s.rows, s.site_id, si.name AS site_name
+    FROM ssh_sessions s JOIN sites si ON si.id = s.site_id`;
 
   app.get('/api/ssh/sessions', admin, async (req) => {
     const q = z.object({ host: uuid.optional() }).parse(req.query);
-    const { rows } = await pool.query(`${LIST} ${q.host ? 'WHERE s.host_id = $1' : ''} ORDER BY s.created_at DESC LIMIT 200`, q.host ? [q.host] : []);
+    const { rows } = await pool.query(`${LIST} WHERE s.site_id = ANY($1::uuid[]) ${q.host ? 'AND s.host_id = $2' : ''} ORDER BY s.created_at DESC LIMIT 200`,
+      [await siteScope(pool, req), ...(q.host ? [q.host] : [])]);
     return rows;
   });
 
   app.get('/api/ssh/sessions/:id', admin, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'ssh_sessions', id);
     const { rows } = await pool.query(`${LIST} WHERE s.id = $1`, [id]);
     if (!rows[0]) throw notFound();
     return rows[0];
@@ -218,6 +225,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
   app.get('/api/ssh/sessions/:id/recording', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'ssh_sessions', id);
     const s = (await pool.query<SessionRow>('SELECT * FROM ssh_sessions WHERE id = $1', [id])).rows[0];
     if (!s) throw notFound();
     const chunks = await pool.query<{ seq: number; enc_key_id: string; enc_iv: Buffer; enc_tag: Buffer; enc_data: Buffer }>(
@@ -233,6 +241,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
 
   app.post('/api/ssh/sessions/:id/terminate', admin, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'ssh_sessions', id);
     const { rows } = await pool.query<{ hostname: string; username: string }>(
       `UPDATE ssh_sessions SET kill_requested = true WHERE id = $1 AND status IN ('pending','active') RETURNING hostname, username`, [id]);
     if (!rows[0]) throw notFound();
@@ -242,12 +251,14 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
 
   app.get('/api/ssh/hostkeys/:hostId', admin, async (req) => {
     const hostId = uuid.parse((req.params as { hostId: string }).hostId);
+    await requireSite(pool, req, 'hosts', hostId);
     return (await pool.query('SELECT key_type, fingerprint, accepted_by, accepted_at FROM ssh_host_keys WHERE host_id = $1 ORDER BY key_type', [hostId])).rows;
   });
 
   // Host-Schlüssel vergessen (z. B. nach Neuinstallation) – nächste Verbindung fragt neu nach
   app.delete('/api/ssh/hostkeys/:hostId', admin, async (req) => {
     const hostId = uuid.parse((req.params as { hostId: string }).hostId);
+    await requireSite(pool, req, 'hosts', hostId);
     const { rows } = await pool.query<{ key_type: string; fingerprint: string }>('DELETE FROM ssh_host_keys WHERE host_id = $1 RETURNING key_type, fingerprint', [hostId]);
     await writeAudit(pool, req, { action: 'ssh.hostkey.reset', entityType: 'host', entityId: hostId, details: { removed: rows.map((r) => `${r.key_type} ${r.fingerprint}`) } });
     return { removed: rows.length };
@@ -330,7 +341,7 @@ export async function sshRoutes(app: FastifyInstance, opts: SshOptions): Promise
     const b = hostkeyBody.parse(req.body);
     const s = await load(id);
     await writeAudit(pool, asUser(req, s), { action: 'ssh.hostkey.mismatch', entityType: 'host', entityId: s.host_id, outcome: 'denied', details: { host: s.hostname, ...b } });
-    await notify(pool, { audience: 'admin', kind: 'ssh.hostkey', severity: 'error', title: `SSH: Host-Schlüssel von ${s.hostname} hat sich geändert`,
+    await notifySite(pool, s.site_id, { kind: 'ssh.hostkey', severity: 'error', title: `SSH: Host-Schlüssel von ${s.hostname} hat sich geändert`,
       body: `Verbindung abgebrochen. Neuer Fingerabdruck ${b.fingerprint} (${b.key_type}). Bei geplanter Neuinstallation unter Server & IPs zurücksetzen, sonst Angriff prüfen.`,
       link: `/inventar?host=${s.host_id}`, dedupeKey: `ssh:hostkey:${s.host_id}:${b.fingerprint}` });
     return { ok: true };
