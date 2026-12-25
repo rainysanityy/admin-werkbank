@@ -10,6 +10,7 @@ import type { VaultCrypto } from './vaultCrypto.js';
 import { monitorRoutes } from './routes/monitors.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { vaultRoutes } from './routes/vault.js';
+import { siteRoutes } from './routes/sites.js';
 import { vaultLockRoutes } from './routes/vaultLock.js';
 import { vaultUnsealRoutes } from './routes/vaultUnseal.js';
 import { toolRoutes } from './routes/tools.js';
@@ -197,6 +198,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await rollout.recover().catch((err) => app.log.warn({ err }, 'cert rollout recover failed'));
   registerRolloutOverview(app, rollout);
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
+  await app.register(siteRoutes, { pool: opts.pool });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });

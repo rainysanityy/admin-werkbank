@@ -6,7 +6,7 @@ import { CERT_SQL, certLink, certStep } from './routes/certs.js';
 import type { DbClient } from './db.js';
 import { cleanLine, cleanText } from './util.js';
 
-export type Audience = 'admin' | 'stock' | `user:${string}`;
+export type Audience = 'admin' | 'stock' | `site:${string}` | `user:${string}`;
 export type Severity = 'info' | 'success' | 'warning' | 'error';
 
 export interface Notice {
@@ -85,16 +85,18 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
     }
   }
   // Zertifikate: Vault, TLS-Monitore, gepinnte RDP-Zertifikate – Hinweis 30, 14 und 7 Tage vorher und nach Ablauf (je Stufe einmal)
-  const certs = await db.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string; name: string; host_name: string | null; days: number }>(
-    `SELECT x.source, x.id, x.name, x.host_name, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days
-       FROM (${CERT_SQL}) x WHERE x.not_after < now() + interval '31 days'`);
+  const certs = await db.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string; name: string; host_name: string | null; days: number; site_id: string | null; site_name: string | null; site_admins: boolean }>(
+    `SELECT x.source, x.id, x.name, x.host_name, x.site_id, s.name AS site_name,
+            EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = x.site_id) AS site_admins, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days
+       FROM (${CERT_SQL}) x LEFT JOIN sites s ON s.id = x.site_id WHERE x.not_after < now() + interval '31 days'`);
   for (const c of certs.rows) {
     const step = certStep(c.days);
     if (!step) continue;
     await notify(db, {
-      audience: 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
+      // Vault-Zertifikate: nur die Admins des Standorts (hat er keine, alle Admins)
+      audience: c.site_id && c.site_admins ? `site:${c.site_id}` : 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
       title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tag${c.days === 1 ? '' : 'en'} ab: ${c.name}`,
-      body: c.source === 'vault' ? 'Eintrag im Vault' : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
+      body: c.source === 'vault' ? `Eintrag im Vault (${c.site_name})` : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
       link: certLink(c),
       dedupeKey: `cert:${c.source}:${c.id}:${step}`,
     });

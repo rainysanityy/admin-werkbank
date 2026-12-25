@@ -165,8 +165,10 @@ export class CertRollout {
       const newTo = Date.parse(r.info.validTo);
       if (Date.parse(r.info.validFrom) > now || newTo <= now) continue;
       // Vergleich mit dem bisher zugewiesenen bzw. (ohne Zuweisung) dem gerade ausgelieferten Zertifikat
-      const { rows } = await this.o.pool.query<{ vault_item_id: string; cert_not_after: Date | null }>(
-        `SELECT d.vault_item_id, v.cert_not_after FROM cert_deployments d JOIN vault_items v ON v.id = d.vault_item_id WHERE d.target = $1`, [t.name]);
+      const { rows } = await this.o.pool.query<{ vault_item_id: string; cert_not_after: Date | null; other_site: boolean }>(
+        `SELECT d.vault_item_id, v.cert_not_after, v.site_id <> (SELECT n.site_id FROM vault_items n WHERE n.id = $2) AS other_site FROM cert_deployments d JOIN vault_items v ON v.id = d.vault_item_id WHERE d.target = $1`, [t.name, itemId]);
+      // ein Ziel, das ein Zertifikat eines anderen Standorts nutzt, nie automatisch umstellen
+      if (rows[0]?.other_site) continue;
       let curTo: number | null = rows[0]?.cert_not_after ? rows[0].cert_not_after.getTime() : null;
       if (rows[0]?.vault_item_id === itemId) continue;
       if (!rows[0] && t.address) {
@@ -209,13 +211,14 @@ export class CertRollout {
   }
 
   /** Zurückrollen: das Zertifikat vor dem letzten erfolgreichen Ausrollen (muss noch im Tresor sein). */
-  async rollback(target: string, by: string): Promise<{ id: string; done: Promise<void>; name: string }> {
+  async rollback(target: string, by: string, allowed: (itemId: string) => Promise<boolean>): Promise<{ id: string; done: Promise<void>; name: string }> {
     await this.target(target);
     const { rows } = await this.o.pool.query<{ prev_vault_item_id: string | null; name: string | null }>(
       `SELECT r.prev_vault_item_id, v.name FROM cert_rollouts r LEFT JOIN vault_items v ON v.id = r.prev_vault_item_id
         WHERE r.target = $1 AND r.status = 'ok' ORDER BY r.started_at DESC LIMIT 1`, [target]);
     const p = rows[0];
     if (!p?.prev_vault_item_id || !p.name) throw new HttpError(409, 'Kein vorheriges Zertifikat im Tresor – Zurückrollen ist nicht möglich', 'deploy_no_previous');
+    if (!(await allowed(p.prev_vault_item_id))) throw new HttpError(403, 'Das vorherige Zertifikat gehört einem anderen Standort. Zurückrollen können nur dessen Admins.', 'deploy_site');
     await this.assign(target, p.prev_vault_item_id, by);
     return { ...this.start(target, p.prev_vault_item_id, 'rollback', by), name: p.name };
   }

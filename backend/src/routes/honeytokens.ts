@@ -17,6 +17,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { notify } from '../notify.js';
+import { vaultVisible } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 
@@ -130,7 +131,7 @@ export async function honeytokenRoutes(app: FastifyInstance, opts: { pool: pg.Po
   app.post('/api/security/decoys', { preHandler: requireAdmin }, async (req, reply) => {
     const b = createBody.parse(req.body);
     if (b.kind === 'vault') {
-      const v = await pool.query<{ name: string }>('SELECT name FROM vault_items WHERE id = $1', [b.vault_item_id]);
+      const v = await pool.query<{ name: string }>(`SELECT v.name FROM vault_items v WHERE v.id = $1 AND ${vaultVisible('$2')}`, [b.vault_item_id, req.user!.sub]);
       if (!v.rows[0]) throw notFound();
     }
     try {

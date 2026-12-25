@@ -1,14 +1,16 @@
-/** Glocke: Benachrichtigungen je Zielgruppe (admin, stock, user:<Anmeldename>), gelesen je Konto. */
+/** Glocke: Benachrichtigungen je Zielgruppe (admin, stock, site:<Standort>, user:<Anmeldename>), gelesen je Konto. */
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import { audiencesFor } from '../notify.js';
+import { siteAudiences } from '../sites.js';
 import type { PageAccess } from '../pageAccess.js';
 
 export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }) {
   const { pool } = opts;
-  const aud = async (u: { role: string; username: string }) => audiencesFor(u, await opts.pages.pagesFor(u.role));
+  const aud = async (u: { role: string; username: string; sub: string }) =>
+    [...audiencesFor(u, await opts.pages.pagesFor(u.role)), ...await siteAudiences(pool, u)];
 
   app.get('/api/notifications', async (req) => {
     const u = mustUser(req);

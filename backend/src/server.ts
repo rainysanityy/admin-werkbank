@@ -6,6 +6,7 @@ import { createPool } from './db.js';
 import { startMonitorScheduler } from './monitorRunner.js';
 import { loadVaultKeys } from './vault.js';
 import { purgeShares } from './routes/shares.js';
+import { expireTransfers } from './routes/vaultTransfers.js';
 import { readFileSync } from 'node:fs';
 import { KeycloakAdmin } from './keycloakAdmin.js';
 import { readHardeningReport, type HardeningCheck } from './routes/hardening.js';
@@ -189,6 +190,13 @@ const shareTimer = setInterval(() => {
 }, 60 * 60 * 1000);
 shareTimer.unref();
 
+// Jede Minute: Übergaben zwischen Standorten nach Ablauf der Frist löschen
+const transferTimer = setInterval(() => {
+  expireTransfers(pool).then((r) => { if (r.expired || r.deleted) app.log.info({ transfers: r }, 'vault transfers expired'); })
+    .catch((err) => app.log.error({ err }, 'vault transfer expiry failed'));
+}, 60 * 1000);
+transferTimer.unref();
+
 const recurrencePages = new PageAccess(pool);
 
 // Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
@@ -214,6 +222,7 @@ const shutdown = async (signal: string) => {
   stopScheduler();
   clearInterval(retentionTimer);
   clearInterval(shareTimer);
+  clearInterval(transferTimer);
   clearInterval(noticeTimer);
   if (tlsMirrorTimer) clearInterval(tlsMirrorTimer);
   await app.close();

@@ -30,6 +30,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { parseCidrs } from './ssh.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerHostOrder } from './hostOrder.js';
+import { canSeeItem, vaultVisible } from '../sites.js';
 import { claimLegacyRdpCredentials } from '../sshOwner.js';
 import { vaultDecoyCheck } from './honeytokens.js';
 
@@ -171,7 +172,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     const { rows } = await pool.query(
       `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name, v.rdp_only FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
         WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields)
-          AND ((v.rdp_only AND v.owner_sub = $1) OR (NOT v.rdp_only AND lower(v.created_by) = lower($2)))
+          AND ((v.rdp_only AND v.owner_sub = $1) OR (NOT v.rdp_only AND lower(v.created_by) = lower($2) AND ${vaultVisible('$1')}))
         ORDER BY v.rdp_only DESC, lower(v.name)`, [u.sub, u.username]);
     return rows;
   });
@@ -227,7 +228,8 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     if (!cred || cred.kind !== 'password' || !cred.fields.includes('password')) throw new HttpError(400, 'Bitte einen Kennwort-Eintrag aus dem Vault wählen', 'rdp_cred_invalid');
     if (cred.rdp_only && cred.owner_sub !== u.sub) { await claimLegacyRdpCredentials(pool, req, u); cred = (await loadCred())!; }
     // Jede Person nutzt nur ihre eigenen RDP-Zugänge
-    const own = cred.rdp_only ? cred.owner_sub === u.sub : (cred.created_by ?? '').toLowerCase() === u.username.toLowerCase();
+    const own = cred.rdp_only ? cred.owner_sub === u.sub
+      : (cred.created_by ?? '').toLowerCase() === u.username.toLowerCase() && await canSeeItem(pool, b.vault_id, u.sub);
     if (!own) {
       await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'vault', entityId: b.vault_id, outcome: 'denied', details: { reason: 'not_credential_owner', credential: cred.name } });
       throw new HttpError(403, 'Diese Zugangsdaten gehören einer anderen Person. Bitte einen eigenen RDP-Zugang im Vault anlegen.', 'rdp_cred_not_own');

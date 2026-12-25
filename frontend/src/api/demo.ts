@@ -4,7 +4,7 @@
  */
 import { demoWhiteboard } from './demoWhiteboard';
 import { checkInfo } from './hardeningCatalog';
-import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem } from './types';
+import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoRecurrences, demoRecurringSoon } from './demoRecurring';
@@ -100,7 +100,7 @@ for (const h of HOSTS) {
 const v = (x: Partial<VaultItem> & Pick<VaultItem, 'id' | 'kind' | 'name'>): VaultItem => ({
   username: '', url: '', host_id: null, host_name: null, tags: [], description: '', secret_fields: [], cert_subject: null, cert_issuer: null,
   cert_serial: null, cert_sha256: null, cert_not_before: null, cert_not_after: null, cert_san: null, updated_by: 'mbeispiel', updated_at: ago(60 * 30),
-  secret_changed_at: ago(60 * 24 * 40), ...x,
+  secret_changed_at: ago(60 * 24 * 40), site_id: 'st1', site_name: 'Hauptstandort', ...x,
 });
 const VAULT: VaultItem[] = [
   v({ id: 'v20', kind: 'password', name: 'Domänen-Admin (Tier 1)', username: 'ZSAN\\adm-mbeispiel', tags: ['rdp'], secret_fields: ['password'], rdp_only: true, owner_name: 'Max Beispiel', mine: true, description: 'Für Remotedesktop auf die Domänencontroller' }),
@@ -113,7 +113,26 @@ const VAULT: VaultItem[] = [
   v({ id: 'v5', kind: 'smime', name: 'Funktionspostfach IT-Leitstelle', cert_subject: 'CN=IT-Leitstelle, E=it-leitstelle@example.org', cert_issuer: 'CN=Beispiel Mail CA, O=Beispiel', cert_not_before: inDays(-700), cert_not_after: inDays(24), cert_sha256: '55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44', secret_fields: ['p12', 'p12Password'], tags: ['e-mail'] }),
   v({ id: 'v6', kind: 'smime', name: 'Funktionspostfach Servicedesk', cert_subject: 'CN=Servicedesk, E=servicedesk@example.org', cert_issuer: 'CN=Beispiel Mail CA, O=Beispiel', cert_not_before: inDays(-120), cert_not_after: inDays(610), cert_sha256: '12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0', secret_fields: ['p12', 'p12Password'], tags: ['e-mail'] }),
   v({ id: 'v7', kind: 'ssh', name: 'Deploy-Schlüssel Backup', username: 'borg', host_name: 'srv-backup01', secret_fields: ['privateKey'], owner_name: 'Max Beispiel', mine: true }),
+  v({ id: 'v30', kind: 'password', name: 'USV-Verwaltung Nebenstandort', username: 'apc', url: 'https://10.30.0.12', tags: ['bmc'], secret_fields: ['password'], site_id: 'st2', site_name: 'Nebenstandort' }),
   v({ id: 'v8', kind: 'note', name: 'Notfallhandbuch: Wiederanlauf Portal', secret_fields: ['text'], tags: ['notfall'], description: 'Reihenfolge und Zugangsdaten für den Wiederanlauf' }),
+];
+
+// Standorte und Austausch
+const SITES: SiteEntry[] = [
+  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, admins: [
+    { sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel', added_by: 'system', added_at: ago(60 * 24 * 9) }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster', added_by: 'system', added_at: ago(60 * 24 * 9) }] },
+  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, admins: [
+    { sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel', added_by: 'system', added_at: ago(60 * 24 * 9) }, { sub: 'p3', name: 'Anna Muster', username: 'amuster', added_by: 'mbeispiel', added_at: ago(60 * 24 * 2) }] },
+];
+const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }];
+const tr = (x: Partial<VaultTransfer> & Pick<VaultTransfer, 'id' | 'item_name' | 'item_kind' | 'purpose' | 'created_by'>): VaultTransfer => ({
+  delete_source: false, source_deleted: null, created_at: ago(60 * 3), expires_at: new Date(Date.now() + 2.8 * 86_400_000).toISOString(), decided_by: null, decided_at: null, decide_note: '',
+  from_name: 'Hauptstandort', to_name: 'Nebenstandort', status: 'pending', incoming: false, outgoing: true, new_item_id: null, ...x });
+const TRANSFERS: VaultTransfer[] = [
+  tr({ id: 'tr1', item_name: 'wlan.example.local', item_kind: 'tls', purpose: 'Neues Zertifikat für den WLAN-Controller', created_by: 'Anna Muster', from_name: 'Nebenstandort', to_name: 'Hauptstandort', incoming: true, outgoing: false }),
+  tr({ id: 'tr2', item_name: 'Funktionspostfach Servicedesk', item_kind: 'smime', purpose: 'Postfach wird ab Januar am Nebenstandort betreut', created_by: 'Max Beispiel', created_at: ago(60 * 20) }),
+  tr({ id: 'tr3', item_name: 'iDRAC srv-backup01', item_kind: 'password', purpose: 'Vertretung über die Feiertage', created_by: 'Max Beispiel', created_at: ago(60 * 24 * 4), status: 'accepted', decided_by: 'Anna Muster', decided_at: ago(60 * 24 * 3) }),
+  tr({ id: 'tr4', item_name: 'Schaltplan Serverraum', item_kind: 'note', purpose: 'Umbau', created_by: 'Lara Muster', created_at: ago(60 * 24 * 12), status: 'declined', decided_by: 'Anna Muster', decided_at: ago(60 * 24 * 11), decide_note: 'Haben wir schon' }),
 ];
 
 const ADDRESSES = ['Abteilung A', 'Abteilung B', 'Bereich Ausbildung', 'Bereich Logistik', 'Geschäftszimmer', 'IT-Leitstelle', 'Lagezentrum', 'Personalstelle',
@@ -521,6 +540,7 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
 
 /* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
 const NOTICES: Notice[] = [
+  { id: '14', kind: 'vault.transfer', severity: 'info', title: 'Übergabe von Nebenstandort: wlan.example.local', body: 'Anna Muster: Neues Zertifikat für den WLAN-Controller', link: '/vault?bereich=austausch', created_at: ago(180), read: false },
   { id: '13', kind: 'honeytoken.hit', severity: 'error', title: 'ALARM srv-web02: Honeypot-Datei gelesen (tadmin)', body: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', link: '/sicherheit/koeder', created_at: ago(12), read: false },
   { id: '12', kind: 'login.burst', severity: 'error', title: 'srv-web02: 14 fehlgeschlagene Anmeldungen in 15 Minuten', body: 'Quellen: 10.20.50.7, 10.20.50.9 · Konten: root, admin, oracle, test, ubuntu', link: '/sicherheit/anmeldungen?host=h4', created_at: ago(95), read: false },
   { id: '11', kind: 'access_review.due', severity: 'warning', title: 'Zugriffsüberprüfung 2026-Q4 fällig', body: 'Einmal im Quartal prüfen, wer in Werkbank, Service-Portal und Keycloak welche Rolle hat.', link: '/sicherheit/zugriffe', created_at: ago(60 * 26), read: true },
@@ -1162,7 +1182,46 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/vault/status' && demoSeal.sealed) return r({ backend: 'openbao', ready: false, sealed: true, message: 'Der Vault ist versiegelt. Zum Entsperren geben mehrere Admins ihre Schlüsselteile ein, hier auf der Vault-Seite oder mit scripts/openbao-unseal.sh.' });
   if (path === '/api/vault/status' && demoBaoNew) return r({ backend: 'local', ready: true, setup: 'uninitialized', message: 'Verschlüsselung mit lokaler Schlüsseldatei (AES-256-GCM). OpenBao ist noch nicht eingerichtet: Admins richten es hier auf der Vault-Seite ein.' });
   if (path === '/api/vault/status') return r({ backend: 'openbao', ready: true, sealed: false, message: 'Verschlüsselung über OpenBao (Transit), Schlüssel verlässt OpenBao nicht.' });
+  if (path === '/api/vault' && method === 'POST') {
+    const b = body as Partial<VaultItem> & Pick<VaultItem, 'kind' | 'name'>;
+    const id = `v${Date.now()}`;
+    VAULT.unshift(v({ id, kind: b.kind, name: b.name, username: b.username ?? '', url: b.url ?? '', description: b.description ?? '', tags: b.tags ?? [],
+      secret_fields: b.kind === 'note' ? ['text'] : ['password'], site_id: b.site_id ?? 'st1', site_name: SITES.find((x) => x.id === b.site_id)?.name ?? 'Hauptstandort' }));
+    return r({ id, rollout: [] });
+  }
   if (path === '/api/vault') return r(VAULT);
+  if (path === '/api/vault/sites') return r({ mine: SITES.filter((x) => x.mine), targets: SITES.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name, has_admins: x.admins.length > 0 })) });
+  if (path === '/api/vault/transfers') return r(TRANSFERS);
+  m = /^\/api\/vault\/([^/]+)\/transfers$/.exec(path);
+  if (m) {
+    const it = VAULT.find((x) => x.id === m![1])!;
+    const b = body as { to_site: string; purpose: string; days: number; delete_source: boolean };
+    TRANSFERS.unshift(tr({ id: `tr${Date.now()}`, item_name: it.name, item_kind: it.kind, purpose: b.purpose, created_by: 'Max Beispiel', created_at: new Date().toISOString(), delete_source: b.delete_source,
+      expires_at: new Date(Date.now() + b.days * 86_400_000).toISOString(), from_name: it.site_name, to_name: SITES.find((x) => x.id === b.to_site)?.name ?? '' }));
+    return r({ id: TRANSFERS[0]!.id });
+  }
+  m = /^\/api\/vault\/transfers\/([^/]+)\/(accept|decline|revoke)$/.exec(path);
+  if (m) {
+    const t = TRANSFERS.find((x) => x.id === m![1])!;
+    const id = `v${Date.now()}`;
+    Object.assign(t, { status: m[2] === 'accept' ? 'accepted' : m[2] === 'decline' ? 'declined' : 'revoked', decided_by: 'Max Beispiel', decided_at: new Date().toISOString(), decide_note: (body as { note?: string } | undefined)?.note ?? '' });
+    if (m[2] === 'accept') VAULT.unshift(v({ id, kind: t.item_kind, name: t.item_name, site_name: t.to_name, secret_fields: t.item_kind === 'password' ? ['password'] : ['p12', 'p12Password'],
+      ...(t.item_kind === 'tls' ? { cert_subject: `CN=${t.item_name}`, cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: `DNS:${t.item_name}`, cert_not_before: inDays(-2), cert_not_after: inDays(363) } : {}) }));
+    return r({ ok: true, id });
+  }
+  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length })), people: SITE_PEOPLE, synced: false, me: 'demo' });
+  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, admins: [] }); return r({ ok: true }); }
+  m = /^\/api\/sites\/([^/]+)$/.exec(path);
+  if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }
+  m = /^\/api\/sites\/([^/]+)\/admins(?:\/([^/]+))?$/.exec(path);
+  if (m) {
+    const s = SITES.find((x) => x.id === m![1])!;
+    const who = m[2] ?? (body as { sub: string }).sub;
+    if (method === 'DELETE') s.admins = s.admins.filter((a) => a.sub !== who);
+    else s.admins.push({ ...SITE_PEOPLE.find((p) => p.sub === who)!, added_by: 'mbeispiel', added_at: new Date().toISOString() });
+    s.mine = s.admins.some((a) => a.sub === 'demo');
+    return r({ ok: true });
+  }
   m = /^\/api\/vault\/([^/]+)$/.exec(path);
   if (m && method === 'PUT') {
     const it = VAULT.find((x) => x.id === m![1]);

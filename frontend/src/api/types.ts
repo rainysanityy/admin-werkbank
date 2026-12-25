@@ -70,7 +70,20 @@ export interface VaultItem {
   owner_name?: string | null; mine?: boolean;
   /** Kennwort für Remotedesktop gesperrt: nie mehr anzeigbar, nur das RDP-Gateway bekommt es */
   rdp_only?: boolean;
+  /** Standort: nur dessen Admins sehen den Eintrag */
+  site_id: string; site_name: string;
 }
+/** Vault: eigene Standorte und mögliche Ziele für eine Übergabe */
+export interface VaultSites { mine: { id: string; name: string; active: boolean }[]; targets: { id: string; name: string; has_admins: boolean }[] }
+export type TransferStatus = 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired';
+export interface VaultTransfer {
+  id: string; item_name: string; item_kind: VaultItem['kind']; purpose: string; delete_source: boolean; source_deleted: boolean | null;
+  created_by: string; created_at: string; expires_at: string; decided_by: string | null; decided_at: string | null; decide_note: string;
+  from_name: string; to_name: string; status: TransferStatus; incoming: boolean; outgoing: boolean; new_item_id: string | null;
+}
+export interface SiteEntry { id: string; name: string; active: boolean; mine: boolean; items: number;
+  admins: { sub: string; name: string; username: string; added_by: string; added_at: string }[] }
+export interface SiteAdminData { sites: SiteEntry[]; people: { sub: string; name: string; username: string }[]; synced: boolean; me: string }
 export interface HostOrder { host_ids: string[]; favorites: string[] }
 
 export interface AuditEntry {

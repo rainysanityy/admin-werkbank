@@ -11,7 +11,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type pg from 'pg';
 import type { VaultCrypto } from './vaultCrypto.js';
-import { hideForeignRdp } from './sshOwner.js';
+import { vaultVisible } from './sites.js';
 
 const KEY_ITEM = 'vault-hygiene-key';
 let cached: Buffer | null = null;
@@ -57,7 +57,7 @@ export async function hygieneReport(pool: pg.Pool, crypto: VaultCrypto, sub: str
             v.secret_changed_at AS changed_at, floor(extract(epoch FROM now() - v.secret_changed_at) / 86400)::int AS days,
             (v.secret_hmac IS NOT NULL) AS has_hmac, v.enc_key_id, v.enc_iv, v.enc_tag, v.enc_data
        FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
-      WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields) AND ${hideForeignRdp('$1')}
+      WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields) AND ${vaultVisible('$1')}
       ORDER BY v.secret_changed_at`, [sub]);
   let computed = 0;
   const missing = rows.filter((r) => !r.has_hmac);

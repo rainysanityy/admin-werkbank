@@ -6,9 +6,11 @@ import { writeAudit } from '../audit.js';
 import { parsePkcs12, P12Error } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
-import { claimLegacyRdpCredentials, claimLegacySshKeys, hideForeignRdp } from '../sshOwner.js';
+import { claimLegacyRdpCredentials, claimLegacySshKeys } from '../sshOwner.js';
+import { canSeeItem, claimFirstSites, siteForNewItem, vaultVisible } from '../sites.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
+import { registerTransferRoutes } from './vaultTransfers.js';
 import { registerDeployAdminRoutes } from './integration.js';
 import type { CertRollout } from '../certRollout.js';
 import { sshPublicFromPrivate } from '../sshPublic.js';
@@ -24,6 +26,8 @@ const createBody = z.object({
   url: line(0, 500).default(''),
   description: text(0, 2000).default(''),
   host_id: uuid.nullable().default(null),
+  // Standort; ohne Angabe der erste eigene
+  site_id: uuid.optional(),
   tags: z.array(line(1, 40)).max(20).default([]),
   // Kennwort nur für Remotedesktop: danach nie mehr anzeigbar
   rdp_only: z.boolean().default(false),
@@ -76,8 +80,9 @@ function extractCert(body: z.infer<typeof createBody>): { meta: CertMeta | null;
 
 const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.hostname AS host_name, v.tags, v.description, v.secret_fields,
     v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
-    v.created_by, v.created_at, v.updated_by, v.updated_at, v.secret_changed_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only
-  FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id`;
+    v.created_by, v.created_at, v.updated_by, v.updated_at, v.secret_changed_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only,
+    v.site_id, s.name AS site_name
+  FROM vault_items v JOIN sites s ON s.id = v.site_id LEFT JOIN hosts h ON h.id = v.host_id`;
 
 export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; rollout: CertRollout; passwordMaxDays?: number }): Promise<void> {
   const { pool, crypto } = opts;
@@ -88,19 +93,17 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   app.addHook('preHandler', async (req) => {
     if (req.routeOptions.url === '/api/vault/status') return;
     await assertUnlocked(pool, req, opts.requireUnlock);
-    // RDP-Zugänge anderer Personen gibt es für niemanden sonst (weder anzeigen noch ändern oder löschen)
+    // Einträge anderer Standorte und RDP-Zugänge anderer Personen gibt es für niemanden sonst (weder anzeigen noch ändern oder löschen)
     const pid = (req.params as { id?: string } | undefined)?.id;
-    if (pid && uuid.safeParse(pid).success) {
-      const f = await pool.query(`SELECT 1 FROM vault_items v WHERE v.id = $1 AND NOT (${hideForeignRdp('$2')})`, [pid, req.user!.sub]);
-      if (f.rowCount) throw notFound();
-    }
+    if (pid && uuid.safeParse(pid).success && !(await canSeeItem(pool, pid, req.user!.sub))) throw notFound();
   });
 
   app.get('/api/vault', async (req) => {
     await claimLegacySshKeys(pool, req, req.user!);
     await claimLegacyRdpCredentials(pool, req, req.user!);
-    // RDP-Zugänge anderer Personen sind unsichtbar (jede Person sieht nur ihre eigenen)
-    return (await pool.query(`${LIST_SQL} WHERE ${hideForeignRdp('$1')} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
+    await claimFirstSites(pool, req, req.user!);
+    // nur Einträge der eigenen Standorte und eigene persönliche Einträge
+    return (await pool.query(`${LIST_SQL} WHERE ${vaultVisible('$1')} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
   });
 
   // Hygiene: alte und mehrfach verwendete Kennwörter (nur Namen, nie Werte oder HMACs)
@@ -114,6 +117,8 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   // Größere Anfragen nur hier (PKCS#12-Dateien)
   app.post('/api/vault', { bodyLimit: 256 * 1024 }, async (req, reply) => {
     const b = createBody.parse(req.body);
+    await claimFirstSites(pool, req, req.user!);
+    const siteId = await siteForNewItem(pool, req.user!.sub, b.site_id);
     const { meta, pem } = extractCert(b);
     const secret: Record<string, string> = {};
     for (const key of SECRET_KEYS) { const v = b.secret[key]; if (v) secret[key] = v; }
@@ -133,16 +138,16 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     await pool.query(
       `INSERT INTO vault_items (id, kind, name, username, url, host_id, tags, description, cert_subject, cert_issuer, cert_serial, cert_sha256,
                                 cert_not_before, cert_not_after, cert_san, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, owner_sub, owner_name, rdp_only,
-                                secret_hmac)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23,$24,$25)`,
+                                secret_hmac, site_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23,$24,$25,$26)`,
       [id, b.kind, b.name, b.username, b.url, b.host_id, b.tags, b.description, meta?.subject ?? null, meta?.issuer ?? null, meta?.serial ?? null,
         meta?.sha256 ?? null, meta?.notBefore ?? null, meta?.notAfter ?? null, meta?.san ?? null, s.keyId, s.iv, s.tag, s.data,
         Object.keys(secret).filter((x) => x !== 'certPem'), req.user!.username,
         // SSH-Schlüssel und RDP-Zugänge gehören der anlegenden Person (nur sie sieht bzw. nutzt sie)
         owned ? req.user!.sub : null, owned ? (req.user!.name || req.user!.username) : null,
-        b.kind === 'password' && b.rdp_only, hmac],
+        b.kind === 'password' && b.rdp_only, hmac, siteId],
     );
-    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
+    await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, site: siteId, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
     // Neues TLS-Zertifikat: passt es zum Hostnamen eines Ziels und ist neuer, rollt die Werkbank es selbst aus
     const rollout = b.kind === 'tls' && (secret['privateKey'] !== undefined || secret['p12'] !== undefined)
       ? await opts.rollout.autoAssign(id, req.user!.username, req).catch((err) => { req.log.warn({ err }, 'cert auto rollout failed'); return [] as string[]; })
@@ -270,6 +275,8 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
 
   // Bereitstellung für Empfänger ohne Konto (Einmal-Link + PIN); gleicher Entsperr-Hook
   registerShareAdminRoutes(app, pool, crypto, opts.publicOrigin);
+  // Austausch zwischen Standorten
+  registerTransferRoutes(app, pool, crypto);
   // Automatisches Ausrollen (Zuweisung Zertifikat → Ziel)
   registerDeployAdminRoutes(app, pool, opts.rollout);
 }
