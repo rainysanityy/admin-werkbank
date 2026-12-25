@@ -361,6 +361,7 @@ export interface DocFolder {
   access_roles?: DocAccessRole[] | null;
   /** wer den Ordner samt übergeordneter Beschränkungen tatsächlich sieht */
   effective_roles?: DocAccessRole[] | null;
+  site_id: string; site_name?: string;
 }
 export interface DocItem {
   id: string; folder_id: string | null; kind: 'page' | 'file'; title: string; classification: DocClass; status: DocStatus; tags: string[];
@@ -373,6 +374,7 @@ export interface DocItem {
   format?: 'markdown' | 'richtext';
   /** Mitgelieferte Doku (Konzepte, Handbuch aus dem Repository); dazu gibt es ein PDF unter /api/docs/:id/pdf */
   system_key?: string | null;
+  site_id: string; site_name?: string;
 }
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
 export interface DocReview { id: string; version: number; reviewed_by: string; reviewed_at: string; note: string; next_due: string | null }

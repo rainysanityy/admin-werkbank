@@ -2,6 +2,7 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
+import { ctx as demoSiteCtx, demoAtSite, demoNewSite } from './demoTaskSites';
 import type { DocAccessRole, DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
 import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 import { DOC_TEMPLATES } from '../pages/docTemplates';
@@ -182,12 +183,13 @@ const REC_EVENTS: [number, string, string][] = (() => {
 
 /* ---------------------------------------------------------------- Doku */
 const FOLDERS: DocFolder[] = [
-  { id: 'fw', parent_id: null, name: 'Werkbank-Dokumentation', sort_order: -1 },
-  { id: 'f1', parent_id: null, name: 'Konzepte', sort_order: 0 },
-  { id: 'f2', parent_id: 'f1', name: 'Informationssicherheit', sort_order: 0 },
-  { id: 'f3', parent_id: null, name: 'Betriebshandbücher', sort_order: 1 },
-  { id: 'f4', parent_id: null, name: 'Notfallvorsorge', sort_order: 2 },
-  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3, access_roles: ['lead'] },
+  { id: 'fw', parent_id: null, name: 'Werkbank-Dokumentation', sort_order: -1, site_id: 'st1' },
+  { id: 'f1', parent_id: null, name: 'Konzepte', sort_order: 0, site_id: 'st1' },
+  { id: 'f2', parent_id: 'f1', name: 'Informationssicherheit', sort_order: 0, site_id: 'st1' },
+  { id: 'f3', parent_id: null, name: 'Betriebshandbücher', sort_order: 1, site_id: 'st1' },
+  { id: 'f4', parent_id: null, name: 'Notfallvorsorge', sort_order: 2, site_id: 'st1' },
+  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3, access_roles: ['lead'], site_id: 'st1' },
+  { id: 'fn1', parent_id: null, name: 'Betriebshandbücher', sort_order: 0, site_id: 'st3' },
 ];
 const ISK = `# Informationssicherheitskonzept Admin-Werkbank
 
@@ -280,6 +282,8 @@ let DOCS: (DocItem & { content: string | null; versions: DocDetail['versions'] }
       purpose: 'PostgreSQL für Fachanwendungen', location: 'RZ 1, Cluster 1', responsible: 'Tim Beispiel', tags: [], notes: '', subnet_name: 'Server-Netz', vlan: 30 } }), 60 * 24 * 40, 'tbeispiel'), review_months: 12 },
   { ...mkDoc('d9', 'f3', 'page', 'Störungsbericht Backup-Server 18.12.2026', 'intern', 'entwurf', ['Störung', 'srv-backup01'], 'Max Beispiel', null, 1,
     DOC_TEMPLATES.find((t) => t.id === 'stoerung')!.content('Störungsbericht Backup-Server 18.12.2026', { owner: 'Max Beispiel' }), 90, 'mbeispiel') },
+  { ...mkDoc('dn1', 'fn1', 'page', 'Betriebshandbuch Leitstelle Nord', 'intern', 'freigegeben', ['Leitstelle'], 'Tom Muster', inDaysIso(12), 2, BH, 60 * 24 * 9, 'tmuster'), owner_sub: 'p4', review_months: 12 },
+  mkDoc('dn2', 'fn1', 'page', 'Netzplan Außenstelle Nord', 'intern', 'entwurf', ['Netz'], 'Tom Muster', null, 1, BH, 60 * 5, 'tmuster'),
   mkDoc('d6', 'f5', 'file', 'Wartungsvertrag Firewall 2026', 'vertraulich', 'freigegeben', ['Vertrag'], 'Einkauf', null, 1, null, 60 * 24 * 90, 'tadmin', ['Wartungsvertrag_Firewall_2026.pdf', 'application/pdf', 482113]),
   mkDoc('d7', 'f3', 'file', 'Netzplan Gebäude A', 'intern', 'veraltet', ['Netz'], 'Tina Admin', null, 2, null, 60 * 24 * 200, 'tadmin', ['Netzplan_Gebaeude_A.vsdx', 'application/vnd.ms-visio.drawing', 1290331]),
 ];
@@ -290,6 +294,7 @@ function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: 
     review_months: null as number | null, reviewed_at: null as string | null, reviewed_by: '',
     approved_by: status === 'freigegeben' ? 'mbeispiel' : null, approved_at: status === 'freigegeben' ? ago(minAgo - 30) : null,
     created_by: by, created_at: ago(minAgo + 60 * 24 * 30), updated_by: by, updated_at: ago(minAgo),
+    site_id: FOLDERS.find((f) => f.id === folder)?.site_id ?? 'st1',
     file_name: file?.[0] ?? null, file_mime: file?.[1] ?? null, file_size: file?.[2] ?? null,
     review_overdue: !!review && review < new Date().toISOString().slice(0, 10), content,
     versions: Array.from({ length: version }, (_, i) => ({
@@ -299,7 +304,8 @@ function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: 
     })),
   };
 }
-const docItem = (d: (typeof DOCS)[number]): DocItem => { const { content: _c, versions: _v, ...rest } = d; return rest; };
+const siteName = (id: string) => demoNewSite(id).site_name;
+const docItem = (d: (typeof DOCS)[number]): DocItem => { const { content: _c, versions: _v, ...rest } = d; return { ...rest, site_name: siteName(d.site_id) }; };
 
 /* ---------------------------------------------------------------- Router */
 /** Steckbrief: Wartung, Patch-Stand, Doku, Sitzungen eines Servers (Demo) */
@@ -314,7 +320,7 @@ export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
     maintenance: MW.filter((w) => !w.cancelled_at && Date.parse(w.ends_at) > Date.now() && (w.all_monitors || w.monitor_ids.some((id) => mon.includes(id))))
       .map((w) => ({ id: w.id, title: w.title, starts_at: w.starts_at, ends_at: w.ends_at, all_monitors: w.all_monitors, state: mwState(w) === 'active' ? 'active' as const : 'planned' as const })),
     patch: { ...ph, agent, overdue, stale },
-    docs: DOCS.filter((d) => d.tags.some((t) => t.toLowerCase() === lc || t === h.ip) || d.title.toLowerCase().includes(lc))
+    docs: demoAtSite(DOCS).filter((d) => d.tags.some((t) => t.toLowerCase() === lc || t === h.ip) || d.title.toLowerCase().includes(lc))
       .map((d) => ({ id: d.id, title: d.title, kind: d.kind, status: d.status, classification: d.classification, updated_at: d.updated_at, folder: FOLDERS.find((f) => f.id === d.folder_id)?.name ?? null })),
     sessions: {
       ssh: SESSIONS.filter((x) => x.host_id === h.id || x.hostname === h.hostname).map(sited).slice(0, 5),
@@ -383,7 +389,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     {
       for (const h of ctx.hosts.filter((x) => has(x.hostname, x.ip, x.purpose, x.os)).slice(0, 6)) hits.push({ type: 'host', id: h.id, title: h.hostname, subtitle: `${h.ip} · ${h.purpose}`, link: `/inventar?host=${h.id}` });
       for (const x of ctx.monitors.filter((y) => has(y.name, y.target)).slice(0, 6)) hits.push({ type: 'monitor', id: x.id, title: x.name, subtitle: `${x.target} · ${x.status}`, link: `/monitore/${x.id}` });
-      for (const d of DOCS.filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/werkzeuge/doku/${d.id}` });
+      for (const d of demoAtSite(DOCS).filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/werkzeuge/doku/${d.id}` });
       if (has('Notebook Lenovo ThinkPad T14', 'PF4X2K1')) hits.push({ type: 'device', id: 'dv1', title: 'Lenovo ThinkPad T14 Gen 5', subtitle: 'SN PF4X2K1 · im Lager', link: '/lager/geraete?q=PF4X2K1' });
       if (has('Zertifikat Intranet erneuern', 'Patch')) hits.push({ type: 'task', id: 't1', title: '#12 Sicherheitsupdates srv-db01 einspielen', subtitle: 'In Arbeit · Max Beispiel', link: '/aufgaben' });
     }
@@ -486,15 +492,15 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   };
   const seen = (id: string | null) => ctx.role === 'admin' || !id || effRoles(id).includes(ctx.role as DocAccessRole);
   if (path === '/api/docs' && method === 'GET') return {
-    folders: FOLDERS.filter((f) => seen(f.id)).map((f) => ({ ...f, access_roles: f.access_roles ?? null, effective_roles: effRoles(f.id) })),
-    docs: DOCS.filter((d) => seen(d.folder_id)).map(docItem).sort((a, b) => a.title.localeCompare(b.title)),
+    folders: demoAtSite(FOLDERS, q.get('site')).filter((f) => seen(f.id)).map((f) => ({ ...f, site_name: siteName(f.site_id), access_roles: f.access_roles ?? null, effective_roles: effRoles(f.id) })),
+    docs: demoAtSite(DOCS, q.get('site')).filter((d) => seen(d.folder_id)).map(docItem).sort((a, b) => a.title.localeCompare(b.title)),
   };
   m = /^\/api\/docs\/folders\/([^/]+)\/access$/.exec(path);
   if (m && method === 'PUT') { const f = FOLDERS.find((x) => x.id === m![1]); if (f) f.access_roles = (body as { roles: DocAccessRole[] | null }).roles; return { ok: true, access_roles: f?.access_roles ?? null }; }
-  if (path === '/api/docs/people') return DOC_PEOPLE;
+  if (path === '/api/docs/people') return demoSiteCtx.sites.length > 1 ? DOC_PEOPLE : [{ sub: 'p4', name: 'Tom Muster' }];
   m = /^\/api\/docs\/([^/]+)\/reviewed$/.exec(path);
   if (m) {
-    const d = DOCS.find((x) => x.id === m![1]);
+    const d = demoAtSite(DOCS).find((x) => x.id === m![1]);
     if (!d) throw new Error('Nicht gefunden');
     const b = body as { note: string; next_due: string | null };
     const me = ctx.role === 'lead' ? 'Sabine Hoffmann' : ctx.role === 'uhd' ? 'Lena Weber' : 'Max Beispiel';
@@ -505,20 +511,21 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   if (path === '/api/docs/search') {
     const term = (q.get('q') ?? '').toLowerCase();
-    return DOCS.filter((d) => seen(d.folder_id)).filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
+    return demoAtSite(DOCS, q.get('site')).filter((d) => seen(d.folder_id)).filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
       const i = d.content?.toLowerCase().indexOf(term) ?? -1;
       return { ...docItem(d), excerpt: i >= 0 ? d.content!.slice(Math.max(0, i - 60), i + 120) : null };
     });
   }
   if (path === '/api/docs' && method === 'POST') {
-    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; format?: 'markdown' | 'richtext'; comment: string; owner?: string; review_months?: number | null; tags?: string[] };
+    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; format?: 'markdown' | 'richtext'; comment: string; owner?: string; review_months?: number | null; tags?: string[]; site_id?: string };
     const due = b.review_months ? (() => { const x = new Date(); x.setMonth(x.getMonth() + b.review_months!); return x.toISOString().slice(0, 10); })() : null;
-    const d = { ...mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', b.tags ?? [], b.owner ?? '', due, 1, b.content, 0, 'mbeispiel'), format: b.format ?? 'markdown', review_months: b.review_months ?? null };
+    const d = { ...mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', b.tags ?? [], b.owner ?? '', due, 1, b.content, 0, 'mbeispiel'), format: b.format ?? 'markdown', review_months: b.review_months ?? null,
+      site_id: FOLDERS.find((f) => f.id === b.folder_id)?.site_id ?? demoNewSite(b.site_id).site_id };
     d.versions[0]!.comment = b.comment;
     DOCS = [...DOCS, d];
     return { id: d.id };
   }
-  if (path === '/api/docs/folders' && method === 'POST') { const f = { id: `f${Date.now()}`, sort_order: 9, ...(body as { name: string; parent_id: string | null }) }; FOLDERS.push(f); return f; }
+  if (path === '/api/docs/folders' && method === 'POST') { const b = body as { name: string; parent_id: string | null; site_id?: string }; const f = { id: `f${Date.now()}`, sort_order: 9, ...b, site_id: FOLDERS.find((x) => x.id === b.parent_id)?.site_id ?? demoNewSite(b.site_id).site_id }; FOLDERS.push(f); return f; }
   m = /^\/api\/docs\/folders\/([^/]+)$/.exec(path);
   if (m) {
     const i = FOLDERS.findIndex((f) => f.id === m![1]);
@@ -528,7 +535,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   m = /^\/api\/docs\/([^/]+)(?:\/(versions|status)(?:\/(\d+))?)?$/.exec(path);
   if (m) {
-    const d = DOCS.find((x) => x.id === m![1]);
+    const d = demoAtSite(DOCS).find((x) => x.id === m![1]);
     if (!d) throw new Error('Nicht gefunden');
     if (m[2] === 'versions') { const v = d.versions.find((x) => x.version === Number(m![3])); return { ...v, format: d.format, content: Number(m[3]) === d.version || d.format === 'richtext' ? d.content : `${d.content ?? ''}\n\n*(ältere Fassung – Demo)*` }; }
     if (m[2] === 'status') {
@@ -538,9 +545,9 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     }
     if (method === 'DELETE') { DOCS = DOCS.filter((x) => x !== d); return { ok: true }; }
     if (method === 'PUT') {
-      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; review_months?: number | null; content?: string; format?: 'markdown' | 'richtext'; comment: string };
+      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; review_months?: number | null; content?: string; format?: 'markdown' | 'richtext'; comment: string; site_id?: string };
       const changed = b.content !== undefined && b.content !== d.content;
-      Object.assign(d, { title: b.title, folder_id: b.folder_id, classification: b.classification, tags: b.tags, owner: b.owner, owner_sub: ownerSub(b.owner), review_due: b.review_due,
+      Object.assign(d, { title: b.title, folder_id: b.folder_id, site_id: FOLDERS.find((f) => f.id === b.folder_id)?.site_id ?? b.site_id ?? d.site_id, classification: b.classification, tags: b.tags, owner: b.owner, owner_sub: ownerSub(b.owner), review_due: b.review_due,
         review_months: b.review_months ?? null, review_overdue: !!b.review_due && b.review_due < inDaysIso(0), updated_at: new Date().toISOString(), updated_by: 'mbeispiel' });
       if (changed) {
         d.content = b.content!; d.format = b.format ?? d.format; d.version++;

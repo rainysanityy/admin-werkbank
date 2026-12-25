@@ -800,7 +800,7 @@ function demoHygiene(): HygieneReport {
 function demoProfile(id: string) {
   const h = HOSTS.find((x) => x.id === id);
   if (!h) throw Object.assign(new Error('Nicht gefunden'), { status: 404 });
-  const pages = isNord ? { uptime: 'write', aufgaben: 'write', doku: undefined } : demoPages();
+  const pages = isNord ? { uptime: 'write', aufgaben: 'write', doku: 'write' } : demoPages();
   const admin = demoRole === 'admin';
   const parts = demoProfileParts(h, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
   const monitors = MONITORS.filter((m) => m.host_id === id).map((m) => ({ id: m.id, name: m.name, kind: m.kind, target: m.target, port: m.port, status: m.status,
@@ -833,7 +833,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/home' && isNord) {
     const mon = ofSite(MONITORS);
     const ok = new Set(demoSites().map((x) => x.id)); const s = stockArticles().filter((x) => ok.has(x.site_id)); const d = DEVICES.filter((x) => ok.has(x.site_id));
-    return { role: 'admin', main: false, tasks: demoHomeTasks(), tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
+    return { role: 'admin', main: false, doc_reviews: demoHomeExtras('admin', { doku: 'write' } as ReturnType<typeof demoPages>).doc_reviews, tasks: demoHomeTasks(), tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
       inventory: { hosts: ofSite(HOSTS).length, subnets: ofSite(SUBNETS).length, vault: ofSite(VAULT).length },
       monitors: { total: mon.length, up: mon.filter((x) => x.status === 'up').length, warn: mon.filter((x) => x.status === 'warn').length, down: 0, pending: 0, paused: 0,
         problems: mon.filter((x) => x.status === 'warn').map((x) => ({ id: x.id, name: x.name, group_name: x.group_name, status: x.status, status_since: x.status_since, last_message: x.last_message })) },
@@ -999,7 +999,7 @@ function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'writ
   const doc_reviews = admin || p.doku ? (() => {
     const tree = demoFeatures('GET', '/api/docs', new URLSearchParams(), undefined, { hosts: HOSTS, monitors: MONITORS, role: role as typeof demoRole }) as { docs: DocItem[] };
     const limit = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-    const sub = role === 'lead' ? 'demo-lead' : role === 'uhd' ? 'demo-uhd' : 'demo';
+    const sub = isNord ? 'p4' : role === 'lead' ? 'demo-lead' : role === 'uhd' ? 'demo-uhd' : 'demo';
     return tree.docs.filter((d) => d.review_due && d.review_due.slice(0, 10) <= limit && d.status !== 'veraltet')
       .map((d) => ({ id: d.id, title: d.title, owner: d.owner, mine: d.owner_sub === sub, review_due: d.review_due!.slice(0, 10), overdue: d.review_due!.slice(0, 10) < iso }))
       .sort((a, b) => Number(b.mine) - Number(a.mine) || a.review_due.localeCompare(b.review_due)).slice(0, 8);
@@ -1085,7 +1085,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path.startsWith('/api/team-calendar')) { const o = demoTeamCalendar(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (path.startsWith('/api/onboarding')) { const o = demoOnboarding(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, demoRole); if (o !== undefined) return r(o); }
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
-  if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole); if (l !== undefined) return r(l); }
+  if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (l !== undefined) return r(l); }
   if (path.startsWith('/api/security/') || path.startsWith('/api/access-reviews')) {
     const sq = new URLSearchParams(url.split('?')[1] ?? ''); const at = sq.get('site');
     const sx = demoSecurity(method, path, sq, body, { all: HOSTS, hosts: ofSite(HOSTS, at), sites: at ? [at] : demoSites().map((x) => x.id), checks: HOST_CHECKS });
@@ -1155,7 +1155,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write', doku: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },

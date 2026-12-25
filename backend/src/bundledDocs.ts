@@ -119,7 +119,7 @@ export async function syncBundledDocs(pool: pg.Pool, docs: BundledDoc[]): Promis
     if (!folderId) {
       // gleichnamigen Ordner von Hand übernehmen, sonst neu anlegen
       folderId = (await client.query<{ id: string }>(
-        `UPDATE doc_folders SET system_key = $1 WHERE parent_id IS NULL AND lower(name) = lower($2) AND system_key IS NULL RETURNING id`,
+        `UPDATE doc_folders SET system_key = $1 WHERE parent_id IS NULL AND lower(name) = lower($2) AND system_key IS NULL AND site_id = main_site() RETURNING id`,
         [BUNDLED_FOLDER.key, BUNDLED_FOLDER.name])).rows[0]?.id;
       folderId ??= (await client.query<{ id: string }>(
         `INSERT INTO doc_folders (parent_id, name, sort_order, created_by, system_key) VALUES (NULL, $1, -1, $2, $3) RETURNING id`,
@@ -131,8 +131,8 @@ export async function syncBundledDocs(pool: pg.Pool, docs: BundledDoc[]): Promis
       const comment = `Mitgeliefert${d.edition ? `: ${d.edition}` : ''}`.slice(0, 300);
       if (!cur) {
         const id = (await client.query<{ id: string }>(
-          `INSERT INTO docs (folder_id, kind, title, classification, status, tags, owner, version, approved_by, approved_at, created_by, updated_by, system_key, system_sha)
-           VALUES ($1,'page',$2,$3,'freigegeben',$4,'',1,$5,now(),$6,$6,$7,$8) RETURNING id`,
+          `INSERT INTO docs (folder_id, kind, title, classification, status, tags, owner, version, approved_by, approved_at, created_by, updated_by, system_key, system_sha, site_id)
+           VALUES ($1,'page',$2,$3,'freigegeben',$4,'',1,$5,now(),$6,$6,$7,$8,(SELECT site_id FROM doc_folders WHERE id = $1)) RETURNING id`,
           [folderId, d.title, d.classification, d.tags, BUNDLED_APPROVER, BUNDLED_USER, d.key, d.sha])).rows[0]!.id;
         await client.query(`INSERT INTO doc_versions (doc_id, version, content, format, comment, created_by) VALUES ($1, 1, $2, 'markdown', $3, $4)`,
           [id, d.content, comment, BUNDLED_USER]);

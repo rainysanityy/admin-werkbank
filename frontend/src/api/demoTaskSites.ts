@@ -1,4 +1,4 @@
-/** Demo-Modus: Dienststellen der Aufgaben. Eigenes Modul, weil Aufgaben und wiederkehrende Aufgaben es schon beim Laden brauchen. */
+/** Demo-Modus: Dienststellen von Aufgaben, Doku und Abteilungs-Links. Eigenes Modul, weil mehrere Demo-Bereiche es schon beim Laden brauchen. */
 const SITE_NAMES: Record<string, string> = { st1: 'Hauptstandort', st2: 'Nebenstandort', st3: 'Außenstelle Nord' };
 /** Sichtbare Dienststellen (erste = Vorgabe beim Anlegen) und angemeldete Person der Demo */
 export const ctx = { sites: ['st1', 'st2', 'st3'], sub: 'demo', name: 'Max Beispiel' };

@@ -162,6 +162,8 @@ export default function App() {
             {uptimeRoutes}
             {taskRoutes}
             {serverRoutes}
+            {docRoutes}
+            <Route path="/links/abteilung" element={<Links scope="team" />} />
             {securityRoutes}
             <Route path="/zertifikate" element={<Certificates />} />
             <Route path="/vault" element={<Vault />} />
@@ -188,7 +190,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
             <Route path="/infrastruktur" element={<Infrastructure />} />
-            <Route path="/links/abteilung" element={me.role === 'extern' || !me.main ? <Navigate to="/links" replace /> : <Links scope="team" />} />
+            <Route path="/links/abteilung" element={me.role === 'extern' ? <Navigate to="/links" replace /> : <Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}

@@ -381,7 +381,7 @@ function widgets(data: HomeData, nav: (to: string) => void): Widget[] {
     data.meetings ? { id: 'meetings', title: 'Besprechungen', icon: 'presentation', wide: false, render: () => <MeetingsCard m={data.meetings!} /> } : null,
     data.doc_reviews ? { id: 'doc_reviews', title: 'Doku überprüfen', icon: 'clock_check', wide: false, render: () => <DocReviewsCard items={data.doc_reviews!} /> } : null,
     data.stock ? { id: 'stock_moves', title: 'Letzte Lagerbuchungen', icon: 'package_out', wide: false, render: () => <StockMoves stock={data.stock!} /> } : null,
-    data.role === 'extern' || data.main === false ? null : { id: 'teamlinks', title: 'Links der Abteilung', icon: 'users_group', wide: true, render: () => <TeamLinks /> },
+    data.role === 'extern' ? null : { id: 'teamlinks', title: 'Links der Abteilung', icon: 'users_group', wide: true, render: () => <TeamLinks /> },
     { id: 'mylinks', title: 'Meine Links', icon: 'bookmark', wide: true, render: () => <MyLinks /> },
   ];
   return list.filter((w): w is Widget => w !== null);

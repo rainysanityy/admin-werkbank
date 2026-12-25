@@ -73,11 +73,11 @@ async function teamTasks(pool: pg.Pool, sites: string[]) {
   ]);
   return { ...status.rows[0]!, projects: projects.rows, people: people.rows, recurring: recurring.rows };
 }
-async function docReviews(pool: pg.Pool, role: string, sub: string) {
+async function docReviews(pool: pg.Pool, role: string, sub: string, sites: string[]) {
   const { rows } = await pool.query(
     `SELECT d.id, d.title, d.owner, d.owner_sub = $2 AS mine, to_char(d.review_due, 'YYYY-MM-DD') AS review_due, (d.review_due < current_date) AS overdue
-       FROM docs d WHERE d.review_due IS NOT NULL AND d.review_due <= current_date + 30 AND d.status <> 'veraltet' AND doc_folder_visible(d.folder_id, $1)
-      ORDER BY (d.owner_sub = $2) DESC NULLS LAST, d.review_due LIMIT 8`, [role, sub]);
+       FROM docs d WHERE d.review_due IS NOT NULL AND d.review_due <= current_date + 30 AND d.status <> 'veraltet' AND doc_folder_visible(d.folder_id, $1) AND d.site_id = ANY($3::uuid[])
+      ORDER BY (d.owner_sub = $2) DESC NULLS LAST, d.review_due LIMIT 8`, [role, sub, sites]);
   return rows;
 }
 
@@ -109,7 +109,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       can('anwesenheit') ? teamToday(pool) : undefined,
       can('besprechungen') ? upcomingMeetings(pool) : undefined,
       can('aufgaben') ? teamTasks(pool, sites) : undefined,
-      can('doku') ? docReviews(pool, role, u.sub) : undefined,
+      can('doku') ? docReviews(pool, role, u.sub, sites) : undefined,
       loadRoleLayout(pool, role),
     ]);
     if (!admin) {

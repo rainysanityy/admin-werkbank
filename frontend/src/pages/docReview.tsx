@@ -20,10 +20,11 @@ export const REVIEW_OPTIONS: { v: number | null; label: string }[] = [
 ];
 export const reviewText = (m: number) => (m === 1 ? 'jeden Monat' : m === 12 ? 'jährlich' : m % 12 === 0 ? `alle ${m / 12} Jahre` : `alle ${m} Monate`);
 
-export interface DocPerson { sub: string; name: string }
-/** Bekannte Konten für die Auswahl „Verantwortlich“ (Freitext bleibt möglich, z. B. „Fachbereich Netze“) */
-export function useDocPeople(): DocPerson[] {
-  return useApi(() => api.get<DocPerson[]>('/api/docs/people').catch(() => [] as DocPerson[]), []).data ?? [];
+export interface DocPerson { sub: string; name: string; sites?: string[] }
+/** Konten der Dienststelle für die Auswahl „Verantwortlich“ (Freitext bleibt möglich, z. B. „Fachbereich Netze“) */
+export function useDocPeople(site: string): DocPerson[] {
+  const all = useApi(() => api.get<DocPerson[]>('/api/docs/people').catch(() => [] as DocPerson[]), []).data;
+  return (all ?? []).filter((p) => !p.sites || p.sites.includes(site));
 }
 
 export function OwnerField({ id, value, onChange, people }: { id: string; value: string; onChange: (v: string) => void; people: DocPerson[] }) {
@@ -32,7 +33,7 @@ export function OwnerField({ id, value, onChange, people }: { id: string; value:
     <div className="field"><label htmlFor={id}>Verantwortlich</label>
       <input id={id} className="input" maxLength={120} list={`${id}-list`} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Person aus der Liste oder Freitext" />
       <datalist id={`${id}-list`}>{people.map((p) => <option key={p.sub} value={p.name} />)}</datalist>
-      <span className="supporting">{value.trim() ? (known ? 'Wird vor der Überprüfung in der Glocke erinnert.' : 'Kein Werkbank-Konto: die Erinnerung geht an alle Admins.') : 'Ohne Person gehen Erinnerungen an alle Admins.'}</span></div>
+      <span className="supporting">{value.trim() ? (known ? 'Wird vor der Überprüfung in der Glocke erinnert.' : 'Kein Konto an dieser Dienststelle: die Erinnerung geht an deren Admins.') : 'Ohne Person gehen Erinnerungen an die Admins der Dienststelle.'}</span></div>
   );
 }
 
