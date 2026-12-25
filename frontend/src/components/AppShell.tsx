@@ -39,6 +39,13 @@ function NavItems() {
           <span>{i.label}</span>
         </NavLink>
       ))}
+      {/* Oberflächen hinter dem Bastion (eigene Anmeldung dort mit Kennwort + TOTP); nur die freigegebenen */}
+      {(me.bastion?.apps ?? []).map((a) => (
+        <a key={a.name} href={a.url} target="_blank" rel="noopener noreferrer" className="nav-item" title={`${a.title} über den vCenter-Bastion öffnen (neuer Tab)`}>
+          <span className="indicator"><Icon name="server" /></span>
+          <span>{a.title}</span>
+        </a>
+      ))}
     </>
   );
 }

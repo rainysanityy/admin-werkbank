@@ -154,6 +154,19 @@ export class KeycloakAdmin {
     await this.call('DELETE', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(await this.groupId(path))}`);
   }
 
+  /** Untergruppen einer Gruppe (z. B. /Bastion → /Bastion/vcenter, /Bastion/isp) */
+  async subGroups(parentPath: string): Promise<{ name: string; path: string }[]> {
+    const id = await this.groupId(parentPath);
+    const kids = await this.call<KcGroup[]>('GET', `/groups/${encodeURIComponent(id)}/children?first=0&max=500&briefRepresentation=true`);
+    return kids.map((g) => ({ name: g.name ?? g.path.split('/').pop()!, path: g.path ?? `${parentPath}/${g.name}` }));
+  }
+
+  /** Legt eine Untergruppe an (Rollen der Elterngruppe werden vererbt). Braucht manage-users. */
+  async createSubGroup(parentPath: string, name: string): Promise<void> {
+    const id = await this.groupId(parentPath);
+    await this.call('POST', `/groups/${encodeURIComponent(id)}/children`, { name });
+  }
+
   /** Löscht das Konto im Realm endgültig (auch für alle anderen Clients des Realms, z. B. das Service-Portal). */
   async deleteUser(userId: string): Promise<void> {
     await this.call('DELETE', `/users/${encodeURIComponent(userId)}`);

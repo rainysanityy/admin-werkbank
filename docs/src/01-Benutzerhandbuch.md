@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.2"
+version: "1.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -917,14 +917,14 @@ Honeypot-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskont
 
 Einmal im Quartal wird geprüft, ob alle Personen ihre Zugänge noch brauchen. Ist für das laufende Quartal noch keine Überprüfung angelegt, erinnert die Glocke daran.
 
-1. *Sicherheit → Zugriffsprüfung* → **Überprüfung starten**. Die Werkbank liest aus Keycloak, wer in welcher Gruppe ist und welche Rolle hat: **Werkbank** (Gruppen und Rollen `werkbank-…`), **Service-Portal** (übrige Gruppen und Rollen im gemeinsamen Realm) und **Keycloak** selbst (Adminrechte wie `realm-admin`, `manage-users`). Je Person steht eine Zeile mit allen Zugängen.
+1. *Sicherheit → Zugriffsprüfung* → **Überprüfung starten**. Die Werkbank liest aus Keycloak, wer in welcher Gruppe ist und welche Rolle hat: **Werkbank** (Gruppen und Rollen `werkbank-…`), **Bastion** (Oberflächen am vCenter-Bastion, Gruppen `/Bastion/…`), **Service-Portal** (übrige Gruppen und Rollen im gemeinsamen Realm) und **Keycloak** selbst (Adminrechte wie `realm-admin`, `manage-users`). Je Person steht eine Zeile mit allen Zugängen.
 2. Je Person **bleibt** oder **entziehen** ankreuzen, bei *entziehen* den Grund als Bemerkung eintragen. Gespeichert wird sofort, mit Name und Zeitpunkt. Der Filter *Offen* zeigt, was noch fehlt.
 3. **Abschließen**, sobald alle entschieden sind. Danach ist die Liste nicht mehr änderbar.
 4. **PDF / Drucken** erzeugt den Nachweis mit Ankreuzfeldern, Bemerkungen, den Rechten der Werkbank-Rollen (Seiten und Werkzeuge) und Unterschriftszeilen für Prüfer und Leitung.
 
 ![Zugriffsüberprüfung](../screenshots/136-zugriffspruefung.png)
 
-Die Werkbank **ändert dabei nichts selbst**. Entzüge setzt ihr um: Werkbank-Zugänge unter *Einstellungen → Nutzer*, Portal-Rollen im Portal bzw. in Keycloak. Die Liste ist eine Momentaufnahme beim Anlegen; jede Entscheidung steht im Protokoll (`access_review.*`).
+Die Werkbank **ändert dabei nichts selbst**. Entzüge setzt ihr um: Werkbank-Zugänge und Oberflächen am vCenter-Bastion unter *Einstellungen → Nutzer*, Portal-Rollen im Portal bzw. in Keycloak. Die Liste ist eine Momentaufnahme beim Anlegen; jede Entscheidung steht im Protokoll (`access_review.*`).
 
 ::: note
 Die Überprüfung braucht die Nutzerverwaltung (Keycloak-Client `werkbank-admin-api`). Fehlt dem Client ein Recht, z. B. zum Lesen der Keycloak-Adminrollen, steht das als Hinweis über der Liste und im PDF.
@@ -1431,6 +1431,7 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 | Aktion | Wirkung |
 |---|---|
 | **Zugang** (Admin / User-Help-Desk / Abteilungsleiter / Extern / Kein Zugang) | setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` bzw. `/Werkbank-Extern`. Laufende Sitzungen werden beendet, damit die Änderung sofort gilt. Ohne Authenticator-App muss die Person sie bei der nächsten Anmeldung einrichten. |
+| **vCenter, ISP, Proxy …** (Häkchen, eine Spalte je Oberfläche; nur wenn der vCenter-Bastion angebunden ist) | erlaubt der Person diese eine Oberfläche, siehe *Oberflächen am vCenter-Bastion*. |
 | **Kennwort zurücksetzen** (Schlüssel) | erzeugt ein temporäres Kennwort, das **nur einmal** angezeigt wird. Bei der nächsten Anmeldung muss ein eigenes vergeben werden. |
 | **Zweiten Faktor zurücksetzen** (Handy) | entfernt die Authenticator-App, z. B. bei Handyverlust. Die Einrichtung wird bei der nächsten Anmeldung verlangt. |
 | **Sitzungen beenden** | meldet die Person überall ab. |
@@ -1438,6 +1439,16 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 | **Konto löschen** (Papierkorb) | löscht das Konto endgültig, siehe unten. |
 
 Über das Suchfeld lassen sich auch Konten **ohne** Werkbank-Zugang finden, um ihnen einen Zugang zu geben.
+
+### Oberflächen am vCenter-Bastion
+
+Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier fest:
+
+1. *Einstellungen → Nutzer*, in der Zeile der Person die Spalte der Oberfläche anhaken und bestätigen. Die Person braucht einen Werkbank-Zugang; am eigenen Konto geht es nicht, das übernimmt eine andere Admin-Person.
+2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) links im Menü. Ein Klick öffnet sie in einem **neuen Tab**.
+3. Am Bastion meldet sie sich mit Kennwort und zweitem Faktor an, danach im vCenter selbst wie gewohnt.
+
+Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
 
 ### Nutzer anlegen
 

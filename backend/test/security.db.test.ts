@@ -52,6 +52,9 @@ describe('Arbeitszeit und Zugriffsliste (ohne DB)', () => {
     expect(items[0]!.entries[2]).toMatchObject({ access: 'realm-management: manage-users', via: 'über Gruppe /KC-Admins' });
     expect(items[1]!.entries[0]).toMatchObject({ system: 'Werkbank', access: 'Rolle werkbank-uhd' });
     expect(items[2]!.entries.map((e) => e.system)).toEqual(['Portal', 'Keycloak']);
+    const u = { id: '44444444-4444-4444-8444-444444444444', username: 'bea', enabled: true };
+    const b = buildItems({ groups: [{ path: '/Bastion', realmRoles: ['bastion-zugang'], members: [] }, { path: '/Bastion/vcenter', realmRoles: [], members: [u] }], roles: [], keycloakAdmin: [], missing: [] });
+    expect(b[0]!.entries).toEqual([{ system: 'Bastion', access: '/Bastion/vcenter', via: 'Gruppe' }]);
     expect(quarterOf(new Date('2026-12-15T00:00:00Z'))).toBe('2026-Q4');
     expect(quarterOf(new Date('2027-04-01T12:00:00Z'))).toBe('2027-Q2');
   });

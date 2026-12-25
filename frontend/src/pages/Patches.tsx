@@ -68,7 +68,7 @@ C:\\ProgramData\\WerkbankAgent\\werkbank-patch-agent.ps1 -Install -Url ${origin}
       <p className="body-m mt-0">Auf <strong>{host.hostname}</strong> mit einem sudo-berechtigten Konto – alles auf einmal einfügen (läuft komplett als root):</p>
       <pre className="code-block">{`sudo bash -s <<'WERKBANK_AGENT'
 set -e
-curl -fsSLo /usr/local/sbin/werkbank-patch-agent ${origin}/agent/werkbank-patch-agent.sh
+curl --connect-timeout 10 --max-time 120 -fsSLo /usr/local/sbin/werkbank-patch-agent ${origin}/agent/werkbank-patch-agent.sh
 chmod 0755 /usr/local/sbin/werkbank-patch-agent
 install -d -m 0700 /etc/werkbank-agent
 umask 077; printf '%s\\n' '${token}' > /etc/werkbank-agent/token
@@ -92,7 +92,7 @@ function LinuxCaTrust({ chain, origin }: { chain: TlsChain; origin: string }) {
   return (
     <details className="ca-trust">
       <summary className="body-m">Zertifikatsfehler (curl 60)? Zuerst der CA-Kette der Werkbank vertrauen ({chain.certs.map((c) => cnOf(c.subject)).join(' → ')})</summary>
-      <pre className="code-block">{`curl --noproxy '*' -fsSk -o /tmp/werkbank-ca.pem ${origin}/api/agent/ca.pem
+      <pre className="code-block">{`curl --noproxy '*' --connect-timeout 10 --max-time 120 -fsSk -o /tmp/werkbank-ca.pem ${origin}/api/agent/ca.pem
 [ "$(sha256sum /tmp/werkbank-ca.pem | cut -d' ' -f1)" = '${chain.sha256}' ] || { echo 'ABWEICHUNG'; rm -f /tmp/werkbank-ca.pem; false; } && \\
 sudo rm -f /etc/pki/ca-trust/source/anchors/werkbank.crt /usr/local/share/ca-certificates/werkbank.crt && \\
 if command -v update-ca-trust >/dev/null; then sudo install -m 0644 /tmp/werkbank-ca.pem /etc/pki/ca-trust/source/anchors/werkbank-ca.pem && sudo update-ca-trust; \\

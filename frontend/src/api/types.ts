@@ -184,10 +184,10 @@ export interface RolesAdmin {
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
 }
-export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean }
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; /** Freigegebene Bastion-Oberflächen (Namen, z. B. vcenter, isp) */ bastion?: string[] }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
-export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number }
+export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number; bastionCounts?: Record<string, number> }
 export interface ToolGrant { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }
 export interface ToolPermissions { tools: { id: string; name: string; server: boolean }[]; roles: ('uhd' | 'lead' | 'extern')[]; grants: ToolGrant[] }
 export interface PublicService { key: number; name: string; group: string; status: 'up' | 'degraded' | 'down' | 'unknown' | 'maintenance'; uptime30d: number | null; daily: { day: string; uptime: number }[] }
@@ -503,7 +503,7 @@ export interface HoneytokenHit {
 export interface HoneytokenData { tokens: Honeytoken[]; hits: HoneytokenHit[]; open: number; retentionDays: number }
 export interface LoginList { events: LoginEvent[]; top: { src_ip: string | null; users: string[] | null; n: number; last: string }[]; days: number }
 
-export type ReviewSystem = 'Werkbank' | 'Portal' | 'Keycloak';
+export type ReviewSystem = 'Werkbank' | 'Bastion' | 'Portal' | 'Keycloak';
 export interface ReviewItem {
   key: string; username: string; name: string; email: string; enabled: boolean;
   entries: { system: ReviewSystem; access: string; via: string }[];

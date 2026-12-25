@@ -15,7 +15,7 @@ import { notify } from '../notify.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, conflict, notFound, text, uuid } from '../util.js';
 
-export type ReviewSystem = 'Werkbank' | 'Portal' | 'Keycloak';
+export type ReviewSystem = 'Werkbank' | 'Bastion' | 'Portal' | 'Keycloak';
 export interface ReviewEntry { system: ReviewSystem; access: string; via: string }
 export interface ReviewItem {
   key: string; username: string; name: string; email: string; enabled: boolean;
@@ -29,8 +29,13 @@ export function quarterOf(d = new Date()): string {
 
 const isWerkbank = (s: string) => /^\/?werkbank[-_]/i.test(s) || /^\/Werkbank-/i.test(s);
 
+/** Oberflächen hinter dem vCenter-Bastion: Gruppen /<BASTION_GROUP>/<name>, Rolle bastion-zugang */
+const isBastion = (s: string, parent: string) => s === parent || s.startsWith(`${parent}/`) || s === 'bastion-zugang';
+
 /** Momentaufnahme → eine Zeile je Person mit allen Zugängen (sortiert: Werkbank, Portal, Keycloak; dann Name). */
-export function buildItems(snap: AccessSnapshot): ReviewItem[] {
+export function buildItems(snap: AccessSnapshot, bastionGroup = '/Bastion'): ReviewItem[] {
+  const systemOf = (name: string, roles: string[] = []): ReviewSystem =>
+    isWerkbank(name) || roles.some(isWerkbank) ? 'Werkbank' : isBastion(name, bastionGroup) ? 'Bastion' : 'Portal';
   const byId = new Map<string, ReviewItem>();
   const add = (u: KcUser, e: ReviewEntry) => {
     let it = byId.get(u.id);
@@ -44,13 +49,13 @@ export function buildItems(snap: AccessSnapshot): ReviewItem[] {
   for (const g of snap.groups) {
     const via = g.realmRoles.length ? `Gruppe, Rollen: ${g.realmRoles.join(', ')}` : 'Gruppe';
     for (const u of g.members) {
-      if (g.realmRoles.length || !g.kcAdminRoles?.length) add(u, { system: isWerkbank(g.path) || g.realmRoles.some(isWerkbank) ? 'Werkbank' : 'Portal', access: g.path, via });
+      if (g.realmRoles.length || !g.kcAdminRoles?.length) add(u, { system: systemOf(g.path, g.realmRoles), access: g.path, via });
       for (const r of g.kcAdminRoles ?? []) add(u, { system: 'Keycloak', access: `realm-management: ${r}`, via: `über Gruppe ${g.path}` });
     }
   }
-  for (const r of snap.roles) for (const u of r.members) add(u, { system: isWerkbank(r.name) ? 'Werkbank' : 'Portal', access: `Rolle ${r.name}`, via: 'direkt zugewiesen' });
+  for (const r of snap.roles) for (const u of r.members) add(u, { system: systemOf(r.name), access: `Rolle ${r.name}`, via: 'direkt zugewiesen' });
   for (const r of snap.keycloakAdmin) for (const u of r.members) add(u, { system: 'Keycloak', access: `realm-management: ${r.name}`, via: 'Adminrecht in Keycloak' });
-  const order: Record<ReviewSystem, number> = { Werkbank: 0, Portal: 1, Keycloak: 2 };
+  const order: Record<ReviewSystem, number> = { Werkbank: 0, Bastion: 1, Portal: 2, Keycloak: 3 };
   const items = [...byId.values()];
   for (const it of items) it.entries.sort((a, b) => order[a.system] - order[b.system] || a.access.localeCompare(b.access));
   return items.sort((a, b) => order[a.entries[0]!.system] - order[b.entries[0]!.system] || (a.name || a.username).localeCompare(b.name || b.username, 'de'));
@@ -61,7 +66,7 @@ const decisionBody = z.object({
   comment: text(0, 500).default(''),
 }).strict();
 
-export async function accessReviewRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null }) {
+export async function accessReviewRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; bastionGroup?: string }) {
   const { pool, kc } = opts;
   app.addHook('preHandler', async (req) => { if (req.url.startsWith('/api/access-reviews')) await requireAdmin(req); });
 
@@ -82,7 +87,7 @@ export async function accessReviewRoutes(app: FastifyInstance, opts: { pool: pg.
     const open = await pool.query('SELECT id FROM access_reviews WHERE completed_at IS NULL LIMIT 1');
     if (open.rows[0]) throw new HttpError(409, 'Es gibt noch eine offene Überprüfung. Erst abschließen.', 'review_open');
     const snap = await kc.accessSnapshot();
-    const items = buildItems(snap);
+    const items = buildItems(snap, opts.bastionGroup);
     const pages = await pool.query('SELECT page, role, level FROM page_grants ORDER BY role, page');
     const tools = await pool.query('SELECT tool, role FROM tool_grants ORDER BY role, tool');
     const sources = { missing: snap.missing, pageGrants: pages.rows, toolGrants: tools.rows,
