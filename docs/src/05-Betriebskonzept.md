@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.0"
+version: "2.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -411,6 +411,8 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | Admin hat Telefon verloren, kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Vault-TOTP zurücksetzen |
 | *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | Installationsanleitung Schritt 6 (`WERKBANK_USER_ADMIN=1`), Backend neu starten |
 | *Einstellungen → Nutzer*: Fehler 502 | Secret abgelaufen/erneuert oder Keycloak nicht erreichbar | Secret erneuern (siehe oben), Erreichbarkeit von Keycloak aus dem Netz `probe` prüfen |
+| Spalte oder Menüpunkt für vCenter fehlt | `BASTION_URL` leer, vCenter-Bastion nicht erreichbar oder Zertifikat nicht vertraut | `.env` prüfen; vom Werkbank-Server `curl https://<bastion>/apps.json` (Zeitüberschreitung: Werkbank-IP am Bastion nicht freigegeben, im Cluster beide Knoten nötig, `install.sh config`; TLS-Fehler: `CA_BUNDLE`). Neuer Versuch nach höchstens einer Minute |
+| Häkchen für eine Oberfläche: „Gruppe /Bastion fehlt in Keycloak“ | Keycloak-Einrichtung des Bastions fehlt | am vCenter-Bastion `sudo /opt/vcenter-bastion/install.sh keycloak` |
 | Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
 | Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `docker compose up -d proxy` |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
@@ -475,3 +477,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.8 | Dezember 2026 | Betrieb mit AlmaLinux 10 und Podman/Quadlet (werkbank-ctl status/logs/restart, Pfade, Störungen) |
 | 1.9 | Dezember 2026 | Anwendungskontrolle (Scharfschalten, Ausnahmen), Honeypot-Alarm, Geheimnisse mit TPM (Notfallkopie) |
 | 2.0 | Dezember 2026 | Verhalten bei Keycloak-Störung und nicht gespeicherten Whiteboard-Änderungen; Abschnitt Dokumentation ohne Datei-Uploads |
+| 2.1 | Dezember 2026 | vCenter-Bastion: Runbooks zu Anbindung und Gruppen |

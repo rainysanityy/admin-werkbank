@@ -293,7 +293,7 @@ function Logins() {
 }
 
 /* ================================================================ Zugriffsprüfung */
-const SYS_TONE: Record<ReviewSystem, string> = { Werkbank: 'tone-primary', Portal: 'tone-tertiary', Keycloak: 'tone-error' };
+const SYS_TONE: Record<ReviewSystem, string> = { Werkbank: 'tone-primary', Bastion: 'tone-warning', Portal: 'tone-tertiary', Keycloak: 'tone-error' };
 type ItemFilter = 'all' | 'open' | 'remove';
 
 function AccessReviews() {

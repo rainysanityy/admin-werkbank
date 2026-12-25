@@ -13,6 +13,9 @@
  *    angelegte Konten, nie das eigene, nie der letzte Admin; Bestätigung durch Eingabe des Anmeldenamens.
  *    Werkbank-eigene Daten der Person (Links, Gelesen-Vermerke, Vault-TOTP, Personenliste) werden entfernt,
  *    offene Aufgaben werden frei. Protokoll, Aufgabenverlauf und Lagerjournal bleiben (Nachweis).
+ *  - Bastion (optional, BASTION_URL gesetzt): Recht je Oberfläche (vCenter, Backup, Proxy …) = Mitgliedschaft in
+ *    <BASTION_GROUP>/<name>, die der Bastion prüft. Nur für Konten MIT Werkbank-Zugang; Entzug des Werkbank-Zugangs entzieht
+ *    alle Bastion-Rechte. Beim Vergeben wird die TOTP-Einrichtung erzwungen, beim Entzug werden alle Sitzungen beendet.
  * Alles steht im Protokoll; das temporäre Kennwort wird nur einmal angezeigt und nie protokolliert.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -22,11 +25,13 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { accessFromGroups, temporaryPassword, WERKBANK_GROUPS, type KeycloakAdmin, type WerkbankAccess } from '../keycloakAdmin.js';
 import { HttpError, line, uuid } from '../util.js';
+import type { BastionApp, BastionApps } from '../bastion.js';
 
 const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
-export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[] }) {
+export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[]; bastion?: BastionApps | null }) {
   const { pool, kc } = opts;
+  const bastion = opts.bastion ?? null;
   // Reihenfolge: [Admin, UHD, Abteilungsleiter]; leere Einträge = Rolle abgeschaltet
   const [roleAdmin = 'werkbank-admin', roleUhd = 'werkbank-uhd', roleLead = 'werkbank-abteilungsleiter', roleExtern = 'werkbank-extern'] = opts.werkbankRoles ?? [];
   const wbRoles = [roleAdmin, roleUhd, roleLead, roleExtern].filter(Boolean);
@@ -40,8 +45,14 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     return kc;
   };
   const members = async (k: KeycloakAdmin) => {
-    const [admins, uhd, lead, extern] = await Promise.all([k.groupMemberIds(WERKBANK_GROUPS.admin), k.groupMemberIds(WERKBANK_GROUPS.uhd), k.groupMemberIds(WERKBANK_GROUPS.lead), k.groupMemberIds(WERKBANK_GROUPS.extern)]);
-    return { admins, uhd, lead, extern };
+    const apps: BastionApp[] = bastion ? await bastion.list(k) : [];
+    const [admins, uhd, lead, extern, ...appMembers] = await Promise.all([k.groupMemberIds(WERKBANK_GROUPS.admin), k.groupMemberIds(WERKBANK_GROUPS.uhd),
+      k.groupMemberIds(WERKBANK_GROUPS.lead), k.groupMemberIds(WERKBANK_GROUPS.extern),
+      // Gruppe einer Oberfläche fehlt noch (neu auf dem Bastion): keine Mitglieder, angelegt wird sie beim ersten Vergeben
+      ...apps.map((a) => k.groupMemberIds(a.group))]);
+    const bastionMembers = new Map(apps.map((a, i) => [a.name, appMembers[i]!]));
+    const bastionOf = (id: string) => apps.filter((a) => bastionMembers.get(a.name)!.has(id)).map((a) => a.name);
+    return { admins, uhd, lead, extern, apps, bastionMembers, bastionOf };
   };
   /** Prüft: nicht das eigene Konto, Konto hat Werkbank-Zugang; liefert Zugang + Mitglieder */
   const guard = async (req: FastifyRequest, id: string, needsAccess = true) => {
@@ -64,7 +75,10 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     return new Set(users.filter((u) => { const t = last.get(u.username); return t !== undefined && (!u.createdTimestamp || t >= u.createdTimestamp - 5 * 60_000); }).map((u) => u.username));
   };
 
-  app.get('/api/admin/users/status', async () => ({ enabled: kc !== null }));
+  app.get('/api/admin/users/status', async () => ({
+    enabled: kc !== null,
+    bastion: bastion ? { url: bastion.url, group: bastion.group, apps: (await bastion.list(kc)).map((a) => ({ name: a.name, title: a.title, group: a.group })) } : null,
+  }));
 
   // Ohne Suche: alle Konten mit Werkbank-Zugang. Mit Suche: Keycloak-Suche (für das Vergeben neuer Zugänge).
   app.get('/api/admin/users', async (req) => {
@@ -73,7 +87,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     const m = await members(k);
     let users;
     if (q.q.length >= 2) users = (await k.searchUsers(q.q, 0, 30)).users;
-    else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead, ...m.extern])].slice(0, 200).map((id) => k.getUser(id)));
+    else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead, ...m.extern, ...[...m.bastionMembers.values()].flatMap((x) => [...x])])].slice(0, 200).map((id) => k.getUser(id)));
     const me = mustUser(req);
     const here = await createdHere(users.filter((u) => accessFromGroups(u.id, m.admins, m.uhd, m.lead, m.extern) === 'none'));
     const rows = await Promise.all(users.map(async (u) => {
@@ -81,14 +95,15 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
       const creds = access !== 'none' ? await k.credentials(u.id).catch(() => []) : [];
       return {
         id: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, email: u.email ?? null,
-        enabled: u.enabled, access, otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
+        enabled: u.enabled, access, bastion: m.bastionOf(u.id), otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
         created: u.createdTimestamp ? new Date(u.createdTimestamp).toISOString() : null,
         deletable: u.id !== me.sub && (access !== 'none' || here.has(u.username)) && !(access === 'admin' && m.admins.size <= 1),
       };
     }));
     const rank = { admin: 0, uhd: 1, lead: 2, extern: 3, none: 4 } as const;
     rows.sort((a, b) => rank[a.access] - rank[b.access] || a.name.localeCompare(b.name, 'de'));
-    return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size, leadCount: m.lead.size, externCount: m.extern.size };
+    return { users: rows, adminCount: m.admins.size, uhdCount: m.uhd.size, leadCount: m.lead.size, externCount: m.extern.size,
+      bastionCounts: Object.fromEntries([...m.bastionMembers].map(([name, ids]) => [name, ids.size])) };
   });
 
   // Was bekommen neue Konten automatisch? (Selbstregistrierung bleibt Sache des Portals)
@@ -136,13 +151,53 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     if (access !== 'lead' && m.lead.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.lead);
     if (access !== 'extern' && m.extern.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.extern);
     if (access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[access]);
+    // Ohne Werkbank-Zugang auch keine Bastion-Rechte (Einstieg und Verwaltung laufen über die Werkbank)
+    // Aus den Gruppen der Person, nicht aus der Liste des Bastions: erfasst auch dort schon entfernte Oberflächen
+    const bastionRevoked = bastion && access === 'none' ? (await k.userGroups(id)).filter((p) => p === bastion.group || p.startsWith(`${bastion.group}/`)) : [];
+    for (const path of bastionRevoked) await k.removeFromGroup(id, path);
+    const revokedNames = bastionRevoked.map((p) => p.slice(p.lastIndexOf('/') + 1));
     // Kein Admin mehr: auch keine Standorte im Vault (bei erneuter Vergabe neu zuordnen)
     if (before === 'admin') await pool.query('DELETE FROM site_admins WHERE sub = $1', [id]);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
     await k.logout(id).catch(() => undefined);
     const otpRequired = access !== 'none' ? await k.requireOtpSetup(id).catch(() => false) : false;
-    await writeAudit(pool, req, { action: 'user.access', entityType: 'user', entityId: user.username, details: { from: before, to: access, otpRequired } });
-    return { ok: true, access, otpRequired };
+    await writeAudit(pool, req, { action: 'user.access', entityType: 'user', entityId: user.username, details: { from: before, to: access, otpRequired, ...(bastionRevoked.length ? { bastionRevoked: revokedNames } : {}) } });
+    return { ok: true, access, otpRequired, bastionRevoked: revokedNames };
+  });
+
+  // Recht für eine Oberfläche des Bastions vergeben oder entziehen (Gruppe <BASTION_GROUP>/<name>)
+  app.put('/api/admin/users/:id/bastion/:app', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    if (!bastion) throw new HttpError(404, 'Bastion ist nicht eingerichtet (BASTION_URL)', 'not_configured');
+    const id = idParam(req);
+    const name = z.string().regex(/^[a-z0-9-]{1,40}$/).parse((req.params as { app: string }).app);
+    const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body);
+    const { k, m } = await guard(req, id);
+    const target = m.apps.find((a) => a.name === name);
+    if (!target) throw new HttpError(404, `Oberfläche ${name} gibt es auf dem Bastion nicht`, 'unknown_app');
+    const before = m.bastionMembers.get(name)!.has(id);
+    if (before === enabled) return { ok: true, app: name, enabled, otpRequired: false };
+    const user = await k.getUser(id);
+    let otpRequired = false;
+    if (enabled) {
+      try {
+        await bastion.ensureGroup(k, target);
+        await k.addToGroup(id, target.group);
+      } catch (e) {
+        if (e instanceof HttpError && e.statusCode === 404) {
+          throw new HttpError(409, `Gruppe ${bastion.group} fehlt in Keycloak – zuerst die Keycloak-Einrichtung des Bastions ausführen (install.sh bzw. keycloak/keycloak-setup.sh im Repo vcenter-bastion).`, 'group_missing');
+        }
+        throw e;
+      }
+      // Der Bastion verlangt immer TOTP: Einrichtung beim nächsten Login erzwingen, falls noch kein Gerät
+      otpRequired = await k.requireOtpSetup(id).catch(() => false);
+    } else {
+      await k.removeFromGroup(id, target.group);
+      // Entzug sofort wirksam: Keycloak-Sitzungen beenden, der Bastion verliert die Sitzung bei der nächsten Erneuerung
+      await k.logout(id).catch(() => undefined);
+    }
+    await writeAudit(pool, req, { action: enabled ? 'user.bastion_grant' : 'user.bastion_revoke', entityType: 'user', entityId: user.username,
+      details: { app: name, title: target.title, group: target.group, otpRequired } });
+    return { ok: true, app: name, enabled, otpRequired };
   });
 
   app.post('/api/admin/users/:id/password-reset', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {

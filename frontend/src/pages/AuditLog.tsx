@@ -16,7 +16,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'site.create': 'Standort angelegt', 'site.update': 'Standort geändert', 'site.sync': 'Standorte aus dem Portal übernommen',
   'site.admin.add': 'Admin einem Standort zugeordnet', 'site.admin.remove': 'Admin von einem Standort entfernt', 'site.admin.first': 'Standorte erstmals zugeordnet',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
-  'user.access': 'Werkbank-Zugang geändert', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
+  'user.access': 'Werkbank-Zugang geändert', 'user.bastion_grant': 'Zugang über vCenter-Bastion vergeben', 'user.bastion_revoke': 'Zugang über vCenter-Bastion entzogen', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
   'share.create': 'Zertifikat bereitgestellt', 'share.revoke': 'Freigabe zurückgezogen', 'share.open': 'Freigabe abgerufen',
   'admin.tls.install': 'TLS-Zertifikat hochgeladen', 'admin.tls.remove': 'Hochgeladenes TLS-Zertifikat entfernt',

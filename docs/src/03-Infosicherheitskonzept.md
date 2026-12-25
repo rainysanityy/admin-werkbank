@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.8"
+version: "1.9"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -76,6 +76,8 @@ Ergänzende Dokumente: Kryptokonzept (Schlüsselverwaltung, OpenBao), Rollen- un
 | backend | db | PostgreSQL | `data` (intern) | SCRAM-SHA-256, eigene Rollen |
 | backend | openbao | HTTPS 8200 | `vault` (intern, festes Subnetz) | TLS 1.3, CA gepinnt, AppRole an Subnetz gebunden |
 | backend | Keycloak (JWKS) | HTTPS | `probe` | Vertrauen über interne CA |
+| backend | vCenter-Bastion | HTTPS 443 | `probe` | nur `GET /apps.json` (Namen und Adressen, keine Zugangsdaten), Zertifikat geprüft; nur wenn `BASTION_URL` gesetzt |
+| Browser | vCenter-Bastion | HTTPS 443 | Admin-Netz | eigene Anmeldung mit Kennwort und TOTP, Gruppe je Oberfläche; läuft nicht über die Werkbank |
 | backend | Zielsysteme | ICMP, TCP, HTTPS | `probe` | nur ausgehend, keine Zugangsdaten |
 | Browser | proxy → sshgw | WSS `/ssh/ws` | Admin-Netz, `app` | TLS, `ALLOW_CIDR`, Origin-Prüfung, Einmal-Ticket (30 s) |
 | sshgw | backend | HTTP `/internal/ssh/` | `app` (intern) | Gateway-Token (≥ 32 Zeichen, zeitkonstanter Vergleich); Pfad liegt außerhalb `/api` und ist am Proxy nicht erreichbar |
@@ -335,6 +337,13 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Anmeldungen:** fehlgeschlagene SSH- und sudo-Anmeldungen sowie erfolgreiche SSH-Anmeldungen aus dem Journal (DER.1 Detektion, OPS.1.1.5, NIST SI-4, AC-7). Glocke bei Häufungen (`LOGIN_FAIL_BURST` in `LOGIN_FAIL_WINDOW_MIN`), bei jedem fehlgeschlagenen sudo und bei SSH-Anmeldungen außerhalb der Arbeitszeit. Benutzernamen aus dem Journal sind Angreifereingaben: Agent und Backend lassen nur `A-Za-z0-9._@$-` zu, alles andere wird ersetzt; die Oberfläche gibt sie nur als Text aus. Doppelte Meldungen werden über einen Fingerabdruck je Ereignis verworfen. Die Werkbank-Rolle hat auf `login_events` kein UPDATE (nur anhängen und nach Frist löschen). **Restrisiko:** Mehrere Fehlversuche in derselben Sekunde mit gleichem Konto und gleicher Quelle zählen als einer; ein Angreifer mit root auf dem Server kann das Journal fälschen. Für forensische Zwecke bleibt das Journal bzw. die zentrale Protokollierung führend.
 * **Zugriffsprüfung:** quartalsweise Rezertifizierung aller Konten mit Rechten in Werkbank, Portal und Keycloak (ORP.4.A2, NIST AC-2(3)); nur Admins, jede Entscheidung im Protokoll (`access_review.*`), abgeschlossene Prüfungen unveränderlich. Liest nur, ändert nichts in Keycloak.
 
+## Oberflächen am vCenter-Bastion (ab Dezember 2026)
+
+* **Aufgabenteilung (ORP.4.A4, OPS.1.2.5):** Der vCenter-Bastion ist ein eigener Server und einziger Weg zu vCenter und weiteren Oberflächen des Management-Netzes. Die Werkbank vergibt nur die Rechte (Keycloak-Gruppe je Oberfläche) und verlinkt; der Datenverkehr zum vCenter läuft nicht über sie. Ob jemand hineindarf, prüft allein der Bastion. Die Menüpunkte der Werkbank sind eine Bedienhilfe, keine Zugriffskontrolle.
+* **Vergabe:** nur Admins, nie am eigenen Konto, nur für Konten mit Werkbank-Zugang, einzeln je Oberfläche, zweiter Faktor wird erzwungen. Vergabe und Entzug stehen im Protokoll (`user.bastion_grant`, `user.bastion_revoke`); *Kein Zugang* entzieht alles unter `/Bastion`, auch Rechte an Oberflächen, die der Bastion nicht mehr meldet. Antwortet Keycloak dabei nicht, schlägt der Vorgang sichtbar fehl.
+* **Liste der Oberflächen:** Schema geprüft (nur `https`, begrenzte Namen und Längen), über geprüftes TLS geladen.
+* **Restrisiko:** Ein übernommenes Admin-Konto der Werkbank kann anderen Konten den vCenter-Zugang geben. Gegenmaßnahmen: zweiter Faktor, Protokoll, Zugriffsprüfung je Quartal (eigenes System *Bastion*), eigene Anmeldung am vCenter.
+
 ## Anwendungskontrolle, Honeypot und verschlüsselte Geheimnisse (ab Dezember 2026)
 
 * **Anwendungskontrolle (SYS.1.3.A10, OPS.1.1.4; NIST CM-7(5), SI-7):** fapolicyd auf allen Servern (Werkbank, Portal, Bastion, Keycloak, Log-Server, Wazuh). Ausführen und Laden nur für Dateien aus signierten Paketen (RPM-Datenbank) und einer Vertrauensliste mit Prüfsummen (`/usr/local`, `/opt`, Anwendungsordner). Einführung im Beobachtungsmodus; scharf erst ohne Verstöße über 7 Tage (`anwendungskontrolle erzwingen` verweigert sonst). Die Härtungsprüfung zeigt den Modus und die häufigsten Verstöße. **Restrisiko:** Container (overlay) sind nicht erfasst – dort wirken SELinux, read-only-Images, no-new-privileges; Interpreter aus Paketen (Python, Bash) dürfen Skripte aus vertrauten Orten ausführen.
@@ -452,3 +461,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.6 | Dezember 2026 | Heap-Härtung mit GrapheneOS hardened_malloc (Host-Dienste und Container) |
 | 1.7 | Dezember 2026 | Umstellung auf AlmaLinux 10 und rootless Podman (Quadlet, SELinux-Trennung der Container, Journal) |
 | 1.8 | Dezember 2026 | Anwendungskontrolle (fapolicyd), Honeypot mit Alarm, Geheimnisse verschlüsselt mit TPM (systemd-creds) |
+| 1.9 | Dezember 2026 | vCenter-Bastion: Rechte je Oberfläche, Kommunikationsbeziehungen, Restrisiko |
