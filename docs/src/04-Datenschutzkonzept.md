@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.0"
+version: "2.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -87,7 +87,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate/Patin, Notiz; je Schritt erledigt von (Name) und Zeitpunkt | neue Beschäftigte, Admins |
 | Offboarding | Name der ausscheidenden Person, optional Konto-Kennung und Anmeldename, letzter Arbeitstag, Nachfolge (Name, Konto-Kennung), Notiz, Abschluss (wer, wann, Begründung, offener Stand als Zahlen); je Schritt erledigt von (Name) und Zeitpunkt. **Was die Person noch hat** (Geräte, Transponder, Aufgaben, Doku, Vault-Einträge, Vertretungen, Konto-Status) wird **nicht** gespeichert, sondern bei jeder Anzeige aus den übrigen Bereichen gelesen; Vault-Namen nur für Admins | ausscheidende Beschäftigte, Nachfolge, Admins |
 | Besprechungen | Titel, Reihe, Datum, Ort, Leitung, Protokollführung, Tagesordnung, Notizen; je teilnehmender Person Name, optional Konto-Kennung, Funktion und **Teilnahme** (anwesend, entschuldigt, fehlt); Beschlüsse und Aufgaben mit verantwortlicher Person und Fälligkeit; angelegt/geändert/abgeschlossen von | Teilnehmende, Verantwortliche, Leitung |
-| Anwesenheit & Vertretung | Name (optional Konto-Kennung), Art (persönlich abwesend **ohne Grund**, dienstlich abwesend, mobiles Arbeiten, Rufbereitschaft), Zeitraum, Vertretung, Erreichbarkeit in der Rufbereitschaft (Freitext, gedacht für ein Funktionsgerät), Bemerkung; geändert von. **Keine Gesundheitsdaten:** *persönlich abwesend* nennt keinen Grund, Urlaub und Krankheit sind nicht unterscheidbar (Art. 9 DSGVO); die Oberfläche weist darauf hin | Beschäftigte, Vertretungen |
+| Anwesenheit & Vertretung | Name (optional Konto-Kennung), Art (persönlich abwesend **ohne Grund**, dienstlich abwesend, mobiles Arbeiten, Rufbereitschaft), Zeitraum, Vertretung, Erreichbarkeit in der Rufbereitschaft (Freitext, gedacht für ein Funktionsgerät), freiwilliger Freitext (bis 300 Zeichen, sichtbar für alle mit Freigabe der Seite, nicht auf der Startseite und nicht im Protokoll); geändert von. *Heute anwesend* wird aus fehlenden Einträgen abgeleitet und nicht gespeichert. **Keine Gesundheitsdaten:** *persönlich abwesend* nennt keinen Grund, Urlaub und Krankheit sind nicht unterscheidbar (Art. 9 DSGVO); die Oberfläche weist auch am Freitext darauf hin | Beschäftigte, Vertretungen |
 | Wiederkehrende Aufgaben | Titel, Beschreibung, Checkliste, Rhythmus, zuständige Person (Konto-Kennung), Bezug zu Server/Monitor/Projekt; angelegt/geändert von | Zuständige |
 | Dokumentation: Verantwortliche und Überprüfungen | verantwortliche Person (Name, optional Konto-Kennung), Prüfintervall und -datum; je Überprüfung wer, wann, Notiz, nächstes Prüfdatum | Verantwortliche, prüfende Personen |
 | Startseite je Rolle | Kartenauswahl und -reihenfolge je Rolle, geändert von (Name), Zeit | Admins |
@@ -328,3 +328,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 1.8 | Dezember 2026 | Honeypot-Treffer (Zweck, Daten, 365 Tage, nur Admins) |
 | 1.9 | Dezember 2026 | Übergaben zwischen Dienststellen: Metadaten 365 Tage |
 | 2.0 | Dezember 2026 | Zugriff auf Lager und Protokoll nur je Dienststelle, Zuordnung von Personen zu Dienststellen |
+| 2.1 | Dezember 2026 | Anwesenheit: Freitext (Sichtbarkeit, keine Gesundheitsangaben), *Heute anwesend* nur abgeleitet |
