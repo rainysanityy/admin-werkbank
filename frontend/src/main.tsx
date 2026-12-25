@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, HashRouter } from 'react-router-dom';
+import { BrowserRouter, HashRouter, MemoryRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { SnackbarProvider } from './components/ui';
@@ -13,7 +13,11 @@ import './theme/prism.css';
 import './theme/werkbank.css';
 
 // Eigenständige Demo-Datei (file://): Routen im #-Teil der Adresse
-const Router = import.meta.env.VITE_HASH_ROUTER === '1' ? HashRouter : BrowserRouter;
+// Dateivorschau (abgeschotteter iframe mit about:srcdoc): die Adresse lässt sich nicht ändern, Routen nur im Speicher
+function hashRoutesWork(): boolean {
+  try { window.history.replaceState(window.history.state, '', window.location.hash || '#/'); return true; } catch { return false; }
+}
+const Router = import.meta.env.VITE_HASH_ROUTER !== '1' ? BrowserRouter : hashRoutesWork() ? HashRouter : MemoryRouter;
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root fehlt');
