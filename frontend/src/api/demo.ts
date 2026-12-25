@@ -7,6 +7,7 @@ import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, RolesAdmin, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
+import { DEMO_ACCOUNTS, type DemoAccountId } from './demoAccounts';
 import { demoTaskCtx } from './demoTaskSites';
 import { demoRecurrences, demoRecurringSoon } from './demoRecurring';
 import type { CalEntry, DocItem, MeetingSummary } from './types';
@@ -215,15 +216,23 @@ let demoRight = { started: demoSearch.includes('siegelrecht-teil'), progress: de
 let demoLastSeal: { by: string; at: string; reason: string } | null = demoSearch.includes('versiegelt-hand')
   ? { by: 'Marek Beispiel', at: new Date(Date.now() - 12 * 60000).toISOString(), reason: 'Verdacht auf kompromittiertes Admin-Konto' } : null;
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
-// Ansicht der Rolle User-Help-Desk: ?uhd, Abteilungsleiter: ?lead
-const isUhd = demoSearch.includes('uhd');
-const isLead = demoSearch.includes('lead');
-// Externe: ?extern
-const isExtern = demoSearch.includes('extern');
+// Konto, mit dem die Demo läuft: Umschalter unten rechts (setDemoAccount) oder beim Start ?uhd, ?lead, ?extern, ?nord
+let demoAccount: DemoAccountId = 'admin';
+let isUhd = false;
+let isLead = false;
+let isExtern = false;
 /** Admin einer reinen Werkbank-Dienststelle: sieht nur die eigene */
-const isNord = demoSearch.includes('nord');
-if (isNord) for (const x of SITES) x.mine = x.id === 'st3';
-const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
+let isNord = false;
+let demoRole: 'admin' | 'uhd' | 'lead' | 'extern' = 'admin';
+export function setDemoAccount(id: DemoAccountId): void {
+  demoAccount = id;
+  isUhd = id === 'uhd'; isLead = id === 'lead'; isExtern = id === 'extern'; isNord = id === 'nord';
+  demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
+  // Dienststellen, die Max bzw. Tom verwaltet
+  for (const x of SITES) x.mine = x.admins.some((p) => p.sub === (isNord ? 'p4' : 'demo'));
+  const { sub, name } = DEMO_ACCOUNTS.find((a) => a.id === id)!;
+  demoTaskCtx({ sites: demoSites().map((x) => x.id), sub, name });
+}
 let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] = [
   { tool: 'zertifikat', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
   { tool: 'csv-ersteller', role: 'lead', granted_by: 'mbeispiel', granted_at: ago(1440 * 3) },
@@ -380,7 +389,7 @@ function seedHandovers() {
 /** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
 const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
 const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine }));
-demoTaskCtx({ sites: demoSites().map((x) => x.id), ...(isNord ? { sub: 'p4', name: 'Tom Muster' } : { sub: 'demo', name: 'Max Beispiel' }) });
+setDemoAccount((['uhd', 'lead', 'extern', 'nord'] as const).find((x) => demoSearch.includes(x)) ?? 'admin');
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
     const ds = DEVICES.filter((d) => d.article_id === a.id);
@@ -826,14 +835,14 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (pm) return demoProfile(pm[1]!);
   if (path === '/api/certs') return { items: demoCerts(new URLSearchParams(demoLastQuery).get('site')), steps: [30, 14, 7] };
   if (path === '/api/vault/hygiene') return demoHygiene();
-  if (path === '/api/home' && method === 'PUT') { const l = (body as { layout: unknown[] }).layout; demoHomeLayout = l.length ? l : null; return { ok: true }; }
+  if (path === '/api/home' && method === 'PUT') { const l = (body as { layout: unknown[] }).layout; demoHomeLayouts[demoAccount] = l.length ? l : null; return { ok: true }; }
   if (path === '/api/home/rollen' && method === 'GET') return (['admin', 'uhd', 'lead', 'extern'] as const).map((r) => ({ role: r, layout: demoRoleLayouts[r]?.layout ?? null,
     updated_by: demoRoleLayouts[r]?.by ?? null, updated_at: demoRoleLayouts[r]?.at ?? null, personal: r === 'admin' ? 2 : r === 'lead' ? 1 : 0 }));
   const rl = /^\/api\/home\/rollen\/(admin|uhd|lead|extern)$/.exec(path);
   if (rl && method === 'PUT') {
     const b = body as { layout: unknown[]; reset_personal?: boolean };
     demoRoleLayouts[rl[1]!] = b.layout.length ? { layout: b.layout, by: 'Max Beispiel', at: new Date().toISOString() } : undefined;
-    if (b.reset_personal && rl[1] === demoRole) demoHomeLayout = null;
+    if (b.reset_personal && rl[1] === demoRole) demoHomeLayouts[demoAccount] = null;
     return { ok: true, reset_personal: b.reset_personal ? (rl[1] === 'lead' ? 1 : rl[1] === 'admin' ? 2 : 0) : 0 };
   }
   if (path === '/api/home' && isNord) {
@@ -848,7 +857,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/home') {
     const als = new URLSearchParams(demoLastQuery).get('als');
     const role = (demoRole === 'admin' && als ? als : demoRole) as typeof demoRole;
-    const layout = role === demoRole ? demoHomeLayout : null;
+    const layout = role === demoRole ? demoHomeLayouts[demoAccount] ?? null : null;
     const s = stockArticles();
     const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
     const unread = myNotices().filter((n) => !n.read).slice(0, 5);
@@ -976,7 +985,8 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
     showBars: st.show_bars, showPercent: st.show_percent, updatedAt: new Date().toISOString(), overall, services,
     maintenances: demoPublicMaintenances(new Map(mons.filter((x) => x.public_name?.trim()).map((x) => [x.id, x.public_name!.trim()]))) };
 }
-let demoHomeLayout: unknown[] | null = null;
+/** eigene Startseite je Konto */
+const demoHomeLayouts: Partial<Record<DemoAccountId, unknown[] | null>> = {};
 const demoRoleLayouts: Record<string, { layout: unknown[]; by: string; at: string } | undefined> = {};
 /** Karten für Leitung und Help-Desk (wie im Backend nur mit Freigabe der Seite) */
 function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'write'>>) {

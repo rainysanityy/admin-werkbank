@@ -17,7 +17,7 @@ Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Die Ansicht des User-Help-Desks zeigt `admin-werkbank-demo.html?uhd`, die der Abteilungsleiter `admin-werkbank-demo.html?lead`, die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code; versiegelter Vault nach Neustart: `?versiegelt`). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Der Knopf *Ansicht* unten rechts wechselt zwischen Beispielkonten (Administration, Administration Außenstelle Nord, User-Help-Desk, Abteilungsleitung, Extern); direkt beim Öffnen geht das mit `admin-werkbank-demo.html?uhd`, `?lead`, `?extern` oder `?nord`. Weitere Ansichten: die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code; versiegelter Vault nach Neustart: `?versiegelt`). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
 
