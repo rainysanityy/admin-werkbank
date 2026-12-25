@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.12"
+version: "1.13"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -265,6 +265,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 ## Seiten-Freigaben je Rolle (ab Dezember 2026)
 
 * Admins geben unter *Einstellungen → Rollen* den Rollen UHD und Abteilungsleiter Seiten frei (Aufgaben, Uptime, Server & IPs, Lager) mit der Stufe *Lesen* oder *Bearbeiten*. Das Backend prüft jede Anfrage im zentralen Auth-Hook gegen die Tabelle `page_grants` (Default-Deny, Cache 15 s); *Lesen* lässt nur `GET`/`HEAD` zu. Abweisungen stehen als `auth.denied` mit Seite und Grund im Protokoll, Änderungen als `role.pages`.
+* Vault-Einträge verschiedener Standorte bleiben getrennt (Bedingung `vaultVisible` in jeder Abfrage, Test `singleSite.db.test.ts`; Regeln im Rollenkonzept). Die Trennung ist eine Zugriffsregel der Anwendung, keine eigene Verschlüsselung je Standort.
 * Vault, Protokoll und Einstellungen sind technisch nicht freigebbar (Datenbank-Constraint und Prüfung im Code). Auch auf freigegebenen Seiten werden Vault-Bezüge (Einträge am Server, Zertifikate im Uptime-Überblick) nur Admins ausgeliefert; Felder der öffentlichen Statusseite und das Löschen von Aufgaben bleiben Admins vorbehalten.
 * Restrisiko: zu weite Freigaben – Gegenmaßnahme: Anzeige der Freigaben in der Härtungsübersicht, halbjährliche Rezertifizierung.
 
@@ -466,3 +467,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.10 | Dezember 2026 | Infrastruktur je Rolle (Abgleich mit Keycloak-Gruppen) |
 | 1.11 | Dezember 2026 | Anwesenheit: eigene Kategorie (Bezeichnung nicht im Protokoll) |
 | 1.12 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Migration 068, Protokoll `team_calendar.series_*`) |
+| 1.13 | Dezember 2026 | Vault: Sind Admins verschiedenen Standorten zugeordnet, sehen sie nur die Einträge ihres Standorts |

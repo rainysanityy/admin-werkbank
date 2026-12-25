@@ -960,10 +960,10 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/admin/hardening') {
     return { host: { generatedAt: ago(23), hostname: 'srv-werkbank01.example.local', stale: false }, checks: HOST_CHECKS, app: APP_CHECKS, summary: summarize([...HOST_CHECKS, ...APP_CHECKS]) };
   }
-  if (path === '/api/public/status') return demoStatus(demoStatusPage, MONITORS.map((m) => ({ id: m.id, public_name: m.public_name ?? null, public_group: m.public_group ?? '', public_order: demoOrder[m.id] ?? 0 })));
+  if (path === '/api/public/status') return demoStatus(demoStatusPage, ofSite(MONITORS).map((m) => ({ id: m.id, public_name: m.public_name ?? null, public_group: m.public_group ?? '', public_order: demoOrder[m.id] ?? 0 })));
   if (path === '/api/admin/status-page' && method === 'GET') {
     return { enabled: true, defaultTitle: 'IT-Systemstatus', settings: { ...demoStatusPage },
-      monitors: MONITORS.map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, kind: m.kind, status: m.status, public_name: m.public_name ?? null, public_group: m.public_group ?? '', public_order: demoOrder[m.id] ?? 0 })) };
+      monitors: ofSite(MONITORS).map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, kind: m.kind, status: m.status, public_name: m.public_name ?? null, public_group: m.public_group ?? '', public_order: demoOrder[m.id] ?? 0 })) };
   }
   if (path === '/api/admin/status-page/preview') {
     const d = body as { settings: StatusPageSettings; monitors: DemoPub[] };

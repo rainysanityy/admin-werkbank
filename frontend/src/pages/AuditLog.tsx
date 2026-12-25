@@ -105,7 +105,7 @@ export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
     <>
       {embedded ? <p className="body-m muted mt-0">Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet.</p>
         : <PageHead title="Protokoll" sub="Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet." />}
-      {data?.limited ? <div className="banner tone-info"><Icon name="info" /><div>Sie sehen Ihre eigenen Aktionen und die Einträge Ihrer Dienststelle. Das ganze Protokoll und den Export hat die Haupt-Dienststelle.</div></div>
+      {data?.limited ? <div className="banner tone-info"><Icon name="info" /><div>{sitesOn ? 'Sie sehen Ihre eigenen Aktionen und die Einträge Ihrer Dienststelle. Das ganze Protokoll und den Export hat die Haupt-Dienststelle.' : 'Vorgänge zu Vault-Einträgen, die Sie nicht sehen dürfen, sind ausgeblendet. Den Export haben nur Admins ohne diese Einschränkung.'}</div></div>
         : data ? <ChainPanel onChecked={() => { if (page === 1) reload(); }} /> : null}
       <div className="wb-toolbar">
         <select className="select" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} aria-label="Bereich">

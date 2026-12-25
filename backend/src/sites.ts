@@ -19,9 +19,33 @@ import { HttpError, notFound, uuid } from './util.js';
 
 /** SQL-Bedingung: Eintrag ist für die Person sichtbar (Alias v, Parameter = eigene sub). Für jede Abfrage auf vault_items verwenden. */
 export const vaultVisible = (param: string) => (!SITES_ON
-  ? `(v.owner_sub = ${param} OR NOT (v.rdp_only AND v.owner_sub IS NOT NULL))`
+  ? `(v.owner_sub = ${param} OR (NOT (v.rdp_only AND v.owner_sub IS NOT NULL) AND v.site_id IN (${vaultSites(param)})))`
   : `(v.owner_sub = ${param} OR (NOT (v.rdp_only AND v.owner_sub IS NOT NULL)
     AND EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = v.site_id AND sa.sub = ${param})))`);
+
+/**
+ * SQL (Dienststellen ausgeschaltet): Der Vault bleibt auch dann getrennt. Eine Person sieht die Einträge der Dienststellen, denen sie
+ * zugeordnet ist. Wer keiner zugeordnet ist, zählt zur Haupt-Dienststelle, ebenso jede Person, solange dort niemand eingetragen ist.
+ * Einträge einer Dienststelle ohne Admins sieht die Haupt-Dienststelle, sonst käme niemand mehr daran.
+ */
+export const vaultSites = (param: string, table: 'site_admins' | 'site_members' = 'site_admins') =>
+  `SELECT vs.id FROM werkbank.sites vs WHERE EXISTS (SELECT 1 FROM werkbank.${table} o WHERE o.site_id = vs.id AND o.sub = ${param})
+     OR ((vs.is_main OR NOT EXISTS (SELECT 1 FROM werkbank.site_admins o WHERE o.site_id = vs.id))
+       AND (NOT EXISTS (SELECT 1 FROM werkbank.${table} o WHERE o.sub = ${param})
+         OR EXISTS (SELECT 1 FROM werkbank.${table} o WHERE o.sub = ${param} AND o.site_id = werkbank.main_site())
+         OR NOT EXISTS (SELECT 1 FROM werkbank.${table} o WHERE o.site_id = werkbank.main_site())))`;
+
+/** Dienststellen ausgeschaltet: Gehört die Person zur Haupt-Dienststelle ohne eingeschränkte Sicht? Dann darf sie Namen fremder Vault-Einträge im Protokoll sehen. */
+const seesVaultNames = async (db: DbClient, sub: string): Promise<boolean> =>
+  !!(await db.query(`SELECT 1 WHERE werkbank.main_site() IN (${vaultSites('$1')}) AND NOT EXISTS (SELECT 1 FROM site_view_limits WHERE sub = $1)`, [sub])).rowCount;
+
+/** SQL: Hinweise der Glocke zu Vault-Einträgen (Alias n) nur für Personen, die den Eintrag sehen dürfen */
+export const vaultNotices = (param: string) => (SITES_ON ? 'TRUE'
+  : `(NOT (n.kind = 'cert.rollout' OR coalesce(n.dedupe_key, '') LIKE 'cert:vault:%') OR n.audience NOT LIKE 'site:%'
+      OR n.audience IN (SELECT 'site:' || x.id FROM (${vaultSites(param)}) x))`);
+
+/** Darf die Person das ganze Protokoll exportieren? */
+export const seesFullAudit = async (db: DbClient, u: Person & { main: boolean }): Promise<boolean> => (SITES_ON ? u.main : seesVaultNames(db, u.sub));
 
 export interface SiteRef { id: string; name: string; active: boolean; main: boolean }
 
@@ -68,6 +92,11 @@ export async function claimFirstSites(pool: pg.Pool, req: FastifyRequest, u: Aut
 
 /** Dienststelle für einen neuen Eintrag: gewünschte oder die erste eigene. Nur aktive Dienststellen, denen die Person zugeordnet ist. */
 export async function siteForNewItem(db: DbClient, sub: string, wanted: string | undefined): Promise<string> {
+  // Ausgeschaltet: die Haupt-Dienststelle, für Admins einer anderen Dienststelle deren eigene (sonst sähen sie den neuen Eintrag nicht)
+  if (!SITES_ON) {
+    const own = new Set((await db.query<{ id: string }>(vaultSites('$1'), [sub])).rows.map((r) => r.id));
+    return pickSite((await allSites(db)).filter((s) => own.has(s.id)).map((s) => ({ ...s, active: true })), undefined);
+  }
   return pickSite(await mySites(db, sub), wanted);
 }
 
@@ -195,10 +224,16 @@ export const stockAudiences = async (db: DbClient, u: Person): Promise<string[]>
   (await assignedSites(db, u)).map((s) => `stock:${s.id}`);
 
 /** Anzeige statt des Namens, wenn etwas zu einer Dienststelle gehört, die die Person nicht sehen darf. */
-export const HIDDEN = 'Eintrag einer anderen Dienststelle';
+export const HIDDEN = SITES_ON ? 'Eintrag einer anderen Dienststelle' : 'Eintrag ohne Zugriff für Sie';
 
 /** Prüft für Admins, ob der Name eines Vault-Eintrags gezeigt werden darf (gelöschte Einträge: nur Haupt-Dienststelle). */
 export async function vaultNameCheck(db: DbClient, u: Person): Promise<(itemId: string | null) => boolean> {
+  if (!SITES_ON) {
+    const [names, hidden] = await Promise.all([seesVaultNames(db, u.sub),
+      db.query<{ id: string }>(`SELECT x.id FROM vault_items x WHERE NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = x.id AND ${vaultVisible('$1')})`, [u.sub])]);
+    const no = new Set(hidden.rows.map((r) => r.id));
+    return (id) => (id === null ? names : !no.has(id));
+  }
   if (await seesAll(db, u)) return () => true;
   const own = new Set((await db.query<{ id: string }>(`SELECT v.id FROM vault_items v WHERE ${vaultVisible('$1')}`, [u.sub])).rows.map((r) => r.id));
   return (id) => id !== null && own.has(id);
@@ -206,7 +241,6 @@ export async function vaultNameCheck(db: DbClient, u: Person): Promise<(itemId: 
 
 /** Zielgruppe der Glocke für einen Hinweis, der einen Vault-Eintrag nennt: Admins seiner Dienststelle, sonst die der Haupt-Dienststelle. */
 export async function vaultAudience(db: DbClient, itemId: string): Promise<`site:${string}` | 'admin'> {
-  if (!SITES_ON) return 'admin';
   const r = await db.query<{ id: string }>(
     `SELECT s.id FROM sites s WHERE (s.is_main OR s.id = (SELECT site_id FROM vault_items WHERE id = $1))
         AND EXISTS (SELECT 1 FROM site_admins a WHERE a.site_id = s.id)
@@ -219,6 +253,12 @@ export async function vaultAudience(db: DbClient, itemId: string): Promise<`site
  * Dienststellen gehören (details.site_id, setzt writeAudit). Alles ohne Zuordnung bleibt ihnen verborgen.
  */
 export async function auditFilter(db: DbClient, u: Person, first: number): Promise<{ sql: string; params: unknown[] }> {
+  if (!SITES_ON) {
+    if (u.role !== 'admin' || await seesVaultNames(db, u.sub)) return { sql: 'TRUE', params: [] };
+    // Vorgänge zu Vault-Einträgen anderer Dienststellen nennen deren Namen; ältere ohne Dienststelle bleiben ebenfalls verborgen
+    return { sql: `(actor_sub = $${first} OR entity_type NOT IN ('vault', 'honeytoken', 'tls') OR NOT (details ? 'name' OR details ? 'vaultItem' OR details ? 'site_id')
+      OR details->>'site_id' IN (SELECT x.id::text FROM (${vaultSites(`$${first}`)}) x))`, params: [u.sub] };
+  }
   if (await seesAll(db, u)) return { sql: 'TRUE', params: [] };
   const own = (await visibleSites(db, u)).map((s) => s.id);
   return { sql: `(actor_sub = $${first} OR details->>'site_id' = ANY($${first + 1}::text[]))`, params: [u.sub, own] };

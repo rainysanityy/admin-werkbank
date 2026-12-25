@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "3.5"
+version: "3.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -60,6 +60,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 * Auch auf freigegebenen Seiten bleiben Admin-Daten verborgen: Vault-Einträge an Servern und im Zertifikatsüberblick, die Felder der öffentlichen Statusseite an Monitoren. Aufgaben und Doku-Seiten löschen darf nur eine Admin-Person; Agent-Token für den Patch-Stand ausstellen oder widerrufen ebenfalls.
 * Die globale Suche (`/api/search`) liefert je Rolle nur Treffer aus freigegebenen Seiten; Vault-Einträge findet sie nur für Admins, Geheimnisse nie.
 * „Zuständig“ in den Aufgaben kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat. Lager-Hinweise der Glocke gehen an Rollen mit Lager-Freigabe.
+* **Vault nach Zuordnung:** Sind Admins in der Datenbank verschiedenen Standorten zugeordnet, sehen und nutzen sie nur die Vault-Einträge ihres Standorts, auch in Suche, Zertifikats-Ablauf, Glocke und Honeypot-Liste. Admins ohne Zuordnung gehören zum Hauptstandort. Verliert ein Standort seine letzte Admin-Person, fallen seine Einträge an den Hauptstandort. Das Protokoll sehen Admins des Hauptstandorts vollständig, einschließlich der Namen aller Einträge; für die übrigen fehlen fremde Vault-Vorgänge, der Export ist für sie gesperrt.
 * Vault, Protokoll und Einstellungen sind fest an Admins gebunden (Funktionstrennung, ORP.4.A2); sie erscheinen in der Liste nur zur Information.
 * **SSH und Remote Desktop** stehen seit Version 1.3 ebenfalls in der Liste, bleiben aber fest bei Admins: Eine Sitzung braucht einen **eigenen** SSH-Schlüssel bzw. eigene RDP-Zugangsdaten im Vault, und der Vault mit persönlicher TOTP-Entsperrung ist nur für Admins vorgesehen (Entscheidung Dezember 2026). Die aufgezeichneten SSH- und RDP-Sitzungen liegen unter *Sicherheit* und sind dort nur für Admins sichtbar.
 * **Sicherheit** ist fest an Admins gebunden (Entscheidung Dezember 2026, Version 1.4, Migration 037 entfernt etwaige Freigaben): Die Seite zeigt Anmeldungen mit Konto und Quell-IP, alle Gruppen und Rollen aus Keycloak, die Schwachstellen der Server und die Sitzungsaufzeichnungen. Der Patch-Stand eines einzelnen Servers bleibt für Rollen mit *Server & IPs* im Server-Steckbrief sichtbar; die Übersicht *Sicherheit → Patch-Stand* sehen nur Admins.
@@ -291,3 +292,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 3.3 | Dezember 2026 | Ticketsystem einer Dienststelle aus der Werkbank anlegen und ändern |
 | 3.4 | Dezember 2026 | Dienststellen und Sicht je Person unter *Einstellungen → Nutzer* |
 | 3.5 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt (Schalter `SITES_ENABLED`, Vorgabe aus): Es gilt wieder allein die Rolle |
+| 3.6 | Dezember 2026 | Vault: Sind Admins verschiedenen Standorten zugeordnet, sehen sie nur die Einträge ihres Standorts |

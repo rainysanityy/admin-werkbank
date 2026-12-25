@@ -9,7 +9,7 @@ import { requireAdmin } from '../toolAccess.js';
 import { forbidden } from '../util.js';
 import { SITE_PAGES, sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
-import { assignedSites, auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
+import { assignedSites, auditFilter, siteAudiences, stockAudiences, vaultNotices, vaultVisible, visibleSites } from '../sites.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
@@ -103,7 +103,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
                 count(*) FILTER (WHERE d.status = 'stock')::int AS devices, count(*) FILTER (WHERE d.status = 'issued')::int AS issued
            FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE a.site_id = ANY($1::uuid[])`, [sites]),
       pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at FROM notifications n
-                   WHERE n.audience = ANY($1) AND ${siteNotices} AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
+                   WHERE n.audience = ANY($1) AND ${siteNotices} AND ${vaultNotices('$2')} AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
     // Anwesenheit und Besprechungen: das eigene Team, nicht alle sichtbaren Dienststellen
