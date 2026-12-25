@@ -38,7 +38,7 @@ export async function canSeeItem(db: DbClient, itemId: string, sub: string): Pro
 export async function siteAudiences(db: DbClient, u: { role: string; sub: string }): Promise<string[]> {
   if (u.role !== 'admin') return [];
   const own = (await db.query<{ site_id: string }>('SELECT site_id FROM site_admins WHERE sub = $1', [u.sub])).rows.map((r) => r.site_id);
-  const others = (await isMainPerson(db, u)) ? (await db.query<{ id: string }>('SELECT id FROM sites WHERE NOT id = ANY($1::uuid[])', [own])).rows : [];
+  const others = (await isMainPerson(db, u)) ? (await db.query<{ id: string }>('SELECT id FROM sites WHERE NOT id = ANY($1::uuid[]) AND site_view_ok($2, id)', [own, u.sub])).rows : [];
   return [...own.map((id) => `site:${id}`), ...others.map((s) => `main:${s.id}`)];
 }
 
@@ -76,16 +76,21 @@ const siteTable = (u: Person) => (u.role === 'admin' ? 'site_admins' : 'site_mem
 /** Dienststellen, für die eine Person etwas ändern darf (Lager, Server, Uptime): Admins über site_admins, alle anderen Rollen über site_members. */
 export const assignedSites = (db: DbClient, u: Person): Promise<SiteRef[]> => mySites(db, u.sub, siteTable(u));
 
-/** Gehört die Person zur Haupt-Dienststelle? Dann darf sie Lager und Protokoll aller Dienststellen ansehen. */
+/** Gehört die Person zur Haupt-Dienststelle? Welche anderen Dienststellen sie dann ansehen darf, sagt visibleSites. */
 export async function isMainPerson(db: DbClient, u: Person): Promise<boolean> {
   return !!(await db.query(`SELECT 1 FROM ${siteTable(u)} m JOIN sites s ON s.id = m.site_id WHERE s.is_main AND m.sub = $1`, [u.sub])).rowCount;
 }
 
+/** Ist die Sicht der Person auf andere Dienststellen eingeschränkt (Einstellungen → Dienststellen oder im Portal)? */
+export const viewLimited = async (db: DbClient, sub: string): Promise<boolean> =>
+  !!(await db.query('SELECT 1 FROM site_view_limits WHERE sub = $1 LIMIT 1', [sub])).rowCount;
+
 /**
- * Sieht die Person die ganze Werkbank? Haupt-Dienststelle ja; hat sie (Neuinstallation, letzter Admin gelöscht) noch keine
- * Admins, gilt das für jeden Admin, damit sich niemand aussperrt.
+ * Sieht die Person die ganze Werkbank? Haupt-Dienststelle ja, außer ihre Sicht ist eingeschränkt; hat sie (Neuinstallation,
+ * letzter Admin gelöscht) noch keine Admins, gilt das für jeden Admin, damit sich niemand aussperrt.
  */
 export async function seesAll(db: DbClient, u: Person): Promise<boolean> {
+  if (await viewLimited(db, u.sub)) return false;
   return (await isMainPerson(db, u)) || (u.role === 'admin'
     && !(await db.query('SELECT 1 FROM site_admins a JOIN sites s ON s.id = a.site_id WHERE s.is_main LIMIT 1')).rowCount);
 }
@@ -93,8 +98,11 @@ export async function seesAll(db: DbClient, u: Person): Promise<boolean> {
 /** Dienststellen, deren Lager, Server und Uptime eine Person ansehen darf. write = dort auch ändern. */
 export async function visibleSites(db: DbClient, u: Person): Promise<(SiteRef & { write: boolean })[]> {
   const own = await assignedSites(db, u);
-  if (!(await seesAll(db, u))) return own.map((s) => ({ ...s, write: true }));
-  return (await db.query<SiteRef>('SELECT id, name, active FROM sites ORDER BY sort_order, lower(name)')).rows
+  const all = await seesAll(db, u);
+  if (!all && !own.length) return [];
+  if (!all && !(await isMainPerson(db, u))) return own.map((s) => ({ ...s, write: true }));
+  return (await db.query<SiteRef>('SELECT id, name, active FROM sites WHERE $2 OR id = ANY($3::uuid[]) OR site_view_ok($1, id) ORDER BY sort_order, lower(name)',
+    [u.sub, all, own.map((s) => s.id)])).rows
     .map((s) => ({ ...s, write: own.some((o) => o.id === s.id) }));
 }
 
@@ -137,10 +145,10 @@ export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'ho
   return site;
 }
 
-/** SQL-Bedingung: Person (Alias p, werkbank_people) ist der Dienststelle zugeordnet; mit `orMain` auch, wer zur Haupt-Dienststelle gehört und deshalb alles sieht. */
+/** SQL-Bedingung: Person (Alias p, werkbank_people) ist der Dienststelle zugeordnet; mit `orMain` auch, wer sie als Person der Haupt-Dienststelle ansehen darf. */
 export const personAtSite = (site: string, orMain = false) =>
   `EXISTS (SELECT 1 FROM (SELECT sub, site_id, TRUE AS admin FROM site_admins UNION ALL SELECT sub, site_id, FALSE FROM site_members) x JOIN sites xs ON xs.id = x.site_id
-      WHERE x.sub = p.sub AND x.admin = (p.role = 'admin') AND (x.site_id = ${site}${orMain ? ' OR xs.is_main' : ''}))`;
+      WHERE x.sub = p.sub AND x.admin = (p.role = 'admin') AND (x.site_id = ${site}${orMain ? ` OR (xs.is_main AND site_view_ok(p.sub, ${site}))` : ''}))`;
 
 /** Darf die Person Einträge dieser Dienststelle sehen? Für Hinweise an eine einzelne Person, die inzwischen gewechselt haben kann. */
 export async function personSees(db: DbClient, sub: string, site: string): Promise<boolean> {
@@ -151,8 +159,8 @@ export async function personSees(db: DbClient, sub: string, site: string): Promi
  * Darf ein Eintrag der Dienststelle `site` auf diesen Server verweisen? Nur auf eigene Server; die Haupt-Dienststelle auf alle.
  * Sonst stünde der Name eines fremden Servers am Eintrag.
  */
-export async function assertHostLink(db: DbClient, host: string | null, site: string): Promise<void> {
-  if (host && !(await db.query('SELECT 1 FROM hosts h WHERE h.id = $1 AND (h.site_id = $2 OR EXISTS (SELECT 1 FROM sites s WHERE s.id = $2 AND s.is_main))', [host, site])).rowCount) {
+export async function assertHostLink(db: DbClient, host: string | null, site: string, sub: string): Promise<void> {
+  if (host && !(await db.query('SELECT 1 FROM hosts h WHERE h.id = $1 AND (h.site_id = $2 OR EXISTS (SELECT 1 FROM sites s WHERE s.id = $2 AND s.is_main)) AND NOT site_hidden($3, h.site_id)', [host, site, sub])).rowCount) {
     throw new HttpError(400, 'Dieser Server gehört zu einer anderen Dienststelle.', 'host_site');
   }
 }
@@ -178,7 +186,7 @@ export const HIDDEN = 'Eintrag einer anderen Dienststelle';
 
 /** Prüft für Admins, ob der Name eines Vault-Eintrags gezeigt werden darf (gelöschte Einträge: nur Haupt-Dienststelle). */
 export async function vaultNameCheck(db: DbClient, u: Person): Promise<(itemId: string | null) => boolean> {
-  if (await isMainPerson(db, u)) return () => true;
+  if (await seesAll(db, u)) return () => true;
   const own = new Set((await db.query<{ id: string }>(`SELECT v.id FROM vault_items v WHERE ${vaultVisible('$1')}`, [u.sub])).rows.map((r) => r.id));
   return (id) => id !== null && own.has(id);
 }
@@ -193,11 +201,11 @@ export async function vaultAudience(db: DbClient, itemId: string): Promise<`site
 }
 
 /**
- * Protokoll: die Haupt-Dienststelle sieht alles. Andere sehen eigene Aktionen und Einträge, die zu ihren Dienststellen
- * gehören (details.site_id, setzt writeAudit). Alles ohne Zuordnung bleibt ihnen verborgen.
+ * Protokoll: wer die ganze Werkbank sieht, sieht alles. Andere sehen eigene Aktionen und Einträge, die zu ihren sichtbaren
+ * Dienststellen gehören (details.site_id, setzt writeAudit). Alles ohne Zuordnung bleibt ihnen verborgen.
  */
 export async function auditFilter(db: DbClient, u: Person, first: number): Promise<{ sql: string; params: unknown[] }> {
-  if (await isMainPerson(db, u)) return { sql: 'TRUE', params: [] };
-  const own = (await mySites(db, u.sub)).map((s) => s.id);
+  if (await seesAll(db, u)) return { sql: 'TRUE', params: [] };
+  const own = (await visibleSites(db, u)).map((s) => s.id);
   return { sql: `(actor_sub = $${first} OR details->>'site_id' = ANY($${first + 1}::text[]))`, params: [u.sub, own] };
 }

@@ -56,7 +56,7 @@ export async function hygieneReport(pool: pg.Pool, crypto: VaultCrypto, sub: str
     `SELECT v.id, v.name, v.username, h.hostname AS host_name, v.rdp_only, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine,
             v.secret_changed_at AS changed_at, floor(extract(epoch FROM now() - v.secret_changed_at) / 86400)::int AS days,
             (v.secret_hmac IS NOT NULL) AS has_hmac, v.enc_key_id, v.enc_iv, v.enc_tag, v.enc_data
-       FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
+       FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id AND NOT site_hidden($1, h.site_id)
       WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields) AND ${vaultVisible('$1')}
       ORDER BY v.secret_changed_at`, [sub]);
   let computed = 0;

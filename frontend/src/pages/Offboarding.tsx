@@ -286,6 +286,7 @@ const ACCOUNT_TEXT: Record<OffInventory['account']['state'], { label: string; to
 
 function InventoryView({ o, reload }: { o: Offboarding; reload: () => void }) {
   const inv = o.inventory!;
+  const partial = o.partial ? <p className="body-s muted">Sie sehen nur, was zu Dienststellen gehört, die für Sie freigegeben sind. An anderen kann noch etwas offen sein.</p> : null;
   const { me } = useAuth();
   const canEdit = useSites('offboarding').canEdit(o.site_id);
   const [transfer, setTransfer] = useState<('tasks' | 'recurrences' | 'docs')[] | null>(null);
@@ -305,6 +306,7 @@ function InventoryView({ o, reload }: { o: Offboarding; reload: () => void }) {
         {inv.open_total ? <span className="chip tone-warning"><Icon name="alert_triangle" size={16} /> {inv.open_total} offen</span>
           : <span className="chip tone-success"><Icon name="check" size={16} /> Alles zurück und übergeben</span>}
       </div>
+      {partial}
       {!succ && (inv.tasks.length || inv.recurrences.length || inv.docs.length) && canEdit
         ? <div className="banner tone-info"><Icon name="info" /><span>Trag unter „Angaben“ eine Nachfolge ein, dann lassen sich Aufgaben und Doku mit einem Klick übertragen.</span></div> : null}
       <ErrorBanner error={error} />

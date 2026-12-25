@@ -20,7 +20,7 @@ import { DEFAULT_OFFBOARDING, OFF_OWNERS, OFF_PHASES, type OffTemplateStep } fro
 import type { PageAccess, PageId } from '../pageAccess.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
-import { assignedSites, oneSite, personAtSite, personSees, requireSite, siteForNew, siteScope } from '../sites.js';
+import { assignedSites, oneSite, personAtSite, personSees, requireSite, siteForNew, siteScope, viewLimited } from '../sites.js';
 import { taskPerson } from './tasks.js';
 
 /** Abgeschlossene Offboardings so viele Tage nach dem Abschluss löschen (personenbezogen) */
@@ -85,13 +85,13 @@ async function namesOf(db: DbClient, o: { person_name: string; person_sub: strin
 
 /**
  * Was die Person noch hat – live aus den übrigen Bereichen. Gezählt wird, was zur Dienststelle des Offboardings gehört;
- * bei einem Offboarding der Haupt-Dienststelle alles, damit beim Austritt nichts übersehen wird.
+ * bei einem Offboarding der Haupt-Dienststelle alles, was die lesende Person (viewer) sehen darf, damit beim Austritt nichts übersehen wird.
  */
 export async function inventoryOf(db: DbClient, o: { site_id: string; person_name: string; person_sub: string | null; last_day: string },
-  role: string, kc: KeycloakAdmin | null): Promise<Inventory> {
+  role: string, kc: KeycloakAdmin | null, viewer: string | null = null): Promise<Inventory> {
   const sub = o.person_sub;
   const names = await namesOf(db, o);
-  const sites = (await db.query<{ id: string }>('SELECT s.id FROM sites s WHERE s.id = $1 OR $1::uuid = werkbank.main_site()', [o.site_id])).rows.map((s) => s.id);
+  const sites = (await db.query<{ id: string }>('SELECT s.id FROM sites s WHERE s.id = $1 OR ($1::uuid = werkbank.main_site() AND NOT site_hidden($2, s.id))', [o.site_id, viewer])).rows.map((s) => s.id);
   const [devices, transponders, tasks, recurrences, docs, vault, deputy, oncall, mentor, wb] = await Promise.all([
     db.query(`SELECT d.id, a.name AS article, (SELECT s.name FROM sites s WHERE s.id = a.site_id) AS site, d.serial_no, d.assigned_ticket AS ticket, d.assigned_at AS since
         FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
@@ -205,8 +205,8 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
   const gate = async (req: FastifyRequest) => { const id = idOf(req); await requireSite(pool, req, 'offboardings', id); return id; };
   const isMain = async (db: DbClient, site: string) => !!(await db.query('SELECT 1 FROM sites WHERE id = $1 AND is_main', [site])).rowCount;
   /** Andere Dienststellen verknüpfen nur eigene Konten: das Offboarding zeigt den Keycloak-Status */
-  const ownAccount = async (db: DbClient, sub: string | null, site: string) => {
-    if (sub && !(await isMain(db, site)) && !(await db.query(`SELECT 1 FROM werkbank_people p WHERE p.sub = $1 AND ${personAtSite('$2::uuid')}`, [sub, site])).rowCount) {
+  const ownAccount = async (db: DbClient, u: AuthUser, sub: string | null, site: string) => {
+    if (sub && !(u.main && await isMain(db, site)) && !(await db.query(`SELECT 1 FROM werkbank_people p WHERE p.sub = $1 AND ${personAtSite('$2::uuid')}`, [sub, site])).rowCount) {
       throw new HttpError(400, 'Dieses Konto ist an der Dienststelle nicht eingetragen. Ohne Konto geht es mit dem Namen.', 'offboarding_account');
     }
   };
@@ -224,7 +224,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
   app.get('/api/offboarding/people', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const q = z.object({ q: line(0, 100).default(''), own: z.literal('1').optional() }).parse(req.query);
     const site = await oneSite(pool, req);
-    const all = !q.own && await isMain(pool, site);
+    const all = !q.own && mustUser(req).main && await isMain(pool, site);
     if (q.q.length < 2) return { people: [], error: null };
     const like = `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const wb = (await pool.query<{ sub: string; username: string; name: string; role: string }>(
@@ -254,7 +254,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
     // Offene Punkte nur für laufende (Lager, Aufgaben … je Person live), höchstens 50 auf einmal
     const u = mustUser(req);
     const inv = new Map<string, Inventory['open']>();
-    for (const r of rows.filter((x) => x.status === 'active').slice(0, 50)) inv.set(r.id, (await inventoryOf(pool, r, u.role, null)).open);
+    for (const r of rows.filter((x) => x.status === 'active').slice(0, 50)) inv.set(r.id, (await inventoryOf(pool, r, u.role, null, u.sub)).open);
     return rows.map((r) => ({
       ...r,
       phases: OFF_PHASES.map((p) => { const x = ph.find((y) => y.offboarding_id === r.id && y.phase === p); return { phase: p, total: x?.total ?? 0, done: x?.done ?? 0 }; }),
@@ -267,7 +267,9 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
     const o = await load(pool, await gate(req));
     return {
       ...o, steps: await steps(o.id),
-      inventory: o.status === 'active' ? await inventoryOf(pool, o, u.role, kc) : null,
+      inventory: o.status === 'active' ? await inventoryOf(pool, o, u.role, kc, u.sub) : null,
+      // Eingeschränkte Sicht: an anderen Dienststellen kann noch etwas offen sein, das hier nicht steht
+      partial: await viewLimited(pool, u.sub) && await isMain(pool, o.site_id),
       can: { tasks: await canPage(u, 'aufgaben'), docs: await canPage(u, 'doku'), account: u.role === 'admin' && u.main && kc !== null },
     };
   });
@@ -277,7 +279,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
     const b = metaBody.extend({ site_id: uuid.optional() }).parse(req.body);
     const site = await siteForNew(pool, u, b.site_id);
     const id = await withTx(pool, async (c) => {
-      await ownAccount(c, b.person_sub, site);
+      await ownAccount(c, u, b.person_sub, site);
       const succ = await successor(c, b.successor_sub, b.person_sub, site);
       if (b.person_sub) {
         const dup = await c.query(`SELECT 1 FROM offboardings WHERE status = 'active' AND person_sub = $1 AND site_id = $2`, [b.person_sub, site]);
@@ -305,13 +307,14 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
   app.put('/api/offboarding/:id', async (req) => {
     const id = await gate(req);
     const b = metaBody.parse(req.body);
+    const u = mustUser(req);
     await withTx(pool, async (c) => {
       const cur = await load(c, id, true);
       if (cur.status !== 'active') throw new HttpError(409, 'Abgeschlossene Offboardings lassen sich nicht mehr ändern. Erst wieder öffnen.', 'offboarding_closed');
       // Unverändert darf stehen bleiben, wer inzwischen ausgetragen ist: das gehört zum Austritt
       const succ = b.successor_sub && b.successor_sub === cur.successor_sub && b.successor_sub !== b.person_sub ? { sub: cur.successor_sub, name: cur.successor_name } : await successor(c, b.successor_sub, b.person_sub, cur.site_id);
       if (b.person_sub && b.person_sub !== cur.person_sub) {
-        await ownAccount(c, b.person_sub, cur.site_id);
+        await ownAccount(c, u, b.person_sub, cur.site_id);
         const dup = await c.query(`SELECT 1 FROM offboardings WHERE status = 'active' AND person_sub = $1 AND id <> $2 AND site_id = $3`, [b.person_sub, id, cur.site_id]);
         if (dup.rowCount) throw new HttpError(409, 'Für diese Person läuft bereits ein Offboarding.', 'duplicate');
       }
@@ -331,7 +334,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
     if (o.status === b.status) return { ok: true };
     let open: Inventory['open'] | null = null;
     if (b.status === 'done') {
-      const inv = await inventoryOf(pool, o, 'admin', kc);
+      const inv = await inventoryOf(pool, o, 'admin', kc, u.sub);
       const openSteps = o.total - o.done;
       open = { ...inv.open };
       if ((inv.open_total || openSteps) && b.close_note.trim().length < 5) {

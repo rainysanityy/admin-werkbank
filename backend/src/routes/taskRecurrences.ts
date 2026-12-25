@@ -18,7 +18,7 @@ import type { PageAccess } from '../pageAccess.js';
 import { describe as describeRule, FREQS, firstDue, nextAfter, plan, upcoming, type Rule } from '../recurrence.js';
 import { HttpError, conflict, forbidden, line, notFound, text, uuid } from '../util.js';
 import { requireSite, siteForNew, siteScope } from '../sites.js';
-import { createTaskTx, linkSql, MAX_LINKS, normalizeLabels, TASK_PRIORITY, taskLinks, taskPerson, taskProjectName, uniqueIds } from './tasks.js';
+import { createTaskTx, linkSql, MAX_LINKS, normalizeLabels, TASK_PRIORITY, keepHidden, taskLinks, taskPerson, taskProjectName, uniqueIds } from './tasks.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
 const label = line(1, 30).refine((s) => !/[,;]/.test(s), 'Schlagworte ohne Komma oder Semikolon');
@@ -72,7 +72,7 @@ export function checkRule(b: Pick<Body, 'freq' | 'every' | 'weekday' | 'month_da
 const ruleOf = (row: Rule) => ({ freq: row.freq, every: row.every, weekday: row.weekday, month_day: row.month_day, month_week: row.month_week, month: row.month });
 const sameRule = (a: Rule, b: Rule) => JSON.stringify(ruleOf(a)) === JSON.stringify(ruleOf(b));
 
-const LIST_SQL = `SELECT r.id, r.title, r.description, r.priority, r.assignee_sub, p.name AS assignee_name, r.site_id, st.name AS site_name,${linkSql('r')},
+const listSql = (viewer: string) => `SELECT r.id, r.title, r.description, r.priority, r.assignee_sub, p.name AS assignee_name, r.site_id, st.name AS site_name,${linkSql('r', viewer)},
     r.project_id, pr.name AS project_name, pr.color AS project_color, r.labels, r.checklist,
     r.freq, r.every, r.weekday, r.month_day, r.month_week, r.month, r.lead_days, r.skip_if_open, r.active,
     to_char(r.next_due, 'YYYY-MM-DD') AS next_due, to_char(r.next_due - r.lead_days, 'YYYY-MM-DD') AS next_create,
@@ -154,29 +154,29 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
   const { pool } = opts;
   const idOf = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
   const today = async () => (await pool.query<{ d: string }>("SELECT to_char(current_date, 'YYYY-MM-DD') AS d")).rows[0]!.d;
-  const load = async (db: DbClient, id: string) => {
-    const { rows } = await db.query<Row & { version: number }>(`${LIST_SQL} WHERE r.id = $1`, [id]);
+  const load = async (db: DbClient, id: string, viewer: string | null) => {
+    const { rows } = await db.query<Row & { version: number }>(`${listSql('$2')} WHERE r.id = $1`, [id, viewer]);
     if (!rows[0]) throw notFound();
     return rows[0];
   };
   /** Verknüpfungen prüfen wie bei Aufgaben */
-  const checkLinks = async (b: Body, site: string) => {
+  const checkLinks = async (b: Body, site: string, sub: string, before: { host_ids: string[]; monitor_ids: string[] } | null) => {
     await taskPerson(pool, opts.pages, b.assignee_sub, site);
-    b.host_ids = uniqueIds(b.host_ids);
-    b.monitor_ids = uniqueIds(b.monitor_ids);
+    b.host_ids = await keepHidden(pool, sub, 'hosts', before?.host_ids ?? [], uniqueIds(b.host_ids));
+    b.monitor_ids = await keepHidden(pool, sub, 'monitors', before?.monitor_ids ?? [], uniqueIds(b.monitor_ids));
     await taskLinks(pool, b.host_ids, b.monitor_ids, site);
     await taskProjectName(pool, b.project_id, site);
   };
 
-  app.get('/api/tasks/recurrences', async (req) => (await pool.query<Row>(`${LIST_SQL} WHERE r.site_id = ANY($1::uuid[]) ORDER BY r.active DESC, r.next_due, lower(r.title)`,
-    [await siteScope(pool, req)])).rows.map(withPreview));
+  app.get('/api/tasks/recurrences', async (req) => (await pool.query<Row>(`${listSql('$2')} WHERE r.site_id = ANY($1::uuid[]) ORDER BY r.active DESC, r.next_due, lower(r.title)`,
+    [await siteScope(pool, req), mustUser(req).sub])).rows.map(withPreview));
 
   app.post('/api/tasks/recurrences', async (req, reply) => {
     const u = mustUser(req);
     const b = body.parse(req.body);
     const rule = checkRule(b);
     const site = await siteForNew(pool, u, b.site_id);
-    await checkLinks(b, site);
+    await checkLinks(b, site, u.sub, null);
     const next = firstDue(rule, b.start_from ?? await today());
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO task_recurrences (title, description, priority, assignee_sub, host_ids, monitor_ids, project_id, labels, checklist, freq, every, weekday,
@@ -187,7 +187,7 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     const id = rows[0]!.id;
     await writeAudit(pool, req, { action: 'task.recurrence.create', entityType: 'task_recurrence', entityId: id, details: { title: b.title, rule: describeRule(rule), next_due: next } });
     reply.code(201);
-    return withPreview(await load(pool, id));
+    return withPreview(await load(pool, id, u.sub));
   });
 
   app.put('/api/tasks/recurrences/:id', async (req) => {
@@ -197,8 +197,8 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     const b = updateBody.parse(req.body);
     const rule = checkRule(b);
     const site = b.site_id && b.site_id !== before ? await siteForNew(pool, u, b.site_id) : before;
-    await checkLinks(b, site);
-    const cur = await load(pool, id);
+    const cur = await load(pool, id, null);
+    await checkLinks(b, site, u.sub, site === before ? cur : null);
     if (cur.version !== b.version) throw conflict();
     // Rhythmus geändert, neuer Beginn oder wieder eingeschaltet → nächste Fälligkeit neu berechnen
     const recompute = !sameRule(cur, rule) || b.start_from !== null || (b.active && !cur.active);
@@ -212,7 +212,7 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     if (!r.rowCount) throw conflict();
     await writeAudit(pool, req, { action: 'task.recurrence.update', entityType: 'task_recurrence', entityId: id,
       details: { title: b.title, rule: describeRule(rule), active: b.active, next_due: next } });
-    return withPreview(await load(pool, id));
+    return withPreview(await load(pool, id, u.sub));
   });
 
   /** Sofort eine Aufgabe für die nächste Fälligkeit anlegen (z. B. zum Ausprobieren); die Regel rückt weiter. */
@@ -238,7 +238,7 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     const u = mustUser(req);
     const id = idOf(req);
     const siteId = await requireSite(pool, req, 'task_recurrences', id);
-    const cur = await load(pool, id);
+    const cur = await load(pool, id, null);
     if (u.role !== 'admin' && cur.created_by_sub !== u.sub) throw forbidden();
     await pool.query('DELETE FROM task_recurrences WHERE id = $1', [id]);
     await writeAudit(pool, req, { action: 'task.recurrence.delete', entityType: 'task_recurrence', entityId: id, siteId, details: { title: cur.title } });

@@ -93,9 +93,9 @@ export function taskTitle(t: string): string {
 }
 const deDate = (d: string) => d.split('-').reverse().join('.');
 
-/** Aufgabe einer Besprechung nur, solange sie an derselben Dienststelle liegt; die Haupt-Dienststelle darf alle sehen */
-const OWN_TASK = 't.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site())';
-const LIST_SQL = `SELECT m.id, m.site_id, s.name AS site_name, m.title, m.series, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date,
+/** Aufgabe einer Besprechung nur, solange sie an derselben Dienststelle liegt; die Haupt-Dienststelle darf alle sehen (viewer = Platzhalter mit der sub, NULL = ungefiltert) */
+const ownTask = (viewer: string) => `t.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site()) AND NOT site_hidden(${viewer}, t.site_id)`;
+const listSql = (viewer: string) => `SELECT m.id, m.site_id, s.name AS site_name, m.title, m.series, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date,
     to_char(m.start_time, 'HH24:MI') AS start_time, to_char(m.end_time, 'HH24:MI') AS end_time, m.location, m.chair, m.minute_taker,
     m.status, m.finalized_at, m.finalized_by, m.version, m.created_by, m.created_at, m.updated_by, m.updated_at,
     (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants,
@@ -105,12 +105,12 @@ const LIST_SQL = `SELECT m.id, m.site_id, s.name AS site_name, m.title, m.series
     (SELECT count(*)::int FROM meeting_items i WHERE i.meeting_id = m.id AND i.kind = 'decision') AS decisions,
     (SELECT count(*)::int FROM meeting_items i WHERE i.meeting_id = m.id AND i.kind = 'task') AS tasks,
     (SELECT count(*)::int FROM meeting_items i WHERE i.meeting_id = m.id AND i.kind = 'task' AND i.task_id IS NULL) AS tasks_pending,
-    (SELECT count(*)::int FROM meeting_items i JOIN tasks t ON ${OWN_TASK} WHERE i.meeting_id = m.id AND t.status <> 'done') AS tasks_open
+    (SELECT count(*)::int FROM meeting_items i JOIN tasks t ON ${ownTask(viewer)} WHERE i.meeting_id = m.id AND t.status <> 'done') AS tasks_open
   FROM meetings m JOIN sites s ON s.id = m.site_id`;
-const ITEMS_SQL = `SELECT i.id, i.position, i.kind, i.text, i.owner_name, i.owner_sub, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.task_id,
+const itemsSql = (viewer: string) => `SELECT i.id, i.position, i.kind, i.text, i.owner_name, i.owner_sub, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.task_id,
     t.number AS task_number, t.title AS task_title, t.status AS task_status, col.name AS task_column, t.assignee_name AS task_assignee,
     (i.task_id IS NOT NULL AND t.id IS NULL) AS task_moved
-  FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${OWN_TASK} LEFT JOIN task_columns col ON col.id = t.column_id
+  FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${ownTask(viewer)} LEFT JOIN task_columns col ON col.id = t.column_id
   WHERE i.meeting_id = $1 ORDER BY i.position`;
 
 export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }): Promise<void> {
@@ -126,16 +126,16 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
     return new Set(rows.map((r) => r.sub));
   };
 
-  const load = async (db: DbClient, id: string, lock = false) => {
-    const { rows } = await db.query(`${LIST_SQL.replace('SELECT m.id,', 'SELECT m.agenda, m.notes, m.created_by_sub, m.id,')} WHERE m.id = $1${lock ? ' FOR UPDATE OF m' : ''}`, [id]);
+  const load = async (db: DbClient, id: string, lock = false, viewer: string | null = null) => {
+    const { rows } = await db.query(`${listSql('$2').replace('SELECT m.id,', 'SELECT m.agenda, m.notes, m.created_by_sub, m.id,')} WHERE m.id = $1${lock ? ' FOR UPDATE OF m' : ''}`, [id, viewer]);
     if (!rows[0]) throw notFound();
     return rows[0] as Record<string, unknown> & { id: string; title: string; series: string; meeting_date: string; status: 'draft' | 'final'; version: number; created_by_sub: string; site_id: string };
   };
   const detail = async (id: string, u: AuthUser) => {
-    const m = await load(pool, id);
+    const m = await load(pool, id, false, u.sub);
     const [p, i] = await Promise.all([
       pool.query('SELECT id, position, name, person_sub, function, attendance FROM meeting_participants WHERE meeting_id = $1 ORDER BY position', [id]),
-      pool.query(ITEMS_SQL, [id]),
+      pool.query(itemsSql('$2'), [id, u.sub]),
     ]);
     const { created_by_sub, ...rest } = m;
     return { ...rest, participants: p.rows, items: i.rows, can_reopen: u.role === 'admin' || created_by_sub === u.sub, can_create_tasks: await canTasks(u) };
@@ -186,7 +186,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         OR EXISTS (SELECT 1 FROM meeting_items i WHERE i.meeting_id = m.id AND i.text ILIKE ${like})
         OR EXISTS (SELECT 1 FROM meeting_participants p WHERE p.meeting_id = m.id AND p.name ILIKE ${like}))`);
     }
-    const { rows } = await pool.query(`${LIST_SQL} WHERE ${where.join(' AND ')}
+    const { rows } = await pool.query(`${listSql(arg(mustUser(req).sub))} WHERE ${where.join(' AND ')}
       ORDER BY m.meeting_date DESC, m.start_time DESC NULLS LAST, m.created_at DESC LIMIT 500`, args);
     return rows;
   });
@@ -232,7 +232,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         }
         const { rows: open } = await c.query<Item & { task_id: string | null }>(
           `SELECT i.kind, i.text, i.owner_name, i.owner_sub, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.task_id
-             FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${OWN_TASK}
+             FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${ownTask('NULL')}
             WHERE i.meeting_id = $1 AND i.kind = 'task' AND (i.task_id IS NULL OR t.status <> 'done') ORDER BY i.position`, [prev.id]);
         carried = open.length;
         // Übernommene Aufgaben zeigen auch im Folgetermin auf dieselbe Kanban-Karte

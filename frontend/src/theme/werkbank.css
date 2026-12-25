@@ -1760,6 +1760,12 @@ button.tc-person:focus-visible { outline: 2px solid var(--md-sys-color-primary);
 .site-fact.warn { background: var(--md-ext-color-warning-container); color: var(--md-ext-color-on-warning-container); }
 .site-fact.warn span { color: inherit; }
 .site-todos { margin: 0; padding-left: 18px; }
+.view-list { list-style: none; margin: 0; padding: 0; }
+.view-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.view-list li:first-child { border-top: 0; }
+.view-list li > .grow { flex: 0 0 280px; }
+.view-list li > .btn { margin-left: auto; }
+.view-sites { border: 0; margin: 0; padding: 0 0 0 30px; min-width: 0; }
 
 /* Sperrt Eingaben am Stück, ohne das Layout zu ändern */
 fieldset.bare { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

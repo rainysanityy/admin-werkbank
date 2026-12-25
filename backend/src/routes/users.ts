@@ -290,6 +290,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               o AS (DELETE FROM vault_totp WHERE sub = $1 RETURNING 1),
               u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
               sa AS (DELETE FROM site_admins WHERE sub = $1 RETURNING 1),
+              vl AS (DELETE FROM site_view_limits WHERE sub = $1 AND source = 'werkbank' RETURNING 1),
               bm AS (DELETE FROM bastion_role_members WHERE sub = $1 RETURNING 1),
               sm AS (DELETE FROM site_members WHERE sub = $1 RETURNING 1),
               p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),

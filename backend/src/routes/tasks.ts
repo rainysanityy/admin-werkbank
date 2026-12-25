@@ -19,7 +19,7 @@ import { mustUser, type AuthUser } from '../auth.js';
 import type { DbClient } from '../db.js';
 import { withTx } from '../db.js';
 import { notify, notifySite } from '../notify.js';
-import { assignedSites, personAtSite, personSees, requireSite, siteForNew, siteScope, visibleSites } from '../sites.js';
+import { assignedSites, personAtSite, personSees, viewLimited, requireSite, siteForNew, siteScope, visibleSites } from '../sites.js';
 import { conflict, HttpError, likeEscape, line, notFound, text, uuid } from '../util.js';
 
 export const TASK_STATUS = ['open', 'progress', 'waiting', 'done'] as const;
@@ -182,23 +182,24 @@ export function dueStep(days: number): 'overdue' | 'today' | 'tomorrow' | null {
   return null;
 }
 
-/** Verknüpfte Server und Monitore nur zeigen, wenn sie zur selben Dienststelle gehören (ein Server kann umgezogen sein); die Haupt-Dienststelle darf auf alle verweisen. */
-const linkOk = (row: string, x: string) => `(${x}.site_id = ${row}.site_id OR ${row}.site_id = werkbank.main_site())`;
+/** Verknüpfte Server und Monitore nur zeigen, wenn sie zur selben Dienststelle gehören (ein Server kann umgezogen sein); die Haupt-Dienststelle darf auf alle verweisen. viewer = Parameter mit der sub: was ihr verborgen bleibt, fehlt. */
+const linkOk = (row: string, x: string, viewer: string) => `((${x}.site_id = ${row}.site_id OR ${row}.site_id = werkbank.main_site()) AND NOT site_hidden(${viewer}, ${x}.site_id))`;
 /** host_ids, monitor_ids (nur die sichtbaren) und ihre Namen in der gewählten Reihenfolge; row = Alias von tasks bzw. task_recurrences */
-export const linkSql = (row: string) => `
-    ARRAY(SELECT h.id FROM unnest(${row}.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk(row, 'h')} ORDER BY x.n) AS host_ids,
-    ARRAY(SELECT m.id FROM unnest(${row}.monitor_ids) WITH ORDINALITY x(id, n) JOIN monitors m ON m.id = x.id AND ${linkOk(row, 'm')} ORDER BY x.n) AS monitor_ids,
+export const linkSql = (row: string, viewer: string) => `
+    ARRAY(SELECT h.id FROM unnest(${row}.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk(row, 'h', viewer)} ORDER BY x.n) AS host_ids,
+    ARRAY(SELECT m.id FROM unnest(${row}.monitor_ids) WITH ORDINALITY x(id, n) JOIN monitors m ON m.id = x.id AND ${linkOk(row, 'm', viewer)} ORDER BY x.n) AS monitor_ids,
     COALESCE((SELECT json_agg(json_build_object('id', h.id, 'name', h.hostname) ORDER BY x.n)
-                FROM unnest(${row}.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk(row, 'h')}), '[]') AS hosts,
+                FROM unnest(${row}.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk(row, 'h', viewer)}), '[]') AS hosts,
     COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY x.n)
-                FROM unnest(${row}.monitor_ids) WITH ORDINALITY x(id, n) JOIN monitors m ON m.id = x.id AND ${linkOk(row, 'm')}), '[]') AS monitors`;
+                FROM unnest(${row}.monitor_ids) WITH ORDINALITY x(id, n) JOIN monitors m ON m.id = x.id AND ${linkOk(row, 'm', viewer)}), '[]') AS monitors`;
 
-const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
+/** viewer = Platzhalter mit der sub der lesenden Person; NULL = ungefiltert, nur für die interne Bearbeitung */
+const listSql = (viewer: string) => `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
     to_char(t.due_date, 'YYYY-MM-DD') AS due_date, to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
     t.project_id, pr.name AS project_name, pr.color AS project_color, t.site_id, st.name AS site_name,
-    ${linkSql('t')},
-    (SELECT h.id FROM unnest(t.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk('t', 'h')} ORDER BY x.n LIMIT 1) AS host_id,
-    (SELECT h.hostname FROM unnest(t.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk('t', 'h')} ORDER BY x.n LIMIT 1) AS host_name,
+    ${linkSql('t', viewer)},
+    (SELECT h.id FROM unnest(t.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk('t', 'h', viewer)} ORDER BY x.n LIMIT 1) AS host_id,
+    (SELECT h.hostname FROM unnest(t.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk('t', 'h', viewer)} ORDER BY x.n LIMIT 1) AS host_name,
     t.labels, t.ticket, t.sort_order, t.version, t.created_by, t.created_at, t.updated_by, t.updated_at, t.done_at,
     t.recurrence_id, rc.title AS recurrence_title,
     (SELECT count(*)::int FROM task_comments c WHERE c.task_id = t.id) AS comments,
@@ -207,7 +208,7 @@ const LIST_SQL = `SELECT t.id, t.number, t.title, t.status, t.column_id, t.prior
   FROM tasks t JOIN task_columns col ON col.id = t.column_id JOIN sites st ON st.id = t.site_id
   LEFT JOIN task_projects pr ON pr.id = t.project_id LEFT JOIN task_recurrences rc ON rc.id = t.recurrence_id AND rc.site_id = t.site_id`;
 
-const DETAIL_SQL = LIST_SQL.replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
+const detailSql = (viewer: string) => listSql(viewer).replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
 
 const link = (id: string) => `/aufgaben?id=${id}`;
 
@@ -245,6 +246,20 @@ export async function taskLinks(db: DbClient, hostIds: string[], monitorIds: str
   if (monitors.length !== monitorIds.length) throw new HttpError(400, monitorIds.length > 1 ? 'Einen der Monitore gibt es nicht (mehr).' : 'Den Monitor gibt es nicht (mehr).', 'task_monitor');
   return { hosts, monitors };
 }
+/**
+ * Server oder Monitore einer Aufgabe ändern, wenn die Person einen Teil davon nicht sieht: Verborgene bleiben an ihrer Stelle
+ * erhalten, neu verknüpfen lassen sie sich nicht.
+ */
+export async function keepHidden(db: DbClient, sub: string, table: 'hosts' | 'monitors', before: string[], wanted: string[]): Promise<string[]> {
+  if (!(await viewLimited(db, sub))) return wanted;
+  const hidden = new Set((await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE id = ANY($1::uuid[]) AND site_hidden($2, site_id)`, [[...before, ...wanted], sub])).rows.map((r) => r.id));
+  if (wanted.some((id) => hidden.has(id) && !before.includes(id))) {
+    throw new HttpError(400, table === 'hosts' ? 'Den Server gibt es nicht (mehr).' : 'Den Monitor gibt es nicht (mehr).', table === 'hosts' ? 'task_host' : 'task_monitor');
+  }
+  const out = wanted.filter((id) => !hidden.has(id));
+  before.forEach((id, i) => { if (hidden.has(id)) out.splice(Math.min(i, out.length), 0, id); });
+  return out;
+}
 export async function taskProjectName(db: DbClient, id: string | null, site: string) {
   if (!id) return null;
   const { rows } = await db.query<{ name: string }>('SELECT name FROM task_projects WHERE id = $1 AND site_id = $2', [id, site]);
@@ -270,8 +285,8 @@ export async function createTaskTx(c: DbClient, pages: PageAccess, u: AuthUser, 
   const b = createBody.parse(input);
   const site = fixedSite ?? await siteForNew(c, u, b.site_id);
   const labels = normalizeLabels(b.labels);
-  b.host_ids = uniqueIds(b.host_ids);
-  b.monitor_ids = uniqueIds(b.monitor_ids);
+  b.host_ids = await keepHidden(c, u.sub, 'hosts', [], uniqueIds(b.host_ids));
+  b.monitor_ids = await keepHidden(c, u.sub, 'monitors', [], uniqueIds(b.monitor_ids));
   const p = await taskPerson(c, pages, b.assignee_sub, site);
   await taskLinks(c, b.host_ids, b.monitor_ids, site);
   await taskProjectName(c, b.project_id ?? null, site);
@@ -310,6 +325,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const where: string[] = ['t.site_id = ANY($1::uuid[])'];
     const args: unknown[] = [await siteScope(pool, req)];
     const arg = (v: unknown) => { args.push(v); return `$${args.length}`; };
+    const viewer = arg(u.sub);
     if (q.status) where.push(`t.status = ${arg(q.status)}`);
     if (q.priority) where.push(`t.priority = ${arg(q.priority)}`);
     if (q.assignee === 'me') where.push(`t.assignee_sub = ${arg(u.sub)}`);
@@ -325,10 +341,10 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const n = q.q.replace(/^#/, '');
       const like = arg(`%${likeEscape(q.q)}%`);
       where.push(`(t.title ILIKE ${like} OR t.ticket ILIKE ${like} OR t.assignee_name ILIKE ${like}
-        OR EXISTS (SELECT 1 FROM hosts h WHERE h.id = ANY(t.host_ids) AND ${linkOk('t', 'h')} AND h.hostname ILIKE ${like})
+        OR EXISTS (SELECT 1 FROM hosts h WHERE h.id = ANY(t.host_ids) AND ${linkOk('t', 'h', viewer)} AND h.hostname ILIKE ${like})
         OR array_to_string(t.labels, ' ') ILIKE ${like}${/^\d{1,9}$/.test(n) ? ` OR t.number = ${arg(Number(n))}` : ''})`);
     }
-    const { rows } = await pool.query(`${LIST_SQL} WHERE ${where.join(' AND ')}
+    const { rows } = await pool.query(`${listSql(viewer)} WHERE ${where.join(' AND ')}
       ORDER BY col.sort_order, t.sort_order, t.number LIMIT 1000`, args);
     return rows;
   });
@@ -480,14 +496,16 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
   });
 
   app.get('/api/tasks/:id', async (req) => {
+    const u = mustUser(req);
     const id = idParam(req);
     await requireSite(pool, req, 'tasks', id);
-    const { rows } = await pool.query(`${DETAIL_SQL} WHERE t.id = $1`, [id]);
+    const { rows } = await pool.query(`${detailSql('$2')} WHERE t.id = $1`, [id, u.sub]);
     if (!rows[0]) throw notFound();
+    // Verlauf: Namen von Servern und Monitoren stehen dort als Text; bei eingeschränkter Sicht könnten es fremde sein
     const [checklist, comments, activity] = await Promise.all([
       pool.query('SELECT id, text, done, done_by, sort_order FROM task_checklist WHERE task_id = $1 ORDER BY sort_order, created_at', [id]),
       pool.query('SELECT id::text, author_name, body, created_at FROM task_comments WHERE task_id = $1 ORDER BY created_at, id', [id]),
-      pool.query('SELECT id::text, actor_name, field, old_value, new_value, created_at FROM task_activity WHERE task_id = $1 ORDER BY created_at, id', [id]),
+      pool.query('SELECT id::text, actor_name, field, old_value, new_value, created_at FROM task_activity WHERE task_id = $1 AND NOT ($2 AND field IN (\'host\', \'monitor\')) ORDER BY created_at, id', [id, await viewLimited(pool, u.sub)]),
     ]);
     return { ...rows[0], checklist: checklist.rows, comments: comments.rows, activity: activity.rows };
   });
@@ -498,7 +516,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     await writeAudit(pool, req, { action: 'task.create', entityType: 'task', entityId: created.id,
       details: { number: created.number, title: created.title, status: created.status, priority: created.priority, assignee: created.assignee_sub ? 'gesetzt' : 'keine' } });
     reply.code(201);
-    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [created.id])).rows[0];
+    return (await pool.query(`${listSql('$2')} WHERE t.id = $1`, [created.id, u.sub])).rows[0];
   });
 
   app.put('/api/tasks/:id', async (req) => {
@@ -508,7 +526,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const b = updateBody.parse(req.body);
     const labels = normalizeLabels(b.labels);
     const changes = await withTx(pool, async (c) => {
-      const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
+      const { rows } = await c.query(`${detailSql('NULL')} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
       const old = rows[0] as (TaskRow & TaskNames & { number: number; version: number; column_id: string; project_name: string | null; assignee_username: string; site_id: string; site_name: string }) | undefined;
       if (!old) throw notFound();
       // Andere Dienststelle: Zuständige, Projekt, Server und Monitore müssen dort passen (alles wird neu geprüft)
@@ -525,8 +543,8 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const columnChanged = !!col && col.id !== old.column_id;
       const p = !siteChanged && (b.assignee_sub ?? null) === (old.assignee_sub ?? null)
         ? { sub: old.assignee_sub, username: old.assignee_username, name: old.assignee_name } : await person(c, b.assignee_sub, site);
-      b.host_ids = uniqueIds(b.host_ids);
-      b.monitor_ids = uniqueIds(b.monitor_ids);
+      b.host_ids = await keepHidden(c, u.sub, 'hosts', siteChanged ? [] : old.host_ids, uniqueIds(b.host_ids));
+      b.monitor_ids = await keepHidden(c, u.sub, 'monitors', siteChanged ? [] : old.monitor_ids, uniqueIds(b.monitor_ids));
       const n = await taskLinks(c, b.host_ids, b.monitor_ids, site);
       const project_name = !siteChanged && (b.project_id ?? null) === (old.project_id ?? null) ? old.project_name : await projectName(c, b.project_id ?? null, site);
       const site_name = siteChanged ? (await assignedSites(c, u)).find((x) => x.id === site)?.name ?? '' : old.site_name;
@@ -560,7 +578,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       await writeAudit(pool, req, { action: 'task.update', entityType: 'task', entityId: id,
         details: { number: changes.number, fields: changes.diff.map((d) => d.field) } });
     }
-    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
+    return (await pool.query(`${listSql('$2')} WHERE t.id = $1`, [id, u.sub])).rows[0];
   });
 
   // Board: Karte in eine Spalte verschieben, vor die Karte „before“ (null = ans Ende). Bei Bahnen (Swimlanes) kann
@@ -572,7 +590,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const b = moveBody.parse(req.body);
     if (b.before === id) throw new HttpError(400, 'Ungültige Position', 'task_position');
     const res = await withTx(pool, async (c) => {
-      const { rows } = await c.query(`${DETAIL_SQL} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
+      const { rows } = await c.query(`${detailSql('NULL')} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
       const t = rows[0] as (TaskRow & TaskNames & { number: number; title: string; column_id: string; assignee_username: string; host_id: string | null; project_name: string | null }) | undefined;
       if (!t) throw notFound();
       const col = await resolveColumn(c, b.column_id ?? (b.status === t.status ? t.column_id : null), b.status ?? t.status);
@@ -601,8 +619,9 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const p = b.assignee_sub !== undefined && (b.assignee_sub ?? null) !== (t.assignee_sub ?? null)
         ? await person(c, b.assignee_sub, site) : { sub: t.assignee_sub, username: t.assignee_username, name: t.assignee_name };
       // Bahn „Server“: der gewählte Server wird zum ersten, die übrigen bleiben; „ohne Server“ entfernt alle
-      const hostIds = b.host_id === undefined || (b.host_id ?? null) === (t.host_id ?? null) ? t.host_ids
-        : b.host_id ? [b.host_id, ...t.host_ids.filter((x) => x !== b.host_id)] : [];
+      const first = (await c.query<{ id: string }>('SELECT h.id FROM unnest($1::uuid[]) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id WHERE NOT site_hidden($2, h.site_id) ORDER BY x.n LIMIT 1', [t.host_ids, u.sub])).rows[0]?.id ?? null;
+      const hostIds = b.host_id === undefined || (b.host_id ?? null) === first ? t.host_ids
+        : await keepHidden(c, u.sub, 'hosts', t.host_ids, b.host_id ? [b.host_id, ...t.host_ids.filter((x) => x !== b.host_id)] : []);
       const n = sameIds(hostIds, t.host_ids) ? { hosts: t.hosts } : { hosts: (await taskLinks(c, hostIds, [], site)).hosts };
       const projectId = b.project_id !== undefined ? b.project_id : t.project_id ?? null;
       const project_name = projectId !== (t.project_id ?? null) ? await projectName(c, projectId, site) : t.project_name;
@@ -627,7 +646,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       await writeAudit(pool, req, { action: 'task.move', entityType: 'task', entityId: id,
         details: { number: res.number, from: res.from, to: res.to, column: res.column, fields: res.fields } });
     }
-    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
+    return (await pool.query(`${listSql('$2')} WHERE t.id = $1`, [id, u.sub])).rows[0];
   });
 
   // Zeitstrahl: Balken verschieben oder verlängern (nur Start und Fälligkeit, ohne Versionsprüfung wie beim Ziehen auf dem Board)
@@ -656,7 +675,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       await writeAudit(pool, req, { action: 'task.schedule', entityType: 'task', entityId: id,
         details: { number: res.number, start: b.start_date, due: b.due_date } });
     }
-    return (await pool.query(`${LIST_SQL} WHERE t.id = $1`, [id])).rows[0];
+    return (await pool.query(`${listSql('$2')} WHERE t.id = $1`, [id, u.sub])).rows[0];
   });
 
   // Löschen (mit Kommentaren und Verlauf) bleibt Admins vorbehalten – auch bei Freigabe „Bearbeiten“
@@ -789,7 +808,7 @@ export async function taskDueNotices(db: DbClient): Promise<number> {
 /** Für die Startseite: eigene offene Aufgaben und Zähler */
 export async function homeTasks(db: DbClient, sub: string, sites: string[]) {
   const [mine, counts] = await Promise.all([
-    db.query(`${LIST_SQL} WHERE t.assignee_sub = $1 AND t.site_id = ANY($2::uuid[]) AND t.status <> 'done'
+    db.query(`${listSql('$1')} WHERE t.assignee_sub = $1 AND t.site_id = ANY($2::uuid[]) AND t.status <> 'done'
       ORDER BY t.due_date NULLS LAST, CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.number LIMIT 6`, [sub, sites]),
     db.query<{ open: number; mine: number; overdue: number; unassigned: number }>(
       `SELECT count(*) FILTER (WHERE status <> 'done')::int AS open,
