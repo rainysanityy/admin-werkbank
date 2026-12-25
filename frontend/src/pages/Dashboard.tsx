@@ -36,16 +36,20 @@ export default function Dashboard() {
   const nav = useNavigate();
   const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
-  const { canCreate: canEdit, query, site, showSite } = useSites('uptime');
+  const { canCreate: canEdit, query, site, showSite, sites, setSite } = useSites('uptime');
   const { data, error, loading, reload } = useApi(() => api.get<DashboardData>('/api/dashboard', query), [site]);
   const mw = useApi(() => api.get<MaintenanceWindow[]>('/api/maintenance', query), [site]);
+  // Störungen anderer sichtbarer Dienststellen, solange nur eine gezeigt wird
+  const everywhere = useApi(() => (site ? api.get<MonitorListItem[]>('/api/monitors') : Promise.resolve(null)), [site]);
+  const elsewhere = useMemo(() => (site ? everywhere.data ?? [] : []).filter((m) => m.site_id !== site && (m.status === 'down' || m.status === 'warn')), [everywhere.data, site]);
   const openWindows = (mw.data ?? []).filter((w) => w.state === 'active' || w.state === 'planned');
 
+  const reloadEverywhere = everywhere.reload;
   // alle 30 s aktualisieren, solange die Seite sichtbar ist
   useEffect(() => {
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 30_000);
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') { reload(); reloadEverywhere(); } }, 30_000);
     return () => window.clearInterval(t);
-  }, [reload]);
+  }, [reload, reloadEverywhere]);
 
   const counts = useMemo(() => {
     const c = { up: 0, warn: 0, down: 0, other: 0 };
@@ -66,12 +70,17 @@ export default function Dashboard() {
   return (
     <>
       <PageHead title="Uptime" sub="Erreichbarkeit von Servern und Diensten, automatisch geprüft">
-        <button className="btn tonal" onClick={reload}><Icon name="refresh" size={20} /> Aktualisieren</button>
+        <button className="btn tonal" onClick={() => { reload(); reloadEverywhere(); }}><Icon name="refresh" size={20} /> Aktualisieren</button>
         <Link className="btn tonal" to="/uptime/wartung"><Icon name="tool" size={20} /> Wartungsfenster</Link>
         {canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Monitor hinzufügen</button> : null}
       </PageHead>
       <SiteRequired>
       <SitePicker page="uptime" />
+      {elsewhere.length ? (
+        <div className={`banner ${elsewhere.some((m) => m.status === 'down') ? 'tone-error' : 'tone-warning'}`} role="status"><Icon name="warning" />
+          <div className="grow"><strong>{elsewhere.length === 1 ? '1 Störung' : `${elsewhere.length} Störungen`}</strong> an anderen Dienststellen: {sites.filter((s) => elsewhere.some((m) => m.site_id === s.id)).map((s) => s.name).join(', ')}</div>
+          <button className="btn text" onClick={() => setSite('')}>Alle anzeigen</button></div>
+      ) : null}
       <ErrorBanner error={error} />
 
       <div className="kpi-row">

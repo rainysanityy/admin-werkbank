@@ -21,12 +21,12 @@ export const vaultVisible = (param: string) =>
   `(v.owner_sub = ${param} OR (NOT (v.rdp_only AND v.owner_sub IS NOT NULL)
     AND EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = v.site_id AND sa.sub = ${param})))`;
 
-export interface SiteRef { id: string; name: string; active: boolean }
+export interface SiteRef { id: string; name: string; active: boolean; main: boolean }
 
 /** Dienststellen, denen eine Person zugeordnet ist (in Listenreihenfolge). */
 export async function mySites(db: DbClient, sub: string, table: 'site_admins' | 'site_members' = 'site_admins'): Promise<SiteRef[]> {
   return (await db.query<SiteRef>(
-    `SELECT s.id, s.name, s.active FROM sites s JOIN ${table} a ON a.site_id = s.id WHERE a.sub = $1 ORDER BY s.sort_order, lower(s.name)`, [sub])).rows;
+    `SELECT s.id, s.name, s.active, s.is_main AS main FROM sites s JOIN ${table} a ON a.site_id = s.id WHERE a.sub = $1 ORDER BY s.sort_order, lower(s.name)`, [sub])).rows;
 }
 
 /** Vault-Eintrag für die Person sichtbar? */
@@ -101,7 +101,7 @@ export async function visibleSites(db: DbClient, u: Person): Promise<(SiteRef & 
   const all = await seesAll(db, u);
   if (!all && !own.length) return [];
   if (!all && !(await isMainPerson(db, u))) return own.map((s) => ({ ...s, write: true }));
-  return (await db.query<SiteRef>('SELECT id, name, active FROM sites WHERE $2 OR id = ANY($3::uuid[]) OR site_view_ok($1, id) ORDER BY sort_order, lower(name)',
+  return (await db.query<SiteRef>('SELECT id, name, active, is_main AS main FROM sites WHERE $2 OR id = ANY($3::uuid[]) OR site_view_ok($1, id) ORDER BY sort_order, lower(name)',
     [u.sub, all, own.map((s) => s.id)])).rows
     .map((s) => ({ ...s, write: own.some((o) => o.id === s.id) }));
 }

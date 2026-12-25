@@ -201,7 +201,7 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ## Aufgaben je Dienststelle
 
-Jede Aufgabe, jedes Projekt und jede wiederkehrende Aufgabe gehört zu einer **Dienststelle**. Oben wählt man, welche man sieht; bei *Alle Dienststellen* steht der Name an jeder Karte. Zur Auswahl stehen je Aufgabe nur Zuständige, Projekte, Server und Monitore dieser Dienststelle.
+Jede Aufgabe, jedes Projekt und jede wiederkehrende Aufgabe gehört zu einer **Dienststelle**. Zuerst erscheint die eigene, oben wählt man eine andere; bei *Alle Dienststellen* steht der Name an jeder Karte. Zur Auswahl stehen je Aufgabe nur Zuständige, Projekte, Server und Monitore dieser Dienststelle.
 
 * **Ansehen und ändern:** Die Haupt-Dienststelle sieht alle Aufgaben und ändert nur dort, wo man eingetragen ist. Alle anderen sehen nur ihre eigenen.
 * **Übergeben:** Wer an mehreren Dienststellen eingetragen ist, ändert rechts in der Aufgabe das Feld **Dienststelle**. Kommentare, Checkliste und Verlauf gehen mit; Server, Monitore und Projekt entfallen, die zuständige Person bleibt nur, wenn sie auch dort eingetragen ist.
@@ -348,7 +348,7 @@ Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CID
 
 ## Server
 
-Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Ort und Verantwortliche. Gehört die Person zu mehreren Dienststellen oder zur Haupt-Dienststelle, wählt sie oben die Dienststelle oder *Alle Dienststellen*.
+Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Ort und Verantwortliche. Gehört die Person zu mehreren Dienststellen oder zur Haupt-Dienststelle, zeigt die Liste zuerst die eigene Dienststelle. Oben wählt man eine andere oder *Alle Dienststellen*.
 
 ![Server-Liste](../screenshots/05-server-liste.png)
 
@@ -1013,6 +1013,12 @@ Was die ganze Werkbank betrifft (Nutzer, Rollen, Härtung, Zugriffsprüfung), sp
 
 ![Ansicht einer Dienststelle, die nur die Werkbank nutzt](../screenshots/236-dienststelle-ansicht.png)
 
+**Welche Dienststelle steht zuerst da?** Wer mehrere Dienststellen sieht, bekommt auf jeder Seite mit Auswahl zuerst die eigene. Wer an mehreren eingetragen ist, bekommt die Haupt-Dienststelle, sonst die erste eigene der Liste.
+
+* **Andere ansehen:** Oben eine andere Dienststelle oder *Alle Dienststellen* wählen. Die Auswahl gilt beim Wechsel zwischen den Seiten weiter. Nach dem Neuladen oder erneuten Öffnen der Werkbank steht wieder die eigene da.
+* **Störungen anderswo:** Fällt an einer anderen sichtbaren Dienststelle ein Dienst aus, nennt die Uptime-Seite sie über den Kennzahlen; **Alle anzeigen** schaltet um. Glocke und Startseite melden weiterhin alles.
+* **Glocke, Suche und Direktlinks:** Führen sie in eine Liste, zeigt diese vorübergehend alle Dienststellen, damit der Eintrag nicht fehlt. Danach gilt wieder die vorherige Auswahl.
+
 **Server und Uptime je Dienststelle:** Server, Netze, Monitore und Wartungsfenster gehören zu einer Dienststelle. Zwei Dienststellen dürfen denselben Adressbereich nutzen. Ein Monitor gehört immer zur Dienststelle seines Servers, und *Alle Monitore* in einem Wartungsfenster meint nur die der eigenen Dienststelle.
 
 ![Server aller Dienststellen](../screenshots/238-server-dienststellen.png)
@@ -1082,7 +1088,7 @@ Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headse
 
 ![Lager – Bestand](../screenshots/31-lager-bestand.png)
 
-**Lager je Dienststelle:** Jede Dienststelle hat eigene Artikel, Geräte, Buchungen, Transponder und Auswertungen. Wer mehrere sieht, wählt oben die Dienststelle oder *Alle Dienststellen*; die Auswahl gilt für alle Lagerseiten. Die Haupt-Dienststelle kann alle Lager ansehen, buchen kann nur, wer dort eingetragen ist. Mit **Umlagern** wechselt eine Menge oder ein Gerät in ein anderes Lager, wenn man in beiden buchen darf. Beide Buchungen stehen im Journal.
+**Lager je Dienststelle:** Jede Dienststelle hat eigene Artikel, Geräte, Buchungen, Transponder und Auswertungen. Wer mehrere sieht, bekommt zuerst das eigene und wählt oben eine andere Dienststelle oder *Alle Dienststellen*. Die Haupt-Dienststelle kann alle Lager ansehen, buchen kann nur, wer dort eingetragen ist. Mit **Umlagern** wechselt eine Menge oder ein Gerät in ein anderes Lager, wenn man in beiden buchen darf. Beide Buchungen stehen im Journal.
 
 ![Lager mit Auswahl der Dienststelle](../screenshots/237-lager-dienststellen.png)
 

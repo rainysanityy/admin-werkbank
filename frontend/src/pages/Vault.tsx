@@ -9,6 +9,8 @@ import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
 import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
 import { useAuth } from '../auth/AuthProvider';
+import { useSites } from '../components/sites';
+import { ALL_SITES } from '../util/ownSite';
 import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
 import { canTransfer, ExchangeView, TransferDialog } from './VaultExchange';
@@ -40,7 +42,7 @@ interface NewItem {
 }
 const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false, siteId: '' };
 
-function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; onClose: () => void; onSaved: () => void }) {
+function NewItemDialog({ open, sites, site, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; site: string; onClose: () => void; onSaved: () => void }) {
   const [n, setN] = useState<NewItem>(EMPTY);
   const [certMode, setCertMode] = useState<'p12' | 'pem'>('p12');
   const { busy, error, save, setError } = useSaver();
@@ -48,7 +50,7 @@ function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites
   useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
-  const siteId = n.siteId || (sites[0]?.id ?? '');
+  const siteId = n.siteId || (sites.find((s) => s.id === site) ?? sites[0])?.id || '';
 
   const snack = useSnackbar();
   const LABEL: Record<string, string> = { werkbank: 'Admin-Werkbank', portal: 'Service-Portal' };
@@ -406,7 +408,10 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
   const exchange = params.get('bereich') === 'austausch';
   const mySites = (sites.data?.mine ?? []);
   const waiting = (transfers.data ?? []).filter((t) => t.status === 'pending' && t.incoming).length;
-  const [site, setSite] = useState('');
+  const picked = useSites(null);
+  // Auswahl wie auf den anderen Seiten, aber nur Dienststellen, deren Vault die Person öffnen darf
+  const site = mySites.length > 1 && mySites.some((s) => s.id === picked.site) ? picked.site : '';
+  const setSite = picked.setSite;
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -449,7 +454,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       <VaultStatusBanner status={status} />
       <BaoSetup status={status} onDone={onSealed} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
-        {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}
+        {' '}<Link to="/zertifikate" state={ALL_SITES}>Ablaufübersicht</Link></div></div> : null}
       {hyg.data && (hyg.data.old.length || hyg.data.duplicates.length) ? (
         <div className="card filled vault-hygiene row wrap">
           <Icon name="shield_lock" />
@@ -462,7 +467,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
             </div>
             <div className="body-s muted">Verglichen wird über einen geheimen Fingerabdruck auf dem Server – kein Kennwort wird dafür angezeigt. Fremde RDP-Zugänge zählen nicht mit.</div>
           </div>
-          <button className={`btn ${hygOnly ? 'filled' : 'tonal'}`} aria-pressed={hygOnly} onClick={() => setHygOnly((x) => !x)}>
+          <button className={`btn ${hygOnly ? 'filled' : 'tonal'}`} aria-pressed={hygOnly} onClick={() => { if (!hygOnly) setSite(''); setHygOnly((x) => !x); }}>
             <Icon name={hygOnly ? 'close' : 'filter'} size={18} /> {hygOnly ? 'Alle zeigen' : 'Nur diese zeigen'}</button>
         </div>
       ) : hyg.data?.checked ? <p className="body-s muted mt-0"><Icon name="shield_check" size={16} /> Vault-Hygiene: {hyg.data.checked} Kennwörter geprüft – keins älter als {hyg.data.maxDays} Tage, keins doppelt.</p> : null}
@@ -502,7 +507,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         ))}
       </div>
       </>}
-      <NewItemDialog open={adding} sites={mySites.filter((s) => s.active)} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
+      <NewItemDialog open={adding} sites={mySites.filter((s) => s.active)} site={site} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
       <ItemDialog item={open} sites={sites.data} onTransferred={() => { transfers.reload(); setParams({ bereich: 'austausch' }); }} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} onChanged={reload} />
     </>
   );
