@@ -89,13 +89,15 @@ export interface SiteEntry { id: string; name: string; active: boolean; mine: bo
   hosts: number; down: number;
   /** Namen der Personen, die auch zur Haupt-Dienststelle gehören und deshalb alles sehen (nur für deren Admins) */
   see_all: string[];
-  /** kommt aus dem Service-Portal; sonst reine Werkbank-Dienststelle ohne Ticketsystem */
+  /** eigenes Ticketsystem im Service-Portal; sonst reine Werkbank-Dienststelle */
   portal: boolean;
+  /** Seite der Dienststelle im Service-Portal */
+  portal_link: string | null;
   admins: (SitePerson & { added_by: string; added_at: string })[];
   /** alle anderen Rollen (User-Help-Desk, Abteilungsleiter, Externe) */
   members: (SitePerson & { added_by: string; added_at: string })[] }
-/** main = darf alle Dienststellen verwalten */
-export interface SiteAdminData { sites: SiteEntry[]; people: SitePerson[]; staff: SitePerson[]; synced: boolean; main: boolean; me: string;
+/** main = darf alle Dienststellen verwalten; ticketsystem = Ticketsysteme lassen sich von hier aus anlegen und ändern */
+export interface SiteAdminData { sites: SiteEntry[]; people: SitePerson[]; staff: SitePerson[]; synced: boolean; ticketsystem: boolean; main: boolean; me: string;
   /** Personen der Haupt-Dienststelle und ihre Sicht auf die anderen (nur für Admins, die alles sehen) */
   views: SiteView[]; portalViews: string | null }
 /** own = hier eingestellt, portal = vom Portal vorgegeben (null = keine Einschränkung), sees = was daraus folgt (ohne die eigenen) */

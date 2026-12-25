@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
+import { PortalSites } from '../src/portalSites.js';
 import { runNoticeJob } from '../src/notify.js';
 import { expireTransfers } from '../src/routes/vaultTransfers.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
@@ -24,9 +25,13 @@ type Row = Record<string, unknown> & { id: string; name: string };
 
 describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () => {
   let app: FastifyInstance;
+  let options: Parameters<typeof buildApp>[0];
   let pool: pg.Pool;
   let key: KeyLike;
   let A = '', B = '', C = '';
+  /** Nachgestelltes Service-Portal: merkt sich die Aufrufe, antwortet mit `answer` */
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  let answer: () => Promise<Response> = async () => new Response('{}');
   const crypto = createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null);
   const iss = 'https://kc.example.local/auth/realms/itportal';
   const sub = (who: string) => `sub-${who}-${tag}`;
@@ -74,14 +79,73 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     await unlock('uhd');
     await pool.query(`INSERT INTO site_admins (site_id, sub, added_by) VALUES ($1, $2, 'test'), ($3, $4, 'test')`, [A, sub('anna'), B, sub('ben')]);
     await pool.query(`INSERT INTO site_admins (site_id, sub, added_by) SELECT id, $1, 'test' FROM sites WHERE is_main`, [sub('gina')]);
-    app = await buildApp({
+    options = {
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, vaultCrypto: crypto, vaultLock: { required: true, minutes: 10 },
+      portalSites: new PortalSites({ url: 'https://srp.test', token: async () => 't',
+        fetchImpl: (async (url: URL, init: RequestInit) => { sent.push({ path: url.pathname.replace('/api/integration/werkbank/sites', ''), body: JSON.parse(String(init.body)) }); return answer(); }) as typeof fetch }),
       tls: { dir: mkdtempSync(join(tmpdir(), 'wb-tls-')), proxyAddr: '127.0.0.1:1' }, deployTargets: [`ziel-${tag}`],
       auth: { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: createLocalJWKSet({ keys: [jwk] }),
         requiredRole: 'werkbank-admin', uhdRole: 'werkbank-uhd', requireMfa: true, integration: { azp: 'servicerequest-werkbank', role: 'werkbank-integration' } },
-    });
+    };
+    app = await buildApp(options);
   });
   afterAll(async () => { await app?.close(); await pool?.end(); });
+
+  it('Dienststelle und Ticketsystem entstehen zusammen oder gar nicht', async () => {
+    const name = `Süd ${tag}`;
+    const row = async () => (await pool.query('SELECT id, name, active, portal_id FROM sites WHERE name = $1', [name])).rows[0];
+    const reply = (status: number, body: object = {}) => async () => new Response(JSON.stringify(body), { status });
+    const lostReply = async () => { throw Object.assign(new Error('x'), { name: 'TimeoutError' }); };
+    const body = { name, active: true, ticket: true, phone: '030 12', startValues: true };
+
+    // Lehnt das Portal ab, fehlt es oder antwortet es nicht, bleibt nichts zurück
+    for (const [a, status, code, calls] of [[reply(409, { message: 'Name vergeben' }), 409, 'portal_rejected', 1], [reply(404), 409, 'portal_not_ready', 1], [reply(401), 502, 'portal_denied', 1],
+      [reply(500), 502, 'portal_error', 1], [async () => { throw new TypeError('fetch failed'); }, 502, 'portal_unreachable', 1], [lostReply, 504, 'portal_timeout', 2]] as const) {
+      sent.length = 0; answer = a;
+      const r = await call('gina', 'POST', '/api/sites', body);
+      expect([r.status, r.body.error, sent.length]).toEqual([status, code, calls]);
+      expect(await row()).toBeUndefined();
+    }
+    // Die Wiederholung nach verlorener Antwort nutzt dieselbe Kennung
+    expect(sent[0]!.body).toEqual(sent[1]!.body);
+
+    // Nur Admins der Haupt-Dienststelle, und ein vergebener Name erreicht das Portal gar nicht
+    sent.length = 0; answer = reply(201);
+    expect((await call('anna', 'POST', '/api/sites', body)).status).toBe(403);
+    expect((await call('gina', 'POST', '/api/sites', { ...body, name: `A ${tag}` })).body.error).toBe('site_exists');
+    expect(sent).toEqual([]);
+
+    // Das Portal schickt seine Liste schon, bevor die Werkbank gespeichert hat: kein zweiter Eintrag
+    let list: Promise<{ status: number }> | null = null;
+    answer = async () => { list ??= portal({ sites: [{ id: sent[0]!.body.id, name, active: true }] }); await new Promise((r) => setTimeout(r, 50)); return new Response('{}', { status: 201 }); };
+    expect((await call('gina', 'POST', '/api/sites', body)).status).toBe(201);
+    expect((await list!).status).toBe(200);
+    const s = await row();
+    expect(sent).toEqual([{ path: '', body: { id: s.portal_id, name, active: true, phone: '030 12', startValues: true, actor: `gina-${tag}` } }]);
+    const shown = ((await call('gina', 'GET', '/api/sites')).body.sites as Row[]).find((x) => x.id === s.id)!;
+    expect([shown.portal, shown.portal_link]).toEqual([true, `https://srp.test/admin/dienststellen/${s.portal_id}`]);
+
+    // Bearbeiten an derselben Stelle: ändern, ausschalten, wieder einschalten
+    sent.length = 0; answer = reply(422, { message: 'Mindestens eine Dienststelle muss wählbar bleiben' });
+    const last = await call('gina', 'PUT', `/api/sites/${s.id}`, { name, active: false });
+    expect([last.status, last.body.message]).toEqual([409, 'Service-Portal: Mindestens eine Dienststelle muss wählbar bleiben']);
+    expect((await row()).active).toBe(true);
+    answer = reply(200);
+    expect((await call('gina', 'PUT', `/api/sites/${s.id}`, { name, active: false })).status).toBe(200);
+    expect(sent[1]).toEqual({ path: `/${s.portal_id}`, body: { name, active: false, actor: `gina-${tag}` } });
+    expect(await row()).toMatchObject({ active: false, portal_id: s.portal_id });
+    expect((await call('gina', 'PUT', `/api/sites/${s.id}`, { name, active: true, ticket: false })).status).toBe(200);
+    expect(sent[2]!.path).toBe(`/${s.portal_id}/delete`);
+    expect((await row()).portal_id).toBeNull();
+    expect((await call('gina', 'PUT', `/api/sites/${s.id}`, { name, active: true, ticket: true })).status).toBe(200);
+    expect([sent[3]!.path, sent[3]!.body.id]).toEqual(['', (await row()).portal_id]);
+
+    // Ohne Ticketsystem erfährt das Portal nichts
+    sent.length = 0;
+    expect((await call('gina', 'POST', '/api/sites', { name: `Ohne ${tag}` })).status).toBe(201);
+    expect(sent).toEqual([]);
+    await pool.query('UPDATE sites SET portal_id = NULL WHERE id = $1', [s.id]);
+  });
 
   it('Einträge eines anderen Standorts gibt es für fremde Admins nirgends', async () => {
     const id = await create('anna', { kind: 'tls', name: `Zert ${tag}`, secret: { p12, p12Password: 'Geheim123!' } });
@@ -338,7 +402,14 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
       expect((await portal({ sites: [...cur, linked] })).status).toBe(200);
       expect((await pool.query('SELECT portal_id FROM sites WHERE id = $1', [own])).rows[0].portal_id).toBe(linked.id);
       cur.push({ ...linked, name: linked.name.trim() });
+      // Ohne eingerichtete Kopplung pflegt nur das Portal die Dienststellen mit Ticketsystem
+      const coupled = app;
+      app = await buildApp({ ...options, portalSites: null });
       expect((await call('gina', 'PUT', `/api/sites/${A}`, { name: `Z ${tag}` })).body.error).toBe('site_portal');
+      expect((await call('gina', 'POST', '/api/sites', { name: `Z ${tag}`, ticket: true })).body.error).toBe('site_portal');
+      expect((await call('gina', 'GET', '/api/sites')).body.ticketsystem).toBe(false);
+      await app.close();
+      app = coupled;
       const swap = cur.filter((s) => s.name !== `D ${tag}`).map((s) => ({ ...s, name: s.name === `A ${tag}` ? `B ${tag}` : s.name === `B ${tag}` ? `A ${tag}` : s.name }));
       expect((await portal({ sites: [...swap, { id: randomUUID(), name: `D ${tag}`, active: true }] })).status).toBe(200);
       const rows = (await pool.query<Row & { active: boolean }>('SELECT id, name, active FROM sites WHERE name LIKE $1', [`%${tag}%`])).rows;

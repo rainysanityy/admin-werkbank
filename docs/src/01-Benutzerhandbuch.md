@@ -1044,13 +1044,24 @@ Die Einschränkung gilt sofort und überall: in Listen, Suche, Zahlen, Glocke un
 
 **Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore, Wartungsfenster, Sitzungen und Honeypots zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 
-**Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
+**Neue Dienststelle anlegen**
 
-1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault sowie leere Listen für Server und Uptime und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
-2. Den ersten Admin eintragen, UHD und andere Rollen als Mitglieder.
-3. Wer dort arbeitet, darf nicht zusätzlich in der Haupt-Dienststelle stehen, sonst sieht die Person die ganze Werkbank.
+1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt sofort ein eigenes, leeres Lager und einen eigenen Vault sowie leere Listen für Server und Uptime.
+2. Im selben Fenster beantworten: **Hat diese Dienststelle ein eigenes Ticketsystem?**
+   * **Ja:** Sie entsteht gleichzeitig im Service-Portal, mit Ticket-Warteschlange, UHD-Rolle, Servicezeiten und SLA-Fristen (Startwerte der ersten Dienststelle). Dazu lassen sich die Telefonnummer des UHD eintragen und die Startwerte bestätigen. Über **Ticketsystem einrichten** auf der Karte ordnet man danach im Portal die Konten zu.
+   * **Nein, nur Werkbank:** Das Service-Portal kennt sie nicht und ändert sie nicht. Sie trägt den Hinweis *nur Werkbank*.
+3. Den ersten Admin eintragen, UHD und andere Rollen als Mitglieder.
+4. Wer nur dort arbeitet, darf nicht zusätzlich in der Haupt-Dienststelle stehen, sonst sieht die Person die ganze Werkbank.
 
-Ausgeben, Zurücknehmen und Übernahmeprotokoll gehen ohne Ticketnummer.
+![Neue Dienststelle mit der Frage nach dem Ticketsystem](../screenshots/242-dienststelle-anlegen.png)
+
+Beides wird zusammen gespeichert oder gar nicht: Lehnt das Portal ab oder ist es nicht erreichbar, bleibt auch in der Werkbank nichts zurück, und das Fenster nennt den Grund.
+
+**Umbenennen und ändern:** **Name und Ticketsystem ändern** öffnet dasselbe Fenster. So lassen sich alle Dienststellen umbenennen, auch *Hauptstandort* und *Nebenstandort*. Der neue Name steht sofort überall (Auswahl der Dienststelle, Listen, Suche, neue PDFs) und auch im Portal; Zuordnungen, Rechte, Vault und Tickets bleiben, denn sie hängen nicht am Namen. Ältere Meldungen und Protokolleinträge behalten den früheren Namen. Ein Ticketsystem lässt sich später einschalten oder wieder entfernen. Entfernen löscht die Einstellungen der Dienststelle im Portal endgültig und geht nur, solange es dort keine Tickets gibt. Lager, Vault und Server bleiben.
+
+Ist die Verbindung zum Service-Portal nicht eingerichtet, legt man Dienststellen mit Ticketsystem weiter im Portal an und benennt sie dort um; die Werkbank übernimmt das von selbst.
+
+Ohne Ticketsystem: Ausgeben, Zurücknehmen und Übernahmeprotokoll gehen ohne Ticketnummer.
 
 **Regeln**
 
@@ -1058,7 +1069,7 @@ Ausgeben, Zurücknehmen und Übernahmeprotokoll gehen ohne Ticketnummer.
 * **Admins entfernen** können nur Admins der Dienststelle. Der letzte Admin bleibt, solange die Dienststelle Vault-Einträge hat.
 * **Ohne Zuordnung** sieht eine neue Person keine Daten. Die Admins der Haupt-Dienststelle bekommen eine Meldung in der Glocke.
 * **Hat die Haupt-Dienststelle keinen Admin,** sehen alle Admins alles, damit sich niemand aussperrt.
-* **Dienststellen aus dem Service-Portal** werden dort umbenannt und deaktiviert. Heißt eine reine Werkbank-Dienststelle genauso wie eine neue im Portal, werden beide verbunden; Lager und Vault bleiben erhalten.
+* **Dienststellen mit Ticketsystem** lassen sich hier und im Service-Portal umbenennen und deaktivieren, es gilt die letzte Änderung. Heißt eine reine Werkbank-Dienststelle genauso wie eine neue im Portal, werden beide verbunden; Lager und Vault bleiben erhalten.
 
 # Lager
 

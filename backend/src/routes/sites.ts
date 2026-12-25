@@ -1,8 +1,11 @@
 /**
  * Dienststellen (Einstellungen → Dienststellen, nur Admins): Liste, Zuordnung der Admins und Übernahme der Liste aus dem Portal.
  *
- *  - Zwei Arten: Dienststellen aus dem Portal (portal_id gesetzt; Namen und Aktivstatus pflegt nur das Portal) und reine
- *    Werkbank-Dienststellen ohne Ticketsystem (portal_id leer; hier angelegt, das Portal kennt sie nicht und ändert sie nie).
+ *  - Zwei Arten: Dienststellen mit Ticketsystem (portal_id gesetzt, es gibt sie auch im Portal) und reine
+ *    Werkbank-Dienststellen (portal_id leer; das Portal kennt sie nicht und ändert sie nie).
+ *  - Beim Anlegen und Bearbeiten wird das Ticketsystem gleich mit festgelegt (portalSites.ts). Beides geschieht zusammen oder
+ *    gar nicht: Das Portal wird innerhalb der Transaktion gerufen; lehnt es ab, bleibt auch die Werkbank unverändert.
+ *    Ohne eingerichtete Kopplung (portal = null) pflegt Dienststellen mit Ticketsystem nur das Portal.
  *  - Wer zu einer Dienststelle gehört, wird nur hier festgelegt, nie vom Portal. Niemand kann sich selbst zu einer Dienststelle
  *    hinzufügen, die schon Admins hat; das macht eine andere Admin-Person. Entfernen dürfen Admins der Dienststelle und der Haupt-Dienststelle.
  *  - Alle anderen Rollen (z. B. User-Help-Desk) sehen das Lager der Dienststellen, denen Admins der Dienststelle sie zuordnen.
@@ -13,6 +16,7 @@
  *    Zuordnung kommt also niemand an die Haupt-Dienststelle, den nicht einer ihrer Admins einträgt.
  *  - Jede Änderung steht im Protokoll und in der Glocke der betroffenen Admins.
  */
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -20,19 +24,26 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { LOW_STOCK_SQL, notify } from '../notify.js';
 import { claimFirstSites, isMainPerson, seesAll, siteAndMain } from '../sites.js';
+import type { PortalSites } from '../portalSites.js';
 import { requireAdmin } from '../toolAccess.js';
 import type { DbClient } from '../db.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 
 export const MAX_SITES = 50;
-const siteBody = z.object({ name: line(1, 60), active: z.boolean().default(true) }).strict();
+/** ticket: eigenes Ticketsystem (fehlt beim Ändern = wie bisher); phone und startValues nur, wenn es neu dazukommt */
+const siteBody = z.object({
+  name: line(1, 60), active: z.boolean().default(true), ticket: z.boolean().optional(),
+  phone: z.string().trim().max(60).regex(/^[0-9+ /().,;:A-Za-zÄÖÜäöüß-]*$/, 'Telefonnummer enthält ungültige Zeichen').default(''),
+  startValues: z.boolean().default(false),
+}).strict();
 const idOf = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
 
 const nameTaken = (err: unknown) => ((err as { code?: string }).code === '23505'
   ? new HttpError(409, 'Eine Dienststelle mit diesem Namen gibt es schon.', 'site_exists') : err);
 
-export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; portalUrl?: string | null; onMembers?: () => unknown }): Promise<void> {
+export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; portalUrl?: string | null; portal?: PortalSites | null; onMembers?: () => unknown }): Promise<void> {
   const { pool } = opts;
+  const portal = opts.portal ?? null;
   const admin = { preHandler: requireAdmin };
   /** Darf alle Dienststellen verwalten: Admins der Haupt-Dienststelle, die alles sehen; hat sie (noch) keine Admins, alle Admins. */
   const manager = (db: DbClient, sub: string) => seesAll(db, { role: 'admin', sub });
@@ -56,7 +67,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
       OR EXISTS (SELECT 1 FROM site_admins me WHERE me.sub = $1 AND me.site_id IN (SELECT a.site_id FROM site_admins a WHERE a.sub = p.sub UNION ALL SELECT m.site_id FROM site_members m WHERE m.sub = p.sub)))`;
     const [sites, people, staff, fromPortal] = await Promise.all([
       pool.query(
-        `SELECT s.id, s.name, s.active, s.is_main, (s.portal_id IS NOT NULL) AS portal,
+        `SELECT s.id, s.name, s.active, s.is_main, (s.portal_id IS NOT NULL) AS portal, s.portal_id,
                 EXISTS (SELECT 1 FROM site_admins a WHERE a.site_id = s.id AND a.sub = $1) AS mine,
                 (SELECT count(*)::int FROM vault_items v WHERE v.site_id = s.id) AS items,
                 (SELECT coalesce(json_agg(json_build_object('sub', a.sub, 'name', coalesce(p.name, 'Unbekanntes Konto'), 'username', coalesce(p.username, ''),
@@ -83,8 +94,12 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
       pool.query(`SELECT sub, name, username FROM werkbank_people p WHERE role <> 'admin' AND ${assignable} ORDER BY lower(name)`, [u.sub, main]),
       synced(),
     ]);
-    return { sites: sites.rows, people: people.rows, staff: staff.rows, synced: fromPortal, main, me: u.sub, views: main ? await views() : [],
-      portalViews: main && fromPortal && opts.portalUrl ? `${opts.portalUrl.replace(/\/$/, '')}/admin/rollen` : null };
+    return {
+      sites: sites.rows.map(({ portal_id, ...s }) => ({ ...s, portal_link: portal_id && portal ? portal.link(portal_id) : null })),
+      people: people.rows, staff: staff.rows, synced: fromPortal, ticketsystem: !!portal, main, me: u.sub,
+      views: main ? await views() : [],
+      portalViews: main && fromPortal && opts.portalUrl ? `${opts.portalUrl.replace(/\/$/, '')}/admin/rollen` : null,
+    };
   });
 
   /** Personen der Haupt-Dienststelle und was sie von den anderen sehen: own = hier eingestellt, portal = aus dem Portal (null = keine Einschränkung) */
@@ -137,28 +152,70 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
     return { ok: true };
   });
 
+  /**
+   * Anlegen und Ändern samt Ticketsystem. Die Sperre ist dieselbe wie bei der Übernahme der Liste aus dem Portal: Die schickt
+   * das Portal gleich nach dem Anlegen, und sie darf die neue Dienststelle erst sehen, wenn sie hier gespeichert ist.
+   */
+  const saveSite = async <T>(req: FastifyRequest, action: 'site.create' | 'site.update', name: string, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> => {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('werkbank.sites.sync'))");
+      const r = await fn(c);
+      await c.query('COMMIT');
+      return r;
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      if (e instanceof HttpError && e.code.startsWith('portal_')) {
+        await writeAudit(pool, req, { action, entityType: 'site', outcome: 'failure', details: { name, reason: e.code, message: e.message.slice(0, 300) } });
+      }
+      throw nameTaken(e);
+    } finally { c.release(); }
+  };
+  const needPortal = (): PortalSites => {
+    if (!portal) throw new HttpError(409, 'Die Verbindung zum Service-Portal ist nicht eingerichtet. Ein Ticketsystem lässt sich von hier aus erst danach anlegen oder ändern.', 'site_portal');
+    return portal;
+  };
+
   app.post('/api/sites', admin, async (req, reply) => {
     const b = siteBody.parse(req.body);
-    await requireManager(mustUser(req).sub);
-    const n = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM sites')).rows[0]!.n;
-    if (n >= MAX_SITES) throw new HttpError(409, `Höchstens ${MAX_SITES} Dienststellen.`, 'site_max');
-    const r = await pool.query<{ id: string }>(
-      'INSERT INTO sites (name, active, sort_order) VALUES ($1, $2, (SELECT coalesce(max(sort_order), 0) + 1 FROM sites)) RETURNING id', [b.name, b.active])
-      .catch((e) => { throw nameTaken(e); });
-    await writeAudit(pool, req, { action: 'site.create', entityType: 'site', entityId: r.rows[0]!.id, details: { name: b.name } });
+    const u = mustUser(req);
+    await requireManager(u.sub);
+    const portalId = b.ticket ? randomUUID() : null;
+    if (portalId) needPortal();
+    const id = await saveSite(req, 'site.create', b.name, async (c) => {
+      const n = (await c.query<{ n: number }>('SELECT count(*)::int AS n FROM sites')).rows[0]!.n;
+      if (n >= MAX_SITES) throw new HttpError(409, `Höchstens ${MAX_SITES} Dienststellen.`, 'site_max');
+      const r = await c.query<{ id: string }>(
+        'INSERT INTO sites (portal_id, name, active, sort_order) VALUES ($1, $2, $3, (SELECT coalesce(max(sort_order), 0) + 1 FROM sites)) RETURNING id', [portalId, b.name, b.active]);
+      // Zuletzt, damit hier nichts mehr scheitern kann, wenn das Portal sie angelegt hat
+      if (portalId) await needPortal().create({ id: portalId, name: b.name, active: b.active, phone: b.phone, startValues: b.startValues, actor: u.username });
+      return r.rows[0]!.id;
+    });
+    await writeAudit(pool, req, { action: 'site.create', entityType: 'site', entityId: id, details: { name: b.name, ticket: !!portalId } });
     reply.code(201);
-    return { id: r.rows[0]!.id };
+    return { id };
   });
 
   app.put('/api/sites/:id', admin, async (req) => {
     const id = idOf(req);
     const b = siteBody.parse(req.body);
-    await requireManager(mustUser(req).sub);
-    const old = (await pool.query<{ name: string; active: boolean; portal: boolean }>('SELECT name, active, portal_id IS NOT NULL AS portal FROM sites WHERE id = $1', [id])).rows[0];
-    if (!old) throw notFound();
-    if (old.portal) throw new HttpError(409, 'Diese Dienststelle wird im Service-Portal gepflegt.', 'site_portal');
-    await pool.query('UPDATE sites SET name = $2, active = $3, updated_at = now() WHERE id = $1', [id, b.name, b.active]).catch((e) => { throw nameTaken(e); });
-    await writeAudit(pool, req, { action: 'site.update', entityType: 'site', entityId: id, details: { name: b.name, oldName: old.name, active: b.active } });
+    const u = mustUser(req);
+    await requireManager(u.sub);
+    const old = await saveSite(req, 'site.update', b.name, async (c) => {
+      const s = (await c.query<{ name: string; active: boolean; portal_id: string | null }>('SELECT name, active, portal_id FROM sites WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!s) throw notFound();
+      const ticket = b.ticket ?? !!s.portal_id;
+      const portalId = ticket ? s.portal_id ?? randomUUID() : null;
+      if (ticket || s.portal_id) needPortal();
+      await c.query('UPDATE sites SET name = $2, active = $3, portal_id = $4, updated_at = now() WHERE id = $1', [id, b.name, b.active, portalId]);
+      if (portalId && !s.portal_id) await needPortal().create({ id: portalId, name: b.name, active: b.active, phone: b.phone, startValues: b.startValues, actor: u.username });
+      else if (portalId) await needPortal().update(portalId, { name: b.name, active: b.active, actor: u.username });
+      else if (s.portal_id) await needPortal().remove(s.portal_id, u.username);
+      return { name: s.name, ticket: !!s.portal_id, now: ticket };
+    });
+    await writeAudit(pool, req, { action: 'site.update', entityType: 'site', entityId: id,
+      details: { name: b.name, oldName: old.name, active: b.active, ticket: old.now, ...(old.ticket !== old.now ? { oldTicket: old.ticket } : {}) } });
     return { ok: true };
   });
 
@@ -277,6 +334,23 @@ const syncBody = z.object({
   }
 });
 
+interface SyncRow { id: string; portal_id: string | null; name: string; active: boolean; sort_order: number; is_main: boolean; seeded: boolean }
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Welcher Eintrag der Werkbank gehört zu welcher Dienststelle des Portals? Über die Kennung, ohne Kennung über den Namen.
+ * Bei der allerersten Übernahme zählt für die beiden mitgelieferten Dienststellen (seeded, in beiden Anwendungen die ersten
+ * zwei) auch der Platz in der Liste: Wurden sie vorher nur auf einer Seite umbenannt, entstünden sie sonst doppelt.
+ */
+export function matchSites<T extends { id: string; name: string }>(list: T[], cur: SyncRow[]): { s: T; order: number; row: SyncRow | undefined }[] {
+  const plan = list.map((s, i) => ({ s: { ...s }, order: i + 1,
+    row: cur.find((r) => r.portal_id === s.id) ?? cur.find((r) => !r.portal_id && same(r.name, s.name)) }));
+  if (cur.some((r) => r.portal_id)) return plan;
+  const seeded = cur.filter((r) => r.seeded || r.is_main).sort((a, b) => Number(b.is_main) - Number(a.is_main) || a.sort_order - b.sort_order).slice(0, 2);
+  seeded.forEach((row, i) => { const p = plan[i]; if (p && !p.row && !plan.some((x) => x.row?.id === row.id)) p.row = row; });
+  return plan;
+}
+
 /**
  * Vollständige Liste der Dienststellen aus dem Portal übernehmen (nur mit Kopplung, Dienstkonto).
  * Zuordnung über die Portal-Kennung, beim ersten Mal über den Namen (ohne Groß-/Kleinschreibung). Fehlt eine Dienststelle des
@@ -295,14 +369,9 @@ export function registerSiteSync(app: FastifyInstance, pool: pg.Pool): void {
     try {
       await c.query('BEGIN');
       await c.query("SELECT pg_advisory_xact_lock(hashtext('werkbank.sites.sync'))");
-      type Row = { id: string; portal_id: string | null; name: string; active: boolean; sort_order: number; is_main: boolean };
-      const cur = (await c.query<Row>('SELECT id, portal_id, name, active, sort_order, is_main FROM sites FOR UPDATE')).rows;
-      const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-      const plan = list.map((s, i) => ({ s: { ...s }, order: i + 1,
-        row: cur.find((r) => r.portal_id === s.id) ?? cur.find((r) => !r.portal_id && same(r.name, s.name)) }));
-      // Erste Übernahme, und die Haupt-Dienststelle heißt im Portal schon anders: sie ist dort die erste der Liste
-      const mainRow = cur.find((r) => r.is_main);
-      if (mainRow && !cur.some((r) => r.portal_id) && !plan.some((p) => p.row?.id === mainRow.id) && !plan[0]!.row) plan[0]!.row = mainRow;
+      const cur = (await c.query<SyncRow>(`SELECT id, portal_id, name, active, sort_order, is_main,
+        created_at = (SELECT created_at FROM sites WHERE is_main) AS seeded FROM sites FOR UPDATE`)).rows;
+      const plan = matchSites(list, cur);
       const gone = cur.filter((r) => r.portal_id && !plan.some((p) => p.row?.id === r.id));
       // Umbenannt auf den Namen einer reinen Werkbank-Dienststelle: beide bleiben, die aus dem Portal bekommt einen Zusatz
       for (const p of plan) {
