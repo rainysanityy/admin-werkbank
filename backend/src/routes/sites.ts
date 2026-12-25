@@ -15,7 +15,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
-import { notify } from '../notify.js';
+import { LOW_STOCK_SQL, notify } from '../notify.js';
 import { claimFirstSites, isMainPerson, siteAndMain } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import type { DbClient } from '../db.js';
@@ -61,6 +61,15 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
                           'added_by', a.added_by, 'added_at', a.added_at) ORDER BY lower(p.name)), '[]'::json)
                    FROM site_admins a LEFT JOIN werkbank_people p ON p.sub = a.sub WHERE a.site_id = s.id) AS admins,
                 (SELECT count(*)::int FROM stock_articles k WHERE k.site_id = s.id) AS articles,
+                (SELECT count(*)::int FROM (${LOW_STOCK_SQL}) l WHERE l.site_id = s.id AND l.available < l.min_stock) AS low,
+                (SELECT count(*)::int FROM stock_devices d JOIN stock_articles k ON k.id = d.article_id WHERE k.site_id = s.id AND d.status = 'issued') AS lent,
+                (SELECT count(*)::int FROM vault_items v WHERE v.site_id = s.id AND v.cert_not_after < now() + interval '30 days') AS expiring,
+                (SELECT count(*)::int FROM vault_transfers t WHERE t.to_site = s.id AND t.status = 'pending' AND t.expires_at > now()) AS waiting,
+                (SELECT coalesce(json_agg(coalesce(p.name, 'Unbekanntes Konto') ORDER BY lower(p.name)), '[]'::json)
+                   FROM (SELECT sub FROM site_admins WHERE site_id = s.id UNION SELECT sub FROM site_members WHERE site_id = s.id) x
+                   LEFT JOIN werkbank_people p ON p.sub = x.sub
+                  WHERE $2 AND NOT s.is_main AND x.sub IN (SELECT a.sub FROM site_admins a JOIN sites h ON h.id = a.site_id AND h.is_main
+                                                 UNION SELECT m.sub FROM site_members m JOIN sites h ON h.id = m.site_id AND h.is_main)) AS see_all,
                 (SELECT coalesce(json_agg(json_build_object('sub', m.sub, 'name', coalesce(p.name, 'Unbekanntes Konto'), 'username', coalesce(p.username, ''),
                           'added_by', m.added_by, 'added_at', m.added_at) ORDER BY lower(p.name)), '[]'::json)
                    FROM site_members m LEFT JOIN werkbank_people p ON p.sub = m.sub WHERE m.site_id = s.id) AS members

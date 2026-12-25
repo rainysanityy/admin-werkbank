@@ -120,11 +120,11 @@ const VAULT: VaultItem[] = [
 // Dienststellen und Austausch
 const person = (sub: string, name: string, username: string, days: number) => ({ sub, name, username, added_by: 'mbeispiel', added_at: ago(60 * 24 * days) });
 const SITES: SiteEntry[] = [
-  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, articles: 0, is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
+  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
     members: [person('demo-uhd', 'Lena Weber', 'uhd.weber', 9), person('demo-lead', 'Sabine Hoffmann', 'al.hoffmann', 9)] },
-  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, articles: 0, is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
+  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
     members: [person('u2', 'Jan Krause', 'uhd.krause', 2)] },
-  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, articles: 0, is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
+  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
 const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u2', name: 'Jan Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }];
 const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
@@ -1245,8 +1245,12 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
       ...(t.item_kind === 'tls' ? { cert_subject: `CN=${t.item_name}`, cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: `DNS:${t.item_name}`, cert_not_before: inDays(-2), cert_not_after: inDays(363) } : {}) }));
     return r({ ok: true, id });
   }
-  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.filter((x) => !isNord || x.mine).map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length, articles: ARTICLES.filter((y) => y.site_id === x.id).length })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
-  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, articles: 0, is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
+  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.filter((x) => !isNord || x.mine).map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length, articles: ARTICLES.filter((y) => y.site_id === x.id).length,
+    low: stockArticles().filter((y) => y.site_id === x.id && y.in_stock < y.min_quantity).length, lent: DEVICES.filter((y) => y.site_id === x.id && y.status === 'issued').length,
+    expiring: VAULT.filter((y) => y.site_id === x.id && y.cert_not_after && +new Date(y.cert_not_after) < Date.now() + 30 * 86_400_000).length,
+    waiting: TRANSFERS.filter((y) => y.to_name === x.name && y.status === 'pending').length,
+    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
+  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)$/.exec(path);
   if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)\/(?:admins|members)(?:\/([^/]+))?$/.exec(path);

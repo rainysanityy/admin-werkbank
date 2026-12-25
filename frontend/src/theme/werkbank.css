@@ -1717,3 +1717,13 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 }
 .stock-site { margin-bottom: 8px; }
 .stock-site .select { width: auto; min-width: 220px; }
+
+/* Einstellungen → Dienststellen: eine Karte je Dienststelle */
+.site-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }
+.site-facts { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+.site-fact { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); }
+.site-fact strong { font-size: 20px; line-height: 28px; font-variant-numeric: tabular-nums; }
+.site-fact span { font-size: 12px; line-height: 16px; color: var(--md-sys-color-on-surface-variant); }
+.site-fact.warn { background: var(--md-ext-color-warning-container); color: var(--md-ext-color-on-warning-container); }
+.site-fact.warn span { color: inherit; }
+.site-todos { margin: 0; padding-left: 18px; }

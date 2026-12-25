@@ -1,9 +1,11 @@
 /** Einstellungen → Dienststellen: Liste der Dienststellen und wer dazugehört (Vault, Lager und die ganze Werkbank). */
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { SiteAdminData, SiteEntry, SitePerson } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
+import { preselectStockSite } from './stockSite';
 
 function SiteDialog({ site, synced, onClose }: { site: SiteEntry | null; synced: boolean; onClose: (changed: boolean) => void }) {
   const [name, setName] = useState(site?.name ?? '');
@@ -26,11 +28,10 @@ function SiteDialog({ site, synced, onClose }: { site: SiteEntry | null; synced:
 }
 
 /** Personen einer Dienststelle: Admins oder alle anderen Rollen, mit Auswahl zum Eintragen */
-function People({ s, data, kind, reload }: { s: SiteEntry; data: SiteAdminData; kind: 'admins' | 'members'; reload: () => void }) {
+function People({ s, data, kind, editing, reload }: { s: SiteEntry; data: SiteAdminData; kind: 'admins' | 'members'; editing: boolean; reload: () => void }) {
   const { busy, error, save } = useSaver();
   const [pick, setPick] = useState('');
   const list = s[kind];
-  const may = data.main || s.mine;
   const admins = kind === 'admins';
   // Admins können sich nicht selbst eintragen, außer die Dienststelle hat noch niemanden
   const free = (admins ? data.people : data.staff).filter((p) => !list.some((a) => a.sub === p.sub) && (!admins || p.sub !== data.me || !list.length));
@@ -45,12 +46,11 @@ function People({ s, data, kind, reload }: { s: SiteEntry; data: SiteAdminData; 
         <div className="row wrap">
           {list.map((a) => (
             <span key={a.sub} className="chip tone-secondary site-admin">{a.name}{a.sub === data.me ? ' (Sie)' : ''}
-              {may ? <button type="button" disabled={busy} onClick={() => remove(a)} aria-label={`${a.name} entfernen`} title="Entfernen"><Icon name="close" size={14} /></button> : null}</span>
+              {editing ? <button type="button" disabled={busy} onClick={() => remove(a)} aria-label={`${a.name} entfernen`} title="Entfernen"><Icon name="close" size={14} /></button> : null}</span>
           ))}
         </div>
-      ) : admins ? <div className="banner tone-warning"><Icon name="warning" /><div>Noch keine Admins. Solange kann niemand etwas an diese Dienststelle übergeben.</div></div>
-        : <span className="body-s muted">Noch niemand. Ohne Zuordnung sieht diese Rolle kein Lager.</span>}
-      {may && free.length ? (
+      ) : <span className="body-s muted">{admins ? 'Noch niemand.' : 'Noch niemand. Ohne Zuordnung sieht diese Rolle kein Lager.'}</span>}
+      {editing && free.length ? (
         <div className="row wrap">
           <select className="select site-pick" aria-label={`${admins ? 'Admin' : 'Person'} für ${s.name} auswählen`} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">{admins ? 'Admin auswählen …' : 'Person auswählen …'}</option>
@@ -63,21 +63,52 @@ function People({ s, data, kind, reload }: { s: SiteEntry; data: SiteAdminData; 
   );
 }
 
+/** Was an einer Dienststelle noch fehlt oder Aufmerksamkeit braucht */
+function todos(s: SiteEntry): string[] {
+  const t: string[] = [];
+  if (!s.active) return t;
+  if (!s.admins.length) t.push('Noch kein Admin eingetragen. Solange kann niemand etwas an diese Dienststelle übergeben.');
+  if (s.see_all.length) t.push(`${s.see_all.join(', ')} ${s.see_all.length === 1 ? 'gehört' : 'gehören'} auch zur Haupt-Dienststelle und ${s.see_all.length === 1 ? 'sieht' : 'sehen'} deshalb die ganze Werkbank. Wer nur ${s.name} sehen soll, muss aus der Haupt-Dienststelle ausgetragen werden.`);
+  if (!s.articles) t.push('Das Lager ist noch leer.');
+  return t;
+}
+
+function Fact({ value, label, warn }: { value: number; label: string; warn?: boolean }) {
+  return <div className={`site-fact${warn && value ? ' warn' : ''}`}><strong>{value}</strong><span>{label}</span></div>;
+}
+
 function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminData; reload: () => void; onEdit: () => void }) {
+  const navigate = useNavigate();
+  const [people, setPeople] = useState(false);
+  const may = data.main || s.mine;
+  const open = todos(s);
   return (
-    <div className="card outlined stack">
-      <div className="row between wrap">
-        <div className="row wrap"><Icon name="map_pin" size={20} /><h2 className="title-m mt-0 mb-0">{s.name}</h2>
-          {s.is_main ? <span className="chip tone-primary" title="Sieht die ganze Werkbank, auch Lager und Protokoll der anderen">Haupt-Dienststelle</span> : null}
-          {data.synced && !s.portal ? <span className="chip tone-secondary" title="Ohne Ticketsystem, das Service-Portal kennt sie nicht">nur Werkbank</span> : null}
-          {!s.active ? <span className="chip tone-neutral">inaktiv</span> : null}
-          <span className="body-s muted">{s.items} {s.items === 1 ? 'Vault-Eintrag' : 'Vault-Einträge'} · {s.articles} Lagerartikel</span></div>
-        {data.main && !s.portal ? <button className="btn text" onClick={onEdit}><Icon name="edit" size={18} /> Bearbeiten</button> : null}
+    <section className="card outlined stack" aria-label={s.name}>
+      <div className="row wrap"><Icon name="map_pin" size={20} /><h2 className="title-m mt-0 mb-0">{s.name}</h2>
+        {s.is_main ? <span className="chip tone-primary" title="Sieht die ganze Werkbank, auch Lager und Protokoll der anderen">Haupt-Dienststelle</span> : null}
+        {data.synced && !s.portal ? <span className="chip tone-secondary" title="Ohne Ticketsystem, das Service-Portal kennt sie nicht">nur Werkbank</span> : null}
+        {!s.active ? <span className="chip tone-neutral">inaktiv</span> : null}</div>
+      <div className="site-facts">
+        <Fact value={s.articles} label="Lagerartikel" />
+        <Fact value={s.low} label="nachbestellen" warn />
+        <Fact value={s.lent} label="Geräte ausgegeben" />
+        <Fact value={s.items} label="Vault-Einträge" />
+        <Fact value={s.expiring} label="Zertifikate laufen ab" warn />
+        <Fact value={s.waiting} label="Übergaben warten" warn />
       </div>
-      <People s={s} data={data} kind="admins" reload={reload} />
-      <People s={s} data={data} kind="members" reload={reload} />
-      {s.admins.length && !s.mine ? <span className="body-s muted">In den Vault dieser Dienststelle sehen Sie nicht. Eintragen kann Sie nur eine andere Admin-Person.</span> : null}
-    </div>
+      {open.length ? (
+        <div className="banner tone-warning"><Icon name="warning" /><div>
+          {open.length === 1 ? open[0] : <ul className="site-todos">{open.map((t) => <li key={t}>{t}</li>)}</ul>}</div></div>
+      ) : null}
+      <People s={s} data={data} kind="admins" editing={people} reload={reload} />
+      <People s={s} data={data} kind="members" editing={people} reload={reload} />
+      {people && s.admins.length && !s.mine ? <span className="body-s muted">In den Vault dieser Dienststelle sehen Sie nicht. Eintragen kann Sie nur eine andere Admin-Person.</span> : null}
+      <div className="row wrap">
+        {may ? <button className="btn tonal" aria-pressed={people} onClick={() => setPeople(!people)}><Icon name={people ? 'check' : 'users_group'} size={20} /> {people ? 'Fertig' : 'Personen ändern'}</button> : null}
+        <button className="btn text" onClick={() => { preselectStockSite(s.id); navigate('/lager'); }}><Icon name="package" size={20} /> Lager öffnen</button>
+        {data.main && !s.portal ? <button className="btn text" onClick={onEdit}><Icon name="edit" size={20} /> Bearbeiten</button> : null}
+      </div>
+    </section>
   );
 }
 
@@ -97,7 +128,7 @@ export function SitesAdmin() {
       <ErrorBanner error={error} />
       {!data && !error ? <ListSkeleton rows={2} /> : null}
       {data && !data.sites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Sie sind noch keiner Dienststelle zugeordnet. Eine Admin-Person der Haupt-Dienststelle trägt Sie ein.</div></div> : null}
-      {data?.sites.map((s) => <SiteCard key={s.id} s={s} data={data} reload={reload} onEdit={() => setEditing(s)} />)}
+      <div className="site-grid">{data?.sites.map((s) => <SiteCard key={s.id} s={s} data={data} reload={reload} onEdit={() => setEditing(s)} />)}</div>
       {editing ? <SiteDialog site={editing === 'new' ? null : editing} synced={!!data?.synced} onClose={(c) => { setEditing(null); if (c) reload(); }} /> : null}
     </div>
   );
