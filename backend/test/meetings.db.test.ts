@@ -180,12 +180,18 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
   it('Anwesenheit: Abwesenheit mit Vertretung, Überschneidung, Rufbereitschaft, Aufbewahrung', async () => {
     await setLead({ anwesenheit: 'read' });
     expect((await call('lead', 'GET', '/api/team-calendar?from=2026-12-01&to=2026-12-31')).status).toBe(200);
-    const body = { kind: 'persoenlich', person_name: `Anna ${tag}`, start_date: '2026-12-21', end_date: '2026-12-31', deputy_name: `Ben ${tag}` };
+    const body = { kind: 'persoenlich', person_name: `Anna ${tag}`, start_date: '2026-12-21', end_date: '2026-12-31', deputy_name: `Ben ${tag}`, note: 'Übergabe liegt in der Doku.\r\nSchlüssel bei Ben.' };
     expect((await call('lead', 'POST', '/api/team-calendar', body)).status).toBe(403);
     await setLead({ anwesenheit: 'write' });
     const a = await call('lead', 'POST', '/api/team-calendar', body);
     expect(a.status).toBe(201);
     expect(a.body.warnings).toEqual([]);
+    // Freitext: Zeilenumbrüche bleiben, höchstens 300 Zeichen, steht nicht im Protokoll
+    expect(a.body.note).toBe('Übergabe liegt in der Doku.\nSchlüssel bei Ben.');
+    expect((await call('lead', 'POST', '/api/team-calendar', { ...body, note: 'x'.repeat(301) })).status).toBe(400);
+    const log = await pool.query("SELECT details::text AS d FROM audit_log WHERE action = 'team_calendar.create' AND entity_id = $1", [a.body.id]);
+    expect(log.rows).toHaveLength(1);
+    expect(log.rows[0].d).not.toContain('Schlüssel');
     expect((await call('lead', 'POST', '/api/team-calendar', { ...body, kind: 'mobil', start_date: '2026-12-30', end_date: '2027-01-02' })).status).toBe(409);
     // Vertretung selbst abwesend → Hinweis, aber gespeichert
     const b = await call('lead', 'POST', '/api/team-calendar', { kind: 'dienstlich', person_name: `Ben ${tag}`, start_date: '2026-12-28', end_date: '2026-12-29', deputy_name: `Anna ${tag}` });

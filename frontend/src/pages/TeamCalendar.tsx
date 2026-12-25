@@ -1,7 +1,7 @@
 /**
  * Anwesenheit & Vertretung: wer ist heute da, wer vertritt wen, wer hat Rufbereitschaft – dazu eine Monatsübersicht
  * (Personen × Tage) und eine Liste. Einträge: persönlich abwesend (ohne Grund), dienstlich abwesend, mobiles Arbeiten,
- * Rufbereitschaft (mit Erreichbarkeit). Bewusst ohne Grund wie „krank“ (Gesundheitsdaten).
+ * Rufbereitschaft (mit Erreichbarkeit), jeweils mit optionalem Freitext. Bewusst ohne Grund wie „krank“ (Gesundheitsdaten).
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon';
 import { OneSitePicker, SiteRequired, useOneSite } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, initials } from '../util/format';
+import { presenceOn, rowKey } from '../util/presence';
 
 export const CAL_KIND: Record<CalKind, { label: string; short: string; icon: string; away: boolean }> = {
   persoenlich: { label: 'Persönlich abwesend', short: 'P', icon: 'user_off', away: true },
@@ -28,8 +29,6 @@ const todayIso = () => iso(new Date());
 const covers = (e: CalEntry, day: string) => e.start_date <= day && e.end_date >= day;
 const span = (e: CalEntry) => (e.start_date === e.end_date ? fmtDate(e.start_date) : `${fmtDate(e.start_date)} – ${fmtDate(e.end_date)}`);
 const personKey = (p: { sub: string | null; name: string }) => (p.sub ? `s:${p.sub}` : `n:${p.name.toLowerCase()}`);
-/** Eine Zeile je Person: Konto und frei eingetragener Name mit gleichem Namen sind dieselbe Person */
-const rowKey = (name: string) => name.trim().toLowerCase();
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 /** Arbeitstage (Mo–Fr) eines Eintrags */
 function workdays(e: CalEntry): number {
@@ -37,6 +36,14 @@ function workdays(e: CalEntry): number {
   for (let d = e.start_date; d <= e.end_date; d = addDays(d, 1)) { const w = new Date(`${d}T12:00:00`).getDay(); if (w !== 0 && w !== 6) n++; }
   return n;
 }
+
+const NOTE_MAX = 300;
+const NOTE_HINT: Record<CalKind, string> = {
+  persoenlich: 'z. B. Übergabe liegt in der Doku – bitte keine Gründe oder Gesundheitsangaben',
+  dienstlich: 'z. B. Dienstreise, Fortbildung, Außentermin',
+  mobil: 'z. B. ab 9 Uhr per Telefon erreichbar',
+  rufbereitschaft: 'z. B. Tausch mit einer Kollegin, Besonderheiten',
+};
 
 type Form = { id: string | null; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string; deputy_name: string; deputy_sub: string | null; contact: string; note: string };
 const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'persoenlich', person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '' });
@@ -93,26 +100,28 @@ function EntryDialog({ form, site, onClose, people, onSaved }: { form: Form | nu
           <div className="field span-2"><label htmlFor="tc-contact">Erreichbar über</label>
             <input id="tc-contact" className="input" maxLength={80} value={f.contact} placeholder="z. B. Bereitschaftshandy 0170 …" onChange={(e) => setF({ ...f, contact: e.target.value })} /></div>
         ) : null}
-        <div className="field span-2"><label htmlFor="tc-note">Bemerkung</label>
-          <input id="tc-note" className="input" maxLength={300} value={f.note} placeholder={f.kind === 'persoenlich' ? 'ohne Grund – bitte keine Gesundheitsangaben' : f.kind === 'dienstlich' ? 'z. B. Dienstreise, Fortbildung, Außentermin' : ''} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+        <div className="field span-2"><label htmlFor="tc-note">Freitext</label>
+          <textarea id="tc-note" className="textarea tc-note-input" rows={3} maxLength={NOTE_MAX} value={f.note} placeholder={NOTE_HINT[f.kind]} aria-describedby="tc-note-help" onChange={(e) => setF({ ...f, note: e.target.value })} />
+          <span id="tc-note-help" className="supporting">Freiwillig, {f.note.length} von {NOTE_MAX} Zeichen. Sichtbar für alle, die diese Seite sehen dürfen.</span></div>
       </div>
-      {f.kind === 'persoenlich' ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> „Persönlich abwesend“ nennt bewusst keinen Grund (Urlaub, Krankheit …). Gesundheitsangaben gehören nicht in die Werkbank.</p> : null}
+      {f.kind === 'persoenlich' ? <p className="body-s muted mb-0"><Icon name="info" size={16} /> „Persönlich abwesend“ nennt bewusst keinen Grund (Urlaub, Krankheit …). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in den Freitext.</p> : null}
     </Dialog>
   );
 }
 
-function Today({ entries, onOpen }: { entries: CalEntry[]; onOpen: (e: CalEntry) => void }) {
+function Today({ entries, people, onOpen, onNew }: { entries: CalEntry[]; people: CalPerson[] | null; onOpen: (e: CalEntry) => void; onNew?: (p: CalPerson) => void }) {
   const day = todayIso();
   const now = entries.filter((e) => covers(e, day));
   const oncall = now.filter((e) => e.kind === 'rufbereitschaft');
-  const away = now.filter((e) => CAL_KIND[e.kind].away);
-  const mobile = now.filter((e) => e.kind === 'mobil');
+  const { onsite, mobile, away } = presenceOn(day, people ?? [], entries);
+  const weekend = [0, 6].includes(new Date(`${day}T12:00:00`).getDay());
   const soon = entries.filter((e) => e.start_date > day && e.start_date <= addDays(day, 14) && CAL_KIND[e.kind].away);
   const nextOncall = entries.filter((e) => e.kind === 'rufbereitschaft' && e.start_date > day).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
   const Row = ({ e, extra }: { e: CalEntry; extra?: string }) => (
     <li><button type="button" className="tc-today-row" onClick={() => onOpen(e)}>
       <span className={`tc-dot tc-k-${e.kind}`} aria-hidden="true"><Icon name={CAL_KIND[e.kind].icon} size={16} /></span>
-      <span className="tc-today-who"><strong>{e.person_name}</strong><span className="body-s muted">{extra ?? `${CAL_KIND[e.kind].label} · bis ${fmtDate(e.end_date)}`}</span></span>
+      <span className="tc-today-who"><strong>{e.person_name}</strong><span className="body-s muted">{extra ?? `${CAL_KIND[e.kind].label} · bis ${fmtDate(e.end_date)}`}</span>
+        {e.note ? <span className="body-s tc-note">{e.note}</span> : null}</span>
       {e.deputy_name ? <span className="chip tone-primary tc-deputy" title="Vertretung"><Icon name="arrows_exchange" size={14} /> {e.deputy_name}</span> : null}
     </button></li>
   );
@@ -124,18 +133,31 @@ function Today({ entries, onOpen }: { entries: CalEntry[]; onOpen: (e: CalEntry)
           <button key={e.id} type="button" className="tc-oncall-who" onClick={() => onOpen(e)}>
             <span className="tc-avatar" aria-hidden="true">{initials(e.person_name)}</span>
             <span><strong className="title-m">{e.person_name}</strong><br /><span className="body-m">{e.contact || 'Erreichbarkeit nicht hinterlegt'}</span><br />
-              <span className="body-s muted">bis {fmtDate(e.end_date)}</span></span>
+              <span className="body-s muted">bis {fmtDate(e.end_date)}</span>
+              {e.note ? <span className="body-s tc-note">{e.note}</span> : null}</span>
           </button>
         )) : <p className="body-m muted mb-0">Niemand eingetragen.</p>}
         {nextOncall ? <p className="body-s muted mb-0">Danach: {nextOncall.person_name} ab {fmtDate(nextOncall.start_date)}</p> : null}
       </section>
       <section className="card outlined">
-        <h2 className="title-s mt-0"><Icon name="user_off" size={20} /> Heute nicht da <span className="chip tone-neutral">{away.length}</span></h2>
-        {away.length ? <ul className="tc-today-list">{away.map((e) => <Row key={e.id} e={e} />)}</ul> : <p className="body-m muted mb-0">Alle da.</p>}
+        <h2 className="title-s mt-0"><Icon name="user_check" size={20} /> Heute anwesend {people ? <span className="chip tone-neutral">{onsite.length + mobile.length}</span> : null}</h2>
+        {!people ? <p className="body-m muted mb-0">Personen werden geladen …</p> : onsite.length ? (
+          <ul className="tc-present" aria-label="Vor Ort">{onsite.map((p) => {
+            const who = <><span className="tc-avatar small" aria-hidden="true">{initials(p.name)}</span> {p.name}</>;
+            return <li key={rowKey(p.name)}>{onNew
+              ? <button type="button" className="tc-person" title={`Eintrag für ${p.name} anlegen`} onClick={() => onNew(p)}>{who}</button>
+              : <span className="tc-person">{who}</span>}</li>;
+          })}</ul>
+        ) : <p className="body-m muted mb-0">Niemand vor Ort.</p>}
         {mobile.length ? <>
           <h3 className="body-m tc-sub"><Icon name="home_share" size={16} /> Mobil erreichbar</h3>
           <ul className="tc-today-list">{mobile.map((e) => <Row key={e.id} e={e} />)}</ul>
         </> : null}
+        <p className="body-s muted mb-0 tc-present-hint">{weekend ? 'Heute ist Wochenende. ' : ''}Anwesend ist, wer für heute keine Abwesenheit eingetragen hat.</p>
+      </section>
+      <section className="card outlined">
+        <h2 className="title-s mt-0"><Icon name="user_off" size={20} /> Heute nicht da <span className="chip tone-neutral">{away.length}</span></h2>
+        {away.length ? <ul className="tc-today-list">{away.map((e) => <Row key={e.id} e={e} />)}</ul> : <p className="body-m muted mb-0">Alle da.</p>}
       </section>
       <section className="card outlined">
         <h2 className="title-s mt-0"><Icon name="calendar_time" size={20} /> Nächste 14 Tage</h2>
@@ -171,12 +193,16 @@ function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
   const renderCell = (e: CalEntry | undefined, day: string, who?: CalPerson) => {
     if (e) {
       const startHere = e.start_date === day || day === first;
+      // Freitext läuft ab dem ersten sichtbaren Tag über die ganze Balkenlänge
+      const len = startHere ? days.filter((d) => d >= day && d <= e.end_date).length : 0;
       return (
         <td key={day} className={`tc-cell${cls(day)}`}>
-          <button type="button" className={`tc-bar tc-k-${e.kind}${e.start_date === day ? ' s' : ''}${e.end_date === day ? ' e' : ''}`}
-            title={`${e.person_name}: ${CAL_KIND[e.kind].label}, ${span(e)}${e.deputy_name ? ` · Vertretung ${e.deputy_name}` : ''}${e.contact ? ` · ${e.contact}` : ''}`}
-            aria-label={`${e.person_name}, ${CAL_KIND[e.kind].label}, ${span(e)}`} onClick={() => onOpen(e)}>
-            {startHere ? (e.kind === 'rufbereitschaft' ? initials(e.person_name) : CAL_KIND[e.kind].short) : ''}
+          <button type="button" className={`tc-bar tc-k-${e.kind}${e.start_date === day ? ' s' : ''}${e.end_date === day ? ' e' : ''}${startHere ? ' first' : ''}`}
+            title={`${e.person_name}: ${CAL_KIND[e.kind].label}, ${span(e)}${e.deputy_name ? ` · Vertretung ${e.deputy_name}` : ''}${e.contact ? ` · ${e.contact}` : ''}${e.note ? `\n${e.note}` : ''}`}
+            aria-label={`${e.person_name}, ${CAL_KIND[e.kind].label}, ${span(e)}${startHere && e.note ? `, ${e.note}` : ''}`} onClick={() => onOpen(e)}>
+            {startHere ? <span className="tc-bar-text" style={{ width: `calc(${len * 100}% - ${len > 1 ? 12 : 5}px)` }}>
+              {e.kind === 'rufbereitschaft' ? initials(e.person_name) : CAL_KIND[e.kind].short}{e.note ? (len > 1 ? <span className="tc-bar-note">{e.note}</span> : <span className="tc-bar-dot" />) : null}
+            </span> : null}
           </button>
         </td>
       );
@@ -252,8 +278,8 @@ function Calendar() {
       </PageHead>
       <OneSitePicker />
       {!canEdit && cur?.write ? <ReadOnlyNote /> : null}
-      <ErrorBanner error={data.error} />
-      {data.loading && !data.data ? <ListSkeleton rows={4} /> : <Today entries={all} onOpen={open} />}
+      <ErrorBanner error={data.error ?? people.error} />
+      {data.loading && !data.data ? <ListSkeleton rows={4} /> : <Today entries={all} people={people.data ?? null} onOpen={open} onNew={canEdit ? (p) => setForm(blank(todayIso(), p)) : undefined} />}
 
       <div className="wb-toolbar tc-toolbar">
         <div className="row">
@@ -278,7 +304,7 @@ function Calendar() {
       ) : (
         <div className="table-wrap">
           <table className="data tc-table">
-            <thead><tr><th>Person</th><th>Art</th><th>Zeitraum</th><th>Arbeitstage</th><th>Vertretung / Erreichbarkeit</th><th>Bemerkung</th></tr></thead>
+            <thead><tr><th>Person</th><th>Art</th><th>Zeitraum</th><th>Arbeitstage</th><th>Vertretung / Erreichbarkeit</th><th>Freitext</th></tr></thead>
             <tbody>
               {[...shown].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.person_name.localeCompare(b.person_name, 'de')).map((e) => (
                 <tr key={e.id} className={canEdit ? 'clickable' : ''} onClick={() => open(e)}>
@@ -287,7 +313,7 @@ function Calendar() {
                   <td>{span(e)}</td>
                   <td>{workdays(e)}</td>
                   <td>{e.deputy_name || e.contact || '–'}</td>
-                  <td className="body-s muted">{e.note}</td>
+                  <td className="body-s tc-note-cell">{e.note || '–'}</td>
                 </tr>
               ))}
             </tbody>
