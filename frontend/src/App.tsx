@@ -160,6 +160,7 @@ export default function App() {
             <Route path="/infrastruktur" element={<Infrastructure />} />
             {stockRoutes}
             {uptimeRoutes}
+            {taskRoutes}
             {serverRoutes}
             {securityRoutes}
             <Route path="/zertifikate" element={<Certificates />} />
