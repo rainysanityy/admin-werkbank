@@ -84,7 +84,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
       synced(),
     ]);
     return { sites: sites.rows, people: people.rows, staff: staff.rows, synced: fromPortal, main, me: u.sub, views: main ? await views() : [],
-      portalViews: main && fromPortal && opts.portalUrl ? `${opts.portalUrl.replace(/\/$/, '')}/admin/dienststellen/konten` : null };
+      portalViews: main && fromPortal && opts.portalUrl ? `${opts.portalUrl.replace(/\/$/, '')}/admin/rollen` : null };
   });
 
   /** Personen der Haupt-Dienststelle und was sie von den anderen sehen: own = hier eingestellt, portal = aus dem Portal (null = keine Einschränkung) */
