@@ -82,7 +82,7 @@ const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.h
     v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
     v.created_by, v.created_at, v.updated_by, v.updated_at, v.secret_changed_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only,
     v.site_id, s.name AS site_name
-  FROM vault_items v JOIN sites s ON s.id = v.site_id LEFT JOIN hosts h ON h.id = v.host_id`;
+  FROM vault_items v JOIN sites s ON s.id = v.site_id LEFT JOIN hosts h ON h.id = v.host_id AND NOT site_hidden($1, h.site_id)`;
 
 export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; rollout: CertRollout; passwordMaxDays?: number }): Promise<void> {
   const { pool, crypto } = opts;
@@ -122,7 +122,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const hostSite = b.site_id || !b.host_id ? undefined
       : (await pool.query<{ site_id: string }>('SELECT h.site_id FROM hosts h JOIN site_admins a ON a.site_id = h.site_id AND a.sub = $2 WHERE h.id = $1', [b.host_id, req.user!.sub])).rows[0]?.site_id;
     const siteId = await siteForNewItem(pool, req.user!.sub, b.site_id ?? hostSite);
-    await assertHostLink(pool, b.host_id, siteId);
+    await assertHostLink(pool, b.host_id, siteId, req.user!.sub);
     const { meta, pem } = extractCert(b);
     const secret: Record<string, string> = {};
     for (const key of SECRET_KEYS) { const v = b.secret[key]; if (v) secret[key] = v; }
@@ -223,7 +223,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const cur = (await pool.query<{ kind: string; name: string; username: string; url: string; description: string; host_id: string | null; tags: string[]; site_id: string }>(
       'SELECT kind, name, username, url, description, host_id, tags, site_id FROM vault_items WHERE id = $1', [id])).rows[0];
     if (!cur) throw notFound();
-    if (b.host_id !== cur.host_id) await assertHostLink(pool, b.host_id, cur.site_id);
+    if (b.host_id !== cur.host_id) await assertHostLink(pool, b.host_id, cur.site_id, req.user!.sub);
     if (b.password !== undefined && cur.kind !== 'password') throw new HttpError(400, 'Ein Kennwort gibt es nur bei Einträgen der Art Kennwort', 'vault_secret_kind');
     if (b.text !== undefined && cur.kind !== 'note') throw new HttpError(400, 'Einen Inhalt gibt es nur bei Notizen', 'vault_secret_kind');
     const newSecret = b.password !== undefined ? { field: 'password', value: b.password } : b.text !== undefined ? { field: 'text', value: b.text } : null;

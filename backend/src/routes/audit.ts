@@ -5,7 +5,7 @@ import { writeAudit } from '../audit.js';
 import { loadChain, verifyRows, writeCheckpoint, type AuditKey } from '../auditChain.js';
 import { APP_VERSION } from '../config.js';
 import { mustUser } from '../auth.js';
-import { auditFilter, isMainPerson } from '../sites.js';
+import { auditFilter } from '../sites.js';
 import { HttpError, pagination } from '../util.js';
 
 export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; auditKey?: AuditKey | null }): Promise<void> {
@@ -38,7 +38,7 @@ export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; a
 
   // Export für die Prüfung außerhalb der Werkbank (scripts/verify-audit.mjs): JSON Lines mit allen gehashten Feldern
   app.get('/api/audit/export', { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async (req, reply) => {
-    if (!(await isMainPerson(pool, mustUser(req)))) throw new HttpError(403, 'Das vollständige Protokoll exportieren nur Admins der Haupt-Dienststelle.', 'site_main_only');
+    if (!mustUser(req).main) throw new HttpError(403, 'Das vollständige Protokoll exportieren nur Admins der Haupt-Dienststelle.', 'site_main_only');
     const { rows, anchors } = await loadChain(pool);
     await writeAudit(pool, req, { action: 'audit.export', entityType: 'system', entityId: 'audit_log', details: { entries: rows.length } });
     const stamp = new Date().toISOString();

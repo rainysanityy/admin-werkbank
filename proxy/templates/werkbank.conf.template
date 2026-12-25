@@ -123,7 +123,7 @@ server {
     include /etc/nginx/snippets/security-headers.conf;
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
     limit_req zone=api burst=20 nodelay;
-    client_max_body_size 16k;
+    client_max_body_size 256k;
     limit_except GET POST { deny all; }
     proxy_read_timeout 15s;
     proxy_pass http://wb_backend;

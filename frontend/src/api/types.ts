@@ -95,7 +95,11 @@ export interface SiteEntry { id: string; name: string; active: boolean; mine: bo
   /** alle anderen Rollen (User-Help-Desk, Abteilungsleiter, Externe) */
   members: (SitePerson & { added_by: string; added_at: string })[] }
 /** main = darf alle Dienststellen verwalten */
-export interface SiteAdminData { sites: SiteEntry[]; people: SitePerson[]; staff: SitePerson[]; synced: boolean; main: boolean; me: string }
+export interface SiteAdminData { sites: SiteEntry[]; people: SitePerson[]; staff: SitePerson[]; synced: boolean; main: boolean; me: string;
+  /** Personen der Haupt-Dienststelle und ihre Sicht auf die anderen (nur für Admins, die alles sehen) */
+  views: SiteView[]; portalViews: string | null }
+/** own = hier eingestellt, portal = vom Portal vorgegeben (null = keine Einschränkung), sees = was daraus folgt (ohne die eigenen) */
+export interface SiteView { sub: string; name: string; username: string; admin: boolean; assigned: string[]; own: string[] | null; portal: string[] | null; sees: string[] }
 export interface HostOrder { host_ids: string[]; favorites: string[] }
 
 export interface AuditEntry {
@@ -440,7 +444,9 @@ export interface OffInventory {
 }
 export interface Offboarding {
   id: string; site_id: string; site_name: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
-  note: string; status: 'active' | 'done' | 'cancelled'; close_note: string; open_at_close: Record<string, number> | null;
+  note: string; status: 'active' | 'done' | 'cancelled'; close_note: string;
+  /** Sicht der lesenden Person ist eingeschränkt: an anderen Dienststellen kann noch etwas offen sein */
+  partial?: boolean; open_at_close: Record<string, number> | null;
   created_by: string; created_at: string; closed_by: string; closed_at: string | null; version: number; total: number; done: number;
   phases?: { phase: OffPhase; total: number; done: number }[]; open?: Partial<Record<OffInventoryKind | 'steps', number>> | null;
   steps?: OffStep[]; inventory?: OffInventory | null; can?: { tasks: boolean; docs: boolean; account: boolean };
