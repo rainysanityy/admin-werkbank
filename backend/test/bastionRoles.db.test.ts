@@ -120,6 +120,29 @@ describe.skipIf(!HOST)('Infrastruktur je Rolle', () => {
     expect((await pool.query('SELECT 1 FROM bastion_role_members WHERE sub = $1', [UWE])).rowCount).toBe(0);
   });
 
+  it('Dienststelle direkt beim Vergeben der Rolle, auch vor der ersten Anmeldung und nach einem Rollenwechsel', async () => {
+    const NEU = id(6);
+    const main = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]!.id;
+    const at = async (t: string) => (await pool.query<{ site_id: string }>(`SELECT site_id FROM ${t} WHERE sub = $1`, [NEU])).rows.map((r) => r.site_id);
+    const put = () => call('PUT', `/api/sites/people/${NEU}`, { sites: [main], view: { all: true } });
+    try {
+      expect(await put()).toMatchObject({ status: 400, body: { error: 'site_person_unknown' } });
+      expect((await call('PUT', `/api/admin/users/${NEU}/access`, { access: 'uhd' })).status).toBe(200);
+      await grant('proxy|uhd');
+      expect(G('/Bastion/proxy')).not.toContain(NEU);
+      expect((await put()).status).toBe(200);
+      expect([await at('site_members'), await at('site_admins')]).toEqual([[main], []]);
+      expect((await call('GET', '/api/sites')).body).toMatchObject({ userAdmin: true });
+      // Ohne neue Anmeldung wird aus dem Help-Desk ein Admin: Die Zuordnung landet bei den Admins
+      expect((await call('PUT', `/api/admin/users/${NEU}/access`, { access: 'admin' })).status).toBe(200);
+      expect(await at('site_members')).toEqual([]);
+      expect((await put()).status).toBe(200);
+      expect([await at('site_members'), await at('site_admins')]).toEqual([[], [main]]);
+    } finally {
+      for (const t of ['site_members', 'site_admins', 'site_view_limits', 'werkbank_people']) await pool.query(`DELETE FROM ${t} WHERE sub = $1`, [NEU]);
+    }
+  });
+
   it('andere Dienststellen bekommen nichts über die Rolle; Austragen aus der Haupt-Dienststelle entzieht sofort', async () => {
     const main = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]!.id;
     await pool.query('DELETE FROM site_members WHERE sub = $1 AND site_id = $2', [ULLA, main]);

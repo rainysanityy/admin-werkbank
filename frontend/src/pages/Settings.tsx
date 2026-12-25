@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
-import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
+import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, HardeningData, NoticeLevel, PublicStatus, SiteAdminData, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
 import { StatusView } from './PublicStatus';
 import { CertificateAdmin } from './AdminCertificate';
 import { SitesAdmin } from './AdminSites';
 import { RolesAdminView } from './RolesAdmin';
 import AuditLog from './AuditLog';
+import { SiteAccessCell, SiteAccessDialog, SiteAccessFields, saveSiteAccess, siteAccessOf, sitesOf, type SiteAccessValue, type SitePersonRef } from '../components/SiteAccess';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -18,7 +19,7 @@ import { HeapPanel } from './hardening/HeapHardening';
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
 type BastionApp = { name: string; title: string; group: string };
-type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access' | 'bastion'; access?: Access; app?: BastionApp; enabled?: boolean };
+type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access' | 'bastion'; access?: Access; app?: BastionApp; enabled?: boolean; /** Dienststellen, beim Vergeben eines Zugangs gleich mit abgefragt */ sites?: SiteAccessValue };
 
 const CONFIRM: Record<Pending['action'], (p: Pending) => { title: string; text: string; button: string }> = {
   password: (p) => ({ title: 'Kennwort zurücksetzen?', text: `${p.user.name} erhält ein temporäres Kennwort und muss bei der nächsten Anmeldung ein eigenes vergeben. Alle Sitzungen werden beendet.`, button: 'Zurücksetzen' }),
@@ -36,7 +37,9 @@ const CONFIRM: Record<Pending['action'], (p: Pending) => { title: string; text: 
     button: p.enabled ? 'Vergeben' : 'Entziehen' }),
 };
 
-function UserRow({ u, self, apps, onAction, onDelete }: { u: AdminUser; self: boolean; apps: BastionApp[]; onAction: (p: Pending) => void; onDelete: (u: AdminUser) => void }) {
+const siteRef = (u: AdminUser): SitePersonRef => ({ sub: u.id, name: u.name, admin: u.access === 'admin' });
+
+function UserRow({ u, self, apps, sites, onSites, onAction, onDelete }: { u: AdminUser; self: boolean; apps: BastionApp[]; sites: SiteAdminData | null; onSites: (u: AdminUser) => void; onAction: (p: Pending) => void; onDelete: (u: AdminUser) => void }) {
   const member = u.access !== 'none';
   return (
     <tr className={u.enabled ? '' : 'row-muted'}>
@@ -49,6 +52,7 @@ function UserRow({ u, self, apps, onAction, onDelete }: { u: AdminUser; self: bo
           onChange={(e) => onAction({ user: u, action: 'access', access: e.target.value as Access })}>
           {(['admin', 'uhd', 'lead', 'extern', 'none'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
         </select>
+        {sites && member ? <SiteAccessCell p={siteRef(u)} data={sites} onEdit={() => onSites(u)} /> : null}
       </td>
       {apps.map((a) => {
         const on = !!u.bastion?.includes(a.name);
@@ -85,10 +89,12 @@ function UserRow({ u, self, apps, onAction, onDelete }: { u: AdminUser; self: bo
 const EMPTY_NEW = { username: '', firstName: '', lastName: '', email: '', access: 'none' as Access };
 
 /** Konto anlegen: ohne Werkbank-Zugang (Standard) oder direkt mit Admin/UHD; temporäres Kennwort wird einmal angezeigt. */
-function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (u: CreatedUser, name: string) => void }) {
+function NewUserDialog({ open, sites, onClose, onCreated }: { open: boolean; sites: SiteAdminData | null; onClose: () => void; onCreated: (u: CreatedUser, name: string, siteError: string | null) => void }) {
   const [f, setF] = useState(EMPTY_NEW);
+  const [site, setSite] = useState<SiteAccessValue>({ ids: [], all: true, picked: [] });
+  const askSites = f.access !== 'none' ? sites : null;
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { if (open) { setF(EMPTY_NEW); setError(null); } }, [open, setError]);
+  useEffect(() => { if (open) { setF(EMPTY_NEW); setError(null); if (sites) setSite(siteAccessOf(null, sites)); } }, [open, setError]);
   const set = (k: keyof typeof EMPTY_NEW) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const suggest = () => {
     if (f.username || !f.firstName || !f.lastName) return;
@@ -98,9 +104,13 @@ function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
   const submit = async () => {
     let created: CreatedUser | null = null;
     const ok = await save(async () => { created = await api.post<CreatedUser>('/api/admin/users', f); }, 'Konto angelegt');
-    if (ok && created) onCreated(created, `${f.firstName} ${f.lastName}`.trim());
+    if (!ok || !created) return;
+    // Das Konto gibt es schon: Schlägt die Zuordnung fehl, trotzdem das Kennwort zeigen und darauf hinweisen
+    const done: CreatedUser = created;
+    const siteError = askSites ? await saveSiteAccess(done.id, site, askSites).then(() => null, (e: unknown) => (e as Error).message) : null;
+    onCreated(done, `${f.firstName} ${f.lastName}`.trim(), siteError);
   };
-  const valid = f.firstName.trim() && f.lastName.trim() && /^[a-z0-9][a-z0-9._-]{1,59}$/.test(f.username.trim().toLowerCase());
+  const valid = f.firstName.trim() && f.lastName.trim() && /^[a-z0-9][a-z0-9._-]{1,59}$/.test(f.username.trim().toLowerCase()) && (!askSites || site.ids.length > 0);
   return (
     <Dialog open={open} title="Nutzer anlegen" onClose={onClose}
       actions={<>
@@ -121,6 +131,7 @@ function NewUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
             {(['none', 'extern', 'lead', 'uhd', 'admin'] as Access[]).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
           </select>
           <span className="supporting">{f.access === 'none' ? 'Das Konto kann sich im Service-Portal anmelden, in der Werkbank aber nichts sehen.' : f.access === 'extern' ? 'Für Dienstleister und Partner: sieht nur die Seiten und Werkzeuge, die unter Einstellungen → Rollen für Externe freigegeben sind – nie Vault, Protokoll, Einstellungen oder Abteilungs-Links. TOTP-Einrichtung beim ersten Login.' : f.access === 'lead' ? 'Sieht nur die Werkzeuge, die unter Werkzeuge → Berechtigungen für Abteilungsleiter freigegeben sind. TOTP-Einrichtung beim ersten Login.' : 'Bei der ersten Anmeldung muss zusätzlich die Authenticator-App eingerichtet werden.'}</span></div>
+        {askSites ? <SiteAccessFields p={{ sub: '', name: 'die Person', admin: f.access === 'admin' }} data={askSites} value={site} onChange={setSite} /> : null}
       </form>
       <p className="body-s muted mb-0">Keycloak verlangt bei der ersten Anmeldung ein eigenes Kennwort. Das temporäre Kennwort wird nur einmal angezeigt und nicht protokolliert.</p>
     </Dialog>
@@ -176,8 +187,12 @@ function RegistrationInfo() {
 }
 
 function Users() {
-  const { me } = useAuth();
+  const { me, refresh } = useAuth();
   const snack = useSnackbar();
+  const siteData = useApi(() => api.get<SiteAdminData>('/api/sites'), []);
+  const [params, setParams] = useSearchParams();
+  const siteFilter = params.get('dienststelle') ?? '';
+  const [siteEdit, setSiteEdit] = useState<AdminUser | null>(null);
   const [late, setLate] = useState(false);
   const status = useApi(() => api.get<{ enabled: boolean; bastion?: { url: string; group: string; apps: BastionApp[] } | null }>('/api/admin/users/status'), []);
   const apps = status.data?.bastion?.apps ?? [];
@@ -185,7 +200,7 @@ function Users() {
   const [term, setTerm] = useState('');
   const list = useApi(() => (status.data?.enabled ? api.get<AdminUserList>('/api/admin/users', { q: term }) : Promise.resolve(null)), [status.data?.enabled, term]);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [tempPw, setTempPw] = useState<{ name: string; pw: string; created?: boolean; warn?: string[]; username?: string; access?: Access } | null>(null);
+  const [tempPw, setTempPw] = useState<{ name: string; pw: string; created?: boolean; warn?: string[]; username?: string; access?: Access; siteError?: string | null } | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const { busy, error, save, setError } = useSaver();
@@ -193,7 +208,7 @@ function Users() {
   if (status.data && !status.data.enabled) {
     return (
       <EmptyState icon="users_group" title="Nutzerverwaltung ist noch nicht eingerichtet">
-        <p className="muted">Dafür braucht die Werkbank einen eigenen Keycloak-Client mit minimalen Rechten. Einrichten mit <code>WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs</code> – siehe Installationsanleitung, Abschnitt „Nutzerverwaltung“.</p>
+        <p className="muted">Dafür braucht die Werkbank einen eigenen Keycloak-Client mit minimalen Rechten. Einrichten mit <code>WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs</code> – siehe Installationsanleitung, Abschnitt „Nutzerverwaltung“. Wer zu welcher Dienststelle gehört, legen Sie bis dahin unter <Link to="/einstellungen/standorte">Dienststellen</Link> fest.</p>
       </EmptyState>
     );
   }
@@ -213,13 +228,19 @@ function Users() {
       else {
         const r = await api.put<{ bastionPending?: boolean }>(`${base}/access`, { access: pending.access });
         setLate(!!r.bastionPending);
+        if (sites && pending.sites) await saveSiteAccess(u.id, pending.sites, sites);
       }
     }, { password: 'Kennwort zurückgesetzt', otp: 'Zweiter Faktor zurückgesetzt', logout: 'Sitzungen beendet', disable: 'Konto gesperrt', enable: 'Konto entsperrt', access: 'Zugang geändert',
       bastion: `Zugang zu „${pending.app?.title ?? ''}“ ${pending.enabled ? 'vergeben' : 'entzogen'}` }[action]);
-    if (ok) { setPending(null); list.reload(); }
+    if (ok) { setPending(null); list.reload(); if (action === 'access') siteData.reload(); }
   };
   const c = pending ? CONFIRM[pending.action](pending) : null;
-  const users = list.data?.users ?? [];
+  const sites = siteData.data?.userAdmin ? siteData.data : null;
+  const all = list.data?.users ?? [];
+  const users = !sites || !siteFilter || term ? all : all.filter((u) => {
+    const own = sitesOf(siteRef(u), sites);
+    return siteFilter === 'ohne' ? !own.length : own.some((s) => s.id === siteFilter);
+  });
 
   return (
     <>
@@ -234,7 +255,17 @@ function Users() {
         </form>
       </div>
       <RegistrationInfo />
-      <ErrorBanner error={list.error ?? status.error} />
+      {sites && !term ? (
+        <div className="row wrap">
+          <select className="select site-pick" aria-label="Nach Dienststelle filtern" value={siteFilter} onChange={(e) => setParams(e.target.value ? { dienststelle: e.target.value } : {}, { replace: true })}>
+            <option value="">Alle Dienststellen</option>
+            {sites.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <option value="ohne">Ohne Dienststelle</option>
+          </select>
+          {sites.portalViews ? <span className="body-s muted">Was Sie <a href={sites.portalViews} target="_blank" rel="noopener noreferrer">im Service-Portal</a> an der Sicht einschränken, gilt auch hier.</span> : null}
+        </div>
+      ) : null}
+      <ErrorBanner error={list.error ?? status.error ?? siteData.error} />
       {late ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Keycloak hat nicht alle Infrastruktur-Rechte der Rolle übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach hier prüfen.</div> : null}
       {term ? <p className="body-s muted">Suchergebnis für „{term}“ – auch Konten ohne Werkbank-Zugang. <button className="btn text small" onClick={() => { setQ(''); setTerm(''); }}>Zurück zu den Mitgliedern</button></p> : null}
       {list.loading && !list.data ? <ListSkeleton rows={4} /> : null}
@@ -242,30 +273,33 @@ function Users() {
       {users.length ? (
         <div className="table-wrap">
           <table className="data users-table">
-            <thead><tr><th>Konto</th><th>Werkbank-Zugang</th>{apps.map((a) => <th key={a.name} title={`Zugang über den vCenter-Bastion (Gruppe ${a.group})`}>{a.title}</th>)}<th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
-            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} onAction={(p) => { setError(null); setPending(p); }} onDelete={setDeleting} />)}</tbody>
+            <thead><tr><th>Konto</th><th>{sites ? 'Zugang und Dienststellen' : 'Werkbank-Zugang'}</th>{apps.map((a) => <th key={a.name} title={`Zugang über den vCenter-Bastion (Gruppe ${a.group})`}>{a.title}</th>)}<th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
+            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} sites={sites} onSites={setSiteEdit} onAction={(p) => { setError(null); setPending(sites && p.action === 'access' && p.access !== 'none' ? { ...p, sites: siteAccessOf(siteRef(p.user), sites) } : p); }} onDelete={setDeleting} />)}</tbody>
           </table>
         </div>
       ) : null}
       <p className="body-s muted">Kennwort, 2FA und Sperre nur für Konten mit Werkbank-Zugang; alle anderen verwaltet das Service-Portal. Löschen geht für Konten mit Werkbank-Zugang und für hier angelegte Konten. Das eigene Konto und der letzte Admin sind geschützt. Jede Änderung steht im Protokoll.</p>
+      {siteEdit && sites ? <SiteAccessDialog p={siteRef(siteEdit)} data={sites} onClose={(c) => { setSiteEdit(null); if (c) { siteData.reload(); refresh(); } }} /> : null}
       <DeleteUserDialog user={deleting} onClose={() => setDeleting(null)}
         onDeleted={(r) => { setDeleting(null); if (r.tasks) snack(`${r.tasks} offene Aufgabe${r.tasks === 1 ? '' : 'n'} ohne Zuständige`); list.reload(); }} />
 
       <Dialog open={!!pending} title={c?.title ?? ''} onClose={() => setPending(null)}
         actions={<>
           <button className="btn text" onClick={() => setPending(null)}>Abbrechen</button>
-          <button className={`btn ${pending?.action === 'disable' || pending?.access === 'none' || (pending?.action === 'bastion' && !pending.enabled) ? 'danger' : 'filled'}`} disabled={busy} onClick={() => void run()}>{c?.button}</button>
+          <button className={`btn ${pending?.action === 'disable' || pending?.access === 'none' || (pending?.action === 'bastion' && !pending.enabled) ? 'danger' : 'filled'}`} disabled={busy || (!!pending?.sites && !pending.sites.ids.length)} onClick={() => void run()}>{c?.button}</button>
         </>}>
         <ErrorBanner error={error} />
         <p className="body-m mt-0">{c?.text}</p>
+        {pending?.sites && sites ? <SiteAccessFields p={{ ...siteRef(pending.user), admin: pending.access === 'admin' }} data={sites} value={pending.sites} onChange={(v) => setPending({ ...pending, sites: v })} /> : null}
       </Dialog>
-      <NewUserDialog open={creating} onClose={() => setCreating(false)}
-        onCreated={(u, name) => { setCreating(false); setTempPw({ name, pw: u.temporaryPassword, created: true, warn: u.unexpected, username: u.username, access: u.access }); setQ(u.username); setTerm(u.username); }} />
+      <NewUserDialog open={creating} sites={sites} onClose={() => setCreating(false)}
+        onCreated={(u, name, siteError) => { setCreating(false); siteData.reload(); setTempPw({ siteError, name, pw: u.temporaryPassword, created: true, warn: u.unexpected, username: u.username, access: u.access }); setQ(u.username); setTerm(u.username); }} />
       <Dialog open={!!tempPw} title={tempPw?.created ? 'Konto angelegt' : 'Temporäres Kennwort'} onClose={() => setTempPw(null)}
         actions={<>
           {tempPw?.created ? <Link className="btn tonal" to={`/werkzeuge/onboarding?neu=${encodeURIComponent(tempPw.username ?? '')}&name=${encodeURIComponent(tempPw.name)}&role=${tempPw.access === 'none' || tempPw.access === 'extern' ? 'uhd' : tempPw.access ?? 'uhd'}`}><Icon name="rocket" size={20} /> Onboarding starten</Link> : null}
           <button className="btn filled" onClick={() => setTempPw(null)}>Fertig</button></>}>
         {tempPw?.warn?.length ? <div className="banner tone-error" role="alert"><Icon name="warning" />Das Konto hat mehr Rechte als vergeben ({tempPw.warn.join(', ')}) – Standardrollen des Realms prüfen.</div> : null}
+        {tempPw?.siteError ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Die Dienststelle wurde nicht gespeichert: {tempPw.siteError} Bitte in der Liste über „Ändern“ nachholen.</div> : null}
         <p className="body-m mt-0">{tempPw?.created ? 'Temporäres Kennwort für ' : 'Für '}<strong>{tempPw?.name}</strong>. Es wird nur jetzt angezeigt – bitte persönlich oder telefonisch weitergeben, nicht per E-Mail.</p>
         <div className="row secret-row">
           <code className="secret mono">{tempPw?.pw}</code>

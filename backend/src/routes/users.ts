@@ -32,6 +32,15 @@ import type { BastionRoles } from '../bastionRoles.js';
 
 const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
+/** Name und Rolle eines Kontos aus Keycloak: Dienststellen lassen sich so schon vor der ersten Anmeldung zuordnen. null = kein Werkbank-Zugang */
+export async function kcPerson(kc: KeycloakAdmin, id: string): Promise<{ username: string; name: string; role: Exclude<WerkbankAccess, 'none'> } | null> {
+  const [admins, uhd, lead, extern] = await Promise.all([WERKBANK_GROUPS.admin, WERKBANK_GROUPS.uhd, WERKBANK_GROUPS.lead, WERKBANK_GROUPS.extern].map((g) => kc.groupMemberIds(g)));
+  const role = accessFromGroups(id, admins!, uhd!, lead, extern);
+  if (role === 'none') return null;
+  const u = await kc.getUser(id);
+  return { username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, role };
+}
+
 export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[]; bastion?: BastionApps | null; bastionRoles?: BastionRoles | null }) {
   const { pool, kc } = opts;
   const bastion = opts.bastion ?? null;

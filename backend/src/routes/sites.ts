@@ -12,6 +12,7 @@
  *  - Wer zur Haupt-Dienststelle gehört, sieht alle anderen, außer die Sicht ist eingeschränkt (site_view_limits, Migration 067):
  *    hier je Person oder im Portal, es gilt die engere. Einschränken und freigeben können nur Admins, die selbst alles sehen, und nie
  *    für sich selbst; so bleibt immer jemand, der es ändern kann. Eingeschränkte Admins verwalten nur noch ihre eigenen Dienststellen.
+ *  - Einstellungen → Nutzer setzt Dienststellen und Sicht einer Person in einem Schritt (PUT /api/sites/people/:sub); es gelten dieselben Regeln.
  *  - Die Haupt-Dienststelle verwaltet alle Dienststellen. Admins der anderen sehen und ändern nur ihre eigenen; über die
  *    Zuordnung kommt also niemand an die Haupt-Dienststelle, den nicht einer ihrer Admins einträgt.
  *  - Jede Änderung steht im Protokoll und in der Glocke der betroffenen Admins.
@@ -23,7 +24,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { LOW_STOCK_SQL, notify } from '../notify.js';
-import { claimFirstSites, isMainPerson, seesAll, siteAndMain } from '../sites.js';
+import { claimFirstSites, seesAll, siteAndMain } from '../sites.js';
 import type { PortalSites } from '../portalSites.js';
 import { requireAdmin } from '../toolAccess.js';
 import type { DbClient } from '../db.js';
@@ -41,7 +42,7 @@ const idOf = (req: { params: unknown }) => uuid.parse((req.params as { id: strin
 const nameTaken = (err: unknown) => ((err as { code?: string }).code === '23505'
   ? new HttpError(409, 'Eine Dienststelle mit diesem Namen gibt es schon.', 'site_exists') : err);
 
-export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; portalUrl?: string | null; portal?: PortalSites | null; onMembers?: () => unknown }): Promise<void> {
+export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; portalUrl?: string | null; portal?: PortalSites | null; person?: (sub: string) => Promise<{ username: string; name: string; role: string } | null>; onMembers?: () => unknown }): Promise<void> {
   const { pool } = opts;
   const portal = opts.portal ?? null;
   const admin = { preHandler: requireAdmin };
@@ -96,11 +97,41 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
     ]);
     return {
       sites: sites.rows.map(({ portal_id, ...s }) => ({ ...s, portal_link: portal_id && portal ? portal.link(portal_id) : null })),
-      people: people.rows, staff: staff.rows, synced: fromPortal, ticketsystem: !!portal, main, me: u.sub,
+      people: people.rows, staff: staff.rows, synced: fromPortal, ticketsystem: !!portal, main, userAdmin: main && !!opts.person, me: u.sub,
       views: main ? await views() : [],
       portalViews: main && fromPortal && opts.portalUrl ? `${opts.portalUrl.replace(/\/$/, '')}/admin/rollen` : null,
     };
   });
+
+  /** Sicht aus der Werkbank setzen (ohne Prüfung, in der Transaktion des Aufrufers); liefert die Namen der freigegebenen Dienststellen */
+  const setView = async (c: DbClient, by: string, sub: string, v: { all: boolean; sites: string[] }): Promise<string[]> => {
+    await c.query("DELETE FROM site_view_limits WHERE sub = $1 AND source = 'werkbank'", [sub]);
+    if (v.all) return [];
+    await c.query("INSERT INTO site_view_limits (sub, source, set_by) VALUES ($1, 'werkbank', $2)", [sub, by]);
+    return (await c.query<{ name: string }>(
+      `WITH g AS (INSERT INTO site_view_grants (sub, source, site_id) SELECT $1, 'werkbank', id FROM sites WHERE id = ANY($2::uuid[]) AND NOT is_main RETURNING site_id)
+       SELECT s.name FROM sites s JOIN g ON g.site_id = s.id ORDER BY s.sort_order, lower(s.name)`, [sub, v.sites])).rows.map((r) => r.name);
+  };
+  const reportView = async (req: FastifyRequest, sub: string, person: { name: string; username: string }, all: boolean, names: string[]) => {
+    const u = mustUser(req);
+    await writeAudit(pool, req, { action: 'site.view', entityType: 'user', entityId: person.username || sub, details: all ? { all: true } : { sites: names.join(', ') || 'keine' } });
+    await notify(pool, { audience: 'admin', kind: 'site.admin', severity: 'info', link: '/einstellungen/standorte', body: `Geändert von ${u.name || u.username}.`,
+      title: all ? `${person.name} sieht wieder alle Dienststellen` : names.length ? `${person.name} sieht von den anderen Dienststellen nur noch: ${names.join(', ')}` : `${person.name} sieht keine andere Dienststelle mehr` });
+  };
+  const tellAdminChange = (id: string, site: string, person: string, by: string, add: boolean) => tellAdmins(id, add
+    ? { title: `${person} ist jetzt Admin an der Dienststelle ${site}`, body: `Eingetragen von ${by}. Sieht damit Vault und Lager dieser Dienststelle.` }
+    : { title: `${person} ist nicht mehr Admin an der Dienststelle ${site}`, body: `Entfernt von ${by}.` });
+  /** Darf dieser Admin ausgetragen werden? admins = Anzahl vorher; die Dienststelle ist gesperrt (FOR UPDATE) */
+  const assertAdminLeaves = async (c: DbClient, id: string, site: { name: string; is_main: boolean }, admins: number, sub: string) => {
+    if (admins === 1) {
+      if (site.is_main) throw new HttpError(409, 'Der letzte Admin der Haupt-Dienststelle kann nicht entfernt werden.', 'site_last_admin');
+      const used = await c.query(`SELECT 1 FROM vault_items WHERE site_id = $1 UNION ALL SELECT 1 FROM vault_transfers WHERE to_site = $1 AND status = 'pending' LIMIT 1`, [id]);
+      if (used.rowCount) throw new HttpError(409, `Der letzte Admin einer Dienststelle mit Vault-Einträgen kann nicht entfernt werden (${site.name}).`, 'site_last_admin');
+    }
+    if (site.is_main && !(await c.query('SELECT 1 FROM site_admins a WHERE a.site_id = $1 AND a.sub <> $2 AND NOT EXISTS (SELECT 1 FROM site_view_limits l WHERE l.sub = a.sub) LIMIT 1', [id, sub])).rowCount) {
+      throw new HttpError(409, 'Das ist der letzte Admin, der alle Dienststellen sieht. Bitte zuerst einer anderen Person die ganze Sicht geben.', 'site_last_admin');
+    }
+  };
 
   /** Personen der Haupt-Dienststelle und was sie von den anderen sehen: own = hier eingestellt, portal = aus dem Portal (null = keine Einschränkung) */
   const views = async () => (await pool.query(
@@ -114,41 +145,75 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
        LEFT JOIN werkbank_people w ON w.sub = p.sub
       WHERE w.role IS NULL OR (w.role = 'admin') = p.admin ORDER BY lower(w.name)`)).rows;
 
-  app.put('/api/sites/views/:sub', { ...admin, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+  /**
+   * Dienststellen einer Person und ihre Sicht auf die anderen in einem Schritt (Einstellungen → Nutzer).
+   * Admins stehen in site_admins, alle anderen Rollen in site_members. view gilt nur für Personen der Haupt-Dienststelle.
+   */
+  app.put('/api/sites/people/:sub', { ...admin, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const u = mustUser(req);
     const sub = z.string().min(1).max(100).parse((req.params as { sub: string }).sub);
-    const b = z.object({ all: z.boolean(), sites: z.array(uuid).max(MAX_SITES).default([]) }).strict().parse(req.body);
-    const denied = async (reason: string) => writeAudit(pool, req, { action: 'site.view', entityType: 'user', entityId: sub, outcome: 'denied', details: { reason } });
-    if (sub === u.sub) {
+    const b = z.object({ sites: z.array(uuid).max(MAX_SITES), view: z.object({ all: z.boolean(), sites: z.array(uuid).max(MAX_SITES).default([]) }).strict().optional() }).strict().parse(req.body);
+    const denied = async (reason: string) => writeAudit(pool, req, { action: 'site.person', entityType: 'user', entityId: sub, outcome: 'denied', details: { reason } });
+    if (sub === u.sub && b.view) {
       await denied('self');
       throw new HttpError(403, 'Die eigene Sicht kann nur eine andere Admin-Person ändern.', 'site_view_self');
     }
+    // Mit Nutzerverwaltung gilt die Rolle aus Keycloak, auch wenn sich die Person noch nie oder seit einem Rollenwechsel nicht angemeldet hat
+    const current = opts.person ? await opts.person(sub) : undefined;
+    if (current === null) throw new HttpError(400, 'Dieses Konto hat keinen Werkbank-Zugang. Bitte zuerst eine Rolle vergeben.', 'site_person_unknown');
+    type Site = { id: string; name: string; is_main: boolean; assigned: boolean; admins: number };
     const c = await pool.connect();
-    let person = { name: '', username: '' };
-    let names: string[] = [];
+    let person: { name: string; username: string; role: string };
+    let added: Site[] = [];
+    let removed: Site[] = [];
+    let seen: string[] | null = null;
     try {
       await c.query('BEGIN');
-      // Nacheinander, damit sich zwei Admins nicht gleichzeitig gegenseitig einschränken
       await c.query("SELECT pg_advisory_xact_lock(hashtext('werkbank.sites.views'))");
+      await c.query('SELECT 1 FROM sites ORDER BY id FOR UPDATE');
       if (!(await manager(c, u.sub))) throw new HttpError(403, 'Das können nur Admins der Haupt-Dienststelle, die alle Dienststellen sehen.', 'site_main_only');
+      if (current) {
+        await c.query(`INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1, $2, $3, $4)
+          ON CONFLICT (sub) DO UPDATE SET role = EXCLUDED.role WHERE werkbank_people.role <> EXCLUDED.role`, [sub, current.username.slice(0, 120), current.name.slice(0, 160), current.role]);
+      }
       const p = (await c.query<{ name: string; username: string; role: string }>('SELECT name, username, role FROM werkbank_people WHERE sub = $1', [sub])).rows[0];
-      if (!p || !(await isMainPerson(c, { role: p.role, sub }))) throw new HttpError(400, 'Diese Person gehört nicht zur Haupt-Dienststelle.', 'site_view_person');
+      if (!p) throw new HttpError(400, 'Diese Person war noch nie in der Werkbank angemeldet.', 'site_person_unknown');
       person = p;
-      await c.query("DELETE FROM site_view_limits WHERE sub = $1 AND source = 'werkbank'", [sub]);
-      if (!b.all) {
-        await c.query("INSERT INTO site_view_limits (sub, source, set_by) VALUES ($1, 'werkbank', $2)", [sub, u.username]);
-        names = (await c.query<{ name: string }>(
-          `WITH g AS (INSERT INTO site_view_grants (sub, source, site_id) SELECT $1, 'werkbank', id FROM sites WHERE id = ANY($2::uuid[]) AND NOT is_main RETURNING site_id)
-           SELECT s.name FROM sites s JOIN g ON g.site_id = s.id ORDER BY s.sort_order, lower(s.name)`, [sub, b.sites])).rows.map((r) => r.name);
+      const table = p.role === 'admin' ? 'site_admins' : 'site_members';
+      const sites = (await c.query<Site>(
+        `SELECT s.id, s.name, s.is_main, EXISTS (SELECT 1 FROM ${table} x WHERE x.site_id = s.id AND x.sub = $1) AS assigned,
+                (SELECT count(*)::int FROM site_admins a WHERE a.site_id = s.id) AS admins FROM sites s ORDER BY s.sort_order, lower(s.name)`, [sub])).rows;
+      if (b.sites.some((id) => !sites.some((s) => s.id === id))) throw new HttpError(400, 'Diese Dienststelle gibt es nicht mehr. Bitte die Seite neu laden.', 'site_unknown');
+      added = sites.filter((s) => !s.assigned && b.sites.includes(s.id));
+      removed = sites.filter((s) => s.assigned && !b.sites.includes(s.id));
+      if (sub === u.sub && added.some((s) => s.admins)) {
+        await denied('self');
+        throw new HttpError(403, 'Sie können sich nicht selbst eintragen. Bitte eine andere Admin-Person darum.', 'site_self');
+      }
+      if (table === 'site_admins') for (const s of removed) await assertAdminLeaves(c, s.id, s, s.admins, sub);
+      if (removed.length) await c.query(`DELETE FROM ${table} WHERE sub = $1 AND site_id = ANY($2::uuid[])`, [sub, removed.map((s) => s.id)]);
+      if (added.length) await c.query(`INSERT INTO ${table} (site_id, sub, added_by) SELECT unnest($2::uuid[]), $1, $3`, [sub, added.map((s) => s.id), u.username]);
+      if (b.view) {
+        if (!sites.some((s) => s.is_main && b.sites.includes(s.id))) throw new HttpError(400, 'Eine Sicht auf andere Dienststellen gibt es nur für Personen der Haupt-Dienststelle.', 'site_view_person');
+        const old = (await c.query<{ ids: string[] }>(`SELECT ARRAY(SELECT g.site_id::text FROM site_view_grants g WHERE g.sub = l.sub AND g.source = l.source) AS ids
+          FROM site_view_limits l WHERE l.sub = $1 AND l.source = 'werkbank'`, [sub])).rows[0]?.ids;
+        const want = b.view.all ? undefined : sites.filter((s) => !s.is_main && b.view!.sites.includes(s.id)).map((s) => s.id);
+        if ([...(old ?? ['alle'])].sort().join() !== [...(want ?? ['alle'])].sort().join()) seen = await setView(c, u.username, sub, b.view);
       }
       await c.query('COMMIT');
     } catch (e) {
       await c.query('ROLLBACK').catch(() => undefined);
       throw e;
     } finally { c.release(); }
-    await writeAudit(pool, req, { action: 'site.view', entityType: 'user', entityId: person.username || sub, details: b.all ? { all: true } : { sites: names.join(', ') || 'keine' } });
-    await notify(pool, { audience: 'admin', kind: 'site.admin', severity: 'info', link: '/einstellungen/standorte', body: `Geändert von ${u.name || u.username}.`,
-      title: b.all ? `${person.name} sieht wieder alle Dienststellen` : names.length ? `${person.name} sieht von den anderen Dienststellen nur noch: ${names.join(', ')}` : `${person.name} sieht keine andere Dienststelle mehr` });
+    const isAdmin = person.role === 'admin';
+    for (const [list, add] of [[added, true], [removed, false]] as const) {
+      for (const s of list) {
+        await writeAudit(pool, req, { action: `site.${isAdmin ? 'admin' : 'member'}.${add ? 'add' : 'remove'}`, entityType: 'site', entityId: s.id, details: { site: s.name, username: person.username } });
+        if (isAdmin) await tellAdminChange(s.id, s.name, person.name || person.username, u.name || u.username, add);
+      }
+    }
+    if (seen) await reportView(req, sub, person, b.view!.all, seen);
+    if (!isAdmin && (added.length || removed.length)) opts.onMembers?.();
     return { ok: true };
   });
 
@@ -265,8 +330,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
     });
     if (done) {
       await writeAudit(pool, req, { action: 'site.admin.add', entityType: 'site', entityId: id, details: { site: done.site, username: done.username } });
-      await tellAdmins(id, { title: `${done.person} ist jetzt Admin an der Dienststelle ${done.site}`,
-        body: `Eingetragen von ${u.name || u.username}. Sieht damit Vault und Lager dieser Dienststelle.` });
+      await tellAdminChange(id, done.site, done.person, u.name || u.username, true);
     }
     reply.code(201);
     return { ok: true };
@@ -280,20 +344,13 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
       if (!admins.includes(sub)) throw notFound();
       if (!admins.includes(u.sub) && !(await manager(c, u.sub))) throw new HttpError(403, 'Entfernen können hier nur Admins dieser Dienststelle oder der Haupt-Dienststelle.', 'site_forbidden');
       await mainOnly(c, site, u.sub);
-      if (admins.length === 1) {
-        if (site.is_main) throw new HttpError(409, 'Der letzte Admin der Haupt-Dienststelle kann nicht entfernt werden.', 'site_last_admin');
-        const used = await c.query(`SELECT 1 FROM vault_items WHERE site_id = $1 UNION ALL SELECT 1 FROM vault_transfers WHERE to_site = $1 AND status = 'pending' LIMIT 1`, [id]);
-        if (used.rowCount) throw new HttpError(409, 'Der letzte Admin einer Dienststelle mit Vault-Einträgen kann nicht entfernt werden.', 'site_last_admin');
-      }
-      if (site.is_main && !(await c.query('SELECT 1 FROM site_admins a WHERE a.site_id = $1 AND a.sub <> $2 AND NOT EXISTS (SELECT 1 FROM site_view_limits l WHERE l.sub = a.sub) LIMIT 1', [id, sub])).rowCount) {
-        throw new HttpError(409, 'Das ist der letzte Admin, der alle Dienststellen sieht. Bitte zuerst einer anderen Person die ganze Sicht geben.', 'site_last_admin');
-      }
+      await assertAdminLeaves(c, id, site, admins.length, sub);
       await c.query('DELETE FROM site_admins WHERE site_id = $1 AND sub = $2', [id, sub]);
       const p = (await c.query<{ name: string; username: string }>('SELECT name, username FROM werkbank_people WHERE sub = $1', [sub])).rows[0];
       return { site: site.name, person: p?.name || p?.username || 'Unbekanntes Konto', username: p?.username ?? sub };
     });
     await writeAudit(pool, req, { action: 'site.admin.remove', entityType: 'site', entityId: id, details: { site: done.site, username: done.username } });
-    await tellAdmins(id, { title: `${done.person} ist nicht mehr Admin an der Dienststelle ${done.site}`, body: `Entfernt von ${u.name || u.username}.` });
+    await tellAdminChange(id, done.site, done.person, u.name || u.username, false);
     return { ok: true };
   });
 

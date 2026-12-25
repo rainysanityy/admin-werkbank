@@ -173,7 +173,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
       // Neue Person: ohne Dienststelle sieht sie weder Lager noch Vault, die Haupt-Dienststelle ordnet sie zu
       if (res.rows[0]?.fresh && !(await pool.query('SELECT 1 FROM site_admins WHERE sub = $1 UNION ALL SELECT 1 FROM site_members WHERE sub = $1', [u.sub])).rowCount) {
         await notify(pool, { audience: 'admin', kind: 'site.person', severity: 'info', title: `${u.name} ist noch keiner Dienststelle zugeordnet`,
-          body: 'Neu angemeldet. Unter Einstellungen → Dienststellen eintragen.', link: '/einstellungen/standorte', dedupeKey: `site.person:${u.sub}` });
+          body: 'Neu angemeldet. Unter Einstellungen → Nutzer zuordnen.', link: '/einstellungen', dedupeKey: `site.person:${u.sub}` });
       }
     }).catch((err: Error) => { seen.delete(key); app.log.warn({ err: err.name }, 'werkbank_people update failed'); });
   };
