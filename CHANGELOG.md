@@ -5,10 +5,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Neu
-- **vCenter und weitere Oberflächen über den vCenter-Bastion (optional, `BASTION_URL`):** Die Werkbank liest die Oberflächen des eigenständigen vCenter-Bastions (Repository `vcenter-bastion`: vCenter, ISP, ISP Plus, Proxy …) aus `BASTION_URL/apps.json`. Unter *Einstellungen → Nutzer* gibt es eine Spalte je Oberfläche; ein Häkchen vergibt bzw. entzieht die Keycloak-Gruppe `/Bastion/<name>` (nur Konten mit Werkbank-Zugang, nicht am eigenen Konto). Beim Vergeben wird der zweite Faktor erzwungen, beim Entzug werden die Sitzungen beendet; *Kein Zugang* entzieht alle Oberflächen, auch solche, die der Bastion nicht mehr meldet. Die Navigation zeigt je Konto nur die freigegebenen Oberflächen (neuer Tab). Neue Oberflächen (`install.sh add-web` am Bastion) erscheinen ohne Update.
+- **vCenter und weitere Oberflächen über den vCenter-Bastion (optional, `BASTION_URL`):** Die Werkbank liest die Oberflächen des eigenständigen vCenter-Bastions (Repository `vcenter-bastion`: vCenter, ISP, ISP Plus, Proxy …) aus `BASTION_URL/apps.json`. Unter *Einstellungen → Nutzer* gibt es eine Spalte je Oberfläche; ein Häkchen vergibt bzw. entzieht die Keycloak-Gruppe `/Bastion/<name>` (nur Konten mit Werkbank-Zugang, nicht am eigenen Konto). Beim Vergeben wird der zweite Faktor erzwungen, beim Entzug werden die Sitzungen beendet; *Kein Zugang* entzieht alle Oberflächen, auch solche, die der Bastion nicht mehr meldet. Der Menüpunkt *Infrastruktur* zeigt je Konto die freigegebenen Oberflächen als Kacheln (neuer Tab); ohne Freigabe erscheint er nicht. Die Suche findet sie ebenfalls. Neue Oberflächen (`install.sh add-web` am Bastion) erscheinen ohne Update.
 - **Ausfall des vCenter-Bastions bremst die Werkbank nicht:** letzte Liste gilt weiter, neuer Versuch höchstens einmal je Minute.
 - **Zugriffsprüfung:** Rechte am vCenter-Bastion stehen als eigenes System *Bastion* in der Liste statt unter *Portal*.
-- Protokoll `user.bastion_grant`/`user.bastion_revoke`; `.env`: `BASTION_URL`, `BASTION_GROUP` (Standard `/Bastion`). BH 1.3, IA 1.3, ISK 1.9, BK 2.1, Rollen 2.3.
+- Protokoll `user.bastion_grant`/`user.bastion_revoke`; `.env`: `BASTION_URL`, `BASTION_GROUP` (Standard `/Bastion`). BH 1.4, IA 1.3, ISK 1.9, BK 2.1, Rollen 2.3.
 
 ### Geändert
 - **Mitgelieferte SSH-Schnellbefehle:** Abrufe von der Werkbank haben Zeitlimits. Ist sie vom Server aus nicht erreichbar, bricht der Befehl nach Sekunden mit Hinweis auf DNS und Firewall ab, statt zu hängen.

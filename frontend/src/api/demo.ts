@@ -565,7 +565,7 @@ const DEMO_BASTION = [
 ];
 
 const USERS: AdminUser[] = [
-  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), bastion: ['vcenter', 'isp'] },
+  { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), bastion: ['vcenter', 'isp', 'ispplus', 'proxy'] },
   { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150), bastion: ['vcenter'] },
   { id: 'u3', username: 'tbeispiel', name: 'Tim Beispiel', email: 'tim.beispiel@example.org', enabled: true, access: 'admin', otp: false, otpPending: true, created: ago(1440 * 3) },
   { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
@@ -1097,7 +1097,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION.filter((a) => a.name === 'vcenter' || a.name === 'isp') } }), pages: demoPages(), tools: demoTools() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: demoPages(), tools: demoTools() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },

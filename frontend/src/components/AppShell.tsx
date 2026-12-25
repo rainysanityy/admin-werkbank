@@ -10,8 +10,9 @@ import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
 import { SearchButton } from './SearchPalette';
 
-/** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders) */
-interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean }
+/** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders);
+ *  bastion: für jede Rolle, aber nur mit mindestens einer freigegebenen Oberfläche am vCenter-Bastion */
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean; bastion?: boolean }
 
 const NAV: NavEntry[] = [
   { to: '/', label: 'Start', icon: 'home', end: true, all: true },
@@ -21,6 +22,7 @@ const NAV: NavEntry[] = [
   { to: '/ssh', label: 'SSH', icon: 'terminal' },
   { to: '/rdp', label: 'RDP', icon: 'desktop' },
   { to: '/vault', label: 'Vault', icon: 'lock' },
+  { to: '/infrastruktur', label: 'Infrastruktur', icon: 'server2', bastion: true },
   { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check' },
   { to: '/zertifikate', label: 'Zertifikate', icon: 'certificate', page: 'zertifikate', notAdmin: true },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
@@ -33,18 +35,11 @@ function NavItems() {
   const { me } = useAuth();
   return (
     <>
-      {NAV.filter((i) => (me.role === 'admin' ? !i.notAdmin : i.all || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
+      {NAV.filter((i) => (i.bastion ? !!me.bastion?.apps.length : me.role === 'admin' ? !i.notAdmin : i.all || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>
         </NavLink>
-      ))}
-      {/* Oberflächen hinter dem Bastion (eigene Anmeldung dort mit Kennwort + TOTP); nur die freigegebenen */}
-      {(me.bastion?.apps ?? []).map((a) => (
-        <a key={a.name} href={a.url} target="_blank" rel="noopener noreferrer" className="nav-item" title={`${a.title} über den vCenter-Bastion öffnen (neuer Tab)`}>
-          <span className="indicator"><Icon name="server" /></span>
-          <span>{a.title}</span>
-        </a>
       ))}
     </>
   );

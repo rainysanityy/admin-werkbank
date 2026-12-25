@@ -24,6 +24,7 @@ const TITLES: Record<string, string> = {
   '/rdp': 'RDP',
   '/rdp/sitzung': 'RDP-Sitzung',
   '/vault': 'Vault',
+  '/infrastruktur': 'Infrastruktur',
   '/sicherheit': 'Server-Härtung',
   '/sicherheit/patches': 'Patches',
   '/sicherheit/anmeldungen': 'Anmeldungen',

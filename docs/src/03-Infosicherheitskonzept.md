@@ -339,7 +339,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 
 ## Oberflächen am vCenter-Bastion (ab Dezember 2026)
 
-* **Aufgabenteilung (ORP.4.A4, OPS.1.2.5):** Der vCenter-Bastion ist ein eigener Server und einziger Weg zu vCenter und weiteren Oberflächen des Management-Netzes. Die Werkbank vergibt nur die Rechte (Keycloak-Gruppe je Oberfläche) und verlinkt; der Datenverkehr zum vCenter läuft nicht über sie. Ob jemand hineindarf, prüft allein der Bastion. Die Menüpunkte der Werkbank sind eine Bedienhilfe, keine Zugriffskontrolle.
+* **Aufgabenteilung (ORP.4.A4, OPS.1.2.5):** Der vCenter-Bastion ist ein eigener Server und einziger Weg zu vCenter und weiteren Oberflächen des Management-Netzes. Die Werkbank vergibt nur die Rechte (Keycloak-Gruppe je Oberfläche) und verlinkt; der Datenverkehr zum vCenter läuft nicht über sie. Ob jemand hineindarf, prüft allein der Bastion. Der Menüpunkt *Infrastruktur* mit seinen Kacheln ist eine Bedienhilfe, keine Zugriffskontrolle.
 * **Vergabe:** nur Admins, nie am eigenen Konto, nur für Konten mit Werkbank-Zugang, einzeln je Oberfläche, zweiter Faktor wird erzwungen. Vergabe und Entzug stehen im Protokoll (`user.bastion_grant`, `user.bastion_revoke`); *Kein Zugang* entzieht alles unter `/Bastion`, auch Rechte an Oberflächen, die der Bastion nicht mehr meldet. Antwortet Keycloak dabei nicht, schlägt der Vorgang sichtbar fehl.
 * **Liste der Oberflächen:** Schema geprüft (nur `https`, begrenzte Namen und Längen), über geprüftes TLS geladen.
 * **Restrisiko:** Ein übernommenes Admin-Konto der Werkbank kann anderen Konten den vCenter-Zugang geben. Gegenmaßnahmen: zweiter Faktor, Protokoll, Zugriffsprüfung je Quartal (eigenes System *Bastion*), eigene Anmeldung am vCenter.

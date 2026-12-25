@@ -11,6 +11,7 @@ const MonitorDetail = lazy(() => import('./pages/MonitorDetail'));
 const Inventory = lazy(() => import('./pages/Inventory'));
 const SubnetDetail = lazy(() => import('./pages/SubnetDetail'));
 const Vault = lazy(() => import('./pages/Vault'));
+const Infrastructure = lazy(() => import('./pages/Infrastructure'));
 const Tools = lazy(() => import('./pages/Tools'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Links = lazy(() => import('./pages/Links'));
@@ -150,6 +151,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
+            <Route path="/infrastruktur" element={<Infrastructure />} />
             <Route path="/links/abteilung" element={me.role === 'extern' ? <Navigate to="/links" replace /> : <Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
@@ -179,6 +181,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/links" element={<Links />} />
+          <Route path="/infrastruktur" element={<Infrastructure />} />
           <Route path="/links/abteilung" element={<Links scope="team" />} />
           {taskRoutes}
           {uptimeRoutes}

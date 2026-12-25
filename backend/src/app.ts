@@ -62,7 +62,7 @@ export interface BuildOptions {
   vaultCrypto: VaultCrypto;
   /** Keycloak-Admin-API für die Nutzerverwaltung (null = aus) */
   kc?: KeycloakAdmin | null;
-  /** Bastion (vCenter, Backup, Proxy): Rechte je Oberfläche in der Nutzerverwaltung, Einstieg in der Navigation (null = aus) */
+  /** Bastion (vCenter, Backup, Proxy): Rechte je Oberfläche in der Nutzerverwaltung, Einstieg unter Infrastruktur (null = aus) */
   bastion?: BastionApps | null;
   /** Ziele, die Zertifikate selbst abholen (Pull); „portal“ wird mit certRollout.portal zum Push-Ziel */
   deployTargets?: string[];
