@@ -1,3 +1,4 @@
+import { PortalSites } from './portalSites.js';
 import { buildApp } from './app.js';
 import { BastionApps } from './bastion.js';
 import { BastionRoles } from './bastionRoles.js';
@@ -46,6 +47,9 @@ const kc = kcSecret.length >= 16 && m
 const portalUrl = (() => { try { return env.CERT_PORTAL_URL ?? (issuer ? new URL(issuer).origin : null); } catch { return null; } })();
 // Links auf Tickets im Portal (Lager → Ticket): nur wenn das Portal bekannt ist
 const portalLinkUrl = env.PORTAL_URL ?? env.CERT_PORTAL_URL ?? (env.INTEGRATION_ENABLED === 1 ? portalUrl : null);
+// Dienststellen samt Ticketsystem anlegen: braucht beide Richtungen, das Portal schickt Änderungen über die Kopplung zurück
+const portalSitesUrl = env.CERT_PORTAL_URL ?? env.PORTAL_URL ?? portalUrl;
+const portalSites = env.INTEGRATION_ENABLED === 1 && kc && portalSitesUrl ? new PortalSites({ url: portalSitesUrl, token: () => kc.serviceToken() }) : null;
 
 // Web-SSH: Gateway-Token (gemeinsames Docker-Secret mit dem Container sshgw); fehlt es, ist SSH aus
 const sshGatewayToken = (() => { try { const t = readFileSync(env.SSH_GATEWAY_TOKEN_FILE, 'utf8').trim(); return t.length >= 32 ? t : null; } catch { return null; } })();
@@ -118,6 +122,7 @@ const app = await buildApp({
     integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
   portalUrl: portalLinkUrl,
+  portalSites,
   bastion,
   bastionRoles,
   deployTargets: env.CERT_DEPLOY_TARGETS.split(',').filter(Boolean),

@@ -8,22 +8,55 @@ import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver } from '../componen
 import { useSites } from '../components/sites';
 import { useAuth } from '../auth/AuthProvider';
 
-function SiteDialog({ site, synced, onClose }: { site: SiteEntry | null; synced: boolean; onClose: (changed: boolean) => void }) {
+/** Anlegen und Bearbeiten: Name, Status und Ticketsystem an einer Stelle */
+function SiteDialog({ site, coupled, onClose }: { site: SiteEntry | null; coupled: boolean; onClose: (changed: boolean) => void }) {
   const [name, setName] = useState(site?.name ?? '');
   const [active, setActive] = useState(site?.active ?? true);
+  // Beim Anlegen ohne Vorauswahl: Die Frage soll beantwortet und nicht übersehen werden
+  const [ticket, setTicket] = useState<boolean | null>(site ? site.portal : null);
+  const [phone, setPhone] = useState('');
+  const [startValues, setStartValues] = useState(false);
   const { busy, error, save } = useSaver();
-  const body = { name: name.trim(), active };
-  const submit = () => save(() => (site ? api.put(`/api/sites/${site.id}`, body) : api.post('/api/sites', body)), 'Dienststelle gespeichert', () => onClose(true));
+  const had = !!site?.portal;
+  const adds = ticket === true && !had;
+  const drops = ticket === false && had;
+  const body = { name: name.trim(), active, ticket: !!ticket, ...(adds ? { phone: phone.trim(), startValues } : {}) };
+  const submit = () => save(() => (site ? api.put(`/api/sites/${site.id}`, body) : api.post('/api/sites', body)),
+    adds ? 'Dienststelle mit Ticketsystem gespeichert' : 'Dienststelle gespeichert', () => onClose(true));
+  const blocked = adds && !coupled;
   return (
     <Dialog open title={site ? 'Dienststelle bearbeiten' : 'Neue Dienststelle'} onClose={() => onClose(false)}
-      actions={<><button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !name.trim()} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button></>}>
+      actions={<><button className="btn text" disabled={busy} onClick={() => onClose(false)}>Abbrechen</button>
+        <button className={`btn ${drops ? 'danger' : 'filled'}`} disabled={busy || !name.trim() || ticket === null || blocked} onClick={() => void submit()}>
+          <Icon name="check" size={20} /> {busy ? 'Wird gespeichert …' : drops ? 'Speichern und Ticketsystem löschen' : site ? 'Speichern' : 'Anlegen'}</button></>}>
       <ErrorBanner error={error} />
-      {!site ? <p className="body-m mt-0">Bekommt sofort ein eigenes Lager, einen eigenen Vault und eigene Listen für Server und Uptime.{synced ? ' Sie nutzt nur die Werkbank: Das Service-Portal kennt sie nicht, dort gibt es für sie keine Tickets. Soll sie auch Tickets bekommen, legen Sie sie im Portal an.' : ''}</p> : null}
+      {!site ? <p className="body-m mt-0">Bekommt sofort ein eigenes Lager, einen eigenen Vault und eigene Listen für Server und Uptime.</p> : null}
       <div className="field"><label htmlFor="site-name">Name <span className="req">*</span></label>
         <input id="site-name" className="input" maxLength={60} value={name} autoFocus onChange={(e) => setName(e.target.value)} /></div>
+      <fieldset className="site-ticket">
+        <legend className="label-l">Hat diese Dienststelle ein eigenes Ticketsystem? <span className="req">*</span></legend>
+        <label className="radio-row"><input type="radio" name="site-ticket" checked={ticket === true} onChange={() => setTicket(true)} />
+          <span>Ja<br /><span className="body-s muted">Im Service-Portal wählbar, mit eigener Ticket-Warteschlange und eigenem UHD.</span></span></label>
+        {blocked ? (
+          <div className="banner tone-warning"><Icon name="warning" /><div>Die Verbindung zum Service-Portal ist noch nicht eingerichtet (Installationsanleitung, „Kopplung mit dem Service-Portal“). Legen Sie die Dienststelle solange mit „Nein“ an, das Ticketsystem kommt später hier dazu.</div></div>
+        ) : adds ? (
+          <div className="site-ticket-more">
+            <div className="field"><label htmlFor="site-phone">Telefon des UHD</label>
+              <input id="site-phone" className="input" type="tel" maxLength={60} value={phone} placeholder="optional" onChange={(e) => setPhone(e.target.value)} /></div>
+            <label className="radio-row"><input type="checkbox" checked={startValues} onChange={(e) => setStartValues(e.target.checked)} />
+              <span>Servicezeiten und SLA-Fristen der ersten Dienststelle passen<br /><span className="body-s muted">Ohne Haken gelten sie vorerst auch, das Portal erinnert dann ans Prüfen.</span></span></label>
+          </div>
+        ) : null}
+        <label className="radio-row"><input type="radio" name="site-ticket" checked={ticket === false} onChange={() => setTicket(false)} />
+          <span>Nein, nur Werkbank<br /><span className="body-s muted">Das Service-Portal kennt sie nicht. Lässt sich später hier einschalten.</span></span></label>
+        {drops ? (
+          <div className="banner tone-error"><Icon name="warning" /><div>Im Service-Portal werden Servicezeiten, Fristen, UHD-Rechte, Zuordnung der Konten sowie Lösungen, Vorlagen und Links von {site.name} <strong>endgültig gelöscht</strong>. Das geht nur ohne Tickets. Lager, Vault und Server bleiben.</div></div>
+        ) : had && site?.portal_link ? (
+          <p className="body-s muted mt-0 mb-0">Telefon, Zeiten, Fristen und UHD: <a href={site.portal_link} target="_blank" rel="noopener noreferrer">im Service-Portal einstellen</a></p>
+        ) : null}
+      </fieldset>
       <label className="radio-row"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-        <span>Aktiv<br /><span className="body-s muted">An einer inaktiven Dienststelle lässt sich nichts Neues ablegen, einbuchen oder übergeben. Vorhandenes bleibt.</span></span></label>
+        <span>Aktiv<br /><span className="body-s muted">An einer inaktiven Dienststelle lässt sich nichts Neues ablegen, einbuchen oder übergeben{ticket ? ', und im Portal ist sie für neue Tickets nicht wählbar' : ''}. Vorhandenes bleibt.</span></span></label>
     </Dialog>
   );
 }
@@ -65,11 +98,11 @@ function People({ s, data, kind, editing, reload }: { s: SiteEntry; data: SiteAd
 }
 
 /** Was an einer Dienststelle noch fehlt oder Aufmerksamkeit braucht */
-function todos(s: SiteEntry): string[] {
+function todos(s: SiteEntry, main: string): string[] {
   const t: string[] = [];
   if (!s.active) return t;
   if (!s.admins.length) t.push('Noch kein Admin eingetragen. Solange kann niemand etwas an diese Dienststelle übergeben.');
-  if (s.see_all.length) t.push(`${s.see_all.join(', ')} ${s.see_all.length === 1 ? 'gehört' : 'gehören'} auch zur Haupt-Dienststelle und ${s.see_all.length === 1 ? 'sieht' : 'sehen'} deshalb die ganze Werkbank. Wer nur ${s.name} sehen soll, muss aus der Haupt-Dienststelle ausgetragen werden.`);
+  if (s.see_all.length) t.push(`${s.see_all.join(', ')} ${s.see_all.length === 1 ? 'gehört' : 'gehören'} auch zu ${main} und ${s.see_all.length === 1 ? 'sieht' : 'sehen'} deshalb die ganze Werkbank. Wer nur ${s.name} sehen soll, muss bei ${main} ausgetragen werden.`);
   if (!s.articles) t.push('Das Lager ist noch leer.');
   return t;
 }
@@ -83,12 +116,13 @@ function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminDa
   const { setSite } = useSites('lager');
   const [people, setPeople] = useState(false);
   const may = data.main || s.mine;
-  const open = todos(s);
+  const open = todos(s, data.sites.find((x) => x.is_main)?.name ?? 'der Haupt-Dienststelle');
   return (
     <section className="card outlined stack" aria-label={s.name}>
       <div className="row wrap"><Icon name="map_pin" size={20} /><h2 className="title-m mt-0 mb-0">{s.name}</h2>
         {s.is_main ? <span className="chip tone-primary" title="Sieht die ganze Werkbank, auch Lager und Protokoll der anderen">Haupt-Dienststelle</span> : null}
-        {data.synced && !s.portal ? <span className="chip tone-secondary" title="Ohne Ticketsystem, das Service-Portal kennt sie nicht">nur Werkbank</span> : null}
+        {s.portal ? <span className="chip tone-secondary" title="Eigene Tickets im Service-Portal">mit Ticketsystem</span>
+          : <span className="chip tone-neutral" title="Ohne Ticketsystem, das Service-Portal kennt sie nicht">nur Werkbank</span>}
         {!s.active ? <span className="chip tone-neutral">inaktiv</span> : null}</div>
       <div className="site-facts">
         <Fact value={s.hosts} label="Server" />
@@ -111,7 +145,8 @@ function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminDa
         {may ? <button className="btn tonal" aria-pressed={people} onClick={() => setPeople(!people)}><Icon name={people ? 'check' : 'users_group'} size={20} /> {people ? 'Fertig' : 'Personen ändern'}</button> : null}
         <button className="btn text" onClick={() => { setSite(s.id); navigate('/lager'); }}><Icon name="package" size={20} /> Lager öffnen</button>
         <button className="btn text" onClick={() => { setSite(s.id); navigate('/inventar'); }}><Icon name="dns" size={20} /> Server öffnen</button>
-        {data.main && !s.portal ? <button className="btn text" onClick={onEdit}><Icon name="edit" size={20} /> Bearbeiten</button> : null}
+        {data.main && s.portal_link ? <a className="btn text" href={s.portal_link} target="_blank" rel="noopener noreferrer"><Icon name="external" size={20} /> Ticketsystem einrichten</a> : null}
+        {data.main && (!s.portal || data.ticketsystem) ? <button className="btn text" onClick={onEdit}><Icon name="edit" size={20} /> Name und Ticketsystem ändern</button> : null}
       </div>
     </section>
   );
@@ -131,12 +166,12 @@ export function SitesAdmin() {
           : <>Wer hier eingetragen ist, sieht Server, Uptime, Lager und (nur Admins) Vault Ihrer Dienststelle.</>}</p>
         {data?.main ? <button className="btn filled" onClick={() => setEditing('new')}><Icon name="add" size={20} /> Neue Dienststelle</button> : null}
       </div>
-      {data?.synced && data.main ? <div className="banner tone-info"><Icon name="info" /><div>Dienststellen mit Ticketsystem kommen aus dem Service-Portal und werden dort benannt. Hier angelegte nutzen nur die Werkbank.</div></div> : null}
+      {data?.synced && data.main && !data.ticketsystem ? <div className="banner tone-info"><Icon name="info" /><div>Dienststellen mit Ticketsystem lassen sich zurzeit nur im Service-Portal anlegen und ändern: Von hier dorthin fehlt noch die Verbindung.</div></div> : null}
       <ErrorBanner error={error} />
       {!data && !error ? <ListSkeleton rows={2} /> : null}
       {data && !data.sites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Sie sind noch keiner Dienststelle zugeordnet. Eine Admin-Person der Haupt-Dienststelle trägt Sie ein.</div></div> : null}
       <div className="site-grid">{data?.sites.map((s) => <SiteCard key={s.id} s={s} data={data} reload={reload} onEdit={() => setEditing(s)} />)}</div>
-      {editing ? <SiteDialog site={editing === 'new' ? null : editing} synced={!!data?.synced} onClose={(c) => { setEditing(null); if (c) reload(); }} /> : null}
+      {editing ? <SiteDialog site={editing === 'new' ? null : editing} coupled={!!data?.ticketsystem} onClose={(c) => { setEditing(null); if (c) reload(); }} /> : null}
     </div>
   );
 }

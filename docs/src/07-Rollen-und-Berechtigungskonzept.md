@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "3.1"
+version: "3.2"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -106,7 +106,7 @@ Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sie
 * **Zuordnen:** Niemand kann sich selbst zu einer Dienststelle hinzufügen, die schon Admins hat. Entfernen dürfen nur Admins der Dienststelle, den letzten bei vorhandenen Vault-Einträgen niemand. Jede Änderung steht im Protokoll und in der Glocke.
 * **Notfall:** Hat die Haupt-Dienststelle keinen Admin, sehen alle Admins alles.
 * **Entzug der Admin-Rolle** oder Löschen des Kontos über die Werkbank entfernt auch die Zuordnungen.
-* **Portal:** Bei eingeschalteter Kopplung liefert das Service-Portal Namen und Aktivstatus seiner Dienststellen (`POST /api/integration/sites`), nie Zuordnungen von Personen. Dienststellen, die nur die Werkbank nutzen, legt man in der Werkbank an; das Portal erhält sie nicht.
+* **Portal:** Bei eingeschalteter Kopplung liefert das Service-Portal Namen und Aktivstatus seiner Dienststellen (`POST /api/integration/sites`), nie Zuordnungen von Personen. Dienststellen, die nur die Werkbank nutzen, legt man in der Werkbank an; das Portal erhält sie nicht. Admins der Haupt-Dienststelle können beim Anlegen und Bearbeiten ein Ticketsystem mit einrichten, umbenennen, deaktivieren oder (nur ohne Tickets) wieder entfernen, auch ohne eigene Rolle im Portal. Konten, UHD-Rechte und Einsicht in andere Dienststellen vergibt nur das Portal; beide Seiten protokollieren den Vorgang mit dem Anmeldenamen.
 * **Für alle sichtbar:** die Namen der Dienststellen (Ziel im Vault-Austausch). Innerhalb der Haupt-Dienststelle sieht man Namen fremder Vault-Einträge weiterhin im Protokoll, beim Ausrollen, bei Honeypots und im *Zertifikats-Ablauf*, Inhalte nie.
 
 ## Werkzeug-Freigaben je Rolle
@@ -317,3 +317,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 2.9 | Dezember 2026 | Besprechungen und Anwesenheit je Dienststelle (Migration 063) |
 | 3.0 | Dezember 2026 | On- und Offboarding, Whiteboards und CSV-Ersteller je Dienststelle (Migration 064) |
 | 3.1 | Dezember 2026 | Infrastruktur je Rolle (Migration 065) |
+| 3.2 | Dezember 2026 | Ticketsystem einer Dienststelle aus der Werkbank anlegen und ändern |

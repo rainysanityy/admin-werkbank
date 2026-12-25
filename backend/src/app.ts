@@ -11,6 +11,7 @@ import { monitorRoutes } from './routes/monitors.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { vaultRoutes } from './routes/vault.js';
 import { siteRoutes } from './routes/sites.js';
+import type { PortalSites } from './portalSites.js';
 import { vaultLockRoutes } from './routes/vaultLock.js';
 import { vaultUnsealRoutes } from './routes/vaultUnseal.js';
 import { toolRoutes } from './routes/tools.js';
@@ -71,6 +72,8 @@ export interface BuildOptions {
   deployTargets?: string[];
   /** Service-Portal für Ticket-Links im Lager (null = keine Links) */
   portalUrl?: string | null;
+  /** Ticketsystem einer Dienststelle im Service-Portal anlegen und ändern (null = nur im Portal) */
+  portalSites?: PortalSites | null;
   /** Zertifikate aus dem Tresor selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
   certRollout?: Partial<Pick<CertRolloutOptions, 'portal' | 'auto' | 'verifySeconds' | 'probe' | 'fetchImpl'>>;
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
@@ -203,7 +206,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   const bastionRoles = opts.bastionRoles ?? (opts.kc && opts.bastion ? new BastionRoles(opts.pool, opts.kc, opts.bastion) : null);
   // Zuordnung zur Haupt-Dienststelle entscheidet über Rollenfreigaben der Infrastruktur: gleich nachziehen, sonst holt es der regelmäßige Lauf nach
-  await app.register(siteRoutes, { pool: opts.pool, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
+  await app.register(siteRoutes, { pool: opts.pool, portal: opts.portalSites ?? null, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });

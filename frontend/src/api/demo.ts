@@ -133,12 +133,13 @@ const VAULT: VaultItem[] = [
 
 // Dienststellen und Austausch
 const person = (sub: string, name: string, username: string, days: number) => ({ sub, name, username, added_by: 'mbeispiel', added_at: ago(60 * 24 * days) });
+const demoPortalLink = (ticket: boolean, id: string) => (ticket ? `https://servicedesk.example.local/admin/dienststellen/${id}` : null);
 const SITES: SiteEntry[] = [
-  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
+  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, portal_link: demoPortalLink(true, 'st1'), admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
     members: [person('demo-uhd', 'Lena Weber', 'uhd.weber', 9), person('demo-lead', 'Sabine Hoffmann', 'al.hoffmann', 9)] },
-  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
+  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: true, portal_link: demoPortalLink(true, 'st2'), admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
     members: [person('u2', 'Jan Krause', 'uhd.krause', 2)] },
-  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
+  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, portal_link: null, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
 const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u2', name: 'Jan Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }];
 const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
@@ -1078,7 +1079,21 @@ function demoRolloutRequest(method: string, path: string, body: unknown): unknow
   return undefined;
 }
 
+const SITE_NAMES_0 = SITES.map((s) => ({ id: s.id, name: s.name }));
+/** Nach dem Umbenennen einer Dienststelle zeigen auch die übrigen Beispieldaten den neuen Namen (im Backend kommt er immer aus der Tabelle) */
+function renamed<T>(v: T, names: Map<string, string>, key = ''): T {
+  if (typeof v === 'string') return (key === 'group_name' ? v : names.get(v) ?? v) as T;
+  if (Array.isArray(v)) return v.map((x) => renamed(x, names, key)) as T;
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, renamed(x, names, k)])) as T;
+  return v;
+}
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
+  const res = await demoAnswer<T>(method, url, body);
+  const names = new Map(SITE_NAMES_0.flatMap((o) => { const now = siteName(o.id); return now !== o.name ? [[o.name, now] as const] : []; }));
+  return names.size && !url.startsWith('/api/sites') ? renamed(res, names) : res;
+}
+
+async function demoAnswer<T>(method: string, url: string, body: unknown): Promise<T> {
   const path = url.split('?')[0]!;
   const r = (v: unknown) => delay(v as T);
   demoLastQuery = url.split('?')[1] ?? '';
@@ -1286,10 +1301,21 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     low: stockArticles().filter((y) => y.site_id === x.id && y.in_stock < y.min_quantity).length, lent: DEVICES.filter((y) => y.site_id === x.id && y.status === 'issued').length,
     expiring: VAULT.filter((y) => y.site_id === x.id && y.cert_not_after && +new Date(y.cert_not_after) < Date.now() + 30 * 86_400_000).length,
     waiting: TRANSFERS.filter((y) => y.to_name === x.name && y.status === 'pending').length,
-    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
-  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
+    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, ticketsystem: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
+  if (path === '/api/sites') {
+    const b = body as { name: string; active: boolean; ticket: boolean };
+    const id = `st${Date.now()}`;
+    SITES.push({ id, name: b.name, active: b.active, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: b.ticket, portal_link: demoPortalLink(b.ticket, id), admins: [], members: [] });
+    return r({ id });
+  }
   m = /^\/api\/sites\/([^/]+)$/.exec(path);
-  if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }
+  if (m) {
+    const b = body as { name: string; active: boolean; ticket: boolean };
+    const s = SITES.find((x) => x.id === m![1])!;
+    if (s.is_main && !b.ticket) throw new Error('Service-Portal: Diese Dienststelle sieht im Portal alle anderen ein. Löschen lässt sie sich nur dort.');
+    Object.assign(s, { name: b.name, active: b.active, portal: b.ticket, portal_link: demoPortalLink(b.ticket, s.id) });
+    return r({ ok: true });
+  }
   m = /^\/api\/sites\/([^/]+)\/(?:admins|members)(?:\/([^/]+))?$/.exec(path);
   if (m) {
     const s = SITES.find((x) => x.id === m![1])!;
