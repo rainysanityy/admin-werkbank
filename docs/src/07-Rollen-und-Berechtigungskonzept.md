@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "2.3"
+version: "2.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -71,16 +71,21 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
   * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
-## Standorte im Vault
+## Dienststellen
 
-Admins sehen im Vault nur Einträge der Standorte, denen sie zugeordnet sind (*Einstellungen → Standorte*, Migration 057), dazu eigene SSH-Schlüssel und RDP-Zugänge. Das Backend prüft das bei jedem Zugriff; fremde Einträge beantwortet es wie nicht vorhandene (404). Der User-Help-Desk, Abteilungsleiter und Externe haben unabhängig vom Standort keinen Zugang.
+Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 und 058). Genau eine Dienststelle ist die Haupt-Dienststelle.
 
-* **Bestand:** Beim Update gehören alle Einträge zum *Hauptstandort* und alle bisherigen Admins zu beiden Standorten. Die IT-Leitung passt die Zuordnung danach an.
-* **Zuordnen:** Niemand kann sich selbst zu einem Standort hinzufügen, der schon Admins hat. Entfernen dürfen nur Admins des Standorts, den letzten bei vorhandenen Einträgen niemand. Jede Änderung steht im Protokoll und in der Glocke aller Admins.
+* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager und Protokoll der anderen. Im Lager buchen darf sie nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
+* **Alle anderen:** sehen nur Lager, Transponder, Vault und Protokoll der eigenen Dienststelle, nichts von der Haupt-Dienststelle.
+* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Server, Netze, Uptime, SSH/RDP, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer, Rollen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
+* **Vault:** nur Admins der Dienststelle, dazu eigene SSH-Schlüssel und RDP-Zugänge. User-Help-Desk, Abteilungsleiter und Externe haben keinen Zugang.
+* **Bestand:** Beim Update gehören alle Daten zum *Hauptstandort* und alle bekannten Personen zu beiden Dienststellen. Die IT-Leitung passt die Zuordnung danach an; erst dann wirkt die Trennung.
+* **Neue Personen** ohne Zuordnung sehen keine Daten. Die Admins der Haupt-Dienststelle werden benachrichtigt.
+* **Zuordnen:** Niemand kann sich selbst zu einer Dienststelle hinzufügen, die schon Admins hat. Entfernen dürfen nur Admins der Dienststelle, den letzten bei vorhandenen Vault-Einträgen niemand. Jede Änderung steht im Protokoll und in der Glocke.
+* **Notfall:** Hat die Haupt-Dienststelle keinen Admin, sehen alle Admins alles.
 * **Entzug der Admin-Rolle** oder Löschen des Kontos über die Werkbank entfernt auch die Zuordnungen.
-* **Portal:** Bei eingeschalteter Kopplung liefert das Service-Portal Namen und Aktivstatus der Standorte (`POST /api/integration/sites`), nie Zuordnungen von Personen.
-* **Weiterhin standortübergreifend sichtbar:** Namen von Einträgen im Protokoll, in der Übersicht und den Meldungen zum Ausrollen und bei Honeypots (alle Admins) sowie Zertifikatsnamen im *Zertifikats-Ablauf* für Rollen mit dieser Freigabe. Inhalte nie.
-* **Grenze:** Admins verwalten auch Konten und könnten zu zweit Zuordnungen ändern oder ein fremdes Konto zurücksetzen. Das verhindert die Werkbank nicht, macht es aber über Protokoll und Glocke sichtbar.
+* **Portal:** Bei eingeschalteter Kopplung liefert das Service-Portal Namen und Aktivstatus seiner Dienststellen (`POST /api/integration/sites`), nie Zuordnungen von Personen. Dienststellen, die nur die Werkbank nutzen, legt man in der Werkbank an; das Portal erhält sie nicht.
+* **Für alle sichtbar:** die Namen der Dienststellen (Ziel im Vault-Austausch). Innerhalb der Haupt-Dienststelle sieht man Namen fremder Vault-Einträge weiterhin im Protokoll, beim Ausrollen, bei Honeypots und im *Zertifikats-Ablauf*, Inhalte nie.
 
 ## Werkzeug-Freigaben je Rolle
 
@@ -154,11 +159,11 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 | Server & IPs pflegen, exportieren | ✓ | – | – | – |
 | Vault entsperren (eigenes TOTP) | ✓ (je Sitzung, 10 min) | – | – | – |
 | Vault-TOTP anderer zurücksetzen | ✓ (nie das eigene) | – | Datenbank (Notfall) | – |
-| Vault: Metadaten sehen | ✓ (nach Entsperren, nur eigene Standorte) | – | Datenbank (technisch) | – |
-| Vault: Eintrag an anderen Standort übergeben, Übergabe zurückziehen | ✓ nur Admins des abgebenden Standorts (nicht SSH-Schlüssel und RDP-Zugänge; protokolliert) | – | – | – |
-| Vault: Übergabe annehmen oder ablehnen | ✓ nur Admins des Zielstandorts (Vault entsperrt, protokolliert) | – | – | – |
-| Standorte: Admins zuordnen | ✓ (nie sich selbst, außer der Standort hat keine Admins) | – | Datenbank (Notfall) | – |
-| Vault: Geheimnis anzeigen | ✓ (nur eigene Standorte, protokolliert) | – | – (nur Chiffrat) | – |
+| Vault: Metadaten sehen | ✓ (nach Entsperren, nur eigene Dienststellen) | – | Datenbank (technisch) | – |
+| Vault: Eintrag an andere Dienststelle übergeben, Übergabe zurückziehen | ✓ nur Admins der abgebenden Dienststelle (nicht SSH-Schlüssel und RDP-Zugänge; protokolliert) | – | – | – |
+| Vault: Übergabe annehmen oder ablehnen | ✓ nur Admins der Ziel-Dienststelle (Vault entsperrt, protokolliert) | – | – | – |
+| Dienststellen: Admins und Mitglieder zuordnen | ✓ (nie sich selbst, außer die Dienststelle hat keine Admins; außerhalb der Haupt-Dienststelle nur die eigene) | – | Datenbank (Notfall) | – |
+| Vault: Geheimnis anzeigen | ✓ (nur eigene Dienststellen, protokolliert) | – | – (nur Chiffrat) | – |
 | Vault-Hygiene (alte und mehrfache Kennwörter, nur Namen) | ✓ (Vault entsperrt, ohne fremde RDP-Zugänge, protokolliert `vault.hygiene.check`) | – | – | – |
 | Zertifikat bereitstellen (Link + PIN), zurückziehen | ✓ (protokolliert) | – | – | – |
 | CSV-Ersteller (Zeilen erzeugen) | ✓ | wenn freigegeben | – | – |
@@ -280,5 +285,5 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 1.9 | Dezember 2026 | Wiederkehrende Aufgaben unter *Aufgaben*, Doku-Überprüfung unter *Dokumentation*, Startseite je Rolle nur Admins (Migration 053) |
 | 2.0 | Dezember 2026 | Offboarding als freigebbare Seite (Standard Aus, Migration 055): Vault nur Anzahl, Übertragen nur mit Aufgaben- bzw. Doku-Recht, Konto sperren nur Admins |
 | 2.1 | Dezember 2026 | Betriebssystem AlmaLinux 10 |
-| 2.2 | Dezember 2026 | Vault je Standort (Zuordnung der Admins, Migration 057), Übergabe zwischen Standorten |
-| 2.3 | Dezember 2026 | Oberflächen am vCenter-Bastion (Gruppen `/Bastion/<name>`): Vergabe, Entzug, Zugriffsprüfung |
+| 2.2 | Dezember 2026 | Vault je Dienststelle (Zuordnung der Admins, Migration 057), Übergabe zwischen Dienststellen |
+| 2.4 | Dezember 2026 | Lager und Protokoll je Dienststelle, Mitglieder, Sperre aller übrigen Bereiche außerhalb der Haupt-Dienststelle (Migration 058) |

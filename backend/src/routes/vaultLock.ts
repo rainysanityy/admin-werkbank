@@ -63,6 +63,10 @@ export async function verifyVaultCode(pool: pg.Pool, crypto: VaultCrypto, req: F
   await pool.query(`UPDATE vault_totp SET last_step = $2, failed_count = 0, locked_until = NULL${enrolling ? ', confirmed_at = now()' : ''} WHERE sub = $1`, [u.sub, step]);
 }
 
+/** Haupt-Dienststelle ($1) sieht alle Konten; andere ($2) sich selbst und Admins, die nur an ihren eigenen Dienststellen sind. */
+const COLLEAGUE = `($1::boolean OR t.sub = $2 OR (EXISTS (SELECT 1 FROM site_admins a JOIN site_admins me ON me.site_id = a.site_id AND me.sub = $2 WHERE a.sub = t.sub)
+  AND NOT EXISTS (SELECT 1 FROM site_admins a WHERE a.sub = t.sub AND a.site_id NOT IN (SELECT site_id FROM site_admins WHERE sub = $2))))`;
+
 export async function vaultLockRoutes(app: FastifyInstance, opts: VaultLockOptions): Promise<void> {
   const { pool, crypto, unlockMinutes, required } = opts;
 
@@ -128,14 +132,14 @@ export async function vaultLockRoutes(app: FastifyInstance, opts: VaultLockOptio
   // Übersicht und Zurücksetzen (nur bei entsperrtem Vault, nie das eigene Konto)
   app.get('/api/vault/totp', async (req) => {
     await assertUnlocked(pool, req, required);
-    const { rows } = await pool.query('SELECT sub, username, confirmed_at, locked_until, created_at FROM vault_totp ORDER BY lower(username)');
+    const { rows } = await pool.query(`SELECT sub, username, confirmed_at, locked_until, created_at FROM vault_totp t WHERE ${COLLEAGUE} ORDER BY lower(username)`, [req.user!.main, req.user!.sub]);
     return rows.map((r) => ({ ...r, self: r.sub === req.user!.sub }));
   });
   app.delete('/api/vault/totp/:sub', async (req) => {
     await assertUnlocked(pool, req, required);
     const sub = z.string().min(1).max(200).parse((req.params as { sub: string }).sub);
     if (sub === req.user!.sub) throw new HttpError(403, 'Das eigene TOTP kann nur eine andere Person zurücksetzen.', 'totp_self_reset');
-    const { rows } = await pool.query<{ username: string }>('DELETE FROM vault_totp WHERE sub = $1 RETURNING username', [sub]);
+    const { rows } = await pool.query<{ username: string }>(`DELETE FROM vault_totp t WHERE sub = $3 AND ${COLLEAGUE} RETURNING username`, [req.user!.main, req.user!.sub, sub]);
     if (!rows[0]) throw notFound();
     await pool.query('DELETE FROM vault_unlocks WHERE sub = $1', [sub]);
     await writeAudit(pool, req, { action: 'vault.totp.reset', entityType: 'user', entityId: rows[0].username, details: { username: rows[0].username } });

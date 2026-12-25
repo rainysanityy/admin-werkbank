@@ -89,7 +89,7 @@ type Row = Rule & { id: string; title: string; description: string; priority: st
 const withPreview = <T extends Row>(r: T) => ({ ...r, rule_text: describeRule(r), upcoming: upcoming(r, r.next_due, 4) });
 
 /** Absender der angelegten Aufgaben (Verlauf: „Wiederkehrend“) */
-const SYSTEM: AuthUser = { sub: 'system:wiederkehrend', username: 'werkbank', name: 'Wiederkehrend', email: null, sid: '', role: 'admin' };
+const SYSTEM: AuthUser = { sub: 'system:wiederkehrend', username: 'werkbank', name: 'Wiederkehrend', email: null, sid: '', role: 'admin', main: true };
 
 /** Eine Aufgabe aus der Regel anlegen (in der laufenden Transaktion); Zuständige ohne Recht mehr → ohne Zuständige */
 async function createFromRule(c: DbClient, pages: PageAccess, r: Row, due: string): Promise<{ id: string; number: number }> {

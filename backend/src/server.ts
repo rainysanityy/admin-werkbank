@@ -190,7 +190,7 @@ const shareTimer = setInterval(() => {
 }, 60 * 60 * 1000);
 shareTimer.unref();
 
-// Jede Minute: Übergaben zwischen Standorten nach Ablauf der Frist löschen
+// Jede Minute: Übergaben zwischen Dienststellen nach Ablauf der Frist löschen
 const transferTimer = setInterval(() => {
   expireTransfers(pool).then((r) => { if (r.expired || r.deleted) app.log.info({ transfers: r }, 'vault transfers expired'); })
     .catch((err) => app.log.error({ err }, 'vault transfer expiry failed'));

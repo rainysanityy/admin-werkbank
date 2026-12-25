@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import pg from 'pg';
+import { allSites } from './siteHelper.js';
 import { mkdtempSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -62,6 +63,7 @@ describe.skipIf(!HOST)('Lager: Personen und Tickets', () => {
     const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
     pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
+    await allSites(pool, 'sub-anna');
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, auditKey: { id: 'i20261218', key: Buffer.alloc(32, 7) },
       tls: { dir: mkdtempSync(join(tmpdir(), 'wb-tls-')), proxyAddr: '127.0.0.1:1' },
@@ -76,7 +78,7 @@ describe.skipIf(!HOST)('Lager: Personen und Tickets', () => {
 
   it('zeigt Geräte je Person, verknüpft Altbestand mit dem Konto, nimmt gesammelt zurück', async () => {
     const meta = await call(admin(), 'GET', '/api/stock/meta');
-    expect(meta.body).toEqual({ portalUrl: 'https://portal.firma.de', accounts: true });
+    expect(meta.body).toMatchObject({ portalUrl: 'https://portal.firma.de', accounts: true });
 
     const laptop = await call(admin(), 'POST', '/api/stock/articles', { category: 'laptop', name: `Laptop ${tag}`, serialized: true });
     const d1 = await call(admin(), 'POST', `/api/stock/articles/${laptop.body.id}/devices`, { serial_no: `A-${tag}` });

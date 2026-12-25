@@ -90,12 +90,12 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   const entries = useMemo<Entry[]>(() => {
     const needle = q.trim().toLowerCase();
-    const okPage = (p: (typeof PAGES)[number]) => (p.bastion ? !!me.bastion?.apps.length : me.role === 'admin' || (!p.admin && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage)))));
+    const okPage = (p: (typeof PAGES)[number]) => p.bastion ? !!me.bastion?.apps.length : (me.role === 'admin' && (me.main || ['/vault', '/einstellungen/protokoll'].includes(p.link))) || (!p.admin && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage))));
     const pages = PAGES.filter(okPage)
       .filter((p) => !needle || `${p.title} ${p.words ?? ''}`.toLowerCase().includes(needle))
       .slice(0, needle ? 5 : 8)
       .map((p) => ({ key: `p:${p.link}`, title: p.title, subtitle: 'Seite', icon: p.icon, link: p.link, group: 'Seiten' }));
-    const tools = TOOLS.filter((t) => me.role === 'admin' || me.tools?.includes(t.id))
+    const tools = TOOLS.filter((t) => (me.role === 'admin' && me.main) || me.tools?.includes(t.id))
       .filter((t) => needle && `${t.name} ${t.desc}`.toLowerCase().includes(needle))
       .slice(0, 4)
       .map((t) => ({ key: `t:${t.id}`, title: t.name, subtitle: 'Werkzeug', icon: t.icon, link: `/werkzeuge/${t.id}`, group: 'Werkzeuge' }));

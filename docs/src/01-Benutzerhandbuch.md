@@ -112,11 +112,11 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Meldung | Wer sieht sie |
 |---|---|
 | Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
-| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins; bei Vault-Zertifikaten nur die Admins des Standorts |
-| Übergabe an einen Standort (neu, angenommen, abgelehnt, zurückgezogen, abgelaufen) | Admins des betroffenen Standorts |
-| Admin einem Standort zugeordnet oder entfernt, neuer Standort aus dem Portal | Admins |
-| Lager knapp oder leer | Admins und UHD |
-| Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD |
+| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins; bei Vault-Zertifikaten nur die Admins der Dienststelle |
+| Übergabe an eine Dienststelle (neu, angenommen, abgelehnt, zurückgezogen, abgelaufen) | Admins der betroffenen Dienststelle |
+| Person einer Dienststelle zugeordnet oder entfernt, neue Dienststelle aus dem Portal, neue Person ohne Dienststelle | Admins der Haupt-Dienststelle; bei Zuordnungen auch die Admins der Dienststelle |
+| Lager knapp oder leer | Admins und UHD der Dienststelle |
+| Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD der Dienststelle |
 | Abweichungen bei der Server-Härtung | Admins |
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
@@ -720,25 +720,16 @@ Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in 
 * Die Teile werden weder gespeichert noch protokolliert. Im Protokoll steht, wer wann einen Teil eingegeben hat und dass das Recht eingerichtet wurde.
 * Alternativ auf dem Server: `sudo werkbank-ctl ./scripts/openbao-seal-recht.sh`.
 
-## Standorte
+## Vault je Dienststelle
 
-Jeder Vault-Eintrag gehört zu einem **Standort**. Nur die Admins dieses Standorts sehen ihn, auch in der Suche, auf der Startseite, am Server und im Zertifikats-Ablauf. Eigene SSH-Schlüssel und RDP-Zugänge sieht man immer. Wer zu mehreren Standorten gehört, wählt den Standort beim Anlegen und kann die Liste danach filtern.
+Jeder Vault-Eintrag gehört zu einer **Dienststelle**. Nur deren Admins sehen ihn, auch in der Suche, auf der Startseite, am Server und im Zertifikats-Ablauf. Das gilt auch für Admins der Haupt-Dienststelle: Sie sehen die übrige Werkbank, aber keine Vault-Einträge anderer Dienststellen. Eigene SSH-Schlüssel und RDP-Zugänge sieht man immer. Wer zu mehreren Dienststellen gehört, wählt die Dienststelle beim Anlegen und filtert die Liste oben. Wer wozu gehört, steht unter *Einstellungen → Dienststellen* (siehe Abschnitt „Dienststellen“).
 
-Beim Update kommen alle vorhandenen Einträge zum *Hauptstandort*, und alle bisherigen Admins werden beiden Standorten zugeordnet. Die Trennung wirkt also erst, wenn die Zuordnung unter **Einstellungen → Standorte** angepasst ist:
+## Austausch zwischen Dienststellen
 
-![Standorte und ihre Admins](../screenshots/233-standorte.png)
+Zertifikate (TLS, S/MIME) samt privatem Schlüssel, Kennwörter und Notizen lassen sich an eine andere Dienststelle übergeben. SSH-Schlüssel und RDP-Zugänge gehören einer Person und bleiben bei ihr.
 
-* **Eintragen:** Jede Admin-Person kann andere eintragen, aber **nicht sich selbst**, sobald der Standort Admins hat.
-* **Entfernen** können nur Admins des Standorts. Der letzte Admin bleibt, solange der Standort Vault-Einträge hat.
-* **Neuer Standort** und **Bearbeiten** gibt es, solange das Service-Portal keine Standortliste schickt. Danach kommen Namen und neue Standorte von dort.
-* Ein neuer Standort hat noch keine Admins. Wer den ersten einträgt, darf auch sich selbst wählen.
-
-## Austausch zwischen Standorten
-
-Zertifikate (TLS, S/MIME) samt privatem Schlüssel, Kennwörter und Notizen lassen sich an einen anderen Standort übergeben. SSH-Schlüssel und RDP-Zugänge gehören einer Person und bleiben bei ihr.
-
-1. Eintrag öffnen, **An Standort übergeben** wählen, Standort, Zweck und Frist (1, 3 oder 7 Tage) angeben.
-2. Die Admins des anderen Standorts bekommen eine Meldung. Unter **Vault → Austausch** sehen sie Name, Art, Zweck, Absender und Frist, aber nicht den Inhalt.
+1. Eintrag öffnen, **An Dienststelle übergeben** wählen, Dienststelle, Zweck und Frist (1, 3 oder 7 Tage) angeben.
+2. Die Admins der anderen Dienststelle bekommen eine Meldung. Unter **Vault → Austausch** sehen sie Name, Art, Zweck, Absender und Frist, aber nicht den Inhalt.
 3. **Annehmen** legt bei ihnen einen eigenen Eintrag an. **Ablehnen** geht mit oder ohne Grund. Bis dahin kann der Absender **zurückziehen**.
 
 ![Eintrag übergeben](../screenshots/231-vault-uebergeben.png)
@@ -976,11 +967,55 @@ Die Werkbank **ändert dabei nichts selbst**. Entzüge setzt ihr um: Werkbank-Zu
 Die Überprüfung braucht die Nutzerverwaltung (Keycloak-Client `werkbank-admin-api`). Fehlt dem Client ein Recht, z. B. zum Lesen der Keycloak-Adminrollen, steht das als Hinweis über der Liste und im PDF.
 :::
 
+# Dienststellen
+
+Mehrere Dienststellen nutzen dieselbe Werkbank, ohne die Daten der anderen zu sehen. Verwaltet wird das unter **Einstellungen → Dienststellen**.
+
+![Dienststellen, ihre Admins und Mitglieder](../screenshots/233-standorte.png)
+
+**Wer sieht was**
+
+| | Haupt-Dienststelle | alle anderen Dienststellen |
+|---|---|---|
+| Lager, Transponder, Auswertungen | alle ansehen, buchen nur bei eigener Zuordnung | nur eigene |
+| Vault | nur eigene Dienststellen | nur eigene Dienststellen |
+| Protokoll | alles | nur Einträge der eigenen Dienststelle und eigene Handlungen |
+| Server & IPs, Uptime, SSH, RDP, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
+| Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
+
+Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
+
+![Ansicht einer Dienststelle, die nur die Werkbank nutzt](../screenshots/236-dienststelle-ansicht.png)
+
+**Nach dem Update** gehören Lager, Buchungen, Transponder und Vault-Einträge zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
+
+**Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
+
+1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
+2. Den ersten Admin eintragen, UHD und andere Rollen als Mitglieder.
+3. Wer dort arbeitet, darf nicht zusätzlich in der Haupt-Dienststelle stehen, sonst sieht die Person die ganze Werkbank.
+
+Ausgeben, Zurücknehmen und Übernahmeprotokoll gehen ohne Ticketnummer.
+
+**Regeln**
+
+* **Admins eintragen:** Jede berechtigte Admin-Person kann andere eintragen, aber **nicht sich selbst**, sobald die Dienststelle Admins hat. Hat sie noch keine, darf man auch sich selbst wählen.
+* **Admins entfernen** können nur Admins der Dienststelle. Der letzte Admin bleibt, solange die Dienststelle Vault-Einträge hat.
+* **Ohne Zuordnung** sieht eine neue Person keine Daten. Die Admins der Haupt-Dienststelle bekommen eine Meldung in der Glocke.
+* **Hat die Haupt-Dienststelle keinen Admin,** sehen alle Admins alles, damit sich niemand aussperrt.
+* **Dienststellen aus dem Service-Portal** werden dort umbenannt und deaktiviert. Heißt eine reine Werkbank-Dienststelle genauso wie eine neue im Portal, werden beide verbunden; Lager und Vault bleiben erhalten.
+
 # Lager
 
 Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headsets und Zubehör sowie die ausgegebenen Türtransponder. Es ist für Admins und für die Rolle **User-Help-Desk (UHD)** freigegeben. Der UHD sieht nur das Lager.
 
 ![Lager – Bestand](../screenshots/31-lager-bestand.png)
+
+**Lager je Dienststelle:** Jede Dienststelle hat eigene Artikel, Geräte, Buchungen, Transponder und Auswertungen. Wer mehrere sieht, wählt oben die Dienststelle oder *Alle Dienststellen*; die Auswahl gilt für alle Lagerseiten. Die Haupt-Dienststelle kann alle Lager ansehen, buchen kann nur, wer dort eingetragen ist. Mit **Umlagern** wechselt eine Menge oder ein Gerät in ein anderes Lager, wenn man in beiden buchen darf. Beide Buchungen stehen im Journal.
+
+![Lager mit Auswahl der Dienststelle](../screenshots/237-lager-dienststellen.png)
+
+![Gerät in eine andere Dienststelle umlagern](../screenshots/235-lager-umlagern.png)
 
 **Artikel** gibt es in zwei Arten:
 

@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import pg from 'pg';
+import { allSites } from './siteHelper.js';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
@@ -38,6 +39,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Glocke, Startseite, Lager, Zeichnu
     const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
     pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
+    await allSites(pool, ...Object.keys(roleOf).map((w) => `sub-${w}-${tag}`), `sub-other-${tag}`);
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
       vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),

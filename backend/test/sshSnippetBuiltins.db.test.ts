@@ -95,7 +95,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: mitgelieferte Schnellbefehle', () 
     // Abteilungsleiter: Server lesen, sonst nichts (vor dem ersten Aufruf, PageAccess cacht 15 s)
     await pool.query("DELETE FROM page_grants WHERE role = 'lead' AND page IN ('uptime','aufgaben','doku')");
     await pool.query("INSERT INTO page_grants (page, role, level, granted_by) VALUES ('server','lead','read','test') ON CONFLICT (page, role) DO UPDATE SET level='read'");
-    await allSites(pool, `sub-admin-${tag}`, `sub-admin2-${tag}`);
+    await allSites(pool, ...Object.keys(roleOf).map((w) => `sub-${w}-${tag}`));
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
       vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),

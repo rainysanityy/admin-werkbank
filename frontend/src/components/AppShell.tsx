@@ -12,8 +12,9 @@ import { SearchButton } from './SearchPalette';
 
 /** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders);
  *  bastion: für jede Rolle, aber nur mit mindestens einer freigegebenen Oberfläche am vCenter-Bastion */
-interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean; bastion?: boolean }
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean; bastion?: boolean; site?: boolean }
 
+/** site: für Admins auch ohne Haupt-Dienststelle (Bereich ist je Dienststelle getrennt) */
 const NAV: NavEntry[] = [
   { to: '/', label: 'Start', icon: 'home', end: true, all: true },
   { to: '/aufgaben', label: 'Aufgaben', icon: 'list_check', page: 'aufgaben' },
@@ -21,21 +22,21 @@ const NAV: NavEntry[] = [
   { to: '/inventar', label: 'Server & IPs', icon: 'dns', page: 'server' },
   { to: '/ssh', label: 'SSH', icon: 'terminal' },
   { to: '/rdp', label: 'RDP', icon: 'desktop' },
-  { to: '/vault', label: 'Vault', icon: 'lock' },
+  { to: '/vault', label: 'Vault', icon: 'lock', site: true },
   { to: '/infrastruktur', label: 'Infrastruktur', icon: 'server2', bastion: true },
   { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check' },
   { to: '/zertifikate', label: 'Zertifikate', icon: 'certificate', page: 'zertifikate', notAdmin: true },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
   { to: '/werkzeuge', label: 'Werkzeuge', icon: 'apps', all: true },
   { to: '/links', label: 'Links', icon: 'bookmark', all: true },
-  { to: '/einstellungen', label: 'Einstellungen', icon: 'settings' },
+  { to: '/einstellungen', label: 'Einstellungen', icon: 'settings', site: true },
 ];
 
 function NavItems() {
   const { me } = useAuth();
   return (
     <>
-      {NAV.filter((i) => (i.bastion ? !!me.bastion?.apps.length : me.role === 'admin' ? !i.notAdmin : i.all || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
+      {NAV.filter((i) => (i.bastion ? !!me.bastion?.apps.length : me.role === 'admin' && me.main ? !i.notAdmin : i.all || (me.role === 'admin' && i.site) || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>

@@ -4,22 +4,25 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { loadChain, verifyRows, writeCheckpoint, type AuditKey } from '../auditChain.js';
 import { APP_VERSION } from '../config.js';
-import { pagination } from '../util.js';
+import { mustUser } from '../auth.js';
+import { auditFilter, isMainPerson } from '../sites.js';
+import { HttpError, pagination } from '../util.js';
 
 export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; auditKey?: AuditKey | null }): Promise<void> {
   const { pool } = opts;
   const key = opts.auditKey ?? null;
 
   app.get('/api/audit', async (req) => {
-    const q = pagination.extend({ entity: z.enum(['', 'monitor', 'host', 'subnet', 'vault', 'tool', 'user', 'system', 'stock', 'task', 'onboarding', 'offboarding', 'meeting', 'team_calendar']).default('') }).parse(req.query);
-    const where = q.entity ? 'WHERE entity_type = $3' : '';
-    const params: unknown[] = [q.pageSize, (q.page - 1) * q.pageSize];
-    if (q.entity) params.push(q.entity);
+    const q = pagination.extend({ entity: z.enum(['', 'monitor', 'host', 'subnet', 'vault', 'tool', 'user', 'system', 'stock', 'task', 'onboarding', 'offboarding', 'meeting', 'team_calendar', 'site']).default('') }).parse(req.query);
+    // $1 = Bereich ('' = alle)
+    const f = await auditFilter(pool, mustUser(req), 2);
+    const where = `WHERE ($1 = '' OR entity_type = $1) AND ${f.sql}`;
+    const params: unknown[] = [q.entity, ...f.params];
     const [items, total] = await Promise.all([
-      pool.query(`SELECT id, ts, actor_name, action, entity_type, entity_id, outcome, details, chain_v, prev_hash, row_hash FROM audit_log ${where} ORDER BY id DESC LIMIT $1 OFFSET $2`, params),
-      pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM audit_log ${q.entity ? 'WHERE entity_type = $1' : ''}`, q.entity ? [q.entity] : []),
+      pool.query(`SELECT id, ts, actor_name, action, entity_type, entity_id, outcome, details, chain_v, prev_hash, row_hash FROM audit_log ${where} ORDER BY id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, q.pageSize, (q.page - 1) * q.pageSize]),
+      pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM audit_log ${where}`, params),
     ]);
-    return { items: items.rows, total: total.rows[0]?.n ?? 0 };
+    return { items: items.rows, total: total.rows[0]?.n ?? 0, limited: f.params.length > 0 };
   });
 
   // Hashkette vollständig nachrechnen; nur bei intakter Kette wird danach ein neuer signierter Checkpoint gesetzt
@@ -35,6 +38,7 @@ export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; a
 
   // Export für die Prüfung außerhalb der Werkbank (scripts/verify-audit.mjs): JSON Lines mit allen gehashten Feldern
   app.get('/api/audit/export', { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!(await isMainPerson(pool, mustUser(req)))) throw new HttpError(403, 'Das vollständige Protokoll exportieren nur Admins der Haupt-Dienststelle.', 'site_main_only');
     const { rows, anchors } = await loadChain(pool);
     await writeAudit(pool, req, { action: 'audit.export', entityType: 'system', entityId: 'audit_log', details: { entries: rows.length } });
     const stamp = new Date().toISOString();

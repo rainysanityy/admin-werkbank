@@ -41,10 +41,11 @@ interface NewItem {
 const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false, siteId: '' };
 
 function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; onClose: () => void; onSaved: () => void }) {
+  const { me } = useAuth();
   const [n, setN] = useState<NewItem>(EMPTY);
   const [certMode, setCertMode] = useState<'p12' | 'pem'>('p12');
   const { busy, error, save, setError } = useSaver();
-  const hosts = useApi(() => (open ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
+  const hosts = useApi(() => (open && me.main ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
   useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
@@ -85,7 +86,7 @@ function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites
           <input id="v-name" className="input" value={n.name} onChange={(e) => set('name', e.target.value)}
             placeholder={n.kind === 'smime' ? 'z. B. Funktionspostfach IT' : n.kind === 'tls' ? 'z. B. intranet.example.local' : 'z. B. iDRAC srv-db01'} /></div>
         {sites.length > 1 ? (
-          <div className="field"><label htmlFor="v-site">Standort</label>
+          <div className="field"><label htmlFor="v-site">Dienststelle</label>
             <select id="v-site" className="select" value={siteId} onChange={(e) => set('siteId', e.target.value)}>
               {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         ) : null}
@@ -154,11 +155,12 @@ const FIELD_LABEL: Record<string, string> = { publicKey: 'Öffentlicher Schlüss
 
 /** Eintrag nachträglich ändern: Metadaten; Kennwort bzw. Notiz-Inhalt nur ersetzen (das alte wird nie angezeigt) */
 function EditItemDialog({ item, onClose }: { item: VaultItem; onClose: (changed: boolean) => void }) {
+  const { me } = useAuth();
   const [f, setF] = useState({ name: item.name, username: item.username, url: item.url, host_id: item.host_id ?? '', tags: item.tags.join(', '), description: item.description });
   const [replace, setReplace] = useState(false);
   const [newSecret, setNewSecret] = useState('');
   const { busy, error, save } = useSaver();
-  const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
+  const hosts = useApi(() => (me.main ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), []);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const secretKind = item.kind === 'password' ? 'password' : item.kind === 'note' ? 'text' : null;
 
@@ -253,7 +255,7 @@ function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred 
         }}><Icon name="delete" size={20} /> Löschen</button>
         <span className="grow" />
         <button className="btn outlined" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
-        {canTransfer(item) && sites?.targets.some((s) => s.id !== item.site_id) ? <button className="btn tonal" onClick={() => setHanding(true)}><Icon name="arrows_exchange" size={20} /> An Standort übergeben</button> : null}
+        {canTransfer(item) && sites?.targets.some((s) => s.id !== item.site_id) ? <button className="btn tonal" onClick={() => setHanding(true)}><Icon name="arrows_exchange" size={20} /> An Dienststelle übergeben</button> : null}
         {isCert ? <button className="btn tonal" onClick={() => setSharing(true)} title="Per Einmal-Link und PIN an Personen ohne Konto geben"><Icon name="share" size={20} /> Bereitstellen</button> : null}
         {isCert ? <button className="btn outlined" onClick={() => void api.download(`/api/vault/${item.id}/cert.pem`, undefined, `${item.name}.pem`)}><Icon name="download" size={20} /> Zertifikat (.pem)</button> : null}
         <button className="btn filled" onClick={onClose}>Schließen</button>
@@ -262,7 +264,7 @@ function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred 
         {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> RDP-Zugang</span> : null}
         {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
       <dl className="kv">
-        <dt>Standort</dt><dd>{item.site_name}</dd>
+        <dt>Dienststelle</dt><dd>{item.site_name}</dd>
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
         {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
         {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
@@ -337,6 +339,7 @@ export default function Vault() {
   const status = useApi(() => api.get<VaultStatus>('/api/vault/status'), []);
   const relock = useCallback(() => lock.reload(), [lock.reload]);
   const unsealed = useCallback(() => { status.reload(); lock.reload(); }, [status.reload, lock.reload]);
+  const { me } = useAuth();
   const st = lock.data;
   const unlocked = !!st && (!st.required || !!st.unlockedUntil);
   // Von SSH/RDP hergeschickt: nach dem Entsperren (oder wenn schon offen) dorthin zurück
@@ -349,7 +352,7 @@ export default function Vault() {
     return (
       <>
         <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
-        <VaultUnsealCard onUnsealed={unsealed} />
+        {me.main ? <VaultUnsealCard onUnsealed={unsealed} /> : <div className="banner tone-warning"><Icon name="lock" /><div className="body-m"><strong>Vault versiegelt.</strong> Entsperren können ihn nur Admins der Haupt-Dienststelle.</div></div>}
       </>
     );
   }
@@ -374,7 +377,7 @@ export default function Vault() {
 /** Karte „OpenBao einrichten“ für Admins, solange OpenBao für die Werkbank nicht eingerichtet ist */
 function BaoSetup({ status, onDone }: { status: VaultStatus | null | undefined; onDone: () => void }) {
   const { me } = useAuth();
-  if (me.role !== 'admin' || !status?.setup) return null;
+  if (me.role !== 'admin' || !me.main || !status?.setup) return null;
   return <OpenBaoSetupCard onDone={onDone} />;
 }
 
@@ -382,7 +385,7 @@ function BaoSetup({ status, onDone }: { status: VaultStatus | null | undefined; 
 function SealButton({ status, onSealed }: { status: VaultStatus | null | undefined; onSealed: () => void }) {
   const { me } = useAuth();
   const [open, setOpen] = useState(false);
-  if (me.role !== 'admin' || !status || status.sealed) return null;
+  if (me.role !== 'admin' || !me.main || !status || status.sealed) return null;
   if (status.backend !== 'openbao') {
     // sichtbar lassen, damit klar ist, warum es nicht geht
     return <button className="btn outlined" disabled title="Versiegeln gibt es nur mit OpenBao. Zuerst unten „OpenBao einrichten“."><Icon name="shield_lock" size={20} /> Versiegeln</button>;
@@ -440,10 +443,10 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       <nav className="tabs" aria-label="Bereiche">
         <Link to="/vault" className="tab" aria-current={exchange ? undefined : 'page'}><Icon name="lock" size={20} /> Einträge</Link>
         <Link to="/vault?bereich=austausch" className="tab" aria-current={exchange ? 'page' : undefined}><Icon name="arrows_exchange" size={20} /> Austausch
-          {waiting ? <span className="chip tone-primary" title="Übergaben, die auf deinen Standort warten">{waiting}</span> : null}</Link>
+          {waiting ? <span className="chip tone-primary" title="Übergaben, die auf deine Dienststelle warten">{waiting}</span> : null}</Link>
       </nav>
-      {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keinem Standort zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
-        {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Standorte</Link> ein.</div></div> : null}
+      {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keiner Dienststelle zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
+        {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Dienststellen</Link> ein.</div></div> : null}
       {exchange ? <ExchangeView list={transfers} onChanged={reload} onOpenItem={(id) => setParams({ id })} /> : <>
       <VaultStatusBanner status={status} />
       <BaoSetup status={status} onDone={onSealed} />
@@ -471,8 +474,8 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         <Segmented<Filter> label="Art" value={filter} onChange={setFilter} options={[
           { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
         {mySites.length > 1 ? (
-          <select className="select site-filter" aria-label="Standort" value={site} onChange={(e) => setSite(e.target.value)}>
-            <option value="">Alle Standorte</option>{mySites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <select className="select site-filter" aria-label="Dienststelle" value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="">Alle Dienststellen</option>{mySites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         ) : null}
       </div>
       {loading && !data ? <ListSkeleton /> : null}

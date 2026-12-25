@@ -1,20 +1,24 @@
 /**
- * Standorte (Einstellungen → Standorte, nur Admins): Liste, Zuordnung der Admins und Übernahme der Liste aus dem Portal.
+ * Dienststellen (Einstellungen → Dienststellen, nur Admins): Liste, Zuordnung der Admins und Übernahme der Liste aus dem Portal.
  *
- *  - Solange das Portal keine Liste geschickt hat, legen Admins Standorte hier an und benennen sie um.
- *    Danach pflegt nur noch das Portal Namen und Aktivstatus (stabile Kennung portal_id).
- *  - Wer zu einem Standort gehört, wird nur hier festgelegt, nie vom Portal. Niemand kann sich selbst zu einem Standort
- *    hinzufügen, der schon Admins hat; das macht eine andere Admin-Person. Entfernen dürfen nur Admins des Standorts.
- *  - Jede Änderung steht im Protokoll und in der Glocke aller Admins.
+ *  - Zwei Arten: Dienststellen aus dem Portal (portal_id gesetzt; Namen und Aktivstatus pflegt nur das Portal) und reine
+ *    Werkbank-Dienststellen ohne Ticketsystem (portal_id leer; hier angelegt, das Portal kennt sie nicht und ändert sie nie).
+ *  - Wer zu einer Dienststelle gehört, wird nur hier festgelegt, nie vom Portal. Niemand kann sich selbst zu einer Dienststelle
+ *    hinzufügen, die schon Admins hat; das macht eine andere Admin-Person. Entfernen dürfen Admins der Dienststelle und der Haupt-Dienststelle.
+ *  - Alle anderen Rollen (z. B. User-Help-Desk) sehen das Lager der Dienststellen, denen Admins der Dienststelle sie zuordnen.
+ *  - Die Haupt-Dienststelle verwaltet alle Dienststellen. Admins der anderen sehen und ändern nur ihre eigenen; über die
+ *    Zuordnung kommt also niemand an die Haupt-Dienststelle, den nicht einer ihrer Admins einträgt.
+ *  - Jede Änderung steht im Protokoll und in der Glocke der betroffenen Admins.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { notify } from '../notify.js';
-import { claimFirstSites } from '../sites.js';
+import { claimFirstSites, isMainPerson, siteAndMain } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
+import type { DbClient } from '../db.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 
 export const MAX_SITES = 50;
@@ -22,39 +26,58 @@ const siteBody = z.object({ name: line(1, 60), active: z.boolean().default(true)
 const idOf = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
 
 const nameTaken = (err: unknown) => ((err as { code?: string }).code === '23505'
-  ? new HttpError(409, 'Einen Standort mit diesem Namen gibt es schon.', 'site_exists') : err);
+  ? new HttpError(409, 'Eine Dienststelle mit diesem Namen gibt es schon.', 'site_exists') : err);
 
 export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
   const admin = { preHandler: requireAdmin };
-  const synced = async () => !!(await pool.query('SELECT 1 FROM sites WHERE portal_id IS NOT NULL LIMIT 1')).rowCount;
-  const assertLocal = async () => {
-    if (await synced()) throw new HttpError(409, 'Die Standorte werden im Service-Portal gepflegt.', 'site_portal');
+  /** Darf alle Dienststellen verwalten: Admins der Haupt-Dienststelle; hat sie (noch) keine, alle Admins. */
+  const manager = async (db: DbClient, sub: string) => (await isMainPerson(db, { role: 'admin', sub }))
+    || !(await db.query('SELECT 1 FROM site_admins a JOIN sites s ON s.id = a.site_id WHERE s.is_main LIMIT 1')).rowCount;
+  const requireManager = async (sub: string) => {
+    if (!(await manager(pool, sub))) throw new HttpError(403, 'Das können nur Admins der Haupt-Dienststelle.', 'site_main_only');
   };
+  /** Glocke: Admins der Dienststelle und der Haupt-Dienststelle */
+  const tellAdmins = async (id: string, n: { title: string; body: string }) => {
+    for (const audience of siteAndMain(id)) {
+      await notify(pool, { audience, kind: 'site.admin', severity: 'info', ...n, link: '/einstellungen/standorte' });
+    }
+  };
+  const synced = async () => !!(await pool.query('SELECT 1 FROM sites WHERE portal_id IS NOT NULL LIMIT 1')).rowCount;
 
   app.get('/api/sites', admin, async (req) => {
     const u = mustUser(req);
     await claimFirstSites(pool, req, u);
-    const [sites, people, fromPortal] = await Promise.all([
+    const main = await manager(pool, u.sub);
+    // Andere Dienststellen: nur Personen an den eigenen und solche, die noch nirgends eingetragen sind
+    const assignable = `($2::boolean OR NOT EXISTS (SELECT 1 FROM site_admins a WHERE a.sub = p.sub UNION ALL SELECT 1 FROM site_members m WHERE m.sub = p.sub)
+      OR EXISTS (SELECT 1 FROM site_admins me WHERE me.sub = $1 AND me.site_id IN (SELECT a.site_id FROM site_admins a WHERE a.sub = p.sub UNION ALL SELECT m.site_id FROM site_members m WHERE m.sub = p.sub)))`;
+    const [sites, people, staff, fromPortal] = await Promise.all([
       pool.query(
-        `SELECT s.id, s.name, s.active,
+        `SELECT s.id, s.name, s.active, s.is_main, (s.portal_id IS NOT NULL) AS portal,
                 EXISTS (SELECT 1 FROM site_admins a WHERE a.site_id = s.id AND a.sub = $1) AS mine,
                 (SELECT count(*)::int FROM vault_items v WHERE v.site_id = s.id) AS items,
                 (SELECT coalesce(json_agg(json_build_object('sub', a.sub, 'name', coalesce(p.name, 'Unbekanntes Konto'), 'username', coalesce(p.username, ''),
                           'added_by', a.added_by, 'added_at', a.added_at) ORDER BY lower(p.name)), '[]'::json)
-                   FROM site_admins a LEFT JOIN werkbank_people p ON p.sub = a.sub WHERE a.site_id = s.id) AS admins
-           FROM sites s ORDER BY s.active DESC, s.sort_order, lower(s.name)`, [u.sub]),
-      pool.query(`SELECT sub, name, username FROM werkbank_people WHERE role = 'admin' ORDER BY lower(name)`),
+                   FROM site_admins a LEFT JOIN werkbank_people p ON p.sub = a.sub WHERE a.site_id = s.id) AS admins,
+                (SELECT count(*)::int FROM stock_articles k WHERE k.site_id = s.id) AS articles,
+                (SELECT coalesce(json_agg(json_build_object('sub', m.sub, 'name', coalesce(p.name, 'Unbekanntes Konto'), 'username', coalesce(p.username, ''),
+                          'added_by', m.added_by, 'added_at', m.added_at) ORDER BY lower(p.name)), '[]'::json)
+                   FROM site_members m LEFT JOIN werkbank_people p ON p.sub = m.sub WHERE m.site_id = s.id) AS members
+           FROM sites s WHERE $2 OR EXISTS (SELECT 1 FROM site_admins a WHERE a.site_id = s.id AND a.sub = $1)
+          ORDER BY s.active DESC, s.sort_order, lower(s.name)`, [u.sub, main]),
+      pool.query(`SELECT sub, name, username FROM werkbank_people p WHERE role = 'admin' AND ${assignable} ORDER BY lower(name)`, [u.sub, main]),
+      pool.query(`SELECT sub, name, username FROM werkbank_people p WHERE role <> 'admin' AND ${assignable} ORDER BY lower(name)`, [u.sub, main]),
       synced(),
     ]);
-    return { sites: sites.rows, people: people.rows, synced: fromPortal, me: u.sub };
+    return { sites: sites.rows, people: people.rows, staff: staff.rows, synced: fromPortal, main, me: u.sub };
   });
 
   app.post('/api/sites', admin, async (req, reply) => {
     const b = siteBody.parse(req.body);
-    await assertLocal();
+    await requireManager(mustUser(req).sub);
     const n = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM sites')).rows[0]!.n;
-    if (n >= MAX_SITES) throw new HttpError(409, `Höchstens ${MAX_SITES} Standorte.`, 'site_max');
+    if (n >= MAX_SITES) throw new HttpError(409, `Höchstens ${MAX_SITES} Dienststellen.`, 'site_max');
     const r = await pool.query<{ id: string }>(
       'INSERT INTO sites (name, active, sort_order) VALUES ($1, $2, (SELECT coalesce(max(sort_order), 0) + 1 FROM sites)) RETURNING id', [b.name, b.active])
       .catch((e) => { throw nameTaken(e); });
@@ -66,20 +89,21 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
   app.put('/api/sites/:id', admin, async (req) => {
     const id = idOf(req);
     const b = siteBody.parse(req.body);
-    await assertLocal();
-    const old = (await pool.query<{ name: string; active: boolean }>('SELECT name, active FROM sites WHERE id = $1', [id])).rows[0];
+    await requireManager(mustUser(req).sub);
+    const old = (await pool.query<{ name: string; active: boolean; portal: boolean }>('SELECT name, active, portal_id IS NOT NULL AS portal FROM sites WHERE id = $1', [id])).rows[0];
     if (!old) throw notFound();
+    if (old.portal) throw new HttpError(409, 'Diese Dienststelle wird im Service-Portal gepflegt.', 'site_portal');
     await pool.query('UPDATE sites SET name = $2, active = $3, updated_at = now() WHERE id = $1', [id, b.name, b.active]).catch((e) => { throw nameTaken(e); });
     await writeAudit(pool, req, { action: 'site.update', entityType: 'site', entityId: id, details: { name: b.name, oldName: old.name, active: b.active } });
     return { ok: true };
   });
 
-  /** Zuordnung ändern in einer Transaktion mit Sperre auf den Standort (Regeln gelten auch bei gleichzeitigen Änderungen). */
-  const change = async <T>(id: string, fn: (c: pg.PoolClient, site: { name: string }, admins: string[]) => Promise<T>): Promise<T> => {
+  /** Zuordnung ändern in einer Transaktion mit Sperre auf die Dienststelle (Regeln gelten auch bei gleichzeitigen Änderungen). */
+  const change = async <T>(id: string, fn: (c: pg.PoolClient, site: { name: string; is_main: boolean }, admins: string[]) => Promise<T>): Promise<T> => {
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
-      const site = (await c.query<{ name: string }>('SELECT name FROM sites WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const site = (await c.query<{ name: string; is_main: boolean }>('SELECT name, is_main FROM sites WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!site) throw notFound();
       const admins = (await c.query<{ sub: string }>('SELECT sub FROM site_admins WHERE site_id = $1', [id])).rows.map((r) => r.sub);
       const r = await fn(c, site, admins);
@@ -97,6 +121,10 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
     const { sub } = z.object({ sub: z.string().min(1).max(100) }).strict().parse(req.body);
     const denied = async (reason: string, name: string) => writeAudit(pool, req, { action: 'site.admin.add', entityType: 'site', entityId: id, outcome: 'denied', details: { reason, site: name } });
     const done = await change(id, async (c, site, admins) => {
+      if (!admins.includes(u.sub) && !(await manager(c, u.sub))) {
+        await denied('other_site', site.name);
+        throw new HttpError(403, 'Eintragen können hier nur Admins dieser Dienststelle oder der Haupt-Dienststelle.', 'site_forbidden');
+      }
       if (admins.includes(sub)) return null;
       if (sub === u.sub && admins.length) {
         await denied('self', site.name);
@@ -109,8 +137,8 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
     });
     if (done) {
       await writeAudit(pool, req, { action: 'site.admin.add', entityType: 'site', entityId: id, details: { site: done.site, username: done.username } });
-      await notify(pool, { audience: 'admin', kind: 'site.admin', severity: 'info', title: `${done.person} ist jetzt Admin am Standort ${done.site}`,
-        body: `Eingetragen von ${u.name || u.username}. Sieht damit die Vault-Einträge dieses Standorts.`, link: '/einstellungen/standorte' });
+      await tellAdmins(id, { title: `${done.person} ist jetzt Admin an der Dienststelle ${done.site}`,
+        body: `Eingetragen von ${u.name || u.username}. Sieht damit Vault und Lager dieser Dienststelle.` });
     }
     reply.code(201);
     return { ok: true };
@@ -122,21 +150,44 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
     const sub = z.string().min(1).max(100).parse((req.params as { sub: string }).sub);
     const done = await change(id, async (c, site, admins) => {
       if (!admins.includes(sub)) throw notFound();
-      // sonst könnte jemand alle entfernen und den leeren Standort übernehmen
-      if (!admins.includes(u.sub)) throw new HttpError(403, 'Nur Admins dieses Standorts können hier jemanden entfernen.', 'site_forbidden');
+      if (!admins.includes(u.sub) && !(await manager(c, u.sub))) throw new HttpError(403, 'Entfernen können hier nur Admins dieser Dienststelle oder der Haupt-Dienststelle.', 'site_forbidden');
       if (admins.length === 1) {
+        if (site.is_main) throw new HttpError(409, 'Der letzte Admin der Haupt-Dienststelle kann nicht entfernt werden.', 'site_last_admin');
         const used = await c.query(`SELECT 1 FROM vault_items WHERE site_id = $1 UNION ALL SELECT 1 FROM vault_transfers WHERE to_site = $1 AND status = 'pending' LIMIT 1`, [id]);
-        if (used.rowCount) throw new HttpError(409, 'Der letzte Admin eines Standorts mit Vault-Einträgen kann nicht entfernt werden.', 'site_last_admin');
+        if (used.rowCount) throw new HttpError(409, 'Der letzte Admin einer Dienststelle mit Vault-Einträgen kann nicht entfernt werden.', 'site_last_admin');
       }
       await c.query('DELETE FROM site_admins WHERE site_id = $1 AND sub = $2', [id, sub]);
       const p = (await c.query<{ name: string; username: string }>('SELECT name, username FROM werkbank_people WHERE sub = $1', [sub])).rows[0];
       return { site: site.name, person: p?.name || p?.username || 'Unbekanntes Konto', username: p?.username ?? sub };
     });
     await writeAudit(pool, req, { action: 'site.admin.remove', entityType: 'site', entityId: id, details: { site: done.site, username: done.username } });
-    await notify(pool, { audience: 'admin', kind: 'site.admin', severity: 'info', title: `${done.person} ist nicht mehr Admin am Standort ${done.site}`,
-      body: `Entfernt von ${u.name || u.username}.`, link: '/einstellungen/standorte' });
+    await tellAdmins(id, { title: `${done.person} ist nicht mehr Admin an der Dienststelle ${done.site}`, body: `Entfernt von ${u.name || u.username}.` });
     return { ok: true };
   });
+
+  // Personen ohne Admin-Rolle: sehen das Lager der Dienststelle. Zuordnen dürfen deren Admins und die der Haupt-Dienststelle.
+  const memberChange = async (req: FastifyRequest, sub: string, add: boolean) => {
+    const u = mustUser(req);
+    const id = idOf(req);
+    const done = await change(id, async (c, site, admins) => {
+      if (!admins.includes(u.sub) && !(await manager(c, u.sub))) throw new HttpError(403, 'Nur Admins dieser Dienststelle oder der Haupt-Dienststelle können hier jemanden ändern.', 'site_forbidden');
+      const p = (await c.query<{ name: string; username: string; role: string }>('SELECT name, username, role FROM werkbank_people WHERE sub = $1', [sub])).rows[0];
+      if (add && (!p || p.role === 'admin')) throw new HttpError(400, 'Diese Person war noch nie angemeldet oder ist Admin.', 'site_not_member');
+      const r = add
+        ? await c.query('INSERT INTO site_members (site_id, sub, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, sub, u.username])
+        : await c.query('DELETE FROM site_members WHERE site_id = $1 AND sub = $2', [id, sub]);
+      if (!add && !r.rowCount) throw notFound();
+      return r.rowCount ? { site: site.name, username: p?.username ?? sub } : null;
+    });
+    if (done) await writeAudit(pool, req, { action: add ? 'site.member.add' : 'site.member.remove', entityType: 'site', entityId: id, details: done });
+    return { ok: true };
+  };
+  const subText = z.string().min(1).max(100);
+  app.post('/api/sites/:id/members', admin, async (req, reply) => {
+    reply.code(201);
+    return memberChange(req, z.object({ sub: subText }).strict().parse(req.body).sub, true);
+  });
+  app.delete('/api/sites/:id/members/:sub', admin, async (req) => memberChange(req, subText.parse((req.params as { sub: string }).sub), false));
 }
 
 const syncBody = z.object({
@@ -148,9 +199,11 @@ const syncBody = z.object({
 });
 
 /**
- * Vollständige Standortliste aus dem Portal übernehmen (nur mit Kopplung, Dienstkonto).
- * Zuordnung über die Portal-Kennung, beim ersten Mal über den Namen. Fehlt ein Standort in der Liste, wird er nur
- * deaktiviert, denn seine Vault-Einträge bleiben. Admin-Zuordnungen ändert die Übernahme nie.
+ * Vollständige Liste der Dienststellen aus dem Portal übernehmen (nur mit Kopplung, Dienstkonto).
+ * Zuordnung über die Portal-Kennung, beim ersten Mal über den Namen (ohne Groß-/Kleinschreibung). Fehlt eine Dienststelle des
+ * Portals in der Liste, wird sie nur deaktiviert, denn Lager und Vault bleiben. Reine Werkbank-Dienststellen (ohne portal_id)
+ * bleiben unverändert; heißt eine neue Dienststelle im Portal genauso, werden die beiden verbunden. Zuordnungen von Personen
+ * ändert die Übernahme nie.
  */
 export function registerSiteSync(app: FastifyInstance, pool: pg.Pool): void {
   app.post('/api/integration/sites', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
@@ -161,12 +214,20 @@ export function registerSiteSync(app: FastifyInstance, pool: pg.Pool): void {
     try {
       await c.query('BEGIN');
       await c.query("SELECT pg_advisory_xact_lock(hashtext('werkbank.sites.sync'))");
-      type Row = { id: string; portal_id: string | null; name: string; active: boolean; sort_order: number };
-      const cur = (await c.query<Row>('SELECT id, portal_id, name, active, sort_order FROM sites FOR UPDATE')).rows;
-      const plan = list.map((s, i) => ({ s, order: i + 1,
-        row: cur.find((r) => r.portal_id === s.id) ?? cur.find((r) => !r.portal_id && r.name.toLowerCase() === s.name.toLowerCase()) }));
-      const gone = cur.filter((r) => !plan.some((p) => p.row?.id === r.id));
-      // Weggefallene Standorte behalten ihren Namen, außer ein neuer Standort heißt jetzt so
+      type Row = { id: string; portal_id: string | null; name: string; active: boolean; sort_order: number; is_main: boolean };
+      const cur = (await c.query<Row>('SELECT id, portal_id, name, active, sort_order, is_main FROM sites FOR UPDATE')).rows;
+      const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+      const plan = list.map((s, i) => ({ s: { ...s }, order: i + 1,
+        row: cur.find((r) => r.portal_id === s.id) ?? cur.find((r) => !r.portal_id && same(r.name, s.name)) }));
+      // Erste Übernahme, und die Haupt-Dienststelle heißt im Portal schon anders: sie ist dort die erste der Liste
+      const mainRow = cur.find((r) => r.is_main);
+      if (mainRow && !cur.some((r) => r.portal_id) && !plan.some((p) => p.row?.id === mainRow.id) && !plan[0]!.row) plan[0]!.row = mainRow;
+      const gone = cur.filter((r) => r.portal_id && !plan.some((p) => p.row?.id === r.id));
+      // Umbenannt auf den Namen einer reinen Werkbank-Dienststelle: beide bleiben, die aus dem Portal bekommt einen Zusatz
+      for (const p of plan) {
+        if (cur.some((r) => !r.portal_id && same(r.name, p.s.name) && !plan.some((x) => x.row?.id === r.id))) p.s.name = `${p.s.name.slice(0, 50)} (Portal)`;
+      }
+      // Weggefallene Dienststellen behalten ihren Namen, außer eine neue Dienststelle heißt jetzt so
       for (const r of gone) {
         const clash = list.some((s) => s.name.toLowerCase() === r.name.toLowerCase());
         if (!r.active && !clash) continue;
@@ -174,7 +235,7 @@ export function registerSiteSync(app: FastifyInstance, pool: pg.Pool): void {
           [r.id, clash ? `${r.name.slice(0, 40)} (alt ${r.id.slice(0, 8)})` : r.name]);
         changed++;
       }
-      // Tauschen zwei Standorte die Namen, stört der eindeutige Index: erst Platzhalter, dann die neuen Namen
+      // Tauschen zwei Dienststellen die Namen, stört der eindeutige Index: erst Platzhalter, dann die neuen Namen
       const renamed = plan.filter((p) => p.row && p.row.name !== p.s.name);
       for (const p of renamed) await c.query('UPDATE sites SET name = $2 WHERE id = $1', [p.row!.id, p.row!.id]);
       for (const { s, row, order } of plan) {
@@ -194,8 +255,8 @@ export function registerSiteSync(app: FastifyInstance, pool: pg.Pool): void {
     } finally { c.release(); }
     if (changed) await writeAudit(pool, req, { action: 'site.sync', entityType: 'site', details: { sites: list.length, changed, created: created.map((s) => s.name).join(', ') } });
     for (const s of created) {
-      await notify(pool, { audience: 'admin', kind: 'site.new', severity: 'info', title: `Neuer Standort aus dem Portal: ${s.name}`,
-        body: 'Noch ohne Admins. Unter Einstellungen → Standorte zuordnen, damit er den Vault nutzen kann.', link: '/einstellungen/standorte', dedupeKey: `site:new:${s.id}` });
+      await notify(pool, { audience: `main:${s.id}`, kind: 'site.new', severity: 'info', title: `Neue Dienststelle aus dem Portal: ${s.name}`,
+        body: 'Noch ohne Admins. Unter Einstellungen → Dienststellen zuordnen, damit sie Vault und Lager nutzen kann.', link: '/einstellungen/standorte', dedupeKey: `site:new:${s.id}` });
     }
     return { ok: true, changed };
   });

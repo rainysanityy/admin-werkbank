@@ -292,7 +292,7 @@ export default function Links({ scope = 'own' }: { scope?: 'own' | 'team' }) {
         {canEdit ? <button className="btn tonal" onClick={() => setManage(true)}><Icon name="category" size={20} /> Kategorien</button> : null}
         {canEdit ? <button className="btn filled" onClick={() => setEdit({ link: null, preset: null })}><Icon name="add" size={20} /> Link hinzufügen</button> : null}
       </PageHead>
-      {me.role === 'extern' ? null : <nav className="tabs" aria-label="Linklisten">
+      {me.role === 'extern' || !me.main ? null : <nav className="tabs" aria-label="Linklisten">
         <NavLink to="/links/abteilung" className="tab"><Icon name="users_group" size={20} /> Abteilung</NavLink>
         <NavLink to="/links" end className="tab"><Icon name="bookmark" size={20} /> Meine Links</NavLink>
       </nav>}

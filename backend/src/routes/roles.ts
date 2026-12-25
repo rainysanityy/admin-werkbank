@@ -6,6 +6,8 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
+import { sitePages, SITE_TOOLS } from '../siteGate.js';
+import { stockSites } from '../sites.js';
 import { mustUser } from '../auth.js';
 import { APP_VERSION } from '../config.js';
 import { LOCKED_PAGES, PAGE_CATALOG, PAGE_IDS, type PageAccess, PAGE_ROLES, READ_ONLY_PAGES } from '../pageAccess.js';
@@ -40,14 +42,17 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
   app.get('/api/me', async (req) => {
     const u = mustUser(req);
     // Einstieg in die Oberflächen des Bastions: nur die, für die die Person ein Recht hat (geprüft wird am Bastion).
-    // Ohne Nutzerverwaltung (kein Keycloak-Admin) alle – der Bastion weist dann ab.
+    // Ohne Nutzerverwaltung (kein Keycloak-Admin) alle – der Bastion weist dann ab. Andere Dienststellen nur mit ausdrücklichem Recht.
     let bastionInfo: { url: string; apps: { name: string; title: string; url: string }[] } | null = null;
     if (bastion && u.role !== 'integration') {
       const [groups, known] = await Promise.all([myGroups(u.sub), bastion.known()]);
-      const apps = known.filter((a) => a.url && (!groups || groups.has(a.group)));
-      bastionInfo = { url: bastion.url, apps: apps.map((a) => ({ name: a.name, title: a.title, url: a.url! })) };
+      const apps = known.filter((a) => a.url && (groups ? groups.has(a.group) : u.main));
+      if (u.main || apps.length) bastionInfo = { url: bastion.url, apps: apps.map((a) => ({ name: a.name, title: a.title, url: a.url! })) };
     }
-    return { ...u, version: APP_VERSION, pages: await pages.pagesFor(u.role), tools: await tools.allowedFor(u.role), bastion: bastionInfo };
+    const p = await pages.pagesFor(u.role);
+    const t = await tools.allowedFor(u.role);
+    const sites = u.main ? 1 : (await stockSites(pool, u)).length;
+    return { ...u, version: APP_VERSION, pages: u.main ? p : sitePages(p), tools: u.main ? t : t.filter((x) => (SITE_TOOLS as string[]).includes(x)), hasSite: sites > 0, bastion: bastionInfo };
   });
 
   app.get('/api/admin/roles', { preHandler: requireAdmin }, async () => {

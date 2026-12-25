@@ -1,5 +1,5 @@
 /**
- * Austausch zwischen Standorten: Eintrag übergeben (Dialog) und Bereich „Austausch“ mit eingehenden, ausgehenden und
+ * Austausch zwischen Dienststellen: Eintrag übergeben (Dialog) und Bereich „Austausch“ mit eingehenden, ausgehenden und
  * abgeschlossenen Übergaben. Bis zur Annahme ist nur sichtbar, was hier steht, nie der Inhalt.
  */
 import { useState } from 'react';
@@ -35,10 +35,10 @@ export function TransferDialog({ item, sites, onClose }: { item: VaultItem; site
     <Dialog open title={`Übergeben: ${item.name}`} onClose={() => onClose(false)}
       actions={<><button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !to || !purpose.trim()} onClick={() => void submit()}><Icon name="send" size={20} /> Übergeben</button></>}>
-      <p className="body-m muted mt-0">Die Admins des anderen Standorts sehen Name, Art, Zweck und Frist. Den Inhalt bekommen sie erst, wenn sie annehmen. Dann haben sie einen eigenen Eintrag.</p>
-      <div className="field"><label htmlFor="tr-to">An Standort <span className="req">*</span></label>
+      <p className="body-m muted mt-0">Die Admins der anderen Dienststelle sehen Name, Art, Zweck und Frist. Den Inhalt bekommen sie erst, wenn sie annehmen. Dann haben sie einen eigenen Eintrag.</p>
+      <div className="field"><label htmlFor="tr-to">An Dienststelle <span className="req">*</span></label>
         <select id="tr-to" className="select" value={to} onChange={(e) => setTo(e.target.value)}>
-          {!to ? <option value="">– kein Standort mit Admins –</option> : null}
+          {!to ? <option value="">– keine Dienststelle mit Admins –</option> : null}
           {targets.map((s) => <option key={s.id} value={s.id} disabled={!s.has_admins}>{s.name}{s.has_admins ? '' : ' (noch keine Admins)'}</option>)}</select></div>
       <div className="field"><label htmlFor="tr-purpose">Zweck <span className="req">*</span></label>
         <input id="tr-purpose" className="input" maxLength={300} value={purpose} autoFocus onChange={(e) => setPurpose(e.target.value)} placeholder="z. B. neuer Webserver am Nebenstandort" />
@@ -111,14 +111,14 @@ export function ExchangeView({ list, onChanged, onOpenItem }: {
   return (
     <div className="stack">
       <ErrorBanner error={list.error ?? error} />
-      {list.data && !all.length ? <EmptyState icon="arrows_exchange" title="Noch keine Übergaben">Einen Vault-Eintrag öffnen und „An Standort übergeben“ wählen.</EmptyState> : null}
-      {incoming.length ? <section className="stack gap-xs"><h2 className="title-m mb-0">Für deinen Standort</h2>
+      {list.data && !all.length ? <EmptyState icon="arrows_exchange" title="Noch keine Übergaben">Einen Vault-Eintrag öffnen und „An Dienststelle übergeben“ wählen.</EmptyState> : null}
+      {incoming.length ? <section className="stack gap-xs"><h2 className="title-m mb-0">Für deine Dienststelle</h2>
         <div className="list">{incoming.map((t) => (
           <TransferRow key={t.id} t={t}>
             <button className="btn text" disabled={busy} onClick={() => setDeclining(t)}>Ablehnen</button>
             <button className="btn filled" disabled={busy} onClick={() => accept(t)}><Icon name="check" size={20} /> Annehmen</button>
           </TransferRow>))}</div></section> : null}
-      {outgoing.length ? <section className="stack gap-xs"><h2 className="title-m mb-0">Von deinem Standort, wartet auf Annahme</h2>
+      {outgoing.length ? <section className="stack gap-xs"><h2 className="title-m mb-0">Von deiner Dienststelle, wartet auf Annahme</h2>
         <div className="list">{outgoing.map((t) => (
           <TransferRow key={t.id} t={t}><button className="btn text" disabled={busy} onClick={() => revoke(t)}><Icon name="close" size={18} /> Zurückziehen</button></TransferRow>))}</div></section> : null}
       {done.length ? <section className="stack gap-xs"><h2 className="title-m mb-0">Abgeschlossen</h2>

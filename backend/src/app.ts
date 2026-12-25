@@ -196,7 +196,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     verifySeconds: opts.certRollout?.verifySeconds ?? 120, probe: opts.certRollout?.probe, fetchImpl: opts.certRollout?.fetchImpl,
   });
   await rollout.recover().catch((err) => app.log.warn({ err }, 'cert rollout recover failed'));
-  registerRolloutOverview(app, rollout);
+  registerRolloutOverview(app, opts.pool, rollout);
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   await app.register(siteRoutes, { pool: opts.pool });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
