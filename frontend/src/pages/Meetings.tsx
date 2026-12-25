@@ -11,6 +11,7 @@ import { useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
+import { useDetailTitle } from '../util/pageTitle';
 
 export const ATTENDANCE: Record<Attendance, { label: string; short: string; icon: string; tone: string }> = {
   present: { label: 'Anwesend', short: 'anw.', icon: 'check', tone: 'tone-success' },
@@ -400,6 +401,7 @@ export function MeetingDetail() {
   const [confirmDel, setConfirmDel] = useState(false);
   const [followOpen, setFollowOpen] = useState(false);
   const m = d.data;
+  useDetailTitle(m?.title);
   useEffect(() => { if (m) setDraft(toDraft(m)); }, [m]);
   const editable = canEdit && m?.status === 'draft';
   const dirty = !!(m && draft && JSON.stringify(payload(draft)) !== JSON.stringify(payload(toDraft(m))));

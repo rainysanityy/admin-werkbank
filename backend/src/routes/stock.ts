@@ -13,6 +13,9 @@ import { conflict, HttpError, line, notFound, text, uuid } from '../util.js';
 export const CATEGORIES = ['laptop', 'desktop', 'monitor', 'dock', 'keyboard', 'mouse', 'headset', 'phone', 'tablet', 'cable', 'printer', 'other'] as const;
 
 /** Lagerort genau: Lagerort (z. B. Gebäude/Lager), Raum, Regal, Fach */
+/** Buchungen mit Unterschrift (PNG als Data-URL, bis 280.000 Zeichen); gleiche Grenze im Proxy beachten */
+export const SIGNATURE_BODY = 320 * 1024;
+
 const placeFields = {
   location: line(0, 120).default(''),
   room: line(0, 60).default(''),
@@ -239,7 +242,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
   });
 
   // Zubehör ohne Seriennummer: Menge buchen
-  app.post('/api/stock/articles/:id/book', async (req) => {
+  app.post('/api/stock/articles/:id/book', { bodyLimit: SIGNATURE_BODY }, async (req) => {
     const u = mustUser(req);
     const id = idParam(req);
     const b = bookBody.parse(req.body);
@@ -328,7 +331,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
   });
 
   // Gerät ausgeben, zurücknehmen, in Reparatur geben, ausmustern
-  app.post('/api/stock/devices/:id/move', async (req) => {
+  app.post('/api/stock/devices/:id/move', { bodyLimit: SIGNATURE_BODY }, async (req) => {
     const u = mustUser(req);
     const id = idParam(req);
     const b = moveBody.parse(req.body);

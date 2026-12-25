@@ -31,7 +31,6 @@ jobs:
       - run: npm run build
       - name: Abhängigkeiten prüfen (npm audit)
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
 
   sshgw:
     name: SSH-Gateway – Typecheck, Tests gegen sshd
@@ -61,6 +60,8 @@ jobs:
           SSH_TEST_USER: wbtest
           SSH_TEST_KEY: /tmp/sshtest/userkey
       - run: npm run build
+      - name: Abhängigkeiten prüfen (npm audit)
+        run: npm audit --omit=dev --audit-level=high
 
   rdpgw:
     name: RDP-Gateway – Typecheck, Tests gegen guacd + xrdp
@@ -94,9 +95,11 @@ jobs:
         if: failure()
         run: docker logs guacd 2>&1 | tail -50
       - run: npm run build
+      - name: Abhängigkeiten prüfen (npm audit)
+        run: npm audit --omit=dev --audit-level=high
 
   frontend:
-    name: Frontend – Typecheck & Build
+    name: Frontend – Typecheck, Tests, Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -107,6 +110,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
       - run: npm run build
       - run: npm run build:demo
       - run: npm run build:standalone
@@ -118,7 +123,6 @@ jobs:
           retention-days: 30
       - name: Abhängigkeiten prüfen (npm audit)
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
 
   database:
     name: Datenbank – Migrationen gegen PostgreSQL 17
@@ -159,12 +163,12 @@ jobs:
         run: |
           npm ci --ignore-scripts && npm run build
           node dist/migrate.js && node dist/migrate.js
-      - name: API-Tests gegen PostgreSQL (Aufgaben, Zertifikat)
+      - name: API-Tests gegen PostgreSQL (alle *.db.test.ts)
         working-directory: backend
         env:
           TEST_DB_HOST: localhost
           TEST_DB_PASSWORD: apppw
-        run: npx vitest run test/api.db.test.ts test/features2.db.test.ts test/features3.db.test.ts test/features4.db.test.ts test/integration.db.test.ts test/rdp.db.test.ts test/security.db.test.ts test/sshSnippetBuiltins.db.test.ts test/certRollout.db.test.ts test/recordings.db.test.ts test/bundledDocs.db.test.ts test/stockPeople.db.test.ts test/meetings.db.test.ts test/recurring.db.test.ts
+        run: npx vitest run .db.test.ts
       - name: Protokoll ist unveränderlich
         run: |
           PGUSER=werkbank_app PGPASSWORD=apppw psql -v ON_ERROR_STOP=1 -c "SET search_path TO werkbank; INSERT INTO audit_log (action, entity_type, entity_id) VALUES ('ci.test','system','ci');"

@@ -7,7 +7,7 @@ import { nextStatus, parsePingMs, runCheck, statusMatches, HOST_RE, type Monitor
 import { buildCsv, csvFileName, parseAddressCsv } from '../src/csvTool.js';
 import { freeAddresses, parseCidr } from '../src/ipv4.js';
 import { parseVaultKeys, seal, unseal } from '../src/vault.js';
-import { hasMfa, uhdAllowed, verifyAccessToken } from '../src/auth.js';
+import { hasMfa, remoteJwks, uhdAllowed, verifyAccessToken } from '../src/auth.js';
 import { nextDeviceStatus, quantityDelta } from '../src/routes/stock.js';
 
 const spec = (s: Partial<MonitorSpec>): MonitorSpec => ({
@@ -127,6 +127,24 @@ describe('Anmeldung', () => {
     expect(uhd.allowed).toBe(true);
     expect(uhd.user.role).toBe('uhd');
     expect((await verifyAccessToken(await sign(['werkbank-uhd', 'werkbank-admin']), withUhd)).user.role).toBe('admin');
+  });
+
+  it('Keycloak nicht erreichbar: 503 statt „ungültiges Token“; fremder Schlüssel bleibt abgelehnt', async () => {
+    const { privateKey } = await generateKeyPair('RS256');
+    const iss = 'https://portal.example.local/auth/realms/itportal';
+    const t = await new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', realm_access: { roles: ['werkbank-admin'] } })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(iss).setAudience('werkbank-api').setSubject('u1').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    let status = 503;
+    const kc = http.createServer((_req, res) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end('{"keys":[]}'); });
+    await new Promise<void>((r) => kc.listen(0, '127.0.0.1', () => r()));
+    const url = `http://127.0.0.1:${(kc.address() as net.AddressInfo).port}/certs`;
+    const verify = () => verifyAccessToken(t, { issuer: iss, audience: 'werkbank-api', allowedAzp: 'werkbank-frontend', jwks: remoteJwks(url), requiredRole: 'werkbank-admin' });
+    const down = { statusCode: 503, code: 'auth_unavailable' };
+    await expect(verify()).rejects.toMatchObject(down);
+    status = 200;
+    await expect(verify()).rejects.toMatchObject({ code: 'ERR_JWKS_NO_MATCHING_KEY' });
+    await new Promise((r) => kc.close(r));
+    await expect(verify()).rejects.toMatchObject(down);
   });
 
   it('Dienstkonto der Kopplung nur, wenn eingeschaltet', async () => {

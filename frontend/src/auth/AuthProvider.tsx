@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, DEMO } from '../api/client';
+import { SessionBanner } from '../components/SessionBanner';
 import { PageLoader } from '../components/ui';
 import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
@@ -65,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }
   if (!me) return <PageLoader label="Anmeldung über Keycloak …" />;
-  return <AuthCtx.Provider value={{ me }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ me }}>{children}<SessionBanner /></AuthCtx.Provider>;
 }
 
 export function useAuth(): { me: Me } {

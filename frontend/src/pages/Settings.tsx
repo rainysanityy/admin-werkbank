@@ -201,7 +201,7 @@ function Users() {
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">Konten kommen aus dem Keycloak des Service-Portals. Hier vergeben Sie den Werkbank-Zugang und helfen bei Kennwort und zweitem Faktor.
           {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter, ${list.data.externCount ?? 0} Extern.` : ''}</p>
-        <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}>
+        <form className="row wrap user-search" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}>
           <input className="input search-input" type="search" placeholder="Konto suchen (Name, Anmeldename, E-Mail)" aria-label="Konto suchen" value={q}
             onChange={(e) => { setQ(e.target.value); if (!e.target.value) setTerm(''); }} />
           <button className="btn tonal" type="submit"><Icon name="search" size={20} /> Suchen</button>
@@ -460,9 +460,9 @@ function StatusPageEditor() {
           </div>
           <div className={`sp-frame ${width}`}>
             <div className="sp-frame-bar" aria-hidden="true"><span /><span /><span /><em>{'/status'}</em></div>
-            <div className="sp-frame-body">
+            <div className="sp-frame-body" tabIndex={0} role="region" aria-label="Vorschau der Statusseite">
               <ErrorBanner error={previewErr} />
-              {preview ? <div className="ps ps-embed"><StatusView data={preview} /></div> : <p className="muted body-m">Vorschau wird erstellt …</p>}
+              {preview ? <div className="ps ps-embed"><StatusView data={preview} embedded /></div> : <p className="muted body-m">Vorschau wird erstellt …</p>}
             </div>
           </div>
           {dirty ? <p className="body-s muted mt-0">Vorschau zeigt den Entwurf – noch nicht öffentlich.</p> : null}

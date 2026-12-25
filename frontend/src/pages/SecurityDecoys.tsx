@@ -39,7 +39,7 @@ export function SecurityDecoys() {
         den Lesezugriff meldet der Patch-Agent ab Version 1.4 mit dem nächsten Lauf.</p>
 
       <div className="row between wrap">
-        <h3 className="title-m mt-0 mb-0">Treffer</h3>
+        <h2 className="title-m mt-0 mb-0">Treffer</h2>
         <div className="row gap-sm wrap">
           <Segmented<'open' | 'all'> value={show} onChange={setShow} label="Anzeige" options={[{ value: 'open', label: 'Offen' }, { value: 'all', label: 'Alle' }]} />
           <button className="btn tonal" onClick={reload}><Icon name="refresh" size={20} /> Neu laden</button>
@@ -49,7 +49,7 @@ export function SecurityDecoys() {
         <p className="muted">Hier erscheint jede Benutzung eines Honeypots. Zum Testen z. B. auf einem Server <span className="mono">sudo cat</span> auf die Honeypot-Datei.</p></EmptyState> : (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Zeitpunkt</th><th>Honeypot</th><th>Server</th><th>Wer</th><th>Was</th><th>Quelle</th><th aria-label="Aktion" /></tr></thead>
+            <thead><tr><th>Zeitpunkt</th><th>Honeypot</th><th>Server</th><th>Wer</th><th>Was</th><th>Quelle</th><th><span className="sr-only">Aktion</span></th></tr></thead>
             <tbody>{hits.map((h) => (
               <tr key={h.id} className={h.acknowledged_at ? 'muted' : ''}>
                 <td className="nowrap">{fmtDateTime(h.at)}</td>
@@ -69,7 +69,7 @@ export function SecurityDecoys() {
       )}
 
       <div className="row between wrap">
-        <h3 className="title-m mt-0 mb-0">Ausgelegte Honeypots</h3>
+        <h2 className="title-m mt-0 mb-0">Ausgelegte Honeypots</h2>
         <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Honeypot auslegen</button>
       </div>
       <div className="card outlined">

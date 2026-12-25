@@ -137,7 +137,7 @@ function HostTable({ hosts, onEdit, showNet = true }: { hosts: HostItem[]; onEdi
   return (
     <div className="table-wrap">
       <table className="data">
-        <thead><tr><th aria-label="Status" /><th>Hostname</th><th>IP-Adresse</th>{showNet ? <th>Netz / VLAN</th> : null}<th>Typ</th><th>Umgebung</th><th>Betriebssystem</th><th>Zweck</th><th>Verantwortlich</th></tr></thead>
+        <thead><tr><th><span className="sr-only">Status</span></th><th>Hostname</th><th>IP-Adresse</th>{showNet ? <th>Netz / VLAN</th> : null}<th>Typ</th><th>Umgebung</th><th>Betriebssystem</th><th>Zweck</th><th>Verantwortlich</th></tr></thead>
         <tbody>
           {hosts.map((h) => (
             <tr key={h.id} className="clickable" onClick={() => onEdit(h)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onEdit(h); }}>

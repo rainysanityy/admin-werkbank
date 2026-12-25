@@ -1,4 +1,5 @@
 import Keycloak from 'keycloak-js';
+import { Session } from './session';
 
 export interface RuntimeConfig {
   keycloakUrl: string;
@@ -7,6 +8,7 @@ export interface RuntimeConfig {
 }
 
 let kc: Keycloak | null = null;
+let current: Session | null = null;
 let runtimeConfig: RuntimeConfig | null = null;
 
 /** Lädt /config.json (zur Laufzeit austauschbar, kein Rebuild nötig). Gleiche Origin als Default. */
@@ -45,10 +47,11 @@ export async function initKeycloak(cfg: RuntimeConfig): Promise<Keycloak> {
     responseMode: 'query',
     scope: 'openid profile email',
   });
-  // Redirect-Parameter aus der URL entfernen
-  kc.onTokenExpired = () => {
-    kc?.updateToken(30).catch(() => kc?.login());
-  };
+  const k = kc;
+  const session = new Session(k, () => { void k.login(); });
+  current = session;
+  k.onTokenExpired = () => { session.refresh().catch(() => undefined); };
+  window.addEventListener('online', session.retryNow);
   return kc;
 }
 
@@ -57,16 +60,15 @@ export function keycloak(): Keycloak {
   return kc;
 }
 
+/** Zustand der Anmeldung (für den Hinweis bei Störungen); vor der Anmeldung null. */
+export function authSession(): Session | null {
+  return current;
+}
+
+/** Wirft AuthUnavailableError, wenn Keycloak nicht erreichbar und das Token abgelaufen ist (siehe session.ts). */
 export async function getAccessToken(): Promise<string> {
-  const k = keycloak();
-  try {
-    await k.updateToken(30);
-  } catch {
-    await k.login();
-    throw new Error('Sitzung abgelaufen');
-  }
-  if (!k.token) throw new Error('Kein Token');
-  return k.token;
+  if (!current) throw new Error('Keycloak nicht initialisiert');
+  return current.token();
 }
 
 export function logout(): void {

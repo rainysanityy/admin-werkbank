@@ -258,7 +258,7 @@ function Logins() {
       {loading && !data ? <ListSkeleton /> : null}
       {data?.top.length ? (
         <div className="card outlined stack">
-          <h3 className="title-s mt-0 mb-0">Häufigste Quellen von Fehlversuchen</h3>
+          <h2 className="title-s mt-0 mb-0">Häufigste Quellen von Fehlversuchen</h2>
           <ul className="plain-list">{data.top.map((t, i) => (
             <li key={i} className="row gap-sm wrap body-m">
               <span className={`chip ${policy && t.n >= policy.failBurst ? 'tone-error' : 'tone-neutral'}`}>{t.n}×</span>

@@ -9,6 +9,7 @@ import { Dialog, ErrorBanner, PageLoader, StatusChip, StatusDot, useApi, useSnac
 import { daysUntil, fmtDate, fmtDateTime, fmtPct, fmtRelative, KIND_LABEL, STATUS_LABEL } from '../util/format';
 import { MonitorForm } from './MonitorForm';
 import { RelatedTasks } from '../components/RelatedTasks';
+import { useDetailTitle } from '../util/pageTitle';
 
 export default function MonitorDetail() {
   const { id = '' } = useParams();
@@ -16,6 +17,7 @@ export default function MonitorDetail() {
   const snack = useSnackbar();
   const { data, error, reload } = useApi(() => api.get<MonitorDetailData>(`/api/monitors/${id}`), [id]);
   const [editing, setEditing] = useState(false);
+  useDetailTitle(data?.monitor.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const canEdit = useCanEdit('uptime');

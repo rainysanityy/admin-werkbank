@@ -19,6 +19,7 @@ import { compileSteps, useSnippetUi } from './SshSnippets';
 import { agentSetupSteps, clearAgentToken, peekAgentToken, TOKEN_PROMPT } from '../util/agentSetup';
 import { autoValues, fillVars, placeholders } from '../util/snippetVars';
 import { fontById, loadTermFont, schemeById, TERM_FONT_MAX, TERM_FONT_MIN, TERM_FONTS, TERM_SCHEMES, useTermPrefs } from './sshThemes';
+import { useDetailTitle } from '../util/pageTitle';
 
 interface TermState { id: string; ticket: string; hostname: string; ip: string; login: string; hostId?: string; setup?: 'agent' }
 
@@ -211,6 +212,7 @@ export function SshTerminalPage() {
   const loc = useLocation();
   const nav = useNavigate();
   const st = loc.state as TermState | null;
+  useDetailTitle(st ? `SSH ${st.hostname}` : undefined);
   const box = useRef<HTMLDivElement>(null);
   const term = useXterm(box, {});
   const ws = useRef<WebSocket | null>(null);
@@ -444,7 +446,7 @@ export function SshSessions() {
       {data?.length ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Beginn</th><th>Person</th><th>Server</th><th>Benutzer</th><th>Schlüssel</th><th>Dauer</th><th>Status</th><th aria-label="Aktionen" /></tr></thead>
+            <thead><tr><th>Beginn</th><th>Person</th><th>Server</th><th>Benutzer</th><th>Schlüssel</th><th>Dauer</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
             <tbody>
               {data.map((s) => (
                 <tr key={s.id}>

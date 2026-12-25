@@ -10,6 +10,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../components/Icon';
 import { TABLER } from '../../components/tabler-icons';
+import { OpQueue, type Op, type QueueState } from './opQueue';
 import { WB_ICON_GROUPS, iconLabel } from './whiteboardIcons';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../../components/ui';
 import { fmtRelative } from '../../util/format';
@@ -288,6 +289,22 @@ type Drag =
   | { kind: 'erase' }
   | { kind: 'place'; x: number; y: number; hit: string | null };
 
+/** Meldet Änderungen, die noch nicht auf dem Server sind (erst wenn ein Versuch fehlgeschlagen ist). */
+function SaveBanner({ state, onRetry }: { state: QueueState; onRetry: () => void }) {
+  if (!state.retrying && !state.rejected) return null;
+  const n = state.retrying ? state.unsaved : state.rejected;
+  const reason = state.error instanceof ApiError ? ` (${state.error.message})` : '';
+  return (
+    <div className={`banner ${state.retrying ? 'tone-warning' : 'tone-error'} wb-save`} role="alert">
+      <Icon name="warning" />
+      <div className="body-m grow"><strong>{n === 1 ? '1 Änderung ist' : `${n} Änderungen sind`} noch nicht gespeichert.</strong>{' '}
+        {state.retrying ? `${n === 1 ? 'Sie wird' : 'Sie werden'} automatisch erneut gesendet. Bitte die Seite so lange offen lassen.`
+          : `Der Server hat ${n === 1 ? 'sie' : 'diese'} abgelehnt${reason}. ${n === 1 ? 'Sie ist' : 'Sie sind'} nur in diesem Browser sichtbar.`}</div>
+      <button type="button" className="btn text" onClick={onRetry}>Jetzt speichern</button>
+    </div>
+  );
+}
+
 function BoardView({ id }: { id: string }) {
   const { me } = useAuth();
   const snack = useSnackbar();
@@ -338,24 +355,17 @@ function BoardView({ id }: { id: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const history = useRef<{ undo: { before: El | null; after: El | null }[]; redo: { before: El | null; after: El | null }[] }>({ undo: [], redo: [] });
 
-  // ---- Senden (gebündelt alle 120 ms)
-  const queue = useRef<({ op: 'put'; el: El } | { op: 'del'; id: string })[]>([]);
-  const flushTimer = useRef<number | null>(null);
-  const flush = useCallback(async () => {
-    flushTimer.current = null;
-    const ops = queue.current.splice(0, 200);
-    if (!ops.length) return;
-    try {
-      const r = await api.post<{ seq: string }>(`/api/whiteboards/${id}/ops`, { client, ops });
-      void r;
-    } catch (e) { setError(e); }
-    if (queue.current.length) void flush();
-  }, [id, client]);
-  const send = useCallback((op: { op: 'put'; el: El } | { op: 'del'; id: string }) => {
-    queue.current = queue.current.filter((o) => (o.op === 'put' ? o.el.id : o.id) !== (op.op === 'put' ? op.el.id : op.id));
-    queue.current.push(op);
-    if (flushTimer.current === null) flushTimer.current = window.setTimeout(() => void flush(), 120);
-  }, [flush]);
+  // ---- Senden (gebündelt, mit Wiederholung bei Fehlern – siehe opQueue.ts)
+  const [save, setSave] = useState<QueueState>({ unsaved: 0, retrying: false, rejected: 0, error: null });
+  const queue = useMemo(() => new OpQueue<El>((ops) => api.post(`/api/whiteboards/${id}/ops`, { client, ops }), setSave), [id, client]);
+  const send = useCallback((op: Op<El>) => queue.push(op), [queue]);
+  // Seite nicht verlassen, solange etwas nur hier im Browser steht
+  useEffect(() => {
+    if (!save.unsaved) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [save.unsaved]);
 
   /** Eigene Änderung: lokal anwenden, senden, für Rückgängig merken */
   const commit = useCallback((before: El | null, after: El | null, record = true) => {
@@ -398,7 +408,7 @@ function BoardView({ id }: { id: string }) {
           const r = await api.get<{ seq: string; name: string; changes: { id: string; deleted: boolean; data: El }[]; presence: Presence[] }>(
             `/api/whiteboards/${id}/changes`, { after: seq.current, client });
           if (!alive) return;
-          const pending = new Set(queue.current.map((o) => (o.op === 'put' ? o.el.id : o.id)));
+          const pending = queue.unsavedIds();
           const dragging = drag.current?.kind === 'move' ? drag.current.id : null;
           for (const c of r.changes) {
             if (pending.has(c.id) || c.id === dragging || c.id === editingRef.current) continue; // eigene, noch nicht gesendete Änderung gewinnt lokal
@@ -692,6 +702,7 @@ function BoardView({ id }: { id: string }) {
         </div>
       </div>
       <ErrorBanner error={error} />
+      <SaveBanner state={save} onRetry={() => queue.retryNow()} />
       <div className="wb-stage">
         <div className="wb-tools" role="toolbar" aria-label="Werkzeuge">
           {TOOLS.map((t) => (
