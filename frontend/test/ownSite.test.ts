@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { ALL_SITES, jumpsToEntry, ownSite } from '../src/util/ownSite';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ALL_SITES, forgetSite, jumpsToEntry, ownSite, storedSite, storeSite } from '../src/util/ownSite';
 
 const s = (id: string, write: boolean, main = false, active = true) => ({ id, write, main, active });
 const at = (pathname: string, search = '', state: unknown = null) => ({ pathname, search, state });
@@ -18,19 +18,38 @@ describe('eigene Dienststelle als Vorgabe', () => {
   });
 });
 
-describe('Sprung zu einem Eintrag zeigt alle Dienststellen', () => {
-  it('Direktlink und Wechsel in den Bereich', () => {
+describe('Sprung zu einem Eintrag zeigt vorübergehend alle Dienststellen', () => {
+  it('nur mit Hinweis oder wenn die Werkbank mit einem Direktlink geöffnet wird', () => {
     expect(jumpsToEntry(at('/sicherheit/anmeldungen', '?host=h1'), null, false)).toBe(true);
-    expect(jumpsToEntry(at('/lager/geraete', '?q=SN1'), at('/'), false)).toBe(true);
-    expect(jumpsToEntry(at('/uptime'), at('/'), false)).toBe(false);
-  });
-  it('Glocke und Suche auch innerhalb des Bereichs', () => {
     expect(jumpsToEntry(at('/lager', '?q=x', ALL_SITES), at('/lager'), false)).toBe(true);
+    expect(jumpsToEntry(at('/uptime'), null, false)).toBe(false);
+    expect(jumpsToEntry(at('/lager/geraete', '?q=SN1'), at('/'), false)).toBe(false);
   });
-  it('Filter auf der Seite ändert nichts, Verlassen beendet den Sprung', () => {
-    expect(jumpsToEntry(at('/aufgaben/zeitstrahl', '?project=p1'), at('/aufgaben', '?project=p1'), false)).toBe(false);
+  it('gilt bis der Bereich verlassen wird', () => {
     expect(jumpsToEntry(at('/sicherheit/patches'), at('/sicherheit/patches', '?host=h1'), true)).toBe(true);
-    expect(jumpsToEntry(at('/inventar'), at('/sicherheit/patches'), true)).toBe(false);
+    expect(jumpsToEntry(at('/inventar', '?host=h1'), at('/sicherheit/patches'), true)).toBe(false);
     expect(jumpsToEntry(at('/werkzeuge/doku'), at('/werkzeuge/whiteboard'), true)).toBe(false);
+  });
+});
+
+describe('gewählte Dienststelle merken', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const memory = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+  };
+  it('je Person, bis zum Abmelden', () => {
+    vi.stubGlobal('sessionStorage', memory());
+    storeSite('anna', 'nord');
+    expect(storedSite('anna')).toBe('nord');
+    expect(storedSite('ben')).toBeNull();
+    forgetSite();
+    expect(storedSite('anna')).toBeNull();
+  });
+  it('ohne Speicher (Datei-Vorschau in Firefox) kein Fehler', () => {
+    const no = () => { throw new Error('SecurityError'); };
+    vi.stubGlobal('sessionStorage', { getItem: no, setItem: no, removeItem: no });
+    expect(() => { storeSite('anna', 'nord'); forgetSite(); }).not.toThrow();
+    expect(storedSite('anna')).toBeNull();
   });
 });

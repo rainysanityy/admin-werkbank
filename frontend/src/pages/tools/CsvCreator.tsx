@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client';
 import { Icon } from '../../components/Icon';
-import { OneSitePicker, SiteRequired, useOneSite } from '../../components/sites';
+import { SiteRequired, useOneSite } from '../../components/sites';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../../components/ui';
 
 interface Address { id: string; name: string; email: string }
@@ -47,7 +47,6 @@ export default function CsvCreator() {
   return (
     <SiteRequired>
     <div className="stack">
-      <OneSitePicker />
       <div className="row between">
         <p className="body-m muted mt-0">Postfächer auswählen. Je Auswahl entsteht eine Zeile im Format für das Card-Management-Tool, Dateiname ist die aktuelle Uhrzeit.</p>
         <div className="row">

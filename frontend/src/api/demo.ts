@@ -143,7 +143,7 @@ const SITES: SiteEntry[] = [
   { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, portal_link: null, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
 /** Eingeschränkte Sicht der Haupt-Dienststelle: hier bzw. im Portal eingestellt */
-const VIEWS: Record<string, { own: string[] | null; portal: string[] | null }> = { 'demo-uhd': { own: null, portal: ['st2'] }, 'demo-lead': { own: ['st2', 'st3'], portal: null } };
+const VIEWS: Record<string, { own: string[] | null; portal: string[] | null }> = { 'demo-uhd': { own: [], portal: null }, 'demo-lead': { own: [], portal: null } };
 const siteViews = (): SiteView[] => [...SITES[0]!.admins.map((p) => ({ ...p, admin: true })), ...SITES[0]!.members.map((p) => ({ ...p, admin: false }))].map((p) => {
   const v = VIEWS[p.sub] ?? { own: null, portal: null };
   const assigned = SITES.filter((s) => (p.admin ? s.admins : s.members).some((x) => x.sub === p.sub)).map((s) => s.id);
@@ -397,7 +397,14 @@ function seedHandovers() {
 /** Lager in der Demo: Haupt-Dienststelle sieht alle, bucht an den eigenen */
 /** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
 const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
-const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine, main: x.is_main }));
+const demoSites = () => {
+  // Ohne Admin-Rolle: nur die eigene und was unter Einstellungen → Nutzer freigegeben ist
+  const sub = isUhd ? 'demo-uhd' : isLead ? 'demo-lead' : isExtern ? 'demo-extern' : null;
+  const own = (x: SiteEntry) => (sub ? x.members.some((p) => p.sub === sub) || (isExtern && x.is_main) : x.mine);
+  const more = sub ? VIEWS[sub] : undefined;
+  return SITES.filter((x) => own(x) || (!isNord && !sub) || (!!sub && !isExtern && (!more?.own || more.own.includes(x.id))))
+    .map((x) => ({ id: x.id, name: x.name, active: x.active, write: own(x), main: x.is_main }));
+};
 setDemoAccount((['uhd', 'lead', 'extern', 'nord'] as const).find((x) => demoSearch.includes(x)) ?? 'admin');
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
@@ -605,20 +612,21 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
 
 /* ------------------------------------------------ Startseite, Links, Glocke, Einstellungen, Statusseite */
 const NOTICES: Notice[] = [
-  { id: '14', kind: 'vault.transfer', severity: 'info', title: 'Übergabe von Nebenstandort: wlan.example.local', body: 'Anna Muster: Neues Zertifikat für den WLAN-Controller', link: '/vault?bereich=austausch', created_at: ago(180), read: false },
-  { id: '13', kind: 'honeytoken.hit', severity: 'error', title: 'ALARM srv-web02: Honeypot-Datei gelesen (tadmin)', body: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', link: '/sicherheit/koeder', created_at: ago(12), read: false },
-  { id: '12', kind: 'login.burst', severity: 'error', title: 'srv-web02: 14 fehlgeschlagene Anmeldungen in 15 Minuten', body: 'Quellen: 10.20.50.7, 10.20.50.9 · Konten: root, admin, oracle, test, ubuntu', link: '/sicherheit/anmeldungen?host=h4', created_at: ago(95), read: false },
+  { id: '15', site: 'st3', kind: 'monitor.down', severity: 'warning', title: 'Warnung: Fachanwendung Leitstelle (Außenstelle Nord)', body: 'Antwortzeit über dem Grenzwert', link: '/monitore/m31', created_at: ago(7), read: false },
+  { id: '14', site: 'st1', kind: 'vault.transfer', severity: 'info', title: 'Übergabe von Nebenstandort: wlan.example.local', body: 'Anna Muster: Neues Zertifikat für den WLAN-Controller', link: '/vault?bereich=austausch', created_at: ago(180), read: false },
+  { id: '13', site: 'st1', kind: 'honeytoken.hit', severity: 'error', title: 'ALARM srv-web02: Honeypot-Datei gelesen (tadmin)', body: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', link: '/sicherheit/koeder', created_at: ago(12), read: false },
+  { id: '12', site: 'st1', kind: 'login.burst', severity: 'error', title: 'srv-web02: 14 fehlgeschlagene Anmeldungen in 15 Minuten', body: 'Quellen: 10.20.50.7, 10.20.50.9 · Konten: root, admin, oracle, test, ubuntu', link: '/sicherheit/anmeldungen?host=h4', created_at: ago(95), read: false },
   { id: '11', kind: 'access_review.due', severity: 'warning', title: 'Zugriffsüberprüfung 2026-Q4 fällig', body: 'Einmal im Quartal prüfen, wer in Werkbank, Service-Portal und Keycloak welche Rolle hat.', link: '/sicherheit/zugriffe', created_at: ago(60 * 26), read: true },
   { id: '10', kind: 'task.assigned', severity: 'info', title: 'Neue Aufgabe für dich: #107 Restore-Test PostgreSQL (quartalsweise)', body: 'Zugewiesen von Lara Muster', link: '/aufgaben?id=t7', created_at: ago(2), read: false },
-  { id: '9', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
+  { id: '9', site: 'st1', kind: 'monitor.down', severity: 'error', title: 'Ausfall: Backup-Server SSH', body: 'Zeitüberschreitung (Port 22)', link: '/monitore/m6', created_at: ago(4), read: false },
   { id: '8', kind: 'share.opened', severity: 'success', title: 'Abgeholt: intranet.example.local', body: 'Webagentur Beispiel hat das Zertifikat abgerufen (1 von 1).', link: '/vault', created_at: ago(95), read: false },
-  { id: '7', kind: 'stock.low', severity: 'warning', title: 'Lager knapp: M100 (6 von mind. 10)', body: '', link: '/lager', created_at: ago(60 * 5), read: false },
-  { id: '6', kind: 'stock.low', severity: 'error', title: 'Lager leer: Galaxy A55', body: '', link: '/lager', created_at: ago(60 * 7), read: true },
-  { id: '5', kind: 'cert.expiring', severity: 'warning', title: 'Zertifikat läuft in 9 Tagen ab: intranet.example.local', body: 'Eintrag im Vault', link: '/vault?id=v3', created_at: ago(60 * 20), read: false },
+  { id: '7', site: 'st1', kind: 'stock.low', severity: 'warning', title: 'Lager knapp: M100 (6 von mind. 10)', body: '', link: '/lager', created_at: ago(60 * 5), read: false },
+  { id: '6', site: 'st1', kind: 'stock.low', severity: 'error', title: 'Lager leer: Galaxy A55', body: '', link: '/lager', created_at: ago(60 * 7), read: true },
+  { id: '5', site: 'st1', kind: 'cert.expiring', severity: 'warning', title: 'Zertifikat läuft in 9 Tagen ab: intranet.example.local', body: 'Eintrag im Vault', link: '/vault?id=v3', created_at: ago(60 * 20), read: false },
   { id: '4', kind: 'hardening.fail', severity: 'warning', title: 'Härtung: 1 Prüfung nicht bestanden', body: 'Sicherheitsupdates', link: '/einstellungen/haertung', created_at: ago(60 * 22), read: true },
-  { id: '3', kind: 'monitor.up', severity: 'success', title: 'Wieder erreichbar: Firewall extern', body: 'Antwort in 3 ms', link: '/monitore/m9', created_at: ago(60 * 31), read: true },
+  { id: '3', site: 'st1', kind: 'monitor.up', severity: 'success', title: 'Wieder erreichbar: Firewall extern', body: 'Antwort in 3 ms', link: '/monitore/m9', created_at: ago(60 * 31), read: true },
 ];
-const myNotices = () => NOTICES.filter((n) => !isNord && (!isUhd || n.kind.startsWith('stock.')));
+const myNotices = () => NOTICES.filter((n) => !isNord && (!n.site || demoSites().some((x) => x.id === n.site)) && (!isUhd || n.kind.startsWith('stock.')));
 const lowStock = () => stockArticles().filter((a) => a.min_quantity > 0 && a.in_stock < a.min_quantity)
   .map((a) => ({ id: a.id, name: a.name, category: a.category, min_stock: a.min_quantity, available: a.in_stock }));
 
@@ -869,29 +877,29 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     const als = new URLSearchParams(demoLastQuery).get('als');
     const role = (demoRole === 'admin' && als ? als : demoRole) as typeof demoRole;
     const layout = role === demoRole ? demoHomeLayouts[demoAccount] ?? null : null;
-    const s = stockArticles();
-    const stock = { low: lowStock(), movements: MOVES.slice(0, 6), articles: s.length, devices: DEVICES.filter((d) => d.status === 'stock').length, issued: DEVICES.filter((d) => d.status === 'issued').length };
+    const at = new URLSearchParams(demoLastQuery).get('site');
+    const s = ofSite(stockArticles(), at); const devs = ofSite(DEVICES, at); const mons = ofSite(MONITORS, at); const inStock = (id: string | null) => s.some((x) => x.id === id);
+    const stock = { low: lowStock().filter((x) => inStock(x.id)), movements: MOVES.filter((x) => inStock(x.article_id)).slice(0, 6), articles: s.length, devices: devs.filter((d) => d.status === 'stock').length, issued: devs.filter((d) => d.status === 'issued').length };
     const unread = myNotices().filter((n) => !n.read).slice(0, 5);
-    const c = (st: string) => MONITORS.filter((m) => m.status === st).length;
-    const monitors = { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
-      problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) };
+    const c = (st: string) => mons.filter((m) => m.status === st).length;
+    const monitors = { total: mons.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
+      problems: mons.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) };
     const p = role === 'admin' ? demoPages() : Object.fromEntries(demoPageGrants.filter((g) => (g.role as string) === role).map((g) => [g.page, g.level])) as ReturnType<typeof demoPages>;
-    const extra = demoHomeExtras(role, p);
+    const extra = demoHomeExtras(role, p, at);
     const role_layout = demoRoleLayouts[role]?.layout ?? null;
     if (role !== 'admin') {
       const tools = DEMO_TOOL_CATALOG.map((t) => t.id).filter((id) => demoGrants.some((g) => g.tool === id && g.role === role));
       return { role, pages: p, tools, notifications: role === 'uhd' ? unread : [], layout, role_layout, preview: als && demoRole === 'admin' ? true : undefined,
-        stock: p.lager ? stock : undefined, monitors: p.uptime ? monitors : undefined, tasks: p.aufgaben ? demoHomeTasks() : undefined, ...extra };
+        stock: p.lager ? stock : undefined, monitors: p.uptime ? monitors : undefined, tasks: p.aufgaben ? demoHomeTasks(at) : undefined, ...extra };
     }
     return { layout, role_layout, ...extra,
       role: 'admin', stock, notifications: unread,
-      monitors: { total: MONITORS.length, up: c('up'), warn: c('warn'), down: c('down'), pending: c('pending'), paused: c('paused'),
-        problems: MONITORS.filter((m) => m.status === 'down' || m.status === 'warn').map((m) => ({ id: m.id, name: m.name, group_name: m.group_name, status: m.status, status_since: m.status_since, last_message: m.last_message })) },
-      certs: [{ source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) }, { source: 'vault', id: 'v3', name: 'intranet.example.local', not_after: inDays(9) },
+      monitors,
+      certs: at && at !== 'st1' ? [] : [{ source: 'monitor', id: 'm3', name: 'Intranet', not_after: inDays(9) }, { source: 'vault', id: 'v3', name: 'intranet.example.local', not_after: inDays(9) },
         { source: 'vault', id: 'v5', name: 'Funktionspostfach IT-Leitstelle', not_after: inDays(24) }],
-      inventory: { hosts: HOSTS.length, subnets: SUBNETS.length, vault: VAULT.length }, shares: { active: SHARES.filter((x) => x.state === 'ready').length },
+      inventory: { hosts: ofSite(HOSTS, at).length, subnets: ofSite(SUBNETS, at).length, vault: VAULT.filter((x) => !at || x.site_id === at || x.mine).length }, shares: { active: SHARES.filter((x) => x.state === 'ready').length },
       hardening: { generatedAt: ago(23), ...summarize([...HOST_CHECKS, ...APP_CHECKS]) },
-      tasks: demoHomeTasks(),
+      tasks: demoHomeTasks(at),
       audit: AUDIT.slice(0, 7).map((a) => ({ id: String(a.id), ts: a.ts, actor_name: a.actor_name, action: a.action, entity_type: a.entity_type, outcome: a.outcome })),
     };
   }
@@ -1000,23 +1008,25 @@ function demoStatus(st: StatusPageSettings, mons: DemoPub[]) {
 const demoHomeLayouts: Partial<Record<DemoAccountId, unknown[] | null>> = {};
 const demoRoleLayouts: Record<string, { layout: unknown[]; by: string; at: string } | undefined> = {};
 /** Karten für Leitung und Help-Desk (wie im Backend nur mit Freigabe der Seite) */
-function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'write'>>) {
+function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'write'>>, at?: string | null) {
   const admin = role === 'admin';
+  const own = at || (isNord ? 'st3' : 'st1');
+  const site: Record<string, string> = at ? { site: at } : {};
   const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const team = admin || p.anwesenheit ? (demoTeamCalendar('GET', '/api/team-calendar', new URLSearchParams({ from: iso, to: iso, site: isNord ? 'st3' : 'st1' }), undefined, role) as CalEntry[])
+  const team = admin || p.anwesenheit ? (demoTeamCalendar('GET', '/api/team-calendar', new URLSearchParams({ from: iso, to: iso, site: own }), undefined, role) as CalEntry[])
     .map((x) => ({ id: x.id, kind: x.kind, person_name: x.person_name, deputy_name: x.deputy_name, contact: x.contact, end_date: x.end_date })) : undefined;
   const meetings = admin || p.besprechungen ? (() => {
-    const all = demoMeetings('GET', '/api/meetings', new URLSearchParams({ site: isNord ? 'st3' : 'st1' }), undefined, role) as MeetingSummary[];
+    const all = demoMeetings('GET', '/api/meetings', new URLSearchParams({ site: own }), undefined, role) as MeetingSummary[];
     return { items: all.filter((m) => m.meeting_date >= iso).sort((a, b) => a.meeting_date.localeCompare(b.meeting_date)).slice(0, 5)
       .map((m) => ({ id: m.id, title: m.title, meeting_date: m.meeting_date, start_time: m.start_time, location: m.location, status: m.status, participants: m.participants })),
       open_tasks: all.reduce((n, m) => n + m.tasks_open, 0) };
   })() : undefined;
   const team_tasks = admin || p.aufgaben ? (() => {
-    const all = demoTasks('GET', '/api/tasks', new URLSearchParams({ done: 'all' }), undefined) as TaskItem[];
+    const all = demoTasks('GET', '/api/tasks', new URLSearchParams({ done: 'all', ...site }), undefined) as TaskItem[];
     const act = all.filter((t) => t.status !== 'done');
     const byPerson = new Map<string, { name: string; open: number; overdue: number }>();
     for (const t of act) { const k = t.assignee_name || 'Ohne Zuständige'; const e = byPerson.get(k) ?? { name: k, open: 0, overdue: 0 }; e.open++; if (t.due_date && t.due_date < iso) e.overdue++; byPerson.set(k, e); }
-    const projects = (demoTasks('GET', '/api/tasks/projects', new URLSearchParams(), undefined) as { id: string; name: string; color: string; end_date: string | null; tasks_total: number; tasks_done: number }[])
+    const projects = (demoTasks('GET', '/api/tasks/projects', new URLSearchParams(site), undefined) as { id: string; name: string; color: string; end_date: string | null; tasks_total: number; tasks_done: number }[])
       .map((x) => ({ id: x.id, name: x.name, color: x.color, end_date: x.end_date, open: x.tasks_total - x.tasks_done, done: x.tasks_done })).slice(0, 6);
     return { open: act.filter((t) => t.status === 'open').length, progress: act.filter((t) => t.status === 'progress').length, waiting: act.filter((t) => t.status === 'waiting').length,
       done_week: all.filter((t) => t.status === 'done' && t.done_at && Date.parse(t.done_at) > Date.now() - 7 * 86_400_000).length,
@@ -1024,7 +1034,7 @@ function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'writ
       projects, people: [...byPerson.values()].sort((a, b) => b.open - a.open).slice(0, 8), recurring: demoRecurringSoon() };
   })() : undefined;
   const doc_reviews = admin || p.doku ? (() => {
-    const tree = demoFeatures('GET', '/api/docs', new URLSearchParams(), undefined, { hosts: HOSTS, monitors: MONITORS, role: role as typeof demoRole }) as { docs: DocItem[] };
+    const tree = demoFeatures('GET', '/api/docs', new URLSearchParams(site), undefined, { hosts: HOSTS, monitors: MONITORS, role: role as typeof demoRole }) as { docs: DocItem[] };
     const limit = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
     const sub = isNord ? 'p4' : role === 'lead' ? 'demo-lead' : role === 'uhd' ? 'demo-uhd' : 'demo';
     return tree.docs.filter((d) => d.review_due && d.review_due.slice(0, 10) <= limit && d.status !== 'veraltet')

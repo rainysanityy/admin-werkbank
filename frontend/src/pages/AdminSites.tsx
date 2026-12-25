@@ -5,7 +5,7 @@ import { api } from '../api/client';
 import type { SiteAdminData, SiteEntry, SitePerson, SiteView } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
-import { useSites } from '../components/sites';
+import { useOneSite } from '../components/sites';
 import { SiteAccessDialog } from '../components/SiteAccess';
 import { useAuth } from '../auth/AuthProvider';
 
@@ -120,7 +120,7 @@ function Views({ data, main, reload }: { data: SiteAdminData; main: string; relo
   return (
     <section className="card outlined stack" aria-label="Wer sieht die anderen Dienststellen?">
       <div className="row wrap"><Icon name="eye" size={20} /><h2 className="title-m mt-0 mb-0">Wer sieht die anderen Dienststellen?</h2></div>
-      <p className="body-m muted mt-0 mb-0">Wer zur Haupt-Dienststelle ({main}) gehört, sieht ohne Einschränkung alles. Ändern können Sie die Sicht der anderen, nicht Ihre eigene.
+      <p className="body-m muted mt-0 mb-0">Wer zur Haupt-Dienststelle ({main}) gehört, sieht als Admin alle Dienststellen, in jeder anderen Rolle nur die eigene, solange hier nichts anderes steht. Ändern können Sie die Sicht der anderen, nicht Ihre eigene.
         {data.portalViews ? <> Was Sie <a href={data.portalViews} target="_blank" rel="noopener noreferrer">im Service-Portal</a> einschränken, gilt auch hier.</> : null}</p>
       <ul className="view-list">
         {data.views.map((p) => {
@@ -147,7 +147,7 @@ function Views({ data, main, reload }: { data: SiteAdminData; main: string; relo
 
 function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminData; reload: () => void; onEdit: () => void }) {
   const navigate = useNavigate();
-  const { setSite } = useSites('lager');
+  const { setSite } = useOneSite();
   const [people, setPeople] = useState(false);
   const may = data.main || (s.mine && !s.is_main);
   const open = todos(s, data.sites.find((x) => x.is_main)?.name ?? 'der Haupt-Dienststelle');
@@ -197,7 +197,7 @@ export function SitesAdmin() {
     <div className="stack">
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0 grow">{!data || data.main
-          ? <>Jede Dienststelle hat eigene Server, ein eigenes Lager und einen eigenen Vault. Wer zu {main} gehört, sieht die ganze Werkbank, wenn die Sicht nicht eingeschränkt ist, ändert Server, Uptime und Lager aber nur dort, wo er oder sie eingetragen ist. Alle anderen sehen nur ihre eigene Dienststelle. In den Vault sehen immer nur die Admins der jeweiligen Dienststelle.{data?.userAdmin ? <> Wer wohin gehört und was sieht, legen Sie unter <Link to="/einstellungen">Nutzer</Link> fest.</> : null}</>
+          ? <>Jede Dienststelle hat eigene Server, ein eigenes Lager und einen eigenen Vault. Alle sehen nur ihre eigene. Admins von {main} können oben auf jede andere umschalten; ändern können sie dort nur, wenn sie eingetragen sind. Mehr gibt es nur mit ausdrücklicher Freigabe. In den Vault sehen immer nur die Admins der jeweiligen Dienststelle.{data?.userAdmin ? <> Wer wohin gehört und was sieht, legen Sie unter <Link to="/einstellungen">Nutzer</Link> fest.</> : null}</>
           : <>Wer hier eingetragen ist, sieht Server, Uptime, Lager und (nur Admins) Vault Ihrer Dienststelle.</>}</p>
         {data?.main ? <button className="btn filled" onClick={() => setEditing('new')}><Icon name="add" size={20} /> Neue Dienststelle</button> : null}
       </div>

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Attendance, Meeting, MeetingItem, MeetingItemKind, MeetingMeta, MeetingParticipant, MeetingSummary, TaskPriority } from '../api/types';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
@@ -87,7 +87,7 @@ function NewMeetingDialog({ open, onClose, meetings: visible, preset }: {
       <div className="form-grid two">
         <div className="field span-2"><label htmlFor="mt-n-title">Titel <span className="req">*</span></label>
           <input id="mt-n-title" className="input" maxLength={160} value={f.title} onChange={set('title')} autoFocus placeholder="z. B. Abteilungsrunde Dezember" /></div>
-        {preset?.follow ? null : <SiteSelect page="besprechungen" id="mt-n-site" value={site} onChange={setSite} />}
+        <SiteNote value={site} />
         <div className="field"><label htmlFor="mt-n-series">Reihe</label>
           <input id="mt-n-series" className="input" maxLength={80} list="mt-series-list" value={f.series} onChange={set('series')} placeholder="z. B. Jour fixe IT" />
           <datalist id="mt-series-list">{series.map((s) => <option key={s} value={s} />)}</datalist>
@@ -172,7 +172,7 @@ function List() {
       <PageHead title="Besprechungen" sub="Notizen mit Anwesenheit, Beschlüssen und Aufgaben – Aufgaben gehen direkt ins Kanban">
         {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="add" size={20} /> Neue Besprechung</button> : null}
       </PageHead>
-      <SitePicker page="besprechungen" />
+      <SiteJumpNote />
       <div className="kpi-row">
         <div className="kpi tone-primary"><Icon name="presentation" size={28} /><div><div className="value">{all.length}</div><div className="label">Besprechungen</div></div></div>
         <div className="kpi tone-tertiary"><Icon name="edit" size={28} /><div><div className="value">{stats.drafts}</div><div className="label">Entwürfe</div></div></div>

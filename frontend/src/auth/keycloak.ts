@@ -1,3 +1,4 @@
+import { forgetSite } from '../util/ownSite';
 import Keycloak from 'keycloak-js';
 import { Session } from './session';
 
@@ -72,6 +73,7 @@ export async function getAccessToken(): Promise<string> {
 }
 
 export function logout(): void {
+  forgetSite();
   void keycloak().logout({ redirectUri: `${window.location.origin}/` });
 }
 

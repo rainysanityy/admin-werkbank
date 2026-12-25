@@ -6,27 +6,31 @@ import { Icon } from './Icon';
 import { Dialog, ErrorBanner, useSaver } from './ui';
 
 export interface SitePersonRef { sub: string; name: string; admin: boolean }
-/** all = sieht alle anderen Dienststellen, sonst nur picked; zählt nur bei Personen der Haupt-Dienststelle */
-export interface SiteAccessValue { ids: string[]; all: boolean; picked: string[] }
+/** all = sieht alle anderen Dienststellen, sonst nur picked; zählt nur bei Personen der Haupt-Dienststelle. null = Vorgabe: Admins alle, alle anderen nur die eigene */
+export interface SiteAccessValue { ids: string[]; all: boolean | null; picked: string[] }
 
 export const sitesOf = (p: SitePersonRef, data: SiteAdminData) => data.sites.filter((s) => (p.admin ? s.admins : s.members).some((x) => x.sub === p.sub));
 const isMain = (v: SiteAccessValue, data: SiteAdminData) => data.sites.some((s) => s.is_main && v.ids.includes(s.id));
 
 /** Stand einer Person; ohne Person (neues Konto) leer. Gibt es nur eine Dienststelle, ist sie schon gewählt. */
 export function siteAccessOf(p: SitePersonRef | null, data: SiteAdminData): SiteAccessValue {
-  const view = p ? data.views.find((v) => v.sub === p.sub) : undefined;
+  // Nach einem Rollenwechsel gilt wieder die Vorgabe der neuen Rolle
+  const view = p ? data.views.find((v) => v.sub === p.sub && v.admin === p.admin) : undefined;
   const ids = p ? sitesOf(p, data).map((s) => s.id) : [];
-  return { ids: ids.length || data.sites.length !== 1 ? ids : [data.sites[0]!.id], all: !view?.own, picked: view?.own ?? view?.sees ?? [] };
+  return { ids: ids.length || data.sites.length !== 1 ? ids : [data.sites[0]!.id], all: view ? !view.own : null, picked: view?.own ?? view?.sees ?? [] };
 }
 
-export const saveSiteAccess = (sub: string, v: SiteAccessValue, data: SiteAdminData) => api.put(`/api/sites/people/${encodeURIComponent(sub)}`,
-  { sites: v.ids, ...(isMain(v, data) && sub !== data.me ? { view: { all: v.all, sites: v.all ? [] : v.picked } } : {}) });
+export const saveSiteAccess = (sub: string, v: SiteAccessValue, data: SiteAdminData, admin: boolean) => {
+  const all = v.all ?? admin;
+  return api.put(`/api/sites/people/${encodeURIComponent(sub)}`, { sites: v.ids, ...(isMain(v, data) && sub !== data.me ? { view: { all, sites: all ? [] : v.picked } } : {}) });
+};
 
 /** Häkchen für die eigenen Dienststellen und, bei der Haupt-Dienststelle, was die Person darüber hinaus sieht */
 export function SiteAccessFields({ p, data, value, onChange }: { p: SitePersonRef; data: SiteAdminData; value: SiteAccessValue; onChange: (v: SiteAccessValue) => void }) {
   const self = p.sub === data.me;
   const portal = data.views.find((v) => v.sub === p.sub)?.portal ?? null;
-  const { ids, all, picked } = value;
+  const { ids, picked } = value;
+  const all = value.all ?? p.admin;
   const others = data.sites.filter((s) => !s.is_main && !ids.includes(s.id));
   const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
   return (
@@ -47,7 +51,7 @@ export function SiteAccessFields({ p, data, value, onChange }: { p: SitePersonRe
           {portal ? <div className="banner tone-info"><Icon name="info" /><div>Im Service-Portal eingeschränkt. Mehr lässt sich nur dort freigeben. Dienststellen ohne Ticketsystem haken Sie hier an.</div></div> : null}
           <label className="radio-row"><input type="radio" name="view" checked={all} disabled={self} onChange={() => onChange({ ...value, all: true })} />
             <span>{portal ? 'Wie im Portal eingestellt' : 'Alle Dienststellen, auch neue'}</span></label>
-          <label className="radio-row"><input type="radio" name="view" checked={!all} disabled={self} onChange={() => onChange({ ...value, all: false })} /><span>Nur ausgewählte</span></label>
+          <label className="radio-row"><input type="radio" name="view" checked={!all} disabled={self} onChange={() => onChange({ ...value, all: false })} /><span>Nur die eigene und ausgewählte</span></label>
           {!all ? <div className="stack gap-xs view-sites">{others.map((s) => {
             const closed = s.portal && !!portal && !portal.includes(s.id);
             return <label key={s.id} className="radio-row"><input type="checkbox" aria-label={`${s.name} sehen`} disabled={self || closed} checked={!closed && picked.includes(s.id)}
@@ -68,7 +72,7 @@ export function SiteAccessDialog({ p, data, onClose }: { p: SitePersonRef; data:
   return (
     <Dialog open title={`Dienststellen von ${p.name}`} onClose={() => onClose(false)}
       actions={<><button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
-        <button className="btn filled" disabled={busy} onClick={() => void save(() => saveSiteAccess(p.sub, value, data), 'Dienststellen gespeichert', () => onClose(true))}><Icon name="check" size={20} /> Speichern</button></>}>
+        <button className="btn filled" disabled={busy} onClick={() => void save(() => saveSiteAccess(p.sub, value, data, p.admin), 'Dienststellen gespeichert', () => onClose(true))}><Icon name="check" size={20} /> Speichern</button></>}>
       <ErrorBanner error={error} />
       <SiteAccessFields p={p} data={data} value={value} onChange={setValue} />
       <p className="body-s muted mb-0">Gilt sofort. Geändert werden dürfen nur Daten der eigenen Dienststellen.{p.admin ? ' In den Vault sehen nur deren Admins.' : ''}</p>

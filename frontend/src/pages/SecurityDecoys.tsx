@@ -10,7 +10,7 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import type { HoneytokenData, HoneytokenHit, VaultItem } from '../api/types';
 import { Icon } from '../components/Icon';
-import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteNote, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 
@@ -137,7 +137,7 @@ function AddDecoy({ open, onClose, onDone }: { open: boolean; onClose: () => voi
           <>
             <p className="body-s muted mt-0">Ein Kontoname, den es auf keinem Server gibt. Jeder Anmeldeversuch damit (SSH, sudo) an einem Server mit Patch-Agent ist ein Treffer.
               Tipp: Namen und ein erfundenes Kennwort dort ablegen, wo ein Angreifer sucht (z. B. eine alte Doku-Seite).</p>
-            <SiteSelect page="server" id="dk-site" value={siteId} onChange={setSiteId} />
+            <SiteNote value={siteId} />
             {me.main && sites.sites.length > 1 ? <p className="body-s muted mt-0 mb-0">Ein Honeypot-Konto der Haupt-Dienststelle gilt auf den Servern aller Dienststellen, jedes andere nur auf den eigenen.</p> : null}
             <div className="field"><label htmlFor="dk-user">Kontoname</label>
               <input id="dk-user" className="input mono" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="z. B. adm-notfall" autoComplete="off" /></div>

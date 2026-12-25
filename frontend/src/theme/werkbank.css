@@ -1748,8 +1748,21 @@ button.tc-person:focus-visible { outline: 2px solid var(--md-sys-color-primary);
   :root[data-look='prism'] .list-cols > .list-item:nth-child(3) { border-top: none; }
   .onb-tpl:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.site-pick { margin-bottom: 8px; }
-.site-pick .select { width: auto; min-width: 220px; }
+/* Dienststelle, an der gerade gearbeitet wird: Umschalter (Einstellungen, Benutzermenü), Anzeige in der Kopfzeile, Hinweis */
+.site-switch { display: grid; gap: 12px; margin-bottom: 16px; }
+.site-choice { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.site-choice-item { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: transparent; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-small); }
+.site-choice-item:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.site-choice-item.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+.site-choice-item.active .muted { color: inherit; }
+.site-choice-item .icon { flex: none; }
+.menu-section .site-choice { grid-template-columns: 1fr; margin-top: 8px; }
+.site-badge { min-width: 0; max-width: 260px; }
+a.site-badge:hover { text-decoration: underline; }
+.site-badge-name { overflow: hidden; text-overflow: ellipsis; }
+.away-banner { margin: 0 0 12px; }
+@media (max-width: 600px) { .site-badge { max-width: 110px; padding: 0 8px; } }
 
 /* Einstellungen → Dienststellen: eine Karte je Dienststelle */
 .site-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }

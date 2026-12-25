@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
 import type { HostItem, SshKey, SshSnippet } from '../api/types';
 import { Icon } from '../components/Icon';
-import { SitePicker } from '../components/sites';
+import { SiteJumpNote } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi } from '../components/ui';
 import { autoValues, fillVars, placeholders } from '../util/snippetVars';
 import { vaultUnlockPath } from '../util/vaultReturn';
@@ -197,7 +197,7 @@ export default function SshMulti() {
       <PageHead title="SSH auf mehreren Servern" sub="Einen Befehl auf bis zu 10 Servern gleichzeitig ausführen und die Ausgaben nebeneinander sehen.">
         <Link className="btn outlined" to="/ssh"><Icon name="terminal" size={20} /> Einzelnes Terminal</Link>
       </PageHead>
-      <SitePicker page="server" />
+      <SiteJumpNote />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>).</div></div> : null}
       {locked ? <div className="banner tone-warning"><Icon name="lock" /><div>Der Vault ist gesperrt. Die SSH-Schlüssel liegen im Vault – bitte zuerst <Link to={vaultUnlockPath('/ssh/mehrere')}>im Vault entsperren</Link> – danach geht es automatisch hierher zurück.</div></div>
         : <ErrorBanner error={keys.error ?? hosts.error ?? err} />}

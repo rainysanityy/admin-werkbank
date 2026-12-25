@@ -10,6 +10,7 @@ import AuditLog from './AuditLog';
 import { SiteAccessCell, SiteAccessDialog, SiteAccessFields, saveSiteAccess, siteAccessOf, sitesOf, type SiteAccessValue, type SitePersonRef } from '../components/SiteAccess';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { SiteSwitch } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { HardeningExport } from './hardening/HardeningExport';
@@ -19,6 +20,9 @@ import { HeapPanel } from './hardening/HeapHardening';
 const ACCESS_LABEL: Record<Access, string> = { admin: 'Admin', uhd: 'User-Help-Desk', lead: 'Abteilungsleiter', extern: 'Extern', none: 'Kein Zugang' };
 
 type BastionApp = { name: string; title: string; group: string };
+/** Beim Rollenwechsel: Dienststellen bleiben, die Sicht beginnt mit der Vorgabe der neuen Rolle */
+const accessFor = (p: SitePersonRef, admin: boolean, data: SiteAdminData): SiteAccessValue =>
+  ({ ...siteAccessOf(p, data), ...(p.admin === admin ? {} : { all: null, picked: [] }) });
 type Pending = { user: AdminUser; action: 'password' | 'otp' | 'disable' | 'enable' | 'logout' | 'access' | 'bastion'; access?: Access; app?: BastionApp; enabled?: boolean; /** Dienststellen, beim Vergeben eines Zugangs gleich mit abgefragt */ sites?: SiteAccessValue };
 
 const CONFIRM: Record<Pending['action'], (p: Pending) => { title: string; text: string; button: string }> = {
@@ -91,7 +95,7 @@ const EMPTY_NEW = { username: '', firstName: '', lastName: '', email: '', access
 /** Konto anlegen: ohne Werkbank-Zugang (Standard) oder direkt mit Admin/UHD; temporäres Kennwort wird einmal angezeigt. */
 function NewUserDialog({ open, sites, onClose, onCreated }: { open: boolean; sites: SiteAdminData | null; onClose: () => void; onCreated: (u: CreatedUser, name: string, siteError: string | null) => void }) {
   const [f, setF] = useState(EMPTY_NEW);
-  const [site, setSite] = useState<SiteAccessValue>({ ids: [], all: true, picked: [] });
+  const [site, setSite] = useState<SiteAccessValue>({ ids: [], all: null, picked: [] });
   const askSites = f.access !== 'none' ? sites : null;
   const { busy, error, save, setError } = useSaver();
   useEffect(() => { if (open) { setF(EMPTY_NEW); setError(null); if (sites) setSite(siteAccessOf(null, sites)); } }, [open, setError]);
@@ -107,7 +111,7 @@ function NewUserDialog({ open, sites, onClose, onCreated }: { open: boolean; sit
     if (!ok || !created) return;
     // Das Konto gibt es schon: Schlägt die Zuordnung fehl, trotzdem das Kennwort zeigen und darauf hinweisen
     const done: CreatedUser = created;
-    const siteError = askSites ? await saveSiteAccess(done.id, site, askSites).then(() => null, (e: unknown) => (e as Error).message) : null;
+    const siteError = askSites ? await saveSiteAccess(done.id, site, askSites, f.access === 'admin').then(() => null, (e: unknown) => (e as Error).message) : null;
     onCreated(done, `${f.firstName} ${f.lastName}`.trim(), siteError);
   };
   const valid = f.firstName.trim() && f.lastName.trim() && /^[a-z0-9][a-z0-9._-]{1,59}$/.test(f.username.trim().toLowerCase()) && (!askSites || site.ids.length > 0);
@@ -228,7 +232,7 @@ function Users() {
       else {
         const r = await api.put<{ bastionPending?: boolean }>(`${base}/access`, { access: pending.access });
         setLate(!!r.bastionPending);
-        if (sites && pending.sites) await saveSiteAccess(u.id, pending.sites, sites);
+        if (sites && pending.sites) await saveSiteAccess(u.id, pending.sites, sites, pending.access === 'admin');
       }
     }, { password: 'Kennwort zurückgesetzt', otp: 'Zweiter Faktor zurückgesetzt', logout: 'Sitzungen beendet', disable: 'Konto gesperrt', enable: 'Konto entsperrt', access: 'Zugang geändert',
       bastion: `Zugang zu „${pending.app?.title ?? ''}“ ${pending.enabled ? 'vergeben' : 'entzogen'}` }[action]);
@@ -274,7 +278,7 @@ function Users() {
         <div className="table-wrap">
           <table className="data users-table">
             <thead><tr><th>Konto</th><th>{sites ? 'Zugang und Dienststellen' : 'Werkbank-Zugang'}</th>{apps.map((a) => <th key={a.name} title={`Zugang über den vCenter-Bastion (Gruppe ${a.group})`}>{a.title}</th>)}<th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
-            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} sites={sites} onSites={setSiteEdit} onAction={(p) => { setError(null); setPending(sites && p.action === 'access' && p.access !== 'none' ? { ...p, sites: siteAccessOf(siteRef(p.user), sites) } : p); }} onDelete={setDeleting} />)}</tbody>
+            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} sites={sites} onSites={setSiteEdit} onAction={(p) => { setError(null); setPending(sites && p.action === 'access' && p.access !== 'none' ? { ...p, sites: accessFor(siteRef(p.user), p.access === 'admin', sites) } : p); }} onDelete={setDeleting} />)}</tbody>
           </table>
         </div>
       ) : null}
@@ -545,6 +549,7 @@ export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 
     return (
       <>
         <PageHead title="Einstellungen" sub="Ihre Dienststelle und ihr Protokoll" />
+        <SiteSwitch />
         <nav className="tabs" aria-label="Bereiche">
           <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Dienststellen</NavLink>
           <NavLink to="/einstellungen/protokoll" className="tab"><Icon name="history" size={20} /> Protokoll</NavLink>
@@ -556,6 +561,7 @@ export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 
   return (
     <>
       <PageHead title="Einstellungen" sub="Nutzer, Rollen, Dienststellen, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
+      <SiteSwitch />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/einstellungen" end className="tab"><Icon name="users_group" size={20} /> Nutzer</NavLink>
         <NavLink to="/einstellungen/rollen" className="tab"><Icon name="shield_lock" size={20} /> Rollen</NavLink>

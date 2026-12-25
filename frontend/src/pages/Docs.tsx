@@ -16,7 +16,7 @@ import { RichEditor, RichView, scrollToHeading, templateToJson, toEditorContent,
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { DOC_TEMPLATES } from './docTemplates';
 import { addMonths, isoToday, OwnerField, ReviewDialog, REVIEW_OPTIONS, reviewText, useDocPeople } from './docReview';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, SiteSelect, useSites } from '../components/sites';
 import { classSuggestions, docClass } from '../util/docClass';
 import { useDetailTitle } from '../util/pageTitle';
 
@@ -173,7 +173,7 @@ function FolderTree({ tree, current, onSelect, onChanged }: {
         <ErrorBanner error={error} />
         <div className="field"><label htmlFor="fd-name">Name</label><input id="fd-name" className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) void submit(); }} autoFocus /></div>
-        {dlg && !dlg.edit && !dlg.parent ? <SiteSelect page="doku" id="fd-site" value={site} onChange={setSite} /> : null}
+        {dlg && !dlg.edit && !dlg.parent ? <SiteNote value={site} /> : null}
       </Dialog>
       <AccessDialog folder={access} folders={tree.folders} onClose={() => setAccess(null)} onSaved={onChanged} />
     </nav>
@@ -235,7 +235,7 @@ function NewPageDialog({ open, folders, classes, folder, onClose }: { open: bool
       <div className="field"><label htmlFor="np-title">Titel <span className="req">*</span></label>
         <input id="np-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.id === 'stoerung' ? 'z. B. Störung Backup-Server 18.12.2026' : 'z. B. Betriebshandbuch Service-Portal'} autoFocus /></div>
       <div className="form-grid two">
-        <SiteSelect page="doku" id="np-site" value={site} onChange={(id) => { setSite(id); setFid(''); setHostId(''); }} />
+        <SiteNote value={site} />
         <div className="field"><label htmlFor="np-folder">Ordner</label>
           <select id="np-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
             <option value="">Ohne Ordner</option>{folderOptions(folders.filter((f) => f.site_id === site)).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
@@ -290,7 +290,7 @@ function DocList() {
           <button className="btn filled" onClick={() => setNewPage(true)}><Icon name="add" size={20} /> Neue Seite</button>
         </> : null}
       </PageHead>
-      <SitePicker page="doku" />
+      <SiteJumpNote />
       {canEdit || (sites.site && !sites.canEdit(sites.site)) ? null : <ReadOnlyNote />}
       <ErrorBanner error={error} />
       {due ? <div className="banner tone-warning"><Icon name="calendar_time" /><div>{due === 1 ? 'Ein Dokument ist' : `${due} Dokumente sind`} zur Überprüfung fällig.</div></div> : null}

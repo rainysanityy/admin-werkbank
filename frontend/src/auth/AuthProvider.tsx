@@ -16,7 +16,7 @@ export interface Me {
   tools?: string[];
   /** Oberflächen hinter dem Bastion, die dieses Konto öffnen darf (sonst null) */
   bastion?: { url: string; apps: { name: string; title: string; url: string }[] } | null;
-  /** Gehört zur Haupt-Dienststelle und sieht die ganze Werkbank. Sonst nur, was je Dienststelle getrennt ist (Backend: siteGate.ts) */
+  /** Gehört zur Haupt-Dienststelle und darf alle Dienststellen sehen. Sonst nur, was je Dienststelle getrennt ist (Backend: siteGate.ts) */
   main: boolean;
   /** Mindestens einer Dienststelle zugeordnet */
   hasSite?: boolean;
@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // nach Änderungen an Dienststellen und Zuordnungen, ohne die Seite neu zu laden
   const refresh = () => { api.get<Me>('/api/me').then(setMe).catch(() => undefined); };
   if (!me) return <PageLoader label="Anmeldung über Keycloak …" />;
-  return <AuthCtx.Provider value={{ me, refresh }}><SitePickProvider key={me.sub}>{children}</SitePickProvider><SessionBanner /></AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ me, refresh }}><SitePickProvider key={me.sub} person={me.sub}>{children}</SitePickProvider><SessionBanner /></AuthCtx.Provider>;
 }
 
 export function useAuth(): { me: Me; refresh: () => void } {

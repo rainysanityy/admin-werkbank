@@ -8,7 +8,7 @@ import type { RecurrenceFreq, RecurrenceInput, TaskPriority, TaskRecurrence } fr
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../components/ui';
-import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteNote, SiteSelect, useSites } from '../components/sites';
 import { fmtDate, fmtRelative } from '../util/format';
 import { addDays, describe, firstDue, upcoming, type Rule } from '../util/recurrence';
 import { HostsPicker, LabelInput, metaAt, MonitorsPicker, PersonSelect, ProjectSelect, TASK_PRIORITY, TASK_STATUS, type Meta } from './Tasks';
@@ -97,7 +97,7 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
       <div className="field"><label htmlFor="rc-title">Was ist regelmäßig zu tun? <span className="req">*</span></label>
         <input id="rc-title" className="input" value={r.title} maxLength={200} autoFocus onChange={(e) => set('title', e.target.value)} placeholder="z. B. Zertifikate prüfen" /></div>
 
-      <SiteSelect page="aufgaben" id="rc-site" value={r.site_id ?? ''} onChange={setSite} />
+      {edit ? <SiteSelect page="aufgaben" id="rc-site" value={r.site_id ?? ''} onChange={setSite} /> : <SiteNote value={r.site_id} />}
 
       <fieldset className="card outlined rec-rule">
         <legend className="title-s">Rhythmus</legend>

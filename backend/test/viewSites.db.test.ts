@@ -3,7 +3,7 @@
  * Gina, Hugo und Paul (Help-Desk) gehören zur Haupt-Dienststelle, Anna zu A, Ben zu B. Läuft nur mit TEST_DB_HOST.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -204,6 +204,57 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicht der Haupt-Dienststelle einsc
       expect({ p, da: body.includes(`zert-${tag}`), fremd: body.includes(`srv-b-${tag}`) }).toEqual({ p, da: true, fremd: false });
       expect(JSON.stringify((await call('gina', 'GET', p)).body)).toContain(`srv-b-${tag}`);
     }
+  });
+
+  it('ohne Admin-Rolle neu an der Haupt-Dienststelle: nur die eigene, bis jemand mehr freigibt', async () => {
+    await clear();
+    const neu = `neu-${tag}`;
+    await pool.query(`INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1, $1, $1, 'uhd')`, [neu]);
+    const own = async () => ((await call('gina', 'GET', '/api/sites')).body.views as Row[]).find((p) => p['sub'] === neu);
+    expect((await call('gina', 'POST', `/api/sites/${H}/members`, { sub: neu })).status).toBe(201);
+    expect(await own()).toMatchObject({ own: [], sees: [] });
+    // ausdrücklich alle: bleibt auch, wenn später nur die Dienststellen geändert werden
+    const put = (body: unknown) => call('gina', 'PUT', `/api/sites/people/${neu}`, body);
+    expect((await put({ sites: [H], view: { all: true, sites: [] } })).status).toBe(200);
+    expect(await own()).toMatchObject({ own: null });
+    expect((await put({ sites: [H, A] })).status).toBe(200);
+    expect(await own()).toMatchObject({ own: null });
+    // über Einstellungen → Nutzer ohne Angabe zur Sicht
+    expect((await put({ sites: [A] })).status).toBe(200);
+    expect((await put({ sites: [H] })).status).toBe(200);
+    expect(await own()).toMatchObject({ own: [], sees: [] });
+    await pool.query('DELETE FROM site_members WHERE sub = $1', [neu]);
+  });
+
+  it('Migration 068 schränkt vorhandene Personen ohne Admin-Rolle ein, die Auswahl aus dem Portal bleibt', async () => {
+    await clear();
+    const sql = readFileSync(join(process.cwd(), 'migrations/068_sicht_nur_eigene.sql'), 'utf8');
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`INSERT INTO site_view_limits (sub, source, set_by) VALUES ($1, 'portal', 'test')`, [sub('paul')]);
+      await c.query(`INSERT INTO site_view_grants (sub, source, site_id) VALUES ($1, 'portal', $2)`, [sub('paul'), A]);
+      await c.query(sql);
+      const rows = (await c.query(`SELECT l.sub, ARRAY(SELECT g.site_id FROM site_view_grants g WHERE g.sub = l.sub AND g.source = 'werkbank') AS ids
+        FROM site_view_limits l WHERE l.source = 'werkbank' AND l.sub = ANY($1)`, [[sub('paul'), sub('gina'), sub('hugo')]])).rows;
+      expect(rows).toEqual([{ sub: sub('paul'), ids: [A] }]);
+    } finally { await c.query('ROLLBACK'); c.release(); }
+  });
+
+  it('Startseite und Suche zeigen mit ?site= nur diese Dienststelle, die Glocke nennt sie', async () => {
+    await clear();
+    const find = async (site?: string) => ((await call('gina', 'GET', `/api/search?q=srv-&site=${site ?? ''}`.replace(/&site=$/, ''))).body.results as Row[]).map((r) => r['title']);
+    expect(await find(B)).toContain(`srv-b-${tag}`);
+    expect(await find(B)).not.toContain(`srv-h-${tag}`);
+    expect(await find(H)).not.toContain(`srv-b-${tag}`);
+    const hosts = async (q: string) => (await call('gina', 'GET', `/api/home${q}`)).body.inventory.hosts as number;
+    expect(await hosts(`?site=${H}`) + await hosts(`?site=${B}`)).toBeLessThanOrEqual(await hosts(''));
+    expect(await hosts(`?site=${B}`)).toBe((await pool.query('SELECT count(*)::int AS n FROM hosts WHERE site_id = $1', [B])).rows[0].n);
+    // fremde Dienststelle: leer statt fremder Zahlen
+    expect((await call('ben', 'GET', `/api/home?site=${H}`)).body.inventory.hosts).toBe(0);
+    expect(((await call('ben', 'GET', `/api/search?q=srv-&site=${H}`)).body.results as Row[]).filter((r) => r['type'] === 'host')).toEqual([]);
+    await pool.query(`INSERT INTO notifications (audience, kind, severity, title) VALUES ($1, 'test', 'info', $2)`, [`main:${B}`, `Ort B ${tag}`]);
+    expect(((await call('gina', 'GET', '/api/notifications')).body.items as Row[]).find((n) => n['title'] === `Ort B ${tag}`)).toMatchObject({ site: B });
   });
 
   it('Offboarding, Glocke und Protokoll richten sich nach der Sicht', async () => {

@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { api } from '../api/client';
 import type { LinkCategory, LinkItem } from '../api/types';
 import { Icon } from '../components/Icon';
-import { OneSitePicker, SiteRequired, useOneSite } from '../components/sites';
+import { SiteRequired, useOneSite } from '../components/sites';
 import { TABLER } from '../components/tabler-icons';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 
@@ -300,7 +300,6 @@ function LinkPage({ scope = 'own' }: { scope?: 'own' | 'team' }) {
         <NavLink to="/links/abteilung" className="tab"><Icon name="users_group" size={20} /> Abteilung</NavLink>
         <NavLink to="/links" end className="tab"><Icon name="bookmark" size={20} /> Meine Links</NavLink>
       </nav>}
-      {team ? <OneSitePicker /> : null}
       <ErrorBanner error={error ?? catsApi.error} />
       {(data ?? []).length > 6 ? (
         <div className="row links-search"><input className="input search-input" type="search" placeholder="Links durchsuchen" aria-label="Links durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /></div>

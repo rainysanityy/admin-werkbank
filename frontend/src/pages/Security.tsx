@@ -14,7 +14,7 @@ import type {
 } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { SitePicker, useSites } from '../components/sites';
+import { SiteJumpNote, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
@@ -47,7 +47,7 @@ export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
         <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink>
         <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink>
       </nav>
-      {tab === 'access' ? null : <SitePicker page="server" />}
+      {tab === 'access' ? null : <SiteJumpNote />}
       <div className="stack">{body}</div>
     </>
   );

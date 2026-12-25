@@ -29,12 +29,12 @@ const SOURCE_LABEL: Record<CertEntry['source'], string> = { vault: 'Vault', moni
 export const certTone = (days: number) => (days < 0 ? 'tone-error' : days <= 7 ? 'tone-error' : days <= 14 ? 'tone-warning' : days <= 30 ? 'tone-tertiary' : 'tone-success');
 export const certDaysLabel = (days: number) => (days < 0 ? `seit ${-days} T. abgelaufen` : days === 0 ? 'läuft heute ab' : `noch ${days} T.`);
 
-function Section({ icon, title, link, children }: { icon: string; title: string; link?: { to: string; label: string }; children: React.ReactNode }) {
+function Section({ icon, title, link, children }: { icon: string; title: string; link?: { to: string; label: string; state?: unknown }; children: React.ReactNode }) {
   return (
     <section className="card stack profile-card">
       <div className="row between">
         <h2 className="title-m mt-0 mb-0 row"><Icon name={icon} size={22} /> {title}</h2>
-        {link ? <Link to={link.to} className="btn text small">{link.label}</Link> : null}
+        {link ? <Link to={link.to} state={link.state} className="btn text small">{link.label}</Link> : null}
       </div>
       {children}
     </section>
@@ -141,7 +141,7 @@ export default function HostProfile() {
             </Section>
           ) : null}
 
-          <Section icon="shield" title="Patch-Stand" link={admin ? { to: `/sicherheit/patches?host=${h.id}`, label: 'Details' } : undefined}>
+          <Section icon="shield" title="Patch-Stand" link={admin ? { to: `/sicherheit/patches?host=${h.id}`, label: 'Details', state: sites.linkState(h.site_id) } : undefined}>
             {!p?.agent ? <p className="body-m muted mt-0 mb-0">Kein Patch-Agent eingerichtet.{admin ? ' Unter Patch-Stand → Server → Agent einrichten.' : ''}</p> : !p.reported_at ? (
               <p className="body-m muted mt-0 mb-0">Der Agent ist eingerichtet, hat sich aber noch nicht gemeldet.</p>
             ) : (
@@ -234,7 +234,7 @@ export default function HostProfile() {
           ) : null}
 
           {data.tasks ? (
-            <Section icon="list_check" title="Offene Aufgaben" link={{ to: `/aufgaben?neu=1&host=${h.id}`, label: '+ Aufgabe' }}>
+            <Section icon="list_check" title="Offene Aufgaben" link={{ to: `/aufgaben?neu=1&host=${h.id}`, label: '+ Aufgabe', state: sites.linkState(h.site_id) }}>
               {data.tasks.length ? (
                 <div className="list compact">
                   {data.tasks.map((t) => (

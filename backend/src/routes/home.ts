@@ -6,7 +6,7 @@ import { mustUser, type AuthUser } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { withTx } from '../db.js';
 import { requireAdmin } from '../toolAccess.js';
-import { forbidden } from '../util.js';
+import { forbidden, uuid } from '../util.js';
 import { SITE_PAGES, sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { assignedSites, auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
@@ -86,13 +86,17 @@ async function docReviews(pool: pg.Pool, role: string, sub: string, sites: strin
 export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; reportFile: string; appChecks: HardeningCheck[]; access: ToolAccess; pages: PageAccess }) {
   const { pool } = opts;
 
-  /** Daten der Startseite für eine Rolle. Admins können mit ?als=<rolle> die Sicht einer anderen Rolle laden (Vorgabe gestalten). */
-  const build = async (u: AuthUser, role: HomeRole) => {
+  /**
+   * Daten der Startseite für eine Rolle. Admins können mit ?als=<rolle> die Sicht einer anderen Rolle laden (Vorgabe gestalten).
+   * at = nur diese Dienststelle (Umschalter in den Einstellungen); die Glocke zeigt weiterhin alle sichtbaren.
+   */
+  const build = async (u: AuthUser, role: HomeRole, at: string | undefined) => {
     const admin = role === 'admin';
     const pages = admin ? null : u.main ? await opts.pages.pagesFor(role) : sitePages(await opts.pages.pagesFor(role));
     const can = (p: keyof NonNullable<typeof pages>) => admin ? u.main || (SITE_PAGES as string[]).includes(p) : !!pages?.[p];
     const aud = [...audiencesFor({ ...u, role }), ...await siteAudiences(pool, { role, sub: u.sub }), ...can('lager') ? await stockAudiences(pool, u) : []];
-    const sites = (await visibleSites(pool, u)).map((s) => s.id);
+    const sites = (await visibleSites(pool, u)).map((s) => s.id).filter((id) => !at || id === at);
+    const vaultAt = `${vaultVisible('$1')} AND ($3::uuid IS NULL OR v.site_id = $3 OR v.owner_sub = $1)`;
     const stockQ = Promise.all([
       pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock AND site_id = ANY($1::uuid[]) ORDER BY available, name LIMIT 10`, [sites]),
       pool.query(`SELECT id::text, article_name, serial_no, kind, quantity, person, ticket, created_by, created_at
@@ -101,13 +105,14 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
         `SELECT (SELECT count(*)::int FROM stock_articles WHERE site_id = ANY($1::uuid[])) AS articles,
                 count(*) FILTER (WHERE d.status = 'stock')::int AS devices, count(*) FILTER (WHERE d.status = 'issued')::int AS issued
            FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE a.site_id = ANY($1::uuid[])`, [sites]),
-      pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at FROM notifications n
+      pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at,
+                         CASE WHEN n.audience ~ '^(site|main|stock):' THEN split_part(n.audience, ':', 2) END AS site FROM notifications n
                    WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
     // Anwesenheit und Besprechungen: das eigene Team, nicht alle sichtbaren Dienststellen
     const own = (await assignedSites(pool, u)).map((s) => s.id);
-    const ownTeam = own.length ? own : sites;
+    const ownTeam = at || !own.length ? sites : own;
     // Karten für Leitung und Help-Desk (alle Rollen, sofern die Seite freigegeben ist)
     const extraQ = Promise.all([
       can('anwesenheit') ? teamToday(pool, ownTeam) : undefined,
@@ -135,21 +140,23 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       };
     }
     const auditF = await auditFilter(pool, u, 1);
+    const auditAt = `$${auditF.params.length + 1}`;
     const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout, [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([
       stockQ,
       pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors WHERE site_id = ANY($1::uuid[]) GROUP BY status', [sites]),
       pool.query(PROBLEMS_SQL, [sites]),
       pool.query(`SELECT * FROM (
                     SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND site_id = ANY($2::uuid[])
-                    UNION ALL SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}) x
-                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, sites]),
+                    UNION ALL SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultAt}) x
+                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, sites, at ?? null]),
       pool.query<{ hosts: number; subnets: number; vault: number }>(
         `SELECT (SELECT count(*)::int FROM hosts WHERE site_id = ANY($2::uuid[])) AS hosts, (SELECT count(*)::int FROM subnets WHERE site_id = ANY($2::uuid[])) AS subnets,
-                (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub, sites]),
+                (SELECT count(*)::int FROM vault_items v WHERE ${vaultAt}) AS vault`, [u.sub, sites, at ?? null]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL
             AND (created_by = $2 OR EXISTS (SELECT 1 FROM vault_items v WHERE v.id = shares.vault_item_id AND ${vaultVisible('$1')}))`, [u.sub, u.username]),
-      pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log WHERE ${auditF.sql} ORDER BY ts DESC LIMIT 8`, auditF.params),
+      pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log
+                   WHERE ${auditF.sql} AND (${auditAt}::text IS NULL OR coalesce(details->>'site_id', ${auditAt}) = ${auditAt}) ORDER BY ts DESC LIMIT 8`, [...auditF.params, at ?? null]),
       u.main ? readHardeningReport(opts.reportFile) : null,
       homeTasks(pool, u.sub, sites),
       loadLayout(pool, u.sub),
@@ -177,11 +184,11 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
 
   app.get('/api/home', async (req) => {
     const u = mustUser(req);
-    const { als } = z.object({ als: z.enum(HOME_ROLES).optional() }).parse(req.query);
+    const { als, site } = z.object({ als: z.enum(HOME_ROLES).optional(), site: uuid.optional() }).parse(req.query);
     if (als && u.role !== 'admin') throw forbidden();
     const role = (als ?? u.role) as HomeRole;
     if (!HOME_ROLES.includes(role)) throw forbidden();
-    return { ...(await build(u, role)), preview: als ? true : undefined };
+    return { ...(await build(u, role, site)), preview: als ? true : undefined };
   });
 
   /** Eigene Startseite speichern (jede Rolle, nur für das eigene Konto); leeres Layout = Vorgabe der Rolle. */

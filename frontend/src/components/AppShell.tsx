@@ -11,6 +11,7 @@ import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
 import { isRemoteAccess, remoteAccessLink } from './RemoteAccess';
 import { SearchButton } from './SearchPalette';
+import { AwayBanner, SiteBadge, SiteMenu } from './sites';
 
 /** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders);
  *  bastion: für jede Rolle, aber nur mit mindestens einer freigegebenen Oberfläche am vCenter-Bastion;
@@ -136,6 +137,7 @@ function UserMenu() {
               ))}
             </div>
           </div>
+          <SiteMenu />
           <hr />
           {DEMO ? null : (
             <a className="menu-item" role="menuitem" href={accountUrl()} rel="noopener noreferrer">
@@ -175,6 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>Admin-Werkbank</span>
             </Link>
             <span className="grow" />
+            <SiteBadge />
             <SearchButton />
             <NotificationBell />
             <ThemeToggle />
@@ -182,6 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
           <main id="main" ref={mainRef} tabIndex={-1} className="content">
             <SealedBanner />
+            <AwayBanner />
             {children}
           </main>
         </div>

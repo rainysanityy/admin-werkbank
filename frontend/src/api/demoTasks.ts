@@ -269,8 +269,8 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
   return undefined;
 }
 
-export function demoHomeTasks() {
-  const active = demoAtSite(TASKS).filter((t) => t.status !== 'done');
+export function demoHomeTasks(site?: string | null) {
+  const active = demoAtSite(TASKS, site).filter((t) => t.status !== 'done');
   const mine = active.filter((t) => t.assignee_sub === ctx.sub)
     .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'));
   return { items: mine.slice(0, 6).map(item), open: active.length, mine: mine.length,

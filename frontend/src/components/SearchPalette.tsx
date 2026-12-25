@@ -9,7 +9,7 @@ import type { SearchHit } from '../api/types';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { infraIcon } from '../pages/Infrastructure';
 import { TOOLS } from '../pages/Tools';
-import { ALL_SITES } from '../util/ownSite';
+import { useSites } from './sites';
 import { Icon } from './Icon';
 
 interface Entry { key: string; title: string; subtitle: string; icon: string; link: string; group: string }
@@ -66,6 +66,7 @@ export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { me } = useAuth();
+  const { active: site } = useSites(null);
   const nav = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState('');
@@ -86,13 +87,13 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
     let live = true;
     setBusy(true);
     const t = window.setTimeout(() => {
-      api.get<SearchHit[]>('/api/search', { q: term })
+      api.get<SearchHit[]>('/api/search', { q: term, ...(site ? { site } : {}) })
         .then((r) => { if (live) setHits(r); })
         .catch(() => { if (live) setHits([]); })
         .finally(() => { if (live) setBusy(false); });
     }, 180);
     return () => { live = false; window.clearTimeout(t); };
-  }, [q]);
+  }, [q, site]);
 
   const entries = useMemo<Entry[]>(() => {
     const needle = q.trim().toLowerCase();
@@ -119,8 +120,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
     if (!e) return;
     onClose();
     if (/^https?:\/\//.test(e.link)) window.open(e.link, '_blank', 'noopener,noreferrer');
-    // Treffer mit Filter in der Adresse können zu jeder Dienststelle gehören
-    else nav(e.link, e.link.includes('?') ? { state: ALL_SITES } : undefined);
+    else nav(e.link);
   };
   const onKey = (ev: React.KeyboardEvent) => {
     if (ev.key === 'ArrowDown') { ev.preventDefault(); setSel((s) => Math.min(entries.length - 1, s + 1)); }

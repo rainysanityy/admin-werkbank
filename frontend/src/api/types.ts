@@ -162,7 +162,7 @@ export interface StockMovement {
 
 /* Startseite, Links, Glocke, Einstellungen, öffentliche Statusseite */
 export type Severity = 'info' | 'success' | 'warning' | 'error';
-export interface Notice { id: string; kind: string; severity: Severity; title: string; body?: string; link: string; created_at: string; read?: boolean }
+export interface Notice { id: string; kind: string; severity: Severity; title: string; body?: string; link: string; created_at: string; read?: boolean; /** Dienststelle, zu der der Hinweis gehört, falls bekannt */ site?: string | null }
 export interface NoticeList { items: Notice[]; unread: number }
 /** group_name = „Kategorie / Unterkategorie“ (nur Anzeige), color = eigene oder geerbte Kategoriefarbe ('' = automatisch aus tone_key) */
 export interface LinkItem { id: string; title: string; url: string; category_id: string | null; group_name: string; color: string; tone_key: string; note: string; icon: string; sort_order: number }

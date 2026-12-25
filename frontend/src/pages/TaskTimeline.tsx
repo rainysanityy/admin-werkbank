@@ -7,7 +7,7 @@ import { api } from '../api/client';
 import type { ProjectColor, TaskItem, TaskProject, TaskProjectInput } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteNote, useSites } from '../components/sites';
 import { Dialog, ErrorBanner, ReadOnlyNote, Segmented, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate } from '../util/format';
 
@@ -89,7 +89,7 @@ export function ProjectDialog({ project, open, onClose, onSaved }: { project: Ta
       <ErrorBanner error={error} />
       {canEdit ? null : <ReadOnlyNote />}
       <fieldset className="bare" disabled={!canEdit}>
-      {project ? null : <SiteSelect page="aufgaben" id="p-site" value={p.site_id ?? ''} onChange={(v) => set('site_id', v)} />}
+      {project ? null : <SiteNote value={p.site_id} />}
       <div className="field"><label htmlFor="p-name">Name <span className="req">*</span></label>
         <input id="p-name" className="input" value={p.name} maxLength={80} autoFocus onChange={(e) => set('name', e.target.value)} placeholder="z. B. Patchday Q1, Umzug Rechenzentrum" /></div>
       <div className="form-grid two">

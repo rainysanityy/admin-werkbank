@@ -9,7 +9,7 @@ import { api, ApiError, saveBlob } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../components/Icon';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, useSites } from '../../components/sites';
 import { TABLER } from '../../components/tabler-icons';
 import { OpQueue, type Op, type QueueState } from './opQueue';
 import { WB_ICON_GROUPS, iconLabel } from './whiteboardIcons';
@@ -243,7 +243,7 @@ function BoardList() {
   };
   return (
     <SiteRequired>
-      <SitePicker page={null} />
+      <SiteJumpNote />
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">Gemeinsame Tafeln für Skizzen, Netzpläne und Besprechungen. Alle an der Dienststelle mit Zugriff auf das Whiteboard sehen Änderungen sofort.</p>
         {sites.canCreate ? <button className="btn filled" onClick={() => { setName(''); setSite(defaultTarget(sites)); setError(null); setCreating(true); }}><Icon name="add" size={20} /> Neues Whiteboard</button> : null}
@@ -270,7 +270,7 @@ function BoardList() {
         actions={<><button className="btn text" onClick={() => setCreating(false)}>Abbrechen</button><button className="btn filled" disabled={busy || !name.trim()} onClick={() => void create()}>Anlegen</button></>}>
         <ErrorBanner error={error} />
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
-          <SiteSelect page={null} id="wb-site" value={site} onChange={setSite} />
+          <SiteNote value={site} />
           <div className="field"><label htmlFor="wb-name">Name</label><input id="wb-name" className="input" maxLength={120} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Netzplan Außenstelle Nord" /></div>
         </form>
       </Dialog>

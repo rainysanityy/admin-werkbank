@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { HostItem, MonitorInput, MonitorKind } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
-import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteNote, SiteSelect, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, Segmented, useApi, useSaver } from '../components/ui';
 
@@ -53,7 +53,7 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
         options={[{ value: 'http', label: 'HTTP(S)' }, { value: 'tcp', label: 'TCP-Port' }, { value: 'ping', label: 'Ping' }, { value: 'tls', label: 'Zertifikat' }]} />
       <p className="body-s muted mt-0">{KIND_HINT[m.kind]}</p>
       <div className="form-grid two">
-        <SiteSelect page="uptime" id="m-site" value={m.site_id ?? ''} onChange={(v) => setM((x) => ({ ...x, site_id: v, host_id: null }))} />
+        {initial ? <SiteSelect page="uptime" id="m-site" value={m.site_id ?? ''} onChange={(v) => setM((x) => ({ ...x, site_id: v, host_id: null }))} /> : <SiteNote value={m.site_id} />}
         <div className="field"><label htmlFor="m-name">Name <span className="req">*</span></label>
           <input id="m-name" className="input" value={m.name} onChange={(e) => set('name', e.target.value)} placeholder="z. B. Mailserver SMTP" /></div>
         <div className="field"><label htmlFor="m-group">Gruppe</label>

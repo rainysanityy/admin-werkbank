@@ -9,7 +9,7 @@ import { accessToken, api, ApiError, DEMO } from '../api/client';
 import type { HostItem, RdpCertInfo, RdpCertState, RdpCredential, RdpSession, RdpStatus } from '../api/types';
 import { Icon } from '../components/Icon';
 import { RemoteTabs } from '../components/RemoteAccess';
-import { SitePicker, useSites } from '../components/sites';
+import { SiteJumpNote, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import Guacamole from '../vendor/guacamole/guacamole-common.js';
 import { fmtDateTime, fmtRelative } from '../util/format';
@@ -494,7 +494,7 @@ export function RdpStart() {
       </PageHead>
       <RemoteTabs />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>{OFF_TEXT}</div></div> : null}
-      <SitePicker page="server" />
+      <SiteJumpNote />
       <ErrorBanner error={hosts.error} />
       {recent.length ? (
         <section className="stack-s ssh-recent">

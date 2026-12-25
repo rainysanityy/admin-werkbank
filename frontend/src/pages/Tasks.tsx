@@ -5,7 +5,7 @@ import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskProject, 
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
-import { defaultTarget, SitePicker, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteSelect, useSites } from '../components/sites';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
 import { ProjectChip, ProjectDialog, Timeline } from './TaskTimeline';
 import { Recurrences } from './TaskRecurrences';
@@ -189,9 +189,6 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
   if (!preset) return null;
   const set = <K extends keyof TaskInput>(k: K, v: TaskInput[K]) => setT((x) => ({ ...x, [k]: v }));
   const local = metaAt(meta, t.site_id);
-  // Andere Dienststelle: Bezüge der bisherigen passen dort nicht
-  const setSite = (id: string) => setT((x) => ({ ...x, site_id: id, host_ids: [], monitor_ids: [], project_id: null,
-    assignee_sub: meta?.people.some((p) => p.sub === x.assignee_sub && p.sites.includes(id)) ? x.assignee_sub : null }));
   const submit = () => save(async () => {
     const items = checklist.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30);
     const created = await api.post<TaskItem>('/api/tasks', { ...t, checklist: items });
@@ -206,7 +203,7 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
         <input id="t-title" className="input" value={t.title} maxLength={200} autoFocus onChange={(e) => set('title', e.target.value)}
           placeholder="z. B. Zertifikat für intranet.example.local erneuern"
           onKeyDown={(e) => { if (e.key === 'Enter' && t.title.trim() && !busy) void submit(); }} /></div>
-      <SiteSelect page="aufgaben" id="t-site" value={t.site_id ?? ''} onChange={setSite} />
+      <SiteNote value={t.site_id} />
       <div className="form-grid two">
         <div className="field"><label htmlFor="t-assignee">Zuständig</label>
           <PersonSelect id="t-assignee" value={t.assignee_sub} people={local.people} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
@@ -537,8 +534,7 @@ export function wipState(count: number, limit: number | null): 'none' | 'ok' | '
 
 function QuickAdd({ column, patch, laneLabel, laneSite, onAdded }: { column: TaskColumn; patch: LanePatch; laneLabel: string; laneSite?: string; onAdded: () => void }) {
   const ctx = useSites('aufgaben');
-  const [picked, setPicked] = useState('');
-  const site = laneSite ?? (ctx.targets.some((s) => s.id === picked) ? picked : defaultTarget(ctx));
+  const site = laneSite ?? defaultTarget(ctx);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const { busy, error, save } = useSaver();
@@ -551,10 +547,6 @@ function QuickAdd({ column, patch, laneLabel, laneSite, onAdded }: { column: Tas
       <textarea className="textarea" rows={2} autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="Titel … (Enter speichert)"
         aria-label={`Neue Aufgabe in „${column.name}“`}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }} />
-      {!laneSite && !ctx.site && ctx.targets.length > 1 ? (
-        <select className="select" aria-label="Dienststelle" value={site} onChange={(e) => setPicked(e.target.value)}>
-          {ctx.targets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-      ) : null}
       <div className="row"><button className="btn filled small" disabled={busy || !title.trim()} onClick={() => void submit()}>Anlegen</button>
         <button className="btn text small" onClick={() => { setOpen(false); setTitle(''); }}>Abbrechen</button></div>
     </div>
@@ -902,7 +894,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
     setParams(p);
   };
   const clearRef = () => { const p = new URLSearchParams(params); p.delete('host'); p.delete('monitor'); setParams(p); };
-  // Auswahllisten passend zur gewählten Dienststelle; bei „Alle“ mit deren Namen, gleiche Projektnamen gibt es mehrfach
+  // Auswahllisten passend zur Dienststelle; nach einem Sprung aus der Glocke für alle, mit deren Namen, gleiche Projektnamen gibt es mehrfach
   const local = metaAt(meta.data, site || undefined);
   const projectName = (p: TaskProject) => (showSite ? `${p.name} · ${p.site_name}` : p.name);
   const presetFor = (): Partial<TaskInput> => {
@@ -923,7 +915,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
       <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen, in der Liste sortieren, auf dem Zeitstrahl planen">
         {canEdit && view !== 'recurring' ? <button className="btn filled" onClick={() => setPreset(presetFor())}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
-      <SitePicker page="aufgaben" />
+      <SiteJumpNote />
       <nav className="tabs" aria-label="Ansicht">
         <NavLink to={{ pathname: '/aufgaben', search: params.toString() ? `?${params.toString()}` : '' }} end className="tab"><Icon name="category" size={20} /> Board</NavLink>
         <NavLink to={{ pathname: '/aufgaben/liste', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="list" size={20} /> Liste</NavLink>

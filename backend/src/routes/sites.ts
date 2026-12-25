@@ -9,7 +9,8 @@
  *  - Wer zu einer Dienststelle gehört, wird nur hier festgelegt, nie vom Portal. Niemand kann sich selbst zu einer Dienststelle
  *    hinzufügen, die schon Admins hat; das macht eine andere Admin-Person. Entfernen dürfen Admins der Dienststelle und der Haupt-Dienststelle.
  *  - Alle anderen Rollen (z. B. User-Help-Desk) sehen das Lager der Dienststellen, denen Admins der Dienststelle sie zuordnen.
- *  - Wer zur Haupt-Dienststelle gehört, sieht alle anderen, außer die Sicht ist eingeschränkt (site_view_limits, Migration 067):
+ *  - Admins der Haupt-Dienststelle sehen alle anderen, außer ihre Sicht ist eingeschränkt (site_view_limits, Migration 067). Alle
+ *    anderen Rollen dort sehen nur die eigene, bis ein Admin mehr freigibt (Migration 068, limitByDefault). Eingestellt wird das
  *    hier je Person oder im Portal, es gilt die engere. Einschränken und freigeben können nur Admins, die selbst alles sehen, und nie
  *    für sich selbst; so bleibt immer jemand, der es ändern kann. Eingeschränkte Admins verwalten nur noch ihre eigenen Dienststellen.
  *  - Einstellungen → Nutzer setzt Dienststellen und Sicht einer Person in einem Schritt (PUT /api/sites/people/:sub); es gelten dieselben Regeln.
@@ -112,6 +113,9 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
       `WITH g AS (INSERT INTO site_view_grants (sub, source, site_id) SELECT $1, 'werkbank', id FROM sites WHERE id = ANY($2::uuid[]) AND NOT is_main RETURNING site_id)
        SELECT s.name FROM sites s JOIN g ON g.site_id = s.id ORDER BY s.sort_order, lower(s.name)`, [sub, v.sites])).rows.map((r) => r.name);
   };
+  /** Wer ohne Admin-Rolle neu zur Haupt-Dienststelle kommt, sieht zunächst nur die eigene. Eine schon gesetzte Sicht bleibt. */
+  const limitByDefault = (c: DbClient, by: string, sub: string) =>
+    c.query("INSERT INTO site_view_limits (sub, source, set_by) VALUES ($1, 'werkbank', $2) ON CONFLICT DO NOTHING", [sub, by]);
   const reportView = async (req: FastifyRequest, sub: string, person: { name: string; username: string }, all: boolean, names: string[]) => {
     const u = mustUser(req);
     await writeAudit(pool, req, { action: 'site.view', entityType: 'user', entityId: person.username || sub, details: all ? { all: true } : { sites: names.join(', ') || 'keine' } });
@@ -193,6 +197,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
       if (table === 'site_admins') for (const s of removed) await assertAdminLeaves(c, s.id, s, s.admins, sub);
       if (removed.length) await c.query(`DELETE FROM ${table} WHERE sub = $1 AND site_id = ANY($2::uuid[])`, [sub, removed.map((s) => s.id)]);
       if (added.length) await c.query(`INSERT INTO ${table} (site_id, sub, added_by) SELECT unnest($2::uuid[]), $1, $3`, [sub, added.map((s) => s.id), u.username]);
+      if (table === 'site_members' && !b.view && added.some((s) => s.is_main)) await limitByDefault(c, u.username, sub);
       if (b.view) {
         if (!sites.some((s) => s.is_main && b.sites.includes(s.id))) throw new HttpError(400, 'Eine Sicht auf andere Dienststellen gibt es nur für Personen der Haupt-Dienststelle.', 'site_view_person');
         const old = (await c.query<{ ids: string[] }>(`SELECT ARRAY(SELECT g.site_id::text FROM site_view_grants g WHERE g.sub = l.sub AND g.source = l.source) AS ids
@@ -301,7 +306,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
     } finally { c.release(); }
   };
 
-  /** Haupt-Dienststelle: Wer dazukommt, sieht alles. Das darf niemand vergeben, dessen eigene Sicht eingeschränkt ist. */
+  /** Haupt-Dienststelle: Admins, die dazukommen, sehen alles. Das darf niemand vergeben, dessen eigene Sicht eingeschränkt ist. */
   const mainOnly = async (db: DbClient, site: { is_main: boolean }, sub: string) => {
     if (!site.is_main || await manager(db, sub)) return;
     throw new HttpError(403, 'Wer zur Haupt-Dienststelle gehört, ändern nur Admins, die alle Dienststellen sehen.', 'site_main_only');
@@ -367,6 +372,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; po
         ? await c.query('INSERT INTO site_members (site_id, sub, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, sub, u.username])
         : await c.query('DELETE FROM site_members WHERE site_id = $1 AND sub = $2', [id, sub]);
       if (!add && !r.rowCount) throw notFound();
+      if (add && r.rowCount && site.is_main) await limitByDefault(c, u.username, sub);
       return r.rowCount ? { site: site.name, username: p?.username ?? sub } : null;
     });
     if (done) await writeAudit(pool, req, { action: add ? 'site.member.add' : 'site.member.remove', entityType: 'site', entityId: id, details: done });

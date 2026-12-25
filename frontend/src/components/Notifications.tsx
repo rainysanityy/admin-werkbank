@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Notice, NoticeList } from '../api/types';
 import { fmtDateTime, fmtRelative } from '../util/format';
-import { ALL_SITES } from '../util/ownSite';
+import { useSites } from './sites';
 import { Icon } from './Icon';
 
 /**
@@ -140,6 +140,7 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { linkState } = useSites(null);
 
   useEffect(() => {
     if (!open) return;
@@ -154,7 +155,7 @@ export function NotificationBell() {
   const openItem = (n: Notice) => {
     setOpen(false);
     markRead(n.id);
-    if (n.link) navigate(n.link, { state: ALL_SITES });
+    if (n.link) navigate(n.link, { state: linkState(n.site ?? undefined, true) });
   };
 
   return (

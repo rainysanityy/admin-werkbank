@@ -12,11 +12,12 @@ import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import type { PageAccess } from '../pageAccess.js';
 import type { ToolAccess } from '../toolAccess.js';
-import { cleanLine, likeEscape } from '../util.js';
+import { cleanLine, likeEscape, uuid } from '../util.js';
 
 export interface SearchHit { type: string; id: string; title: string; subtitle: string; link: string }
 
-const query = z.object({ q: z.string().max(200).transform(cleanLine).pipe(z.string().min(2).max(100)) });
+/** site: nur die Dienststelle, an der die Person gerade arbeitet (Umschalter in den Einstellungen) */
+const query = z.object({ site: uuid.optional(), q: z.string().max(200).transform(cleanLine).pipe(z.string().min(2).max(100)) });
 const PER_TYPE = 6;
 
 export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess }): Promise<void> {
@@ -24,7 +25,7 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
 
   app.get('/api/search', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const u = mustUser(req);
-    const { q } = query.parse(req.query);
+    const { q, site } = query.parse(req.query);
     const like = `%${likeEscape(q)}%`;
     const ip = isIP(q) ? q : null;
     const all = await opts.pages.pagesFor(u.role);
@@ -33,7 +34,7 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
     const jobs: Promise<SearchHit[]>[] = [];
     const run = (sql: string, params: unknown[]) => jobs.push(pool.query<SearchHit>(sql, params).then((r) => r.rows));
 
-    const sites = (await visibleSites(pool, u)).map((s) => s.id);
+    const sites = (await visibleSites(pool, u)).map((s) => s.id).filter((id) => !site || id === site);
     if (pages.server) {
       run(`SELECT 'host' AS type, id::text, hostname AS title, concat_ws(' · ', host(ip), nullif(os, ''), nullif(purpose, '')) AS subtitle,
                   '/inventar?host=' || id AS link
@@ -82,8 +83,8 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
       run(`SELECT 'vault' AS type, v.id::text, v.name AS title, concat_ws(' · ', v.kind, nullif(v.username, ''), h.hostname) AS subtitle, '/vault?id=' || v.id AS link
              FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id AND NOT site_hidden($2, h.site_id)
             WHERE (v.name ILIKE $1 OR v.username ILIKE $1 OR v.url ILIKE $1 OR array_to_string(v.tags, ' ') ILIKE $1 OR v.cert_subject ILIKE $1)
-              AND ${vaultVisible('$2')}
-            ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub]);
+              AND ${vaultVisible('$2')} AND ($3::uuid IS NULL OR v.site_id = $3 OR v.owner_sub = $2)
+            ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub, site ?? null]);
     }
     if (!tools || tools.includes('whiteboard')) {
       run(`SELECT 'whiteboard' AS type, id::text, name AS title, 'Whiteboard' AS subtitle, '/werkzeuge/whiteboard?tafel=' || id AS link

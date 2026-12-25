@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar, ReadOnlyNote } from '../components/ui';
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { RelatedTasks } from '../components/RelatedTasks';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, SiteSelect, useSites } from '../components/sites';
 
 // xterm.js nur laden, wenn das SSH-Terminal wirklich gebraucht wird
 const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
@@ -63,11 +63,11 @@ export function HostForm({ open, host, presetIp, presetSite, onClose, onSaved, o
           {admin ? <button type="button" className={`btn ${/windows/i.test(host.os) ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
           {admin && !/windows/i.test(host.os) ? <button type="button" className="btn outlined" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> RDP</button> : null}
           {onProfile ? null : <Link className="btn outlined" to={`/inventar/server/${host.id}`}><Icon name="file_text" size={20} /> Steckbrief</Link>}
-          {admin ? <Link className="btn outlined" to={`/sicherheit/patches?host=${host.id}`}><Icon name="shield" size={20} /> Patch-Stand</Link> : null}
+          {admin ? <Link className="btn outlined" to={`/sicherheit/patches?host=${host.id}`} state={sites.linkState(host.site_id)}><Icon name="shield" size={20} /> Patch-Stand</Link> : null}
         </div>
       ) : null}
       <div className="form-grid two">
-        {canEdit && (!host || h.site_id) && !presetSite ? <SiteSelect page="server" id="h-site" value={h.site_id ?? ''} onChange={(v) => set('site_id', v)} /> : null}
+        {!host ? <SiteNote value={h.site_id} /> : canEdit && h.site_id ? <SiteSelect page="server" id="h-site" value={h.site_id ?? ''} onChange={(v) => set('site_id', v)} /> : null}
         <div className="field"><label htmlFor="h-name">Hostname <span className="req">*</span></label>
           <input id="h-name" className="input mono" value={h.hostname} onChange={(e) => set('hostname', e.target.value)} placeholder="srv-app01" /></div>
         <div className="field"><label htmlFor="h-ip">Statische IP <span className="req">*</span></label>
@@ -120,7 +120,7 @@ export function SubnetForm({ open, subnet, onClose, onSaved }: { open: boolean; 
         {canEdit ? <button className="btn filled" disabled={busy || !s.cidr || !s.name} onClick={() => void submit()}>Speichern</button> : null}</>}>
       <ErrorBanner error={error} />
       <div className="form-grid two">
-        {canEdit ? <SiteSelect page="server" id="s-site" value={s.site_id ?? ''} onChange={(v) => set('site_id', v)} /> : null}
+        {!subnet ? <SiteNote value={s.site_id} /> : canEdit ? <SiteSelect page="server" id="s-site" value={s.site_id ?? ''} onChange={(v) => set('site_id', v)} /> : null}
         <div className="field"><label htmlFor="s-cidr">Netz (CIDR) <span className="req">*</span></label>
           <input id="s-cidr" className="input mono" value={s.cidr} onChange={(e) => set('cidr', e.target.value)} placeholder="10.20.30.0/24" /></div>
         <div className="field"><label htmlFor="s-name">Bezeichnung <span className="req">*</span></label>
@@ -283,7 +283,7 @@ export default function Inventory({ tab = 'hosts' }: { tab?: 'hosts' | 'subnets'
         <NavLink to="/inventar/netze" className="tab"><Icon name="lan" size={20} /> Netze</NavLink>
       </nav>
       <SiteRequired>
-        <SitePicker page="server" />
+        <SiteJumpNote />
         <div className="stack">
           {tab === 'hosts' ? <Hosts /> : <Subnets />}
         </div>

@@ -9,8 +9,7 @@ import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
 import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
 import { useAuth } from '../auth/AuthProvider';
-import { useSites } from '../components/sites';
-import { ALL_SITES } from '../util/ownSite';
+import { SiteNote, useSites } from '../components/sites';
 import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
 import { canTransfer, ExchangeView, TransferDialog } from './VaultExchange';
@@ -38,9 +37,9 @@ function expiryChip(iso: string | null) {
 
 interface NewItem {
   kind: Kind; name: string; username: string; url: string; description: string; tags: string; host_id: string;
-  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string; rdpOnly: boolean; siteId: string;
+  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string; rdpOnly: boolean;
 }
-const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false, siteId: '' };
+const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false };
 
 function NewItemDialog({ open, sites, site, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; site: string; onClose: () => void; onSaved: () => void }) {
   const [n, setN] = useState<NewItem>(EMPTY);
@@ -50,7 +49,7 @@ function NewItemDialog({ open, sites, site, onClose, onSaved }: { open: boolean;
   useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
-  const siteId = n.siteId || (sites.find((s) => s.id === site) ?? sites[0])?.id || '';
+  const siteId = (sites.find((s) => s.id === site) ?? sites[0])?.id || '';
 
   const snack = useSnackbar();
   const LABEL: Record<string, string> = { werkbank: 'Admin-Werkbank', portal: 'Service-Portal' };
@@ -86,11 +85,7 @@ function NewItemDialog({ open, sites, site, onClose, onSaved }: { open: boolean;
         <div className="field"><label htmlFor="v-name">Bezeichnung <span className="req">*</span></label>
           <input id="v-name" className="input" value={n.name} onChange={(e) => set('name', e.target.value)}
             placeholder={n.kind === 'smime' ? 'z. B. Funktionspostfach IT' : n.kind === 'tls' ? 'z. B. intranet.example.local' : 'z. B. iDRAC srv-db01'} /></div>
-        {sites.length > 1 ? (
-          <div className="field"><label htmlFor="v-site">Dienststelle</label>
-            <select id="v-site" className="select" value={siteId} onChange={(e) => set('siteId', e.target.value)}>
-              {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-        ) : null}
+        <SiteNote value={siteId} />
         {n.kind === 'password' || n.kind === 'ssh' ? (
           <div className="field"><label htmlFor="v-user">Benutzername</label>
             <input id="v-user" className="input mono" value={n.username} onChange={(e) => set('username', e.target.value)} /></div>
@@ -408,23 +403,29 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
   const exchange = params.get('bereich') === 'austausch';
   const mySites = (sites.data?.mine ?? []);
   const waiting = (transfers.data ?? []).filter((t) => t.status === 'pending' && t.incoming).length;
-  const picked = useSites(null);
-  // Auswahl wie auf den anderen Seiten, aber nur Dienststellen, deren Vault die Person öffnen darf
-  const site = mySites.length > 1 && mySites.some((s) => s.id === picked.site) ? picked.site : '';
-  const setSite = picked.setSite;
+  const { active, sites: visible } = useSites(null);
+  // Wie überall nur die Dienststelle, an der gerade gearbeitet wird; Eigenes (SSH-Schlüssel, RDP-Zugänge) immer
+  const site = active;
+  const foreign = !!sites.data && mySites.length > 0 && !!site && !mySites.some((s) => s.id === site);
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const openId = params.get('id');
   const open = (data ?? []).find((i) => i.id === openId) ?? null;
+  const here = useMemo(() => (data ?? []).filter((i) => !site || i.site_id === site || i.mine), [data, site]);
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (data ?? []).filter((i) => (filter === 'all' || i.kind === filter) && (!site || i.site_id === site) && (!needle
+    return here.filter((i) => (filter === 'all' || i.kind === filter) && (!needle
       || [i.name, i.username, i.url, i.description, i.cert_subject ?? '', ...i.tags].some((v) => v.toLowerCase().includes(needle))));
-  }, [data, filter, q, site]);
-  const expiring = (data ?? []).filter((i) => { const d = daysUntil(i.cert_not_after); return d !== null && d < 30; }).length;
+  }, [here, filter, q]);
+  const expiring = here.filter((i) => { const d = daysUntil(i.cert_not_after); return d !== null && d < 30; }).length;
   // Hygiene: alte und mehrfach verwendete Kennwörter (Backend vergleicht HMACs, Werte verlassen den Server nicht)
-  const hyg = useApi(() => (data ? api.get<HygieneReport>('/api/vault/hygiene') : Promise.resolve(null)), [data]);
+  const report = useApi(() => (data ? api.get<HygieneReport>('/api/vault/hygiene') : Promise.resolve(null)), [data]);
+  const hyg = useMemo(() => {
+    if (!report.data) return { data: null };
+    const ids = new Set(here.map((i) => i.id));
+    return { data: { ...report.data, old: report.data.old.filter((o) => ids.has(o.id)), duplicates: report.data.duplicates.filter((g) => g.some((x) => ids.has(x.id))) } };
+  }, [report.data, here]);
   const [hygOnly, setHygOnly] = useState(false);
   const flags = useMemo(() => {
     const m = new Map<string, { old?: number; dup?: number }>();
@@ -440,7 +441,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
         <SealButton status={status} onSealed={onSealed} />
-        <button className="btn filled" disabled={!!sites.data && !mySites.some((s) => s.active)} onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
+        <button className="btn filled" disabled={!!sites.data && !mySites.some((s) => s.active && (!site || s.id === site))} onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
 
       <nav className="tabs" aria-label="Bereiche">
@@ -450,11 +451,12 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       </nav>
       {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keiner Dienststelle zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
         {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Dienststellen</Link> ein.</div></div> : null}
+      {foreign ? <div className="banner tone-info"><Icon name="info" /><div>In den Vault von {visible.find((s) => s.id === site)?.name} sehen nur dessen eingetragene Admins. Sie sehen hier nur Ihre persönlichen Einträge.</div></div> : null}
       {exchange ? <ExchangeView list={transfers} onChanged={reload} onOpenItem={(id) => setParams({ id })} /> : <>
       <VaultStatusBanner status={status} />
       <BaoSetup status={status} onDone={onSealed} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
-        {' '}<Link to="/zertifikate" state={ALL_SITES}>Ablaufübersicht</Link></div></div> : null}
+        {' '}<Link to="/zertifikate">Ablaufübersicht</Link></div></div> : null}
       {hyg.data && (hyg.data.old.length || hyg.data.duplicates.length) ? (
         <div className="card filled vault-hygiene row wrap">
           <Icon name="shield_lock" />
@@ -467,7 +469,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
             </div>
             <div className="body-s muted">Verglichen wird über einen geheimen Fingerabdruck auf dem Server – kein Kennwort wird dafür angezeigt. Fremde RDP-Zugänge zählen nicht mit.</div>
           </div>
-          <button className={`btn ${hygOnly ? 'filled' : 'tonal'}`} aria-pressed={hygOnly} onClick={() => { if (!hygOnly) setSite(''); setHygOnly((x) => !x); }}>
+          <button className={`btn ${hygOnly ? 'filled' : 'tonal'}`} aria-pressed={hygOnly} onClick={() => setHygOnly((x) => !x)}>
             <Icon name={hygOnly ? 'close' : 'filter'} size={18} /> {hygOnly ? 'Alle zeigen' : 'Nur diese zeigen'}</button>
         </div>
       ) : hyg.data?.checked ? <p className="body-s muted mt-0"><Icon name="shield_check" size={16} /> Vault-Hygiene: {hyg.data.checked} Kennwörter geprüft – keins älter als {hyg.data.maxDays} Tage, keins doppelt.</p> : null}
@@ -476,13 +478,9 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Vault durchsuchen" /></div>
         <Segmented<Filter> label="Art" value={filter} onChange={setFilter} options={[
           { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
-        {mySites.length > 1 ? (
-          <select className="select site-filter" aria-label="Dienststelle" value={site} onChange={(e) => setSite(e.target.value)}>
-            <option value="">Alle Dienststellen</option>{mySites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        ) : null}
       </div>
       {loading && !data ? <ListSkeleton /> : null}
-      {data && shown.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
+      {data && shown.length === 0 ? <EmptyState icon="lock" title={here.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
       <div className="list list-cols">
         {shown.map((i) => (
           <button key={i.id} type="button" className="list-item" onClick={() => setParams({ id: i.id })}>
@@ -491,7 +489,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
               <div className="body-l"><strong>{i.name}</strong></div>
               <div className="meta">
                 <span>{VAULT_KIND_LABEL[i.kind]}</span>
-                {mySites.length > 1 ? <span>{i.site_name}</span> : null}
+                {i.site_id !== site && mySites.length > 1 ? <span>{i.site_name}</span> : null}
                 {i.username ? <span className="mono">{i.username}</span> : null}
                 {i.cert_subject ? <span className="mono">{i.cert_subject}</span> : null}
                 {i.host_name ? <span className="mono">{i.host_name}</span> : null}

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { MaintenanceInput, MaintenanceWindow, MonitorListItem } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
@@ -59,7 +59,7 @@ function MaintenanceForm({ open, edit, monitors, onClose, onSaved }: {
       </>}>
       <ErrorBanner error={error} />
       <div className="form-grid two">
-        {edit ? null : <SiteSelect page="uptime" id="w-site" value={w.site_id ?? ''} onChange={(v) => setW((x) => ({ ...x, site_id: v, monitor_ids: [] }))} />}
+        {edit ? null : <SiteNote value={w.site_id} />}
         <div className="field span-2"><label htmlFor="w-title">Titel <span className="req">*</span></label>
           <input id="w-title" className="input" maxLength={120} value={w.title} onChange={(e) => set('title', e.target.value)} placeholder="z. B. Patchday Dezember" /></div>
         <div className="field"><label htmlFor="w-start">Beginn</label>
@@ -156,7 +156,7 @@ export default function Maintenance() {
         {canCreate ? <button className="btn filled" onClick={() => setForm({ edit: null })}><Icon name="add" size={20} /> Wartung planen</button> : null}
       </PageHead>
       <SiteRequired>
-      <SitePicker page="uptime" />
+      <SiteJumpNote />
       {!canCreate && !site ? <ReadOnlyNote /> : null}
       <ErrorBanner error={error ?? err} />
       {loading && !data ? <ListSkeleton rows={3} /> : null}

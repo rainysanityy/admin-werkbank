@@ -9,7 +9,7 @@ import { api } from '../api/client';
 import type { CalEntry, CalKind, CalPerson } from '../api/types';
 import { useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { OneSitePicker, SiteRequired, useOneSite } from '../components/sites';
+import { SiteRequired, useOneSite } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, initials } from '../util/format';
 import { isAway, presenceOn, rowKey } from '../util/presence';
@@ -301,7 +301,6 @@ function Calendar() {
       <PageHead title="Anwesenheit & Vertretung" sub="Wer ist da, wer vertritt wen, wer hat Rufbereitschaft">
         {canEdit ? <button className="btn filled" onClick={() => setForm(blank(todayIso()))}><Icon name="add" size={20} /> Eintrag</button> : null}
       </PageHead>
-      <OneSitePicker />
       {!canEdit && cur?.write ? <ReadOnlyNote /> : null}
       <ErrorBanner error={data.error ?? people.error} />
       {data.loading && !data.data ? <ListSkeleton rows={4} /> : <Today entries={all} people={people.data ?? null} onOpen={open} onNew={canEdit ? (p) => setForm(blank(todayIso(), p)) : undefined} />}

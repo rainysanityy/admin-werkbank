@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import type { HomeData, HomeRole, LinkItem } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { useSites } from '../components/sites';
 import { noticeIcon, useNotices } from '../components/Notifications';
 import { MyOnboardingCard } from './Onboarding';
 import { ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSnackbar } from '../components/ui';
@@ -32,6 +33,7 @@ function Tile({ to, icon, tone, value, label }: { to: string; icon: string; tone
 function Notices({ items }: { items: HomeData['notifications'] }) {
   const nav = useNavigate();
   const { markRead } = useNotices();
+  const { linkState } = useSites(null);
   return (
     <div className="card stack">
       <h2 className="title-m mt-0 mb-0">Ungelesene Benachrichtigungen</h2>
@@ -40,7 +42,7 @@ function Notices({ items }: { items: HomeData['notifications'] }) {
         {items.map((n) => {
           const k = noticeIcon(n);
           return (
-            <button key={n.id} type="button" className="list-item" onClick={() => { markRead(n.id); if (n.link) nav(n.link); }}>
+            <button key={n.id} type="button" className="list-item" onClick={() => { markRead(n.id); if (n.link) nav(n.link, { state: linkState(n.site ?? undefined, true) }); }}>
               <span className={`notif-kind ${k.tone}`} aria-hidden="true"><Icon name={k.icon} size={16} /></span>
               <div><div className="body-m">{n.title}</div><div className="meta"><span>{fmtRelative(n.created_at)}</span></div></div>
               <span />
@@ -99,7 +101,8 @@ function MyTasks({ tasks }: { tasks: NonNullable<HomeData['tasks']> }) {
 }
 
 function TeamLinks() {
-  const links = useApi(() => api.get<LinkItem[]>('/api/team-links'), []);
+  const { query, site } = useSites(null);
+  const links = useApi(() => api.get<LinkItem[]>('/api/team-links', query), [site]);
   const items = (links.data ?? []).slice(0, 12);
   if (!items.length) return null;
   return (
@@ -430,8 +433,9 @@ export default function Home() {
   const { me } = useAuth();
   const roleEdit = me.role === 'admin' && roleParam && roleParam in ROLE_LABEL ? roleParam as HomeRole : null;
   const nav = useNavigate();
+  const { query, site } = useSites(null);
   const snack = useSnackbar();
-  const { data, error, loading, reload } = useApi(() => api.get<HomeData>('/api/home', roleEdit ? { als: roleEdit } : undefined), [roleEdit]);
+  const { data, error, loading, reload } = useApi(() => api.get<HomeData>('/api/home', { ...query, ...(roleEdit ? { als: roleEdit } : {}) }), [roleEdit, site]);
   const [edit, setEdit] = useState<Slot[] | null>(null);
   const [saved, setSaved] = useState<Slot[] | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);

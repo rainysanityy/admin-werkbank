@@ -10,7 +10,7 @@ import { api } from '../api/client';
 import type { OffInventory, OffInventoryKind, OffOwner, OffPerson, OffPhase, OffStep, OffTemplate, OffTemplateStep, Offboarding } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, useOneSite, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, useOneSite, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials, VAULT_KIND_LABEL } from '../util/format';
 import { ProgressRing } from './Onboarding';
@@ -183,7 +183,7 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !m.person.name.trim() || !m.last_day || succBad} onClick={() => void submit()}><Icon name="user_x" size={20} /> Starten</button></>}>
       <ErrorBanner error={error} />
-      <SiteSelect page="offboarding" id="off-site" value={site} onChange={(id) => { setSite(id); setM({ ...m, successor: { name: '', sub: null, username: '' } }); }} />
+      <SiteNote value={site} />
       <MetaFields m={m} setM={setM} site={site} />
       <p className="body-s muted mb-0">Die Schritte kommen aus der Vorlage und lassen sich danach je Person ergänzen.</p>
     </Dialog>
@@ -239,7 +239,7 @@ export function OffboardingList() {
       </PageHead>
       <Tabs />
       <SiteRequired>
-      <SitePicker page="offboarding" />
+      <SiteJumpNote />
       {status === 'active' ? (
         <div className="kpi-row onb-kpis">
           <div className="kpi tone-primary"><Icon name="user_x" size={28} /><div><div className="value">{stats.count}</div><div className="label">laufend</div></div></div>
@@ -288,7 +288,8 @@ function InventoryView({ o, reload }: { o: Offboarding; reload: () => void }) {
   const inv = o.inventory!;
   const partial = o.partial ? <p className="body-s muted">Sie sehen nur, was zu Dienststellen gehört, die für Sie freigegeben sind. An anderen kann noch etwas offen sein.</p> : null;
   const { me } = useAuth();
-  const canEdit = useSites('offboarding').canEdit(o.site_id);
+  const { canEdit: canEditAt, linkState } = useSites('offboarding');
+  const canEdit = canEditAt(o.site_id);
   const [transfer, setTransfer] = useState<('tasks' | 'recurrences' | 'docs')[] | null>(null);
   const [lock, setLock] = useState(false);
   const { busy, error, save } = useSaver();
@@ -316,7 +317,7 @@ function InventoryView({ o, reload }: { o: Offboarding; reload: () => void }) {
           <p className="body-m mt-0 mb-0">Keycloak-Konto <strong className="mono">{inv.account.username ?? o.person_username}</strong> ist noch aktiv.{inv.account.werkbank_role ? ' Mit Werkbank-Zugang.' : ''}</p>
         </InvBox>
         <InvBox k="devices" n={inv.devices.length}
-          actions={inv.devices.length || inv.transponders.length ? <Link className="btn tonal small" to={`/lager/personen?person=${encodeURIComponent(stockKey(o))}`}><Icon name="package_in" size={18} /> Im Lager zurücknehmen</Link> : null}>
+          actions={inv.devices.length || inv.transponders.length ? <Link className="btn tonal small" to={`/lager/personen?person=${encodeURIComponent(stockKey(o))}`} state={linkState(o.site_id)}><Icon name="package_in" size={18} /> Im Lager zurücknehmen</Link> : null}>
           <ul className="off-list">{inv.devices.map((d) => li(d.id, d.article, [d.serial_no ? `SN ${d.serial_no}` : '', d.ticket ? `Ticket ${d.ticket}` : '', d.since ? `seit ${fmtDate(d.since)}` : ''].filter(Boolean).join(' · ')))}</ul>
         </InvBox>
         <InvBox k="transponders" n={inv.transponders.length}>
@@ -564,7 +565,6 @@ export function OffboardingTemplate() {
       <PageHead title="Offboarding" sub="Vorlage – neue Offboardings übernehmen die Schritte beim Anlegen" />
       <Tabs />
       <SiteRequired>
-      <OneSitePicker />
       <div className="row between wrap">
         {cur?.custom ? <span className="body-s muted">angepasst von {cur.updated_by}, {cur.updated_at ? fmtDateTime(cur.updated_at) : ''}</span> : <span className="body-s muted">Standardvorlage</span>}
         <div className="row">

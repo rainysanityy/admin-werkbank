@@ -11,7 +11,7 @@ import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { RemoteTabs } from '../components/RemoteAccess';
-import { SitePicker, useSites } from '../components/sites';
+import { SiteJumpNote, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
@@ -560,7 +560,7 @@ export function SshStart() {
       </PageHead>
       <RemoteTabs />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
-      <SitePicker page="server" />
+      <SiteJumpNote />
       <ErrorBanner error={hosts.error} />
       {recent.length ? (
         <section className="stack-s ssh-recent">

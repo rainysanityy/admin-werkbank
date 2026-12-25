@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import type { PersonPick } from '../api/types';
-import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteNote, SiteSelect, useSites } from '../components/sites';
 import { EMPTY_PERSON, PersonPicker } from './StockPeople';
 
 export const T_STATUS: Record<TransponderStatus, { label: string; tone: string; icon: string }> = {
@@ -41,7 +41,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
   const sites = useSites('lager');
-  const [siteId, setSiteId] = useState(() => defaultTarget(sites));
+  const siteId = defaultTarget(sites);
   const [numbers, setNumbers] = useState('');
   const [kind, setKind] = useState<Transponder['kind']>('transponder');
   const [profile, setProfile] = useState('');
@@ -54,7 +54,7 @@ function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => v
           onClick={() => void save(() => api.post('/api/stock/transponders', { numbers: list, kind, profile: profile.trim(), site_id: siteId || undefined }), `${list.length} erfasst`, () => { setNumbers(''); onSaved(); })}>
           {list.length > 1 ? `${list.length} erfassen` : 'Erfassen'}</button></>}>
       <ErrorBanner error={error} />
-      <SiteSelect page="lager" id="tp-site" value={siteId} onChange={setSiteId} />
+      <SiteNote value={siteId} />
       <div className="field"><label htmlFor="tp-nums">Nummern <span className="req">*</span></label>
         <textarea id="tp-nums" className="textarea mono" rows={5} value={numbers} onChange={(e) => setNumbers(e.target.value)} placeholder={'T-0142\nT-0143\nT-0144'} autoFocus />
         <span className="body-s muted">Eine Nummer je Zeile (wie auf dem Transponder aufgedruckt) – so lässt sich eine ganze Lieferung auf einmal erfassen.</span></div>

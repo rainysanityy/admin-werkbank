@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { CertEntry, CertList, CertSource } from '../api/types';
 import { pageLevel, useAuth } from '../auth/AuthProvider';
-import { SitePicker, SiteRequired, useSites } from '../components/sites';
+import { SiteJumpNote, SiteRequired, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi } from '../components/ui';
 import { fmtDate } from '../util/format';
@@ -39,7 +39,7 @@ export default function Certificates() {
     <>
       <PageHead title="Zertifikats-Ablauf" sub="Alle Zertifikate aus Vault, TLS-Prüfungen und Remotedesktop – die Glocke warnt 30, 14 und 7 Tage vorher." />
       <SiteRequired>
-      <SitePicker page="zertifikate" />
+      <SiteJumpNote />
       <div className="kpi-row">
         <div className={`kpi ${count((c) => c.days < 0) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">Abgelaufen</div><div className="value">{count((c) => c.days < 0)}</div></div></div>
         <div className={`kpi ${count((c) => c.days >= 0 && c.days <= 7) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">≤ 7 Tage</div><div className="value">{count((c) => c.days >= 0 && c.days <= 7)}</div></div></div>

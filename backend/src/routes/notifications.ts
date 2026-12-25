@@ -18,7 +18,8 @@ export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.
     const audList = await aud(u);
     const [items, unread] = await Promise.all([
       pool.query(
-        `SELECT n.id::text, n.kind, n.severity, n.title, n.body, n.link, n.created_at, (r.read_at IS NOT NULL) AS read
+        `SELECT n.id::text, n.kind, n.severity, n.title, n.body, n.link, n.created_at,
+                CASE WHEN n.audience ~ '^(site|main|stock):' THEN split_part(n.audience, ':', 2) END AS site, (r.read_at IS NOT NULL) AS read
            FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_sub = $2
           WHERE n.audience = ANY($1) AND r.dismissed_at IS NULL ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [audList, u.sub, q.limit]),
       pool.query<{ n: number }>(

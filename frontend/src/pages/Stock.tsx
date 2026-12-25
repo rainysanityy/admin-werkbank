@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, useSites } from '../components/sites';
 import { RelocateDialog } from './RelocateDialog';
 import People, { AccountChip, EMPTY_PERSON, PersonPicker, personKeyOf, personPayload, TicketDialog, TicketLink } from './StockPeople';
 
@@ -174,7 +174,7 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
         {canEdit ? <button className="btn filled" disabled={busy || !a.name} onClick={() => void submit()}>Speichern</button> : null}
       </>}>
       <ErrorBanner error={error} />
-      {article ? <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteSelect page="lager" id="a-site" value={siteId} onChange={setSiteId} />}
+      {article ? <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteNote value={siteId} />}
       {article && moving ? <RelocateDialog what={articleTitle(article)} url={`/api/stock/articles/${article.id}/relocate`} from={{ id: article.site_id, name: article.site_name }} max={article.quantity}
         onClose={() => setMoving(false)} onSaved={() => { setMoving(false); onSaved(); }} /> : null}
       <div className="form-grid two">
@@ -664,7 +664,7 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
     <>
       <PageHead title="Lager" sub="Laptops, Monitore, Zubehör und Türtransponder – Bestand, Ausgabe, Rücknahme" />
       <SiteRequired>
-      <SitePicker page="lager" />
+      <SiteJumpNote />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/lager" end className="tab"><Icon name="package" size={20} /> Bestand</NavLink>
         <NavLink to="/lager/geraete" className="tab"><Icon name="laptop" size={20} /> Geräte</NavLink>

@@ -9,7 +9,7 @@ import { api } from '../api/client';
 import type { OnbOwner, OnbPhase, OnbRole, OnbStep, OnbTemplate, OnbTemplateStep, Onboarding } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, useOneSite, useSites } from '../components/sites';
+import { defaultTarget, SiteJumpNote, SiteNote, SiteRequired, useOneSite, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
 
@@ -104,7 +104,7 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
         ))}
       </div>
       <div className="form-grid two">
-        <SiteSelect page="onboarding" id="onb-site" value={site} onChange={setSite} />
+        <SiteNote value={site} />
         <div className="field"><label htmlFor="onb-name">Name <span className="req">*</span></label><input id="onb-name" className="input" maxLength={120} value={f.person_name} onChange={set('person_name')} autoFocus /></div>
         <div className="field"><label htmlFor="onb-start">Erster Arbeitstag <span className="req">*</span></label><input id="onb-start" className="input" type="date" value={f.start_date} onChange={set('start_date')} /></div>
         <div className="field"><label htmlFor="onb-user">Anmeldename (optional)</label><input id="onb-user" className="input mono" maxLength={120} value={f.username} onChange={set('username')} placeholder="vorname.nachname" />
@@ -165,7 +165,7 @@ export function OnboardingList() {
       </PageHead>
       <Tabs />
       <SiteRequired>
-      <SitePicker page="onboarding" />
+      <SiteJumpNote />
       {status === 'active' ? (
         <div className="kpi-row onb-kpis">
           <div className="kpi tone-primary"><Icon name="rocket" size={28} /><div><div className="value">{stats.count}</div><div className="label">laufend</div></div></div>
@@ -357,7 +357,6 @@ export function OnboardingTemplates() {
       <PageHead title="Onboarding intern" sub="Vorlagen je Rolle – neue Onboardings übernehmen die Schritte beim Anlegen" />
       <Tabs />
       <SiteRequired>
-      <OneSitePicker />
       <div className="row between wrap">
         <Segmented label="Rolle" value={role} onChange={setRole} options={(Object.keys(ROLE) as OnbRole[]).map((r) => ({ value: r, label: ROLE[r].label, icon: ROLE[r].icon }))} />
         <div className="row">
