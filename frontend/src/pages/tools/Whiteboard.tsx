@@ -271,7 +271,7 @@ function BoardList() {
         <ErrorBanner error={error} />
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
           <SiteSelect page={null} id="wb-site" value={site} onChange={setSite} />
-          <div className="field"><label htmlFor="wb-name">Name</label><input id="wb-name" className="input" maxLength={120} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Netzplan Außenstelle Nord" /></div>
+          <div className="field"><label htmlFor="wb-name">Name</label><input id="wb-name" className="input" maxLength={120} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Netzplan Serverraum" /></div>
         </form>
       </Dialog>
       <Dialog open={!!del} title="Whiteboard löschen?" onClose={() => setDel(null)}

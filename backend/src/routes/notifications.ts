@@ -4,7 +4,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import { audiencesFor } from '../notify.js';
-import { siteAudiences, stockAudiences } from '../sites.js';
+import { siteAudiences, stockAudiences, vaultNotices } from '../sites.js';
 import { siteNotices } from '../sitesSwitch.js';
 import type { PageAccess } from '../pageAccess.js';
 
@@ -21,10 +21,10 @@ export async function notificationRoutes(app: FastifyInstance, opts: { pool: pg.
       pool.query(
         `SELECT n.id::text, n.kind, n.severity, n.title, n.body, n.link, n.created_at, (r.read_at IS NOT NULL) AS read
            FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_sub = $2
-          WHERE n.audience = ANY($1) AND ${siteNotices} AND r.dismissed_at IS NULL ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [audList, u.sub, q.limit]),
+          WHERE n.audience = ANY($1) AND ${siteNotices} AND ${vaultNotices('$2')} AND r.dismissed_at IS NULL ORDER BY n.created_at DESC, n.id DESC LIMIT $3`, [audList, u.sub, q.limit]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM notifications n
-          WHERE n.audience = ANY($1) AND ${siteNotices} AND n.created_at > now() - interval '90 days'
+          WHERE n.audience = ANY($1) AND ${siteNotices} AND ${vaultNotices('$2')} AND n.created_at > now() - interval '90 days'
             AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)`, [audList, u.sub]),
     ]);
     return { items: items.rows, unread: unread.rows[0]!.n };

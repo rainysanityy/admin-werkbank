@@ -5,7 +5,10 @@ Stand: 25.12.2026. Die Trennung der Werkbank nach Dienststellen ist abgeschaltet
 ## Was jetzt gilt
 
 - `SITES_ENABLED` ist leer oder `0` (Vorgabe in `docker-compose.yml`). Die Werkbank arbeitet wie für einen Standort: Jede Person sieht, was ihre Rolle erlaubt.
-- Neue Einträge gehören zur Haupt-Dienststelle. Einträge anderer Dienststellen erscheinen in denselben Listen, die gespeicherte Dienststelle bleibt unverändert.
+- Neue Einträge gehören zur Haupt-Dienststelle. Einträge anderer Dienststellen erscheinen, außer im Vault, in denselben Listen, die gespeicherte Dienststelle bleibt unverändert.
+- **Ausnahme Vault:** Einträge bleiben getrennt (`vaultSites` in `backend/src/sites.ts`). Sehen und nutzen dürfen sie nur Admins der Dienststelle, zu der sie gehören. Admins ohne Zuordnung zählen zur Haupt-Dienststelle. Hat eine Dienststelle keine Admins mehr, sieht die Haupt-Dienststelle ihre Einträge. Das gilt auch für Suche, Zertifikats-Ablauf, Glocke, Startseite, Honeypots und Zertifikats-Ausrollen. Neue Einträge von Admins einer anderen Dienststelle gehören zu deren Dienststelle.
+- **Protokoll:** Admins der Haupt-Dienststelle sehen es vollständig, also auch Namen von Vault-Einträgen anderer Dienststellen. Für alle anderen und für Personen mit eingeschränkter Sicht fehlen diese Vorgänge, und der Export ist gesperrt.
+- Die Zuordnungen lassen sich nur mit eingeschalteter Trennung ändern. Wer die Admin-Rolle verliert, verliert auch die Zuordnung.
 - `?site=` und `site_id` in Anfragen werden ignoriert, Antworten nennen immer die Haupt-Dienststelle (`backend/src/sitesSwitch.ts`). Die Routen unter `/api/sites` und der Vault-Austausch sind nicht eingebunden.
 - Das Service-Portal funktioniert mit und ohne `siteId`. Sein früherer Abgleich `POST /api/integration/sites` richtet nichts an.
 - Migrationen 057 bis 068 bleiben. Das Update braucht keine Schritte, egal ob der Server die Trennung schon hatte.

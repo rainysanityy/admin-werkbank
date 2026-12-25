@@ -105,7 +105,7 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
     for (const audience of c.source === 'vault' ? [await vaultAudience(db, c.id)] : siteAndMain(c.site_id!)) await notify(db, {
       audience, kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
       title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tag${c.days === 1 ? '' : 'en'} ab: ${c.name}`,
-      body: c.source === 'vault' ? `Eintrag im Vault (${c.site_name})` : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
+      body: c.source === 'vault' ? SITES_ON ? `Eintrag im Vault (${c.site_name})` : 'Eintrag im Vault' : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
       link: certLink(c),
       dedupeKey: `cert:${c.source}:${c.id}:${step}${audience.startsWith('main:') ? ':main' : ''}`,
     });

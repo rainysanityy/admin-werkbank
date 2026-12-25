@@ -6,7 +6,7 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { mustUser } from '../auth.js';
-import { siteScope } from '../sites.js';
+import { siteScope, vaultSites } from '../sites.js';
 import { SITES_ON, siteHidden } from '../sitesSwitch.js';
 
 /** Alle Zertifikate mit Ablaufdatum (auch für die Glocke und den Server-Steckbrief) */
@@ -37,8 +37,10 @@ export const certLink = (c: Pick<CertRow, 'source' | 'id'>): string =>
   c.source === 'vault' ? `/vault?id=${c.id}` : c.source === 'monitor' ? `/monitore/${c.id}` : `/inventar/server/${c.id}`;
 
 /** Sichtbare Zertifikate ($sites = visibleSites): Vault-Zertifikate sehen Admins nur von den Dienststellen, denen sie zugeordnet sind. */
-export const certVisible = (role: string, sub: string, sites: string) => `(x.site_id = ANY(${sites}::uuid[])${SITES_ON && role === 'admin'
-  ? ` AND (x.source <> 'vault' OR EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = x.site_id AND sa.sub = ${sub}))` : ` AND ${sub}::text IS NOT NULL`})`;
+export const certVisible = (role: string, sub: string, sites: string) => (!SITES_ON
+  ? `(x.site_id = ANY(${sites}::uuid[]) AND (x.source <> 'vault' OR x.site_id IN (${vaultSites(sub, role === 'admin' ? 'site_admins' : 'site_members')})))`
+  : `(x.site_id = ANY(${sites}::uuid[])${role === 'admin'
+  ? ` AND (x.source <> 'vault' OR EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = x.site_id AND sa.sub = ${sub}))` : ` AND ${sub}::text IS NOT NULL`})`);
 
 export async function certRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   app.get('/api/certs', async (req) => {

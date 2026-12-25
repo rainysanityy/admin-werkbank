@@ -5,7 +5,8 @@ import { writeAudit } from '../audit.js';
 import { loadChain, verifyRows, writeCheckpoint, type AuditKey } from '../auditChain.js';
 import { APP_VERSION } from '../config.js';
 import { mustUser } from '../auth.js';
-import { auditFilter } from '../sites.js';
+import { auditFilter, seesFullAudit } from '../sites.js';
+import { SITES_ON } from '../sitesSwitch.js';
 import { HttpError, pagination } from '../util.js';
 
 export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; auditKey?: AuditKey | null }): Promise<void> {
@@ -38,7 +39,7 @@ export async function auditRoutes(app: FastifyInstance, opts: { pool: pg.Pool; a
 
   // Export für die Prüfung außerhalb der Werkbank (scripts/verify-audit.mjs): JSON Lines mit allen gehashten Feldern
   app.get('/api/audit/export', { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async (req, reply) => {
-    if (!mustUser(req).main) throw new HttpError(403, 'Das vollständige Protokoll exportieren nur Admins der Haupt-Dienststelle.', 'site_main_only');
+    if (!(await seesFullAudit(pool, mustUser(req)))) throw new HttpError(403, SITES_ON ? 'Das vollständige Protokoll exportieren nur Admins der Haupt-Dienststelle.' : 'Das Protokoll enthält Vorgänge zu Vault-Einträgen, die Sie nicht sehen dürfen. Der Export ist deshalb gesperrt.', 'site_main_only');
     const { rows, anchors } = await loadChain(pool);
     await writeAudit(pool, req, { action: 'audit.export', entityType: 'system', entityId: 'audit_log', details: { entries: rows.length } });
     const stamp = new Date().toISOString();

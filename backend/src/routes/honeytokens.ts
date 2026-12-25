@@ -18,10 +18,10 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { notifySite } from '../notify.js';
-import { HIDDEN, siteForNew, siteScope, vaultNameCheck, vaultVisible, visibleSites } from '../sites.js';
+import { HIDDEN, canSeeItem, siteForNew, siteScope, vaultNameCheck, vaultVisible, visibleSites } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
-import { mayLink } from '../sitesSwitch.js';
+import { mayLink, SITES_ON } from '../sitesSwitch.js';
 
 export const HIT_RETENTION_DAYS = 365;
 
@@ -136,13 +136,13 @@ export async function honeytokenRoutes(app: FastifyInstance, opts: { pool: pg.Po
         ORDER BY h.kind, lower(coalesce(h.username, v.name))`, [scope]);
     const hits = await pool.query(
       `SELECT x.id::text, x.token_id, x.kind, x.at, x.host_id, x.hostname, x.actor, host(x.src_ip) AS src_ip, x.detail,
-              x.acknowledged_at, x.acknowledged_by, coalesce(h.username, v.name) AS token_label, x.site_id, s.name AS site_name
+              x.acknowledged_at, x.acknowledged_by, coalesce(h.username, v.name) AS token_label, h.kind AS token_kind, h.vault_item_id, x.site_id, s.name AS site_name
          FROM honeytoken_hits x JOIN sites s ON s.id = x.site_id LEFT JOIN honeytokens h ON h.id = x.token_id LEFT JOIN vault_items v ON v.id = h.vault_item_id
         WHERE x.site_id = ANY($1::uuid[]) ORDER BY x.at DESC LIMIT 300`, [scope]);
     const open = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM honeytoken_hits WHERE acknowledged_at IS NULL AND site_id = ANY($1::uuid[])`, [scope]);
     return {
       tokens: tokens.rows.map((t) => (t.kind !== 'vault' || canSee(t.vault_item_id) ? t : { ...t, vault_item_id: null, vault_name: HIDDEN, note: '', created_by: '' })),
-      hits: hits.rows, open: open.rows[0]?.n ?? 0, retentionDays: HIT_RETENTION_DAYS,
+      hits: hits.rows.map(({ token_kind: kind, vault_item_id: item, ...x }) => (kind !== 'vault' || canSee(item) ? x : { ...x, token_label: HIDDEN, detail: String(x.detail ?? '').replace(/: „.*“$/s, '') })), open: open.rows[0]?.n ?? 0, retentionDays: HIT_RETENTION_DAYS,
     };
   });
 
@@ -181,6 +181,8 @@ export async function honeytokenRoutes(app: FastifyInstance, opts: { pool: pg.Po
     const id = uuid.parse((req.params as { id: string }).id);
     const siteId = await tokenSite(id);
     await assertWrite(req, siteId);
+    const item = (await pool.query<{ vault_item_id: string | null }>('SELECT vault_item_id FROM honeytokens WHERE id = $1', [id])).rows[0]?.vault_item_id;
+    if (!SITES_ON && item && !(await canSeeItem(pool, item, req.user!.sub))) throw notFound();
     const r = await pool.query('DELETE FROM honeytokens WHERE id = $1 RETURNING kind, username, vault_item_id', [id]);
     if (!r.rowCount) throw notFound();
     await writeAudit(pool, req, { action: 'honeytoken.delete', entityType: 'honeytoken', entityId: id, siteId, details: r.rows[0] });
