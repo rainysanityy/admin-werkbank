@@ -4,6 +4,7 @@
  *  - Zugang nur mit Dienstkonto-Token (Keycloak Client-Credentials, eigene azp und Realm-Rolle),
  *    nur auf /api/integration/*, im Proxy zusätzlich auf INTEGRATION_ALLOW_CIDR beschränkt.
  *  - Lager: Bestand lesen, Geräte/Mengen mit Ticketnummer ausbuchen (idempotent über "ref").
+ *  - Standorte: das Portal schickt seine Liste (Namen, Aktivstatus), nie Zuordnungen von Personen.
  *  - Zertifikate: Standard ist jetzt der Push durch die Werkbank (certRollout.ts). Die Abholung (Pull) bleibt für Ziele,
  *    die den Empfang nicht eingeschaltet haben.
  * Jeder Zugriff steht im Protokoll.
@@ -18,12 +19,22 @@ import { HttpError, line, notFound, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { privateKeyPem } from './shares.js';
 import type { CertRollout } from '../certRollout.js';
+import { registerSiteSync } from './sites.js';
+import { canSeeItem } from '../sites.js';
 
 const targetParam = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
 /** Admin-Seite (im Vault-Plugin registriert, Vault muss entsperrt sein): Zertifikat Zielen zuweisen, ausrollen, zurückrollen. */
 export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, rollout: CertRollout): void {
   app.get('/api/vault/deploy-targets', async () => rollout.overview());
+
+  // Ein Ziel, das gerade ein Zertifikat eines anderen Standorts nutzt, ändern nur dessen Admins
+  const assertTargetSite = async (target: string, sub: string) => {
+    const cur = (await pool.query<{ vault_item_id: string }>('SELECT vault_item_id FROM cert_deployments WHERE target = $1', [target])).rows[0];
+    if (cur && !(await canSeeItem(pool, cur.vault_item_id, sub))) {
+      throw new HttpError(403, `„${target}“ nutzt ein Zertifikat eines anderen Standorts. Ändern können es nur dessen Admins.`, 'deploy_site');
+    }
+  };
 
   // Ziele eines Zertifikats festlegen; neu zugewiesene Push-Ziele werden sofort ausgerollt
   app.put('/api/vault/:id/deploy', async (req) => {
@@ -42,6 +53,7 @@ export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, r
         throw new HttpError(400, 'Zum Ausrollen wird der private Schlüssel gebraucht (.p12 oder Schlüssel)', 'deploy_no_key');
       }
     }
+    for (const t of targets) await assertTargetSite(t, u.sub);
     const before = (await pool.query<{ target: string }>('SELECT target FROM cert_deployments WHERE vault_item_id = $1', [id])).rows.map((r) => r.target);
     const removed = before.filter((t) => !targets.includes(t));
     const added = targets.filter((t) => !before.includes(t));
@@ -59,6 +71,7 @@ export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, r
 
   app.post('/api/vault/deploy/:target/retry', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const target = targetParam.parse((req.params as { target: string }).target);
+    await assertTargetSite(target, mustUser(req).sub);
     const r = await rollout.retry(target, mustUser(req).username);
     await writeAudit(pool, req, { action: 'cert.rollout.retry', entityType: 'tls', entityId: target, details: { rollout: r.id } });
     reply.code(202);
@@ -67,7 +80,8 @@ export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, r
 
   app.post('/api/vault/deploy/:target/rollback', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const target = targetParam.parse((req.params as { target: string }).target);
-    const r = await rollout.rollback(target, mustUser(req).username);
+    await assertTargetSite(target, mustUser(req).sub);
+    const r = await rollout.rollback(target, mustUser(req).username, (itemId) => canSeeItem(pool, itemId, mustUser(req).sub));
     await writeAudit(pool, req, { action: 'cert.rollout.rollback', entityType: 'tls', entityId: target, details: { rollout: r.id, name: r.name } });
     reply.code(202);
     return { id: r.id, name: r.name };
@@ -102,6 +116,8 @@ const issueBody = z.object({
 
 export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; targets: string[]; rollout?: CertRollout }): Promise<void> {
   const { pool, crypto } = opts;
+
+  registerSiteSync(app, pool);
 
   // ---------------------------------------------------------------- Lager
   app.get('/api/integration/stock', async () => {

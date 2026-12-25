@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
+import { allSites } from './siteHelper.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 import { parseVaultKeys } from '../src/vault.js';
 import { describePem, type CertInfo } from '../src/pkcs12.js';
@@ -83,6 +84,7 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4, options: '-c search_path=werkbank' });
     await pool.query('DELETE FROM cert_deployments');
     await pool.query(`UPDATE cert_rollouts SET status = 'failed' WHERE status = 'running'`);
+    await allSites(pool, 'sub-anna-rollout');
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000, vaultLock: { required: false, minutes: 10 },
       vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),
@@ -186,5 +188,24 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
     expect((await pool.query(`SELECT 1 FROM cert_deployments WHERE target = 'portal'`)).rowCount).toBe(0);
     expect((await call('PUT', `/api/vault/${item}/deploy`, { targets: ['gibtsnicht'] })).status).toBe(400);
     expect(existsSync(join(TLS_DIR, 'meta.json'))).toBe(true);
+  });
+
+  it('Ziel mit Zertifikat eines anderen Standorts: kein automatisches Umstellen, kein Zurückrollen', async () => {
+    const own = (await pool.query<{ id: string }>(`SELECT id FROM vault_items WHERE name = 'Portal 2027' ORDER BY created_at DESC LIMIT 1`)).rows[0]!.id;
+    const site = (await pool.query<{ id: string }>(`INSERT INTO sites (name) VALUES ($1) RETURNING id`, [`Fremd ${Date.now()}`])).rows[0]!.id;
+    // ein fremder Standort ohne diese Person; dessen Zertifikat ist auf beiden Zielen und schon abgelaufen (ein neues wäre „neuer“)
+    await pool.query(`UPDATE vault_items SET site_id = $2, cert_not_after = now() - interval '1 day' WHERE id = $1`, [own, site]);
+    for (const t of ['werkbank', 'portal']) {
+      await pool.query(`INSERT INTO cert_deployments (target, vault_item_id, assigned_by) VALUES ($1, $2, 'test') ON CONFLICT (target) DO UPDATE SET vault_item_id = EXCLUDED.vault_item_id`, [t, own]);
+    }
+    const upload = () => call('POST', '/api/vault', { kind: 'tls', name: 'Portal neu', secret: { p12: fixture('ec-aes.p12'), p12Password: 'Geheim123!' } });
+    expect((await upload()).body.rollout).toEqual([]);
+    expect((await call('POST', '/api/vault/deploy/portal/rollback', {})).body.error).toBe('deploy_site');
+    expect((await call('POST', '/api/vault/deploy/portal/retry', {})).body.error).toBe('deploy_site');
+    // Gegenprobe: gehört das Zertifikat zum eigenen Standort, wird umgestellt
+    await pool.query(`UPDATE vault_items SET site_id = (SELECT id FROM sites WHERE name = 'Hauptstandort') WHERE id = $1`, [own]);
+    const v = await upload();
+    expect(v.body.rollout).toEqual(['werkbank', 'portal']);
+    await settle(v.body.id, 2);
   });
 });

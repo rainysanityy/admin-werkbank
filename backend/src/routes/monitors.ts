@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { HOST_RE } from '../checks.js';
 import { checkAndStore, MONITOR_COLUMNS } from '../monitorRunner.js';
+import { vaultVisible } from '../sites.js';
 import { line, notFound, text, uuid } from '../util.js';
 
 const monitorBody = z.object({
@@ -59,7 +60,7 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
   app.get('/api/dashboard', async (req) => {
     // Vault-Metadaten (Zertifikatsnamen) nur für Admins
     const vaultSql = req.user?.role === 'admin' ? `UNION ALL
-                    SELECT 'vault', id, name, cert_not_after FROM vault_items WHERE cert_not_after IS NOT NULL` : '';
+                    SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}` : '';
     const [monitors, events, certs] = await Promise.all([
       pool.query(`${LIST_SQL} ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END, m.group_name, lower(m.name)`),
       pool.query(`SELECT e.id, e.ts, e.from_status, e.to_status, e.message, m.id AS monitor_id, m.name
@@ -68,7 +69,7 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
       pool.query(`SELECT * FROM (
                     SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled
                     ${vaultSql}) x
-                   WHERE not_after < now() + interval '60 days' ORDER BY not_after LIMIT 20`),
+                   WHERE not_after < now() + interval '60 days' ORDER BY not_after LIMIT 20`, vaultSql ? [req.user!.sub] : []),
     ]);
     return { monitors: monitors.rows, events: events.rows, expiringCerts: certs.rows };
   });

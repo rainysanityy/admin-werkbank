@@ -11,6 +11,10 @@ export const ACTION_LABEL: Record<string, string> = {
   'subnet.create': 'Netz angelegt', 'subnet.update': 'Netz geändert', 'subnet.delete': 'Netz gelöscht',
   'vault.create': 'Vault-Eintrag angelegt', 'vault.reveal': 'Geheimnis angezeigt', 'vault.update': 'Vault-Eintrag geändert',
   'vault.delete': 'Vault-Eintrag gelöscht', 'vault.download': 'Zertifikat heruntergeladen',
+  'vault.transfer.create': 'An Standort übergeben', 'vault.transfer.accept': 'Übergabe angenommen', 'vault.transfer.decline': 'Übergabe abgelehnt',
+  'vault.transfer.revoke': 'Übergabe zurückgezogen', 'vault.transfer.expire': 'Übergabe abgelaufen',
+  'site.create': 'Standort angelegt', 'site.update': 'Standort geändert', 'site.sync': 'Standorte aus dem Portal übernommen',
+  'site.admin.add': 'Admin einem Standort zugeordnet', 'site.admin.remove': 'Admin von einem Standort entfernt', 'site.admin.first': 'Standorte erstmals zugeordnet',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
   'user.access': 'Werkbank-Zugang geändert', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
@@ -34,7 +38,7 @@ export const ACTION_LABEL: Record<string, string> = {
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
-  { value: 'vault', label: 'Vault' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
+  { value: 'vault', label: 'Vault' }, { value: 'site', label: 'Standorte' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
   { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'offboarding', label: 'Offboarding' }, { value: 'meeting', label: 'Besprechungen' }, { value: 'team_calendar', label: 'Anwesenheit' }, { value: 'system', label: 'System & Protokoll' },
 ];
 
