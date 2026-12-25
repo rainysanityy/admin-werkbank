@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.2"
+version: "1.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -111,7 +111,9 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Meldung | Wer sieht sie |
 |---|---|
 | Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
-| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins |
+| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins; bei Vault-Zertifikaten nur die Admins des Standorts |
+| Übergabe an einen Standort (neu, angenommen, abgelehnt, zurückgezogen, abgelaufen) | Admins des betroffenen Standorts |
+| Admin einem Standort zugeordnet oder entfernt, neuer Standort aus dem Portal | Admins |
 | Lager knapp oder leer | Admins und UHD |
 | Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD |
 | Abweichungen bei der Server-Härtung | Admins |
@@ -716,6 +718,37 @@ Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in 
 * **Vorgang verwerfen** bricht ab; ein falscher Teil verwirft den Vorgang ebenfalls. Läuft in OpenBao schon ein anderer Vorgang (z. B. vom Skript auf dem Server), bietet der Dialog **Verwerfen und neu beginnen** an.
 * Die Teile werden weder gespeichert noch protokolliert. Im Protokoll steht, wer wann einen Teil eingegeben hat und dass das Recht eingerichtet wurde.
 * Alternativ auf dem Server: `sudo werkbank-ctl ./scripts/openbao-seal-recht.sh`.
+
+## Standorte
+
+Jeder Vault-Eintrag gehört zu einem **Standort**. Nur die Admins dieses Standorts sehen ihn, auch in der Suche, auf der Startseite, am Server und im Zertifikats-Ablauf. Eigene SSH-Schlüssel und RDP-Zugänge sieht man immer. Wer zu mehreren Standorten gehört, wählt den Standort beim Anlegen und kann die Liste danach filtern.
+
+Beim Update kommen alle vorhandenen Einträge zum *Hauptstandort*, und alle bisherigen Admins werden beiden Standorten zugeordnet. Die Trennung wirkt also erst, wenn die Zuordnung unter **Einstellungen → Standorte** angepasst ist:
+
+![Standorte und ihre Admins](../screenshots/233-standorte.png)
+
+* **Eintragen:** Jede Admin-Person kann andere eintragen, aber **nicht sich selbst**, sobald der Standort Admins hat.
+* **Entfernen** können nur Admins des Standorts. Der letzte Admin bleibt, solange der Standort Vault-Einträge hat.
+* **Neuer Standort** und **Bearbeiten** gibt es, solange das Service-Portal keine Standortliste schickt. Danach kommen Namen und neue Standorte von dort.
+* Ein neuer Standort hat noch keine Admins. Wer den ersten einträgt, darf auch sich selbst wählen.
+
+## Austausch zwischen Standorten
+
+Zertifikate (TLS, S/MIME) samt privatem Schlüssel, Kennwörter und Notizen lassen sich an einen anderen Standort übergeben. SSH-Schlüssel und RDP-Zugänge gehören einer Person und bleiben bei ihr.
+
+1. Eintrag öffnen, **An Standort übergeben** wählen, Standort, Zweck und Frist (1, 3 oder 7 Tage) angeben.
+2. Die Admins des anderen Standorts bekommen eine Meldung. Unter **Vault → Austausch** sehen sie Name, Art, Zweck, Absender und Frist, aber nicht den Inhalt.
+3. **Annehmen** legt bei ihnen einen eigenen Eintrag an. **Ablehnen** geht mit oder ohne Grund. Bis dahin kann der Absender **zurückziehen**.
+
+![Eintrag übergeben](../screenshots/231-vault-uebergeben.png)
+
+![Austausch](../screenshots/232-vault-austausch.png)
+
+* Nach Annahme, Ablehnung, Zurückziehen oder Ablauf der Frist löscht die Werkbank das verschlüsselte Paket. Der Absender erfährt das Ergebnis über die Glocke.
+* **Nach der Annahme bei mir löschen** entfernt das Original nur, wenn es seit der Übergabe unverändert und nirgends ausgerollt ist. Sonst bleibt es, und der Absender wird darauf hingewiesen.
+* Beide Einträge sind danach unabhängig. Ein erneuertes Zertifikat oder ein neues Kennwort muss neu übergeben werden.
+* Ein angenommenes Zertifikat wird **nicht automatisch ausgerollt**, sondern erst, wenn man das Ziel im Eintrag auswählt.
+* Der abgeschlossene Verlauf bleibt 365 Tage sichtbar, ohne Inhalte.
 
 ## Eintrag anlegen
 

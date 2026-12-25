@@ -11,7 +11,7 @@ import type pg from 'pg';
 import { mustUser } from '../auth.js';
 import type { PageAccess } from '../pageAccess.js';
 import { notFound, uuid } from '../util.js';
-import { CERT_SQL, certLink } from './certs.js';
+import { CERT_SQL, certLink, certVisible } from './certs.js';
 import { HOST_SELECT } from './inventory.js';
 
 export interface HostProfileOptions { pool: pg.Pool; pages: PageAccess; securityDays: number; staleHours: number }
@@ -66,7 +66,7 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
         ORDER BY (d.status = 'veraltet'), d.updated_at DESC LIMIT 20`, [host.hostname, host.ip, u.role])).rows : null;
 
     const certs = pages.zertifikate ? (await pool.query<{ source: 'vault' | 'monitor' | 'rdp'; id: string }>(
-      `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 ORDER BY x.not_after`, [id]))
+      `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 AND ${certVisible(u.role, '$2')} ORDER BY x.not_after`, [id, u.sub]))
       .rows.map((c) => ({ ...c, link: certLink(c) })) : null;
 
     const sessions = admin ? {

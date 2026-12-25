@@ -7,6 +7,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } 
 import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
+import { allSites } from './siteHelper.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 import { parseVaultKeys } from '../src/vault.js';
 import { runNoticeJob } from '../src/notify.js';
@@ -58,6 +59,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Steckbrief, Zertifikate, Vault-Hyg
     // Abteilungsleiter: Server lesen, sonst nichts (vor dem ersten Aufruf, PageAccess cacht 15 s)
     await pool.query("DELETE FROM page_grants WHERE role = 'lead' AND page IN ('uptime','aufgaben','doku')");
     await pool.query("INSERT INTO page_grants (page, role, level, granted_by) VALUES ('server','lead','read','test') ON CONFLICT (page, role) DO UPDATE SET level='read'");
+    await allSites(pool, `sub-admin-${tag}`, `sub-admin2-${tag}`);
     app = await buildApp({
       pool, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
       vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),

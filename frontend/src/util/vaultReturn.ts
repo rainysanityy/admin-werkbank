@@ -6,12 +6,15 @@ export const VAULT_BACK_PARAM = 'zurueck';
 
 export const vaultUnlockPath = (back: string) => `/vault?${VAULT_BACK_PARAM}=${encodeURIComponent(back)}`;
 
+// Feste Basis statt location.origin (bei file:// und in abgeschotteten iframes "null")
+const BASE = 'http://werkbank.invalid';
+
 /** Nur interne Pfade: beginnt mit genau einem /, keine Steuerzeichen/Backslashes, gleiche Herkunft, nicht wieder /vault */
 export function safeBackPath(v: string | null | undefined): string | null {
   if (!v || v.length > 500 || !/^\/(?![/\\])/.test(v) || /[\u0000-\u001F\u007F\\]/.test(v)) return null;
   try {
-    const u = new URL(v, window.location.origin);
-    if (u.origin !== window.location.origin || u.pathname === '/vault' || u.pathname.startsWith('/vault/')) return null;
+    const u = new URL(v, BASE);
+    if (u.origin !== BASE || u.pathname === '/vault' || u.pathname.startsWith('/vault/')) return null;
     return u.pathname + u.search + u.hash;
   } catch { return null; }
 }

@@ -27,7 +27,8 @@ type Query = Record<string, string | number | boolean | undefined | null>;
 function buildUrl(path: string, query?: Query): string {
   // Nur relative API-Pfade derselben Origin zulassen
   if (!path.startsWith('/api/')) throw new Error('Ungültiger API-Pfad');
-  const url = new URL(path, window.location.origin);
+  // Feste Basis: location.origin ist bei file:// in Firefox und in abgeschotteten iframes "null". Genutzt werden nur Pfad und Suche.
+  const url = new URL(path, 'http://werkbank.invalid');
   if (query) {
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));

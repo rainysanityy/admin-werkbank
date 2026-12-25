@@ -4,6 +4,7 @@ import { api, DEMO } from '../api/client';
 import type { Access, AdminUser, AdminUserList, CreatedUser, RegistrationCheck, HardeningData, NoticeLevel, PublicStatus, StatusPageAdmin, StatusPageMonitor, StatusPageSettings } from '../api/types';
 import { StatusView } from './PublicStatus';
 import { CertificateAdmin } from './AdminCertificate';
+import { SitesAdmin } from './AdminSites';
 import { RolesAdminView } from './RolesAdmin';
 import AuditLog from './AuditLog';
 import { useAuth } from '../auth/AuthProvider';
@@ -479,19 +480,20 @@ function byPublicOrder(a: StatusPageMonitor, b: StatusPageMonitor) {
 }
 function pubKey(m: StatusPageMonitor) { return [m.id, m.public_name, m.public_group]; }
 
-export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 'hardening' | 'status' | 'certificate' | 'audit' }) {
+export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 'sites' | 'hardening' | 'status' | 'certificate' | 'audit' }) {
   return (
     <>
-      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
+      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Standorte, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/einstellungen" end className="tab"><Icon name="users_group" size={20} /> Nutzer</NavLink>
         <NavLink to="/einstellungen/rollen" className="tab"><Icon name="shield_lock" size={20} /> Rollen</NavLink>
+        <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Standorte</NavLink>
         <NavLink to="/einstellungen/protokoll" className="tab"><Icon name="history" size={20} /> Protokoll</NavLink>
         <NavLink to="/einstellungen/haertung" className="tab"><Icon name="shield_check" size={20} /> Härtung</NavLink>
         <NavLink to="/einstellungen/statusseite" className="tab"><Icon name="world" size={20} /> Statusseite</NavLink>
         <NavLink to="/einstellungen/zertifikat" className="tab"><Icon name="certificate" size={20} /> Zertifikat</NavLink>
       </nav>
-      {tab === 'users' ? <Users /> : tab === 'roles' ? <RolesAdminView /> : tab === 'audit' ? <AuditLog embedded /> : tab === 'hardening' ? <Hardening /> : tab === 'certificate' ? <CertificateAdmin /> : <StatusPageEditor />}
+      {tab === 'users' ? <Users /> : tab === 'roles' ? <RolesAdminView /> : tab === 'sites' ? <SitesAdmin /> : tab === 'audit' ? <AuditLog embedded /> : tab === 'hardening' ? <Hardening /> : tab === 'certificate' ? <CertificateAdmin /> : <StatusPageEditor />}
     </>
   );
 }

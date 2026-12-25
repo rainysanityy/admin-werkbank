@@ -43,6 +43,3 @@ export async function claimLegacyRdpCredentials(pool: pg.Pool, req: FastifyReque
     await writeAudit(pool, req, { action: 'vault.rdp.owner', entityType: 'vault', entityId: r.id, details: { name: r.name, reason: r.prev ? 'stale_owner' : 'no_owner' } });
   }
 }
-
-/** SQL-Bedingung: RDP-Zugänge anderer Personen ausblenden (Alias v, Parameter = eigene sub). */
-export const hideForeignRdp = (param: string) => `NOT (v.rdp_only AND v.owner_sub IS NOT NULL AND v.owner_sub <> ${param})`;

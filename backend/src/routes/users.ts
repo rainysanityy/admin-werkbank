@@ -136,6 +136,8 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     if (access !== 'lead' && m.lead.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.lead);
     if (access !== 'extern' && m.extern.has(id)) await k.removeFromGroup(id, WERKBANK_GROUPS.extern);
     if (access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[access]);
+    // Kein Admin mehr: auch keine Standorte im Vault (bei erneuter Vergabe neu zuordnen)
+    if (before === 'admin') await pool.query('DELETE FROM site_admins WHERE sub = $1', [id]);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
     await k.logout(id).catch(() => undefined);
     const otpRequired = access !== 'none' ? await k.requireOtpSetup(id).catch(() => false) : false;
@@ -210,6 +212,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               r AS (DELETE FROM notification_reads WHERE user_sub = $1 RETURNING 1),
               o AS (DELETE FROM vault_totp WHERE sub = $1 RETURNING 1),
               u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
+              sa AS (DELETE FROM site_admins WHERE sub = $1 RETURNING 1),
               p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),
               k AS (DELETE FROM vault_items WHERE (kind = 'ssh' OR rdp_only) AND owner_sub = $1 RETURNING 1),
               sn AS (DELETE FROM ssh_snippets WHERE owner_sub = $1 RETURNING 1),

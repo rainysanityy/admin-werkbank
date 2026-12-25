@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, HygieneReport, VaultItem, VaultStatus } from '../api/types';
+import type { HostItem, HygieneReport, VaultItem, VaultSites, VaultStatus, VaultTransfer } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
@@ -11,6 +11,7 @@ import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, Vault
 import { useAuth } from '../auth/AuthProvider';
 import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
+import { canTransfer, ExchangeView, TransferDialog } from './VaultExchange';
 import { OpenBaoSetupCard } from './OpenBaoSetup';
 
 type Kind = VaultItem['kind'];
@@ -35,11 +36,11 @@ function expiryChip(iso: string | null) {
 
 interface NewItem {
   kind: Kind; name: string; username: string; url: string; description: string; tags: string; host_id: string;
-  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string; rdpOnly: boolean;
+  password: string; p12File: File | null; p12Password: string; certPem: string; keyPem: string; text: string; rdpOnly: boolean; siteId: string;
 }
-const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false };
+const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false, siteId: '' };
 
-function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; onClose: () => void; onSaved: () => void }) {
   const [n, setN] = useState<NewItem>(EMPTY);
   const [certMode, setCertMode] = useState<'p12' | 'pem'>('p12');
   const { busy, error, save, setError } = useSaver();
@@ -47,6 +48,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
   useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
+  const siteId = n.siteId || (sites[0]?.id ?? '');
 
   const snack = useSnackbar();
   const LABEL: Record<string, string> = { werkbank: 'Admin-Werkbank', portal: 'Service-Portal' };
@@ -62,6 +64,7 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
     const r = await api.post<{ id: string; rollout?: string[] }>('/api/vault', {
       kind: n.kind, name: n.name, username: n.username, url: n.url, description: n.description, host_id: n.host_id || null,
       tags: n.tags.split(',').map((t) => t.trim()).filter(Boolean), rdp_only: n.kind === 'password' && n.rdpOnly, certPem: isCert && certMode === 'pem' ? n.certPem : undefined, secret,
+      site_id: siteId || undefined,
     });
     rolled = r.rollout ?? [];
     onSaved();
@@ -81,6 +84,11 @@ function NewItemDialog({ open, onClose, onSaved }: { open: boolean; onClose: () 
         <div className="field"><label htmlFor="v-name">Bezeichnung <span className="req">*</span></label>
           <input id="v-name" className="input" value={n.name} onChange={(e) => set('name', e.target.value)}
             placeholder={n.kind === 'smime' ? 'z. B. Funktionspostfach IT' : n.kind === 'tls' ? 'z. B. intranet.example.local' : 'z. B. iDRAC srv-db01'} /></div>
+        {sites.length > 1 ? (
+          <div className="field"><label htmlFor="v-site">Standort</label>
+            <select id="v-site" className="select" value={siteId} onChange={(e) => set('siteId', e.target.value)}>
+              {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        ) : null}
         {n.kind === 'password' || n.kind === 'ssh' ? (
           <div className="field"><label htmlFor="v-user">Benutzername</label>
             <input id="v-user" className="input mono" value={n.username} onChange={(e) => set('username', e.target.value)} /></div>
@@ -211,12 +219,14 @@ function EditItemDialog({ item, onClose }: { item: VaultItem; onClose: (changed:
   );
 }
 
-function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem | null; onClose: () => void; onDeleted: () => void; onChanged: () => void }) {
+function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred }: {
+  item: VaultItem | null; sites: VaultSites | null; onClose: () => void; onDeleted: () => void; onChanged: () => void; onTransferred: () => void }) {
   const snack = useSnackbar();
   const [secret, setSecret] = useState<Record<string, string> | null>(null);
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
-  useEffect(() => { setSecret(null); setSharing(false); setEditing(false); }, [item]);
+  const [handing, setHanding] = useState(false);
+  useEffect(() => { setSecret(null); setSharing(false); setEditing(false); setHanding(false); }, [item]);
   // angezeigte Geheimnisse nach 30 s wieder ausblenden
   useEffect(() => { if (!secret) return; const t = window.setTimeout(() => setSecret(null), 30_000); return () => window.clearTimeout(t); }, [secret]);
   if (!item) return null;
@@ -232,6 +242,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
   const copy = async (v: string) => { await navigator.clipboard.writeText(v); snack('In die Zwischenablage kopiert (wird nicht automatisch geleert)'); };
   const isCert = item.kind === 'tls' || item.kind === 'smime';
   if (sharing) return <ShareDialog item={item} onClose={() => setSharing(false)} />;
+  if (handing && sites) return <TransferDialog item={item} sites={sites} onClose={(done) => { setHanding(false); if (done) onTransferred(); }} />;
   if (editing) return <EditItemDialog item={item} onClose={(changed) => { setEditing(false); if (changed) onChanged(); }} />;
   return (
     <Dialog open title={item.name} onClose={onClose} closeOnBackdrop
@@ -242,6 +253,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
         }}><Icon name="delete" size={20} /> Löschen</button>
         <span className="grow" />
         <button className="btn outlined" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
+        {canTransfer(item) && sites?.targets.some((s) => s.id !== item.site_id) ? <button className="btn tonal" onClick={() => setHanding(true)}><Icon name="arrows_exchange" size={20} /> An Standort übergeben</button> : null}
         {isCert ? <button className="btn tonal" onClick={() => setSharing(true)} title="Per Einmal-Link und PIN an Personen ohne Konto geben"><Icon name="share" size={20} /> Bereitstellen</button> : null}
         {isCert ? <button className="btn outlined" onClick={() => void api.download(`/api/vault/${item.id}/cert.pem`, undefined, `${item.name}.pem`)}><Icon name="download" size={20} /> Zertifikat (.pem)</button> : null}
         <button className="btn filled" onClick={onClose}>Schließen</button>
@@ -250,6 +262,7 @@ function ItemDialog({ item, onClose, onDeleted, onChanged }: { item: VaultItem |
         {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> RDP-Zugang</span> : null}
         {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
       <dl className="kv">
+        <dt>Standort</dt><dd>{item.site_name}</dd>
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
         {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
         {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
@@ -387,6 +400,12 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
   useEffect(() => { if (isVaultLocked(error)) onLocked(); }, [error, onLocked]);
+  const sites = useApi(() => api.get<VaultSites>('/api/vault/sites'), []);
+  const transfers = useApi(() => api.get<VaultTransfer[]>('/api/vault/transfers'), []);
+  const exchange = params.get('bereich') === 'austausch';
+  const mySites = (sites.data?.mine ?? []);
+  const waiting = (transfers.data ?? []).filter((t) => t.status === 'pending' && t.incoming).length;
+  const [site, setSite] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -394,9 +413,9 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
   const open = (data ?? []).find((i) => i.id === openId) ?? null;
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (data ?? []).filter((i) => (filter === 'all' || i.kind === filter) && (!needle
+    return (data ?? []).filter((i) => (filter === 'all' || i.kind === filter) && (!site || i.site_id === site) && (!needle
       || [i.name, i.username, i.url, i.description, i.cert_subject ?? '', ...i.tags].some((v) => v.toLowerCase().includes(needle))));
-  }, [data, filter, q]);
+  }, [data, filter, q, site]);
   const expiring = (data ?? []).filter((i) => { const d = daysUntil(i.cert_not_after); return d !== null && d < 30; }).length;
   // Hygiene: alte und mehrfach verwendete Kennwörter (Backend vergleicht HMACs, Werte verlassen den Server nicht)
   const hyg = useApi(() => (data ? api.get<HygieneReport>('/api/vault/hygiene') : Promise.resolve(null)), [data]);
@@ -415,9 +434,17 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         {unlockedUntil ? <VaultUnlockBar until={unlockedUntil} onLock={onLocked} /> : null}
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
         <SealButton status={status} onSealed={onSealed} />
-        <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
+        <button className="btn filled" disabled={!!sites.data && !mySites.some((s) => s.active)} onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
 
+      <nav className="tabs" aria-label="Bereiche">
+        <Link to="/vault" className="tab" aria-current={exchange ? undefined : 'page'}><Icon name="lock" size={20} /> Einträge</Link>
+        <Link to="/vault?bereich=austausch" className="tab" aria-current={exchange ? 'page' : undefined}><Icon name="arrows_exchange" size={20} /> Austausch
+          {waiting ? <span className="chip tone-primary" title="Übergaben, die auf deinen Standort warten">{waiting}</span> : null}</Link>
+      </nav>
+      {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keinem Standort zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
+        {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Standorte</Link> ein.</div></div> : null}
+      {exchange ? <ExchangeView list={transfers} onChanged={reload} onOpenItem={(id) => setParams({ id })} /> : <>
       <VaultStatusBanner status={status} />
       <BaoSetup status={status} onDone={onSealed} />
       {expiring > 0 ? <div className="banner tone-warning"><Icon name="warning" /><div><strong>{expiring}</strong> {expiring === 1 ? 'Zertifikat läuft in weniger als 30 Tagen ab oder ist abgelaufen.' : 'Zertifikate laufen in weniger als 30 Tagen ab oder sind abgelaufen.'}
@@ -443,6 +470,10 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Vault durchsuchen" /></div>
         <Segmented<Filter> label="Art" value={filter} onChange={setFilter} options={[
           { value: 'all', label: 'Alle' }, { value: 'password', label: 'Kennwörter' }, { value: 'tls', label: 'TLS' }, { value: 'smime', label: 'S/MIME' }, { value: 'ssh', label: 'SSH' }, { value: 'note', label: 'Notizen' }]} />
+        {mySites.length > 1 ? (
+          <select className="select site-filter" aria-label="Standort" value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="">Alle Standorte</option>{mySites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        ) : null}
       </div>
       {loading && !data ? <ListSkeleton /> : null}
       {data && shown.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
@@ -454,6 +485,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
               <div className="body-l"><strong>{i.name}</strong></div>
               <div className="meta">
                 <span>{VAULT_KIND_LABEL[i.kind]}</span>
+                {mySites.length > 1 ? <span>{i.site_name}</span> : null}
                 {i.username ? <span className="mono">{i.username}</span> : null}
                 {i.cert_subject ? <span className="mono">{i.cert_subject}</span> : null}
                 {i.host_name ? <span className="mono">{i.host_name}</span> : null}
@@ -468,8 +500,9 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
           </button>
         ))}
       </div>
-      <NewItemDialog open={adding} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
-      <ItemDialog item={open} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} onChanged={reload} />
+      </>}
+      <NewItemDialog open={adding} sites={mySites.filter((s) => s.active)} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
+      <ItemDialog item={open} sites={sites.data} onTransferred={() => { transfers.reload(); setParams({ bereich: 'austausch' }); }} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} onChanged={reload} />
     </>
   );
 }
