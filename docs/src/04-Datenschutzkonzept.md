@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.3"
+version: "2.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -76,7 +76,6 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Vault-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
 | Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
 | Lager | Artikel, Seriennummern, Lagerort (Raum, Regal, Fach); **an wen ausgegeben** (Name/Abteilung als Freitext, optional Keycloak-ID und Anmeldename der Person), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
-| Zuordnung zu Dienststellen | Konto, Anzeigename, Dienststelle, wer wann zugeordnet hat; bis zum Entfernen oder Löschen des Kontos | Admins, UHD und übrige Konten |
 | Lager: Personenansicht | keine eigene Speicherung: Zusammenfassung der aktuellen Ausgaben je Person; **Konto-Status** (aktiv, gesperrt, gelöscht) wird bei Anzeige aus Keycloak gelesen und nur 5 Minuten im Arbeitsspeicher gehalten | Beschäftigte mit Geräten |
 | Übernahmeprotokolle (Lager) | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
 | Eigene Startseite, entfernte Meldungen | Anordnung der Karten je Konto; welche Meldungen ein Konto ausgeblendet hat | Admins, UHD, Abteilungsleitung |
@@ -104,7 +103,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 | Wer | Zugriff |
 |---|---|
 | Admins mit Rolle `werkbank-admin` | alle Bereiche einschließlich Protokoll |
-| User-Help-Desk mit Rolle `werkbank-uhd` | Lager der eigenen Dienststelle (Bestand, Geräte, Journal; Haupt-Dienststelle: alle Lager) sowie von Admins freigegebene Seiten (*Einstellungen → Rollen*) und Werkzeuge |
+| User-Help-Desk mit Rolle `werkbank-uhd` | Lager (Bestand, Geräte, Journal) sowie von Admins freigegebene Seiten (*Einstellungen → Rollen*) und Werkzeuge |
 | Abteilungsleiter mit Rolle `werkbank-abteilungsleiter` | von Admins freigegebene Seiten (z. B. Aufgaben, Uptime lesend) und Werkzeuge (z. B. Whiteboard, CSV-Ersteller ohne Änderung der festen Felder), eigene Links und Benachrichtigungen |
 | Beschäftigte im Nutzernetz (ohne Konto) | nur die öffentliche Statusseite |
 | Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person, bei der antragstellenden Person auch deren Keycloak-ID und Anmeldename, und Ticketnummer landen im Journal), zu einem Ticket lesen, was ausgegeben wurde und was die antragstellende Person gerade hat (nur für UHD/Admin im Portal sichtbar), freigegebenes TLS-Zertifikat abholen |
@@ -211,7 +210,6 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | TOTP-Einrichtung eines Admins | bis zum Zurücksetzen bzw. Entzug der Rolle | Zurücksetzen in der Oberfläche |
 | Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage); stündlicher Löschlauf | automatisch |
 | Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | täglicher Löschlauf |
-| Übergaben zwischen Dienststellen: Metadaten (Absender, Entscheidung, Zweck, Zeiten) | 365 Tage nach der Übergabe | Löschlauf jede Minute; der verschlüsselte Inhalt sofort bei Abschluss |
 | Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist (Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt); im Journal bis zur Löschung des Systems | Journal ist revisionssicher; bei Austritt Geräte zurücknehmen (Reiter *Personen*, Kachel *Rücknahme klären* zeigt gesperrte/gelöschte Konten mit Geräten); jährliche Durchsicht |
 | Übernahmeprotokolle mit Unterschrift | Nachweis über die Übergabe von Betriebsmitteln (Art. 6 Abs. 1 lit. b/c DSGVO i. V. m. § 26 BDSG bzw. Dienstvereinbarung); unveränderlich gespeichert, solange das Gerät im Bestand ist, danach Löschung im Rahmen der jährlichen Durchsicht | Unterschrift wird nur als Bild gespeichert (keine biometrischen Schreibdaten wie Druck/Geschwindigkeit), Zugriff nur mit Lager-Freigabe, Abruf protokolliert |
 | Türtransponder: aktuelle Ausgabe | solange der Transponder ausgegeben ist; bei Rückgabe wird die Person am Transponder entfernt | automatisch bei *Zurücknehmen* |
@@ -331,3 +329,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 2.1 | Dezember 2026 | Anwesenheit: Bemerkung (Sichtbarkeit, keine Gesundheitsangaben), *Heute anwesend* nur abgeleitet |
 | 2.2 | Dezember 2026 | Anwesenheit: eigene Kategorie mit frei eingegebener Bezeichnung (Hinweis auf Gesundheitsangaben, nicht im Protokoll) |
 | 2.3 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Wochentage, Abstand, Ende, ausgefallene Tage; Anzeige höchstens 400 Tage zurück) |
+| 2.4 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt; bis dahin gespeicherte Zuordnungen bleiben unbenutzt erhalten |

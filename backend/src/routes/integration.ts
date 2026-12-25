@@ -21,6 +21,7 @@ import { privateKeyPem } from './shares.js';
 import type { CertRollout } from '../certRollout.js';
 import { registerSiteSync } from './sites.js';
 import { canSeeItem, vaultNameCheck } from '../sites.js';
+import { SITES_ON } from '../sitesSwitch.js';
 
 const targetParam = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
@@ -122,14 +123,14 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
 
   // ---------------------------------------------------------------- Lager
   // siteId = Kennung der Dienststelle im Portal. Ohne siteId wie vor der Einführung der Dienststellen: alles, sobald das Portal
-  // seine Liste geschickt hat aber ohne die reinen Werkbank-Dienststellen (die gehen das Portal nichts an).
+  // seine Liste geschickt hat aber ohne die reinen Werkbank-Dienststellen (die gehen das Portal nichts an). Sind Dienststellen ausgeschaltet, ohne siteId immer alles.
   const portalSite = async (siteId: string | undefined): Promise<string | null> => {
     if (!siteId) return null;
     const r = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE portal_id = $1', [siteId])).rows[0];
     if (!r) throw new HttpError(404, 'Diese Dienststelle kennt die Werkbank noch nicht', 'site_unknown');
     return r.id;
   };
-  const KNOWN = `(SELECT id FROM sites WHERE portal_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM sites WHERE portal_id IS NOT NULL))`;
+  const KNOWN = !SITES_ON ? '(SELECT id FROM sites)' : `(SELECT id FROM sites WHERE portal_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM sites WHERE portal_id IS NOT NULL))`;
   const siteQuery = z.object({ siteId: uuid.optional() });
 
   app.get('/api/integration/stock', async (req) => {

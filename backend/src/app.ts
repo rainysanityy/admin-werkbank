@@ -56,6 +56,7 @@ import type { BastionApps } from './bastion.js';
 import { BastionRoles } from './bastionRoles.js';
 import { CertRollout, type CertRolloutOptions } from './certRollout.js';
 import type { AuditKey } from './auditChain.js';
+import { SITES_ON, registerOneSite } from './sitesSwitch.js';
 
 export interface BuildOptions {
   pool: pg.Pool;
@@ -190,6 +191,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   // Öffentliche Abholung (ohne Anmeldung, eigener Rate-Limit, PIN + Schlüssel im Link-Fragment)
   await app.register(publicShareRoutes, { pool: opts.pool });
 
+  registerOneSite(app, opts.pool);
   await app.register(auditRoutes, { pool: opts.pool, auditKey: opts.auditKey ?? null });
   await app.register(monitorRoutes, { pool: opts.pool });
   await app.register(inventoryRoutes, { pool: opts.pool });
@@ -206,7 +208,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   const bastionRoles = opts.bastionRoles ?? (opts.kc && opts.bastion ? new BastionRoles(opts.pool, opts.kc, opts.bastion) : null);
   // Zuordnung zur Haupt-Dienststelle entscheidet über Rollenfreigaben der Infrastruktur: gleich nachziehen, sonst holt es der regelmäßige Lauf nach
-  await app.register(siteRoutes, { pool: opts.pool, portalUrl: opts.portalUrl ?? null, portal: opts.portalSites ?? null, person: opts.kc ? (sub) => kcPerson(opts.kc!, sub) : undefined, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
+  if (SITES_ON) await app.register(siteRoutes, { pool: opts.pool, portalUrl: opts.portalUrl ?? null, portal: opts.portalSites ?? null, person: opts.kc ? (sub) => kcPerson(opts.kc!, sub) : undefined, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });

@@ -9,7 +9,7 @@ import { generatePassword } from '../util/password';
 import type { VaultLockState } from '../api/types';
 import { isVaultLocked, VaultLockScreen, VaultSealDialog, VaultUnsealCard, VaultUnlockBar } from './VaultLock';
 import { useAuth } from '../auth/AuthProvider';
-import { useSites } from '../components/sites';
+import { useSites, useSitesOn } from '../components/sites';
 import { ALL_SITES } from '../util/ownSite';
 import { backLabel, safeBackPath, VAULT_BACK_PARAM } from '../util/vaultReturn';
 import { DeployBox, ShareDialog } from './VaultShare';
@@ -223,6 +223,7 @@ function EditItemDialog({ item, onClose }: { item: VaultItem; onClose: (changed:
 
 function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred }: {
   item: VaultItem | null; sites: VaultSites | null; onClose: () => void; onDeleted: () => void; onChanged: () => void; onTransferred: () => void }) {
+  const sitesOn = useSitesOn();
   const snack = useSnackbar();
   const [secret, setSecret] = useState<Record<string, string> | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -264,7 +265,7 @@ function ItemDialog({ item, sites, onClose, onDeleted, onChanged, onTransferred 
         {item.rdp_only ? <span className="chip tone-tertiary"><Icon name="desktop" size={16} /> RDP-Zugang</span> : null}
         {item.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
       <dl className="kv">
-        <dt>Dienststelle</dt><dd>{item.site_name}</dd>
+        {sitesOn ? <><dt>Dienststelle</dt><dd>{item.site_name}</dd></> : null}
         {item.username ? <><dt>Benutzer</dt><dd className="mono">{item.username}</dd></> : null}
         {item.url ? <><dt>URL / Host</dt><dd className="mono">{item.url}</dd></> : null}
         {item.host_name ? <><dt>Server</dt><dd className="mono">{item.host_name}</dd></> : null}
@@ -400,12 +401,13 @@ function SealButton({ status, onSealed }: { status: VaultStatus | null | undefin
 }
 
 function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: VaultStatus | null; unlockedUntil: string | null; onLocked: () => void; onSealed: () => void }) {
+  const sitesOn = useSitesOn();
   const [params, setParams] = useSearchParams();
   const { data, error, loading, reload } = useApi(() => api.get<VaultItem[]>('/api/vault'), []);
   useEffect(() => { if (isVaultLocked(error)) onLocked(); }, [error, onLocked]);
   const sites = useApi(() => api.get<VaultSites>('/api/vault/sites'), []);
-  const transfers = useApi(() => api.get<VaultTransfer[]>('/api/vault/transfers'), []);
-  const exchange = params.get('bereich') === 'austausch';
+  const transfers = useApi(() => (sitesOn ? api.get<VaultTransfer[]>('/api/vault/transfers') : Promise.resolve([] as VaultTransfer[])), [sitesOn]);
+  const exchange = sitesOn && params.get('bereich') === 'austausch';
   const mySites = (sites.data?.mine ?? []);
   const waiting = (transfers.data ?? []).filter((t) => t.status === 'pending' && t.incoming).length;
   const picked = useSites(null);
@@ -443,11 +445,11 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
         <button className="btn filled" disabled={!!sites.data && !mySites.some((s) => s.active)} onClick={() => setAdding(true)}><Icon name="add" size={20} /> Neuer Eintrag</button>
       </PageHead>
 
-      <nav className="tabs" aria-label="Bereiche">
+      {sitesOn ? <nav className="tabs" aria-label="Bereiche">
         <Link to="/vault" className="tab" aria-current={exchange ? undefined : 'page'}><Icon name="lock" size={20} /> Einträge</Link>
         <Link to="/vault?bereich=austausch" className="tab" aria-current={exchange ? 'page' : undefined}><Icon name="arrows_exchange" size={20} /> Austausch
           {waiting ? <span className="chip tone-primary" title="Übergaben, die auf deine Dienststelle warten">{waiting}</span> : null}</Link>
-      </nav>
+      </nav> : null}
       {sites.data && !mySites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Du bist noch keiner Dienststelle zugeordnet und siehst deshalb nur deine eigenen SSH-Schlüssel und RDP-Zugänge.
         {' '}Eine andere Admin-Person trägt dich unter <Link to="/einstellungen/standorte">Einstellungen, Dienststellen</Link> ein.</div></div> : null}
       {exchange ? <ExchangeView list={transfers} onChanged={reload} onOpenItem={(id) => setParams({ id })} /> : <>

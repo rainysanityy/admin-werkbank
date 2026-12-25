@@ -22,6 +22,7 @@ import { withTx } from '../db.js';
 import type { PageAccess } from '../pageAccess.js';
 import { conflict, HttpError, likeEscape, line, notFound, text, uuid } from '../util.js';
 import { createTaskTx, TASK_PRIORITY } from './tasks.js';
+import { mayLink, siteHidden } from '../sitesSwitch.js';
 
 export const ATTENDANCE = ['open', 'present', 'excused', 'absent'] as const;
 export const ITEM_KINDS = ['decision', 'task', 'info'] as const;
@@ -94,7 +95,7 @@ export function taskTitle(t: string): string {
 const deDate = (d: string) => d.split('-').reverse().join('.');
 
 /** Aufgabe einer Besprechung nur, solange sie an derselben Dienststelle liegt; die Haupt-Dienststelle darf alle sehen (viewer = Platzhalter mit der sub, NULL = ungefiltert) */
-const ownTask = (viewer: string) => `t.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site()) AND NOT site_hidden(${viewer}, t.site_id)`;
+const ownTask = (viewer: string) => `t.id = i.task_id AND ${mayLink('m.site_id', 't.site_id')} AND NOT ${siteHidden(viewer, 't.site_id')}`;
 const listSql = (viewer: string) => `SELECT m.id, m.site_id, s.name AS site_name, m.title, m.series, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date,
     to_char(m.start_time, 'HH24:MI') AS start_time, to_char(m.end_time, 'HH24:MI') AS end_time, m.location, m.chair, m.minute_taker,
     m.status, m.finalized_at, m.finalized_by, m.version, m.created_by, m.created_at, m.updated_by, m.updated_at,

@@ -118,7 +118,7 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
   /** Dienststelle eines Monitors: mit Server die des Servers, sonst die gewünschte. Neue Ziele nur eigene Dienststellen. */
   const siteOf = async (req: FastifyRequest, b: MonitorBody, cur: string | null): Promise<string> => {
     const host = b.host_id ? (await pool.query<{ site_id: string }>('SELECT site_id FROM hosts WHERE id = $1 AND site_id = ANY($2::uuid[])', [b.host_id, await siteScope(pool, req)])).rows[0]?.site_id : undefined;
-    if (b.host_id && !host) throw new HttpError(400, 'Den Server gibt es nicht (mehr), oder er gehört zu einer anderen Dienststelle.', 'monitor_host');
+    if (b.host_id && !host) throw new HttpError(400, 'Den Server gibt es hier nicht (mehr).', 'monitor_host');
     const wanted = host ?? b.site_id;
     return cur && (!wanted || wanted === cur) ? cur : siteForNew(pool, mustUser(req), wanted);
   };

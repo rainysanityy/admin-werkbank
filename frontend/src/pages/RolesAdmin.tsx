@@ -14,6 +14,7 @@ import { HOME_ROLE_LABEL } from './homeLabels';
 import { Icon } from '../components/Icon';
 import { ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
 import { ROLE_LABEL } from './Tools';
+import { useSitesOn } from '../components/sites';
 
 type Level = 'none' | 'read' | 'write';
 const LEVELS: { v: Level; label: string }[] = [{ v: 'none', label: 'Aus' }, { v: 'read', label: 'Lesen' }, { v: 'write', label: 'Bearbeiten' }];
@@ -38,6 +39,7 @@ const PAGE_RISK: Partial<Record<RolePage, string>> = {
 };
 
 export function RolesAdminView() {
+  const sitesOn = useSitesOn();
   const roles = useApi(() => api.get<RolesAdmin>('/api/admin/roles'), []);
   const tools = useApi(() => api.get<ToolPermissions>('/api/tools/permissions'), []);
   const [levels, setLevels] = useState<Record<string, Level>>({});
@@ -130,7 +132,7 @@ export function RolesAdminView() {
 
       <div className="card outlined stack">
         <div><h2 className="title-m mt-0 mb-0">Infrastruktur</h2>
-          <p className="body-s muted mb-0">Oberflächen am vCenter-Bastion. Eine Freigabe gilt sofort für alle Personen der Rolle in der Haupt-Dienststelle, auch für später hinzukommende; beim Abschalten enden ihre Sitzungen. Einzeln vergebene Rechte (<Link to="/einstellungen">Nutzer</Link>) bleiben unberührt.
+          <p className="body-s muted mb-0">Oberflächen am vCenter-Bastion. Eine Freigabe gilt sofort für alle Personen der Rolle{sitesOn ? ' in der Haupt-Dienststelle' : ''}, auch für später hinzukommende; beim Abschalten enden ihre Sitzungen. Einzeln vergebene Rechte (<Link to="/einstellungen">Nutzer</Link>) bleiben unberührt.
             Admins bekommen Oberflächen nur einzeln durch eine andere Admin-Person, damit sich niemand selbst freischaltet.</p></div>
         {R.infrastructure ? (
           <div className="table-wrap">

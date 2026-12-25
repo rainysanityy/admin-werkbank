@@ -6,6 +6,7 @@ import { CERT_SQL, certLink, certStep } from './routes/certs.js';
 import type { DbClient } from './db.js';
 import { siteAndMain, vaultAudience } from './sites.js';
 import { cleanLine, cleanText } from './util.js';
+import { SITES_ON } from './sitesSwitch.js';
 
 export type Audience = 'admin' | `stock:${string}` | `site:${string}` | `main:${string}` | `user:${string}`;
 export type Severity = 'info' | 'success' | 'warning' | 'error';
@@ -124,7 +125,7 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
   // Lager: an die Leute der Dienststelle (hat sie keine, an die Haupt-Dienststelle)
   const staffed = new Set((await db.query<{ site_id: string }>('SELECT site_id FROM site_admins UNION SELECT site_id FROM site_members')).rows.map((r) => r.site_id));
   const main = (await db.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]?.id;
-  const stockAudience = (site: string): Audience => (staffed.has(site) ? `stock:${site}` : main && staffed.has(main) ? `stock:${main}` : 'admin');
+  const stockAudience = (site: string): Audience => (!SITES_ON || staffed.has(site) ? `stock:${site}` : main && staffed.has(main) ? `stock:${main}` : 'admin');
   const low = await db.query<{ id: string; site_id: string; name: string; available: number; min_stock: number }>(`${LOW_STOCK_SQL}`);
   const day = new Date().toISOString().slice(0, 10);
   for (const a of low.rows) {

@@ -13,6 +13,7 @@ import { mustUser } from '../auth.js';
 import { assignedSites, requireSite, siteForNew, siteScope } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, conflict, line, notFound, uuid } from '../util.js';
+import { SITES_ON } from '../sitesSwitch.js';
 
 const MAX_LINKS = 300;
 const TEAM_MAX = 500;
@@ -73,7 +74,8 @@ export async function linkRoutes(app: FastifyInstance, opts: { pool: pg.Pool }) 
   }
 
   const mine = (req: FastifyRequest): Scope => ({ owner: mustUser(req).sub, sites: [] });
-  const teamAt = (site: string): Scope => ({ owner: null, sites: [site] });
+  /** Erste Dienststelle = die des Eintrags; ohne Trennung gehören alle Kategorien zu einer Liste */
+  const teamAt = async (site: string): Promise<Scope> => ({ owner: null, sites: SITES_ON ? [site] : [site, ...(await pool.query<{ id: string }>('SELECT id FROM sites WHERE id <> $1', [site])).rows.map((r) => r.id)] });
   /** Lesen: gewählte Dienststelle (?site=), sonst die eigenen. Die Haupt-Dienststelle sieht andere also nur, wenn sie sie auswählt. */
   const teamRead = async (req: FastifyRequest): Promise<Scope> => {
     const visible = await siteScope(pool, req);
@@ -87,7 +89,7 @@ export async function linkRoutes(app: FastifyInstance, opts: { pool: pg.Pool }) 
   function categoryRoutes(base: string, team: boolean) {
     const read = async (req: FastifyRequest) => (team ? teamRead(req) : mine(req));
     const fresh = async (req: FastifyRequest) => (team ? teamNew(req) : mine(req));
-    const existing = async (req: FastifyRequest, id: string) => (team ? teamAt(await requireSite(pool, req, 'link_categories', id)) : mine(req));
+    const existing = async (req: FastifyRequest, id: string): Promise<Scope> => (team ? teamAt(await requireSite(pool, req, 'link_categories', id)) : mine(req));
     const write = team ? { preHandler: requireAdmin } : {};
     const audit = (req: FastifyRequest, action: string, id: string | null, details: Record<string, unknown>, siteId?: string) =>
       team ? writeAudit(pool, req, { action: `teamlink.category.${action}`, entityType: 'link_category', entityId: id, details, siteId }) : Promise.resolve();
@@ -134,7 +136,7 @@ export async function linkRoutes(app: FastifyInstance, opts: { pool: pg.Pool }) 
     // Reihenfolge setzen (IDs in neuer Reihenfolge; gilt je Ebene, die Liste darf beide Ebenen enthalten)
     app.put(`${base}/categories/order`, write, async (req) => {
       const { ids } = z.object({ ids: z.array(uuid).max(MAX_CATEGORIES) }).parse(req.body);
-      const s = team && ids[0] ? await existing(req, ids[0]) : team ? teamAt(await siteForNew(pool, mustUser(req), undefined)) : mine(req);
+      const s = team && ids[0] ? await existing(req, ids[0]) : team ? await teamAt(await siteForNew(pool, mustUser(req), undefined)) : mine(req);
       await pool.query(
         `UPDATE link_categories c SET sort_order = o.pos, updated_at = now() FROM unnest($3::uuid[]) WITH ORDINALITY AS o(id, pos)
           WHERE c.id = o.id AND ${OWNED}`, [s.owner, s.sites, ids]);
@@ -271,7 +273,7 @@ export async function linkRoutes(app: FastifyInstance, opts: { pool: pg.Pool }) 
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
     const b = linkBody.parse(req.body);
-    await checkCategory(teamAt(await requireSite(pool, req, 'team_links', id)), b.category_id);
+    await checkCategory(await teamAt(await requireSite(pool, req, 'team_links', id)), b.category_id);
     const r = await pool.query('UPDATE team_links SET title=$2, url=$3, category_id=$4, note=$5, icon=$6, updated_by=$7, updated_at=now() WHERE id=$1',
       [id, b.title, b.url, b.category_id, b.note, b.icon, u.username]);
     if (!r.rowCount) throw notFound();

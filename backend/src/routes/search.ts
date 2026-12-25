@@ -13,6 +13,7 @@ import { mustUser } from '../auth.js';
 import type { PageAccess } from '../pageAccess.js';
 import type { ToolAccess } from '../toolAccess.js';
 import { cleanLine, likeEscape } from '../util.js';
+import { siteHidden } from '../sitesSwitch.js';
 
 export interface SearchHit { type: string; id: string; title: string; subtitle: string; link: string }
 
@@ -80,7 +81,7 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
     }
     if (u.role === 'admin') {
       run(`SELECT 'vault' AS type, v.id::text, v.name AS title, concat_ws(' · ', v.kind, nullif(v.username, ''), h.hostname) AS subtitle, '/vault?id=' || v.id AS link
-             FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id AND NOT site_hidden($2, h.site_id)
+             FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id AND NOT ${siteHidden('$2', 'h.site_id')}
             WHERE (v.name ILIKE $1 OR v.username ILIKE $1 OR v.url ILIKE $1 OR array_to_string(v.tags, ' ') ILIKE $1 OR v.cert_subject ILIKE $1)
               AND ${vaultVisible('$2')}
             ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub]);

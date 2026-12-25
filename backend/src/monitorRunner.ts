@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { notify } from './notify.js';
 import { siteAndMain } from './sites.js';
 import { nextStatus, runCheck, type MonitorSpec } from './checks.js';
+import { sameSite } from './sitesSwitch.js';
 
 interface DueMonitor extends MonitorSpec {
   id: string;
@@ -16,7 +17,7 @@ interface DueMonitor extends MonitorSpec {
 /** Führt eine Prüfung aus und speichert Ergebnis, Status und ggf. Statuswechsel. */
 /** Liegt der Monitor gerade in einem Wartungsfenster? */
 export const IN_MAINTENANCE_SQL = `EXISTS (SELECT 1 FROM maintenance_windows w
-   WHERE w.cancelled_at IS NULL AND now() >= w.starts_at AND now() < w.ends_at AND w.site_id = m.site_id AND (w.all_monitors OR m.id = ANY(w.monitor_ids)))`;
+   WHERE w.cancelled_at IS NULL AND now() >= w.starts_at AND now() < w.ends_at AND ${sameSite('w.site_id', 'm.site_id')} AND (w.all_monitors OR m.id = ANY(w.monitor_ids)))`;
 
 export async function checkAndStore(pool: pg.Pool, m: DueMonitor): Promise<{ status: string; message: string; latencyMs: number | null }> {
   const r = await runCheck(m);

@@ -146,6 +146,8 @@ services:
       WERKBANK_LEAD_ROLE: ${WERKBANK_LEAD_ROLE-werkbank-abteilungsleiter}
       WERKBANK_EXTERN_ROLE: ${WERKBANK_EXTERN_ROLE-werkbank-extern}
       INTEGRATION_ENABLED: ${INTEGRATION_ENABLED:-0}
+      # Dienststellen sind zurückgestellt (docs/dienststellen-zurueckgestellt.md)
+      SITES_ENABLED: ${SITES_ENABLED:-0}
       BASTION_URL: ${BASTION_URL:-}
       BASTION_GROUP: ${BASTION_GROUP:-/Bastion}
       INTEGRATION_CLIENT_ID: ${INTEGRATION_CLIENT_ID:-servicerequest-werkbank}

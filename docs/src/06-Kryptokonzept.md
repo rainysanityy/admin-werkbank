@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "1.2"
+version: "1.3"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -61,14 +61,6 @@ Die Werkbank und OpenBao sind keine vom BSI zugelassenen Produkte für Verschlus
 Das per Oberfläche hochgeladene Zertifikat kommt als PKCS#12 (.p12/.pfx). Akzeptiert werden PBES2 mit AES und 3DES (Altbestand), abgelehnt RC2-40 und Dateien ohne MAC. Vor dem Aktivieren wird geprüft: Schlüssel passt zum Zertifikat, Hostname im SAN, Laufzeit, RSA ≥ 3000 bit bzw. ECDSA P-256/P-384 (BSI TR-02102-1), EKU *serverAuth*. Gespeichert werden Zertifikat (mit Kette, ohne Wurzel) und privater Schlüssel als PEM im Volume `werkbank_tls` (Verzeichnis 0750, nur Backend und Proxy); das Passwort der Datei wird nicht gespeichert. Der Proxy kopiert beides in ein tmpfs und liefert es mit den TLS-Einstellungen aus *Transport* aus.
 
 # Vault-Verschlüsselung im Detail
-
-## Austausch zwischen Dienststellen
-
-Übergibt eine Dienststelle einen Eintrag an eine andere, entschlüsselt das Backend ihn im Arbeitsspeicher und versiegelt ihn zusammen mit den beschreibenden Feldern (Benutzer, URL, Beschreibung, Zertifikatsdaten) sofort neu. Es gelten dieselben Verfahren und derselbe Schlüssel wie für Vault-Einträge (OpenBao Transit bzw. AES-256-GCM), aber ein **eigener Kontext** `transfer:<Übergabe-ID>`: Das Paket lässt sich nicht als Vault-Eintrag entschlüsseln und keiner anderen Übergabe unterschieben. Beim Annehmen wird es unter der ID des neuen Eintrags erneut versiegelt.
-
-* Das Paket besteht höchstens 7 Tage. Mit Annahme, Ablehnung, Widerruf oder Ablauf (Prüfung jede Minute) wird das Chiffrat gelöscht; eine Bedingung in der Datenbank (`vault_transfers`) erzwingt das. In vorhandenen Datenbanksicherungen bleibt es bis zu deren Löschung verschlüsselt enthalten.
-* Name, Art, Zweck, Absender und Frist stehen im Klartext, damit die Ziel-Dienststelle entscheiden kann.
-* **Grenze:** Die Trennung nach Dienststellen ist eine Zugriffsregel der Anwendung, keine eigene Verschlüsselung je Dienststelle. Wer Server und Transit-Schlüssel beherrscht, könnte Einträge aller Dienststellen entschlüsseln.
 
 ## Zertifikate aus dem Vault ausrollen
 
@@ -230,3 +222,4 @@ Schlüssel und Kennwörter entstehen aus dem Kernel-Zufallsgenerator (`/dev/uran
 | 1.0 | Dezember 2026 | Container-Netz unter Podman |
 | 1.1 | Dezember 2026 | Geheimnisse mit systemd-creds/TPM, age-Notfallkopie |
 | 1.2 | Dezember 2026 | Austausch von Vault-Einträgen zwischen Dienststellen (eigener Kontext, Löschung bei Abschluss) |
+| 1.3 | Dezember 2026 | Austausch zwischen Dienststellen zurückgestellt und ausgeschaltet; übernommene Einträge sind gewöhnliche Vault-Einträge |

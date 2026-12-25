@@ -10,6 +10,7 @@ import { GRANTABLE_ROLES, requireAdmin, TOOL_CATALOG, TOOL_IDS, ToolAccess, type
 import { SITE_TOOLS } from '../siteGate.js';
 import { assignedSites, oneSite } from '../sites.js';
 import { mustUser } from '../auth.js';
+import { sameSite } from '../sitesSwitch.js';
 
 const settingsBody = z.object({
   fields: z.array(z.string().max(100).regex(/^[^;\r\n"]*$/, 'Felder dürfen kein Semikolon, Anführungszeichen oder Zeilenumbruch enthalten')).min(1).max(20),
@@ -82,7 +83,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
     const site = await oneSite(pool, req);
     const canUse = (await assignedSites(pool, u)).some((s) => s.id === site);
     const admin = u.role === 'admin' && canUse;
-    const addresses = await pool.query('SELECT id, name, email FROM csv_addresses WHERE site_id = $1 ORDER BY lower(name)', [site]);
+    const addresses = await pool.query(`SELECT id, name, email FROM csv_addresses WHERE ${sameSite('site_id', '$1::uuid')} ORDER BY lower(name)`, [site]);
     try {
       const settings = await getSettings(pool, crypto, await settingsKey(pool, site));
       const shown = admin ? settings : { ...settings, fields: settings.fields.map(() => '••••') };
@@ -121,7 +122,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      if (b.mode === 'replace') await client.query('DELETE FROM csv_addresses WHERE site_id = $1', [siteId]);
+      if (b.mode === 'replace') await client.query(`DELETE FROM csv_addresses WHERE ${sameSite('site_id', '$1::uuid')}`, [siteId]);
       for (const r of parsed.rows) {
         await client.query(
           `INSERT INTO csv_addresses (name, email, site_id) VALUES ($1, $2, $3)
@@ -138,7 +139,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
     const siteId = await oneSite(pool, req);
     const settings = await getSettings(pool, crypto, await settingsKey(pool, siteId));
     if (settings.fields.length === 0) throw new HttpError(409, 'Die festen Felder sind noch nicht eingestellt', 'csv_unconfigured');
-    const { rows } = await pool.query<{ email: string }>('SELECT email FROM csv_addresses WHERE id = ANY($1::uuid[]) AND site_id = $2 ORDER BY lower(name)', [b.ids, siteId]);
+    const { rows } = await pool.query<{ email: string }>(`SELECT email FROM csv_addresses WHERE id = ANY($1::uuid[]) AND ${sameSite('site_id', '$2::uuid')} ORDER BY lower(name)`, [b.ids, siteId]);
     const name = csvFileName();
     await writeAudit(pool, req, { action: 'tool.csv.export', entityType: 'tool', entityId: 'csv', siteId, details: { name: 'CSV-Ersteller', count: rows.length, file: name } });
     reply.header('Content-Type', 'text/csv; charset=utf-8');

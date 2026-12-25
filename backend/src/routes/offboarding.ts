@@ -22,6 +22,7 @@ import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import { assignedSites, oneSite, personAtSite, personSees, requireSite, siteForNew, siteScope, viewLimited } from '../sites.js';
 import { taskPerson } from './tasks.js';
+import { mayLink, sameSite, siteHidden, SITES_ON } from '../sitesSwitch.js';
 
 /** Abgeschlossene Offboardings so viele Tage nach dem Abschluss löschen (personenbezogen) */
 export const OFFBOARDING_KEEP_DAYS = 400;
@@ -93,7 +94,7 @@ export async function inventoryOf(db: DbClient, o: { site_id: string; person_nam
   role: string, kc: KeycloakAdmin | null, viewer: string | null = null): Promise<Inventory> {
   const sub = o.person_sub;
   const names = await namesOf(db, o);
-  const sites = (await db.query<{ id: string }>('SELECT s.id FROM sites s WHERE s.id = $1 OR ($1::uuid = werkbank.main_site() AND NOT site_hidden($2, s.id))', [o.site_id, viewer])).rows.map((s) => s.id);
+  const sites = (await db.query<{ id: string }>(`SELECT s.id FROM sites s WHERE s.id = $1 OR (${mayLink('$1::uuid', 's.id')} AND NOT ${siteHidden('$2', 's.id')})`, [o.site_id, viewer])).rows.map((s) => s.id);
   const [devices, transponders, tasks, recurrences, docs, vault, deputy, oncall, mentor, wb] = await Promise.all([
     db.query(`SELECT d.id, a.name AS article, (SELECT s.name FROM sites s WHERE s.id = a.site_id) AS site, d.serial_no, d.assigned_ticket AS ticket, d.assigned_at AS since
         FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
@@ -209,11 +210,11 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
   };
   /** Kennung des Offboardings, wenn die Person es an seiner Dienststelle ansehen bzw. ändern darf */
   const gate = async (req: FastifyRequest) => { const id = idOf(req); await requireSite(pool, req, 'offboardings', id); return id; };
-  const isMain = async (db: DbClient, site: string) => !!(await db.query('SELECT 1 FROM sites WHERE id = $1 AND is_main', [site])).rowCount;
+  const isMain = async (db: DbClient, site: string) => !SITES_ON || !!(await db.query('SELECT 1 FROM sites WHERE id = $1 AND is_main', [site])).rowCount;
   /** Andere Dienststellen verknüpfen nur eigene Konten: das Offboarding zeigt den Keycloak-Status */
   const ownAccount = async (db: DbClient, u: AuthUser, sub: string | null, site: string) => {
     if (sub && !(u.main && await isMain(db, site)) && !(await db.query(`SELECT 1 FROM werkbank_people p WHERE p.sub = $1 AND ${personAtSite('$2::uuid')}`, [sub, site])).rowCount) {
-      throw new HttpError(400, 'Dieses Konto ist an der Dienststelle nicht eingetragen. Ohne Konto geht es mit dem Namen.', 'offboarding_account');
+      throw new HttpError(400, 'Dieses Konto ist hier nicht eingetragen. Ohne Konto geht es mit dem Namen.', 'offboarding_account');
     }
   };
   /** Nachfolge: muss an der Dienststelle eingetragen sein (und sich schon angemeldet haben) */
@@ -221,7 +222,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
     if (!sub) return { sub: null, name: '' };
     if (sub === personSub) throw new HttpError(400, 'Die Nachfolge kann nicht die Person selbst sein.', 'offboarding_successor');
     const { rows } = await db.query<{ name: string }>(`SELECT p.name FROM werkbank_people p WHERE p.sub = $1 AND ${personAtSite('$2::uuid')}`, [sub, site]);
-    if (!rows[0]) throw new HttpError(400, 'Die Nachfolge muss an der Dienststelle eingetragen sein und sich schon einmal an der Werkbank angemeldet haben.', 'offboarding_successor');
+    if (!rows[0]) throw new HttpError(400, 'Die Nachfolge muss hier eingetragen sein und sich schon einmal an der Werkbank angemeldet haben.', 'offboarding_successor');
     return { sub, name: rows[0].name };
   };
 
@@ -288,7 +289,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
       await ownAccount(c, u, b.person_sub, site);
       const succ = await successor(c, b.successor_sub, b.person_sub, site);
       if (b.person_sub) {
-        const dup = await c.query(`SELECT 1 FROM offboardings WHERE status = 'active' AND person_sub = $1 AND site_id = $2`, [b.person_sub, site]);
+        const dup = await c.query(`SELECT 1 FROM offboardings WHERE status = 'active' AND person_sub = $1 AND ${sameSite('site_id', '$2::uuid')}`, [b.person_sub, site]);
         if (dup.rowCount) throw new HttpError(409, 'Für diese Person läuft bereits ein Offboarding.', 'duplicate');
       }
       const { rows } = await c.query<{ id: string }>(
@@ -321,7 +322,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
       const succ = b.successor_sub && b.successor_sub === cur.successor_sub && b.successor_sub !== b.person_sub ? { sub: cur.successor_sub, name: cur.successor_name } : await successor(c, b.successor_sub, b.person_sub, cur.site_id);
       if (b.person_sub && b.person_sub !== cur.person_sub) {
         await ownAccount(c, u, b.person_sub, cur.site_id);
-        const dup = await c.query(`SELECT 1 FROM offboardings WHERE status = 'active' AND person_sub = $1 AND id <> $2 AND site_id = $3`, [b.person_sub, id, cur.site_id]);
+        const dup = await c.query(`SELECT 1 FROM offboardings WHERE status = 'active' AND person_sub = $1 AND id <> $2 AND ${sameSite('site_id', '$3::uuid')}`, [b.person_sub, id, cur.site_id]);
         if (dup.rowCount) throw new HttpError(409, 'Für diese Person läuft bereits ein Offboarding.', 'duplicate');
       }
       await c.query(`UPDATE offboardings SET person_name=$2, person_sub=$3, person_username=$4, last_day=$5, successor_sub=$6, successor_name=$7, note=$8, version = version + 1 WHERE id = $1`,

@@ -20,6 +20,7 @@ import { HttpError, line, notFound, uuid } from '../util.js';
 import { hmacFor } from '../vaultHygiene.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { vaultDecoyCheck } from './honeytokens.js';
+import { SITES_ON } from '../sitesSwitch.js';
 
 export const TRANSFER_MAX_DAYS = 7;
 const TRANSFER_KINDS = ['password', 'tls', 'smime', 'note'];
@@ -55,12 +56,14 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
   // Mögliche Ziele: aktive Dienststellen; ohne Admins kann niemand annehmen
   app.get('/api/vault/sites', async (req) => {
     const u = mustUser(req);
+    if (!SITES_ON) return { mine: (await mySites(pool, u.sub)).filter((s) => s.main), targets: [] };
     const [mine, all] = await Promise.all([
       mySites(pool, u.sub),
       pool.query('SELECT s.id, s.name, EXISTS (SELECT 1 FROM site_admins a WHERE a.site_id = s.id) AS has_admins FROM sites s WHERE s.active ORDER BY s.sort_order, lower(s.name)'),
     ]);
     return { mine, targets: all.rows };
   });
+  if (!SITES_ON) return;   // Austausch gibt es nur zwischen Dienststellen; schon übernommene Einträge sind gewöhnliche Vault-Einträge
 
   app.post('/api/vault/:id/transfers', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const u = mustUser(req);

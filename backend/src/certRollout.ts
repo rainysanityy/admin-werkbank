@@ -25,6 +25,7 @@ import { activeCertificate, installTlsFiles, restoreTls, snapshotTls, tlsWritabl
 import { privateKeyPem } from './routes/shares.js';
 import { HttpError } from './util.js';
 import type { VaultCrypto } from './vaultCrypto.js';
+import { SITES_ON } from './sitesSwitch.js';
 
 export type TargetMode = 'push' | 'pull';
 export interface TargetInfo {
@@ -169,7 +170,7 @@ export class CertRollout {
       const { rows } = await this.o.pool.query<{ vault_item_id: string; cert_not_after: Date | null; other_site: boolean }>(
         `SELECT d.vault_item_id, v.cert_not_after, v.site_id <> (SELECT n.site_id FROM vault_items n WHERE n.id = $2) AS other_site FROM cert_deployments d JOIN vault_items v ON v.id = d.vault_item_id WHERE d.target = $1`, [t.name, itemId]);
       // ein Ziel, das ein Zertifikat einer anderen Dienststelle nutzt, nie automatisch umstellen
-      if (rows[0]?.other_site) continue;
+      if (SITES_ON && rows[0]?.other_site) continue;
       let curTo: number | null = rows[0]?.cert_not_after ? rows[0].cert_not_after.getTime() : null;
       if (rows[0]?.vault_item_id === itemId) continue;
       if (!rows[0] && t.address) {

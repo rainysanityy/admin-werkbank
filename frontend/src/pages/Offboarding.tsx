@@ -162,7 +162,7 @@ function MetaFields({ m, setM, site }: { m: Meta; setM: (m: Meta) => void; site:
       <div className="field"><label htmlFor="off-day">Letzter Arbeitstag <span className="req">*</span></label>
         <input id="off-day" className="input" type="date" value={m.last_day} onChange={(e) => setM({ ...m, last_day: e.target.value })} /></div>
       <OffPersonPicker id="off-succ" label="Nachfolge" site={site} value={m.successor} onChange={(p) => setM({ ...m, successor: p })} onlyWerkbank
-        hint={m.successor.name.trim() && !m.successor.sub ? 'Bitte eine Person aus der Liste wählen (nur Personen dieser Dienststelle mit Werkbank-Zugang).' : 'Übernimmt auf Knopfdruck Aufgaben und Doku-Verantwortung.'} />
+        hint={m.successor.name.trim() && !m.successor.sub ? 'Bitte eine Person aus der Liste wählen (nur Personen mit Werkbank-Zugang).' : 'Übernimmt auf Knopfdruck Aufgaben und Doku-Verantwortung.'} />
       <div className="field span-2"><label htmlFor="off-note">Notiz</label>
         <textarea id="off-note" className="textarea" rows={3} maxLength={1000} value={m.note} placeholder="z. B. Ticket der Personalmeldung, Besonderheiten" onChange={(e) => setM({ ...m, note: e.target.value })} /></div>
     </div>

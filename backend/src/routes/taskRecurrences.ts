@@ -19,6 +19,7 @@ import { describe as describeRule, FREQS, firstDue, nextAfter, plan, upcoming, t
 import { HttpError, conflict, forbidden, line, notFound, text, uuid } from '../util.js';
 import { requireSite, siteForNew, siteScope } from '../sites.js';
 import { createTaskTx, linkSql, MAX_LINKS, normalizeLabels, TASK_PRIORITY, keepHidden, taskLinks, taskPerson, taskProjectName, uniqueIds } from './tasks.js';
+import { mayLink, sameSite } from '../sitesSwitch.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
 const label = line(1, 30).refine((s) => !/[,;]/.test(s), 'Schlagworte ohne Komma oder Semikolon');
@@ -79,7 +80,7 @@ const listSql = (viewer: string) => `SELECT r.id, r.title, r.description, r.prio
     r.last_task_id, t.number AS last_task_number, t.status AS last_task_status, r.last_run_at, r.created_count, r.skipped_count,
     to_char(r.last_skipped_due, 'YYYY-MM-DD') AS last_skipped_due, r.version, r.created_by_sub, r.created_by, r.created_at, r.updated_by, r.updated_at
   FROM task_recurrences r JOIN sites st ON st.id = r.site_id LEFT JOIN werkbank_people p ON p.sub = r.assignee_sub
-  LEFT JOIN task_projects pr ON pr.id = r.project_id LEFT JOIN tasks t ON t.id = r.last_task_id AND t.site_id = r.site_id`;
+  LEFT JOIN task_projects pr ON pr.id = r.project_id LEFT JOIN tasks t ON t.id = r.last_task_id AND ${sameSite('t.site_id', 'r.site_id')}`;
 
 type Row = Rule & { id: string; site_id: string; title: string; description: string; priority: string; assignee_sub: string | null; host_ids: string[]; monitor_ids: string[];
   project_id: string | null; labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active?: boolean; next_due: string; last_task_id: string | null;
@@ -98,9 +99,9 @@ async function createFromRule(c: DbClient, pages: PageAccess, r: Row, due: strin
   }
   // Gelöschte Server/Monitore entfernt schon ein Trigger; zur Sicherheit nur noch vorhandene übernehmen
   const [host, mon, proj] = await Promise.all([
-    r.host_ids.length ? c.query<{ id: string }>('SELECT id FROM hosts WHERE id = ANY($1::uuid[]) AND (site_id = $2::uuid OR $2::uuid = werkbank.main_site())', [r.host_ids, r.site_id]) : null,
-    r.monitor_ids.length ? c.query<{ id: string }>('SELECT id FROM monitors WHERE id = ANY($1::uuid[]) AND (site_id = $2::uuid OR $2::uuid = werkbank.main_site())', [r.monitor_ids, r.site_id]) : null,
-    r.project_id ? c.query('SELECT 1 FROM task_projects WHERE id = $1 AND site_id = $2 AND NOT archived', [r.project_id, r.site_id]) : null,
+    r.host_ids.length ? c.query<{ id: string }>(`SELECT id FROM hosts WHERE id = ANY($1::uuid[]) AND ${mayLink('$2::uuid', 'site_id')}`, [r.host_ids, r.site_id]) : null,
+    r.monitor_ids.length ? c.query<{ id: string }>(`SELECT id FROM monitors WHERE id = ANY($1::uuid[]) AND ${mayLink('$2::uuid', 'site_id')}`, [r.monitor_ids, r.site_id]) : null,
+    r.project_id ? c.query(`SELECT 1 FROM task_projects WHERE id = $1 AND ${sameSite('site_id', '$2::uuid')} AND NOT archived`, [r.project_id, r.site_id]) : null,
   ]);
   const t = await createTaskTx(c, pages, SYSTEM, {
     title: r.title, description: `${r.description}${note}`.slice(0, 10_000), status: 'open', priority: r.priority as Body['priority'],

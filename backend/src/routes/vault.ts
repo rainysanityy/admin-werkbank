@@ -16,6 +16,7 @@ import type { CertRollout } from '../certRollout.js';
 import { sshPublicFromPrivate } from '../sshPublic.js';
 import { hmacFor, hygieneReport } from '../vaultHygiene.js';
 import { vaultDecoyCheck } from './honeytokens.js';
+import { SITES_ON, siteHidden } from '../sitesSwitch.js';
 
 const SECRET_KEYS = ['password', 'privateKey', 'p12', 'p12Password', 'text'] as const;
 
@@ -82,7 +83,7 @@ const LIST_SQL = `SELECT v.id, v.kind, v.name, v.username, v.url, v.host_id, h.h
     v.cert_subject, v.cert_issuer, v.cert_serial, v.cert_sha256, v.cert_not_before, v.cert_not_after, v.cert_san,
     v.created_by, v.created_at, v.updated_by, v.updated_at, v.secret_changed_at, v.owner_name, (v.owner_sub IS NOT NULL AND v.owner_sub = $1) AS mine, v.rdp_only,
     v.site_id, s.name AS site_name
-  FROM vault_items v JOIN sites s ON s.id = v.site_id LEFT JOIN hosts h ON h.id = v.host_id AND NOT site_hidden($1, h.site_id)`;
+  FROM vault_items v JOIN sites s ON s.id = v.site_id LEFT JOIN hosts h ON h.id = v.host_id AND NOT ${siteHidden('$1', 'h.site_id')}`;
 
 export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; requireUnlock: boolean; publicOrigin: string; rollout: CertRollout; passwordMaxDays?: number }): Promise<void> {
   const { pool, crypto } = opts;
@@ -119,7 +120,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     const b = createBody.parse(req.body);
     await claimFirstSites(pool, req, req.user!);
     // Ohne Angabe: Dienststelle des gewählten Servers, wenn die Person dort zugeordnet ist, sonst ihre erste
-    const hostSite = b.site_id || !b.host_id ? undefined
+    const hostSite = !SITES_ON || b.site_id || !b.host_id ? undefined
       : (await pool.query<{ site_id: string }>('SELECT h.site_id FROM hosts h JOIN site_admins a ON a.site_id = h.site_id AND a.sub = $2 WHERE h.id = $1', [b.host_id, req.user!.sub])).rows[0]?.site_id;
     const siteId = await siteForNewItem(pool, req.user!.sub, b.site_id ?? hostSite);
     await assertHostLink(pool, b.host_id, siteId, req.user!.sub);

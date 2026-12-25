@@ -7,6 +7,7 @@ import { notify } from './notify.js';
 import { siteOpen } from './siteGate.js';
 import { seesAll } from './sites.js';
 import { writeAudit } from './audit.js';
+import { SITES_ON } from './sitesSwitch.js';
 
 export interface AuthUser {
   sub: string;
@@ -171,7 +172,7 @@ export function registerAuth(app: FastifyInstance, pool: pg.Pool, opts: AuthOpti
       [u.sub.slice(0, 100), u.username.slice(0, 120) || u.sub.slice(0, 100), u.name.slice(0, 160) || u.username.slice(0, 160), u.role],
     ).then(async (res) => {
       // Neue Person: ohne Dienststelle sieht sie weder Lager noch Vault, die Haupt-Dienststelle ordnet sie zu
-      if (res.rows[0]?.fresh && !(await pool.query('SELECT 1 FROM site_admins WHERE sub = $1 UNION ALL SELECT 1 FROM site_members WHERE sub = $1', [u.sub])).rowCount) {
+      if (SITES_ON && res.rows[0]?.fresh && !(await pool.query('SELECT 1 FROM site_admins WHERE sub = $1 UNION ALL SELECT 1 FROM site_members WHERE sub = $1', [u.sub])).rowCount) {
         await notify(pool, { audience: 'admin', kind: 'site.person', severity: 'info', title: `${u.name} ist noch keiner Dienststelle zugeordnet`,
           body: 'Neu angemeldet. Unter Einstellungen → Nutzer zuordnen.', link: '/einstellungen', dedupeKey: `site.person:${u.sub}` });
       }

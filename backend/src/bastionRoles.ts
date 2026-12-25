@@ -17,6 +17,7 @@ import type { BastionApps } from './bastion.js';
 import { accessFromGroups, WERKBANK_GROUPS, type KeycloakAdmin, type WerkbankAccess } from './keycloakAdmin.js';
 import { HttpError } from './util.js';
 import type { FastifyRequest } from 'fastify';
+import { SITES_ON } from './sitesSwitch.js';
 
 export const BASTION_ROLES = ['uhd', 'lead', 'extern'] as const;
 export type BastionRole = (typeof BASTION_ROLES)[number];
@@ -38,7 +39,7 @@ export class BastionRoles {
   /** Oberflächen, die eine Person über ihre Rolle bekommt; für viele Personen einmal laden und mehrfach fragen */
   async viaRole(): Promise<(sub: string, access: WerkbankAccess) => string[]> {
     const [grants, main] = await Promise.all([this.grants(), this.mainMembers()]);
-    return (sub, access) => (main.has(sub) ? grants.filter((g) => g.role === access).map((g) => g.app) : []);
+    return (sub, access) => (!SITES_ON || main.has(sub) ? grants.filter((g) => g.role === access).map((g) => g.app) : []);
   }
 
   private async mainMembers(): Promise<Set<string>> {

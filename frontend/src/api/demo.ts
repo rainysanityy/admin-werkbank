@@ -151,6 +151,8 @@ const siteViews = (): SiteView[] => [...SITES[0]!.admins.map((p) => ({ ...p, adm
   return { sub: p.sub, name: p.name, username: p.username, admin: p.admin, assigned, own: v.own, portal: v.portal, sees };
 });
 const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u5', name: 'Paul Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }, { sub: 'u8', name: 'Jan Kowalski (NordNetz GmbH)', username: 'ext.nordnetz' }];
+/** Dienststellen sind zurückgestellt (Backend: sitesSwitch.ts): Die Demo zeigt nur die Beispieldaten der ersten */
+const DEMO_SITES: boolean = false;
 const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
 const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'u2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }, { sub: 'p4', name: 'Tom Muster', username: 'tmuster' }];
 const tr = (x: Partial<VaultTransfer> & Pick<VaultTransfer, 'id' | 'item_name' | 'item_kind' | 'purpose' | 'created_by'>): VaultTransfer => ({
@@ -397,7 +399,7 @@ function seedHandovers() {
 /** Lager in der Demo: Haupt-Dienststelle sieht alle, bucht an den eigenen */
 /** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
 const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
-const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine, main: x.is_main }));
+const demoSites = () => SITES.filter((x) => (DEMO_SITES ? !isNord || x.mine : x.is_main)).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine, main: x.is_main }));
 setDemoAccount((['uhd', 'lead', 'extern', 'nord'] as const).find((x) => demoSearch.includes(x)) ?? 'admin');
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
@@ -618,7 +620,7 @@ const NOTICES: Notice[] = [
   { id: '4', kind: 'hardening.fail', severity: 'warning', title: 'Härtung: 1 Prüfung nicht bestanden', body: 'Sicherheitsupdates', link: '/einstellungen/haertung', created_at: ago(60 * 22), read: true },
   { id: '3', kind: 'monitor.up', severity: 'success', title: 'Wieder erreichbar: Firewall extern', body: 'Antwort in 3 ms', link: '/monitore/m9', created_at: ago(60 * 31), read: true },
 ];
-const myNotices = () => NOTICES.filter((n) => !isNord && (!isUhd || n.kind.startsWith('stock.')));
+const myNotices = () => NOTICES.filter((n) => (DEMO_SITES || n.kind !== 'vault.transfer') && !isNord && (!isUhd || n.kind.startsWith('stock.')));
 const lowStock = () => stockArticles().filter((a) => a.min_quantity > 0 && a.in_stock < a.min_quantity)
   .map((a) => ({ id: a.id, name: a.name, category: a.category, min_stock: a.min_quantity, available: a.in_stock }));
 
@@ -1108,6 +1110,15 @@ function renamed<T>(v: T, names: Map<string, string>, key = ''): T {
   return v;
 }
 export async function demoRequest<T>(method: string, url: string, body: unknown): Promise<T> {
+  if (!DEMO_SITES) {
+    const [path, query = ''] = url.split('?') as [string, string?];
+    const q = new URLSearchParams(query);
+    q.delete('site');
+    const res = await demoAnswer<T>(method, q.size ? `${path}?${q}` : path, body);
+    if (path === '/api/vault' && method === 'GET') return (res as VaultItem[]).filter((v) => v.site_id === 'st1') as T;
+    if (path === '/api/vault/sites') return { mine: [{ id: 'st1', name: 'Hauptstandort', active: true }], targets: [] } as T;
+    return path !== '/api/me' ? res : { ...res, main: true, sitesOn: false, sites: [{ id: 'st1', name: 'Hauptstandort', active: true, write: true, main: true }] };
+  }
   const res = await demoAnswer<T>(method, url, body);
   const names = new Map(SITE_NAMES_0.flatMap((o) => { const now = siteName(o.id); return now !== o.name ? [[o.name, now] as const] : []; }));
   return names.size && !url.startsWith('/api/sites') ? renamed(res, names) : res;

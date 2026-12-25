@@ -235,8 +235,6 @@ Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` e
 
    Voraussetzungen: In der Werkbank ist die Nutzerverwaltung eingerichtet (Client `werkbank-admin-api`, `secrets/werkbank_kc_admin_secret`) – mit dessen Token meldet sich die Werkbank beim Portal an. Das Portal nimmt nur Tokens dieses Clients aus seinem Realm an und nur von `WERKBANK_PUSH_ALLOW_CIDR` (IP der Werkbank). Die Werkbank erreicht das Portal unter dem Ursprung von `OIDC_ISSUER` (anders: `CERT_PORTAL_URL`) und vertraut seinem Zertifikat über den CA-Speicher des Servers.
 
-   **Dienststellen mit Ticketsystem anlegen:** Derselbe Empfang nimmt auch Dienststellen an, die Admins der Haupt-Dienststelle in der Werkbank mit eigenem Ticketsystem anlegen (Benutzerhandbuch, „Dienststellen“). Nötig sind beide Richtungen: `INTEGRATION_ENABLED=1` in der Werkbank und der eingeschaltete Empfang im Portal, beide auf aktuellem Stand (zuerst das Portal aktualisieren).
-
    | Einstellung (Werkbank `.env`) | Standard | Wirkung |
    |---|---|---|
    | `CERT_AUTO_ROLLOUT` | `1` | neues Zertifikat mit passendem Hostnamen automatisch zuweisen und ausrollen |

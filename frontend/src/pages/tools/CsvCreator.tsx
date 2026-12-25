@@ -59,7 +59,7 @@ export default function CsvCreator() {
       {data?.locked ? (
         <div className="banner tone-error" role="alert"><Icon name="lock" /><div>Die festen Felder liegen verschlüsselt im Vault. {data.lockedMessage ?? 'Der Vault ist nicht verfügbar.'} Bis dahin ist der Export gesperrt.</div></div>
       ) : data && !data.configured ? (
-        <div className="banner tone-warning"><Icon name="warning" /><div>Die festen Felder hinter der E-Mail-Adresse sind noch nicht eingestellt. {data.canEdit !== false ? <>Bitte unter <strong>Felder</strong> hinterlegen.</> : 'Das macht eine Admin-Person dieser Dienststelle.'}</div></div>
+        <div className="banner tone-warning"><Icon name="warning" /><div>Die festen Felder hinter der E-Mail-Adresse sind noch nicht eingestellt. {data.canEdit !== false ? <>Bitte unter <strong>Felder</strong> hinterlegen.</> : 'Das macht eine Admin-Person.'}</div></div>
       ) : null}
       {loading && !data ? <ListSkeleton /> : null}
       {data ? (
@@ -120,7 +120,7 @@ function SettingsDialog({ at, open, settings, onClose, onSaved }: { at: string; 
       <div className="field"><label htmlFor="csv-le">Zeilenende</label>
         <select id="csv-le" className="select" value={lineEnding} onChange={(e) => setLineEnding(e.target.value as 'crlf' | 'lf')}>
           <option value="crlf">CRLF (Windows, wie bisher)</option><option value="lf">LF (Linux)</option></select></div>
-      <p className="body-s muted">Ist eines der Felder ein Kennwort, steht es damit in der Datenbank der Werkbank und in jeder erzeugten CSV. Zugriff haben nur Admins dieser Dienststelle, Änderungen werden protokolliert.</p>
+      <p className="body-s muted">Ist eines der Felder ein Kennwort, steht es damit in der Datenbank der Werkbank und in jeder erzeugten CSV. Zugriff haben nur Admins, Änderungen werden protokolliert.</p>
     </Dialog>
   );
 }

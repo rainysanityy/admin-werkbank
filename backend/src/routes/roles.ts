@@ -16,6 +16,7 @@ import { requireAdmin, type GrantRole, type ToolAccess } from '../toolAccess.js'
 import type { BastionApps } from '../bastion.js';
 import { BASTION_ROLES, type BastionRoles } from '../bastionRoles.js';
 import type { KeycloakAdmin } from '../keycloakAdmin.js';
+import { SITES_ON } from '../sitesSwitch.js';
 
 export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess; tools: ToolAccess; bastion?: BastionApps | null; bastionRoles?: BastionRoles | null; kc?: KeycloakAdmin | null }) {
   const { pool, pages, tools } = opts;
@@ -53,8 +54,9 @@ export async function roleRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     }
     const p = await pages.pagesFor(u.role);
     const t = await tools.allowedFor(u.role);
-    const sites = await visibleSites(pool, u);
-    return { ...u, version: APP_VERSION, pages: u.main ? p : sitePages(p), tools: u.main ? t : t.filter((x) => (SITE_TOOLS as string[]).includes(x)), sites, hasSite: u.main || sites.length > 0, bastion: bastionInfo };
+    // Ohne Trennung kennt die Oberfläche nur die Haupt-Dienststelle und bietet dann nirgends eine Auswahl an
+    const sites = (await visibleSites(pool, u)).filter((s) => SITES_ON || s.main);
+    return { ...u, version: APP_VERSION, pages: u.main ? p : sitePages(p), tools: u.main ? t : t.filter((x) => (SITE_TOOLS as string[]).includes(x)), sites, sitesOn: SITES_ON, hasSite: u.main || sites.length > 0, bastion: bastionInfo };
   });
 
   app.get('/api/admin/roles', { preHandler: requireAdmin }, async () => {

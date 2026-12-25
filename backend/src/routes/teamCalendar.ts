@@ -21,6 +21,7 @@ import type { DbClient } from '../db.js';
 import { withTx } from '../db.js';
 import { personAtSite, requireSite, siteForNew, siteScope } from '../sites.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
+import { sameSite, siteList } from '../sitesSwitch.js';
 
 /** persönlich abwesend, dienstlich abwesend, mobiles Arbeiten (Migration 050), Rufbereitschaft und Freitext mit eigener Bezeichnung (Migration 066) */
 export const CAL_KINDS = ['persoenlich', 'dienstlich', 'mobil', 'rufbereitschaft', 'freitext'] as const;
@@ -124,13 +125,13 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
     if (e.kind !== 'rufbereitschaft') {
       const { rows } = await db.query<{ kind: string; start_date: string; end_date: string }>(
         `SELECT kind, to_char(start_date, 'DD.MM.YYYY') AS start_date, to_char(end_date, 'DD.MM.YYYY') AS end_date FROM team_calendar
-          WHERE ${SAME_PERSON} AND kind <> 'rufbereitschaft' AND start_date <= $4 AND end_date >= $3 AND ($5::uuid IS NULL OR id <> $5) AND site_id = $6 LIMIT 1`,
+          WHERE ${SAME_PERSON} AND kind <> 'rufbereitschaft' AND start_date <= $4 AND end_date >= $3 AND ($5::uuid IS NULL OR id <> $5) AND ${sameSite('site_id', '$6::uuid')} LIMIT 1`,
         [e.person_sub, e.person_name, e.start_date, e.end_date, self, site]);
       if (rows[0]) throw new HttpError(409, `Für ${e.person_name} gibt es in dieser Zeit schon einen Eintrag (${rows[0].start_date} – ${rows[0].end_date}).`, 'cal_overlap');
     }
     if (e.deputy_name) {
       const { rows } = await db.query<{ start_date: string; end_date: string }>(
-        `SELECT to_char(start_date, 'DD.MM.YYYY') AS start_date, to_char(end_date, 'DD.MM.YYYY') AS end_date FROM team_calendar_all($3::date, $4::date, ARRAY[$6::uuid])
+        `SELECT to_char(start_date, 'DD.MM.YYYY') AS start_date, to_char(end_date, 'DD.MM.YYYY') AS end_date FROM team_calendar_all($3::date, $4::date, ${siteList('$6::uuid')})
           WHERE ${SAME_PERSON} AND (kind = ANY($5) OR (kind = 'freitext' AND away)) ORDER BY team_calendar_all.start_date LIMIT 1`,
         [e.deputy_sub, e.deputy_name, e.start_date, e.end_date, AWAY_KINDS, site]);
       if (rows[0]) warnings.push(`Die Vertretung ${e.deputy_name} ist in dieser Zeit selbst abwesend (${rows[0].start_date} – ${rows[0].end_date}).`);
@@ -144,7 +145,7 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
     const { rows } = await db.query<{ day: string }>(
       `SELECT to_char(d.day, 'DD.MM.YYYY') AS day FROM team_calendar_series s
          CROSS JOIN LATERAL (SELECT greatest(s.start_date, $3::date) + i AS day FROM generate_series(0, 931) AS i) d
-        WHERE ${SAME_PERSON} AND s.kind <> 'rufbereitschaft' AND s.site_id = $7 AND ($8::uuid IS NULL OR s.id <> $8)
+        WHERE ${SAME_PERSON} AND s.kind <> 'rufbereitschaft' AND ${sameSite('s.site_id', '$7::uuid')} AND ($8::uuid IS NULL OR s.id <> $8)
           AND team_series_on(s.start_date, s.end_date, s.weekdays, s.every, d.day) AND team_series_on($3::date, $4::date, $5::smallint[], $6::int, d.day)
         ORDER BY d.day LIMIT 1`, [e.person_sub, e.person_name, e.start_date, e.end_date, e.weekdays, e.every, site, self]);
     if (rows[0]) throw new HttpError(409, `Für ${e.person_name} gibt es schon einen wiederkehrenden Eintrag, der auf dieselben Tage fällt (zuerst am ${rows[0].day}).`, 'cal_overlap');
@@ -152,7 +153,7 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
   const seriesWarnings = async (db: DbClient, id: string, e: CalSeries, site: string) => {
     if (!e.deputy_name) return [];
     const { rows } = await db.query<{ day: string }>(
-      `WITH a AS MATERIALIZED (SELECT * FROM team_calendar_all(current_date, current_date + 366, ARRAY[$1::uuid]))
+      `WITH a AS MATERIALIZED (SELECT * FROM team_calendar_all(current_date, current_date + 366, ${siteList('$1::uuid')}))
        SELECT to_char(x.start_date, 'DD.MM.YYYY') AS day FROM a x JOIN a y ON y.start_date <= x.start_date AND y.end_date >= x.start_date
         WHERE x.series_id = $2 AND ((y.person_sub IS NOT NULL AND y.person_sub = $3) OR lower(y.person_name) = lower($4))
           AND (y.kind = ANY($5) OR (y.kind = 'freitext' AND y.away)) ORDER BY x.start_date LIMIT 1`, [site, id, e.deputy_sub, e.deputy_name, AWAY_KINDS]);
