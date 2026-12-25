@@ -4,7 +4,7 @@ import { presenceOn } from '../src/util/presence';
 
 const DAY = '2026-12-25';
 const entry = (kind: CalKind, person_name: string, start_date = DAY, end_date = DAY, person_sub: string | null = null) =>
-  ({ id: `${kind}-${person_name}`, kind, person_name, person_sub, start_date, end_date }) as CalEntry;
+  ({ id: `${kind}-${person_name}`, kind, person_name, person_sub, start_date, end_date, label: '', away: false }) as CalEntry;
 const people: CalPerson[] = [{ sub: 's1', name: 'Zoe' }, { sub: 's2', name: 'Ben' }, { sub: null, name: 'Anna' }, { sub: 's4', name: 'Carl' }];
 const names = (l: { name: string }[]) => l.map((p) => p.name);
 
@@ -25,6 +25,12 @@ describe('Heute anwesend', () => {
   });
   it('Rufbereitschaft ändert nichts an der Anwesenheit', () => {
     expect(names(presenceOn(DAY, people, [entry('rufbereitschaft', 'Ben')]).onsite)).toContain('Ben');
+  });
+  it('eigene Kategorie zählt je nach Angabe als abwesend oder anwesend', () => {
+    const p = presenceOn(DAY, people, [{ ...entry('freitext', 'Zoe'), label: 'Schulung', away: true }, { ...entry('freitext', 'Ben'), label: 'Inventur', away: false }]);
+    expect(names(p.onsite)).toEqual(['Anna', 'Carl']);
+    expect(p.away.map((e) => e.label)).toEqual(['Schulung']);
+    expect(p.present.map((e) => e.label)).toEqual(['Inventur']);
   });
   it('erkennt umbenannte Konten an der Kennung und führt gleiche Namen nur einmal', () => {
     const p = presenceOn(DAY, [...people, { sub: null, name: 'carl' }], [entry('persoenlich', 'Zoe Alt', DAY, DAY, 's1')]);

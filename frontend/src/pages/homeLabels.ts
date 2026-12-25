@@ -1,5 +1,5 @@
 /** Startseite: Rollennamen und Art der Lagerbuchung mit Symbol */
-import type { HomeRole, StockMovement } from '../api/types';
+import type { CalKind, HomeRole, StockMovement } from '../api/types';
 
 export const HOME_ROLE_LABEL: Record<HomeRole, string> = { admin: 'Admin', lead: 'Abteilungsleitung', uhd: 'User-Help-Desk', extern: 'Extern' };
 
@@ -14,9 +14,10 @@ export const MOVE_KIND: Record<StockMovement['kind'], { label: string; icon: str
 };
 
 /** Anwesenheit (wie CAL_KIND in TeamCalendar.tsx; hier eigene Kopie, damit die Startseite die Seite nicht mitlädt) */
-export const TEAM_KIND: Record<'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft', { label: string; icon: string; away: boolean }> = {
-  persoenlich: { label: 'Persönlich abwesend', icon: 'user_off', away: true },
-  dienstlich: { label: 'Dienstlich abwesend', icon: 'briefcase', away: true },
-  mobil: { label: 'Mobiles Arbeiten', icon: 'home_share', away: false },
-  rufbereitschaft: { label: 'Rufbereitschaft', icon: 'phone_call', away: false },
+export const TEAM_KIND: Record<CalKind, { label: string; icon: string }> = {
+  persoenlich: { label: 'Persönlich abwesend', icon: 'user_off' },
+  dienstlich: { label: 'Dienstlich abwesend', icon: 'briefcase' },
+  mobil: { label: 'Mobiles Arbeiten', icon: 'home_share' },
+  rufbereitschaft: { label: 'Rufbereitschaft', icon: 'phone_call' },
+  freitext: { label: 'Freitext', icon: 'edit' },
 };
