@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
+import { DemoAccounts } from './DemoAccounts';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
@@ -185,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
         <MobileNav path={location.pathname} />
-        {DEMO ? <span className="chip tone-warning demo-ribbon">Demo-Modus · Beispieldaten</span> : null}
+        {DEMO ? <DemoAccounts /> : null}
       </div>
     </NotificationsProvider>
   );
