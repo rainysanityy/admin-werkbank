@@ -130,7 +130,7 @@ export function RolesAdminView() {
 
       <div className="card outlined stack">
         <div><h2 className="title-m mt-0 mb-0">Infrastruktur</h2>
-          <p className="body-s muted mb-0">Oberflächen am vCenter-Bastion. Eine Freigabe gilt sofort für alle Personen der Rolle, auch für später hinzukommende; beim Abschalten enden ihre Sitzungen. Einzeln vergebene Rechte (<Link to="/einstellungen">Nutzer</Link>) bleiben unberührt.
+          <p className="body-s muted mb-0">Oberflächen am vCenter-Bastion. Eine Freigabe gilt sofort für alle Personen der Rolle in der Haupt-Dienststelle, auch für später hinzukommende; beim Abschalten enden ihre Sitzungen. Einzeln vergebene Rechte (<Link to="/einstellungen">Nutzer</Link>) bleiben unberührt.
             Admins bekommen Oberflächen nur einzeln durch eine andere Admin-Person, damit sich niemand selbst freischaltet.</p></div>
         {R.infrastructure ? (
           <div className="table-wrap">

@@ -3,7 +3,8 @@
  * Treffer nur aus Bereichen, die der Rolle freigegeben sind (Rollenverwaltung, Werkzeug-Freigaben);
  * Vault nur für Admins und nur Metadaten (Name, Benutzername, Typ) – nie Geheimnisse.
  */
-import { vaultVisible } from '../sites.js';
+import { sitePages } from '../siteGate.js';
+import { vaultVisible, visibleSites } from '../sites.js';
 import { isIP } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
@@ -26,7 +27,8 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
     const { q } = query.parse(req.query);
     const like = `%${likeEscape(q)}%`;
     const ip = isIP(q) ? q : null;
-    const pages = await opts.pages.pagesFor(u.role);
+    const all = await opts.pages.pagesFor(u.role);
+    const pages = u.main ? all : sitePages(all);
     const tools = u.role === 'admin' ? null : await opts.tools.allowedFor(u.role);
     const jobs: Promise<SearchHit[]>[] = [];
     const run = (sql: string, params: unknown[]) => jobs.push(pool.query<SearchHit>(sql, params).then((r) => r.rows));
@@ -54,18 +56,19 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
             ORDER BY (status = 'done'), updated_at DESC LIMIT ${PER_TYPE}`, [like, q]);
     }
     if (pages.lager) {
+      const sites = (await visibleSites(pool, u)).map((s) => s.id);
       run(`SELECT 'device' AS type, d.id::text, a.name AS title, concat_ws(' · ', 'SN ' || d.serial_no, nullif(d.assigned_to, ''),
                             nullif(concat_ws(', ', nullif(d.location, ''), 'Raum ' || nullif(d.room, ''), 'Regal ' || nullif(d.shelf, ''), 'Fach ' || nullif(d.bin, '')), '')) AS subtitle,
                   '/lager/geraete?q=' || d.serial_no AS link
              FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
-            WHERE d.serial_no ILIKE $1 OR d.assigned_to ILIKE $1 OR a.name ILIKE $1
-               OR concat_ws(' ', d.location, d.room, d.shelf, d.bin) ILIKE $1 LIMIT ${PER_TYPE}`, [like]);
+            WHERE a.site_id = ANY($2::uuid[]) AND (d.serial_no ILIKE $1 OR d.assigned_to ILIKE $1 OR a.name ILIKE $1
+               OR concat_ws(' ', d.location, d.room, d.shelf, d.bin) ILIKE $1) LIMIT ${PER_TYPE}`, [like, sites]);
       run(`SELECT 'transponder' AS type, id::text, 'Transponder ' || number AS title,
                   concat_ws(' · ', CASE status WHEN 'issued' THEN 'ausgegeben' WHEN 'stock' THEN 'im Lager' WHEN 'lost' THEN 'verloren' WHEN 'blocked' THEN 'gesperrt' ELSE 'ausgemustert' END,
                             nullif(holder, ''), nullif(profile, '')) AS subtitle, '/lager/transponder?q=' || number AS link
-             FROM transponders WHERE number ILIKE $1 OR holder ILIKE $1 OR department ILIKE $1 OR profile ILIKE $1 ORDER BY lower(number) LIMIT ${PER_TYPE}`, [like]);
+             FROM transponders WHERE site_id = ANY($2::uuid[]) AND (number ILIKE $1 OR holder ILIKE $1 OR department ILIKE $1 OR profile ILIKE $1) ORDER BY lower(number) LIMIT ${PER_TYPE}`, [like, sites]);
       run(`SELECT 'article' AS type, id::text, name AS title, concat_ws(' · ', nullif(manufacturer, ''), category) AS subtitle, '/lager?q=' || name AS link
-             FROM stock_articles WHERE name ILIKE $1 OR manufacturer ILIKE $1 OR category ILIKE $1 ORDER BY lower(name) LIMIT ${PER_TYPE}`, [like]);
+             FROM stock_articles WHERE site_id = ANY($2::uuid[]) AND (name ILIKE $1 OR manufacturer ILIKE $1 OR category ILIKE $1) ORDER BY lower(name) LIMIT ${PER_TYPE}`, [like, sites]);
     }
     if (pages.doku) {
       run(`SELECT 'doc' AS type, d.id::text, d.title, concat_ws(' · ', CASE d.kind WHEN 'file' THEN v.file_name ELSE 'Seite' END, d.status, 'v' || d.version) AS subtitle,
@@ -82,7 +85,7 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
               AND ${vaultVisible('$2')}
             ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub]);
     }
-    if (!tools || tools.includes('whiteboard')) {
+    if (u.main && (!tools || tools.includes('whiteboard'))) {
       run(`SELECT 'whiteboard' AS type, id::text, name AS title, 'Whiteboard' AS subtitle, '/werkzeuge/whiteboard?tafel=' || id AS link
              FROM whiteboards WHERE name ILIKE $1 ORDER BY updated_at DESC LIMIT ${PER_TYPE}`, [like]);
     }

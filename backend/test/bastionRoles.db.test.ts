@@ -12,6 +12,7 @@ import { BastionApps } from '../src/bastion.js';
 import { BastionRoles } from '../src/bastionRoles.js';
 import type { KeycloakAdmin } from '../src/keycloakAdmin.js';
 import { HttpError } from '../src/util.js';
+import { allSites } from './siteHelper.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 
 const HOST = process.env.TEST_DB_HOST;
@@ -49,7 +50,7 @@ describe.skipIf(!HOST)('Infrastruktur je Rolle', () => {
   let roles: BastionRoles;
   let s: ReturnType<typeof fakeKc>['s'];
   const G = (p: string) => [...(s.groups.get(p) ?? [])].sort();
-  const call = async (method: 'GET' | 'PUT', url: string, payload?: object, sub = ANNA, role = 'werkbank-admin') => {
+  const call = async (method: 'GET' | 'PUT' | 'DELETE', url: string, payload?: object, sub = ANNA, role = 'werkbank-admin') => {
     const t = await new SignJWT({ azp: 'werkbank-frontend', typ: 'Bearer', preferred_username: 'anna', name: 'Anna', realm_access: { roles: [role] }, amr: ['pwd', 'otp'], sid: 's1' })
       .setProtectedHeader({ alg: 'RS256', kid: 't1' }).setIssuer('https://kc/realms/itportal').setAudience('werkbank-api').setSubject(sub).setIssuedAt().setExpirationTime('5m').sign(key);
     const r = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${t}`, origin: ORIGIN } });
@@ -67,6 +68,8 @@ describe.skipIf(!HOST)('Infrastruktur je Rolle', () => {
   });
   beforeEach(async () => {
     await pool.query('DELETE FROM bastion_role_grants'); await pool.query('DELETE FROM bastion_role_members');
+    await pool.query('DELETE FROM site_members WHERE sub = ANY($1)', [[UWE, ULLA, LEO]]);
+    await allSites(pool, ANNA, BERT, UWE, ULLA, LEO);
     await app?.close();
     const f = fakeKc();
     s = f.s;
@@ -83,6 +86,8 @@ describe.skipIf(!HOST)('Infrastruktur je Rolle', () => {
   afterAll(async () => {
     if (!HOST) return;
     await pool.query('DELETE FROM bastion_role_grants'); await pool.query('DELETE FROM bastion_role_members');
+    for (const t of ['site_members', 'site_admins']) await pool.query(`DELETE FROM ${t} WHERE sub = ANY($1)`, [[ANNA, BERT, UWE, ULLA, LEO]]);
+    await pool.query('DELETE FROM werkbank_people WHERE sub = ANY($1)', [[ANNA, BERT, UWE, ULLA, LEO]]);
     await app.close(); await pool.end();
   });
 
@@ -113,6 +118,19 @@ describe.skipIf(!HOST)('Infrastruktur je Rolle', () => {
     await call('PUT', `/api/admin/users/${UWE}/access`, { access: 'none' });
     expect(G('/Bastion/vcenter')).toEqual([ANNA, LEO].sort());
     expect((await pool.query('SELECT 1 FROM bastion_role_members WHERE sub = $1', [UWE])).rowCount).toBe(0);
+  });
+
+  it('andere Dienststellen bekommen nichts über die Rolle; Austragen aus der Haupt-Dienststelle entzieht sofort', async () => {
+    const main = (await pool.query<{ id: string }>('SELECT id FROM sites WHERE is_main')).rows[0]!.id;
+    await pool.query('DELETE FROM site_members WHERE sub = $1 AND site_id = $2', [ULLA, main]);
+    await grant('proxy|uhd');
+    expect(G('/Bastion/proxy')).toEqual([UWE]);
+    expect((await call('GET', '/api/admin/users')).body.users.find((x: { id: string }) => x.id === ULLA).bastionRole).toEqual([]);
+    await pool.query('INSERT INTO werkbank_people (sub, username, name, role) VALUES ($1,$2,$2,$3) ON CONFLICT DO NOTHING', [UWE, 'uwe', 'uhd']);
+    expect((await call('DELETE', `/api/sites/${main}/members/${UWE}`)).status).toBe(200);
+    await roles.sync(); // wartet auf den angestoßenen Abgleich
+    expect(G('/Bastion/proxy')).toEqual([]);
+    expect(s.logouts).toContain(UWE);
   });
 
   it('Nutzerliste zeigt die Herkunft; über die Rolle freigegeben lässt sich nicht einzeln entziehen', async () => {

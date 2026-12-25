@@ -70,10 +70,10 @@ export interface VaultItem {
   owner_name?: string | null; mine?: boolean;
   /** Kennwort für Remotedesktop gesperrt: nie mehr anzeigbar, nur das RDP-Gateway bekommt es */
   rdp_only?: boolean;
-  /** Standort: nur dessen Admins sehen den Eintrag */
+  /** Dienststelle: nur deren Admins sehen den Eintrag */
   site_id: string; site_name: string;
 }
-/** Vault: eigene Standorte und mögliche Ziele für eine Übergabe */
+/** Vault: eigene Dienststellen und mögliche Ziele für eine Übergabe */
 export interface VaultSites { mine: { id: string; name: string; active: boolean }[]; targets: { id: string; name: string; has_admins: boolean }[] }
 export type TransferStatus = 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired';
 export interface VaultTransfer {
@@ -81,9 +81,15 @@ export interface VaultTransfer {
   created_by: string; created_at: string; expires_at: string; decided_by: string | null; decided_at: string | null; decide_note: string;
   from_name: string; to_name: string; status: TransferStatus; incoming: boolean; outgoing: boolean; new_item_id: string | null;
 }
-export interface SiteEntry { id: string; name: string; active: boolean; mine: boolean; items: number;
-  admins: { sub: string; name: string; username: string; added_by: string; added_at: string }[] }
-export interface SiteAdminData { sites: SiteEntry[]; people: { sub: string; name: string; username: string }[]; synced: boolean; me: string }
+export interface SitePerson { sub: string; name: string; username: string }
+export interface SiteEntry { id: string; name: string; active: boolean; mine: boolean; items: number; articles: number; is_main: boolean;
+  /** kommt aus dem Service-Portal; sonst reine Werkbank-Dienststelle ohne Ticketsystem */
+  portal: boolean;
+  admins: (SitePerson & { added_by: string; added_at: string })[];
+  /** alle anderen Rollen (User-Help-Desk, Abteilungsleiter, Externe) */
+  members: (SitePerson & { added_by: string; added_at: string })[] }
+/** main = darf alle Dienststellen verwalten */
+export interface SiteAdminData { sites: SiteEntry[]; people: SitePerson[]; staff: SitePerson[]; synced: boolean; main: boolean; me: string }
 export interface HostOrder { host_ids: string[]; favorites: string[] }
 
 export interface AuditEntry {
@@ -116,7 +122,7 @@ export type StockCategory = 'laptop' | 'desktop' | 'monitor' | 'dock' | 'keyboar
 export interface StockArticle {
   id: string; category: StockCategory; name: string; manufacturer: string; serialized: boolean;
   quantity: number; min_quantity: number; location: string; room: string; shelf: string; bin: string; notes: string;
-  in_stock: number; issued: number; repair: number; devices: number;
+  in_stock: number; issued: number; repair: number; devices: number; site_id: string; site_name: string;
   updated_by: string; updated_at: string;
 }
 export type DeviceStatus = 'stock' | 'issued' | 'repair' | 'retired';
@@ -128,6 +134,7 @@ export interface StockDevice {
   location: string; room: string; shelf: string; bin: string; notes: string; updated_by: string; updated_at: string;
   /** Lagerort des Artikels (gilt, wenn am Gerät nichts eingetragen ist) */
   a_location: string; a_room: string; a_shelf: string; a_bin: string;
+  site_id: string; site_name: string;
 }
 export interface StockMovement {
   id: number; article_id: string | null; device_id: string | null; article_name: string; serial_no: string;
@@ -136,6 +143,7 @@ export interface StockMovement {
   created_by: string; created_at: string;
   /** Übernahmeprotokoll mit Unterschrift, falls vorhanden */
   handover_id?: string | null;
+  site_name?: string;
 }
 
 /* Startseite, Links, Glocke, Einstellungen, öffentliche Statusseite */
@@ -150,6 +158,8 @@ export interface LowStock { id: string; name: string; category: StockCategory; m
 export interface HomeStock { low: LowStock[]; movements: StockMovement[]; articles: number; devices: number; issued: number }
 export interface HomeData {
   role: 'admin' | 'uhd' | 'lead' | 'extern';
+  /** Haupt-Dienststelle; sonst fehlen alle Bereiche, die noch nicht je Dienststelle getrennt sind */
+  main?: boolean;
   /** UHD/Abteilungsleiter: freigegebene Seiten und Werkzeuge */
   pages?: Partial<Record<'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'besprechungen' | 'anwesenheit', 'read' | 'write'>>;
   tools?: string[];
@@ -361,7 +371,7 @@ export interface Transponder {
   id: string; number: string; kind: 'transponder' | 'karte' | 'schluessel'; profile: string; status: TransponderStatus;
   holder: string; department: string; issued_at: string | null; due_back: string | null; lost_at: string | null; ticket: string; notes: string;
   holder_sub?: string | null; holder_username?: string;
-  overdue: boolean; created_by: string; created_at: string; updated_by: string; updated_at: string;
+  overdue: boolean; created_by: string; created_at: string; updated_by: string; updated_at: string; site_id: string; site_name: string;
 }
 export interface TransponderEvent {
   id: string; transponder_id: string | null; number: string; kind: 'create' | 'update' | 'issue' | 'return' | 'lost' | 'block' | 'retire' | 'delete' | 'link';
@@ -369,7 +379,7 @@ export interface TransponderEvent {
 }
 
 export interface StockForecast {
-  article_id: string; name: string; manufacturer: string; category: StockCategory; available: number; min_quantity: number;
+  article_id: string; site_id: string; name: string; manufacturer: string; category: StockCategory; available: number; min_quantity: number;
   used30: number; used120: number; perWeek: number; daysLeft: number | null; emptyOn: string | null; belowMinOn: string | null;
   confidence: 'none' | 'low' | 'medium' | 'high';
 }
@@ -533,7 +543,7 @@ export interface AccessReviewList { reviews: AccessReviewSummary[]; current: str
 export interface AccessReview {
   id: string; period: string; created_at: string; created_by: string; completed_at: string | null; completed_by: string | null;
   items: ReviewItem[];
-  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[]; /** seit Migration 058 */ infraGrants?: { app: string; role: string }[];
+  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[]; /** seit Migration 059 */ infraGrants?: { app: string; role: string }[];
     groups: { path: string; realmRoles: string[]; members: number }[] };
 }
 
@@ -549,7 +559,9 @@ export interface RecordingRetention {
 /** Person für eine Ausgabe: Name, optional verknüpft mit dem Keycloak-Konto */
 export interface PersonPick { name: string; sub: string | null; username: string }
 export type AccountState = 'active' | 'disabled' | 'deleted' | 'unknown' | 'none';
-export interface StockMeta { portalUrl: string | null; accounts: boolean }
+/** Dienststelle im Lager; write = dort auch buchen (die Haupt-Dienststelle sieht alle, bucht aber nur an den eigenen) */
+export interface StockSite { id: string; name: string; active: boolean; write: boolean }
+export interface StockMeta { portalUrl: string | null; accounts: boolean; sites: StockSite[] }
 export interface StockPerson {
   key: string; name: string; sub: string | null; username: string; devices: number; transponders: number; lost: number;
   since: string | null; tickets: string[]; account: AccountState;

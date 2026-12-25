@@ -142,6 +142,30 @@ function TresorRedirect() {
 
 export default function App() {
   const { me } = useAuth();
+  if (me.role === 'admin' && !me.main) {
+    // Admin einer anderen Dienststelle: nur Bereiche, die je Dienststelle getrennt sind. Das Backend weist alles andere ab.
+    return (
+      <AppShell>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/links" element={<Links />} />
+            <Route path="/infrastruktur" element={<Infrastructure />} />
+            {stockRoutes}
+            <Route path="/vault" element={<Vault />} />
+            <Route path="/tresor" element={<TresorRedirect />} />
+            <Route path="/werkzeuge" element={<Tools />} />
+            <Route path="/werkzeuge/:tool" element={<Tools />} />
+            <Route path="/protokoll" element={<Navigate to="/einstellungen/protokoll" replace />} />
+            <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
+            <Route path="/einstellungen/standorte" element={<Settings tab="sites" />} />
+            <Route path="/einstellungen" element={<Navigate to="/einstellungen/standorte" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </AppShell>
+    );
+  }
   if (me.role === 'uhd' || me.role === 'lead' || me.role === 'extern') {
     // UHD und Abteilungsleiter: Startseite, eigene Links, freigegebene Werkzeuge und die Seiten, die ihnen
     // unter Einstellungen → Rollen freigegeben sind. Das Backend weist alles andere ohnehin ab.
@@ -152,7 +176,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
             <Route path="/infrastruktur" element={<Infrastructure />} />
-            <Route path="/links/abteilung" element={me.role === 'extern' ? <Navigate to="/links" replace /> : <Links scope="team" />} />
+            <Route path="/links/abteilung" element={me.role === 'extern' || !me.main ? <Navigate to="/links" replace /> : <Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}

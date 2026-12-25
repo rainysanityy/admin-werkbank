@@ -34,9 +34,9 @@ export const certStep = (days: number): '30' | '14' | '7' | 'abgelaufen' | null 
 export const certLink = (c: Pick<CertRow, 'source' | 'id'>): string =>
   c.source === 'vault' ? `/vault?id=${c.id}` : c.source === 'monitor' ? `/monitore/${c.id}` : `/inventar/server/${c.id}`;
 
-/** Admins sehen Vault-Zertifikate nur von ihren Standorten; Rollen mit der Freigabe „Zertifikats-Ablauf“ sehen wie bisher alle Namen. */
+/** Admins sehen Vault-Zertifikate nur von ihren Dienststellen; Rollen mit der Freigabe „Zertifikats-Ablauf“ sehen sie von ihren Dienststellen, mit der Haupt-Dienststelle alle. */
 export const certVisible = (role: string, param: string) => role === 'admin'
-  ? `(x.site_id IS NULL OR EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = x.site_id AND sa.sub = ${param}))` : `${param}::text IS NOT NULL`;
+  ? `(x.site_id IS NULL OR EXISTS (SELECT 1 FROM site_admins sa WHERE sa.site_id = x.site_id AND sa.sub = ${param}))` : `(x.site_id IS NULL OR EXISTS (SELECT 1 FROM site_members sm JOIN sites s ON s.id = sm.site_id WHERE sm.sub = ${param} AND (s.is_main OR s.id = x.site_id)))`;
 
 export async function certRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   app.get('/api/certs', async (req) => {

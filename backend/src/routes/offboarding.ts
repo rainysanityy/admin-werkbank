@@ -18,6 +18,7 @@ import type { KeycloakAdmin } from '../keycloakAdmin.js';
 import { isoWeek, notify, type Audience } from '../notify.js';
 import { DEFAULT_OFFBOARDING, OFF_OWNERS, OFF_PHASES, type OffTemplateStep } from '../offboardingTemplates.js';
 import type { PageAccess, PageId } from '../pageAccess.js';
+import { HIDDEN, visibleSites } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import { taskPerson } from './tasks.js';
@@ -47,8 +48,8 @@ const metaBody = z.object({
 export type InventoryKind = 'devices' | 'transponders' | 'tasks' | 'recurrences' | 'docs' | 'vault' | 'deputy' | 'oncall' | 'mentor' | 'account';
 export interface Inventory {
   account: { state: 'active' | 'disabled' | 'deleted' | 'unknown' | 'none'; username: string | null; werkbank_role: string | null };
-  devices: { id: string; article: string; serial_no: string; ticket: string; since: string | null }[];
-  transponders: { id: string; number: string; kind: string; status: string; since: string | null }[];
+  devices: { id: string; article: string; serial_no: string; ticket: string; site: string; since: string | null }[];
+  transponders: { id: string; number: string; kind: string; status: string; site: string; since: string | null }[];
   tasks: { id: string; number: number; title: string; status: string; due_date: string | null }[];
   recurrences: { id: string; title: string; next_due: string }[];
   docs: { id: string; title: string; review_due: string | null }[];
@@ -84,15 +85,19 @@ async function namesOf(db: DbClient, o: { person_name: string; person_sub: strin
 
 /** Was die Person noch hat – live aus den übrigen Bereichen */
 export async function inventoryOf(db: DbClient, o: { person_name: string; person_sub: string | null; last_day: string },
-  viewer: { role: string }, kc: KeycloakAdmin | null): Promise<Inventory> {
+  viewer: { role: string; sub?: string }, kc: KeycloakAdmin | null): Promise<Inventory> {
   const sub = o.person_sub;
   const names = await namesOf(db, o);
+  // Andere Dienststellen: gezählt wird alles, damit beim Austritt nichts übersehen wird. Welches Gerät es ist, sehen nur Berechtigte.
+  const readable = viewer.sub ? new Set((await visibleSites(db, { role: viewer.role, sub: viewer.sub })).map((s) => s.id)) : null;
+  const hide = <T extends { site_id?: string }>(rows: T[], blank: (r: T) => Partial<T>): Omit<T, 'site_id'>[] =>
+    rows.map((r) => { const { site_id, ...rest } = !readable || readable.has(r.site_id!) ? r : { ...r, ...blank(r) }; return rest; });
   const [devices, transponders, tasks, recurrences, docs, vault, deputy, oncall, mentor, wb] = await Promise.all([
-    db.query(`SELECT d.id, a.name AS article, d.serial_no, d.assigned_ticket AS ticket, d.assigned_at AS since
+    db.query(`SELECT d.id, a.site_id, a.name AS article, (SELECT s.name FROM sites s WHERE s.id = a.site_id) AS site, d.serial_no, d.assigned_ticket AS ticket, d.assigned_at AS since
         FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id
        WHERE d.status = 'issued' AND (d.assigned_sub = $1 OR (d.assigned_sub IS NULL AND lower(btrim(d.assigned_to)) = ANY($2::text[])))
        ORDER BY d.assigned_at NULLS LAST LIMIT 200`, [sub, names]),
-    db.query(`SELECT id, number, kind, status, issued_at AS since FROM transponders
+    db.query(`SELECT id, site_id, number, kind, status, (SELECT s.name FROM sites s WHERE s.id = site_id) AS site, issued_at AS since FROM transponders
        WHERE status IN ('issued','lost') AND holder <> '' AND (holder_sub = $1 OR (holder_sub IS NULL AND lower(btrim(holder)) = ANY($2::text[])))
        ORDER BY lower(number) LIMIT 200`, [sub, names]),
     sub ? db.query(`SELECT id, number, title, status, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM tasks
@@ -102,7 +107,7 @@ export async function inventoryOf(db: DbClient, o: { person_name: string; person
     db.query(`SELECT d.id, d.title, to_char(d.review_due, 'YYYY-MM-DD') AS review_due FROM docs d
        WHERE (d.owner_sub = $1 OR (d.owner_sub IS NULL AND d.owner <> '' AND lower(btrim(d.owner)) = ANY($2::text[])))
          AND doc_folder_visible(d.folder_id, $3) ORDER BY lower(d.title) LIMIT 200`, [sub, names, viewer.role]),
-    sub ? db.query<{ id: string; name: string; kind: string }>(`SELECT id, name, kind FROM vault_items WHERE owner_sub = $1 ORDER BY lower(name) LIMIT 200`, [sub]) : null,
+    sub ? db.query<{ id: string; site_id: string; name: string; kind: string }>(`SELECT id, site_id, name, kind FROM vault_items WHERE owner_sub = $1 ORDER BY lower(name) LIMIT 200`, [sub]) : null,
     db.query(`SELECT id, person_name, kind, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
        WHERE end_date > $3::date AND (deputy_sub = $1 OR (deputy_sub IS NULL AND deputy_name <> '' AND lower(btrim(deputy_name)) = ANY($2::text[])))
        ORDER BY start_date LIMIT 100`, [sub, names, o.last_day]),
@@ -127,12 +132,12 @@ export async function inventoryOf(db: DbClient, o: { person_name: string; person
   const vaultRows = vault?.rows ?? [];
   const inv: Omit<Inventory, 'open' | 'open_total'> = {
     account,
-    devices: devices.rows as Inventory['devices'],
-    transponders: transponders.rows as Inventory['transponders'],
+    devices: hide(devices.rows, () => ({ article: 'Gerät einer anderen Dienststelle', serial_no: '', ticket: '', site: '' })) as Inventory['devices'],
+    transponders: hide(transponders.rows, () => ({ number: 'Transponder einer anderen Dienststelle', site: '' })) as Inventory['transponders'],
     tasks: (tasks?.rows ?? []) as Inventory['tasks'],
     recurrences: (recurrences?.rows ?? []) as Inventory['recurrences'],
     docs: docs.rows as Inventory['docs'],
-    vault: { count: vaultRows.length, items: viewer.role === 'admin' ? vaultRows : null },
+    vault: { count: vaultRows.length, items: viewer.role === 'admin' ? hide(vaultRows, () => ({ name: HIDDEN })) : null },
     deputy: deputy.rows as Inventory['deputy'],
     oncall: oncall.rows as Inventory['oncall'],
     mentor: mentor.rows as Inventory['mentor'],

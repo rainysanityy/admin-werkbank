@@ -97,7 +97,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     let users;
     if (q.q.length >= 2) users = (await k.searchUsers(q.q, 0, 30)).users;
     else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead, ...m.extern, ...[...m.bastionMembers.values()].flatMap((x) => [...x])])].slice(0, 200).map((id) => k.getUser(id)));
-    const roleGrants = bastionRoles ? await bastionRoles.grants() : [];
+    const viaRole = bastionRoles ? await bastionRoles.viaRole() : () => [];
     const me = mustUser(req);
     const here = await createdHere(users.filter((u) => accessFromGroups(u.id, m.admins, m.uhd, m.lead, m.extern) === 'none'));
     const rows = await Promise.all(users.map(async (u) => {
@@ -105,7 +105,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
       const creds = access !== 'none' ? await k.credentials(u.id).catch(() => []) : [];
       return {
         id: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, email: u.email ?? null,
-        enabled: u.enabled, access, bastion: m.bastionOf(u.id), bastionRole: roleGrants.filter((g) => g.role === access).map((g) => g.app), otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
+        enabled: u.enabled, access, bastion: m.bastionOf(u.id), bastionRole: viaRole(u.id, access), otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
         created: u.createdTimestamp ? new Date(u.createdTimestamp).toISOString() : null,
         deletable: u.id !== me.sub && (access !== 'none' || here.has(u.username)) && !(access === 'admin' && m.admins.size <= 1),
       };
@@ -168,8 +168,10 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     for (const path of bastionRevoked) await k.removeFromGroup(id, path);
     if (bastionRoles && access === 'none') await pool.query('DELETE FROM bastion_role_members WHERE sub = $1', [id]);
     const revokedNames = bastionRevoked.map((p) => p.slice(p.lastIndexOf('/') + 1));
-    // Kein Admin mehr: auch keine Standorte im Vault (bei erneuter Vergabe neu zuordnen)
+    // Kein Admin mehr: auch keine Dienststellen im Vault (bei erneuter Vergabe neu zuordnen)
     if (before === 'admin') await pool.query('DELETE FROM site_admins WHERE sub = $1', [id]);
+    // Admins haben eigene Zuordnungen, ohne Zugang braucht es keine
+    if (access === 'admin' || access === 'none') await pool.query('DELETE FROM site_members WHERE sub = $1', [id]);
     // Neue Rolle: Oberflächen der alten Rolle entziehen, die der neuen vergeben
     const bastionPending = await syncRoles(req);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
@@ -190,7 +192,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     if (!target) throw new HttpError(404, `Oberfläche ${name} gibt es auf dem Bastion nicht`, 'unknown_app');
     const before = m.bastionMembers.get(name)!.has(id);
     if (bastionRoles) {
-      const viaRole = (await bastionRoles.grants()).some((g) => g.app === name && g.role === access);
+      const viaRole = (await bastionRoles.viaRole())(id, access).includes(name);
       if (viaRole && !enabled) throw new HttpError(409, `„${target.title}“ kommt über die Rolle der Person. Entziehen unter Einstellungen → Rollen.`, 'via_role');
       // Einzeln vergeben heißt: Der Abgleich der Rollen darf das Recht nicht mehr entfernen
       if (!viaRole && enabled) await pool.query('DELETE FROM bastion_role_members WHERE sub = $1 AND app = $2', [id, name]);
@@ -289,6 +291,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
               sa AS (DELETE FROM site_admins WHERE sub = $1 RETURNING 1),
               bm AS (DELETE FROM bastion_role_members WHERE sub = $1 RETURNING 1),
+              sm AS (DELETE FROM site_members WHERE sub = $1 RETURNING 1),
               p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),
               k AS (DELETE FROM vault_items WHERE (kind = 'ssh' OR rdp_only) AND owner_sub = $1 RETURNING 1),
               sn AS (DELETE FROM ssh_snippets WHERE owner_sub = $1 RETURNING 1),

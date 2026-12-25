@@ -199,13 +199,14 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     verifySeconds: opts.certRollout?.verifySeconds ?? 120, probe: opts.certRollout?.probe, fetchImpl: opts.certRollout?.fetchImpl,
   });
   await rollout.recover().catch((err) => app.log.warn({ err }, 'cert rollout recover failed'));
-  registerRolloutOverview(app, rollout);
+  registerRolloutOverview(app, opts.pool, rollout);
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
-  await app.register(siteRoutes, { pool: opts.pool });
+  const bastionRoles = opts.bastionRoles ?? (opts.kc && opts.bastion ? new BastionRoles(opts.pool, opts.kc, opts.bastion) : null);
+  // Zuordnung zur Haupt-Dienststelle entscheidet über Rollenfreigaben der Infrastruktur: gleich nachziehen, sonst holt es der regelmäßige Lauf nach
+  await app.register(siteRoutes, { pool: opts.pool, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
-  const bastionRoles = opts.bastionRoles ?? (opts.kc && opts.bastion ? new BastionRoles(opts.pool, opts.kc, opts.bastion) : null);
   await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, bastion: opts.bastion ?? null, bastionRoles, kc: opts.kc ?? null });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });

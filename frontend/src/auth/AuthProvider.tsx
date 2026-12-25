@@ -13,6 +13,10 @@ export interface Me {
   tools?: string[];
   /** Oberflächen hinter dem Bastion, die dieses Konto öffnen darf (sonst null) */
   bastion?: { url: string; apps: { name: string; title: string; url: string }[] } | null;
+  /** Gehört zur Haupt-Dienststelle und sieht die ganze Werkbank. Sonst nur, was je Dienststelle getrennt ist (Backend: siteGate.ts) */
+  main: boolean;
+  /** Mindestens einer Dienststelle zugeordnet */
+  hasSite?: boolean;
 }
 
 const AuthCtx = createContext<{ me: Me } | null>(null);
@@ -79,7 +83,7 @@ export function useAuth(): { me: Me } {
 
 /** Darf die angemeldete Person die Seite sehen bzw. bearbeiten? (Das Backend prüft unabhängig davon.) */
 export function pageLevel(me: Me, page: PageId): PageLevel | null {
-  if (me.role === 'admin') return 'write';
+  if (me.role === 'admin' && me.main) return 'write';
   return me.pages?.[page] ?? null;
 }
 export function useCanEdit(page: PageId): boolean {

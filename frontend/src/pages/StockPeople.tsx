@@ -8,12 +8,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { AccountState, PersonPick, PersonSearch, StockDevice, StockHistoryItem, StockMeta, StockPerson, StockPersonDetail, StockTicket } from '../api/types';
-import { useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
 import { CATEGORY, HandoverDialog } from './Stock';
+import { useStockSite } from './stockSite';
 
 export const EMPTY_PERSON: PersonPick = { name: '', sub: null, username: '' };
 /** Felder für die API (Ausgabe): Name + optional Konto */
@@ -24,7 +24,7 @@ let metaPromise: Promise<StockMeta> | null = null;
 export function useStockMeta(): StockMeta | null {
   const [m, setM] = useState<StockMeta | null>(null);
   useEffect(() => {
-    metaPromise ??= api.get<StockMeta>('/api/stock/meta').catch(() => { metaPromise = null; return { portalUrl: null, accounts: false }; });
+    metaPromise ??= api.get<StockMeta>('/api/stock/meta').catch(() => { metaPromise = null; return { portalUrl: null, accounts: false, sites: [] }; });
     void metaPromise.then(setM);
   }, []);
   return m;
@@ -195,8 +195,10 @@ export function TicketDialog({ ticket, onClose, onPerson }: { ticket: string | n
 export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }: {
   personKey: string | null; onClose: () => void; onChanged: () => void; onTicket: (t: string) => void; onKey: (key: string) => void;
 }) {
-  const canEdit = useCanEdit('lager');
-  const { data, error, reload } = useApi(() => (personKey ? api.get<StockPersonDetail>('/api/stock/people/detail', { key: personKey }) : Promise.resolve(null)), [personKey]);
+  // Die Person kann auch Geräte anderer Dienststellen haben: zurücknehmen nur, was an den eigenen geführt wird
+  const { canEdit: canEditAt, targets, query, site, showSite } = useStockSite();
+  const canEdit = targets.length > 0;
+  const { data, error, reload } = useApi(() => (personKey ? api.get<StockPersonDetail>('/api/stock/people/detail', { key: personKey, ...query }) : Promise.resolve(null)), [personKey, site]);
   const [mode, setMode] = useState<'view' | 'return' | 'link'>('view');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [ticket, setTicket] = useState('');
@@ -208,7 +210,7 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
   const { busy, error: saveErr, save, setError } = useSaver();
   useEffect(() => { setMode('view'); setSel(new Set()); setTicket(''); setNote(''); setSign(true); setSigner(''); setSig(null); setLink(EMPTY_PERSON); setError(null); }, [personKey, setError]);
   if (!personKey) return null;
-  const all = data ? [...data.devices.map((d) => `d:${d.id}`), ...data.transponders.filter((t) => t.status === 'issued' || t.status === 'lost').map((t) => `t:${t.id}`)] : [];
+  const all = data ? [...data.devices.filter((d) => canEditAt(d.site_id)).map((d) => `d:${d.id}`), ...data.transponders.filter((t) => canEditAt(t.site_id)).filter((t) => t.status === 'issued' || t.status === 'lost').map((t) => `t:${t.id}`)] : [];
   const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const devSel = [...sel].filter((k) => k.startsWith('d:')).map((k) => k.slice(2));
   const trSel = [...sel].filter((k) => k.startsWith('t:')).map((k) => k.slice(2));
@@ -228,7 +230,7 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
   return (
     <Dialog open wide title={data?.name || 'Person'} onClose={onClose} closeOnBackdrop={mode === 'view'}
       actions={mode === 'view' ? <>
-        {canEdit && data && !data.sub && (data.devices.length || data.transponders.length) ? <button className="btn text" onClick={() => setMode('link')}><Icon name="link" size={18} /> Mit Konto verknüpfen</button> : null}
+        {canEdit && data && !data.sub && all.length ? <button className="btn text" onClick={() => setMode('link')}><Icon name="link" size={18} /> Mit Konto verknüpfen</button> : null}
         <span className="grow" />
         <button className="btn text" onClick={onClose}>Schließen</button>
         {canEdit && all.length ? <button className="btn filled" onClick={() => { setSel(new Set(all)); setMode('return'); }}><Icon name="return" size={20} /> Zurücknehmen …</button> : null}
@@ -270,8 +272,8 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
             <div className="stack">
               <p className="body-m mt-0">Was kommt zurück? Danach ist alles wieder im Lager (Transponder: im Bestand).</p>
               <div className="stack gap-xs">
-                {data.devices.map((d) => <label key={d.id} className="checkbox"><input type="checkbox" checked={sel.has(`d:${d.id}`)} onChange={() => toggle(`d:${d.id}`)} /> {deviceLine(d)}</label>)}
-                {data.transponders.map((t) => <label key={t.id} className="checkbox"><input type="checkbox" checked={sel.has(`t:${t.id}`)} onChange={() => toggle(`t:${t.id}`)} />
+                {data.devices.filter((d) => all.includes(`d:${d.id}`)).map((d) => <label key={d.id} className="checkbox"><input type="checkbox" checked={sel.has(`d:${d.id}`)} onChange={() => toggle(`d:${d.id}`)} /> {deviceLine(d)}</label>)}
+                {data.transponders.filter((t) => all.includes(`t:${t.id}`)).map((t) => <label key={t.id} className="checkbox"><input type="checkbox" checked={sel.has(`t:${t.id}`)} onChange={() => toggle(`t:${t.id}`)} />
                   <span className="row nowrap"><Icon name="key" size={18} /> <strong>Transponder {t.number}</strong>{t.status === 'lost' ? <span className="chip status tone-error">verloren – wiedergefunden?</span> : null}</span></label>)}
               </div>
               <div className="form-grid two">
@@ -305,7 +307,7 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
                     <table className="data">
                       <thead><tr><th>Gerät</th><th>Seit</th><th>Ticket</th></tr></thead>
                       <tbody>{data.devices.map((d) => (
-                        <tr key={d.id}><td>{deviceLine(d)}</td><td className="nowrap">{fmtDate(d.assigned_at)}</td>
+                        <tr key={d.id}><td>{deviceLine(d)}{showSite ? <div className="body-s muted">{d.site_name}</div> : null}</td><td className="nowrap">{fmtDate(d.assigned_at)}</td>
                           <td>{d.assigned_ticket ? <TicketLink ticket={d.assigned_ticket} onOpen={onTicket} /> : <span className="muted">–</span>}</td></tr>
                       ))}</tbody>
                     </table>
@@ -333,7 +335,8 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
 
 /* ---------------------------------------------------------------- Reiter „Personen“ */
 export default function People() {
-  const { data, error, loading, reload } = useApi(() => api.get<StockPerson[]>('/api/stock/people'), []);
+  const { site, query } = useStockSite();
+  const { data, error, loading, reload } = useApi(() => api.get<StockPerson[]>('/api/stock/people', query), [site]);
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [filter, setFilter] = useState<'all' | 'attention' | 'nolink'>('all');

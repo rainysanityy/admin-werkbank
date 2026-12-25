@@ -7,8 +7,9 @@ import { writeAudit } from '../audit.js';
 import { withTx } from '../db.js';
 import { requireAdmin } from '../toolAccess.js';
 import { forbidden } from '../util.js';
+import { sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
-import { siteAudiences, vaultVisible } from '../sites.js';
+import { auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
@@ -87,17 +88,18 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
   /** Daten der Startseite für eine Rolle. Admins können mit ?als=<rolle> die Sicht einer anderen Rolle laden (Vorgabe gestalten). */
   const build = async (u: AuthUser, role: HomeRole) => {
     const admin = role === 'admin';
-    const pages = admin ? null : await opts.pages.pagesFor(role);
-    const can = (p: keyof NonNullable<typeof pages>) => admin || !!pages?.[p];
-    const aud = [...audiencesFor({ ...u, role }, pages ?? {}), ...await siteAudiences(pool, { role, sub: u.sub })];
+    const pages = admin ? null : u.main ? await opts.pages.pagesFor(role) : sitePages(await opts.pages.pagesFor(role));
+    const can = (p: keyof NonNullable<typeof pages>) => admin ? u.main || p === 'lager' : !!pages?.[p];
+    const aud = [...audiencesFor({ ...u, role }), ...await siteAudiences(pool, { role, sub: u.sub }), ...can('lager') ? await stockAudiences(pool, u) : []];
+    const sites = (await visibleSites(pool, u)).map((s) => s.id);
     const stockQ = Promise.all([
-      pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock ORDER BY available, name LIMIT 10`),
+      pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock AND site_id = ANY($1::uuid[]) ORDER BY available, name LIMIT 10`, [sites]),
       pool.query(`SELECT id::text, article_name, serial_no, kind, quantity, person, ticket, created_by, created_at
-                    FROM stock_movements ORDER BY created_at DESC LIMIT 6`),
+                    FROM stock_movements WHERE site_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT 6`, [sites]),
       pool.query<{ articles: number; devices: number; issued: number }>(
-        `SELECT (SELECT count(*)::int FROM stock_articles) AS articles,
-                (SELECT count(*)::int FROM stock_devices WHERE status = 'stock') AS devices,
-                (SELECT count(*)::int FROM stock_devices WHERE status = 'issued') AS issued`),
+        `SELECT (SELECT count(*)::int FROM stock_articles WHERE site_id = ANY($1::uuid[])) AS articles,
+                count(*) FILTER (WHERE d.status = 'stock')::int AS devices, count(*) FILTER (WHERE d.status = 'issued')::int AS issued
+           FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE a.site_id = ANY($1::uuid[])`, [sites]),
       pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at FROM notifications n
                    WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
@@ -111,7 +113,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       loadRoleLayout(pool, role),
     ]);
     if (!admin) {
-      const tools = await opts.access.allowedFor(role);
+      const tools = (await opts.access.allowedFor(role)).filter((t) => u.main || (SITE_TOOLS as string[]).includes(t));
       const [[low, moves, counts, unread], [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([stockQ, extraQ]);
       const [tasks, monitors] = await Promise.all([
         pages!.aufgaben ? homeTasks(pool, u.sub) : null,
@@ -121,41 +123,45 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
         ]) : null,
       ]);
       return {
-        role, pages, tools, notifications: unread.rows, layout: u.role === role ? await loadLayout(pool, u.sub) : null, role_layout: roleLayout,
+        role, main: u.main, pages, tools, notifications: unread.rows, layout: u.role === role ? await loadLayout(pool, u.sub) : null, role_layout: roleLayout,
         stock: pages!.lager ? { low: low.rows, movements: moves.rows, ...counts.rows[0] } : undefined,
         tasks: tasks ?? undefined,
         monitors: monitors ? monitorSummary(monitors[0].rows, monitors[1].rows) : undefined,
         team_today: team, meetings, team_tasks: teamT, doc_reviews: reviews,
       };
     }
+    const auditF = await auditFilter(pool, u, 1);
     const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout, [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([
       stockQ,
-      pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
-      pool.query(PROBLEMS_SQL),
+      u.main ? pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status') : null,
+      u.main ? pool.query(PROBLEMS_SQL) : null,
       pool.query(`SELECT * FROM (
-                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled
+                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND $2::boolean
                     UNION ALL SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}) x
-                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub]),
+                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, u.main]),
       pool.query<{ hosts: number; subnets: number; vault: number }>(
         `SELECT (SELECT count(*)::int FROM hosts) AS hosts, (SELECT count(*)::int FROM subnets) AS subnets,
                 (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub]),
       pool.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL`),
-      pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log ORDER BY ts DESC LIMIT 8`),
-      readHardeningReport(opts.reportFile),
-      homeTasks(pool, u.sub),
+        `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL
+            AND (created_by = $2 OR EXISTS (SELECT 1 FROM vault_items v WHERE v.id = shares.vault_item_id AND ${vaultVisible('$1')}))`, [u.sub, u.username]),
+      pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log WHERE ${auditF.sql} ORDER BY ts DESC LIMIT 8`, auditF.params),
+      u.main ? readHardeningReport(opts.reportFile) : null,
+      u.main ? homeTasks(pool, u.sub) : undefined,
       loadLayout(pool, u.sub),
       extraQ,
     ]);
     const all = [...(report?.checks ?? []), ...opts.appChecks];
     return {
       role,
-      monitors: monitorSummary(monitors.rows, problems.rows),
+      main: u.main,
+      tools: u.main ? undefined : SITE_TOOLS,
+      monitors: monitors && problems ? monitorSummary(monitors.rows, problems.rows) : undefined,
       certs: certs.rows,
-      inventory: inv.rows[0],
+      inventory: u.main ? inv.rows[0] : undefined,
       shares: { active: shares.rows[0]!.n },
       stock: { low: low.rows, movements: moves.rows, ...counts.rows[0] },
-      hardening: { generatedAt: report?.generatedAt ?? null, ...summarize(all) },
+      hardening: u.main ? { generatedAt: report?.generatedAt ?? null, ...summarize(all) } : undefined,
       audit: audit.rows,
       notifications: unread.rows,
       tasks,

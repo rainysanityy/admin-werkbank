@@ -93,7 +93,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     const jwk = await exportJWK(kp.publicKey); jwk.kid = 't1'; jwk.alg = 'RS256';
     pool = new pg.Pool({ host: HOST, port: Number(process.env.TEST_DB_PORT ?? 5432), database: process.env.TEST_DB_NAME ?? 'werkbank',
       user: 'werkbank_app', password: process.env.TEST_DB_PASSWORD ?? 'apppw', max: 4 });
-    await allSites(pool, `sub-admin-${tag}`);
+    await allSites(pool, ...Object.keys(roleOf).map((w) => `sub-${w}-${tag}`));
     app = await buildApp({
       pool, kc, publicOrigin: ORIGIN, logLevel: 'silent', rateLimitMax: 10_000,
       vaultCrypto: createVaultCrypto(null, parseVaultKeys(`k1:${Buffer.alloc(32, 9).toString('base64')}`), null),
@@ -191,7 +191,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     expect(mine.find((h: any) => h.kind === 'file')).toMatchObject({ actor: 'marek', hostname: `sec-${tag}` });
     expect(mine.find((h: any) => h.kind === 'vault').detail).toContain('Geheimnis angezeigt');
     const n = await pool.query<{ severity: string }>(`SELECT severity FROM notifications WHERE kind = 'honeytoken.hit' AND (title LIKE $1 OR body LIKE $2)`, [`%sec-${tag}%`, `%${tag}%`]);
-    expect(n.rows).toHaveLength(4);
+    expect(n.rows).toHaveLength(5); // der Vault-Treffer geht an die Dienststelle und an die Haupt-Dienststelle
     expect(n.rows.every((x) => x.severity === 'error')).toBe(true);
     // erledigt markieren: einmal, danach 404; löschen darf die Anwendung Treffer nicht ändern
     const hit = mine[0];

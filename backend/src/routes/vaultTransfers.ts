@@ -1,10 +1,10 @@
 /**
- * Austausch zwischen Standorten: ein Vault-Eintrag wird mit Zweck und Frist an einen anderen Standort übergeben.
+ * Austausch zwischen Dienststellen: ein Vault-Eintrag wird mit Zweck und Frist an eine andere Dienststelle übergeben.
  *
  *  - Übergeben lassen sich TLS- und S/MIME-Zertifikate, Kennwörter und Notizen. SSH-Schlüssel und RDP-Zugänge gehören
  *    einer Person und werden nie übergeben.
  *  - Das Paket ist ein eigenes Chiffrat mit eigenem Kontext (transfer:<id>), nicht als Vault-Eintrag lesbar.
- *    Bis zur Annahme sehen beide Standorte nur Name, Art, Zweck, Absender und Frist.
+ *    Bis zur Annahme sehen beide Dienststellen nur Name, Art, Zweck, Absender und Frist.
  *  - Annehmen legt am Zielstandort einen eigenen, neu verschlüsselten Eintrag an. Ausgerollt wird dabei nie etwas.
  *  - Nach Annehmen, Ablehnen, Widerrufen oder Ablauf ist das Paket gelöscht (Bedingung in der Tabelle).
  */
@@ -52,7 +52,7 @@ const expiredError = () => new HttpError(410, 'Die Frist dieser Übergabe ist ab
 
 /** Im Vault-Plugin registriert: gleicher Entsperr-Hook; der Eintrag unter :id muss für die Person sichtbar sein. */
 export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, crypto: VaultCrypto): void {
-  // Mögliche Ziele: aktive Standorte; ohne Admins kann niemand annehmen
+  // Mögliche Ziele: aktive Dienststellen; ohne Admins kann niemand annehmen
   app.get('/api/vault/sites', async (req) => {
     const u = mustUser(req);
     const [mine, all] = await Promise.all([
@@ -74,11 +74,11 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
     if (item.rdp_only || !TRANSFER_KINDS.includes(item.kind)) {
       throw new HttpError(400, 'SSH-Schlüssel und RDP-Zugänge gehören einer Person und lassen sich nicht übergeben.', 'transfer_kind');
     }
-    if (b.to_site === item.site_id) throw new HttpError(400, 'Der Eintrag liegt schon an diesem Standort.', 'transfer_same_site');
+    if (b.to_site === item.site_id) throw new HttpError(400, 'Der Eintrag liegt schon an dieser Dienststelle.', 'transfer_same_site');
     const to = (await pool.query<{ name: string; has_admins: boolean }>(
       'SELECT s.name, EXISTS (SELECT 1 FROM site_admins a WHERE a.site_id = s.id) AS has_admins FROM sites s WHERE s.id = $1 AND s.active', [b.to_site])).rows[0];
-    if (!to) throw new HttpError(400, 'Diesen Standort gibt es nicht, oder er ist nicht aktiv.', 'transfer_site');
-    if (!to.has_admins) throw new HttpError(409, `Am Standort ${to.name} gibt es noch keine Admins, die annehmen könnten.`, 'transfer_no_admins');
+    if (!to) throw new HttpError(400, 'Diese Dienststelle gibt es nicht, oder sie ist nicht aktiv.', 'transfer_site');
+    if (!to.has_admins) throw new HttpError(409, `An der Dienststelle ${to.name} gibt es noch keine Admins, die annehmen könnten.`, 'transfer_no_admins');
 
     const secret = await crypto.unseal(itemId, { keyId: item.enc_key_id, iv: item.enc_iv, tag: item.enc_tag, data: item.enc_data });
     const meta: Meta = {
@@ -99,7 +99,7 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
       });
     await writeAudit(pool, req, { action: 'vault.transfer.create', entityType: 'vault', entityId: itemId,
       details: { name: item.name, transfer: id, from: item.site_name, to: to.name, days: b.days, deleteSource: b.delete_source } });
-    await vaultDecoyCheck(pool, req, itemId, 'An einen anderen Standort übergeben');
+    await vaultDecoyCheck(pool, req, itemId, 'An eine andere Dienststelle übergeben');
     await notify(pool, { audience: `site:${b.to_site}`, kind: 'vault.transfer', severity: 'info', title: `Übergabe von ${item.site_name}: ${item.name}`,
       body: `${u.name || u.username}: ${b.purpose}`, link: LINK, dedupeKey: `transfer:new:${id}` });
     reply.code(201);
@@ -122,8 +122,8 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
   });
 
   /**
-   * Übergabe sperren, prüfen, abschließen. side = welcher Standort entscheiden darf.
-   * Wer nicht zu diesem Standort gehört, bekommt 404 (verrät nicht, dass es die Übergabe gibt).
+   * Übergabe sperren, prüfen, abschließen. side = welche Dienststelle entscheiden darf.
+   * Wer nicht zu dieser Dienststelle gehört, bekommt 404 (verrät nicht, dass es die Übergabe gibt).
    */
   const decide = async <T>(id: string, sub: string, side: 'to_site' | 'from_site', fn: (c: pg.PoolClient, t: TransferRow) => Promise<T>): Promise<{ t: TransferRow; result: T }> => {
     const c = await pool.connect();
@@ -173,7 +173,7 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
     });
     await writeAudit(pool, req, { action: 'vault.transfer.accept', entityType: 'vault', entityId: newId,
       details: { name: t.item_name, transfer: id, from: t.from_name, to: t.to_name, ...(sourceDeleted === null ? {} : { sourceDeleted }) } });
-    if (sourceDeleted) await writeAudit(pool, req, { action: 'vault.delete', entityType: 'vault', entityId: t.source_item_id, details: { name: t.item_name, kind: t.item_kind, transfer: id } });
+    if (sourceDeleted) await writeAudit(pool, req, { action: 'vault.delete', entityType: 'vault', entityId: t.source_item_id, siteId: t.from_site, details: { name: t.item_name, kind: t.item_kind, transfer: id } });
     await notify(pool, { audience: `site:${t.from_site}`, kind: 'vault.transfer', severity: sourceDeleted === false ? 'warning' : 'success', title: `Angenommen von ${t.to_name}: ${t.item_name}`,
       body: `Angenommen von ${by}.${sourceDeleted ? ' Der Eintrag bei euch ist gelöscht.' : sourceDeleted === false ? ' Der Eintrag bei euch wurde nicht gelöscht, weil er geändert wurde oder noch benutzt wird.' : ''}`,
       link: LINK, dedupeKey: `transfer:end:${id}` });
@@ -188,7 +188,7 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
     const by = u.name || u.username;
     const { t } = await decide(id, u.sub, 'to_site', (c) =>
       c.query(`UPDATE vault_transfers SET status = 'declined', ${CLEAR}, decided_by = $2, decided_at = now(), decide_note = $3 WHERE id = $1`, [id, by, note]));
-    await writeAudit(pool, req, { action: 'vault.transfer.decline', entityType: 'vault', entityId: t.source_item_id, details: { name: t.item_name, transfer: id, from: t.from_name, to: t.to_name } });
+    await writeAudit(pool, req, { action: 'vault.transfer.decline', entityType: 'vault', entityId: t.source_item_id, siteId: t.from_site, details: { name: t.item_name, transfer: id, from: t.from_name, to: t.to_name } });
     await notify(pool, { audience: `site:${t.from_site}`, kind: 'vault.transfer', severity: 'warning', title: `Abgelehnt von ${t.to_name}: ${t.item_name}`,
       body: `${by}${note ? `: ${note}` : ' hat die Übergabe abgelehnt.'}`, link: LINK, dedupeKey: `transfer:end:${id}` });
     return { ok: true };
@@ -200,7 +200,7 @@ export function registerTransferRoutes(app: FastifyInstance, pool: pg.Pool, cryp
     const by = u.name || u.username;
     const { t } = await decide(id, u.sub, 'from_site', (c) =>
       c.query(`UPDATE vault_transfers SET status = 'revoked', ${CLEAR}, decided_by = $2, decided_at = now() WHERE id = $1`, [id, by]));
-    await writeAudit(pool, req, { action: 'vault.transfer.revoke', entityType: 'vault', entityId: t.source_item_id, details: { name: t.item_name, transfer: id, from: t.from_name, to: t.to_name } });
+    await writeAudit(pool, req, { action: 'vault.transfer.revoke', entityType: 'vault', entityId: t.source_item_id, siteId: t.from_site, details: { name: t.item_name, transfer: id, from: t.from_name, to: t.to_name } });
     await notify(pool, { audience: `site:${t.to_site}`, kind: 'vault.transfer', severity: 'info', title: `Zurückgezogen von ${t.from_name}: ${t.item_name}`,
       body: `${by} hat die Übergabe zurückgezogen.`, link: LINK, dedupeKey: `transfer:end:${id}` });
     return { ok: true };
@@ -213,7 +213,7 @@ export async function expireTransfers(pool: pg.Pool): Promise<{ expired: number;
     `UPDATE vault_transfers t SET status = 'expired', ${CLEAR}, decided_at = now() FROM sites z
       WHERE z.id = t.to_site AND t.status = 'pending' AND t.expires_at <= now() RETURNING t.id, t.item_name, t.source_item_id, t.from_site, z.name AS to_name`);
   for (const t of rows) {
-    await writeAudit(pool, null, { action: 'vault.transfer.expire', entityType: 'vault', entityId: t.source_item_id, details: { name: t.item_name, transfer: t.id, to: t.to_name } });
+    await writeAudit(pool, null, { action: 'vault.transfer.expire', entityType: 'vault', entityId: t.source_item_id, siteId: t.from_site, details: { name: t.item_name, transfer: t.id, to: t.to_name } });
     await notify(pool, { audience: `site:${t.from_site}`, kind: 'vault.transfer', severity: 'warning', title: `Übergabe abgelaufen: ${t.item_name}`,
       body: `${t.to_name} hat nicht rechtzeitig angenommen. Das Paket ist gelöscht, der Eintrag bei euch bleibt.`, link: LINK, dedupeKey: `transfer:end:${t.id}` });
   }

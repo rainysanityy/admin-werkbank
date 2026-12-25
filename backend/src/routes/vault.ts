@@ -26,7 +26,7 @@ const createBody = z.object({
   url: line(0, 500).default(''),
   description: text(0, 2000).default(''),
   host_id: uuid.nullable().default(null),
-  // Standort; ohne Angabe der erste eigene
+  // Dienststelle; ohne Angabe die erste eigene
   site_id: uuid.optional(),
   tags: z.array(line(1, 40)).max(20).default([]),
   // Kennwort nur für Remotedesktop: danach nie mehr anzeigbar
@@ -93,7 +93,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   app.addHook('preHandler', async (req) => {
     if (req.routeOptions.url === '/api/vault/status') return;
     await assertUnlocked(pool, req, opts.requireUnlock);
-    // Einträge anderer Standorte und RDP-Zugänge anderer Personen gibt es für niemanden sonst (weder anzeigen noch ändern oder löschen)
+    // Einträge anderer Dienststellen und RDP-Zugänge anderer Personen gibt es für niemanden sonst (weder anzeigen noch ändern oder löschen)
     const pid = (req.params as { id?: string } | undefined)?.id;
     if (pid && uuid.safeParse(pid).success && !(await canSeeItem(pool, pid, req.user!.sub))) throw notFound();
   });
@@ -102,7 +102,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
     await claimLegacySshKeys(pool, req, req.user!);
     await claimLegacyRdpCredentials(pool, req, req.user!);
     await claimFirstSites(pool, req, req.user!);
-    // nur Einträge der eigenen Standorte und eigene persönliche Einträge
+    // nur Einträge der eigenen Dienststellen und eigene persönliche Einträge
     return (await pool.query(`${LIST_SQL} WHERE ${vaultVisible('$1')} ORDER BY v.kind, lower(v.name)`, [req.user!.sub])).rows;
   });
 
@@ -148,8 +148,8 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
         b.kind === 'password' && b.rdp_only, hmac, siteId],
     );
     await writeAudit(pool, req, { action: 'vault.create', entityType: 'vault', entityId: id, details: { name: b.name, kind: b.kind, site: siteId, ...(b.kind === 'password' && b.rdp_only ? { rdpOnly: true } : {}), ...(sshPub ? { fingerprint: sshPub.fingerprint } : {}) } });
-    // Neues TLS-Zertifikat: passt es zum Hostnamen eines Ziels und ist neuer, rollt die Werkbank es selbst aus
-    const rollout = b.kind === 'tls' && (secret['privateKey'] !== undefined || secret['p12'] !== undefined)
+    // Neues TLS-Zertifikat: passt es zum Hostnamen eines Ziels und ist neuer, rollt die Werkbank es selbst aus (nur Haupt-Dienststelle, die Ziele gehören zur ganzen Werkbank)
+    const rollout = req.user!.main && b.kind === 'tls' && (secret['privateKey'] !== undefined || secret['p12'] !== undefined)
       ? await opts.rollout.autoAssign(id, req.user!.username, req).catch((err) => { req.log.warn({ err }, 'cert auto rollout failed'); return [] as string[]; })
       : [];
     reply.code(201);
@@ -275,7 +275,7 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
 
   // Bereitstellung für Empfänger ohne Konto (Einmal-Link + PIN); gleicher Entsperr-Hook
   registerShareAdminRoutes(app, pool, crypto, opts.publicOrigin);
-  // Austausch zwischen Standorten
+  // Austausch zwischen Dienststellen
   registerTransferRoutes(app, pool, crypto);
   // Automatisches Ausrollen (Zuweisung Zertifikat → Ziel)
   registerDeployAdminRoutes(app, pool, opts.rollout);

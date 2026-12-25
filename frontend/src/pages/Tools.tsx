@@ -129,7 +129,7 @@ export default function Tools() {
   return (
     <>
       <PageHead title="Werkzeuge" sub={me.role === 'admin' ? 'Helfer für den Admin-Alltag' : 'Für Ihre Rolle freigegebene Werkzeuge'}>
-        {me.role === 'admin' ? <button className="btn tonal" onClick={() => setPerm(true)}><Icon name="shield_lock" size={20} /> Berechtigungen</button> : null}
+        {me.role === 'admin' && me.main ? <button className="btn tonal" onClick={() => setPerm(true)}><Icon name="shield_lock" size={20} /> Berechtigungen</button> : null}
       </PageHead>
       {allowed.length === 0 && pageTools.length === 0 ? <EmptyState icon="apps" title="Noch keine Werkzeuge freigegeben"><p className="muted">Eine Admin-Person kann unter Werkzeuge → Berechtigungen Werkzeuge für Ihre Rolle freigeben.</p></EmptyState> : null}
       <div className="grid cols-3">
@@ -152,7 +152,7 @@ export default function Tools() {
           </Link>
         ))}
       </div>
-      {me.role === 'admin' ? <PermissionsDialog open={perm} onClose={() => setPerm(false)} onSaved={() => { setPerm(false); access.reload(); }} /> : null}
+      {me.role === 'admin' && me.main ? <PermissionsDialog open={perm} onClose={() => setPerm(false)} onSaved={() => { setPerm(false); access.reload(); }} /> : null}
     </>
   );
 }

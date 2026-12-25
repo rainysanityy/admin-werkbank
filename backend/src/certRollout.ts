@@ -19,6 +19,7 @@ import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { writeAudit } from './audit.js';
 import { notify } from './notify.js';
+import { HIDDEN, vaultAudience } from './sites.js';
 import { checkServerCertificate, type CertInfo, type ServerCertCheck } from './pkcs12.js';
 import { activeCertificate, installTlsFiles, restoreTls, snapshotTls, tlsWritable } from './routes/tls.js';
 import { privateKeyPem } from './routes/shares.js';
@@ -167,7 +168,7 @@ export class CertRollout {
       // Vergleich mit dem bisher zugewiesenen bzw. (ohne Zuweisung) dem gerade ausgelieferten Zertifikat
       const { rows } = await this.o.pool.query<{ vault_item_id: string; cert_not_after: Date | null; other_site: boolean }>(
         `SELECT d.vault_item_id, v.cert_not_after, v.site_id <> (SELECT n.site_id FROM vault_items n WHERE n.id = $2) AS other_site FROM cert_deployments d JOIN vault_items v ON v.id = d.vault_item_id WHERE d.target = $1`, [t.name, itemId]);
-      // ein Ziel, das ein Zertifikat eines anderen Standorts nutzt, nie automatisch umstellen
+      // ein Ziel, das ein Zertifikat einer anderen Dienststelle nutzt, nie automatisch umstellen
       if (rows[0]?.other_site) continue;
       let curTo: number | null = rows[0]?.cert_not_after ? rows[0].cert_not_after.getTime() : null;
       if (rows[0]?.vault_item_id === itemId) continue;
@@ -218,7 +219,7 @@ export class CertRollout {
         WHERE r.target = $1 AND r.status = 'ok' ORDER BY r.started_at DESC LIMIT 1`, [target]);
     const p = rows[0];
     if (!p?.prev_vault_item_id || !p.name) throw new HttpError(409, 'Kein vorheriges Zertifikat im Tresor – Zurückrollen ist nicht möglich', 'deploy_no_previous');
-    if (!(await allowed(p.prev_vault_item_id))) throw new HttpError(403, 'Das vorherige Zertifikat gehört einem anderen Standort. Zurückrollen können nur dessen Admins.', 'deploy_site');
+    if (!(await allowed(p.prev_vault_item_id))) throw new HttpError(403, 'Das vorherige Zertifikat gehört einer anderen Dienststelle. Zurückrollen können nur deren Admins.', 'deploy_site');
     await this.assign(target, p.prev_vault_item_id, by);
     return { ...this.start(target, p.prev_vault_item_id, 'rollback', by), name: p.name };
   }
@@ -235,7 +236,7 @@ export class CertRollout {
         details: { target: targetName, name, kind, by, message: short(message, 300) } });
       if (status !== 'waiting') {
         await notify(pool, {
-          audience: 'admin', kind: 'cert.rollout', severity: status === 'ok' ? 'success' : 'error',
+          audience: await vaultAudience(pool, itemId), kind: 'cert.rollout', severity: status === 'ok' ? 'success' : 'error',
           title: status === 'ok' ? `Zertifikat ausgerollt: ${label}` : status === 'rolled_back' ? `Ausrollen zurückgenommen: ${label}` : `Ausrollen fehlgeschlagen: ${label}`,
           body: `${name}: ${message}`, link: '/einstellungen/zertifikat', dedupeKey: `cert.rollout:${id}`,
         }).catch(() => undefined);
@@ -373,24 +374,28 @@ export class CertRollout {
 
   /** Bei Abholung durch das Ziel (Pull): wartenden Vorgang abschließen. */
   async markFetched(target: string, sha256: string): Promise<void> {
-    const { rows } = await this.o.pool.query<{ id: string; item_name: string }>(
+    const { rows } = await this.o.pool.query<{ id: string; item_name: string; vault_item_id: string }>(
       `UPDATE cert_rollouts SET status = 'ok', message = 'Vom Ziel abgeholt.', finished_at = now()
-        WHERE target = $1 AND status = 'waiting' AND sha256 IN ($2, '') RETURNING id, item_name`, [target, sha256]);
+        WHERE target = $1 AND status = 'waiting' AND sha256 IN ($2, '') RETURNING id, item_name, vault_item_id`, [target, sha256]);
     for (const r of rows) {
-      await notify(this.o.pool, { audience: 'admin', kind: 'cert.rollout', severity: 'success', title: `Zertifikat abgeholt: ${target === 'portal' ? 'Service-Portal' : target}`,
+      await notify(this.o.pool, { audience: await vaultAudience(this.o.pool, r.vault_item_id), kind: 'cert.rollout', severity: 'success', title: `Zertifikat abgeholt: ${target === 'portal' ? 'Service-Portal' : target}`,
         body: r.item_name, link: '/einstellungen/zertifikat', dedupeKey: `cert.rollout:${r.id}` }).catch(() => undefined);
     }
   }
 
-  async overview(): Promise<{ targets: (TargetInfo & { assignment: unknown; last: unknown })[]; history: unknown[] }> {
+  /** canSee: Darf der Name dieses Vault-Eintrags gezeigt werden? Sonst nur Ziel, Zeit und Ergebnis. */
+  async overview(canSee: (itemId: string | null) => boolean): Promise<{ targets: (TargetInfo & { assignment: unknown; last: unknown })[]; history: unknown[] }> {
     const targets = await this.targets();
-    const { rows: assign } = await this.o.pool.query(
+    const { rows: assignRows } = await this.o.pool.query(
       `SELECT d.target, d.vault_item_id, v.name, v.cert_sha256, v.cert_not_after, d.assigned_by, d.assigned_at, d.last_fetch_at, d.last_fetch_sha256
          FROM cert_deployments d JOIN vault_items v ON v.id = d.vault_item_id`);
-    const { rows: history } = await this.o.pool.query(
+    const { rows: historyRows } = await this.o.pool.query(
       `SELECT r.id, r.target, r.vault_item_id, r.item_name, r.sha256, r.prev_sha256, r.kind, r.status, r.message, r.started_by, r.started_at, r.finished_at,
               (r.prev_vault_item_id IS NOT NULL AND EXISTS (SELECT 1 FROM vault_items v WHERE v.id = r.prev_vault_item_id)) AS can_rollback
          FROM cert_rollouts r ORDER BY r.started_at DESC LIMIT 50`);
+    const assign = assignRows.map((a) => (canSee(a.vault_item_id) ? a : { ...a, vault_item_id: null, name: HIDDEN, cert_sha256: null, last_fetch_sha256: null, assigned_by: '' }));
+    const history = historyRows.map((h) => (canSee(h.vault_item_id) ? h
+      : { ...h, vault_item_id: null, item_name: HIDDEN, sha256: '', prev_sha256: null, message: '', started_by: '', can_rollback: false }));
     return {
       targets: targets.map((t) => ({ ...t, assignment: assign.find((a: { target: string }) => a.target === t.name) ?? null,
         last: history.find((h: { target: string }) => h.target === t.name) ?? null })),

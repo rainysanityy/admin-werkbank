@@ -6,8 +6,9 @@
  *
  *  - bastion_role_members merkt sich, welche Mitgliedschaft aus einer Rolle stammt. Nur diese werden entfernt;
  *    wer eine Oberfläche einzeln bekommen hat, behält sie.
- *  - Der Abgleich ist wiederholbar und läuft nach jeder Änderung an Rollen und Zugängen sowie alle fünf Minuten
+ *  - Der Abgleich ist wiederholbar und läuft nach jeder Änderung an Rollen, Zugängen und Dienststellen sowie alle fünf Minuten
  *    (neue Mitglieder aus Keycloak, Nachholen nach einem Ausfall).
+ *  - Nur Personen der Haupt-Dienststelle: Andere bekommen Oberflächen nur mit ausdrücklichem Recht (siteGate.ts).
  *  - Admins sind ausgenommen: Oberflächen für Admins vergibt immer eine andere Admin-Person einzeln.
  */
 import type pg from 'pg';
@@ -34,6 +35,16 @@ export class BastionRoles {
     return (await this.pool.query<BastionRoleGrant>('SELECT app, role, granted_by, granted_at FROM bastion_role_grants ORDER BY app, role')).rows;
   }
 
+  /** Oberflächen, die eine Person über ihre Rolle bekommt; für viele Personen einmal laden und mehrfach fragen */
+  async viaRole(): Promise<(sub: string, access: WerkbankAccess) => string[]> {
+    const [grants, main] = await Promise.all([this.grants(), this.mainMembers()]);
+    return (sub, access) => (main.has(sub) ? grants.filter((g) => g.role === access).map((g) => g.app) : []);
+  }
+
+  private async mainMembers(): Promise<Set<string>> {
+    return new Set((await this.pool.query<{ sub: string }>('SELECT m.sub FROM site_members m JOIN sites s ON s.id = m.site_id WHERE s.is_main')).rows.map((r) => r.sub));
+  }
+
   /** Werkbank-Zugang aller Personen mit einer der Rollen (Admin geht vor) */
   async people(): Promise<Map<string, WerkbankAccess>> {
     const [admins, uhd, lead, extern] = await Promise.all([this.kc.groupMemberIds(WERKBANK_GROUPS.admin), this.kc.groupMemberIds(WERKBANK_GROUPS.uhd),
@@ -53,8 +64,8 @@ export class BastionRoles {
     const [grants, tracked] = await Promise.all([this.grants(),
       this.pool.query<{ sub: string; app: string }>('SELECT sub, app FROM bastion_role_members').then((r) => r.rows)]);
     if (!grants.length && !tracked.length) return result;
-    const people = await this.people();
-    const wanted = (sub: string, app: string) => grants.some((g) => g.app === app && g.role === people.get(sub));
+    const [people, viaRole] = await Promise.all([this.people(), this.viaRole()]);
+    const wanted = (sub: string, app: string) => viaRole(sub, people.get(sub) ?? 'none').includes(app);
 
     // Zuerst entziehen
     for (const t of tracked.filter((x) => !wanted(x.sub, x.app))) {
