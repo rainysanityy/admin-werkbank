@@ -54,6 +54,7 @@ const TITLES: Record<string, string> = {
   '/links/abteilung': 'Links der Abteilung',
   '/einstellungen': 'Nutzer',
   '/einstellungen/rollen': 'Rollen',
+  '/einstellungen/standorte': 'Standorte',
   '/einstellungen/haertung': 'Härtung',
   '/einstellungen/statusseite': 'Statusseite',
   '/einstellungen/zertifikat': 'Zertifikat der Werkbank',

@@ -52,6 +52,8 @@ describe('Vault: privater SSH-Schlüssel nicht abrufbar', () => {
       return { rows: [], rowCount: 1 };
     }
     if (sql.includes('FROM vault_items WHERE id')) { const r = items.get(String(p[0])); return { rows: r ? [r] : [], rowCount: r ? 1 : 0 }; }
+    if (sql.includes('FROM sites s JOIN site_admins')) return { rows: [{ id: 'site-1', name: 'Hauptstandort', active: true }], rowCount: 1 };
+    if (sql.startsWith('SELECT 1 FROM vault_items v')) return { rows: [], rowCount: items.has(String(p[0])) ? 1 : 0 };
     return { rows: [], rowCount: 0 };
   } } as unknown as pg.Pool;
   let app: FastifyInstance;

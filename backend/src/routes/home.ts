@@ -8,6 +8,7 @@ import { withTx } from '../db.js';
 import { requireAdmin } from '../toolAccess.js';
 import { forbidden } from '../util.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
+import { siteAudiences, vaultVisible } from '../sites.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
@@ -88,7 +89,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
     const admin = role === 'admin';
     const pages = admin ? null : await opts.pages.pagesFor(role);
     const can = (p: keyof NonNullable<typeof pages>) => admin || !!pages?.[p];
-    const aud = audiencesFor({ ...u, role }, pages ?? {});
+    const aud = [...audiencesFor({ ...u, role }, pages ?? {}), ...await siteAudiences(pool, { role, sub: u.sub })];
     const stockQ = Promise.all([
       pool.query(`SELECT * FROM (${LOW_STOCK_SQL}) x WHERE available < min_stock ORDER BY available, name LIMIT 10`),
       pool.query(`SELECT id::text, article_name, serial_no, kind, quantity, person, ticket, created_by, created_at
@@ -133,11 +134,11 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       pool.query(PROBLEMS_SQL),
       pool.query(`SELECT * FROM (
                     SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled
-                    UNION ALL SELECT 'vault', id, name, cert_not_after FROM vault_items WHERE cert_not_after IS NOT NULL) x
-                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`),
+                    UNION ALL SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}) x
+                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub]),
       pool.query<{ hosts: number; subnets: number; vault: number }>(
         `SELECT (SELECT count(*)::int FROM hosts) AS hosts, (SELECT count(*)::int FROM subnets) AS subnets,
-                (SELECT count(*)::int FROM vault_items) AS vault`),
+                (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL`),
       pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log ORDER BY ts DESC LIMIT 8`),

@@ -19,6 +19,7 @@ import { notify } from '../notify.js';
 import { parsePkcs12 } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
+import { vaultVisible } from '../sites.js';
 import { vaultDecoyCheck } from './honeytokens.js';
 
 export const MAX_PIN_FAILS = 5;
@@ -130,7 +131,8 @@ export function registerShareAdminRoutes(app: FastifyInstance, pool: pg.Pool, cr
     const id = uuid.parse((req.params as { shareId: string }).shareId);
     const { rows } = await pool.query<{ item_name: string; vault_item_id: string | null }>(
       `UPDATE shares SET revoked_at = now(), revoked_by = $2, enc_data = NULL, enc_iv = NULL WHERE id = $1 AND revoked_at IS NULL
-       RETURNING item_name, vault_item_id`, [id, req.user!.username]);
+         AND (created_by = $2 OR EXISTS (SELECT 1 FROM vault_items v WHERE v.id = shares.vault_item_id AND ${vaultVisible('$3')}))
+       RETURNING item_name, vault_item_id`, [id, req.user!.username, req.user!.sub]);
     if (!rows[0]) throw notFound();
     await writeAudit(pool, req, { action: 'share.revoke', entityType: 'vault', entityId: rows[0].vault_item_id ?? id, details: { name: rows[0].item_name, share: id } });
     return { ok: true };

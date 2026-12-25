@@ -211,6 +211,7 @@ export default function App() {
           <Route path="/einstellungen/protokoll" element={<Settings tab="audit" />} />
           <Route path="/einstellungen" element={<Settings />} />
           <Route path="/einstellungen/rollen" element={<Settings tab="roles" />} />
+          <Route path="/einstellungen/standorte" element={<Settings tab="sites" />} />
           <Route path="/startseite/rolle/:role" element={<Home />} />
           <Route path="/einstellungen/haertung" element={<Settings tab="hardening" />} />
           <Route path="/einstellungen/statusseite" element={<Settings tab="status" />} />
