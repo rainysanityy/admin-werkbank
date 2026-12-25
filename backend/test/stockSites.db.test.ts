@@ -74,7 +74,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Lager je Dienststelle', () => {
     expect((await call('ben', 'POST', `/api/sites/${B}/members`, { sub: sub('gina') })).body.error).toBe('site_not_member');
     expect((await call('nina', 'POST', `/api/sites/${B}/members`, { sub: sub('nina') })).status).toBe(403);
     expect((await call('ben', 'POST', `/api/sites/${B}/members`, { sub: sub('nina') })).status).toBe(201);
-    expect((await call('nina', 'GET', '/api/stock/meta')).body.sites).toEqual([{ id: B, name: `Neben ${tag}`, active: true, write: true }]);
+    expect((await call('nina', 'GET', '/api/stock/meta')).body.sites).toEqual([{ id: B, name: `Neben ${tag}`, active: true, main: false, write: true }]);
     expect((await call('olaf', 'GET', '/api/stock/articles')).body).toEqual([]);
   });
 
