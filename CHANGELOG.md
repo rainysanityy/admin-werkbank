@@ -17,6 +17,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Protokoll `user.bastion_grant`/`user.bastion_revoke`; `.env`: `BASTION_URL`, `BASTION_GROUP` (Standard `/Bastion`). BH 1.5, IA 1.3, ISK 1.10, BK 2.2, Rollen 3.1.
 
 ### Geändert
+- **Eigene Dienststelle zuerst:** Server & IPs, Uptime, Lager, Aufgaben, Vault und alle weiteren Seiten mit Auswahl zeigen beim Öffnen die eigene Dienststelle statt *Alle Dienststellen*, bei mehreren Zuordnungen die Haupt-Dienststelle. Eine andere Auswahl gilt, bis die Werkbank neu geladen wird. Uptime nennt Störungen anderer Dienststellen in einem Hinweis; Glocke, Suche und Direktlinks finden weiterhin Einträge aller sichtbaren Dienststellen.
 - **Mitgelieferte SSH-Schnellbefehle:** Abrufe von der Werkbank haben Zeitlimits. Ist sie vom Server aus nicht erreichbar, bricht der Befehl nach Sekunden mit Hinweis auf DNS und Firewall ab, statt zu hängen.
 
 ### Behoben

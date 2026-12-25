@@ -442,6 +442,7 @@ export function RdpSessions() {
 /* ---------------------------------------------------------------- Startseite „RDP“ (eigener Menüpunkt für Admins) */
 export function RdpStart() {
   const mine = useConnectable();
+  const { canEdit } = useSites('server');
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const sessions = useApi(() => api.get<RdpSession[]>('/api/rdp/sessions'), []);
   const status = useApi(() => api.get<RdpStatus>('/api/rdp/status'), []);
@@ -453,10 +454,10 @@ export function RdpStart() {
   const reopen = params.get('verbinden');
   useEffect(() => {
     if (!reopen || !hosts.data) return;
-    const h = hosts.data.find((x) => x.id === reopen && mine(x));
+    const h = hosts.data.find((x) => x.id === reopen && canEdit(x.site_id));
     if (h) setTarget(h);
     setParams((p) => { p.delete('verbinden'); return p; }, { replace: true });
-  }, [reopen, hosts.data, setParams, mine]);
+  }, [reopen, hosts.data, setParams, canEdit]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {

@@ -9,6 +9,7 @@ import type { SearchHit } from '../api/types';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { infraIcon } from '../pages/Infrastructure';
 import { TOOLS } from '../pages/Tools';
+import { ALL_SITES } from '../util/ownSite';
 import { Icon } from './Icon';
 
 interface Entry { key: string; title: string; subtitle: string; icon: string; link: string; group: string }
@@ -118,7 +119,8 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
     if (!e) return;
     onClose();
     if (/^https?:\/\//.test(e.link)) window.open(e.link, '_blank', 'noopener,noreferrer');
-    else nav(e.link);
+    // Treffer mit Filter in der Adresse können zu jeder Dienststelle gehören
+    else nav(e.link, e.link.includes('?') ? { state: ALL_SITES } : undefined);
   };
   const onKey = (ev: React.KeyboardEvent) => {
     if (ev.key === 'ArrowDown') { ev.preventDefault(); setSel((s) => Math.min(entries.length - 1, s + 1)); }
