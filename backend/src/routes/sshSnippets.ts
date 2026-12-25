@@ -8,6 +8,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
+import { requireSite, visibleSites } from '../sites.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 import { SNIPPET_BUILTINS, type BuiltinSnippet } from '../sshSnippetBuiltins.js';
 
@@ -76,14 +77,15 @@ export function registerSshSnippetRoutes(app: FastifyInstance, pool: pg.Pool, ad
     await ensureBuiltins(pool, u.sub);
     const { rows } = await pool.query(
       `SELECT s.id, s.host_id, h.hostname AS host_name, s.name, s.category, s.description, s.command, s.steps, s.chain, s.run, s.pinned, s.confirm, s.sort,
-              s.builtin, s.builtin_rev FROM ssh_snippets s LEFT JOIN hosts h ON h.id = s.host_id
-        WHERE s.owner_sub = $1 AND ($2::uuid IS NULL OR s.host_id IS NULL OR s.host_id = $2) ORDER BY lower(s.category), s.sort, lower(s.name)`, [u.sub, q.host_id ?? null]);
+              s.builtin, s.builtin_rev FROM ssh_snippets s LEFT JOIN hosts h ON h.id = s.host_id AND h.site_id = ANY($3::uuid[])
+        WHERE s.owner_sub = $1 AND ($2::uuid IS NULL OR s.host_id IS NULL OR s.host_id = $2) ORDER BY lower(s.category), s.sort, lower(s.name)`, [u.sub, q.host_id ?? null, (await visibleSites(pool, u)).map((s) => s.id)]);
     return rows;
   });
 
   app.post('/api/ssh/snippets', admin, async (req, reply) => {
     const u = mustUser(req);
     const b = body.parse(req.body);
+    if (b.host_id) await requireSite(pool, req, 'hosts', b.host_id);
     const n = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM ssh_snippets WHERE owner_sub = $1', [u.sub])).rows[0]!.n;
     if (n >= 200) throw new HttpError(409, 'Höchstens 200 Schnellbefehle je Person.', 'ssh_snippets_too_many');
     const { rows } = await pool.query(
@@ -99,6 +101,10 @@ export function registerSshSnippetRoutes(app: FastifyInstance, pool: pg.Pool, ad
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
     const b = body.parse(req.body);
+    // Bezug auf einen Server nur prüfen, wenn er sich ändert (der Server kann inzwischen umgezogen sein)
+    const before = (await pool.query<{ host_id: string | null }>('SELECT host_id FROM ssh_snippets WHERE id = $1 AND owner_sub = $2', [id, u.sub])).rows[0];
+    if (!before) throw notFound();
+    if (b.host_id && b.host_id !== before.host_id) await requireSite(pool, req, 'hosts', b.host_id);
     const { rows } = await pool.query(
       // Mitgelieferter Befehl: nur bei geändertem Inhalt als „angepasst“ markieren (dann kein Nachziehen mehr)
       `UPDATE ssh_snippets SET host_id=$3, name=$4, command=$5, run=$6, confirm=$7, category=$8, pinned=$9, chain=$10, steps=$11, description=$12,

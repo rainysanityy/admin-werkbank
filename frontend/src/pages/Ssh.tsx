@@ -11,11 +11,12 @@ import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { RemoteTabs } from '../components/RemoteAccess';
+import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
 import { vaultUnlockPath } from '../util/vaultReturn';
-import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
+import { ArrangeHint, HostGrid, useConnectable, useHostOrder } from './HostOrder';
 import { compileSteps, useSnippetUi } from './SshSnippets';
 import { agentSetupSteps, clearAgentToken, peekAgentToken, TOKEN_PROMPT } from '../util/agentSetup';
 import { autoValues, fillVars, placeholders } from '../util/snippetVars';
@@ -234,7 +235,7 @@ export function SshTerminalPage() {
   useEffect(() => {
     if (phase !== 'ready' || st?.setup !== 'agent' || agentStarted.current) return;
     agentStarted.current = true;
-    void api.get<{ active: { selfSigned?: boolean } | null; caChain?: { sha256: string } | null }>('/api/admin/tls')
+    void api.get<{ active: { selfSigned?: boolean } | null; caChain?: { sha256: string } | null }>('/api/patches/tls')
       .then((x) => setAgentAsk({ selfSigned: !!x.active?.selfSigned, chain: !!x.caChain }), () => setAgentAsk({ selfSigned: false, chain: false }));
   }, [phase, st?.setup]);
   const runAgentSetup = async (trust: boolean, selfSigned: boolean) => {
@@ -428,7 +429,8 @@ const dur = (a: string | null, b: string | null) => {
 };
 
 export function SshSessions() {
-  const { data, error, loading, reload } = useApi(() => api.get<SshSession[]>('/api/ssh/sessions'), []);
+  const { query, site, showSite, canEdit } = useSites('server');
+  const { data, error, loading, reload } = useApi(() => api.get<SshSession[]>('/api/ssh/sessions', query), [site]);
   const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
   const [play, setPlay] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -453,14 +455,14 @@ export function SshSessions() {
                 <tr key={s.id}>
                   <td title={fmtDateTime(s.created_at)}>{fmtRelative(s.started_at ?? s.created_at)}</td>
                   <td>{s.display_name || s.username}<div className="body-s muted mono">{s.client_ip}</div></td>
-                  <td className="mono"><strong>{s.hostname}</strong><div className="body-s muted">{s.target_ip}:{s.port}</div></td>
+                  <td className="mono"><strong>{s.hostname}</strong><div className="body-s muted">{s.target_ip}:{s.port}</div>{showSite ? <div className="body-s muted">{s.site_name}</div> : null}</td>
                   <td className="mono">{s.login_user}</td>
                   <td>{s.vault_name}</td>
                   <td>{dur(s.started_at, s.ended_at)}</td>
                   <td><span className={`chip status ${SSH_STATE[s.status].tone}`}>{SSH_STATE[s.status].label}</span>{s.end_reason ? <div className="body-s muted">{s.end_reason}</div> : null}</td>
                   <td className="row end">
                     {s.rec_chunks ? <button className="btn text" onClick={() => setPlay(s.id)}><Icon name="player_play" size={18} /> Abspielen</button> : null}
-                    {s.status === 'active' ? <button className="btn text danger-text" onClick={() => void kill(s)}><Icon name="player_stop" size={18} /> Beenden</button> : null}
+                    {s.status === 'active' && canEdit(s.site_id) ? <button className="btn text danger-text" onClick={() => void kill(s)}><Icon name="player_stop" size={18} /> Beenden</button> : null}
                   </td>
                 </tr>
               ))}
@@ -505,6 +507,7 @@ function AgentSetupDialog({ hostname, selfSigned, chain, hasToken, onClose, onRu
 const isWin = (h: HostItem) => /windows/i.test(h.os);
 const sshDefaultSort = (a: HostItem, b: HostItem) => Number(isWin(a)) - Number(isWin(b)) || a.hostname.localeCompare(b.hostname);
 export function SshStart() {
+  const mine = useConnectable();
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const sessions = useApi(() => api.get<SshSession[]>('/api/ssh/sessions'), []);
   const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
@@ -516,10 +519,10 @@ export function SshStart() {
   const [agentFor, setAgentFor] = useState<string | null>(null);
   useEffect(() => {
     if (!reopen || !hosts.data) return;
-    const h = hosts.data.find((x) => x.id === reopen);
+    const h = hosts.data.find((x) => x.id === reopen && mine(x));
     if (h) { setTarget(h); setAgentFor(params.get('agent') === '1' ? h.id : null); }
     setParams((p) => { p.delete('verbinden'); p.delete('agent'); return p; }, { replace: true });
-  }, [reopen, hosts.data, setParams, params]);
+  }, [reopen, hosts.data, setParams, params, mine]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {
@@ -527,18 +530,18 @@ export function SshStart() {
     const out: { host: HostItem; when: string; login: string }[] = [];
     for (const s of sessions.data ?? []) {
       const h = hosts.data?.find((x) => x.id === s.host_id);
-      if (!h || seen.has(h.id)) continue;
+      if (!h || !mine(h) || seen.has(h.id)) continue;
       seen.add(h.id); out.push({ host: h, when: s.started_at ?? s.created_at, login: s.login_user });
       if (out.length >= 6) break;
     }
     return out;
-  }, [sessions.data, hosts.data]);
+  }, [sessions.data, hosts.data, mine]);
   const order = useHostOrder('ssh', hosts.data, sshDefaultSort);
   const [arrange, setArrange] = useState(false);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return order.sorted.filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)));
-  }, [order.sorted, q]);
+    return order.sorted.filter((h) => mine(h) && (!t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t))));
+  }, [order.sorted, q, mine]);
   const favList = list.filter((h) => order.favs.has(h.id));
   const rest = list.filter((h) => !order.favs.has(h.id));
   const first = favList[0] ?? rest[0];
@@ -556,6 +559,7 @@ export function SshStart() {
       </PageHead>
       <RemoteTabs />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
+      <SitePicker page="server" />
       <ErrorBanner error={hosts.error} />
       {recent.length ? (
         <section className="stack-s ssh-recent">

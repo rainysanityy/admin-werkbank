@@ -13,6 +13,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
+import { requireSite, siteScope } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
 
@@ -60,11 +61,11 @@ export const reportBody = z.object({
 }).strict().refine((r) => r.updates_security <= r.updates_total, { message: 'Mehr Sicherheitsupdates als Updates insgesamt', path: ['updates_security'] });
 
 const LIST_SQL = `
-  SELECT h.id AS host_id, h.hostname, host(h.ip) AS ip, h.os, h.environment, h.kind,
+  SELECT h.id AS host_id, h.hostname, host(h.ip) AS ip, h.os, h.environment, h.kind, h.site_id, s.name AS site_name,
          a.token_hint, a.created_at AS agent_since, a.last_seen_at, host(a.last_ip) AS last_ip,
          r.reported_at, r.os_name, r.os_version, r.pkg_manager, r.kernel_running, r.kernel_latest, r.reboot_required,
          r.updates_total, r.updates_security, r.last_update_at, r.uptime_s, r.agent_version, r.security_since
-    FROM hosts h
+    FROM hosts h JOIN sites s ON s.id = h.site_id
     LEFT JOIN patch_agents a ON a.host_id = h.id
     LEFT JOIN patch_reports r ON r.host_id = h.id`;
 
@@ -73,14 +74,15 @@ export interface PatchOptions { pool: pg.Pool; strictIp: boolean; staleHours: nu
 export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Promise<void> {
   const { pool } = opts;
 
-  app.get('/api/patches', async () => {
-    const { rows } = await pool.query(`${LIST_SQL} WHERE h.kind IN ('server','vm') OR a.host_id IS NOT NULL ORDER BY
-      (r.updates_security > 0) DESC NULLS LAST, r.reboot_required DESC NULLS LAST, lower(h.hostname)`);
+  app.get('/api/patches', async (req) => {
+    const { rows } = await pool.query(`${LIST_SQL} WHERE (h.kind IN ('server','vm') OR a.host_id IS NOT NULL) AND h.site_id = ANY($1::uuid[]) ORDER BY
+      (r.updates_security > 0) DESC NULLS LAST, r.reboot_required DESC NULLS LAST, lower(h.hostname)`, [await siteScope(pool, req)]);
     return { hosts: rows, staleHours: opts.staleHours, securityDays: opts.securityDays, strictIp: opts.strictIp };
   });
 
   app.get('/api/patches/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'hosts', id);
     const { rows } = await pool.query(`${LIST_SQL} WHERE h.id = $1`, [id]);
     if (!rows[0]) throw notFound();
     const p = await pool.query<{ packages: unknown; details: unknown }>('SELECT packages, details FROM patch_reports WHERE host_id = $1', [id]);
@@ -91,6 +93,7 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
   app.post('/api/patches/:id/token', { preHandler: requireAdmin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const u = mustUser(req);
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'hosts', id);
     const host = await pool.query<{ hostname: string }>('SELECT hostname FROM hosts WHERE id = $1', [id]);
     if (!host.rows[0]) throw notFound();
     const token = `wbp_${randomBytes(32).toString('base64url')}`;
@@ -107,6 +110,7 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
 
   app.delete('/api/patches/:id/token', { preHandler: requireAdmin }, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'hosts', id);
     const r = await pool.query<{ hostname: string }>(
       'DELETE FROM patch_agents a USING hosts h WHERE a.host_id = $1 AND h.id = a.host_id RETURNING h.hostname', [id]);
     if (!r.rows[0]) throw notFound();
@@ -139,12 +143,12 @@ export async function patchRoutes(app: FastifyInstance, opts: PatchOptions): Pro
 }
 
 /** Agent-Anmeldung (Token je Server, optional nur von der Inventar-IP). Abweisungen werden protokolliert. */
-export async function authenticateAgent(pool: pg.Pool, req: FastifyRequest, strictIp: boolean, action: string): Promise<{ host_id: string; hostname: string; ip: string; clientIp: string }> {
+export async function authenticateAgent(pool: pg.Pool, req: FastifyRequest, strictIp: boolean, action: string): Promise<{ host_id: string; site_id: string; hostname: string; ip: string; clientIp: string }> {
   const h = req.headers.authorization;
   const token = typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7).trim() : '';
   if (!TOKEN_RE.test(token)) throw new HttpError(401, 'Token fehlt oder ist ungültig', 'agent_unauthenticated');
-  const agent = await pool.query<{ host_id: string; hostname: string; ip: string }>(
-    `SELECT a.host_id, h.hostname, host(h.ip) AS ip FROM patch_agents a JOIN hosts h ON h.id = a.host_id WHERE a.token_hash = $1`, [hashToken(token)]);
+  const agent = await pool.query<{ host_id: string; site_id: string; hostname: string; ip: string }>(
+    `SELECT a.host_id, h.site_id, h.hostname, host(h.ip) AS ip FROM patch_agents a JOIN hosts h ON h.id = a.host_id WHERE a.token_hash = $1`, [hashToken(token)]);
   const a = agent.rows[0];
   if (!a) {
     await writeAudit(pool, req, { action, entityType: 'host', entityId: 'unbekannt', outcome: 'denied', details: { reason: 'unknown_token' } });
@@ -161,7 +165,7 @@ export async function authenticateAgent(pool: pg.Pool, req: FastifyRequest, stri
 
 /** Hinweise für die Glocke (stündlicher Job): Sicherheitsupdates über der Frist, Neustart nötig, Agent meldet nicht mehr. */
 export const PATCH_NOTICE_SQL = `
-  SELECT h.id, h.hostname, r.updates_security, r.reboot_required, r.security_since, a.last_seen_at,
+  SELECT h.id, h.site_id, h.hostname, r.updates_security, r.reboot_required, r.security_since, a.last_seen_at,
          (r.security_since IS NOT NULL AND r.security_since < now() - make_interval(days => $1)) AS overdue,
          (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(hours => $2)) AS stale
     FROM patch_agents a JOIN hosts h ON h.id = a.host_id LEFT JOIN patch_reports r ON r.host_id = h.id`;

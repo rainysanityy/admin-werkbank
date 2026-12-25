@@ -2,9 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskLink, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
-import { useAuth, useCanEdit } from '../auth/AuthProvider';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
+import { defaultTarget, SitePicker, SiteSelect, useSites } from '../components/sites';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
 import { ProjectChip, ProjectDialog, Timeline } from './TaskTimeline';
 import { Recurrences } from './TaskRecurrences';
@@ -25,7 +26,7 @@ export const TASK_PRIORITY: Record<TaskPriority, { label: string; tone: string; 
 };
 const FIELD_LABEL: Record<string, string> = {
   title: 'Titel', description: 'Beschreibung', status: 'Status', priority: 'Priorität', assignee: 'Zuständig', due_date: 'Fälligkeit',
-  host: 'Server', monitor: 'Monitor', labels: 'Schlagworte', ticket: 'Ticket', column: 'Spalte', project: 'Projekt', start_date: 'Start',
+  host: 'Server', monitor: 'Monitor', labels: 'Schlagworte', ticket: 'Ticket', column: 'Spalte', project: 'Projekt', start_date: 'Start', site: 'Dienststelle',
 };
 
 /** Tage bis zur Fälligkeit (Kalendertage, lokale Zeit) */
@@ -70,6 +71,12 @@ export function useMeta() {
     ]);
     return { people, labels, hosts, monitors, columns, projects };
   }, []);
+}
+
+/** Nur, was zur Dienststelle der Aufgabe passt; anderes lehnt das Backend ab */
+export function metaAt(meta: Meta | null, site: string | undefined) {
+  const at = <T extends { site_id?: string }>(l: T[] | undefined) => (l ?? []).filter((x) => !site || x.site_id === site);
+  return { people: (meta?.people ?? []).filter((p) => !site || p.sites.includes(site)), hosts: at(meta?.hosts), monitors: at(meta?.monitors), projects: at(meta?.projects) };
 }
 
 export function ProjectSelect({ id, value, projects, onChange }: { id: string; value: string | null; projects: TaskProject[]; onChange: (v: string | null) => void }) {
@@ -175,10 +182,16 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
   const { me } = useAuth();
   const [t, setT] = useState<TaskInput>(EMPTY);
   const [checklist, setChecklist] = useState('');
+  const ctx = useSites('aufgaben');
+  const first = defaultTarget(ctx);
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { if (preset) { setT({ ...EMPTY, ...preset }); setChecklist(''); setError(null); } }, [preset, setError]);
+  useEffect(() => { if (preset) { setT({ ...EMPTY, ...preset, site_id: ctx.targets.some((s) => s.id === preset.site_id) ? preset.site_id : first }); setChecklist(''); setError(null); } }, [preset, first, ctx.targets, setError]);
   if (!preset) return null;
   const set = <K extends keyof TaskInput>(k: K, v: TaskInput[K]) => setT((x) => ({ ...x, [k]: v }));
+  const local = metaAt(meta, t.site_id);
+  // Andere Dienststelle: Bezüge der bisherigen passen dort nicht
+  const setSite = (id: string) => setT((x) => ({ ...x, site_id: id, host_ids: [], monitor_ids: [], project_id: null,
+    assignee_sub: meta?.people.some((p) => p.sub === x.assignee_sub && p.sites.includes(id)) ? x.assignee_sub : null }));
   const submit = () => save(async () => {
     const items = checklist.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30);
     const created = await api.post<TaskItem>('/api/tasks', { ...t, checklist: items });
@@ -193,11 +206,12 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
         <input id="t-title" className="input" value={t.title} maxLength={200} autoFocus onChange={(e) => set('title', e.target.value)}
           placeholder="z. B. Zertifikat für intranet.example.local erneuern"
           onKeyDown={(e) => { if (e.key === 'Enter' && t.title.trim() && !busy) void submit(); }} /></div>
+      <SiteSelect page="aufgaben" id="t-site" value={t.site_id ?? ''} onChange={setSite} />
       <div className="form-grid two">
         <div className="field"><label htmlFor="t-assignee">Zuständig</label>
-          <PersonSelect id="t-assignee" value={t.assignee_sub} people={meta?.people ?? []} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
+          <PersonSelect id="t-assignee" value={t.assignee_sub} people={local.people} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
         <div className="field"><label htmlFor="t-project">Projekt</label>
-          <ProjectSelect id="t-project" value={t.project_id ?? null} projects={meta?.projects ?? []} onChange={(v) => set('project_id', v)} /></div>
+          <ProjectSelect id="t-project" value={t.project_id ?? null} projects={local.projects} onChange={(v) => set('project_id', v)} /></div>
         <div className="field"><label htmlFor="t-start">Start</label>
           <input id="t-start" className="input" type="date" value={t.start_date ?? ''} max={t.due_date ?? undefined} onChange={(e) => set('start_date', e.target.value || null)} /></div>
         <div className="field"><label htmlFor="t-due">Fällig am</label>
@@ -220,8 +234,8 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
       <details className="task-more" open={!!(t.host_ids.length || t.monitor_ids.length || t.labels.length || t.ticket)}>
         <summary>Server, Monitore, Schlagworte, Ticket</summary>
         <div className="form-grid two">
-          <div className="field"><label htmlFor="t-host">Server</label><HostsPicker id="t-host" value={t.host_ids} hosts={meta?.hosts ?? []} onChange={(v) => set('host_ids', v)} /></div>
-          <div className="field"><label htmlFor="t-mon">Monitore</label><MonitorsPicker id="t-mon" value={t.monitor_ids} monitors={meta?.monitors ?? []} onChange={(v) => set('monitor_ids', v)} /></div>
+          <div className="field"><label htmlFor="t-host">Server</label><HostsPicker id="t-host" value={t.host_ids} hosts={local.hosts} known={meta?.hosts.map((h) => ({ id: h.id, name: h.hostname }))} onChange={(v) => set('host_ids', v)} /></div>
+          <div className="field"><label htmlFor="t-mon">Monitore</label><MonitorsPicker id="t-mon" value={t.monitor_ids} monitors={local.monitors} known={meta?.monitors} onChange={(v) => set('monitor_ids', v)} /></div>
           <div className="field"><label htmlFor="t-ticket">Ticket im Service-Portal</label>
             <input id="t-ticket" className="input mono" value={t.ticket} maxLength={60} onChange={(e) => set('ticket', e.target.value)} placeholder="z. B. SR-2026-0142" /></div>
         </div>
@@ -246,10 +260,12 @@ function activityText(a: TaskActivity): ReactNode {
 
 function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta: Meta | null; onClose: () => void; onChanged: () => void }) {
   const { me } = useAuth();
-  const canEdit = useCanEdit('aufgaben');
+  const ctx = useSites('aufgaben');
   const snack = useSnackbar();
   const detail = useApi(() => (id ? api.get<TaskDetail>(`/api/tasks/${id}`) : Promise.resolve(null)), [id]);
   const t = detail.data;
+  const canEdit = !t || ctx.canEdit(t.site_id);
+  const local = metaAt(meta, t?.site_id);
   const [edit, setEdit] = useState(false);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
@@ -268,6 +284,14 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
     await api.put(`/api/tasks/${t.id}`, { ...input(t), ...patch });
     detail.reload(); onChanged();
   }, msg);
+  const changeSite = (id: string) => {
+    const to = ctx.targets.find((s) => s.id === id);
+    if (!t || !to || id === t.site_id) return;
+    const stays = meta?.people.some((p) => p.sub === t.assignee_sub && p.sites.includes(id));
+    const lost = [t.hosts.length ? 'Server' : '', t.monitors.length ? 'Monitore' : '', t.project_id ? 'Projekt' : '', t.assignee_sub && !stays ? 'Zuständigkeit' : ''].filter(Boolean);
+    if (!window.confirm(`Aufgabe #${t.number} mit Kommentaren und Verlauf an „${to.name}“ übergeben?${lost.length ? ` Nicht übernommen: ${lost.join(', ')}.` : ''}`)) return;
+    void update({ site_id: id, host_ids: [], monitor_ids: [], project_id: null, assignee_sub: stays ? t.assignee_sub : null }, `Übergeben an ${to.name}`);
+  };
   const sendComment = () => t && comment.trim() && save(async () => {
     await api.post(`/api/tasks/${t.id}/comments`, { body: comment });
     setComment(''); detail.reload(); onChanged();
@@ -298,13 +322,13 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
   return (
     <Dialog open wide title={t ? `#${t.number} · ${meta?.columns.find((c) => c.id === t.column_id)?.name ?? TASK_STATUS[t.status].label}` : 'Aufgabe'} onClose={onClose} closeOnBackdrop={!edit && !comment}
       actions={<>
-        {t ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
+        {t && canEdit ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
         <span className="grow" />
         {edit ? <>
           <button className="btn text" onClick={() => setEdit(false)}>Abbrechen</button>
           <button className="btn filled" disabled={busy || !title.trim()} onClick={() => void update({ title, description: desc })?.then((ok) => ok && setEdit(false))}>Speichern</button>
         </> : <>
-          {t && t.status !== 'done' ? <button className="btn tonal" disabled={busy} onClick={() => void update({ status: 'done', column_id: null }, 'Als erledigt markiert')}><Icon name="check" size={20} /> Erledigt</button> : null}
+          {t && canEdit && t.status !== 'done' ? <button className="btn tonal" disabled={busy} onClick={() => void update({ status: 'done', column_id: null }, 'Als erledigt markiert')}><Icon name="check" size={20} /> Erledigt</button> : null}
           <button className="btn text" onClick={onClose}>Schließen</button>
         </>}
       </>}>
@@ -324,7 +348,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
               <>
                 <div className="row between task-title-row">
                   <h3 className="headline-s mt-0 mb-0 task-title">{t.title}</h3>
-                  <button className="icon-btn" aria-label="Titel und Beschreibung bearbeiten" title="Bearbeiten" onClick={() => { setTitle(t.title); setDesc(t.description); setEdit(true); }}><Icon name="edit" size={20} /></button>
+                  {canEdit ? <button className="icon-btn" aria-label="Titel und Beschreibung bearbeiten" title="Bearbeiten" onClick={() => { setTitle(t.title); setDesc(t.description); setEdit(true); }}><Icon name="edit" size={20} /></button> : null}
                 </div>
                 <div className="row wrap">
                   <PrioMark p={t.priority} /><DueChip due={t.due_date} status={t.status} />
@@ -332,11 +356,11 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                 </div>
                 {t.description
                   ? <div className="body-m pre task-desc"><Linkified text={t.description} /></div>
-                  : <button className="btn text small task-add-desc" onClick={() => { setTitle(t.title); setDesc(''); setEdit(true); }}><Icon name="add" size={18} /> Beschreibung hinzufügen</button>}
+                  : canEdit ? <button className="btn text small task-add-desc" onClick={() => { setTitle(t.title); setDesc(''); setEdit(true); }}><Icon name="add" size={18} /> Beschreibung hinzufügen</button> : null}
               </>
             )}
 
-            <section className="stack gap-xs" aria-label="Checkliste">
+            <section className="stack gap-xs" aria-label="Checkliste"><fieldset className="bare" disabled={!canEdit}>
               <div className="row between"><strong>Checkliste</strong>{t.checklist.length ? <span className="body-s muted">{done} von {t.checklist.length} erledigt</span> : null}</div>
               {t.checklist.length ? <div className={`meter task-meter w${Math.round((done / t.checklist.length) * 20) * 5}`}><span /></div> : null}
               <ul className="task-checklist">
@@ -353,7 +377,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addItem(); } }} />
                 <button className="btn tonal small" disabled={!newItem.trim() || busy} onClick={() => void addItem()}><Icon name="add" size={18} /> Hinzufügen</button>
               </div>
-            </section>
+            </fieldset></section>
 
             <section className="stack gap-xs" aria-label="Kommentare und Verlauf">
               <div className="row between"><strong>Kommentare {t.comments.length ? `(${t.comments.length})` : ''}</strong>
@@ -373,15 +397,17 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                   </li>
                 ))}
               </ol>
-              <div className="field mb-0">
+              {canEdit ? <><div className="field mb-0">
                 <textarea className="textarea" rows={2} value={comment} maxLength={5000} onChange={(e) => setComment(e.target.value)} aria-label="Kommentar schreiben"
                   placeholder="Kommentar schreiben … (Strg+Enter zum Senden)" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendComment(); }} />
               </div>
-              <div className="row"><span className="grow" /><button className="btn filled small" disabled={!comment.trim() || busy} onClick={() => void sendComment()}><Icon name="send" size={18} /> Kommentieren</button></div>
+              <div className="row"><span className="grow" /><button className="btn filled small" disabled={!comment.trim() || busy} onClick={() => void sendComment()}><Icon name="send" size={18} /> Kommentieren</button></div></> : null}
             </section>
           </div>
 
-          <aside className="task-side stack" aria-label="Eigenschaften">
+          <aside className="task-side stack" aria-label="Eigenschaften"><fieldset className="bare" disabled={!canEdit}>
+            {canEdit && ctx.targets.length > 1 ? <SiteSelect page="aufgaben" id="s-site" value={t.site_id} onChange={changeSite} />
+              : ctx.sites.length > 1 ? <div className="body-m"><Icon name="map_pin" size={16} /> {t.site_name}</div> : null}
             <div className="field"><label htmlFor="s-status">Spalte</label>
               {meta?.columns.length
                 ? <ColumnSelect id="s-status" value={t.column_id} columns={meta.columns} disabled={busy}
@@ -389,13 +415,13 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                 : <select id="s-status" className="select" value={t.status} disabled={busy} onChange={(e) => void update({ status: e.target.value as TaskStatus }, 'Status geändert')}>
                   {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select>}</div>
             <div className="field"><label htmlFor="s-assignee">Zuständig</label>
-              <PersonSelect id="s-assignee" value={t.assignee_sub} people={meta?.people ?? []} me={me.sub} onChange={(v) => void update({ assignee_sub: v }, v ? 'Zugewiesen' : 'Zuständigkeit entfernt')} />
-              {t.assignee_sub !== me.sub ? <button className="btn text small task-take" onClick={() => void update({ assignee_sub: me.sub }, 'Du bist jetzt zuständig')}>Ich übernehme</button> : null}</div>
+              <PersonSelect id="s-assignee" value={t.assignee_sub} people={local.people} me={me.sub} onChange={(v) => void update({ assignee_sub: v }, v ? 'Zugewiesen' : 'Zuständigkeit entfernt')} />
+              {canEdit && t.assignee_sub !== me.sub && local.people.some((p) => p.sub === me.sub) ? <button className="btn text small task-take" onClick={() => void update({ assignee_sub: me.sub }, 'Du bist jetzt zuständig')}>Ich übernehme</button> : null}</div>
             <div className="field"><label htmlFor="s-prio">Priorität</label>
               <select id="s-prio" className="select" value={t.priority} disabled={busy} onChange={(e) => void update({ priority: e.target.value as TaskPriority })}>
                 {(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select></div>
             <div className="field"><label htmlFor="s-project">Projekt</label>
-              <ProjectSelect id="s-project" value={t.project_id} projects={meta?.projects ?? []} onChange={(v) => void update({ project_id: v }, v ? 'Projekt zugeordnet' : 'Projekt entfernt')} /></div>
+              <ProjectSelect id="s-project" value={t.project_id} projects={local.projects} onChange={(v) => void update({ project_id: v }, v ? 'Projekt zugeordnet' : 'Projekt entfernt')} /></div>
             <div className="form-grid two task-dates">
               <div className="field"><label htmlFor="s-start">Start</label>
                 <input id="s-start" className="input" type="date" value={t.start_date ?? ''} max={t.due_date ?? undefined} disabled={busy} onChange={(e) => void update({ start_date: e.target.value || null })} /></div>
@@ -403,11 +429,11 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                 <input id="s-due" className="input" type="date" value={t.due_date ?? ''} min={t.start_date ?? undefined} disabled={busy} onChange={(e) => void update({ due_date: e.target.value || null })} /></div>
             </div>
             <div className="field"><label htmlFor="s-host">Server</label>
-              <HostsPicker id="s-host" value={t.host_ids} hosts={meta?.hosts ?? []} known={t.hosts} disabled={busy} onChange={(v) => void update({ host_ids: v })} />
+              <HostsPicker id="s-host" value={t.host_ids} hosts={local.hosts} known={t.hosts} disabled={busy || !canEdit} onChange={(v) => void update({ host_ids: v })} />
               {t.hosts.length ? <div className="task-link-list body-s">{t.hosts.map((h) => (
                 <Link key={h.id} to={`/aufgaben/liste?host=${h.id}`} onClick={onClose}>Alle Aufgaben zu {h.name}</Link>))}</div> : null}</div>
             <div className="field"><label htmlFor="s-mon">Monitore</label>
-              <MonitorsPicker id="s-mon" value={t.monitor_ids} monitors={meta?.monitors ?? []} known={t.monitors} disabled={busy} onChange={(v) => void update({ monitor_ids: v })} />
+              <MonitorsPicker id="s-mon" value={t.monitor_ids} monitors={local.monitors} known={t.monitors} disabled={busy || !canEdit} onChange={(v) => void update({ monitor_ids: v })} />
               {t.monitors.length ? <div className="task-link-list body-s">{t.monitors.map((m) => (
                 <Link key={m.id} to={`/monitore/${m.id}`}>Monitor „{m.name}“ öffnen</Link>))}</div> : null}</div>
             <div className="field"><label htmlFor="s-ticket">Ticket</label>
@@ -421,7 +447,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
               <dt>Geändert</dt><dd>{fmtRelative(t.updated_at)} von {t.updated_by}</dd>
               {t.done_at ? <><dt>Erledigt</dt><dd>{fmtDateTime(t.done_at)}</dd></> : null}
             </dl>
-          </aside>
+          </fieldset></aside>
         </div>
       )}
     </Dialog>
@@ -433,13 +459,15 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
   t: TaskItem; onOpen: () => void; dragging: boolean; dropBefore: boolean;
   onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: React.DragEvent<HTMLElement>) => void;
 }) {
-  const canEdit = useCanEdit('aufgaben');
+  const ctx = useSites('aufgaben');
+  const canEdit = ctx.canEdit(t.site_id);
   return (
     <article className={`task-card prio-${t.priority} ${dragging ? 'dragging' : ''} ${dropBefore ? 'drop-before' : ''} ${t.status === 'done' ? 'is-done' : ''}`}
       draggable={canEdit} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); onDragStart(); }} onDragEnd={onDragEnd} onDragOver={onDragOver}>
       <button type="button" className="task-card-btn" onClick={onOpen} aria-label={`#${t.number} ${t.title} öffnen`}>
         <div className="task-card-top"><span className="task-no">#{t.number}{t.recurrence_id ? <span className="task-rec" title={`Wiederkehrend: ${t.recurrence_title ?? ''}`}><Icon name="repeat" size={12} /></span> : null}</span><PrioMark p={t.priority} /></div>
         <div className="task-card-title">{t.title}</div>
+        {ctx.showSite ? <div className="body-s muted">{t.site_name}</div> : null}
         {t.labels.length || t.hosts.length || t.monitors.length || t.project_name ? (
           <div className="task-card-tags">
             <ProjectChip name={t.project_name} color={t.project_color} />
@@ -465,14 +493,14 @@ export type LaneMode = 'none' | 'assignee' | 'priority' | 'host' | 'project';
 const LANE_LABEL: Record<LaneMode, string> = { none: 'Keine Bahnen', project: 'Bahnen nach Projekt', assignee: 'Bahnen nach Zuständigen', priority: 'Bahnen nach Priorität', host: 'Bahnen nach Server' };
 /** Was das Ablegen in einer Bahn an der Aufgabe setzt */
 type LanePatch = { assignee_sub?: string | null; priority?: TaskPriority; host_id?: string | null; project_id?: string | null };
-interface Lane { key: string; label: string; icon: string; patch: LanePatch; match: (t: TaskItem) => boolean }
+interface Lane { key: string; label: string; site?: string; icon: string; patch: LanePatch; match: (t: TaskItem) => boolean }
 
 /** Bahnen (Swimlanes) für die gewählte Gruppierung – leere Bahnen nur, wo sie als Ablageziel sinnvoll sind */
-export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson[], meSub: string, hosts: { id: string; hostname: string }[], projects: TaskProject[] = []): Lane[] {
+export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson[], meSub: string, hosts: { id: string; hostname: string; site_id?: string }[], projects: TaskProject[] = []): Lane[] {
   if (mode === 'none') return [{ key: '', label: '', icon: '', patch: {}, match: () => true }];
   if (mode === 'project') {
     return [
-      ...projects.map((p): Lane => ({ key: p.id, label: p.name, icon: 'flag', patch: { project_id: p.id }, match: (t) => t.project_id === p.id })),
+      ...projects.map((p): Lane => ({ key: p.id, label: p.name, site: p.site_id, icon: 'flag', patch: { project_id: p.id }, match: (t) => t.project_id === p.id })),
       { key: '-', label: 'Ohne Projekt', icon: 'flag', patch: { project_id: null }, match: (t) => !t.project_id },
     ];
   }
@@ -496,7 +524,7 @@ export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson
   const ids = [...new Set(tasks.map((t) => t.host_id).filter((x): x is string => !!x))];
   const name = (id: string) => hosts.find((h) => h.id === id)?.hostname ?? tasks.find((t) => t.host_id === id)?.host_name ?? 'Server';
   return [
-    ...ids.sort((a, b) => name(a).localeCompare(name(b), 'de')).map((id): Lane => ({ key: id, label: name(id), icon: 'server', patch: { host_id: id }, match: (t) => t.host_id === id })),
+    ...ids.sort((a, b) => name(a).localeCompare(name(b), 'de')).map((id): Lane => ({ key: id, label: name(id), site: hosts.find((h) => h.id === id)?.site_id, icon: 'server', patch: { host_id: id }, match: (t) => t.host_id === id })),
     { key: '-', label: 'Ohne Server', icon: 'server', patch: { host_id: null }, match: (t) => !t.host_id },
   ];
 }
@@ -507,13 +535,15 @@ export function wipState(count: number, limit: number | null): 'none' | 'ok' | '
   return count > limit ? 'over' : count === limit ? 'full' : 'ok';
 }
 
-function QuickAdd({ column, patch, laneLabel, onAdded }: { column: TaskColumn; patch: LanePatch; laneLabel: string; onAdded: () => void }) {
-  const canEdit = useCanEdit('aufgaben');
+function QuickAdd({ column, patch, laneLabel, laneSite, onAdded }: { column: TaskColumn; patch: LanePatch; laneLabel: string; laneSite?: string; onAdded: () => void }) {
+  const ctx = useSites('aufgaben');
+  const [picked, setPicked] = useState('');
+  const site = laneSite ?? (ctx.targets.some((s) => s.id === picked) ? picked : defaultTarget(ctx));
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const { busy, error, save } = useSaver();
-  const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, column_id: column.id, ...patch }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
-  if (!canEdit) return null;
+  const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, column_id: column.id, ...patch, site_id: site }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
+  if (laneSite ? !ctx.canEdit(laneSite) : !ctx.canCreate) return null;
   if (!open) return <button className="btn text small task-quick" onClick={() => setOpen(true)} aria-label={`Aufgabe in „${column.name}“${laneLabel ? ` für ${laneLabel}` : ''} anlegen`}><Icon name="add" size={18} /> Aufgabe</button>;
   return (
     <div className="task-quick-form stack gap-xs">
@@ -521,6 +551,10 @@ function QuickAdd({ column, patch, laneLabel, onAdded }: { column: TaskColumn; p
       <textarea className="textarea" rows={2} autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="Titel … (Enter speichert)"
         aria-label={`Neue Aufgabe in „${column.name}“`}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }} />
+      {!laneSite && !ctx.site && ctx.targets.length > 1 ? (
+        <select className="select" aria-label="Dienststelle" value={site} onChange={(e) => setPicked(e.target.value)}>
+          {ctx.targets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      ) : null}
       <div className="row"><button className="btn filled small" disabled={busy || !title.trim()} onClick={() => void submit()}>Anlegen</button>
         <button className="btn text small" onClick={() => { setOpen(false); setTitle(''); }}>Abbrechen</button></div>
     </div>
@@ -666,7 +700,7 @@ function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
                         {drag && target && drop?.before === null ? <div className="task-drop-end" aria-hidden="true" /> : null}
                         {!list.length && !drag && !withLanes ? <p className="body-s muted task-col-empty">{c.status === 'done' ? 'Erledigtes der letzten 14 Tage erscheint hier.' : 'Keine Aufgaben'}</p> : null}
                       </div>
-                      {c.status !== 'done' ? <QuickAdd column={c} patch={lane.patch} laneLabel={lane.label} onAdded={onReload} /> : null}
+                      {c.status !== 'done' ? <QuickAdd column={c} patch={lane.patch} laneLabel={lane.label} laneSite={lane.site} onAdded={onReload} /> : null}
                     </>
                   )}
                 </section>
@@ -754,6 +788,7 @@ function ColumnsDialog({ open, columns, tasks, onClose, onSaved }: { open: boole
 /* ---------------------------------------------------------------- Liste */
 type SortKey = 'due' | 'priority' | 'updated' | 'number';
 function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: TaskColumn[]; onOpen: (id: string) => void }) {
+  const { showSite } = useSites('aufgaben');
   const [sort, setSort] = useState<SortKey>('due');
   const list = useMemo(() => [...tasks].sort((a, b) => {
     if (sort === 'number') return b.number - a.number;
@@ -776,6 +811,7 @@ function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: Task
               <tr key={t.id} className={`clickable ${t.status === 'done' ? 'row-muted' : ''}`} tabIndex={0} onClick={() => onOpen(t.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(t.id); }}>
                 <td className="num mono">#{t.number}</td>
                 <td><strong>{t.title}</strong>
+                  {showSite ? <div className="body-s muted">{t.site_name}</div> : null}
                   <div className="row wrap gap-xs task-row-meta">{t.labels.map((l) => <span key={l} className="tag task-label">{l}</span>)}
                     {t.checklist_total ? <span className="task-count"><Icon name="list_check" size={14} /> {t.checklist_done}/{t.checklist_total}</span> : null}
                     {t.comments ? <span className="task-count"><Icon name="chat" size={14} /> {t.comments}</span> : null}</div></td>
@@ -805,11 +841,11 @@ const LANE_KEY = 'wb.tasks.lanes';
 
 export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 'timeline' | 'recurring' }) {
   const { me } = useAuth();
-  const canEdit = useCanEdit('aufgaben');
+  const { site, query, showSite, canCreate: canEdit } = useSites('aufgaben');
   const [params, setParams] = useSearchParams();
   const [showDone, setShowDone] = useState(false);
   const { data, error, loading, reload, setData } = useApi(
-    () => api.get<TaskItem[]>('/api/tasks', { done: view === 'board' ? 'recent' : view === 'timeline' || showDone ? 'all' : 'none' }), [view, showDone]);
+    () => api.get<TaskItem[]>('/api/tasks', { ...query, done: view === 'board' ? 'recent' : view === 'timeline' || showDone ? 'all' : 'none' }), [view, showDone, site]);
   const meta = useMeta();
   const [q, setQ] = useState('');
   const [quick, setQuick] = useState<Quick>('');
@@ -829,11 +865,11 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
   // Deep-Links: ?neu=1&host=…&monitor=… öffnet „Neue Aufgabe“ mit Bezug
   const handled = useRef(false);
   useEffect(() => {
-    if (handled.current || params.get('neu') !== '1') return;
+    if (handled.current || params.get('neu') !== '1' || ((hostFilter || monitorFilter) && !meta.data)) return;
     handled.current = true;
-    setPreset({ host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [], assignee_sub: me.sub });
+    setPreset(presetFor());
     const p = new URLSearchParams(params); p.delete('neu'); setParams(p, { replace: true });
-  }, [params, setParams, hostFilter, monitorFilter, me.sub]);
+  }, [params, setParams, hostFilter, monitorFilter, meta.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = window.setInterval(() => { if (document.visibilityState === 'visible' && !openId && !preset) reload(); }, 60_000);
@@ -866,6 +902,13 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
     setParams(p);
   };
   const clearRef = () => { const p = new URLSearchParams(params); p.delete('host'); p.delete('monitor'); setParams(p); };
+  // Auswahllisten passend zur gewählten Dienststelle; bei „Alle“ mit deren Namen, gleiche Projektnamen gibt es mehrfach
+  const local = metaAt(meta.data, site || undefined);
+  const projectName = (p: TaskProject) => (showSite ? `${p.name} · ${p.site_name}` : p.name);
+  const presetFor = (): Partial<TaskInput> => {
+    const at = hostFilter ? meta.data?.hosts.find((h) => h.id === hostFilter)?.site_id : monitorFilter ? meta.data?.monitors.find((m) => m.id === monitorFilter)?.site_id : undefined;
+    return { assignee_sub: me.sub, host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [], ...(at ? { site_id: at } : {}) };
+  };
   const refName = hostFilter ? meta.data?.hosts.find((h) => h.id === hostFilter)?.hostname : monitorFilter ? meta.data?.monitors.find((m) => m.id === monitorFilter)?.name : null;
   const filtered = !!(q || quick || assignee || prio || label || hostFilter || monitorFilter || projectFilter);
 
@@ -878,15 +921,16 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
   return (
     <>
       <PageHead title="Aufgaben" sub="Was im Team ansteht – auf dem Kanban-Board ziehen, in der Liste sortieren, auf dem Zeitstrahl planen">
-        {canEdit && view !== 'recurring' ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub, host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [] })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
+        {canEdit && view !== 'recurring' ? <button className="btn filled" onClick={() => setPreset(presetFor())}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
       </PageHead>
+      <SitePicker page="aufgaben" />
       <nav className="tabs" aria-label="Ansicht">
         <NavLink to={{ pathname: '/aufgaben', search: params.toString() ? `?${params.toString()}` : '' }} end className="tab"><Icon name="category" size={20} /> Board</NavLink>
         <NavLink to={{ pathname: '/aufgaben/liste', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="list" size={20} /> Liste</NavLink>
         <NavLink to={{ pathname: '/aufgaben/zeitstrahl', search: params.toString() ? `?${params.toString()}` : '' }} className="tab"><Icon name="calendar_time" size={20} /> Zeitstrahl</NavLink>
         <NavLink to="/aufgaben/wiederkehrend" className="tab"><Icon name="repeat" size={20} /> Wiederkehrend</NavLink>
       </nav>
-      {view === 'recurring' ? <Recurrences meta={meta.data} canEdit={canEdit} onOpenTask={setOpen} onCreated={() => { reload(); meta.reload(); }} /> : <>
+      {view === 'recurring' ? <Recurrences meta={meta.data} onOpenTask={setOpen} onCreated={() => { reload(); meta.reload(); }} /> : <>
       <div className="kpi-row task-kpis">
         {kpi('', 'inbox', 'tone-neutral', counts.open, 'offen')}
         {kpi('mine', 'person', 'tone-primary', counts.mine, 'mir zugewiesen')}
@@ -898,13 +942,13 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
           placeholder="Titel, #Nummer, Server, Ticket, Schlagwort …" aria-label="Aufgaben suchen" /></div>
         <select className="select" value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Zuständig">
           <option value="">Alle Zuständigen</option><option value="-">Ohne Zuständige</option>
-          {(meta.data?.people ?? []).map((p) => <option key={p.sub} value={p.sub}>{p.name}{p.sub === me.sub ? ' (ich)' : ''}</option>)}</select>
+          {local.people.map((p) => <option key={p.sub} value={p.sub}>{p.name}{p.sub === me.sub ? ' (ich)' : ''}</option>)}</select>
         <select className="select" value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priorität">
           <option value="">Alle Prioritäten</option>{(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select>
-        {meta.data?.projects.length ? (
+        {local.projects.length ? (
           <select className="select" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} aria-label="Projekt">
             <option value="">Alle Projekte</option><option value="-">Ohne Projekt</option>
-            {meta.data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            {local.projects.map((p) => <option key={p.id} value={p.id}>{projectName(p)}</option>)}</select>
         ) : null}
         {meta.data?.labels.length ? (
           <select className="select" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Schlagwort">
@@ -915,7 +959,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
           <select className="select" value={lane} aria-label="Bahnen (Swimlanes)" onChange={(e) => { const v = e.target.value as LaneMode; setLane(v); localStorage.setItem(LANE_KEY, v); }}>
             {(Object.keys(LANE_LABEL) as LaneMode[]).map((k) => <option key={k} value={k}>{LANE_LABEL[k]}</option>)}</select>
         ) : null}
-        {view === 'board' && me.role === 'admin' ? <button className="btn tonal" onClick={() => setColsOpen(true)}><Icon name="columns" size={20} /> Spalten anpassen</button> : null}
+        {view === 'board' && me.role === 'admin' && me.main ? <button className="btn tonal" onClick={() => setColsOpen(true)}><Icon name="columns" size={20} /> Spalten anpassen</button> : null}
       </div>
       {hostFilter || monitorFilter ? (
         <div className="row wrap"><button className="chip filter" aria-pressed onClick={clearRef}><Icon name="close" size={16} /> {hostFilter ? 'Server' : 'Monitor'}: {refName ?? '…'}</button></div>
@@ -929,11 +973,11 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
         </EmptyState>
       ) : null}
       {data && view === 'timeline' && meta.data ? (
-        <Timeline tasks={list} projects={projectFilter && projectFilter !== '-' ? meta.data.projects.filter((p) => p.id === projectFilter) : projectFilter === '-' ? [] : meta.data.projects}
+        <Timeline tasks={list} projects={projectFilter && projectFilter !== '-' ? local.projects.filter((p) => p.id === projectFilter) : projectFilter === '-' ? [] : local.projects}
           onOpenTask={setOpen} onReload={() => { reload(); meta.reload(); }} onEditProject={(p) => setProjectEdit({ p })} />
       ) : null}
       {data && all.length && view !== 'timeline' && (view === 'list' || meta.data) ? (view === 'board'
-        ? <Board tasks={list} all={all} columns={meta.data!.columns} lanes={buildLanes(lane, list, meta.data!.people, me.sub, meta.data!.hosts, meta.data!.projects)}
+        ? <Board tasks={list} all={all} columns={meta.data!.columns} lanes={buildLanes(lane, list, local.people, me.sub, local.hosts, local.projects.map((p) => ({ ...p, name: projectName(p) })))}
           onOpen={setOpen} onReload={reload} onMoved={(next) => {
           // nur die gefilterten Karten wurden umsortiert – die übrigen bleiben erhalten
           const ids = new Set(next.map((t) => t.id));

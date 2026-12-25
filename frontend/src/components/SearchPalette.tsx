@@ -47,6 +47,10 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'Statusseite', link: '/einstellungen/statusseite', icon: 'settings', admin: true },
 ];
 
+/** Admin-Seiten, die es auch für Admins anderer Dienststellen gibt */
+const SITE_ADMIN = new Set(['/vault', '/einstellungen/protokoll', '/ssh', '/rdp', '/sicherheit', '/sicherheit/patches', '/sicherheit/anmeldungen', '/sicherheit/honeypot',
+  '/sicherheit/ssh-sitzungen', '/sicherheit/rdp-sitzungen']);
+
 const TYPE: Record<string, { label: string; icon: string }> = {
   host: { label: 'Server', icon: 'dns' }, subnet: { label: 'Netze', icon: 'lan' }, monitor: { label: 'Monitore', icon: 'activity' },
   task: { label: 'Aufgaben', icon: 'list_check' }, device: { label: 'Geräte', icon: 'laptop' }, article: { label: 'Lagerartikel', icon: 'package' },
@@ -91,7 +95,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   const entries = useMemo<Entry[]>(() => {
     const needle = q.trim().toLowerCase();
-    const okPage = (p: (typeof PAGES)[number]) => p.bastion ? !!me.bastion?.apps.length : (me.role === 'admin' && (me.main || ['/vault', '/einstellungen/protokoll'].includes(p.link))) || ((!p.admin || (me.role === 'admin' && !!p.page)) && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage))));
+    const okPage = (p: (typeof PAGES)[number]) => p.bastion ? !!me.bastion?.apps.length : (me.role === 'admin' && (me.main || SITE_ADMIN.has(p.link))) || ((!p.admin || (me.role === 'admin' && !!p.page)) && (!p.page || pageLevel(me, p.page) || (p.alsoPage && pageLevel(me, p.alsoPage))));
     const pages = PAGES.filter(okPage)
       .filter((p) => !needle || `${p.title} ${p.words ?? ''}`.toLowerCase().includes(needle))
       .slice(0, needle ? 5 : 8)

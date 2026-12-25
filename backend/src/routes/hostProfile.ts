@@ -57,8 +57,8 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
       [id, opts.securityDays, opts.staleHours])).rows[0] ?? null;
 
     const tasks = pages.aufgaben ? (await pool.query(
-      `SELECT id, number, title, status, priority, assignee_name, due_date FROM tasks WHERE host_ids @> ARRAY[$1::uuid] AND status <> 'done'
-        ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, due_date NULLS LAST, number LIMIT 20`, [id])).rows : null;
+      `SELECT id, number, title, status, priority, assignee_name, due_date FROM tasks WHERE host_ids @> ARRAY[$1::uuid] AND status <> 'done' AND site_id = ANY($2::uuid[])
+        ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, due_date NULLS LAST, number LIMIT 20`, [id, (await visibleSites(pool, u)).map((s) => s.id)])).rows : null;
 
     // Doku: Seiten mit dem Hostnamen oder der IP als Schlagwort oder im Titel
     const docs = pages.doku ? (await pool.query(
@@ -73,16 +73,17 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
       `SELECT x.*, floor(extract(epoch FROM x.not_after - now()) / 86400)::int AS days FROM (${CERT_SQL}) x WHERE x.host_id = $1 AND ${certVisible(u.role, '$2', '$3')} ORDER BY x.not_after`, [id, u.sub, (await visibleSites(pool, u)).map((s) => s.id)]))
       .rows.map((c) => ({ ...c, link: certLink(c) })) : null;
 
-    // Sitzungen nennen Personen und Vault-Einträge: vorerst nur für die Haupt-Dienststelle, wie die Seiten SSH und RDP
-    const sessions = admin && u.main ? {
+    // Sitzungen bleiben bei der Dienststelle, in der sie stattfanden: nach einem Umzug des Servers fehlen die früheren
+    const siteIds = (await visibleSites(pool, u)).map((s) => s.id);
+    const sessions = admin ? {
       ssh: (await pool.query(
         `SELECT id, username, display_name, login_user, vault_name, created_at, started_at, ended_at, end_reason, rec_chunks,
                 CASE WHEN status = 'pending' AND ticket_expires < now() THEN 'expired' ELSE status END AS status
-           FROM ssh_sessions WHERE host_id = $1 ORDER BY created_at DESC LIMIT 5`, [id])).rows,
+           FROM ssh_sessions WHERE host_id = $1 AND site_id = ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 5`, [id, siteIds])).rows,
       rdp: (await pool.query(
         `SELECT id, username, display_name, login_user, vault_name, created_at, started_at, ended_at, end_reason,
                 CASE WHEN status = 'pending' AND ticket_expires < now() THEN 'expired' ELSE status END AS status
-           FROM rdp_sessions WHERE host_id = $1 ORDER BY created_at DESC LIMIT 5`, [id])).rows,
+           FROM rdp_sessions WHERE host_id = $1 AND site_id = ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 5`, [id, siteIds])).rows,
     } : null;
 
     return { host, monitors, maintenance, patch, tasks, docs, certs, sessions, securityDays: opts.securityDays, staleHours: opts.staleHours };

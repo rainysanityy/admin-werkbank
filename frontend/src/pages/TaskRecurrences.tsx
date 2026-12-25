@@ -8,9 +8,10 @@ import type { RecurrenceFreq, RecurrenceInput, TaskPriority, TaskRecurrence } fr
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../components/ui';
+import { defaultTarget, SiteSelect, useSites } from '../components/sites';
 import { fmtDate, fmtRelative } from '../util/format';
 import { addDays, describe, firstDue, upcoming, type Rule } from '../util/recurrence';
-import { HostsPicker, LabelInput, MonitorsPicker, PersonSelect, ProjectSelect, TASK_PRIORITY, TASK_STATUS, type Meta } from './Tasks';
+import { HostsPicker, LabelInput, metaAt, MonitorsPicker, PersonSelect, ProjectSelect, TASK_PRIORITY, TASK_STATUS, type Meta } from './Tasks';
 
 const FREQ_LABEL: Record<RecurrenceFreq, string> = { daily: 'Täglich', weekly: 'Wöchentlich', monthly: 'Monatlich', quarterly: 'Vierteljährlich', yearly: 'Jährlich' };
 const EVERY_UNIT: Record<RecurrenceFreq, [string, string]> = { daily: ['Tag', 'Tage'], weekly: ['Woche', 'Wochen'], monthly: ['Monat', 'Monate'], quarterly: ['Quartal', 'Quartale'], yearly: ['Jahr', 'Jahre'] };
@@ -45,16 +46,22 @@ const ruleOf = (r: RecurrenceInput): Rule => ({ freq: r.freq, every: r.every, we
 
 function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: TaskRecurrence | null; preset: Partial<RecurrenceInput> | null; meta: Meta | null; onClose: () => void; onSaved: () => void }) {
   const { me } = useAuth();
+  const ctx = useSites('aufgaben');
+  const first = defaultTarget(ctx);
   const open = !!edit || !!preset;
   const [r, setR] = useState<RecurrenceInput>(EMPTY);
   const [checklist, setChecklist] = useState('');
   const { busy, error, save, setError } = useSaver();
   useEffect(() => {
     if (!open) return;
-    const base = edit ? { ...EMPTY, ...edit, start_from: null } : { ...EMPTY, assignee_sub: me.sub, ...preset };
+    const base = edit ? { ...EMPTY, ...edit, start_from: null } : { ...EMPTY, site_id: first, assignee_sub: me.sub, ...preset };
     setR(base); setChecklist(base.checklist.join('\n')); setError(null);
-  }, [open, edit, preset, me.sub, setError]);
+  }, [open, edit, preset, me.sub, first, setError]);
   const set = <K extends keyof RecurrenceInput>(k: K, v: RecurrenceInput[K]) => setR((x) => ({ ...x, [k]: v }));
+  const local = metaAt(meta, r.site_id);
+  // Andere Dienststelle: Bezüge der bisherigen passen dort nicht
+  const setSite = (id: string) => setR((x) => ({ ...x, site_id: id, host_ids: [], monitor_ids: [], project_id: null,
+    assignee_sub: meta?.people.some((p) => p.sub === x.assignee_sub && p.sites.includes(id)) ? x.assignee_sub : null }));
   const monthly = r.freq === 'monthly' || r.freq === 'quarterly' || r.freq === 'yearly';
   const valid = !!r.title.trim() && (r.freq !== 'weekly' || !!r.weekday) && (!monthly || !!r.month_day || (!!r.month_week && !!r.weekday));
   // Vorschau: bei unverändertem Rhythmus die gespeicherte nächste Fälligkeit, sonst neu berechnet ab „Beginnt ab“ oder heute
@@ -67,7 +74,7 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
   if (!open) return null;
   const submit = () => save(async () => {
     const body = { ...r, checklist: checklist.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30) };
-    const clean = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, body[k as keyof RecurrenceInput]]));
+    const clean = { ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, body[k as keyof RecurrenceInput]])), site_id: r.site_id };
     if (edit) await api.put(`/api/tasks/recurrences/${edit.id}`, { ...clean, version: edit.version });
     else await api.post('/api/tasks/recurrences', clean);
     onSaved();
@@ -82,13 +89,15 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
         <div className="row wrap gap-xs rec-presets" role="group" aria-label="Vorschläge">
           <span className="label-m muted">Vorschlag:</span>
           {RECURRENCE_PRESETS.map((p) => (
-            <button key={p.id} type="button" className="chip-btn small" onClick={() => { const v = { ...EMPTY, assignee_sub: r.assignee_sub, ...p.v }; setR(v); setChecklist((v.checklist ?? []).join('\n')); }}>
+            <button key={p.id} type="button" className="chip-btn small" onClick={() => { const v = { ...EMPTY, site_id: r.site_id, assignee_sub: r.assignee_sub, ...p.v }; setR(v); setChecklist((v.checklist ?? []).join('\n')); }}>
               <Icon name={p.icon} size={14} /> {p.name}</button>
           ))}
         </div>
       ) : null}
       <div className="field"><label htmlFor="rc-title">Was ist regelmäßig zu tun? <span className="req">*</span></label>
         <input id="rc-title" className="input" value={r.title} maxLength={200} autoFocus onChange={(e) => set('title', e.target.value)} placeholder="z. B. Zertifikate prüfen" /></div>
+
+      <SiteSelect page="aufgaben" id="rc-site" value={r.site_id ?? ''} onChange={setSite} />
 
       <fieldset className="card outlined rec-rule">
         <legend className="title-s">Rhythmus</legend>
@@ -145,7 +154,7 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
 
       <div className="form-grid two">
         <div className="field"><label htmlFor="rc-assignee">Zuständig</label>
-          <PersonSelect id="rc-assignee" value={r.assignee_sub} people={meta?.people ?? []} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
+          <PersonSelect id="rc-assignee" value={r.assignee_sub} people={local.people} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
         <div className="field"><label htmlFor="rc-prio">Priorität</label>
           <select id="rc-prio" className="select" value={r.priority} onChange={(e) => set('priority', e.target.value as TaskPriority)}>
             {(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select></div>
@@ -157,9 +166,9 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
       <details className="task-more" open={!!(r.host_ids.length || r.monitor_ids.length || r.project_id || r.labels.length)}>
         <summary>Projekt, Server, Monitore, Schlagworte</summary>
         <div className="form-grid two">
-          <div className="field"><label htmlFor="rc-project">Projekt</label><ProjectSelect id="rc-project" value={r.project_id} projects={meta?.projects ?? []} onChange={(v) => set('project_id', v)} /></div>
-          <div className="field"><label htmlFor="rc-host">Server</label><HostsPicker id="rc-host" value={r.host_ids} hosts={meta?.hosts ?? []} onChange={(v) => set('host_ids', v)} /></div>
-          <div className="field"><label htmlFor="rc-mon">Monitore</label><MonitorsPicker id="rc-mon" value={r.monitor_ids} monitors={meta?.monitors ?? []} onChange={(v) => set('monitor_ids', v)} /></div>
+          <div className="field"><label htmlFor="rc-project">Projekt</label><ProjectSelect id="rc-project" value={r.project_id} projects={local.projects} onChange={(v) => set('project_id', v)} /></div>
+          <div className="field"><label htmlFor="rc-host">Server</label><HostsPicker id="rc-host" value={r.host_ids} hosts={local.hosts} onChange={(v) => set('host_ids', v)} /></div>
+          <div className="field"><label htmlFor="rc-mon">Monitore</label><MonitorsPicker id="rc-mon" value={r.monitor_ids} monitors={local.monitors} onChange={(v) => set('monitor_ids', v)} /></div>
         </div>
         <div className="field"><label>Schlagworte</label><LabelInput value={r.labels} onChange={(v) => set('labels', v)} suggestions={meta?.labels ?? []} /></div>
       </details>
@@ -167,10 +176,11 @@ function RecurrenceDialog({ edit, preset, meta, onClose, onSaved }: { edit: Task
   );
 }
 
-export function Recurrences({ meta, canEdit, onOpenTask, onCreated }: { meta: Meta | null; canEdit: boolean; onOpenTask: (id: string) => void; onCreated: () => void }) {
+export function Recurrences({ meta, onOpenTask, onCreated }: { meta: Meta | null; onOpenTask: (id: string) => void; onCreated: () => void }) {
   const { me } = useAuth();
   const snack = useSnackbar();
-  const { data, error, loading, reload } = useApi(() => api.get<TaskRecurrence[]>('/api/tasks/recurrences'), []);
+  const { site, query, showSite, canCreate, canEdit } = useSites('aufgaben');
+  const { data, error, loading, reload } = useApi(() => api.get<TaskRecurrence[]>('/api/tasks/recurrences', query), [site]);
   const [edit, setEdit] = useState<TaskRecurrence | null>(null);
   const [preset, setPreset] = useState<Partial<RecurrenceInput> | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -189,14 +199,14 @@ export function Recurrences({ meta, canEdit, onOpenTask, onCreated }: { meta: Me
     <section className="stack" aria-label="Wiederkehrende Aufgaben">
       <div className="row wrap between">
         <p className="body-m muted mt-0 mb-0">Die Werkbank legt diese Aufgaben selbst im Kanban an (Spalte „Offen“), zum eingestellten Termin und so viele Tage vorher wie angegeben.</p>
-        {canEdit ? <button className="btn filled" onClick={() => setPreset({})}><Icon name="repeat" size={20} /> Neue wiederkehrende Aufgabe</button> : null}
+        {canCreate ? <button className="btn filled" onClick={() => setPreset({})}><Icon name="repeat" size={20} /> Neue wiederkehrende Aufgabe</button> : null}
       </div>
       <ErrorBanner error={error ?? err} />
       {loading && !data ? <ListSkeleton /> : null}
       {data && !list.length ? (
         <EmptyState icon="repeat" title="Noch keine wiederkehrenden Aufgaben">
           <p className="body-m muted">Zum Beispiel die monatliche Zertifikatsprüfung oder der Backup-Restore-Test.</p>
-          {canEdit ? <div className="row wrap gap-xs">{RECURRENCE_PRESETS.slice(0, 3).map((p) => <button key={p.id} className="btn tonal" onClick={() => setPreset(p.v)}><Icon name={p.icon} size={18} /> {p.name}</button>)}</div> : null}
+          {canCreate ? <div className="row wrap gap-xs">{RECURRENCE_PRESETS.slice(0, 3).map((p) => <button key={p.id} className="btn tonal" onClick={() => setPreset(p.v)}><Icon name={p.icon} size={18} /> {p.name}</button>)}</div> : null}
         </EmptyState>
       ) : null}
       <ul className="rec-list">
@@ -209,6 +219,7 @@ export function Recurrences({ meta, canEdit, onOpenTask, onCreated }: { meta: Me
                 {r.priority === 'high' || r.priority === 'urgent' ? <span className={`chip ${TASK_PRIORITY[r.priority].tone}`}>{TASK_PRIORITY[r.priority].label}</span> : null}
                 {r.labels.map((l) => <span key={l} className="tag task-label">{l}</span>)}</div>
               <div className="body-s muted rec-meta">
+                {showSite ? <span><Icon name="map_pin" size={14} /> {r.site_name}</span> : null}
                 <span><Icon name="calendar_time" size={14} /> {r.rule_text}</span>
                 {r.active ? <span><Icon name="alarm" size={14} /> nächste: <strong>{fmtDate(r.next_due)}</strong>{r.lead_days ? ` (Karte ab ${fmtDate(r.next_create)})` : ''}</span> : null}
                 <span><Icon name="person" size={14} /> {r.assignee_name ?? 'ohne Zuständige'}</span>
@@ -226,7 +237,7 @@ export function Recurrences({ meta, canEdit, onOpenTask, onCreated }: { meta: Me
                 {r.skipped_count ? <span className="muted" title="Die letzte Aufgabe war noch offen oder die Werkbank lief nicht">{r.skipped_count}× übersprungen{r.last_skipped_due ? ` (zuletzt ${fmtDate(r.last_skipped_due)})` : ''}</span> : null}
               </div>
             </div>
-            {canEdit ? (
+            {canEdit(r.site_id) ? (
               <div className="row nowrap rec-acts">
                 <button className="btn text small" onClick={() => void runNow(r)} title="Jetzt eine Aufgabe für die nächste Fälligkeit anlegen"><Icon name="add" size={18} /> Jetzt anlegen</button>
                 <button className="icon-btn small" onClick={() => void toggle(r)} title={r.active ? 'Pausieren' : 'Fortsetzen'} aria-label={r.active ? `${r.title} pausieren` : `${r.title} fortsetzen`}>

@@ -89,9 +89,10 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Server und Uptime je Dienststelle'
     expect((await call('hugo', 'DELETE', `/api/subnets/${net}`)).status).toBe(403);
     expect((await call('hugo', 'POST', '/api/hosts', host('neu', '10.97.0.12', A))).status).toBe(403);
     expect((await call('anna', 'POST', '/api/hosts', host('neu', '10.97.0.12', H))).status).toBe(403);
-    // Steckbrief ohne Aufgaben, Doku und Sitzungen, solange diese Bereiche nicht getrennt sind
+    // Steckbrief ohne Doku, solange dieser Bereich nicht getrennt ist
     const profile = (await call('anna', 'GET', `/api/hosts/${h}/profile`)).body;
-    for (const k of ['tasks', 'docs', 'sessions']) expect(profile[k] ?? null).toBeNull();
+    expect(profile.tasks).toEqual([]);
+    expect(profile.docs ?? null).toBeNull();
     // Suche, Startseite und Protokoll
     const search = async (who: string) => ((await call(who, 'GET', `/api/search?q=${tag}`)).body.results as Row[]).map((r) => r.id);
     expect(await search('ben')).toEqual([]);

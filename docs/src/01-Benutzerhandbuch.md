@@ -118,7 +118,7 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 | Person einer Dienststelle zugeordnet oder entfernt, neue Dienststelle aus dem Portal, neue Person ohne Dienststelle | Admins der Haupt-Dienststelle; bei Zuordnungen auch die Admins der Dienststelle |
 | Lager knapp oder leer | Admins und UHD der Dienststelle |
 | Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD der Dienststelle |
-| Abweichungen bei der Server-Härtung | Admins |
+| Abweichungen bei der Härtung, auffällige Anmeldungen, Honeypot-Treffer, überfällige Updates, geänderte Host-Schlüssel und RDP-Zertifikate eines Servers | Admins der Dienststelle und der Haupt-Dienststelle |
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
 Meldungen werden nach 90 Tagen gelöscht.
@@ -199,6 +199,16 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 
+## Aufgaben je Dienststelle
+
+Jede Aufgabe, jedes Projekt und jede wiederkehrende Aufgabe gehört zu einer **Dienststelle**. Oben wählt man, welche man sieht; bei *Alle Dienststellen* steht der Name an jeder Karte. Zur Auswahl stehen je Aufgabe nur Zuständige, Projekte, Server und Monitore dieser Dienststelle.
+
+* **Ansehen und ändern:** Die Haupt-Dienststelle sieht alle Aufgaben und ändert nur dort, wo man eingetragen ist. Alle anderen sehen nur ihre eigenen.
+* **Übergeben:** Wer an mehreren Dienststellen eingetragen ist, ändert rechts in der Aufgabe das Feld **Dienststelle**. Kommentare, Checkliste und Verlauf gehen mit; Server, Monitore und Projekt entfallen, die zuständige Person bleibt nur, wenn sie auch dort eingetragen ist.
+* **Spalten des Boards** gelten für alle Dienststellen. Ändern können sie nur Admins der Haupt-Dienststelle.
+* **Umgezogener Server:** Kommt ein Server zu einer anderen Dienststelle, verschwindet er aus den Aufgaben der bisherigen. Nur Aufgaben der Haupt-Dienststelle zeigen ihn weiter.
+* Aus **Besprechungen** übernommene Aufgaben gehören zur Haupt-Dienststelle.
+
 ## Wiederkehrende Aufgaben
 
 Regelmäßige Arbeiten wie die monatliche Zertifikatsprüfung, den Restore-Test oder den Patchday legt man einmal als **wiederkehrende Aufgabe** an; die Werkbank stellt sie dann zum richtigen Zeitpunkt selbst als Karte ins Board. Der Reiter **Wiederkehrend** (`/aufgaben/wiederkehrend`) listet alle Regeln mit Rhythmus, nächster Fälligkeit, zuletzt angelegter Aufgabe und Zähler.
@@ -239,7 +249,7 @@ Die Glocke meldet sich, wenn
 
 * dir jemand eine Aufgabe **zuweist**,
 * jemand eine Aufgabe **kommentiert**, für die du zuständig bist oder die du angelegt hast,
-* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei allen Admins.
+* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei den Admins der Dienststelle und der Haupt-Dienststelle.
 
 Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben nach Fälligkeit und die Zahl der offenen, überfälligen und noch nicht verteilten Aufgaben im Team.
 
@@ -985,7 +995,11 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 | Vault | nur eigene Dienststellen | nur eigene Dienststellen |
 | Protokoll | alles | nur Einträge der eigenen Dienststelle und eigene Handlungen |
 | Öffentliche Statusseite | verwalten und Wartungen ankündigen | – |
-| SSH, RDP, Patch-Stand, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
+| SSH und RDP (Admins) | Sitzungen und Aufzeichnungen aller ansehen, verbinden und beenden nur bei eigener Zuordnung | nur eigene Server und Sitzungen |
+| Patch-Stand, Härtung, Anmeldungen, Honeypot (Admins) | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Aufbewahrung der Aufzeichnungen, Zugriffsprüfung | verwalten | – |
+| Aufgaben, Projekte, wiederkehrende Aufgaben | alle ansehen, ändern nur bei eigener Zuordnung; Spalten des Boards einstellen | nur eigene |
+| Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
 | Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
 
 Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
@@ -1000,7 +1014,13 @@ Vorhandene Server ordnet man über **Netze → Bearbeiten → Dienststelle** zu:
 
 ![Netz mit seinen Servern in eine andere Dienststelle verschieben](../screenshots/239-netz-verschieben.png)
 
-**Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore und Wartungsfenster zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
+**SSH, RDP und Sicherheit je Dienststelle:** Verbinden geht nur zu Servern der eigenen Dienststellen. Eine Sitzung bleibt bei der Dienststelle, in der sie stattfand, auch wenn der Server später umzieht. Patch-Stand, Härtungsbericht und Anmeldungen wandern dagegen mit dem Server mit, samt der bisherigen Einträge. Ein Honeypot-Konto der Haupt-Dienststelle gilt auf allen Servern, jedes andere nur auf den eigenen; die anderen sehen es nicht in ihrer Liste, einen Treffer auf ihrem Server aber schon.
+
+Hat ein Server dieselbe IP-Adresse wie ein Server der Haupt-Dienststelle, lehnt die Werkbank SSH und RDP dorthin ab, denn sie erreicht unter einer Adresse nur einen Rechner.
+
+![Patch-Stand aller Dienststellen](../screenshots/139-sicherheit-patch-stand.png)
+
+**Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore, Wartungsfenster, Sitzungen und Honeypots zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 
 **Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
 
@@ -1434,7 +1454,7 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 **In der Detailansicht:**
 
 * **Im Lager zurücknehmen** öffnet *Lager → Personen* mit der Person; dort geht die **Sammelrücknahme** mit einer Unterschrift.
-* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
+* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Übertragen werden nur Aufgaben der Dienststellen, an denen beide eingetragen sind; der Rest bleibt in der Liste. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
 * **Konto sperren** (nur Admins) sperrt das Keycloak-Konto und beendet alle Sitzungen, für Werkbank und Service-Portal. Entsperren geht unter *Einstellungen → Nutzer*.
 * Vault-Einträge löschen Admins im **Vault**; andere Rollen sehen nur die Anzahl, keine Namen.
 

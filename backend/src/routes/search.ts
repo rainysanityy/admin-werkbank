@@ -53,8 +53,8 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
     if (pages.aufgaben) {
       run(`SELECT 'task' AS type, id::text, title, concat_ws(' · ', '#' || number, nullif(ticket, ''), status, assignee_name) AS subtitle,
                   '/aufgaben?id=' || id AS link
-             FROM tasks WHERE title ILIKE $1 OR ticket ILIKE $1 OR number::text = ltrim($2, '#') OR array_to_string(labels, ' ') ILIKE $1
-            ORDER BY (status = 'done'), updated_at DESC LIMIT ${PER_TYPE}`, [like, q]);
+             FROM tasks WHERE site_id = ANY($3::uuid[]) AND (title ILIKE $1 OR ticket ILIKE $1 OR number::text = ltrim($2, '#') OR array_to_string(labels, ' ') ILIKE $1)
+            ORDER BY (status = 'done'), updated_at DESC LIMIT ${PER_TYPE}`, [like, q, sites]);
     }
     if (pages.lager) {
       run(`SELECT 'device' AS type, d.id::text, a.name AS title, concat_ws(' · ', 'SN ' || d.serial_no, nullif(d.assigned_to, ''),

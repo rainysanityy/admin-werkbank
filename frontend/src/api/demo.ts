@@ -7,6 +7,7 @@ import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, RolesAdmin, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
+import { demoTaskCtx } from './demoTaskSites';
 import { demoRecurrences, demoRecurringSoon } from './demoRecurring';
 import type { CalEntry, DocItem, MeetingSummary } from './types';
 import type { AccountState, CertEntry, HygieneItem, HygieneReport, StockHistoryItem, StockPerson, StockPersonDetail, StockTicket, TaskItem } from './types';
@@ -379,6 +380,7 @@ function seedHandovers() {
 /** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
 const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
 const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine }));
+demoTaskCtx({ sites: demoSites().map((x) => x.id), ...(isNord ? { sub: 'p4', name: 'Tom Muster' } : { sub: 'demo', name: 'Max Beispiel' }) });
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
     const ds = DEVICES.filter((d) => d.article_id === a.id);
@@ -804,7 +806,7 @@ function demoHygiene(): HygieneReport {
 function demoProfile(id: string) {
   const h = HOSTS.find((x) => x.id === id);
   if (!h) throw Object.assign(new Error('Nicht gefunden'), { status: 404 });
-  const pages = isNord ? { uptime: 'write', aufgaben: undefined, doku: undefined } : demoPages();
+  const pages = isNord ? { uptime: 'write', aufgaben: 'write', doku: undefined } : demoPages();
   const admin = demoRole === 'admin';
   const parts = demoProfileParts(h, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
   const monitors = MONITORS.filter((m) => m.host_id === id).map((m) => ({ id: m.id, name: m.name, kind: m.kind, target: m.target, port: m.port, status: m.status,
@@ -815,7 +817,7 @@ function demoProfile(id: string) {
   return {
     host: h, monitors: pages.uptime ? monitors : null, maintenance: pages.uptime ? parts.maintenance : null, patch: parts.patch,
     tasks: pages.aufgaben ? tasks : null, docs: pages.doku ? parts.docs : null, certs: admin ? demoCerts().filter((c) => c.host_id === id) : null,
-    sessions: admin && !isNord ? parts.sessions : null, securityDays: 7, staleHours: 48,
+    sessions: admin ? parts.sessions : null, securityDays: 7, staleHours: 48,
   };
 }
 
@@ -837,7 +839,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/home' && isNord) {
     const mon = ofSite(MONITORS);
     const ok = new Set(demoSites().map((x) => x.id)); const s = stockArticles().filter((x) => ok.has(x.site_id)); const d = DEVICES.filter((x) => ok.has(x.site_id));
-    return { role: 'admin', main: false, tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
+    return { role: 'admin', main: false, tasks: demoHomeTasks(), tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
       inventory: { hosts: ofSite(HOSTS).length, subnets: ofSite(SUBNETS).length, vault: ofSite(VAULT).length },
       monitors: { total: mon.length, up: mon.filter((x) => x.status === 'up').length, warn: mon.filter((x) => x.status === 'warn').length, down: 0, pending: 0, paused: 0,
         problems: mon.filter((x) => x.status === 'warn').map((x) => ({ id: x.id, name: x.name, group_name: x.group_name, status: x.status, status_since: x.status_since, last_message: x.last_message })) },
@@ -879,7 +881,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/notifications/read-all') { myNotices().forEach((n) => { n.read = true; }); return { ok: true }; }
   let m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
   if (m) { const n = NOTICES.find((x) => x.id === m![1]); if (n) n.read = true; return { ok: true }; }
-  if (path === '/api/admin/tls' && method === 'GET') {
+  if ((path === '/api/admin/tls' || path === '/api/patches/tls') && method === 'GET') {
     const active = { subject: 'CN=werkbank.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:werkbank.example.local',
       serialNumber: '5F3A19C2D7E04B11', validFrom: ago(1440 * 120), validTo: inDays(245), daysRemaining: 245,
       fingerprint256: 'A1:7C:3E:90:4B:D2:18:6F:0E:55:C9:21:8A:47:B3:F0:62:1D:9E:84:CB:05:73:AF:12:6E:D8:39:40:B7:E5:2C', key: 'ECDSA P-384', selfSigned: false,
@@ -1091,7 +1093,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
   if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole); if (l !== undefined) return r(l); }
   if (path.startsWith('/api/security/') || path.startsWith('/api/access-reviews')) {
-    const sx = demoSecurity(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, checks: HOST_CHECKS });
+    const sq = new URLSearchParams(url.split('?')[1] ?? ''); const at = sq.get('site');
+    const sx = demoSecurity(method, path, sq, body, { all: HOSTS, hosts: ofSite(HOSTS, at), sites: at ? [at] : demoSites().map((x) => x.id), checks: HOST_CHECKS });
     if (sx !== undefined) return r(sx);
   }
   if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (t !== undefined) return r(t); }
@@ -1100,7 +1103,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     if (f !== undefined) return r(f);
   }
   if (path.startsWith('/api/whiteboards')) { const w = await demoWhiteboard(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (w !== undefined) return r(w); }
-  if (path.startsWith('/api/tasks/recurrences')) { const rr = demoRecurrences(method, path, body); if (rr !== undefined) return r(rr); }
+  if (path.startsWith('/api/tasks/recurrences')) { const rr = demoRecurrences(method, path, body, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (rr !== undefined) return r(rr); }
   if (path.startsWith('/api/tasks')) { const t = demoTasks(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (t !== undefined) return r(t); }
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
   if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {
@@ -1158,7 +1161,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead', bastion: demoBastionFor('lead') }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern', bastion: demoBastionFor('extern') }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },

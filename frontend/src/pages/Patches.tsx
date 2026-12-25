@@ -9,6 +9,7 @@ import { api, saveBlob } from '../api/client';
 import type { PatchDetail, PatchHost, PatchList, PatchPackage, PatchSeverity } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 
@@ -36,15 +37,16 @@ const isWindows = (h: PatchHost) => h.pkg_manager === 'windows' || /windows/i.te
 
 function InstallHelp({ token, host }: { token: string; host: PatchHost }) {
   const origin = window.location.origin;
+  const { me } = useAuth();
   // Vorläufiges Zertifikat erkennen: curl/Invoke-WebRequest auf dem Zielserver würden es ablehnen
-  const tls = useApi(() => api.get<{ active: { selfSigned: boolean } | null; caChain?: TlsChain | null }>('/api/admin/tls'), []);
+  const tls = useApi(() => api.get<{ active: { selfSigned: boolean } | null; caChain?: TlsChain | null }>('/api/patches/tls'), []);
   const selfSigned = Boolean(tls.data?.active?.selfSigned);
   const chain = tls.data?.caChain ?? null;
   const certWarning = selfSigned ? (
     <div className="banner tone-warning"><Icon name="alert_triangle" /><div>
       Die Werkbank nutzt noch das <strong>vorläufige selbstsignierte Zertifikat</strong>. curl bzw. PowerShell auf dem Zielserver lehnen es ab
-      („self-signed certificate“). Zuerst unter <Link to="/einstellungen/zertifikat">Einstellungen → Zertifikat</Link> das
-      PKI-Zertifikat (.p12) hochladen, dann diese Befehle ausführen.
+      („self-signed certificate“). {me.main ? <>Zuerst unter <Link to="/einstellungen/zertifikat">Einstellungen → Zertifikat</Link> das
+      PKI-Zertifikat (.p12) hochladen, dann diese Befehle ausführen.</> : 'Bitte die Haupt-Dienststelle, zuerst das PKI-Zertifikat der Werkbank hochzuladen.'}
     </div></div>
   ) : null;
   if (isWindows(host)) {
@@ -149,12 +151,14 @@ function Cves({ list }: { list: string[] }) {
 }
 
 function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: () => void; onChanged: () => void }) {
-  const { me } = useAuth();
+  const sites = useSites('server');
   const snack = useSnackbar();
   const { data, error, reload } = useApi(() => api.get<PatchDetail>(`/api/patches/${hostId}`), [hostId]);
   const [token, setToken] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [onlySec, setOnlySec] = useState(false);
+  // Token und Einrichtung nur für die eigene Dienststelle
+  const canEdit = !!data && sites.canEdit(data.site_id);
   const nav = useNavigate();
   // Per SSH einrichten: Token (neu) erzeugen, nur im Speicher des Tabs merken, Verbindungsdialog öffnen; das Terminal erledigt den Rest
   const viaSsh = async () => {
@@ -189,11 +193,11 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
   return (
     <Dialog open wide title={data ? `Patch-Stand ${data.hostname}` : 'Patch-Stand'} onClose={onClose}
       actions={<>
-        {me.role === 'admin' && data?.token_hint ? <button className="btn text danger-text" onClick={() => void revoke()}><Icon name="plug_off" size={20} /> Token widerrufen</button> : null}
+        {canEdit && data.token_hint ? <button className="btn text danger-text" onClick={() => void revoke()}><Icon name="plug_off" size={20} /> Token widerrufen</button> : null}
         <span className="grow" />
-        {me.role === 'admin' ? <button className="btn tonal" onClick={() => void issue()}><Icon name="key" size={20} /> {data?.token_hint ? 'Token erneuern' : 'Agent einrichten'}</button> : null}
+        {canEdit ? <button className="btn tonal" onClick={() => void issue()}><Icon name="key" size={20} /> {data?.token_hint ? 'Token erneuern' : 'Agent einrichten'}</button> : null}
         {/* nur solange kein Token existiert (nach dem Widerrufen wieder); ein gerade erzeugtes Token hat den Knopf im Token-Kasten */}
-        {me.role === 'admin' && data && !isWindows(data) && !data.token_hint ? (
+        {canEdit && !isWindows(data) && !data.token_hint ? (
           <button className="btn filled" onClick={() => void viaSsh()} title="Token erzeugen, per SSH verbinden, Zertifikat vertrauen und Agent installieren – das Token wird automatisch eingegeben">
             <Icon name="terminal" size={20} /> Per SSH einrichten</button>
         ) : null}
@@ -278,7 +282,7 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
           ) : null}
           {!data.token_hint && !data.reported_at ? (
             <EmptyState icon="plug" title="Für diesen Server ist noch kein Agent eingerichtet">
-              {me.role === 'admin' ? <p className="body-m muted">„Agent einrichten“ erzeugt ein Token und zeigt die Befehle für Linux bzw. Windows.</p> : null}
+              {canEdit ? <p className="body-m muted">„Agent einrichten“ erzeugt ein Token und zeigt die Befehle für Linux bzw. Windows.</p> : null}
             </EmptyState>
           ) : null}
         </div>
@@ -288,7 +292,8 @@ function PatchDialog({ hostId, onClose, onChanged }: { hostId: string; onClose: 
 }
 
 export default function Patches() {
-  const { data, error, loading, reload } = useApi(() => api.get<PatchList>('/api/patches'), []);
+  const { query, site, showSite } = useSites('server');
+  const { data, error, loading, reload } = useApi(() => api.get<PatchList>('/api/patches', query), [site]);
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -333,7 +338,7 @@ export default function Patches() {
               {rows.map(({ h, s }) => (
                 <tr key={h.host_id} className="clickable" tabIndex={0} onClick={() => setOpen(h.host_id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(h.host_id); }}>
                   <td><span className={`chip status ${STATE[s].tone}`}><Icon name={STATE[s].icon} size={16} /> {STATE[s].label}</span></td>
-                  <td className="mono"><strong>{h.hostname}</strong><div className="body-s muted">{h.ip}</div></td>
+                  <td className="mono"><strong>{h.hostname}</strong><div className="body-s muted">{h.ip}</div>{showSite ? <div className="body-s muted">{h.site_name}</div> : null}</td>
                   <td>{[h.os_name, h.os_version].filter(Boolean).join(' ') || h.os || <span className="muted">–</span>}</td>
                   <td>{h.updates_total ?? '–'}</td>
                   <td>{h.updates_security ? <strong className="err-text">{h.updates_security}</strong> : h.updates_security ?? '–'}

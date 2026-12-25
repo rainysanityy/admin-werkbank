@@ -22,7 +22,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
-import { notify } from '../notify.js';
+import { notifySite } from '../notify.js';
 import { probeRdpCert, RdpProbeError, type RdpCert } from '../rdpProbe.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, notFound, uuid } from '../util.js';
@@ -30,7 +30,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { parseCidrs } from './ssh.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerHostOrder } from './hostOrder.js';
-import { canSeeItem, vaultVisible } from '../sites.js';
+import { assertOwnTarget, canSeeItem, requireSite, siteScope, vaultVisible, visibleSites } from '../sites.js';
 import { claimLegacyRdpCredentials } from '../sshOwner.js';
 import { vaultDecoyCheck } from './honeytokens.js';
 
@@ -154,7 +154,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     await writeAudit(pool, req, { action: previous ? 'rdp.cert.replace' : 'rdp.cert.accept', entityType: 'host', entityId: hostId,
       details: { host: hostname, sha256: cur.sha256, mode, subject: cur.subject, ...(previous ? { previous: previous.sha256 } : {}) } });
     if (previous && mode === 'confirmed') {
-      await notify(pool, { audience: 'admin', kind: 'rdp.cert', severity: 'warning', title: `RDP: neues Zertifikat für ${hostname} bestätigt`,
+      await notifySite(pool, (await pool.query<{ site_id: string }>('SELECT site_id FROM hosts WHERE id = $1', [hostId])).rows[0]!.site_id, { kind: 'rdp.cert', severity: 'warning', title: `RDP: neues Zertifikat für ${hostname} bestätigt`,
         body: `${u.name || u.username} hat ein geändertes RDP-Zertifikat bestätigt (neu ${cur.sha256.slice(0, 23)}…, vorher ${previous.sha256.slice(0, 23)}…). Falls das nicht geplant war (Zertifikatserneuerung), prüfen.`,
         link: `/inventar?host=${hostId}`, dedupeKey: `rdp:cert:${hostId}:${cur.sha256}` });
     }
@@ -170,21 +170,23 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     await claimLegacyRdpCredentials(pool, req, u);
     // Nur EIGENE Zugänge: eigene RDP-Zugänge und selbst angelegte Kennwörter (werden bei der ersten Nutzung zum RDP-Zugang)
     const { rows } = await pool.query(
-      `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name, v.rdp_only FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id
+      `SELECT v.id, v.name, v.username, v.host_id, h.hostname AS host_name, v.rdp_only FROM vault_items v LEFT JOIN hosts h ON h.id = v.host_id AND h.site_id = ANY($3::uuid[])
         WHERE v.kind = 'password' AND 'password' = ANY(v.secret_fields)
           AND ((v.rdp_only AND v.owner_sub = $1) OR (NOT v.rdp_only AND lower(v.created_by) = lower($2) AND ${vaultVisible('$1')}))
-        ORDER BY v.rdp_only DESC, lower(v.name)`, [u.sub, u.username]);
+        ORDER BY v.rdp_only DESC, lower(v.name)`, [u.sub, u.username, (await visibleSites(pool, u)).map((s) => s.id)]);
     return rows;
   });
 
   // Zertifikat: gespeichert + aktuell vom Server (für den Verbinden-Dialog)
   app.get('/api/rdp/cert/:hostId', { ...admin, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const hostId = uuid.parse((req.params as { hostId: string }).hostId);
+    await requireSite(pool, req, 'hosts', hostId);
     const q = z.object({ port: z.coerce.number().int().min(1).max(65535).default(3389), probe: z.enum(['0', '1']).default('1') }).parse(req.query);
     const host = await loadHost(hostId);
     const pin = await loadPin(hostId);
     if (q.probe === '0') return { pinned: pin, current: null, state: pin ? 'ok' : 'new', error: null };
     try {
+      await assertOwnTarget(pool, hostId);
       const cur = await doProbe(host, q.port);
       return { pinned: pin, current: cur, state: decideCert(pin, cur), error: null };
     } catch (e) {
@@ -195,8 +197,10 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
   // Fingerabdruck bestätigen: nur wenn er dem Zertifikat entspricht, das der Server JETZT zeigt
   app.post('/api/rdp/cert/:hostId', { ...admin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const hostId = uuid.parse((req.params as { hostId: string }).hostId);
+    await requireSite(pool, req, 'hosts', hostId);
     const b = certBody.parse(req.body);
     const host = await loadHost(hostId);
+    await assertOwnTarget(pool, hostId);
     const cur = await doProbe(host, b.port);
     if (cur.sha256 !== b.sha256) throw new HttpError(409, 'Der Server zeigt inzwischen ein anderes Zertifikat. Bitte neu prüfen.', 'rdp_cert_moved');
     const pin = await loadPin(hostId);
@@ -207,6 +211,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
 
   app.delete('/api/rdp/cert/:hostId', admin, async (req) => {
     const hostId = uuid.parse((req.params as { hostId: string }).hostId);
+    await requireSite(pool, req, 'hosts', hostId);
     const { rows } = await pool.query<{ sha256: string }>('DELETE FROM rdp_certs WHERE host_id = $1 RETURNING sha256', [hostId]);
     await writeAudit(pool, req, { action: 'rdp.cert.reset', entityType: 'host', entityId: hostId, details: { removed: rows.map((r) => r.sha256) } });
     return { removed: rows.length };
@@ -217,11 +222,13 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     if (!enabled) throw new HttpError(503, 'Das RDP-Gateway ist nicht eingerichtet (secrets/werkbank_rdpgw_token).', 'rdp_disabled');
     await assertUnlocked(pool, req, opts.requireUnlock);
     const b = startBody.parse(req.body);
+    const site = await requireSite(pool, req, 'hosts', b.host_id);
     const host = await loadHost(b.host_id);
     if (allow && !allow.check(host.ip, isIPv4(host.ip) ? 'ipv4' : 'ipv6')) {
       await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'host', entityId: b.host_id, outcome: 'denied', details: { reason: 'target_not_allowed', ip: host.ip } });
       throw new HttpError(403, `Ziel ${host.ip} liegt nicht in RDP_ALLOW_CIDR.`, 'rdp_target_denied');
     }
+    await assertOwnTarget(pool, b.host_id);
     type Cred = { name: string; kind: string; fields: string[]; rdp_only: boolean; owner_sub: string | null; created_by: string | null };
     const loadCred = async () => (await pool.query<Cred>('SELECT name, kind, secret_fields AS fields, rdp_only, owner_sub, created_by FROM vault_items WHERE id = $1', [b.vault_id])).rows[0];
     let cred = await loadCred();
@@ -268,10 +275,10 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
     const ticket = `wbr_${randomBytes(32).toString('base64url')}`;
     await pool.query(
       `INSERT INTO rdp_sessions (id, ticket_hash, ticket_expires, sub, sid, username, display_name, host_id, hostname, target_ip, port, login_user, login_domain,
-                                 vault_id, vault_name, client_ip, cert_sha256, width, height, dpi, rec_key_id, rec_key_iv, rec_key_tag, rec_key_data)
-       VALUES ($1,$2, now() + interval '30 seconds', $3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+                                 vault_id, vault_name, client_ip, cert_sha256, width, height, dpi, rec_key_id, rec_key_iv, rec_key_tag, rec_key_data, site_id)
+       VALUES ($1,$2, now() + interval '30 seconds', $3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
       [id, sha(ticket), u.sub, u.sid, u.username, u.name, b.host_id, host.hostname, host.ip, b.port, b.login_user, b.domain, b.vault_id, cred.name, req.ip,
-        cur.sha256, b.width, b.height, b.dpi, sealedKey.keyId, sealedKey.iv, sealedKey.tag, sealedKey.data]);
+        cur.sha256, b.width, b.height, b.dpi, sealedKey.keyId, sealedKey.iv, sealedKey.tag, sealedKey.data, site]);
     await writeAudit(pool, req, { action: 'rdp.session.create', entityType: 'rdp', entityId: id,
       details: { host: host.hostname, ip: host.ip, port: b.port, login: b.domain ? `${b.domain}\\${b.login_user}` : b.login_user, credential: cred.name } });
     await vaultDecoyCheck(pool, req, b.vault_id, `RDP-Verbindung zu ${host.hostname} damit gestartet`);
@@ -281,17 +288,19 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
 
   const LIST = `SELECT s.id, s.username, s.display_name, s.host_id, s.hostname, host(s.target_ip) AS target_ip, s.port, s.login_user, s.login_domain, s.vault_name,
       host(s.client_ip) AS client_ip, CASE WHEN s.status = 'pending' AND s.ticket_expires < now() THEN 'expired' ELSE s.status END AS status,
-      s.kill_requested, s.cert_sha256, s.created_at, s.started_at, s.ended_at, s.end_reason, s.bytes_out, s.rec_chunks, s.rec_bytes, s.width, s.height
-    FROM rdp_sessions s`;
+      s.kill_requested, s.cert_sha256, s.created_at, s.started_at, s.ended_at, s.end_reason, s.bytes_out, s.rec_chunks, s.rec_bytes, s.width, s.height, s.site_id, si.name AS site_name
+    FROM rdp_sessions s JOIN sites si ON si.id = s.site_id`;
 
   app.get('/api/rdp/sessions', admin, async (req) => {
     const q = z.object({ host: uuid.optional() }).parse(req.query);
-    const { rows } = await pool.query(`${LIST} ${q.host ? 'WHERE s.host_id = $1' : ''} ORDER BY s.created_at DESC LIMIT 200`, q.host ? [q.host] : []);
+    const { rows } = await pool.query(`${LIST} WHERE s.site_id = ANY($1::uuid[]) ${q.host ? 'AND s.host_id = $2' : ''} ORDER BY s.created_at DESC LIMIT 200`,
+      [await siteScope(pool, req), ...(q.host ? [q.host] : [])]);
     return rows;
   });
 
   app.get('/api/rdp/sessions/:id', admin, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'rdp_sessions', id);
     const { rows } = await pool.query(`${LIST} WHERE s.id = $1`, [id]);
     if (!rows[0]) throw notFound();
     return rows[0];
@@ -301,6 +310,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
   app.get('/api/rdp/sessions/:id/recording', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     await assertUnlocked(pool, req, opts.requireUnlock);
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'rdp_sessions', id);
     const s = (await pool.query<SessionRow>('SELECT * FROM rdp_sessions WHERE id = $1', [id])).rows[0];
     if (!s) throw notFound();
     const key = await sessionKey(s);
@@ -318,6 +328,7 @@ export async function rdpRoutes(app: FastifyInstance, opts: RdpOptions): Promise
 
   app.post('/api/rdp/sessions/:id/terminate', admin, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'rdp_sessions', id);
     const { rows } = await pool.query<{ hostname: string; username: string }>(
       `UPDATE rdp_sessions SET kill_requested = true WHERE id = $1 AND status IN ('pending','active') RETURNING hostname, username`, [id]);
     if (!rows[0]) throw notFound();

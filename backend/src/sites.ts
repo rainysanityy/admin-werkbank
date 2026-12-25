@@ -117,12 +117,23 @@ export const siteForNew = async (db: DbClient, u: Person, wanted: string | undef
  * Dienststelle eines Eintrags, geprüft für die Anfrage: nicht sichtbar → 404 (wie nicht vorhanden),
  * sichtbar, aber bei einer Änderung nicht zugeordnet → 403.
  */
-export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'hosts' | 'subnets' | 'monitors' | 'maintenance_windows', id: string): Promise<string> {
+export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'hosts' | 'subnets' | 'monitors' | 'maintenance_windows' | 'ssh_sessions' | 'rdp_sessions'
+  | 'tasks' | 'task_projects' | 'task_recurrences', id: string): Promise<string> {
   const site = (await pool.query<{ site_id: string }>(`SELECT site_id FROM ${table} WHERE id = $1`, [id])).rows[0]?.site_id;
   const hit = site ? (await visibleSites(pool, mustUser(req))).find((s) => s.id === site) : undefined;
   if (!site || !hit) throw notFound();
   if (req.method !== 'GET' && !hit.write) throw new HttpError(403, `Ändern können hier nur Personen, die bei ${hit.name} eingetragen sind.`, 'site_forbidden');
   return site;
+}
+
+/** SQL-Bedingung: Person (Alias p, werkbank_people) ist der Dienststelle zugeordnet; mit `orMain` auch, wer zur Haupt-Dienststelle gehört und deshalb alles sieht. */
+export const personAtSite = (site: string, orMain = false) =>
+  `EXISTS (SELECT 1 FROM (SELECT sub, site_id, TRUE AS admin FROM site_admins UNION ALL SELECT sub, site_id, FALSE FROM site_members) x JOIN sites xs ON xs.id = x.site_id
+      WHERE x.sub = p.sub AND x.admin = (p.role = 'admin') AND (x.site_id = ${site}${orMain ? ' OR xs.is_main' : ''}))`;
+
+/** Darf die Person Einträge dieser Dienststelle sehen? Für Hinweise an eine einzelne Person, die inzwischen gewechselt haben kann. */
+export async function personSees(db: DbClient, sub: string, site: string): Promise<boolean> {
+  return !!(await db.query(`SELECT 1 FROM werkbank_people p WHERE p.sub = $1 AND ${personAtSite('$2::uuid', true)}`, [sub, site])).rowCount;
 }
 
 /**
@@ -132,6 +143,18 @@ export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'ho
 export async function assertHostLink(db: DbClient, host: string | null, site: string): Promise<void> {
   if (host && !(await db.query('SELECT 1 FROM hosts h WHERE h.id = $1 AND (h.site_id = $2 OR EXISTS (SELECT 1 FROM sites s WHERE s.id = $2 AND s.is_main))', [host, site])).rowCount) {
     throw new HttpError(400, 'Dieser Server gehört zu einer anderen Dienststelle.', 'host_site');
+  }
+}
+
+/**
+ * SSH/RDP: Die Werkbank erreicht je IP-Adresse nur einen Rechner. Trägt eine andere Dienststelle die Adresse eines Servers der
+ * Haupt-Dienststelle bei sich ein, käme sie sonst zu dessen Anmeldung.
+ */
+export async function assertOwnTarget(db: DbClient, hostId: string): Promise<void> {
+  if ((await db.query(
+    `SELECT 1 FROM hosts h JOIN sites s ON s.id = h.site_id AND NOT s.is_main
+       JOIN hosts o ON o.ip = h.ip JOIN sites m ON m.id = o.site_id AND m.is_main WHERE h.id = $1 LIMIT 1`, [hostId])).rowCount) {
+    throw new HttpError(403, 'Diese IP-Adresse ist in der Werkbank mehrfach vergeben. Bitte mit der Haupt-Dienststelle klären, wem sie gehört.', 'host_ip_shared');
   }
 }
 

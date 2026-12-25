@@ -74,7 +74,7 @@ export function EmptyState({ icon = 'inbox', title, children }: { icon?: string;
 
 /** Hinweis für Rollen, denen eine Seite nur zum Lesen freigegeben ist (Rollenverwaltung). */
 export function ReadOnlyNote() {
-  return <div className="banner tone-neutral" role="note"><Icon name="visibility" />Nur lesend freigegeben – Ändern ist für Ihre Rolle nicht möglich.</div>;
+  return <div className="banner tone-neutral" role="note"><Icon name="visibility" />Nur ansehen: Ändern ist für Ihre Rolle oder an dieser Dienststelle nicht freigegeben.</div>;
 }
 
 export function ErrorBanner({ error }: { error: unknown }) {

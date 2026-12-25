@@ -21,6 +21,7 @@ import type { PageAccess, PageId } from '../pageAccess.js';
 import { HIDDEN, visibleSites } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
+import { assignedSites, personAtSite } from '../sites.js';
 import { taskPerson } from './tasks.js';
 
 /** Abgeschlossene Offboardings so viele Tage nach dem Abschluss löschen (personenbezogen) */
@@ -357,18 +358,21 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
       if (!o.successor_sub) throw new HttpError(400, 'Bitte zuerst eine Nachfolge eintragen.', 'offboarding_successor');
       if ((what.has('tasks') || what.has('recurrences')) && !o.person_sub) throw new HttpError(400, 'Aufgaben hängen an Konten: bitte das Konto der Person eintragen.', 'offboarding_account');
       if (what.has('tasks') || what.has('recurrences')) {
-        const p = await taskPerson(c, pages, o.successor_sub);
+        const p = await taskPerson(c, pages, o.successor_sub, null);
         to = { sub: p.sub!, username: p.username, name: p.name };
       } else {
         const p = (await c.query<{ sub: string; username: string; name: string }>('SELECT sub, username, name FROM werkbank_people WHERE sub = $1', [o.successor_sub])).rows[0];
         if (!p) throw new HttpError(400, 'Die Nachfolge hat (noch) keinen Werkbank-Zugang.', 'offboarding_successor');
         to = p;
       }
+      // Nur Aufgaben der Dienststellen, an denen die Nachfolge eingetragen ist und die übertragende Person ändern darf; der Rest bleibt in der Liste
+      const mine = (await assignedSites(c, u)).map((s) => s.id);
+      const sites = (await c.query<{ id: string }>(`SELECT s.id FROM sites s JOIN werkbank_people p ON p.sub = $1 WHERE s.id = ANY($2::uuid[]) AND ${personAtSite('s.id')}`, [o.successor_sub, mine])).rows.map((s) => s.id);
       if (what.has('tasks')) {
         const t = await c.query<{ id: string; old_name: string }>(
           `UPDATE tasks t SET assignee_sub = $2, assignee_username = $3, assignee_name = $4, version = t.version + 1, updated_by = $5, updated_at = now()
-             FROM (SELECT id, assignee_name AS old_name FROM tasks WHERE status <> 'done' AND assignee_sub = $1 FOR UPDATE) x
-            WHERE t.id = x.id RETURNING t.id, x.old_name`, [o.person_sub, to.sub, to.username, to.name, u.name]);
+             FROM (SELECT id, assignee_name AS old_name FROM tasks WHERE status <> 'done' AND assignee_sub = $1 AND site_id = ANY($6::uuid[]) FOR UPDATE) x
+            WHERE t.id = x.id RETURNING t.id, x.old_name`, [o.person_sub, to.sub, to.username, to.name, u.name, sites]);
         for (const r of t.rows) {
           await c.query(`INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,'assignee',$3,$4)`,
             [r.id, u.name, r.old_name.slice(0, 300), to.name.slice(0, 300)]);
@@ -376,8 +380,8 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
         out.tasks = t.rowCount ?? 0;
       }
       if (what.has('recurrences')) {
-        const r = await c.query(`UPDATE task_recurrences SET assignee_sub = $2, version = version + 1, updated_by = $3, updated_at = now() WHERE active AND assignee_sub = $1`,
-          [o.person_sub, to.sub, u.name]);
+        const r = await c.query(`UPDATE task_recurrences SET assignee_sub = $2, version = version + 1, updated_by = $3, updated_at = now() WHERE active AND assignee_sub = $1 AND site_id = ANY($4::uuid[])`,
+          [o.person_sub, to.sub, u.name, sites]);
         out.recurrences = r.rowCount ?? 0;
       }
       if (what.has('docs')) {
