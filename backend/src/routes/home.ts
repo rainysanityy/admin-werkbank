@@ -9,7 +9,7 @@ import { requireAdmin } from '../toolAccess.js';
 import { forbidden } from '../util.js';
 import { SITE_PAGES, sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
-import { auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
+import { assignedSites, auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
@@ -38,19 +38,20 @@ export const HOME_ROLES = ['admin', 'uhd', 'lead', 'extern'] as const;
 type HomeRole = (typeof HOME_ROLES)[number];
 
 /** Karten für die Leitungsebene und den User-Help-Desk – nur mit Freigabe der jeweiligen Seite */
-async function teamToday(pool: pg.Pool) {
+async function teamToday(pool: pg.Pool, sites: string[]) {
   const { rows } = await pool.query(
     `SELECT id, kind, person_name, deputy_name, contact, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
-      WHERE current_date BETWEEN start_date AND end_date
-      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`);
+      WHERE current_date BETWEEN start_date AND end_date AND site_id = ANY($1::uuid[])
+      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`, [sites]);
   return rows;
 }
-async function upcomingMeetings(pool: pg.Pool) {
+async function upcomingMeetings(pool: pg.Pool, sites: string[]) {
   const [list, open] = await Promise.all([
     pool.query(`SELECT m.id, m.title, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date, to_char(m.start_time, 'HH24:MI') AS start_time, m.location, m.status,
                        (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants
-                  FROM meetings m WHERE m.meeting_date >= current_date - 1 ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`),
-    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN tasks t ON t.id = i.task_id WHERE t.status <> 'done'`),
+                  FROM meetings m WHERE m.meeting_date >= current_date - 1 AND m.site_id = ANY($1::uuid[]) ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`, [sites]),
+    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id JOIN tasks t ON t.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site())
+                                  WHERE t.status <> 'done' AND m.site_id = ANY($1::uuid[])`, [sites]),
   ]);
   return { items: list.rows, open_tasks: open.rows[0]?.n ?? 0 };
 }
@@ -104,10 +105,13 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
                    WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
+    // Anwesenheit und Besprechungen: das eigene Team, nicht alle sichtbaren Dienststellen
+    const own = (await assignedSites(pool, u)).map((s) => s.id);
+    const ownTeam = own.length ? own : sites;
     // Karten für Leitung und Help-Desk (alle Rollen, sofern die Seite freigegeben ist)
     const extraQ = Promise.all([
-      can('anwesenheit') ? teamToday(pool) : undefined,
-      can('besprechungen') ? upcomingMeetings(pool) : undefined,
+      can('anwesenheit') ? teamToday(pool, ownTeam) : undefined,
+      can('besprechungen') ? upcomingMeetings(pool, ownTeam) : undefined,
       can('aufgaben') ? teamTasks(pool, sites) : undefined,
       can('doku') ? docReviews(pool, role, u.sub, sites) : undefined,
       loadRoleLayout(pool, role),

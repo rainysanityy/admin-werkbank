@@ -206,7 +206,7 @@ Jede Aufgabe, jedes Projekt und jede wiederkehrende Aufgabe gehört zu einer **D
 * **Übergeben:** Wer an mehreren Dienststellen eingetragen ist, ändert rechts in der Aufgabe das Feld **Dienststelle**. Kommentare, Checkliste und Verlauf gehen mit; Server, Monitore und Projekt entfallen, die zuständige Person bleibt nur, wenn sie auch dort eingetragen ist.
 * **Spalten des Boards** gelten für alle Dienststellen. Ändern können sie nur Admins der Haupt-Dienststelle.
 * **Umgezogener Server:** Kommt ein Server zu einer anderen Dienststelle, verschwindet er aus den Aufgaben der bisherigen. Nur Aufgaben der Haupt-Dienststelle zeigen ihn weiter.
-* Aus **Besprechungen** übernommene Aufgaben gehören zur Haupt-Dienststelle.
+* Aus **Besprechungen** übernommene Aufgaben gehören zur Dienststelle der Besprechung.
 
 ## Wiederkehrende Aufgaben
 
@@ -1000,8 +1000,10 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 | Aufgaben, Projekte, wiederkehrende Aufgaben | alle ansehen, ändern nur bei eigener Zuordnung; Spalten des Boards einstellen | nur eigene |
 | Dokumentation | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
 | Abteilungs-Links | je Dienststelle eine eigene Liste, andere nach Auswahl ansehen | nur eigene |
-| Besprechungen, Anwesenheit, On- und Offboarding, Whiteboard, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
-| Werkzeuge | alle freigegebenen | Dokumentation, *Zertifikat erstellen* und *Firewall-Antrag* |
+| Besprechungen | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Anwesenheit & Vertretung | je Dienststelle eine eigene Übersicht, andere nach Auswahl ansehen | nur eigene |
+| On- und Offboarding, Whiteboard, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
+| Werkzeuge | alle freigegebenen | Dokumentation, Besprechungen, Anwesenheit, *Zertifikat erstellen* und *Firewall-Antrag* |
 
 Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
 
@@ -1516,6 +1518,8 @@ Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenh
 
 Die Suche oben findet Titel, Notizen, Punkte und Teilnehmende; die Chips filtern nach Reihe, rechts nach *Entwurf* und *Abgeschlossen*.
 
+**Je Dienststelle:** Jede Besprechung gehört zu einer Dienststelle, ein Folgetermin bleibt bei der seines Vorgängers. Vorgeschlagen werden nur Personen dieser Dienststelle, und übernommene Aufgaben landen auf ihrem Board. Die Haupt-Dienststelle liest alle Besprechungen und ändert nur dort, wo man eingetragen ist. Wurde eine Aufgabe später an eine andere Dienststelle übergeben, steht am Punkt nur *an andere Dienststelle übergeben*.
+
 # Anwesenheit & Vertretung
 
 Unter **Werkzeuge → Anwesenheit & Vertretung** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
@@ -1539,6 +1543,8 @@ Oben drei Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 * Ist die **Vertretung in der Zeit selbst abwesend**, wird trotzdem gespeichert, aber ein Hinweis erscheint.
 * **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung.
 * Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
+
+**Je Dienststelle:** Die Seite zeigt immer genau eine Dienststelle; wer mehrere sieht, wählt sie oben. Zur Auswahl stehen die Konten dieser Dienststelle, andere Namen lassen sich frei eintragen. Wer an zwei Dienststellen arbeitet, braucht an beiden einen Eintrag. Die Startseite zeigt nur die eigenen Dienststellen.
 
 ![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)
 

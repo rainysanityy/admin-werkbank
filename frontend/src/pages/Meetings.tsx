@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Attendance, Meeting, MeetingItem, MeetingItemKind, MeetingMeta, MeetingParticipant, MeetingSummary, TaskPriority } from '../api/types';
-import { useCanEdit } from '../auth/AuthProvider';
+import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
@@ -49,19 +49,24 @@ function AttendanceBar({ present, excused, absent, total }: { present: number; e
 }
 
 // ---------------------------------------------------------------- Anlegen
-function NewMeetingDialog({ open, onClose, meetings, series, preset }: {
-  open: boolean; onClose: () => void; meetings: MeetingSummary[]; series: string[]; preset?: { series: string; title: string; follow: string | null } | null;
+function NewMeetingDialog({ open, onClose, meetings: visible, preset }: {
+  open: boolean; onClose: () => void; meetings: MeetingSummary[]; preset?: { series: string; title: string; follow: string | null } | null;
 }) {
   const nav = useNavigate();
   const empty = { title: '', series: '', meeting_date: today(), start_time: '', end_time: '', location: '' };
   const [f, setF] = useState(empty);
   const [follow, setFollow] = useState(true);
+  const sites = useSites('besprechungen');
+  const [site, setSite] = useState('');
+  const meetings = useMemo(() => visible.filter((m) => m.site_id === site), [visible, site]);
+  const series = [...new Set(meetings.map((m) => m.series).filter(Boolean))];
   const { busy, error, save, setError } = useSaver();
   useEffect(() => {
     if (!open) return;
     setError(null);
     setFollow(true);
-    const prev = preset?.follow ? meetings.find((m) => m.id === preset.follow) : null;
+    const prev = preset?.follow ? visible.find((m) => m.id === preset.follow) : null;
+    setSite(prev?.site_id ?? defaultTarget(sites));
     setF({ ...empty, title: preset?.title ?? '', series: preset?.series ?? '', start_time: prev?.start_time ?? '', end_time: prev?.end_time ?? '', location: prev?.location ?? '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -71,7 +76,7 @@ function NewMeetingDialog({ open, onClose, meetings, series, preset }: {
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async () => {
     let id = '';
-    const body = { ...f, start_time: f.start_time || null, end_time: f.end_time || null, follow_up_of: follow && last ? last.id : null };
+    const body = { ...f, start_time: f.start_time || null, end_time: f.end_time || null, follow_up_of: follow && last ? last.id : null, site_id: site || undefined };
     if (await save(async () => { id = (await api.post<Meeting>('/api/meetings', body)).id; }, 'Besprechung angelegt')) nav(`/werkzeuge/besprechungen/${id}`);
   };
   return (
@@ -82,6 +87,7 @@ function NewMeetingDialog({ open, onClose, meetings, series, preset }: {
       <div className="form-grid two">
         <div className="field span-2"><label htmlFor="mt-n-title">Titel <span className="req">*</span></label>
           <input id="mt-n-title" className="input" maxLength={160} value={f.title} onChange={set('title')} autoFocus placeholder="z. B. Abteilungsrunde Dezember" /></div>
+        {preset?.follow ? null : <SiteSelect page="besprechungen" id="mt-n-site" value={site} onChange={setSite} />}
         <div className="field"><label htmlFor="mt-n-series">Reihe</label>
           <input id="mt-n-series" className="input" maxLength={80} list="mt-series-list" value={f.series} onChange={set('series')} placeholder="z. B. Jour fixe IT" />
           <datalist id="mt-series-list">{series.map((s) => <option key={s} value={s} />)}</datalist>
@@ -103,7 +109,7 @@ function NewMeetingDialog({ open, onClose, meetings, series, preset }: {
 }
 
 // ---------------------------------------------------------------- Übersicht
-function MeetingCard({ m }: { m: MeetingSummary }) {
+function MeetingCard({ m, showSite }: { m: MeetingSummary; showSite: boolean }) {
   const [, mm, dd] = m.meeting_date.split('-');
   return (
     <Link to={`/werkzeuge/besprechungen/${m.id}`} className={`mt-card${m.status === 'final' ? ' final' : ''}`}>
@@ -112,6 +118,7 @@ function MeetingCard({ m }: { m: MeetingSummary }) {
         <span className="row wrap mt-card-title">
           <strong className="title-s">{m.title}</strong>
           {m.series ? <span className="chip tone-primary">{m.series}</span> : null}
+          {showSite ? <span className="chip tone-neutral"><Icon name="map_pin" size={14} /> {m.site_name}</span> : null}
           <span className={`chip ${m.status === 'final' ? 'tone-success' : 'tone-neutral'}`}>{m.status === 'final' ? 'Abgeschlossen' : 'Entwurf'}</span>
         </span>
         <span className="body-s muted mt-card-meta">
@@ -131,14 +138,19 @@ function MeetingCard({ m }: { m: MeetingSummary }) {
 }
 
 export function MeetingList() {
+  return <SiteRequired><List /></SiteRequired>;
+}
+
+function List() {
+  const sites = useSites('besprechungen');
   const [qInput, setQInput] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { const t = setTimeout(() => setQ(qInput.trim()), 300); return () => clearTimeout(t); }, [qInput]);
   const [series, setSeries] = useState('');
   const [status, setStatus] = useState<'all' | 'draft' | 'final'>('all');
-  const list = useApi(() => api.get<MeetingSummary[]>('/api/meetings', q ? { q } : undefined), [q]);
-  const meta = useApi(() => api.get<MeetingMeta>('/api/meetings/meta'), []);
-  const canEdit = useCanEdit('besprechungen');
+  useEffect(() => { setSeries(''); }, [sites.site]);
+  const list = useApi(() => api.get<MeetingSummary[]>('/api/meetings', { q, ...sites.query }), [q, sites.site]);
+  const canEdit = sites.canCreate;
   const [open, setOpen] = useState(false);
   const all = list.data ?? [];
   const items = all.filter((m) => (!series || m.series === series) && (status === 'all' || m.status === status));
@@ -160,6 +172,7 @@ export function MeetingList() {
       <PageHead title="Besprechungen" sub="Notizen mit Anwesenheit, Beschlüssen und Aufgaben – Aufgaben gehen direkt ins Kanban">
         {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="add" size={20} /> Neue Besprechung</button> : null}
       </PageHead>
+      <SitePicker page="besprechungen" />
       <div className="kpi-row">
         <div className="kpi tone-primary"><Icon name="presentation" size={28} /><div><div className="value">{all.length}</div><div className="label">Besprechungen</div></div></div>
         <div className="kpi tone-tertiary"><Icon name="edit" size={28} /><div><div className="value">{stats.drafts}</div><div className="label">Entwürfe</div></div></div>
@@ -189,10 +202,10 @@ export function MeetingList() {
       {groups.map((g) => (
         <section key={g.key} className="mt-month">
           <h2 className="title-s muted mt-month-title">{monthTitle(`${g.key}-01`)}</h2>
-          <div className="mt-list">{g.items.map((m) => <MeetingCard key={m.id} m={m} />)}</div>
+          <div className="mt-list">{g.items.map((m) => <MeetingCard key={m.id} m={m} showSite={sites.showSite} />)}</div>
         </section>
       ))}
-      <NewMeetingDialog open={open} onClose={() => setOpen(false)} meetings={all} series={meta.data?.series ?? []} />
+      <NewMeetingDialog open={open} onClose={() => setOpen(false)} meetings={all} />
     </>
   );
 }
@@ -291,7 +304,8 @@ function ItemRow({ it, editable, people, onChange, onRemove, onMove, onToTask, c
                 {it.due_date ? <span className="body-s"><Icon name="calendar" size={16} /> bis {fmtDate(it.due_date)}</span> : null}
               </>
             )}
-            {it.kind === 'task' && linked ? (
+            {it.kind === 'task' && it.task_moved ? <span className="chip tone-neutral"><Icon name="map_pin" size={14} /> an andere Dienststelle übergeben</span> : null}
+            {it.kind === 'task' && linked && !it.task_moved ? (
               <Link to={`/aufgaben?id=${it.task_id}`} className={`chip mt-task-chip status-${it.task_status ?? 'open'}`} title="Im Kanban öffnen">
                 <Icon name="external" size={14} /> #{it.task_number} · {it.task_column ?? TASK_STATUS_LABEL[it.task_status ?? 'open']}{it.task_assignee ? ` · ${it.task_assignee}` : ''}
               </Link>
@@ -372,7 +386,7 @@ function PrintProtocol({ m }: { m: Meeting }) {
       {m.notes ? <><h2>Notizen</h2><div className="mt-print-text">{m.notes}</div></> : null}
       {byKind('decision').length ? <><h2>Beschlüsse</h2><ol>{byKind('decision').map((i, n) => <li key={n}>{i.text}{i.owner_name ? ` (verantwortlich: ${i.owner_name})` : ''}</li>)}</ol></> : null}
       {byKind('task').length ? <><h2>Aufgaben</h2><table className="mt-print-table"><thead><tr><th>Aufgabe</th><th>Verantwortlich</th><th>Fällig</th><th>Kanban</th></tr></thead><tbody>
-        {byKind('task').map((i, n) => <tr key={n}><td>{i.text}</td><td>{i.owner_name}</td><td>{i.due_date ? fmtDate(i.due_date) : ''}</td><td>{i.task_number ? `#${i.task_number} ${TASK_STATUS_LABEL[i.task_status ?? 'open']}` : ''}</td></tr>)}
+        {byKind('task').map((i, n) => <tr key={n}><td>{i.text}</td><td>{i.owner_name}</td><td>{i.due_date ? fmtDate(i.due_date) : ''}</td><td>{i.task_number ? `#${i.task_number} ${TASK_STATUS_LABEL[i.task_status ?? 'open']}` : i.task_moved ? 'an andere Dienststelle übergeben' : ''}</td></tr>)}
       </tbody></table></> : null}
       {byKind('info').length ? <><h2>Informationen</h2><ul>{byKind('info').map((i, n) => <li key={n}>{i.text}</li>)}</ul></> : null}
     </article>
@@ -392,9 +406,10 @@ export function MeetingDetail() {
   const nav = useNavigate();
   const snack = useSnackbar();
   const d = useApi(() => api.get<Meeting>(`/api/meetings/${id}`), [id]);
-  const meta = useApi(() => api.get<MeetingMeta>('/api/meetings/meta'), []);
-  const all = useApi(() => api.get<MeetingSummary[]>('/api/meetings'), []);
-  const canEdit = useCanEdit('besprechungen');
+  const meta = useApi(() => (d.data ? api.get<MeetingMeta>('/api/meetings/meta', { site: d.data.site_id }) : Promise.resolve(null)), [d.data?.site_id]);
+  const all = useApi(() => (d.data ? api.get<MeetingSummary[]>('/api/meetings', { site: d.data.site_id }) : Promise.resolve([] as MeetingSummary[])), [d.data?.site_id]);
+  const sites = useSites('besprechungen');
+  const canEdit = sites.canEdit(d.data?.site_id);
   const { busy, error, save, setError } = useSaver();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [toTask, setToTask] = useState<{ item: string | null; count: number } | null>(null);
@@ -427,7 +442,7 @@ export function MeetingDetail() {
   });
   if (!m || !draft) return <>{d.error ? <ErrorBanner error={d.error} /> : <ListSkeleton rows={6} />}</>;
   const people = meta.data?.people ?? [];
-  const canTask = !!m.can_create_tasks;
+  const canTask = !!m.can_create_tasks && canEdit;
   const pending = draft.items.filter((i) => i.kind === 'task' && !i.task_id && i.text.trim()).length;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((x) => (x ? { ...x, [k]: v } : x));
   const setItem = (i: number, v: MeetingItem) => set('items', draft.items.map((x, j) => (j === i ? v : x)));
@@ -465,6 +480,7 @@ export function MeetingDetail() {
             {m.series ? <span className="chip tone-primary"><Icon name="history" size={16} /> {m.series}</span> : null}
             <span className="chip tone-neutral"><Icon name="calendar" size={16} /> {weekday(m.meeting_date)}, {fmtDate(m.meeting_date)}{timeText(m) ? ` · ${timeText(m)}` : ''}</span>
             {m.location ? <span className="chip tone-neutral"><Icon name="map_pin" size={16} /> {m.location}</span> : null}
+            {sites.sites.length > 1 ? <span className="chip tone-neutral" title="Dienststelle"><Icon name="users_group" size={16} /> {m.site_name}</span> : null}
             <span className={`chip ${m.status === 'final' ? 'tone-success' : 'tone-neutral'}`}>{m.status === 'final' ? `Abgeschlossen ${fmtDate(m.finalized_at)} · ${m.finalized_by}` : 'Entwurf'}</span>
           </div>
         </div>
@@ -548,7 +564,7 @@ export function MeetingDetail() {
 
       <ToTaskDialog open={!!toTask} count={toTask?.count ?? 0} meta={meta.data} busy={busy} onClose={() => { setToTask(null); setError(null); }} onConfirm={doToTask} />
       <NewMeetingDialog open={followOpen} onClose={() => setFollowOpen(false)} meetings={all.data ?? []}
-        series={meta.data?.series ?? []} preset={{ series: m.series, title: m.series ? `${m.series}` : `${m.title} (Folgetermin)`, follow: m.id }} />
+        preset={{ series: m.series, title: m.series ? `${m.series}` : `${m.title} (Folgetermin)`, follow: m.id }} />
       <Dialog open={confirmDel} title="Besprechung löschen?" onClose={() => setConfirmDel(false)}
         actions={<><button className="btn text" onClick={() => setConfirmDel(false)}>Abbrechen</button>
           <button className="btn danger" disabled={busy} onClick={() => void save(() => api.del(`/api/meetings/${m.id}`), 'Besprechung gelöscht', () => nav('/werkzeuge/besprechungen'))}>Löschen</button></>}>
