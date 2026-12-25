@@ -35,10 +35,14 @@ describe('Besprechungen und Anwesenheit: Prüfungen', () => {
     expect(() => checkMeeting({ start_time: '09:00', end_time: '10:00', participants: [p('Anna'), p('Ben')] })).not.toThrow();
   });
   it('Anwesenheit: Vertretung nur bei Abwesenheit, Erreichbarkeit nur bei Rufbereitschaft', () => {
-    const base = { person_name: 'Anna', person_sub: null, start_date: '2026-12-20', end_date: '2026-12-24', deputy_name: 'Ben', deputy_sub: null, contact: '0170 1', note: '' };
+    const base = { person_name: 'Anna', person_sub: null, start_date: '2026-12-20', end_date: '2026-12-24', deputy_name: 'Ben', deputy_sub: null, contact: '0170 1', note: '', label: 'Schulung', away: true };
     expect(checkEntry({ ...base, kind: 'persoenlich' })).toMatchObject({ deputy_name: 'Ben', contact: '' });
     expect(checkEntry({ ...base, kind: 'rufbereitschaft' })).toMatchObject({ deputy_name: '', contact: '0170 1' });
-    expect(checkEntry({ ...base, kind: 'mobil' })).toMatchObject({ deputy_name: '', contact: '' });
+    expect(checkEntry({ ...base, kind: 'mobil' })).toMatchObject({ deputy_name: '', contact: '', label: '', away: false });
+    // eigene Kategorie: Bezeichnung Pflicht, Vertretung nur, wenn sie als abwesend zählt
+    expect(checkEntry({ ...base, kind: 'freitext' })).toMatchObject({ label: 'Schulung', away: true, deputy_name: 'Ben', contact: '' });
+    expect(checkEntry({ ...base, kind: 'freitext', away: false })).toMatchObject({ label: 'Schulung', away: false, deputy_name: '' });
+    expect(() => checkEntry({ ...base, kind: 'freitext', label: '' })).toThrow(/Bezeichnung/);
     expect(() => checkEntry({ ...base, kind: 'persoenlich', end_date: '2026-12-19' })).toThrow(/Ende/);
     expect(() => checkEntry({ ...base, kind: 'persoenlich', deputy_name: 'anna' })).toThrow(/selbst/);
     expect(() => checkEntry({ ...base, kind: 'persoenlich', end_date: '2028-01-01' })).toThrow(/Jahr/);
@@ -186,7 +190,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
     const a = await call('lead', 'POST', '/api/team-calendar', body);
     expect(a.status).toBe(201);
     expect(a.body.warnings).toEqual([]);
-    // Freitext: Zeilenumbrüche bleiben, höchstens 300 Zeichen, steht nicht im Protokoll
+    // Bemerkung: Zeilenumbrüche bleiben, höchstens 300 Zeichen, steht nicht im Protokoll
     expect(a.body.note).toBe('Übergabe liegt in der Doku.\nSchlüssel bei Ben.');
     expect((await call('lead', 'POST', '/api/team-calendar', { ...body, note: 'x'.repeat(301) })).status).toBe(400);
     const log = await pool.query("SELECT details::text AS d FROM audit_log WHERE action = 'team_calendar.create' AND entity_id = $1", [a.body.id]);
@@ -215,6 +219,23 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
     const people2 = (await call('lead', 'GET', '/api/team-calendar/people')).body.filter((p: { name: string }) => p.name.toLowerCase() === `name lead-${tag}`);
     expect(people2).toEqual([{ sub: `sub-lead-${tag}`, name: `Name lead-${tag}` }]);
     await pool.query("DELETE FROM team_calendar WHERE kind = 'mobil' AND lower(trim(person_name)) = lower($1)", [`Name lead-${tag}`]);
+
+    // Eigene Kategorie: Bezeichnung wird bereinigt, steht nicht im Protokoll und zählt je nach Angabe als abwesend
+    const own2 = { kind: 'freitext', label: ' Schulung\nExtern ', away: true, person_name: `Cleo ${tag}`, start_date: '2026-12-21', end_date: '2026-12-22', deputy_name: `Dora ${tag}` };
+    const f = await call('lead', 'POST', '/api/team-calendar', own2);
+    expect(f.status).toBe(201);
+    expect(f.body).toMatchObject({ kind: 'freitext', label: 'Schulung Extern', away: true, deputy_name: `Dora ${tag}` });
+    expect((await call('lead', 'POST', '/api/team-calendar', { ...own2, label: ' ', start_date: '2026-12-26', end_date: '2026-12-26' })).status).toBe(400);
+    expect((await call('lead', 'POST', '/api/team-calendar', { ...own2, label: 'x'.repeat(41), start_date: '2026-12-26', end_date: '2026-12-26' })).status).toBe(400);
+    expect((await call('lead', 'POST', '/api/team-calendar', { ...own2, kind: 'mobil' })).status).toBe(409);
+    const dep = await call('lead', 'POST', '/api/team-calendar', { kind: 'persoenlich', person_name: `Emil ${tag}`, start_date: '2026-12-22', end_date: '2026-12-22', deputy_name: `Cleo ${tag}` });
+    expect(dep.body.warnings[0]).toMatch(/selbst abwesend/);
+    const here = await call('lead', 'PUT', `/api/team-calendar/${f.body.id}`, { ...own2, away: false });
+    expect(here.body).toMatchObject({ away: false, deputy_name: '' });
+    const back = await call('lead', 'PUT', `/api/team-calendar/${f.body.id}`, { ...own2, kind: 'dienstlich' });
+    expect(back.body).toMatchObject({ kind: 'dienstlich', label: '', away: false });
+    expect((await pool.query("SELECT string_agg(details::text, '') AS d FROM audit_log WHERE entity_type = 'team_calendar' AND entity_id = $1", [f.body.id])).rows[0].d).not.toContain('Schulung');
+    for (const id of [f.body.id, dep.body.id]) expect((await call('lead', 'DELETE', `/api/team-calendar/${id}`)).status).toBe(200);
 
     // Aufbewahrung: 400 Tage nach dem Ende gelöscht
     await pool.query(`UPDATE team_calendar SET start_date = current_date - 500, end_date = current_date - 450 WHERE id = $1`, [b.body.id]);

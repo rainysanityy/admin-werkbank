@@ -6,7 +6,8 @@
  * Ein Eintrag gehört zu einer Dienststelle; Personen, Vertretungen und Überschneidungen werden nur dort geprüft.
  *
  * Datenschutz: kein Grund (Urlaub, krank …) – „persönlich abwesend“ nennt keinen Grund (Gesundheitsdaten). Einträge werden
- * 400 Tage nach ihrem Ende gelöscht (purgeTeamCalendar, täglich). Protokoll ohne Freitext.
+ * 400 Tage nach ihrem Ende gelöscht (purgeTeamCalendar, täglich). Protokoll ohne Bemerkung und ohne
+ * Bezeichnung einer eigenen Kategorie.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -18,10 +19,10 @@ import { withTx } from '../db.js';
 import { personAtSite, requireSite, siteForNew, siteScope } from '../sites.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 
-/** persönlich abwesend, dienstlich abwesend, mobiles Arbeiten (Migration 050) und Rufbereitschaft */
-export const CAL_KINDS = ['persoenlich', 'dienstlich', 'mobil', 'rufbereitschaft'] as const;
+/** persönlich abwesend, dienstlich abwesend, mobiles Arbeiten (Migration 050), Rufbereitschaft und Freitext mit eigener Bezeichnung (Migration 066) */
+export const CAL_KINDS = ['persoenlich', 'dienstlich', 'mobil', 'rufbereitschaft', 'freitext'] as const;
 export type CalKind = (typeof CAL_KINDS)[number];
-/** Arten, bei denen die Person nicht erreichbar ist (mit Vertretung) */
+/** Arten, bei denen die Person nicht erreichbar ist (mit Vertretung); bei „freitext“ entscheidet das Feld away */
 export const AWAY_KINDS: CalKind[] = ['persoenlich', 'dienstlich'];
 export const KEEP_DAYS = 400;
 const MAX_RANGE_DAYS = 400;
@@ -30,6 +31,9 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM
 const sub = z.string().min(1).max(100);
 const entryBody = z.object({
   kind: z.enum(CAL_KINDS),
+  // nur bei „freitext“: Bezeichnung (z. B. Schulung) und ob die Person damit als abwesend zählt
+  label: line(0, 40).default(''),
+  away: z.boolean().default(false),
   person_name: line(1, 160),
   person_sub: sub.nullable().default(null),
   start_date: isoDate,
@@ -37,7 +41,7 @@ const entryBody = z.object({
   deputy_name: line(0, 160).default(''),
   deputy_sub: sub.nullable().default(null),
   contact: line(0, 80).default(''),
-  // Freitext, mehrzeilig
+  // Bemerkung, mehrzeilig
   note: text(0, 300).default(''),
 });
 export type CalEntry = z.infer<typeof entryBody>;
@@ -48,8 +52,10 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 export function checkEntry(e: CalEntry): CalEntry {
   if (e.end_date < e.start_date) throw new HttpError(400, 'Das Ende liegt vor dem Beginn.', 'cal_dates');
   if (days(e.start_date, e.end_date) > 366) throw new HttpError(400, 'Ein Eintrag umfasst höchstens ein Jahr.', 'cal_dates');
-  const away = AWAY_KINDS.includes(e.kind);
   const out = { ...e };
+  if (e.kind !== 'freitext') { out.label = ''; out.away = false; }
+  else if (!e.label) throw new HttpError(400, 'Bitte eine Bezeichnung für die Kategorie eingeben.', 'cal_label');
+  const away = AWAY_KINDS.includes(e.kind) || out.away;
   if (!away) { out.deputy_name = ''; out.deputy_sub = null; }
   if (e.kind !== 'rufbereitschaft') out.contact = '';
   if (away && out.deputy_name) {
@@ -61,7 +67,7 @@ export function checkEntry(e: CalEntry): CalEntry {
 }
 
 const siteBody = z.object({ site_id: uuid.optional() });
-const SELECT = `SELECT id, site_id, kind, person_name, person_sub, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date,
+const SELECT = `SELECT id, site_id, kind, label, away, person_name, person_sub, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date,
   deputy_name, deputy_sub, contact, note, created_by, created_at, updated_by, updated_at FROM team_calendar`;
 /** Gleiche Person: über das Konto, sonst über den Namen */
 const SAME_PERSON = `((person_sub IS NOT NULL AND person_sub = $1) OR lower(person_name) = lower($2))`;
@@ -94,7 +100,7 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
     if (e.deputy_name) {
       const { rows } = await db.query<{ start_date: string; end_date: string }>(
         `SELECT to_char(start_date, 'DD.MM.YYYY') AS start_date, to_char(end_date, 'DD.MM.YYYY') AS end_date FROM team_calendar
-          WHERE ${SAME_PERSON} AND kind = ANY($5) AND start_date <= $4 AND end_date >= $3 AND site_id = $6 LIMIT 1`,
+          WHERE ${SAME_PERSON} AND (kind = ANY($5) OR (kind = 'freitext' AND away)) AND start_date <= $4 AND end_date >= $3 AND site_id = $6 LIMIT 1`,
         [e.deputy_sub, e.deputy_name, e.start_date, e.end_date, AWAY_KINDS, site]);
       if (rows[0]) warnings.push(`Die Vertretung ${e.deputy_name} ist in dieser Zeit selbst abwesend (${rows[0].start_date} – ${rows[0].end_date}).`);
     }
@@ -131,9 +137,9 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
       const x = await known(c, e, site);
       const warnings = await conflicts(c, x, null, site);
       const { rows } = await c.query<{ id: string }>(
-        `INSERT INTO team_calendar (kind, person_name, person_sub, start_date, end_date, deputy_name, deputy_sub, contact, note, created_by, updated_by, site_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING id`,
-        [x.kind, x.person_name, x.person_sub, x.start_date, x.end_date, x.deputy_name, x.deputy_sub, x.contact, x.note, u.name, site]);
+        `INSERT INTO team_calendar (kind, person_name, person_sub, start_date, end_date, deputy_name, deputy_sub, contact, note, created_by, updated_by, site_id, label, away)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13) RETURNING id`,
+        [x.kind, x.person_name, x.person_sub, x.start_date, x.end_date, x.deputy_name, x.deputy_sub, x.contact, x.note, u.name, site, x.label, x.away]);
       return { id: rows[0]!.id, warnings };
     });
     await writeAudit(pool, req, { action: 'team_calendar.create', entityType: 'team_calendar', entityId: r.id,
@@ -154,8 +160,8 @@ export async function teamCalendarRoutes(app: FastifyInstance, opts: { pool: pg.
       const w = await conflicts(c, x, id, site);
       await c.query(
         `UPDATE team_calendar SET kind=$2, person_name=$3, person_sub=$4, start_date=$5, end_date=$6, deputy_name=$7, deputy_sub=$8, contact=$9, note=$10,
-           updated_by=$11, updated_at=now() WHERE id=$1`,
-        [id, x.kind, x.person_name, x.person_sub, x.start_date, x.end_date, x.deputy_name, x.deputy_sub, x.contact, x.note, u.name]);
+           updated_by=$11, updated_at=now(), label=$12, away=$13 WHERE id=$1`,
+        [id, x.kind, x.person_name, x.person_sub, x.start_date, x.end_date, x.deputy_name, x.deputy_sub, x.contact, x.note, u.name, x.label, x.away]);
       return w;
     });
     await writeAudit(pool, req, { action: 'team_calendar.update', entityType: 'team_calendar', entityId: id,
