@@ -26,6 +26,7 @@ const SITE_SQL = `SELECT x.site_id FROM (
     UNION ALL SELECT id, site_id, 'doc' FROM docs UNION ALL SELECT id, site_id, 'doc' FROM doc_folders
     UNION ALL SELECT id, site_id, 'link' FROM team_links UNION ALL SELECT id, site_id, 'link_category' FROM link_categories WHERE site_id IS NOT NULL
     UNION ALL SELECT id, site_id, 'meeting' FROM meetings UNION ALL SELECT id, site_id, 'team_calendar' FROM team_calendar
+    UNION ALL SELECT id, site_id, 'team_calendar' FROM team_calendar_series
     UNION ALL SELECT id, site_id, 'onboarding' FROM onboardings UNION ALL SELECT id, site_id, 'offboarding' FROM offboardings
     UNION ALL SELECT id, site_id, 'tool' FROM whiteboards) x
   WHERE x.id = $10::uuid AND x.t = $5 LIMIT 1`;

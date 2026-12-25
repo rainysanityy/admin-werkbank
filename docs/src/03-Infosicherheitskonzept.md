@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.11"
+version: "1.12"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -316,7 +316,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Kanban-Übernahme:** legt Aufgaben über denselben Weg wie die Seite *Aufgaben* an (gleiche Prüfungen für Zuständige, Projekt und Termine) und verlangt zusätzlich *Aufgaben: Bearbeiten* – die Freigabe *Besprechungen* öffnet keinen Umweg ins Kanban. Zuständig wird nur, wer Aufgaben bearbeiten darf; sonst bleibt die Aufgabe ohne Zuständige.
 * **Integrität:** abgeschlossene Besprechungen sind unveränderlich, bis Admins oder die anlegende Person sie wieder öffnen (`meeting.finalize`, `meeting.reopen` im Protokoll); optimistisches Sperren gegen gleichzeitiges Überschreiben. Konto-Kennungen, die es nicht gibt, werden zu reinen Namen.
 * **Eingaben:** alle Felder mit Längengrenzen und Steuerzeichen-Bereinigung, Darstellung nur als Text (kein HTML), Druckansicht ohne Skripte. Das Protokoll speichert Titel, Datum und Anzahlen, keine Notiztexte.
-* **Anwesenheit:** keine Gesundheitsdaten (*persönlich abwesend* ohne Grund; Hinweis am Eingabefeld der eigenen Kategorie, deren Bezeichnung nicht ins Protokoll geht), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen.
+* **Anwesenheit:** keine Gesundheitsdaten (*persönlich abwesend* ohne Grund; Hinweis am Eingabefeld der eigenen Kategorie, deren Bezeichnung nicht ins Protokoll geht), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen. Wiederkehrende Einträge (Migration 068) speichern nur die Regel; Termine werden in der Datenbank berechnet, der abgefragte Zeitraum ist auf 400 Tage begrenzt. Es gelten dieselbe Seitenfreigabe und Dienststellen-Prüfung wie bei einmaligen Einträgen. Protokoll: `team_calendar.series_create`, `series_update`, `series_end`, `series_delete`, `series_skip` und `series_restore`, ohne Bemerkung und Bezeichnung.
 
 ## Wiederkehrende Aufgaben, Doku-Prüfdaten, Startseite je Rolle (ab Dezember 2026)
 
@@ -465,3 +465,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.9 | Dezember 2026 | vCenter-Bastion: Rechte je Oberfläche, Kommunikationsbeziehungen, Restrisiko |
 | 1.10 | Dezember 2026 | Infrastruktur je Rolle (Abgleich mit Keycloak-Gruppen) |
 | 1.11 | Dezember 2026 | Anwesenheit: eigene Kategorie (Bezeichnung nicht im Protokoll) |
+| 1.12 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Migration 068, Protokoll `team_calendar.series_*`) |

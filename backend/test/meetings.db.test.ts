@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { pageOf } from '../src/pageAccess.js';
 import { checkMeeting, taskTitle } from '../src/routes/meetings.js';
-import { checkEntry, purgeTeamCalendar } from '../src/routes/teamCalendar.js';
+import { checkEntry, checkSeries, purgeTeamCalendar } from '../src/routes/teamCalendar.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 
 const HOST = process.env.TEST_DB_HOST;
@@ -46,6 +46,15 @@ describe('Besprechungen und Anwesenheit: Prüfungen', () => {
     expect(() => checkEntry({ ...base, kind: 'persoenlich', end_date: '2026-12-19' })).toThrow(/Ende/);
     expect(() => checkEntry({ ...base, kind: 'persoenlich', deputy_name: 'anna' })).toThrow(/selbst/);
     expect(() => checkEntry({ ...base, kind: 'persoenlich', end_date: '2028-01-01' })).toThrow(/Jahr/);
+  });
+  it('Reihe: Beginn rückt auf den ersten Termin, Wochentage ohne Doppelte, Ende nach dem ersten Termin', () => {
+    const base = { kind: 'mobil' as const, person_name: 'Anna', person_sub: null, deputy_name: 'Ben', deputy_sub: null, contact: '', note: '', label: '', away: false, every: 2 };
+    // 2026-12-26 ist ein Samstag, der nächste Freitag ist der 1. Januar
+    expect(checkSeries({ ...base, weekdays: [5, 5], start_date: '2026-12-26', end_date: null })).toMatchObject({ weekdays: [5], start_date: '2027-01-01', end_date: null, deputy_name: '' });
+    expect(checkSeries({ ...base, weekdays: [5, 1], start_date: '2026-12-25', end_date: '2026-12-25' })).toMatchObject({ weekdays: [1, 5], start_date: '2026-12-25' });
+    expect(() => checkSeries({ ...base, weekdays: [5], start_date: '2026-12-26', end_date: '2026-12-31' })).toThrow(/kein Termin/);
+    expect(() => checkSeries({ ...base, weekdays: [5], start_date: '2026-12-26', end_date: '2026-12-20' })).toThrow(/Ende/);
+    expect(() => checkSeries({ ...base, kind: 'freitext', weekdays: [5], start_date: '2026-12-26', end_date: null })).toThrow(/Bezeichnung/);
   });
 });
 
@@ -242,5 +251,99 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit', ()
     expect(await purgeTeamCalendar(pool)).toBeGreaterThanOrEqual(1);
     expect((await pool.query('SELECT 1 FROM team_calendar WHERE id = $1', [b.body.id])).rowCount).toBe(0);
     for (const id of [a.body.id, r.body.id]) expect((await call('lead', 'DELETE', `/api/team-calendar/${id}`)).status).toBe(200);
+  });
+
+  it('Anwesenheit: wiederkehrende Einträge, Vorrang einmaliger Einträge, einzelne Termine, Reihe teilen', async () => {
+    await setLead({ anwesenheit: 'read' });
+    const who = `Rita ${tag}`;
+    const S = '/api/team-calendar/series';
+    const fr = { kind: 'mobil', person_name: who, weekdays: [5], every: 1, start_date: '2027-03-01', note: 'Homeoffice' };
+    expect((await call('lead', 'POST', S, fr)).status).toBe(403);
+    await setLead({ anwesenheit: 'write' });
+    type E = { id: string; person_name: string; start_date: string; kind: string; series_id: string | null; repeat?: { weekdays: number[]; skipped: string[] } };
+    const list = async (from = '2027-03-01', to = '2027-04-04') => ((await call('lead', 'GET', `/api/team-calendar?from=${from}&to=${to}`)).body as E[]).filter((x) => x.person_name.endsWith(tag));
+    const days = async (name = who) => (await list()).filter((x) => x.person_name === name).map((x) => `${x.start_date.slice(5)} ${x.kind}`);
+
+    const a = await call('lead', 'POST', S, fr);
+    expect(a.status).toBe(201);
+    expect(a.body).toMatchObject({ start_date: '2027-03-05', end_date: null, weekdays: [5], every: 1, skipped: [], warnings: [] });
+    const id = a.body.id as string;
+    expect(await days()).toEqual(['03-05 mobil', '03-12 mobil', '03-19 mobil', '03-26 mobil', '04-02 mobil']);
+    expect((await list())[0]).toMatchObject({ id: `${id}:2027-03-05`, series_id: id, repeat: { weekdays: [5], skipped: [] } });
+    expect((await call('lead', 'GET', '/api/team-calendar/people')).body.map((p: { name: string }) => p.name)).toContain(who);
+    const log = (await pool.query("SELECT details FROM audit_log WHERE action = 'team_calendar.series_create' AND entity_id = $1", [id])).rows[0].details;
+    expect(log.site_id).toBeTruthy();
+    expect(JSON.stringify(log)).not.toContain('Homeoffice');
+    for (const bad of [{ weekdays: [] }, { weekdays: [8] }, { every: 0 }, { every: 13 }, { end_date: '2027-03-02' }]) expect((await call('lead', 'POST', S, { ...fr, ...bad })).status).toBe(400);
+
+    // Zweite Reihe derselben Person: am selben Tag nicht, an anderen Tagen schon; Rufbereitschaft zählt nicht
+    expect((await call('lead', 'POST', S, { ...fr, kind: 'dienstlich', weekdays: [1, 5], every: 3 })).status).toBe(409);
+    const bi = await call('lead', 'POST', S, { ...fr, person_name: `Udo ${tag}`, weekdays: [2, 4], every: 2, start_date: '2027-03-04', end_date: '2027-03-31' });
+    expect(await days(`Udo ${tag}`)).toEqual(['03-04 mobil', '03-16 mobil', '03-18 mobil', '03-30 mobil']);
+    // gegenläufige Wochen überschneiden sich nie
+    expect((await call('lead', 'POST', S, { ...fr, kind: 'dienstlich', person_name: `Udo ${tag}`, weekdays: [2, 4], every: 2, start_date: '2027-03-09', end_date: '2027-03-31' })).status).toBe(201);
+    const duty = await call('lead', 'POST', S, { ...fr, kind: 'rufbereitschaft', contact: '0170', end_date: '2027-03-05' });
+    expect(duty.status).toBe(201);
+    expect(await days()).toHaveLength(6);
+    expect((await call('lead', 'DELETE', `${S}/${duty.body.id}`)).status).toBe(200);
+
+    // Urlaub geht vor und gibt den Termin nach dem Löschen wieder frei
+    const leave = await call('lead', 'POST', '/api/team-calendar', { kind: 'persoenlich', person_name: who.toUpperCase(), start_date: '2027-03-08', end_date: '2027-03-14' });
+    expect(leave.status).toBe(201);
+    expect(await days()).toEqual(['03-05 mobil', '03-19 mobil', '03-26 mobil', '04-02 mobil']);
+    expect((await call('lead', 'DELETE', `/api/team-calendar/${leave.body.id}`)).status).toBe(200);
+    expect(await days()).toContain('03-12 mobil');
+
+    // Einzelner Termin: ausfallen lassen, wieder aufnehmen, durch einen eigenen Eintrag ersetzen
+    expect((await call('lead', 'DELETE', `${S}/${id}/days/2027-03-12`)).status).toBe(200);
+    expect((await call('lead', 'DELETE', `${S}/${id}/days/2027-03-12`)).status).toBe(404);
+    expect((await call('lead', 'DELETE', `${S}/${id}/days/2027-03-13`)).status).toBe(404);
+    expect(await days()).not.toContain('03-12 mobil');
+    expect((await list()).find((x) => x.series_id === id)!.repeat!.skipped).toEqual(['2027-03-12']);
+    expect((await call('lead', 'PUT', `${S}/${id}/days/2027-03-12`)).status).toBe(200);
+    expect(await days()).toContain('03-12 mobil');
+    const one = await call('lead', 'POST', `${S}/${id}/days/2027-03-19`, { kind: 'mobil', person_name: who, start_date: '2027-03-18', end_date: '2027-03-18' });
+    expect(one.status).toBe(201);
+    expect(await days()).toEqual(['03-05 mobil', '03-12 mobil', '03-18 mobil', '03-26 mobil', '04-02 mobil']);
+
+    // Ab einem Termin ändern: davor bleibt alles, ausgefallene Termine wandern mit, solange die Regel sie noch trifft
+    expect((await call('lead', 'DELETE', `${S}/${id}/days/2027-04-02`)).status).toBe(200);
+    const cut = await call('lead', 'PUT', `${S}/${id}?from=2027-03-26`, { ...fr, weekdays: [3, 5], start_date: '2027-03-26' });
+    expect(cut.status).toBe(200);
+    expect(cut.body.id).not.toBe(id);
+    expect(cut.body.skipped).toEqual(['2027-04-02']);
+    expect(await days()).toEqual(['03-05 mobil', '03-12 mobil', '03-18 mobil', '03-26 mobil', '03-31 mobil']);
+    // Ab einem Termin beenden, ganze Reihe ändern und löschen
+    expect((await call('lead', 'DELETE', `${S}/${cut.body.id}?from=2027-03-31`)).status).toBe(200);
+    const all = await call('lead', 'PUT', `${S}/${id}`, { ...fr, kind: 'freitext', label: 'Schulung', away: true, end_date: '2027-03-25', deputy_name: `Udo ${tag}` });
+    expect(all.body).toMatchObject({ id, label: 'Schulung', skipped: ['2027-03-19'] });
+    expect(all.body.warnings).toEqual([]);
+    expect(await days()).toEqual(['03-05 freitext', '03-12 freitext', '03-18 mobil', '03-26 mobil']);
+    expect((await call('lead', 'DELETE', `${S}/${id}`)).status).toBe(200);
+    expect(await days()).toEqual(['03-18 mobil', '03-26 mobil']);
+    expect((await call('lead', 'PUT', `${S}/${id}`, fr)).status).toBe(404);
+
+    // Vertretung mit eigener Reihe fehlt an einem Termin → Hinweis; heutiger Termin erscheint auf der Startseite
+    const now = (await pool.query("SELECT to_char(current_date, 'YYYY-MM-DD') AS d, extract(isodow FROM current_date)::int AS w")).rows[0] as { d: string; w: number };
+    const today = { kind: 'dienstlich', weekdays: [now.w], start_date: now.d };
+    const dep = await call('lead', 'POST', S, { ...today, person_name: `Vera ${tag}` });
+    const rep = await call('lead', 'POST', S, { ...today, person_name: `Willi ${tag}`, deputy_name: `Vera ${tag}` });
+    expect(rep.body.warnings[0]).toMatch(/selbst abwesend/);
+    const single = await call('lead', 'POST', '/api/team-calendar', { kind: 'persoenlich', person_name: `Xenia ${tag}`, start_date: now.d, end_date: now.d, deputy_name: `Vera ${tag}` });
+    expect(single.body.warnings[0]).toMatch(/selbst abwesend/);
+    const home = (await call('lead', 'GET', '/api/home')).body.team_today as { person_name: string; recurring: boolean }[];
+    expect(home.filter((x) => x.person_name === `Vera ${tag}`)).toMatchObject([{ recurring: true }]);
+    expect(home.find((x) => x.person_name === `Xenia ${tag}`)).toMatchObject({ recurring: false });
+
+    // Aufbewahrung: beendete Reihen und Termine nach 400 Tagen
+    await pool.query('UPDATE team_calendar_series SET start_date = current_date - 700, end_date = current_date - 450 WHERE id = $1', [dep.body.id]);
+    await pool.query('UPDATE team_calendar_series SET start_date = start_date - 700 WHERE id = $1', [rep.body.id]);
+    const old = (await pool.query<{ first: boolean }>("SELECT min(start_date)::text >= (current_date - 400)::text AS first FROM team_calendar_all(current_date - 800, current_date, (SELECT array_agg(id) FROM sites)) WHERE series_id = $1", [rep.body.id])).rows[0]!.first;
+    expect(old).toBe(true);
+    expect(await purgeTeamCalendar(pool)).toBeGreaterThanOrEqual(1);
+    expect((await pool.query('SELECT 1 FROM team_calendar_series WHERE id = $1', [dep.body.id])).rowCount).toBe(0);
+    await pool.query('DELETE FROM team_calendar_series WHERE person_name LIKE $1', [`%${tag}`]);
+    await pool.query('DELETE FROM team_calendar WHERE person_name LIKE $1', [`%${tag}`]);
+    expect(bi.status).toBe(201);
   });
 });

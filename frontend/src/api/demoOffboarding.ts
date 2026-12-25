@@ -48,8 +48,8 @@ const OFF: DemoOff[] = [
       { id: 'doc-2', title: 'Serverdokumentation srv-backup01', review_due: null },
     ],
     vault: { count: 2, items: [{ id: 'v1', name: 'SSH-Schlüssel pkrause (ed25519)', kind: 'ssh' }, { id: 'v2', name: 'RDP pkrause srv-dc01', kind: 'password' }] },
-    deputy: [{ id: 'cal1', person_name: 'Lara Muster', kind: 'persoenlich', start_date: day(14), end_date: day(18) }],
-    oncall: [{ id: 'cal2', start_date: day(21), end_date: day(27) }],
+    deputy: [{ id: 'cal1', person_name: 'Lara Muster', kind: 'persoenlich', start_date: day(14), end_date: day(18), recurring: false }],
+    oncall: [{ id: 'cal2', kind: 'rufbereitschaft', label: '', start_date: day(21), end_date: day(27), recurring: false }, { id: 'cal3', kind: 'mobil', label: '', start_date: day(-60), end_date: null, recurring: true }],
     mentor: [{ id: 'onb1', person_name: 'Lena Weber' }],
   }),
   mk('Jonas Keller', 'ext.keller', -2, '', 9, {

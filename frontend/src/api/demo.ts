@@ -1004,7 +1004,7 @@ function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'writ
   const admin = role === 'admin';
   const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const team = admin || p.anwesenheit ? (demoTeamCalendar('GET', '/api/team-calendar', new URLSearchParams({ from: iso, to: iso, site: isNord ? 'st3' : 'st1' }), undefined, role) as CalEntry[])
-    .map((x) => ({ id: x.id, kind: x.kind, person_name: x.person_name, deputy_name: x.deputy_name, contact: x.contact, end_date: x.end_date })) : undefined;
+    .map((x) => ({ id: x.id, kind: x.kind, label: x.label, away: x.away, person_name: x.person_name, deputy_name: x.deputy_name, contact: x.contact, end_date: x.end_date, recurring: !!x.series_id })) : undefined;
   const meetings = admin || p.besprechungen ? (() => {
     const all = demoMeetings('GET', '/api/meetings', new URLSearchParams({ site: isNord ? 'st3' : 'st1' }), undefined, role) as MeetingSummary[];
     return { items: all.filter((m) => m.meeting_date >= iso).sort((a, b) => a.meeting_date.localeCompare(b.meeting_date)).slice(0, 5)

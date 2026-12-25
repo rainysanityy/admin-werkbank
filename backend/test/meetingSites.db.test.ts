@@ -118,6 +118,15 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit je D
     expect([await today('anna'), await today('ben')]).toEqual([[mine.id], []]);
     expect(await today('hugo')).toContain(main.id);
     expect(await today('hugo')).not.toContain(mine.id);
+    // Reihen: gleiche Grenzen wie einmalige Einträge
+    const row = await make('anna', '/api/team-calendar/series', { kind: 'mobil', person_name: 'Reihe A', weekdays: [1], start_date: '2027-05-03' });
+    const seen = async (who: string) => (await call(who, 'GET', '/api/team-calendar?from=2027-05-03&to=2027-05-03')).body.filter((x: { series_id: string }) => x.series_id === row.id).length;
+    expect([await seen('anna'), await seen('hugo'), await seen('ben')]).toEqual([1, 1, 0]);
+    const rule = { kind: 'mobil', person_name: 'x', weekdays: [1], start_date: '2027-05-03' };
+    await closed([['PUT', `/api/team-calendar/series/${row.id}`, rule], ['DELETE', `/api/team-calendar/series/${row.id}`, undefined],
+      ['DELETE', `/api/team-calendar/series/${row.id}/days/2027-05-03`, undefined], ['PUT', `/api/team-calendar/series/${row.id}/days/2027-05-03`, {}],
+      ['POST', `/api/team-calendar/series/${row.id}/days/2027-05-03`, { kind: 'mobil', person_name: 'x', start_date: '2027-05-03', end_date: '2027-05-03' }]]);
+    expect((await call('anna', 'DELETE', `/api/team-calendar/series/${row.id}`)).status).toBe(200);
     expect((await call('anna', 'DELETE', `/api/team-calendar/${mine.id}`)).status).toBe(200);
     expect((await pool.query("SELECT details->>'site_id' AS s FROM audit_log WHERE action = 'team_calendar.delete' AND entity_id = $1", [mine.id])).rows[0].s).toBe(A);
   });

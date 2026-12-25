@@ -137,7 +137,7 @@ export const siteForNew = async (db: DbClient, u: Person, wanted: string | undef
  * sichtbar, aber bei einer Änderung nicht zugeordnet → 403.
  */
 export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'hosts' | 'subnets' | 'monitors' | 'maintenance_windows' | 'ssh_sessions' | 'rdp_sessions'
-  | 'tasks' | 'task_projects' | 'task_recurrences' | 'docs' | 'doc_folders' | 'team_links' | 'link_categories' | 'meetings' | 'team_calendar' | 'onboardings' | 'offboardings' | 'whiteboards', id: string): Promise<string> {
+  | 'tasks' | 'task_projects' | 'task_recurrences' | 'docs' | 'doc_folders' | 'team_links' | 'link_categories' | 'meetings' | 'team_calendar' | 'team_calendar_series' | 'onboardings' | 'offboardings' | 'whiteboards', id: string): Promise<string> {
   const site = (await pool.query<{ site_id: string }>(`SELECT site_id FROM ${table} WHERE id = $1`, [id])).rows[0]?.site_id;
   const hit = site ? (await visibleSites(pool, mustUser(req))).find((s) => s.id === site) : undefined;
   if (!site || !hit) throw notFound();

@@ -2,17 +2,19 @@
  * Anwesenheit & Vertretung: wer ist heute da, wer vertritt wen, wer hat Rufbereitschaft – dazu eine Monatsübersicht
  * (Personen × Tage) und eine Liste. Einträge: persönlich abwesend (ohne Grund), dienstlich abwesend, mobiles Arbeiten,
  * Rufbereitschaft (mit Erreichbarkeit) und eine eigene Kategorie („Freitext“), jeweils mit optionaler Bemerkung. Bewusst ohne Grund wie „krank“ (Gesundheitsdaten).
+ * Jeder Eintrag ist einmalig oder kehrt wöchentlich wieder (Wochentage, Abstand, optionales Ende); einzelne Termine einer Reihe lassen sich ändern.
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import type { CalEntry, CalKind, CalPerson } from '../api/types';
+import type { CalEntry, CalKind, CalPerson, CalRepeat } from '../api/types';
 import { useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { OneSitePicker, SiteRequired, useOneSite } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, initials } from '../util/format';
 import { isAway, presenceOn, rowKey } from '../util/presence';
+import { describeSeries, isoWeekday, normalizeSeries, seriesDays, WEEKDAYS, WEEKDAYS_SHORT } from '../util/presenceSeries';
 
 export const CAL_KIND: Record<CalKind, { label: string; short: string; icon: string }> = {
   persoenlich: { label: 'Persönlich abwesend', short: 'P', icon: 'user_off' },
@@ -34,6 +36,8 @@ const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`);
 const todayIso = () => iso(new Date());
 const covers = (e: CalEntry, day: string) => e.start_date <= day && e.end_date >= day;
 const span = (e: CalEntry) => (e.start_date === e.end_date ? fmtDate(e.start_date) : `${fmtDate(e.start_date)} – ${fmtDate(e.end_date)}`);
+/** Zusatz bei Terminen einer Reihe, z. B. „, jeden Freitag“ */
+const rhythm = (e: CalEntry) => (e.repeat ? `, ${describeSeries(e.repeat)}` : '');
 const personKey = (p: { sub: string | null; name: string }) => (p.sub ? `s:${p.sub}` : `n:${p.name.toLowerCase()}`);
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 /** Arbeitstage (Mo–Fr) eines Eintrags */
@@ -53,8 +57,16 @@ const NOTE_HINT: Record<CalKind, string> = {
   freitext: 'z. B. Ort oder Uhrzeit – bitte keine Gesundheitsangaben',
 };
 
-type Form = { id: string | null; kind: CalKind; label: string; away: boolean; person_name: string; person_sub: string | null; start_date: string; end_date: string; deputy_name: string; deputy_sub: string | null; contact: string; note: string };
-const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'persoenlich', label: '', away: true, person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '' });
+type Form = { id: string | null; kind: CalKind; label: string; away: boolean; person_name: string; person_sub: string | null; start_date: string; end_date: string; deputy_name: string; deputy_sub: string | null; contact: string; note: string;
+  /** Wiederholung; end_date ist bei einer Reihe das optionale Ende („“ = ohne Ende) */
+  repeat: boolean; weekdays: number[]; every: number;
+  /** angeklickter Termin einer Reihe */
+  at: { series: string; day: string; rule: CalRepeat } | null; scope: Scope };
+/** Was eine Änderung an einem Termin einer Reihe betrifft */
+type Scope = 'one' | 'from' | 'all';
+/** Vorschlag für den Wochentag: der des gewählten Tages, am Wochenende keiner */
+const dayGuess = (d: string) => { const w = isoWeekday(d); return w < 6 ? [w] : []; };
+const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'persoenlich', label: '', away: true, person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '', repeat: false, weekdays: dayGuess(day), every: 1, at: null, scope: 'one' });
 
 function EntryDialog({ form, site, labels, onClose, people, onSaved }: { form: Form | null; site: string; labels: string[]; onClose: () => void; people: CalPerson[]; onSaved: () => void }) {
   const [f, setF] = useState<Form | null>(form);
@@ -67,23 +79,52 @@ function EntryDialog({ form, site, labels, onClose, people, onSaved }: { form: F
   const match = (name: string) => people.find((p) => p.sub && p.name.toLowerCase() === name.trim().toLowerCase())?.sub ?? null;
   const away = isAway(f);
   const own = f.kind === 'freitext';
+  const rule = { weekdays: f.weekdays, every: f.every, start_date: f.start_date, end_date: f.end_date || null };
+  const first = f.repeat ? normalizeSeries(rule) : null;
+  const next = first ? seriesDays(first, first.start_date > todayIso() ? first.start_date : todayIso(), addDays(first.start_date > todayIso() ? first.start_date : todayIso(), 400), 4) : [];
+  const datesOk = !!f.start_date && (f.repeat ? !!first && (f.scope !== 'from' || f.start_date >= f.at!.day) : !!f.end_date && f.end_date >= f.start_date);
+  const seriesUrl = f.at ? `/api/team-calendar/series/${f.at.series}` : '';
+  const setScope = (scope: Scope) => {
+    const { day, rule: r } = f.at!;
+    setConfirmDel(false);
+    setF({ ...f, scope, repeat: scope !== 'one', weekdays: r.weekdays, every: r.every, start_date: scope === 'all' ? r.start_date : day, end_date: scope === 'one' ? day : r.end_date ?? '' });
+  };
+  const restore = (day: string) => void save(async () => {
+    await api.put(`${seriesUrl}/days/${day}`, {});
+    setF({ ...f, at: { ...f.at!, rule: { ...f.at!.rule, skipped: f.at!.rule.skipped.filter((d) => d !== day) } } });
+  }, 'Termin wieder aufgenommen', onSaved);
   const submit = () => void save(async () => {
-    const body = { ...f, label: own ? f.label : '', away: own && f.away, deputy_name: away ? f.deputy_name : '', deputy_sub: away ? f.deputy_sub : null, contact: f.kind === 'rufbereitschaft' ? f.contact : '' };
-    const r = f.id ? await api.put<CalEntry>(`/api/team-calendar/${f.id}`, body) : await api.post<CalEntry>('/api/team-calendar', { ...body, site_id: site });
+    const { id: _id, at: _at, scope: _scope, repeat: _repeat, weekdays, every, ...entry } = f;
+    const body = { ...entry, label: own ? f.label : '', away: own && f.away, deputy_name: away ? f.deputy_name : '', deputy_sub: away ? f.deputy_sub : null, contact: f.kind === 'rufbereitschaft' ? f.contact : '' };
+    const series = { ...body, weekdays, every, end_date: f.end_date || null };
+    const r = f.at
+      ? f.scope === 'one' ? await api.post<CalEntry>(`${seriesUrl}/days/${f.at.day}`, body) : await api.put<CalEntry>(`${seriesUrl}${f.scope === 'from' ? `?from=${f.at.day}` : ''}`, series)
+      : f.repeat ? await api.post<CalEntry>('/api/team-calendar/series', { ...series, site_id: site })
+        : f.id ? await api.put<CalEntry>(`/api/team-calendar/${f.id}`, body) : await api.post<CalEntry>('/api/team-calendar', { ...body, site_id: site });
     for (const w of r.warnings ?? []) snack(w, true);
-  }, f.id ? 'Eintrag gespeichert' : 'Eintrag angelegt', () => { onSaved(); onClose(); });
+  }, f.id ? 'Eintrag gespeichert' : f.repeat ? 'Wiederkehrender Eintrag angelegt' : 'Eintrag angelegt', () => { onSaved(); onClose(); });
+  const remove = () => void save(() => api.del(!f.at ? `/api/team-calendar/${f.id}` : f.scope === 'one' ? `${seriesUrl}/days/${f.at.day}` : `${seriesUrl}${f.scope === 'from' ? `?from=${f.at.day}` : ''}`),
+    !f.at ? 'Eintrag gelöscht' : f.scope === 'one' ? 'Termin fällt aus' : f.scope === 'from' ? 'Reihe beendet' : 'Reihe gelöscht', () => { onSaved(); close(); });
   const close = () => { setError(null); setConfirmDel(false); onClose(); };
   return (
-    <Dialog open={!!form} title={f.id ? 'Eintrag bearbeiten' : 'Neuer Eintrag'} onClose={close}
+    <Dialog open={!!form} title={f.at ? 'Wiederkehrenden Eintrag bearbeiten' : f.id ? 'Eintrag bearbeiten' : 'Neuer Eintrag'} onClose={close}
       actions={<>
-        {f.id ? <button className="btn text danger-text" onClick={() => setConfirmDel(true)}><Icon name="delete" size={20} /> Löschen</button> : null}
+        {f.id ? <button className="btn text danger-text" onClick={() => setConfirmDel(true)}><Icon name="delete" size={20} /> {f.at && f.scope === 'one' ? 'Ausfallen lassen' : 'Löschen'}</button> : null}
         <span className="spacer" />
         <button className="btn text" onClick={close}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || (own && !f.label.trim()) || !f.person_name.trim() || !f.start_date || !f.end_date || f.end_date < f.start_date} onClick={submit}>Speichern</button></>}>
+        <button className="btn filled" disabled={busy || (own && !f.label.trim()) || !f.person_name.trim() || !datesOk} onClick={submit}>Speichern</button></>}>
       <ErrorBanner error={error} />
       {confirmDel ? (
-        <div className="banner tone-error"><Icon name="warning" /><span>Eintrag wirklich löschen?</span>
-          <button className="btn danger small" disabled={busy} onClick={() => void save(() => api.del(`/api/team-calendar/${f.id}`), 'Eintrag gelöscht', () => { onSaved(); close(); })}>Löschen</button></div>
+        <div className="banner tone-error"><Icon name="warning" /><span>{!f.at ? 'Eintrag wirklich löschen?' : f.scope === 'one' ? `Nur den Termin am ${fmtDate(f.at.day)} ausfallen lassen?`
+          : f.scope === 'from' ? `Alle Termine ab ${fmtDate(f.at.day)} löschen? Frühere bleiben stehen.` : 'Ganze Reihe löschen, auch vergangene Termine?'}</span>
+          <button className="btn danger small" disabled={busy} onClick={remove}>{f.at && f.scope === 'one' ? 'Ausfallen lassen' : 'Löschen'}</button></div>
+      ) : null}
+      {f.at ? (
+        <div className="tc-scope">
+          <p className="body-m mt-0 mb-0"><Icon name="repeat" size={18} /> <strong>{describeSeries(f.at.rule)}</strong> seit {fmtDate(f.at.rule.start_date)}{f.at.rule.end_date ? ` bis ${fmtDate(f.at.rule.end_date)}` : ', ohne Ende'}</p>
+          <Segmented<Scope> label="Änderung gilt für" value={f.scope} onChange={setScope} options={[{ value: 'one', label: `Nur ${fmtDate(f.at.day)}` },
+            ...(f.at.day > f.at.rule.start_date ? [{ value: 'from' as const, label: 'Ab diesem Termin' }] : []), { value: 'all', label: 'Ganze Reihe' }]} />
+        </div>
       ) : null}
       <div className="tc-kinds" role="radiogroup" aria-label="Art">
         {KINDS.map((k) => (
@@ -106,9 +147,45 @@ function EntryDialog({ form, site, labels, onClose, people, onSaved }: { form: F
           <input id="tc-person" className="input" list="tc-people" maxLength={160} value={f.person_name} autoFocus={!f.person_name}
             onChange={(e) => setF({ ...f, person_name: e.target.value, person_sub: match(e.target.value) })} />
           <datalist id="tc-people">{people.map((p) => <option key={personKey(p)} value={p.name} />)}</datalist></div>
+        {!f.id ? (
+          <div className="field span-2"><span className="tc-field-label" aria-hidden="true">Wiederholung</span>
+            <Segmented label="Wiederholung" value={f.repeat ? 'weekly' : 'once'} options={[{ value: 'once', label: 'Einmalig', icon: 'calendar' }, { value: 'weekly', label: 'Wöchentlich', icon: 'repeat' }]}
+              onChange={(v) => setF({ ...f, repeat: v === 'weekly', end_date: v === 'weekly' ? '' : f.start_date })} /></div>
+        ) : null}
+        {f.repeat ? (
+          <fieldset className="card outlined rec-rule tc-rule span-2">
+            <legend className="title-s">Rhythmus</legend>
+            <div className="row wrap rec-rule-row">
+              <div className="tc-weekdays" role="group" aria-label="Wochentage">
+                {WEEKDAYS_SHORT.map((w, i) => {
+                  const on = f.weekdays.includes(i + 1);
+                  return <button key={w} type="button" className="chip filter" aria-pressed={on} aria-label={WEEKDAYS[i]} onClick={() => setF({ ...f, weekdays: on ? f.weekdays.filter((d) => d !== i + 1) : [...f.weekdays, i + 1] })}>{w}</button>;
+                })}
+              </div>
+              <label className="row nowrap body-m">alle
+                <input className="input rec-num" type="number" min={1} max={12} value={f.every} aria-label="Abstand in Wochen" onChange={(e) => setF({ ...f, every: Math.min(12, Math.max(1, Math.trunc(Number(e.target.value)) || 1)) })} />
+                {f.every === 1 ? 'Woche' : 'Wochen'}</label>
+            </div>
+            <div className="form-grid two">
+              <div className="field mb-0"><label htmlFor="tc-from">Beginnt ab <span className="req">*</span></label>
+                <input id="tc-from" className="input" type="date" min={f.scope === 'from' && f.at ? f.at.day : undefined} value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></div>
+              <div className="field mb-0"><label htmlFor="tc-to">Endet am (optional)</label>
+                <input id="tc-to" className="input" type="date" min={f.start_date} value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} />
+                <span className="supporting">Leer = ohne Ende.</span></div>
+            </div>
+            <p className="body-m mb-0 rec-preview" aria-live="polite"><Icon name="calendar_time" size={18} /> <span>{!f.weekdays.length ? 'Bitte mindestens einen Wochentag wählen.' : !first ? 'In diesem Zeitraum liegt kein Termin.'
+              : <><strong>{describeSeries(first)}</strong>{next.length ? ` · nächste Termine: ${next.map((d) => fmtDate(d)).join(', ')}` : ' · keine weiteren Termine'}</>}</span></p>
+            {f.at?.rule.skipped.length ? (
+              <div className="row wrap gap-xs"><span className="body-s muted">Ausgefallen oder einzeln geändert:</span>
+                {f.at.rule.skipped.map((d) => <button key={d} type="button" className="chip-btn small" disabled={busy} title={`Termin am ${fmtDate(d)} wieder aufnehmen`} aria-label={`Termin am ${fmtDate(d)} wieder aufnehmen`} onClick={() => restore(d)}><Icon name="refresh" size={14} /> {fmtDate(d)}</button>)}</div>
+            ) : null}
+            <span className="body-s muted">Einmalige Einträge der Person, z. B. Urlaub, gehen an diesen Tagen vor.</span>
+          </fieldset>
+        ) : <>
         <div className="field"><label htmlFor="tc-from">Von <span className="req">*</span></label><input id="tc-from" className="input" type="date" value={f.start_date}
-          onChange={(e) => setF({ ...f, start_date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date })} /></div>
+          onChange={(e) => setF({ ...f, start_date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date, weekdays: f.id ? f.weekdays : dayGuess(e.target.value || f.start_date) })} /></div>
         <div className="field"><label htmlFor="tc-to">Bis <span className="req">*</span></label><input id="tc-to" className="input" type="date" min={f.start_date} value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></div>
+        </>}
         {away ? (
           <div className="field span-2"><label htmlFor="tc-deputy">Vertretung</label>
             <input id="tc-deputy" className="input" list="tc-people" maxLength={160} value={f.deputy_name} onChange={(e) => setF({ ...f, deputy_name: e.target.value, deputy_sub: match(e.target.value) })} />
@@ -133,12 +210,14 @@ function Today({ entries, people, onOpen, onNew }: { entries: CalEntry[]; people
   const oncall = now.filter((e) => e.kind === 'rufbereitschaft');
   const { onsite, mobile, present, away } = presenceOn(day, people ?? [], entries);
   const weekend = [0, 6].includes(new Date(`${day}T12:00:00`).getDay());
-  const soon = entries.filter((e) => e.start_date > day && e.start_date <= addDays(day, 14) && isAway(e));
+  // Reihen nur mit ihrem nächsten Termin
+  const seen = new Set<string>();
+  const soon = entries.filter((e) => e.start_date > day && e.start_date <= addDays(day, 14) && isAway(e) && !(e.series_id && (seen.has(e.series_id) || !seen.add(e.series_id))));
   const nextOncall = entries.filter((e) => e.kind === 'rufbereitschaft' && e.start_date > day).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
   const Row = ({ e, extra }: { e: CalEntry; extra?: string }) => (
     <li><button type="button" className="tc-today-row" onClick={() => onOpen(e)}>
       <span className={`tc-dot tc-k-${e.kind}`} aria-hidden="true"><Icon name={CAL_KIND[e.kind].icon} size={16} /></span>
-      <span className="tc-today-who"><strong>{e.person_name}</strong><span className="body-s muted">{extra ?? `${kindLabel(e)} · bis ${fmtDate(e.end_date)}`}</span>
+      <span className="tc-today-who"><strong>{e.person_name}</strong><span className="body-s muted">{extra ?? `${kindLabel(e)}${e.repeat ? rhythm(e) : ` · bis ${fmtDate(e.end_date)}`}`}</span>
         {e.note ? <span className="body-s tc-note">{e.note}</span> : null}</span>
       {e.deputy_name ? <span className="chip tone-primary tc-deputy" title="Vertretung"><Icon name="arrows_exchange" size={14} /> {e.deputy_name}</span> : null}
     </button></li>
@@ -180,7 +259,7 @@ function Today({ entries, people, onOpen, onNew }: { entries: CalEntry[]; people
       </section>
       <section className="card outlined">
         <h2 className="title-s mt-0"><Icon name="calendar_time" size={20} /> Nächste 14 Tage</h2>
-        {soon.length ? <ul className="tc-today-list">{soon.map((e) => <Row key={e.id} e={e} extra={`${kindLabel(e)} · ${span(e)}`} />)}</ul> : <p className="body-m muted mb-0">Keine Abwesenheiten geplant.</p>}
+        {soon.length ? <ul className="tc-today-list">{soon.map((e) => <Row key={e.id} e={e} extra={`${kindLabel(e)} · ${span(e)}${rhythm(e)}`} />)}</ul> : <p className="body-m muted mb-0">Keine Abwesenheiten geplant.</p>}
       </section>
     </div>
   );
@@ -217,10 +296,10 @@ function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
       return (
         <td key={day} className={`tc-cell${cls(day)}`}>
           <button type="button" className={`tc-bar tc-k-${e.kind}${e.start_date === day ? ' s' : ''}${e.end_date === day ? ' e' : ''}${startHere ? ' first' : ''}`}
-            title={`${e.person_name}: ${kindLabel(e)}, ${span(e)}${e.deputy_name ? ` · Vertretung ${e.deputy_name}` : ''}${e.contact ? ` · ${e.contact}` : ''}${e.note ? `\n${e.note}` : ''}`}
-            aria-label={`${e.person_name}, ${kindLabel(e)}, ${span(e)}${startHere && e.note ? `, ${e.note}` : ''}`} onClick={() => onOpen(e)}>
+            title={`${e.person_name}: ${kindLabel(e)}, ${span(e)}${rhythm(e)}${e.deputy_name ? ` · Vertretung ${e.deputy_name}` : ''}${e.contact ? ` · ${e.contact}` : ''}${e.note ? `\n${e.note}` : ''}`}
+            aria-label={`${e.person_name}, ${kindLabel(e)}, ${span(e)}${rhythm(e)}${startHere && e.note ? `, ${e.note}` : ''}`} onClick={() => onOpen(e)}>
             {startHere ? <span className="tc-bar-text" style={{ width: `calc(${len * 100}% - ${len > 1 ? 12 : 5}px)` }}>
-              {e.kind === 'rufbereitschaft' ? initials(e.person_name) : e.kind === 'freitext' && len > 1 ? <span className="tc-bar-label">{e.label}</span> : kindShort(e)}{e.note ? (len > 1 ? <span className="tc-bar-note">{e.note}</span> : <span className="tc-bar-dot" />) : null}
+              {e.kind === 'rufbereitschaft' ? initials(e.person_name) : e.kind === 'freitext' && len > 1 ? <span className="tc-bar-label">{e.label}</span> : kindShort(e)}{e.repeat ? <Icon name="repeat" size={11} /> : null}{e.note ? (len > 1 ? <span className="tc-bar-note">{e.note}</span> : <span className="tc-bar-dot" />) : null}
             </span> : null}
           </button>
         </td>
@@ -291,7 +370,8 @@ function Calendar() {
   ];
   const open = (e: CalEntry) => {
     if (!canEdit) return;
-    setForm({ id: e.id, kind: e.kind, label: e.label, away: e.kind === 'freitext' ? e.away : true, person_name: e.person_name, person_sub: e.person_sub, start_date: e.start_date, end_date: e.end_date, deputy_name: e.deputy_name, deputy_sub: e.deputy_sub, contact: e.contact, note: e.note });
+    setForm({ id: e.id, kind: e.kind, label: e.label, away: e.kind === 'freitext' ? e.away : true, person_name: e.person_name, person_sub: e.person_sub, start_date: e.start_date, end_date: e.end_date, deputy_name: e.deputy_name, deputy_sub: e.deputy_sub, contact: e.contact, note: e.note,
+      repeat: false, weekdays: e.repeat?.weekdays ?? [], every: e.repeat?.every ?? 1, at: e.series_id && e.repeat ? { series: e.series_id, day: e.start_date, rule: e.repeat } : null, scope: 'one' });
   };
   const shift = (n: number) => { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
   const monthLabel = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(`${first}T12:00:00`));
@@ -335,7 +415,7 @@ function Calendar() {
                 <tr key={e.id} className={canEdit ? 'clickable' : ''} onClick={() => open(e)}>
                   <td><strong>{e.person_name}</strong></td>
                   <td><span className={`tc-dot tc-k-${e.kind}`} aria-hidden="true"><Icon name={CAL_KIND[e.kind].icon} size={14} /></span> {kindLabel(e)}</td>
-                  <td>{span(e)}</td>
+                  <td>{span(e)}{e.repeat ? <span className="body-s muted tc-rhythm"><Icon name="repeat" size={14} /> {describeSeries(e.repeat)}</span> : null}</td>
                   <td>{workdays(e)}</td>
                   <td>{e.deputy_name || e.contact || '–'}</td>
                   <td className="body-s tc-note-cell">{e.note || '–'}</td>
