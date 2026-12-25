@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "3.2"
+version: "3.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -85,11 +85,12 @@ Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberfl
 
 ## Dienststellen
 
-Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 064 und 067). Genau eine Dienststelle ist die Haupt-Dienststelle.
+Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (Zuordnung unter *Einstellungen → Nutzer*, Migrationen 057 bis 064 und 067). Genau eine Dienststelle ist die Haupt-Dienststelle.
 
 * **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, Patch-Stand, Sicherheit, SSH-/RDP-Aufzeichnungen und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
 * **Eingeschränkte Sicht:** Je Person der Haupt-Dienststelle lässt sich festlegen, welche anderen Dienststellen sie sieht (Tabellen `site_view_limits`, `site_view_grants`). Vorgabe ist alles; mit Einschränkung bleiben die eigenen und die freigegebenen, neue Dienststellen kommen nicht von selbst dazu. Eine eingeschränkte Person ist für das Backend keine Person mit Sicht auf die ganze Werkbank: Verwaltung, vollständiges Protokoll und alle Schnittstellen außerhalb von `siteGate.ts` sind gesperrt. Verweise auf verborgene Server, Monitore und Aufgaben liefert es nicht aus.
 * **Wer einschränkt:** nur Admins der Haupt-Dienststelle, die selbst alles sehen, nie für sich selbst (403 `site_view_self`). Eingeschränkte Admins können auch niemanden in die Haupt-Dienststelle eintragen oder daraus entfernen (403 `site_main_only`). Protokoll: `site.view`, abgelehnte Versuche eingeschlossen.
+* **Ein Schritt:** Zugehörigkeit und Sicht setzt `PUT /api/sites/people/:sub` in einer Transaktion. Niemand trägt sich selbst ein (403 `site_self`), der letzte Admin der Haupt-Dienststelle mit voller Sicht und der letzte Admin einer Dienststelle mit Vault-Einträgen bleiben (409 `site_last_admin`).
 * **Aus dem Portal:** Das Service-Portal schickt mit der Liste der Dienststellen auch die dort eingeschränkten Personen (`views`, Protokoll `site.view.sync`). Es gilt die engere der beiden Einstellungen, das Portal kann also nie mehr freigeben als hier eingestellt.
 * **Alle anderen:** sehen nur Lager, Transponder, Server, Netze, Uptime, Wartung, Zertifikats-Ablauf, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, CSV-Ersteller, Vault und Protokoll der eigenen Dienststelle, Admins dazu SSH, RDP, Patch-Stand und Sicherheit, nichts von der Haupt-Dienststelle.
 * **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Aufbewahrung der Aufzeichnungen, Zugriffsprüfung, Zertifikat der Werkbank, Härtung, Nutzer, Rollen, Werkzeug-Berechtigungen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
@@ -321,3 +322,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 3.0 | Dezember 2026 | On- und Offboarding, Whiteboards und CSV-Ersteller je Dienststelle (Migration 064) |
 | 3.1 | Dezember 2026 | Infrastruktur je Rolle (Migration 065) |
 | 3.2 | Dezember 2026 | Sicht der Haupt-Dienststelle je Person einschränken, Übernahme aus dem Portal (Migration 067) |
+| 3.3 | Dezember 2026 | Dienststellen und Sicht je Person unter *Einstellungen → Nutzer* |

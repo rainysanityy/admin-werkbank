@@ -27,7 +27,7 @@ import { onboardingRoutes } from './routes/onboarding.js';
 import { offboardingRoutes } from './routes/offboarding.js';
 import { stockPeopleRoutes } from './routes/stockPeople.js';
 import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
-import { userRoutes } from './routes/users.js';
+import { kcPerson, userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { homeRoutes } from './routes/home.js';
@@ -203,7 +203,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
   const bastionRoles = opts.bastionRoles ?? (opts.kc && opts.bastion ? new BastionRoles(opts.pool, opts.kc, opts.bastion) : null);
   // Zuordnung zur Haupt-Dienststelle entscheidet über Rollenfreigaben der Infrastruktur: gleich nachziehen, sonst holt es der regelmäßige Lauf nach
-  await app.register(siteRoutes, { pool: opts.pool, portalUrl: opts.portalUrl ?? null, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
+  await app.register(siteRoutes, { pool: opts.pool, portalUrl: opts.portalUrl ?? null, person: opts.kc ? (sub) => kcPerson(opts.kc!, sub) : undefined, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });

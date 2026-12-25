@@ -135,10 +135,10 @@ const VAULT: VaultItem[] = [
 // Dienststellen und Austausch
 const person = (sub: string, name: string, username: string, days: number) => ({ sub, name, username, added_by: 'mbeispiel', added_at: ago(60 * 24 * days) });
 const SITES: SiteEntry[] = [
-  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
+  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('u2', 'Lara Muster', 'lmuster', 9)],
     members: [person('demo-uhd', 'Lena Weber', 'uhd.weber', 9), person('demo-lead', 'Sabine Hoffmann', 'al.hoffmann', 9)] },
   { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
-    members: [person('u2', 'Jan Krause', 'uhd.krause', 2)] },
+    members: [person('u5', 'Paul Krause', 'uhd.krause', 2)] },
   { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
 /** Eingeschränkte Sicht der Haupt-Dienststelle: hier bzw. im Portal eingestellt */
@@ -149,9 +149,9 @@ const siteViews = (): SiteView[] => [...SITES[0]!.admins.map((p) => ({ ...p, adm
   const sees = SITES.filter((s) => !s.is_main && (!v.own || v.own.includes(s.id)) && (!v.portal || v.portal.includes(s.id) || (!s.portal && !!v.own?.includes(s.id)))).map((s) => s.id);
   return { sub: p.sub, name: p.name, username: p.username, admin: p.admin, assigned, own: v.own, portal: v.portal, sees };
 });
-const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u2', name: 'Jan Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }];
+const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u5', name: 'Paul Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }, { sub: 'u8', name: 'Jan Kowalski (NordNetz GmbH)', username: 'ext.nordnetz' }];
 const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
-const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }, { sub: 'p4', name: 'Tom Muster', username: 'tmuster' }];
+const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'u2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }, { sub: 'p4', name: 'Tom Muster', username: 'tmuster' }];
 const tr = (x: Partial<VaultTransfer> & Pick<VaultTransfer, 'id' | 'item_name' | 'item_kind' | 'purpose' | 'created_by'>): VaultTransfer => ({
   delete_source: false, source_deleted: null, created_at: ago(60 * 3), expires_at: new Date(Date.now() + 2.8 * 86_400_000).toISOString(), decided_by: null, decided_at: null, decide_note: '',
   from_name: 'Hauptstandort', to_name: 'Nebenstandort', status: 'pending', incoming: false, outgoing: true, new_item_id: null, ...x });
@@ -637,10 +637,12 @@ const demoBastionFor = (role: string, own: string[] = []) => ({ url: 'https://ba
 const USERS: AdminUser[] = [
   { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), bastion: ['vcenter', 'isp', 'ispplus', 'proxy'] },
   { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150), bastion: ['vcenter'] },
+  { id: 'p3', username: 'amuster', name: 'Anna Muster', email: 'anna.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 30) },
+  { id: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 25) },
   { id: 'u3', username: 'tbeispiel', name: 'Tim Beispiel', email: 'tim.beispiel@example.org', enabled: true, access: 'admin', otp: false, otpPending: true, created: ago(1440 * 3) },
-  { id: 'u4', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
+  { id: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 90) },
   { id: 'u5', username: 'uhd.krause', name: 'Paul Krause', email: 'paul.krause@example.org', enabled: true, access: 'uhd', otp: true, otpPending: false, created: ago(1440 * 60) },
-  { id: 'u7', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', enabled: true, access: 'lead', otp: true, otpPending: false, created: ago(1440 * 14) },
+  { id: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', enabled: true, access: 'lead', otp: true, otpPending: false, created: ago(1440 * 14) },
   { id: 'u8', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', enabled: true, access: 'extern', otp: true, otpPending: false, created: ago(1440 * 5) },
   { id: 'u6', username: 'azubi.schmidt', name: 'Jana Schmidt', email: 'jana.schmidt@example.org', enabled: false, access: 'uhd', otp: false, otpPending: true, created: ago(1440 * 20) },
 ];
@@ -1304,9 +1306,22 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     low: stockArticles().filter((y) => y.site_id === x.id && y.in_stock < y.min_quantity).length, lent: DEVICES.filter((y) => y.site_id === x.id && y.status === 'issued').length,
     expiring: VAULT.filter((y) => y.site_id === x.id && y.cert_not_after && +new Date(y.cert_not_after) < Date.now() + 30 * 86_400_000).length,
     waiting: TRANSFERS.filter((y) => y.to_name === x.name && y.status === 'pending').length,
-    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo', views: isNord ? [] : siteViews(), portalViews: isNord ? null : 'https://portal.example.local/admin/rollen' });
-  m = /^\/api\/sites\/views\/([^/]+)$/.exec(path);
-  if (m) { const b = body as { all: boolean; sites: string[] }; const k = decodeURIComponent(m[1]!); VIEWS[k] = { portal: VIEWS[k]?.portal ?? null, own: b.all ? null : b.sites }; return r({ ok: true }); }
+    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, userAdmin: !isNord, me: isNord ? 'p4' : 'demo', views: isNord ? [] : siteViews(), portalViews: isNord ? null : 'https://portal.example.local/admin/rollen' });
+  m = /^\/api\/sites\/people\/([^/]+)$/.exec(path);
+  if (m) {
+    const b = body as { sites: string[]; view?: { all: boolean; sites: string[] } }; const k = decodeURIComponent(m[1]!);
+    const acc = [...USERS, ...OTHER_USERS].find((x) => x.id === k)!; const adm = acc.access === 'admin';
+    const p = { sub: k, name: acc.name, username: acc.username }; const list = adm ? SITE_PEOPLE : SITE_STAFF;
+    if (!list.some((x) => x.sub === k)) list.push(p);
+    for (const x of SITES) {
+      const kind = adm ? 'admins' : 'members'; const had = x[kind].some((a) => a.sub === k);
+      if (had && !b.sites.includes(x.id)) x[kind] = x[kind].filter((a) => a.sub !== k);
+      if (!had && b.sites.includes(x.id)) x[kind].push({ ...p, added_by: 'mbeispiel', added_at: new Date().toISOString() });
+      x.mine = x.admins.some((a) => a.sub === 'demo');
+    }
+    if (b.view) VIEWS[k] = { portal: VIEWS[k]?.portal ?? null, own: b.view.all ? null : b.view.sites };
+    return r({ ok: true });
+  }
   if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)$/.exec(path);
   if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }

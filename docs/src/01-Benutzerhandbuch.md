@@ -980,11 +980,11 @@ Die Überprüfung braucht die Nutzerverwaltung (Keycloak-Client `werkbank-admin-
 
 # Dienststellen
 
-Mehrere Dienststellen nutzen dieselbe Werkbank, ohne die Daten der anderen zu sehen. Verwaltet wird das unter **Einstellungen → Dienststellen**.
+Mehrere Dienststellen nutzen dieselbe Werkbank, ohne die Daten der anderen zu sehen. Die Dienststellen selbst stehen unter **Einstellungen → Dienststellen**. Wer zu welcher gehört, legt die Haupt-Dienststelle unter **Einstellungen → Nutzer** fest.
 
 ![Dienststellen, ihre Admins und Mitglieder](../screenshots/233-standorte.png)
 
-Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Servern, gestörten Diensten, Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen ändern** trägt Personen ein und aus, **Lager öffnen** und **Server öffnen** springen in den Bereich dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
+Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Servern, gestörten Diensten, Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen zuordnen** öffnet die Nutzerliste dieser Dienststelle, **Lager öffnen** und **Server öffnen** springen in den Bereich dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
 
 **Wer sieht was**
 
@@ -1027,33 +1027,38 @@ Hat ein Server dieselbe IP-Adresse wie ein Server der Haupt-Dienststelle, lehnt 
 
 ![Patch-Stand aller Dienststellen](../screenshots/139-sicherheit-patch-stand.png)
 
-**Wer vom Hauptstandort darf die anderen sehen?** Ohne Einstellung sieht jede Person der Haupt-Dienststelle alle anderen Dienststellen. Unter den Karten steht dazu eine Liste aller Personen der Haupt-Dienststelle:
+**Wer vom Hauptstandort darf die anderen sehen?** Ohne Einstellung sieht jede Person der Haupt-Dienststelle alle anderen Dienststellen. Zugehörigkeit und Sicht stehen im selben Dialog:
 
-![Wer sieht die anderen Dienststellen?](../screenshots/240-dienststellen-sicht.png)
+1. *Einstellungen → Nutzer*, in der Zeile der Person **Ändern** wählen. Beim Vergeben eines Zugangs und beim Anlegen eines Kontos fragt die Werkbank die Dienststelle gleich mit ab.
+2. Unter **Gehört zu** die Dienststellen anhaken, in denen die Person arbeitet. Dort darf sie auch ändern.
+3. Gehört sie zur Haupt-Dienststelle, unter **Sieht außerdem** *Alle Dienststellen, auch neue* oder *Nur ausgewählte* wählen und anhaken. Ohne Haken bleiben nur die eigenen.
+4. **Speichern.** Beides wird zusammen übernommen oder, wenn etwas nicht geht, gar nicht.
 
-1. Bei der Person **Ändern** wählen.
-2. **Alle Dienststellen** (auch solche, die später dazukommen) oder **Nur ausgewählte** wählen und die Dienststellen anhaken. Ohne Haken bleibt nur die eigene.
+![Dienststellen und Sicht einer Person](../screenshots/241-dienststellen-sicht-person.png)
 
-![Sicht einer Person einschränken](../screenshots/241-dienststellen-sicht-person.png)
+![Dienststelle beim Vergeben eines Zugangs](../screenshots/240-zugang-mit-dienststelle.png)
 
 Die Einschränkung gilt sofort und überall: in Listen, Suche, Zahlen, Glocke und Protokoll. Verweist eine Aufgabe der Haupt-Dienststelle auf einen verborgenen Server, fehlt sein Name. Wo jemand selbst eingetragen ist, sieht er oder sie weiterhin alles.
 
 * **Eingeschränkte Admins** verwalten nur noch ihre eigenen Dienststellen. Nutzer, Rollen, Härtung und Zugriffsprüfung betreffen alle und sind für sie gesperrt.
 * **Ändern** können die Einstellung nur Admins der Haupt-Dienststelle, die selbst alles sehen, und nie für sich selbst. Der letzte von ihnen lässt sich nicht austragen.
-* **Mit Service-Portal** genügt es, die Sicht dort einzustellen: Das Portal schickt sie der Werkbank, solche Personen tragen den Hinweis *Portal*. Hier lässt sich die Sicht dann nur weiter einschränken. Dienststellen ohne Ticketsystem kennt das Portal nicht; wer dort eingeschränkt ist, sieht sie erst, wenn sie hier angehakt sind.
+* **Mit Service-Portal** genügt es, die Sicht dort einzustellen: Das Portal schickt sie der Werkbank, solche Personen tragen in der Nutzerliste den Hinweis *(Portal)*. Hier lässt sich die Sicht dann nur weiter einschränken. Dienststellen ohne Ticketsystem kennt das Portal nicht; wer dort eingeschränkt ist, sieht sie erst, wenn sie hier angehakt sind.
 
 **Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore, Wartungsfenster, Sitzungen und Honeypots zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 
 **Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
 
 1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault sowie leere Listen für Server und Uptime und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
-2. Den ersten Admin eintragen, UHD und andere Rollen als Mitglieder.
+2. Unter *Einstellungen → Nutzer* den ersten Admin zuordnen, danach UHD und andere Rollen.
 3. Wer dort arbeitet, darf nicht zusätzlich in der Haupt-Dienststelle stehen, sonst sieht die Person die ganze Werkbank.
 
 Ausgeben, Zurücknehmen und Übernahmeprotokoll gehen ohne Ticketnummer.
 
 **Regeln**
 
+* **Andere Dienststellen:** Ihre Admins haben keinen Zugriff auf *Nutzer*. Sie tragen Personen auf der Karte ihrer eigenen Dienststelle ein (**Personen ändern**). Ebenso geht es, solange die Nutzerverwaltung nicht eingerichtet ist.
+* **Neue Konten** lassen sich schon vor der ersten Anmeldung zuordnen. Ein Zugang ohne Dienststelle lässt sich nicht vergeben.
+* **Rollenwechsel:** Der Dialog zeigt die bisherigen Dienststellen angehakt. Mit *Kein Zugang* entfällt die Zuordnung.
 * **Admins eintragen:** Jede berechtigte Admin-Person kann andere eintragen, aber **nicht sich selbst**, sobald die Dienststelle Admins hat. Hat sie noch keine, darf man auch sich selbst wählen.
 * **Admins entfernen** können nur Admins der Dienststelle. Der letzte Admin bleibt, solange die Dienststelle Vault-Einträge hat.
 * **Ohne Zuordnung** sieht eine neue Person keine Daten. Die Admins der Haupt-Dienststelle bekommen eine Meldung in der Glocke.
@@ -1581,7 +1586,7 @@ Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 
 # Einstellungen
 
-Nur für Admins. Reiter: **Nutzer**, **Rollen**, **Protokoll**, **Härtung**, **Statusseite** und **Zertifikat**.
+Nur für Admins. Reiter: **Nutzer**, **Rollen**, **Dienststellen**, **Protokoll**, **Härtung**, **Statusseite** und **Zertifikat**.
 
 ## Nutzer
 
@@ -1592,6 +1597,7 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 | Aktion | Wirkung |
 |---|---|
 | **Zugang** (Admin / User-Help-Desk / Abteilungsleiter / Extern / Kein Zugang) | setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` bzw. `/Werkbank-Extern`. Laufende Sitzungen werden beendet, damit die Änderung sofort gilt. Ohne Authenticator-App muss die Person sie bei der nächsten Anmeldung einrichten. |
+| **Dienststellen** (**Ändern** unter dem Zugang, bei allen Konten mit Werkbank-Zugang; nur für die Haupt-Dienststelle) | legt fest, zu welchen Dienststellen die Person gehört und welche anderen sie sieht, siehe Kapitel *Dienststellen*. Über der Liste lässt sich nach Dienststelle filtern, auch *Ohne Dienststelle*. |
 | **vCenter, ISP, Proxy …** (Häkchen, eine Spalte je Oberfläche; nur wenn der vCenter-Bastion angebunden ist) | erlaubt der Person diese eine Oberfläche, siehe *Oberflächen am vCenter-Bastion*. |
 | **Kennwort zurücksetzen** (Schlüssel) | erzeugt ein temporäres Kennwort, das **nur einmal** angezeigt wird. Bei der nächsten Anmeldung muss ein eigenes vergeben werden. |
 | **Zweiten Faktor zurücksetzen** (Handy) | entfernt die Authenticator-App, z. B. bei Handyverlust. Die Einrichtung wird bei der nächsten Anmeldung verlangt. |
@@ -1615,7 +1621,7 @@ Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *
 
 ### Nutzer anlegen
 
-**Nutzer anlegen** öffnet einen Dialog für Vorname, Nachname, Anmeldename (wird aus dem Namen vorgeschlagen, z. B. `jana.koehler`), optional E-Mail und den **Werkbank-Zugang**. Standard ist *Kein Zugang*: Das Konto kann sich dann im Service-Portal anmelden, sieht in der Werkbank aber nichts. Mit *Admin* oder *User-Help-Desk* muss die Person bei der ersten Anmeldung zusätzlich die Authenticator-App einrichten.
+**Nutzer anlegen** öffnet einen Dialog für Vorname, Nachname, Anmeldename (wird aus dem Namen vorgeschlagen, z. B. `jana.koehler`), optional E-Mail und den **Werkbank-Zugang**. Standard ist *Kein Zugang*: Das Konto kann sich dann im Service-Portal anmelden, sieht in der Werkbank aber nichts. Mit Zugang wählt man gleich die Dienststelle. Mit *Admin* oder *User-Help-Desk* muss die Person bei der ersten Anmeldung zusätzlich die Authenticator-App einrichten.
 
 ![Nutzer anlegen](../screenshots/63-nutzer-anlegen.png)
 

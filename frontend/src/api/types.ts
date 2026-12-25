@@ -96,6 +96,8 @@ export interface SiteEntry { id: string; name: string; active: boolean; mine: bo
   members: (SitePerson & { added_by: string; added_at: string })[] }
 /** main = darf alle Dienststellen verwalten */
 export interface SiteAdminData { sites: SiteEntry[]; people: SitePerson[]; staff: SitePerson[]; synced: boolean; main: boolean; me: string;
+  /** Zuordnung liegt unter Einstellungen → Nutzer (Hauptstandort-Admins mit eingerichteter Nutzerverwaltung) */
+  userAdmin: boolean;
   /** Personen der Haupt-Dienststelle und ihre Sicht auf die anderen (nur für Admins, die alles sehen) */
   views: SiteView[]; portalViews: string | null }
 /** own = hier eingestellt, portal = vom Portal vorgegeben (null = keine Einschränkung), sees = was daraus folgt (ohne die eigenen) */

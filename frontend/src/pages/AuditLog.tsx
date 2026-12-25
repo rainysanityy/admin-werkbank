@@ -15,7 +15,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'vault.transfer.revoke': 'Übergabe zurückgezogen', 'vault.transfer.expire': 'Übergabe abgelaufen',
   'site.create': 'Dienststelle angelegt', 'site.update': 'Dienststelle geändert', 'site.sync': 'Dienststellen aus dem Portal übernommen', 'site.view': 'Sicht auf andere Dienststellen geändert', 'site.view.sync': 'Sicht auf Dienststellen aus dem Portal übernommen',
   'site.admin.add': 'Admin einer Dienststelle zugeordnet', 'site.admin.remove': 'Admin von einer Dienststelle entfernt', 'site.admin.first': 'Dienststellen erstmals zugeordnet',
-  'site.member.add': 'Person einer Dienststelle zugeordnet', 'site.member.remove': 'Person von einer Dienststelle entfernt', 'stock.relocate': 'Lager: an andere Dienststelle umgelagert',
+  'site.person': 'Dienststellen einer Person geändert', 'site.member.add': 'Person einer Dienststelle zugeordnet', 'site.member.remove': 'Person von einer Dienststelle entfernt', 'stock.relocate': 'Lager: an andere Dienststelle umgelagert',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
   'role.infrastructure': 'Infrastruktur je Rolle geändert', 'user.access': 'Werkbank-Zugang geändert', 'user.bastion_grant': 'Zugang über vCenter-Bastion vergeben', 'user.bastion_revoke': 'Zugang über vCenter-Bastion entzogen', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',

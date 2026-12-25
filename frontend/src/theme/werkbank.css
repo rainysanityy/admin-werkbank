@@ -218,7 +218,7 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 .public-box legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; }
 
 /* Einstellungen */
-.select-compact { min-width: 170px; padding-top: 6px; padding-bottom: 6px; }
+.select-compact { min-width: 170px; max-width: 320px; padding-top: 6px; padding-bottom: 6px; }
 .row-muted td { color: var(--md-sys-color-on-surface-variant); background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, transparent); }
 .users-table td.actions { white-space: nowrap; text-align: right; }
 .secret-row .secret { flex: 1; font-size: 18px; }
@@ -1762,7 +1762,11 @@ button.tc-person:focus-visible { outline: 2px solid var(--md-sys-color-primary);
 .view-list li:first-child { border-top: 0; }
 .view-list li > .grow { flex: 0 0 280px; }
 .view-list li > .btn { margin-left: auto; }
-.view-sites { border: 0; margin: 0; padding: 0 0 0 30px; min-width: 0; }
+.view-sites { padding-left: 30px; }
+.site-fields { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
+.site-fields legend { padding: 0; margin-bottom: 6px; font-weight: 700; }
+.site-cell { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px; padding-left: 4px; min-width: 200px; max-width: 320px; }
+.site-cell .btn { flex: none; }
 
 /* Sperrt Eingaben am Stück, ohne das Layout zu ändern */
 fieldset.bare { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
