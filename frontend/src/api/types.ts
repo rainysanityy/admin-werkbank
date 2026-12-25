@@ -5,14 +5,14 @@ export type MonitorKind = 'ping' | 'tcp' | 'http' | 'tls';
 export interface MonitorListItem {
   id: string; name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number;
   enabled: boolean; status: MonitorStatus; status_since: string; last_checked_at: string | null; last_message: string;
-  last_latency_ms: number | null; cert_expires_at: string | null; host_id: string | null; host_name: string | null;
+  last_latency_ms: number | null; cert_expires_at: string | null; host_id: string | null; host_name: string | null; site_id?: string; site_name?: string;
   uptime_24h: string | null; recent: [string, number | null][]; public_name?: string | null; public_group?: string;
 }
 
 export interface MonitorInput {
   name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number; timeout_ms: number;
   fail_threshold: number; expect_status: string; keyword: string; verify_tls: boolean; cert_warn_days: number; enabled: boolean;
-  notes: string; host_id: string | null; public_name: string | null; public_group: string;
+  notes: string; host_id: string | null; public_name: string | null; public_group: string; site_id?: string; site_name?: string;
 }
 
 export interface MonitorFull extends MonitorInput {
@@ -39,13 +39,13 @@ export interface MonitorDetailData {
 
 export interface Subnet {
   id: string; cidr: string; name: string; vlan: number | null; gateway: string | null; dns_servers: string; location: string; notes: string;
-  used?: number; size?: number | null; updated_by?: string | null; updated_at?: string;
+  used?: number; size?: number | null; updated_by?: string | null; updated_at?: string; site_id?: string; site_name?: string;
 }
 
 export interface HostItem {
   id: string; hostname: string; ip: string; mac: string | null; kind: string; environment: string; os: string; purpose: string;
   location: string; responsible: string; tags: string[]; notes: string; subnet_id?: string | null; subnet_name?: string | null; vlan?: number | null;
-  monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string;
+  monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string; site_id?: string; site_name?: string;
 }
 
 export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string;
@@ -85,6 +85,8 @@ export interface SitePerson { sub: string; name: string; username: string }
 export interface SiteEntry { id: string; name: string; active: boolean; mine: boolean; items: number; articles: number; is_main: boolean;
   /** Artikel unter Mindestbestand, ausgegebene Geräte, Zertifikate mit Ablauf in 30 Tagen, wartende Übergaben */
   low: number; lent: number; expiring: number; waiting: number;
+  /** Server und Monitore mit Ausfall oder Warnung */
+  hosts: number; down: number;
   /** Namen der Personen, die auch zur Haupt-Dienststelle gehören und deshalb alles sehen (nur für deren Admins) */
   see_all: string[];
   /** kommt aus dem Service-Portal; sonst reine Werkbank-Dienststelle ohne Ticketsystem */
@@ -287,10 +289,11 @@ export interface HomeTasks { items: TaskItem[]; open: number; mine: number; over
 export interface MaintenanceWindow {
   id: string; title: string; description: string; starts_at: string; ends_at: string; all_monitors: boolean; monitor_ids: string[];
   public: boolean; announce_hours: number; created_by: string; created_at: string; updated_by: string | null; updated_at: string;
-  cancelled_at: string | null; state: 'planned' | 'active' | 'done' | 'cancelled'; monitors: { id: string; name: string }[];
+  cancelled_at: string | null; state: 'planned' | 'active' | 'done' | 'cancelled'; monitors: { id: string; name: string }[]; site_id?: string; site_name?: string;
 }
 export interface MaintenanceInput {
   title: string; description: string; starts_at: string; ends_at: string; all_monitors: boolean; monitor_ids: string[]; public: boolean; announce_hours: number;
+  site_id?: string;
 }
 
 /* ---------------------------------------------------------------- Patch-Stand */
@@ -561,8 +564,7 @@ export interface RecordingRetention {
 export interface PersonPick { name: string; sub: string | null; username: string }
 export type AccountState = 'active' | 'disabled' | 'deleted' | 'unknown' | 'none';
 /** Dienststelle im Lager; write = dort auch buchen (die Haupt-Dienststelle sieht alle, bucht aber nur an den eigenen) */
-export interface StockSite { id: string; name: string; active: boolean; write: boolean }
-export interface StockMeta { portalUrl: string | null; accounts: boolean; sites: StockSite[] }
+export interface StockMeta { portalUrl: string | null; accounts: boolean }
 export interface StockPerson {
   key: string; name: string; sub: string | null; username: string; devices: number; transponders: number; lost: number;
   since: string | null; tickets: string[]; account: AccountState;

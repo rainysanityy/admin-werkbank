@@ -4,7 +4,7 @@ import { PATCH_NOTICE_SQL } from './routes/patches.js';
 import { DOC_REVIEW_SQL } from './routes/docs.js';
 import { CERT_SQL, certLink, certStep } from './routes/certs.js';
 import type { DbClient } from './db.js';
-import { vaultAudience } from './sites.js';
+import { siteAndMain, vaultAudience } from './sites.js';
 import { cleanLine, cleanText } from './util.js';
 
 export type Audience = 'admin' | `stock:${string}` | `site:${string}` | `main:${string}` | `user:${string}`;
@@ -93,13 +93,13 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
   for (const c of certs.rows) {
     const step = certStep(c.days);
     if (!step) continue;
-    await notify(db, {
-      // Vault-Zertifikate: nur die Admins der Dienststelle (hat sie keine, die der Haupt-Dienststelle)
-      audience: c.source === 'vault' ? await vaultAudience(db, c.id) : 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
+    // Vault-Zertifikate: nur die Admins der Dienststelle (hat sie keine, die der Haupt-Dienststelle)
+    for (const audience of c.source === 'vault' ? [await vaultAudience(db, c.id)] : siteAndMain(c.site_id!)) await notify(db, {
+      audience, kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
       title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tag${c.days === 1 ? '' : 'en'} ab: ${c.name}`,
       body: c.source === 'vault' ? `Eintrag im Vault (${c.site_name})` : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
       link: certLink(c),
-      dedupeKey: `cert:${c.source}:${c.id}:${step}`,
+      dedupeKey: `cert:${c.source}:${c.id}:${step}${audience.startsWith('main:') ? ':main' : ''}`,
     });
     count++;
   }

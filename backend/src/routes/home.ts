@@ -7,7 +7,7 @@ import { writeAudit } from '../audit.js';
 import { withTx } from '../db.js';
 import { requireAdmin } from '../toolAccess.js';
 import { forbidden } from '../util.js';
-import { sitePages, SITE_TOOLS } from '../siteGate.js';
+import { SITE_PAGES, sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
 import { homeTasks } from './tasks.js';
@@ -16,7 +16,7 @@ import type { PageAccess } from '../pageAccess.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
 
 const PROBLEMS_SQL = `SELECT id, name, group_name, status, status_since, last_message FROM monitors
-  WHERE status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`;
+  WHERE site_id = ANY($1::uuid[]) AND status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`;
 const monitorSummary = (counts: { status: string; n: number }[], problems: unknown[]) => {
   const by = Object.fromEntries(counts.map((r) => [r.status, r.n]));
   return { total: counts.reduce((a, r) => a + r.n, 0), up: by['up'] ?? 0, warn: by['warn'] ?? 0, down: by['down'] ?? 0,
@@ -89,7 +89,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
   const build = async (u: AuthUser, role: HomeRole) => {
     const admin = role === 'admin';
     const pages = admin ? null : u.main ? await opts.pages.pagesFor(role) : sitePages(await opts.pages.pagesFor(role));
-    const can = (p: keyof NonNullable<typeof pages>) => admin ? u.main || p === 'lager' : !!pages?.[p];
+    const can = (p: keyof NonNullable<typeof pages>) => admin ? u.main || (SITE_PAGES as string[]).includes(p) : !!pages?.[p];
     const aud = [...audiencesFor({ ...u, role }), ...await siteAudiences(pool, { role, sub: u.sub }), ...can('lager') ? await stockAudiences(pool, u) : []];
     const sites = (await visibleSites(pool, u)).map((s) => s.id);
     const stockQ = Promise.all([
@@ -118,8 +118,8 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       const [tasks, monitors] = await Promise.all([
         pages!.aufgaben ? homeTasks(pool, u.sub) : null,
         pages!.uptime ? Promise.all([
-          pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
-          pool.query(PROBLEMS_SQL),
+          pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors WHERE site_id = ANY($1::uuid[]) GROUP BY status', [sites]),
+          pool.query(PROBLEMS_SQL, [sites]),
         ]) : null,
       ]);
       return {
@@ -133,15 +133,15 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
     const auditF = await auditFilter(pool, u, 1);
     const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout, [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([
       stockQ,
-      u.main ? pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status') : null,
-      u.main ? pool.query(PROBLEMS_SQL) : null,
+      pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors WHERE site_id = ANY($1::uuid[]) GROUP BY status', [sites]),
+      pool.query(PROBLEMS_SQL, [sites]),
       pool.query(`SELECT * FROM (
-                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND $2::boolean
+                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND site_id = ANY($2::uuid[])
                     UNION ALL SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}) x
-                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, u.main]),
+                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, sites]),
       pool.query<{ hosts: number; subnets: number; vault: number }>(
-        `SELECT (SELECT count(*)::int FROM hosts) AS hosts, (SELECT count(*)::int FROM subnets) AS subnets,
-                (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub]),
+        `SELECT (SELECT count(*)::int FROM hosts WHERE site_id = ANY($2::uuid[])) AS hosts, (SELECT count(*)::int FROM subnets WHERE site_id = ANY($2::uuid[])) AS subnets,
+                (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub, sites]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL
             AND (created_by = $2 OR EXISTS (SELECT 1 FROM vault_items v WHERE v.id = shares.vault_item_id AND ${vaultVisible('$1')}))`, [u.sub, u.username]),
@@ -156,9 +156,9 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       role,
       main: u.main,
       tools: u.main ? undefined : SITE_TOOLS,
-      monitors: monitors && problems ? monitorSummary(monitors.rows, problems.rows) : undefined,
+      monitors: monitorSummary(monitors.rows, problems.rows),
       certs: certs.rows,
-      inventory: u.main ? inv.rows[0] : undefined,
+      inventory: inv.rows[0],
       shares: { active: shares.rows[0]!.n },
       stock: { low: low.rows, movements: moves.rows, ...counts.rows[0] },
       hardening: u.main ? { generatedAt: report?.generatedAt ?? null, ...summarize(all) } : undefined,

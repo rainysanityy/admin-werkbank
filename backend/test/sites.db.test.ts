@@ -357,7 +357,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
       VALUES ('mouse', 'knapp', false, 5, 2, 't', 't', $1), ('mouse', 'genug', false, 1, 2, 't', 't', $1)`, [site]);
     const of = async (who: string) => ((await call(who, 'GET', '/api/sites')).body.sites as Record<string, unknown>[]).find((x) => x.id === site)!;
     const main = await of('gina');
-    expect(main).toMatchObject({ articles: 2, low: 1, lent: 0, items: 0, expiring: 0, waiting: 0 });
+    expect(main).toMatchObject({ hosts: 0, down: 0, articles: 2, low: 1, lent: 0, items: 0, expiring: 0, waiting: 0 });
     expect(main.see_all).toHaveLength(1);
     expect(await of('ben')).toMatchObject({ articles: 2, low: 1, see_all: [] });
     await pool.query('DELETE FROM stock_articles WHERE site_id = $1', [site]);
@@ -365,10 +365,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
   });
 
   it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
-    const routes: string[] = ['/api/hosts', '/api/subnets', '/api/monitors', '/api/dashboard', '/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
-      '/api/patches', '/api/security/hosts', '/api/security/logins', '/api/security/decoys', '/api/recordings', '/api/rdp/credentials', '/api/ssh/keys', '/api/certs', '/api/maintenance', '/api/access-reviews',
-      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/hosts/export.csv',
-      '/api/vault/openbao', '/api/vault/../hosts', '/api/vault/%2e%2e/hosts', '/api//hosts', '/api/gibt-es-nicht'];
+    const routes: string[] = ['/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
+      '/api/patches', '/api/security/hosts', '/api/security/logins', '/api/security/decoys', '/api/recordings', '/api/rdp/credentials', '/api/ssh/keys', '/api/access-reviews',
+      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/vault/openbao', '/api/vault/../tasks', '/api/vault/%2e%2e/tasks', '/api//tasks', '/api/gibt-es-nicht'];
     for (const url of routes) for (const who of ['ben', 'cora']) expect({ url, status: (await call(who, 'GET', url)).status }).toEqual({ url, status: 403 });
     expect((await call('gina', 'GET', '/api/hosts')).status).toBe(200);
     await pool.query(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, '10.98.0.9', 'vm')`, [`geheim-${tag}`]);
@@ -378,7 +377,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     expect(await bell('gina')).toContain(`Ausfall ${tag}`);
     expect(await bell('ben')).not.toContain(`Ausfall ${tag}`);
     const home = (await call('ben', 'GET', '/api/home')).body;
-    for (const k of ['monitors', 'inventory', 'hardening', 'tasks', 'meetings', 'team_today', 'team_tasks', 'doc_reviews']) expect(home[k] ?? null).toBeNull();
+    expect([home.monitors.total, home.inventory.hosts]).toEqual([0, 0]);
+    for (const k of ['hardening', 'tasks', 'meetings', 'team_today', 'team_tasks', 'doc_reviews']) expect(home[k] ?? null).toBeNull();
     expect(home.main).toBe(false);
     // Personenauswahl und Vault-Codes: niemand von anderen Dienststellen
     const people = (await call('ben', 'GET', '/api/sites')).body;

@@ -2,10 +2,13 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { api, ApiError, DEMO } from '../api/client';
 import { SessionBanner } from '../components/SessionBanner';
 import { PageLoader } from '../components/ui';
+import { SitePickProvider } from '../components/sites';
 import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
 export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit' | 'offboarding';
 export type PageLevel = 'read' | 'write';
+/** Dienststelle, deren Lager, Server und Uptime die Person sieht; write = dort auch ändern */
+export interface Site { id: string; name: string; active: boolean; write: boolean }
 export interface Me {
   sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' | 'lead' | 'extern';
   /** Freigegebene Seiten (Rollenverwaltung); Admins: alle mit „write“ */
@@ -17,9 +20,10 @@ export interface Me {
   main: boolean;
   /** Mindestens einer Dienststelle zugeordnet */
   hasSite?: boolean;
+  sites?: Site[];
 }
 
-const AuthCtx = createContext<{ me: Me } | null>(null);
+const AuthCtx = createContext<{ me: Me; refresh: () => void } | null>(null);
 
 let bootstrap: Promise<Me> | null = null;
 function bootstrapOnce(): Promise<Me> {
@@ -71,11 +75,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       </main>
     );
   }
+  // nach Änderungen an Dienststellen und Zuordnungen, ohne die Seite neu zu laden
+  const refresh = () => { api.get<Me>('/api/me').then(setMe).catch(() => undefined); };
   if (!me) return <PageLoader label="Anmeldung über Keycloak …" />;
-  return <AuthCtx.Provider value={{ me }}>{children}<SessionBanner /></AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ me, refresh }}><SitePickProvider>{children}</SitePickProvider><SessionBanner /></AuthCtx.Provider>;
 }
 
-export function useAuth(): { me: Me } {
+export function useAuth(): { me: Me; refresh: () => void } {
   const ctx = useContext(AuthCtx);
   if (!ctx) throw new Error('AuthProvider fehlt');
   return ctx;

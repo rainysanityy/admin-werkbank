@@ -7,7 +7,8 @@ import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
-import { defaultTarget, RelocateDialog, SiteSelect, StockSitePicker, StockSiteProvider, useStockSite } from './stockSite';
+import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { RelocateDialog } from './RelocateDialog';
 import People, { AccountChip, EMPTY_PERSON, PersonPicker, personKeyOf, personPayload, TicketDialog, TicketLink } from './StockPeople';
 
 export const CATEGORY: Record<StockCategory, { label: string; icon: string }> = {
@@ -145,7 +146,7 @@ const EMPTY_ARTICLE: ArticleInput = { category: 'laptop', name: '', manufacturer
 const SERIALIZED_DEFAULT = new Set<StockCategory>(['laptop', 'desktop', 'monitor', 'dock', 'phone', 'tablet', 'printer']);
 
 function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; article: StockArticle | null; onClose: () => void; onSaved: () => void }) {
-  const sites = useStockSite();
+  const sites = useSites('lager');
   const canEdit = article ? sites.canEdit(article.site_id) : sites.targets.length > 0;
   const [siteId, setSiteId] = useState('');
   const [moving, setMoving] = useState(false);
@@ -173,7 +174,7 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
         {canEdit ? <button className="btn filled" disabled={busy || !a.name} onClick={() => void submit()}>Speichern</button> : null}
       </>}>
       <ErrorBanner error={error} />
-      {article ? <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteSelect id="a-site" value={siteId} onChange={setSiteId} />}
+      {article ? <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteSelect page="lager" id="a-site" value={siteId} onChange={setSiteId} />}
       {article && moving ? <RelocateDialog what={articleTitle(article)} url={`/api/stock/articles/${article.id}/relocate`} from={{ id: article.site_id, name: article.site_name }} max={article.quantity}
         onClose={() => setMoving(false)} onSaved={() => { setMoving(false); onSaved(); }} /> : null}
       <div className="form-grid two">
@@ -281,7 +282,7 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
 }
 
 function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null; onClose: () => void; onSaved: () => void }) {
-  const sites = useStockSite();
+  const sites = useSites('lager');
   const canEdit = !!device && sites.canEdit(device.site_id);
   const [moving, setMoving] = useState(false);
   const navigate = useNavigate();
@@ -423,7 +424,7 @@ function ReachChip({ f }: { f?: StockForecast }) {
 }
 
 function Forecast() {
-  const { site, query, showSite, sites } = useStockSite();
+  const { site, query, showSite, sites } = useSites('lager');
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? '';
   const { data, error, loading } = useApi(() => api.get<StockForecast[]>('/api/stock/forecast', query), [site]);
   const [all, setAll] = useState(false);
@@ -480,7 +481,7 @@ function Forecast() {
 
 /* ---------------------------------------------------------------- Ansichten */
 function Articles({ onChanged }: { onChanged: () => void }) {
-  const { site, query, showSite, canEdit, canCreate } = useStockSite();
+  const { site, query, showSite, canEdit, canCreate } = useSites('lager');
   const { data, error, loading, reload } = useApi(() => api.get<StockArticle[]>('/api/stock/articles', query), [site]);
   const fc = useApi(() => api.get<StockForecast[]>('/api/stock/forecast', query), [data]);
   const fcBy = useMemo(() => new Map((fc.data ?? []).map((f) => [f.article_id, f])), [fc.data]);
@@ -554,7 +555,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
 }
 
 function Devices() {
-  const { site, query, showSite } = useStockSite();
+  const { site, query, showSite } = useSites('lager');
   const { data, error, loading, reload } = useApi(() => api.get<StockDevice[]>('/api/stock/devices', query), [site]);
   const [params] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
@@ -607,7 +608,7 @@ function Devices() {
 }
 
 function Journal() {
-  const { site, query, showSite } = useStockSite();
+  const { site, query, showSite } = useSites('lager');
   const { data, error, loading } = useApi(() => api.get<StockMovement[]>('/api/stock/movements', { limit: 300, ...query }), [site]);
   const [q, setQ] = useState('');
   const [onlySigned, setOnlySigned] = useState(false);
@@ -662,8 +663,8 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
   return (
     <>
       <PageHead title="Lager" sub="Laptops, Monitore, Zubehör und Türtransponder – Bestand, Ausgabe, Rücknahme" />
-      <StockSiteProvider>
-      <StockSitePicker />
+      <SiteRequired>
+      <SitePicker page="lager" />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/lager" end className="tab"><Icon name="package" size={20} /> Bestand</NavLink>
         <NavLink to="/lager/geraete" className="tab"><Icon name="laptop" size={20} /> Geräte</NavLink>
@@ -673,7 +674,7 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
         <NavLink to="/lager/journal" className="tab"><Icon name="history" size={20} /> Journal</NavLink>
       </nav>
       {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'people' ? <People /> : tab === 'transponder' ? <Transponders /> : tab === 'forecast' ? <Forecast /> : <Journal />}
-      </StockSiteProvider>
+      </SiteRequired>
     </>
   );
 }
