@@ -702,6 +702,8 @@ kbd, .st-kbd { font-family: var(--md-ref-typeface-mono); font-size: 11px; paddin
 @media (max-width: 900px) { .docs-layout { grid-template-columns: minmax(0, 1fr); } }
 .doc-tree { padding: 10px; position: sticky; top: 80px; display: flex; flex-direction: column; gap: 4px; }
 .doc-tree ul { list-style: none; margin: 0; padding: 0; }
+.doc-tree .doc-tree-site { display: flex; align-items: center; gap: 4px; padding: 10px 8px 2px; }
+.doc-tree .doc-tree-site + ul { padding-left: 0; border-left: 0; margin-left: 0; }
 .doc-tree ul ul { padding-left: 14px; border-left: 1px solid var(--md-sys-color-outline-variant); margin-left: 16px; }
 .doc-folder { display: flex; align-items: center; border-radius: 12px; }
 .doc-folder.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
@@ -1557,7 +1559,8 @@ button.tc-person:focus-visible { outline: 2px solid var(--md-sys-color-primary);
   cursor: pointer; white-space: nowrap; overflow: visible; z-index: 0; }
 .tc-bar-text { position: absolute; left: 5px; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 6px; overflow: hidden; pointer-events: none; }
 .tc-bar-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.tc-bar-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.tc-bar-text:has(> .tc-bar-dot) { gap: 3px; }
+.tc-bar-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 /* Text des ersten Tages liegt über den folgenden Balkenteilen, die Namensspalte über allem */
 .tc-bar.first { z-index: 1; }
 .tc-bar.s { left: 3px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
@@ -1732,8 +1735,8 @@ button.tc-person:focus-visible { outline: 2px solid var(--md-sys-color-primary);
   :root[data-look='prism'] .list-cols > .list-item:nth-child(3) { border-top: none; }
   .onb-tpl:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.stock-site { margin-bottom: 8px; }
-.stock-site .select { width: auto; min-width: 220px; }
+.site-pick { margin-bottom: 8px; }
+.site-pick .select { width: auto; min-width: 220px; }
 
 /* Einstellungen → Dienststellen: eine Karte je Dienststelle */
 .site-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }
@@ -1744,3 +1747,6 @@ button.tc-person:focus-visible { outline: 2px solid var(--md-sys-color-primary);
 .site-fact.warn { background: var(--md-ext-color-warning-container); color: var(--md-ext-color-on-warning-container); }
 .site-fact.warn span { color: inherit; }
 .site-todos { margin: 0; padding-left: 18px; }
+
+/* Sperrt Eingaben am Stück, ohne das Layout zu ändern */
+fieldset.bare { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

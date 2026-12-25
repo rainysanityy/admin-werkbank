@@ -5,7 +5,8 @@ import { api } from '../api/client';
 import type { SiteAdminData, SiteEntry, SitePerson } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
-import { preselectStockSite } from './stockSite';
+import { useSites } from '../components/sites';
+import { useAuth } from '../auth/AuthProvider';
 
 function SiteDialog({ site, synced, onClose }: { site: SiteEntry | null; synced: boolean; onClose: (changed: boolean) => void }) {
   const [name, setName] = useState(site?.name ?? '');
@@ -18,7 +19,7 @@ function SiteDialog({ site, synced, onClose }: { site: SiteEntry | null; synced:
       actions={<><button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !name.trim()} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button></>}>
       <ErrorBanner error={error} />
-      {!site ? <p className="body-m mt-0">Bekommt sofort ein eigenes Lager und einen eigenen Vault.{synced ? ' Sie nutzt nur die Werkbank: Das Service-Portal kennt sie nicht, dort gibt es für sie keine Tickets. Soll sie auch Tickets bekommen, legen Sie sie im Portal an.' : ''}</p> : null}
+      {!site ? <p className="body-m mt-0">Bekommt sofort ein eigenes Lager, einen eigenen Vault und eigene Listen für Server und Uptime.{synced ? ' Sie nutzt nur die Werkbank: Das Service-Portal kennt sie nicht, dort gibt es für sie keine Tickets. Soll sie auch Tickets bekommen, legen Sie sie im Portal an.' : ''}</p> : null}
       <div className="field"><label htmlFor="site-name">Name <span className="req">*</span></label>
         <input id="site-name" className="input" maxLength={60} value={name} autoFocus onChange={(e) => setName(e.target.value)} /></div>
       <label className="radio-row"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
@@ -79,6 +80,7 @@ function Fact({ value, label, warn }: { value: number; label: string; warn?: boo
 
 function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminData; reload: () => void; onEdit: () => void }) {
   const navigate = useNavigate();
+  const { setSite } = useSites('lager');
   const [people, setPeople] = useState(false);
   const may = data.main || s.mine;
   const open = todos(s);
@@ -89,6 +91,8 @@ function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminDa
         {data.synced && !s.portal ? <span className="chip tone-secondary" title="Ohne Ticketsystem, das Service-Portal kennt sie nicht">nur Werkbank</span> : null}
         {!s.active ? <span className="chip tone-neutral">inaktiv</span> : null}</div>
       <div className="site-facts">
+        <Fact value={s.hosts} label="Server" />
+        <Fact value={s.down} label="Dienste gestört" warn />
         <Fact value={s.articles} label="Lagerartikel" />
         <Fact value={s.low} label="nachbestellen" warn />
         <Fact value={s.lent} label="Geräte ausgegeben" />
@@ -105,7 +109,8 @@ function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminDa
       {people && s.admins.length && !s.mine ? <span className="body-s muted">In den Vault dieser Dienststelle sehen Sie nicht. Eintragen kann Sie nur eine andere Admin-Person.</span> : null}
       <div className="row wrap">
         {may ? <button className="btn tonal" aria-pressed={people} onClick={() => setPeople(!people)}><Icon name={people ? 'check' : 'users_group'} size={20} /> {people ? 'Fertig' : 'Personen ändern'}</button> : null}
-        <button className="btn text" onClick={() => { preselectStockSite(s.id); navigate('/lager'); }}><Icon name="package" size={20} /> Lager öffnen</button>
+        <button className="btn text" onClick={() => { setSite(s.id); navigate('/lager'); }}><Icon name="package" size={20} /> Lager öffnen</button>
+        <button className="btn text" onClick={() => { setSite(s.id); navigate('/inventar'); }}><Icon name="dns" size={20} /> Server öffnen</button>
         {data.main && !s.portal ? <button className="btn text" onClick={onEdit}><Icon name="edit" size={20} /> Bearbeiten</button> : null}
       </div>
     </section>
@@ -113,15 +118,17 @@ function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminDa
 }
 
 export function SitesAdmin() {
-  const { data, error, reload } = useApi(() => api.get<SiteAdminData>('/api/sites'), []);
+  const { data, error, reload: load } = useApi(() => api.get<SiteAdminData>('/api/sites'), []);
+  const { refresh } = useAuth();
+  const reload = () => { load(); refresh(); };
   const [editing, setEditing] = useState<SiteEntry | 'new' | null>(null);
   const main = data?.sites.find((s) => s.is_main)?.name ?? 'Die Haupt-Dienststelle';
   return (
     <div className="stack">
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0 grow">{!data || data.main
-          ? <>Jede Dienststelle hat ein eigenes Lager und einen eigenen Vault. Wer zu {main} gehört, sieht die ganze Werkbank, bucht im Lager aber nur dort, wo er oder sie eingetragen ist. Alle anderen sehen nur ihre eigene Dienststelle. In den Vault sehen immer nur die Admins der jeweiligen Dienststelle.</>
-          : <>Wer hier eingetragen ist, sieht Vault (nur Admins) und Lager Ihrer Dienststelle.</>}</p>
+          ? <>Jede Dienststelle hat eigene Server, ein eigenes Lager und einen eigenen Vault. Wer zu {main} gehört, sieht die ganze Werkbank, ändert Server, Uptime und Lager aber nur dort, wo er oder sie eingetragen ist. Alle anderen sehen nur ihre eigene Dienststelle. In den Vault sehen immer nur die Admins der jeweiligen Dienststelle.</>
+          : <>Wer hier eingetragen ist, sieht Server, Uptime, Lager und (nur Admins) Vault Ihrer Dienststelle.</>}</p>
         {data?.main ? <button className="btn filled" onClick={() => setEditing('new')}><Icon name="add" size={20} /> Neue Dienststelle</button> : null}
       </div>
       {data?.synced && data.main ? <div className="banner tone-info"><Icon name="info" /><div>Dienststellen mit Ticketsystem kommen aus dem Service-Portal und werden dort benannt. Hier angelegte nutzen nur die Werkbank.</div></div> : null}

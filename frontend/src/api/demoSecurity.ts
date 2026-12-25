@@ -13,7 +13,7 @@ const summarize = (checks: HardeningCheck[]) => {
 /** Abweichungen je Server: Index der Prüfung → Status/Detail */
 const VARIANTS: Record<string, { fail?: number[]; warn?: number[]; age: number; agentOnly?: boolean }> = {
   h9: { age: 23 }, h1: { warn: [7], age: 41 }, h6: { fail: [2, 11], warn: [5], age: 35 }, h5: { fail: [4], age: 52 },
-  h4: { warn: [3, 9], age: 18 }, h11: { age: 0, agentOnly: true },
+  h4: { warn: [3, 9], age: 18 }, h11: { age: 0, agentOnly: true }, h31: { warn: [6], age: 29 },
 };
 function hostChecks(id: string, base: HardeningCheck[]): HardeningCheck[] {
   const v = VARIANTS[id]; if (!v || v.agentOnly) return [];
@@ -24,9 +24,10 @@ function hostChecks(id: string, base: HardeningCheck[]): HardeningCheck[] {
 }
 
 const ev = (min: number, kind: LoginKind, username: string, src_ip: string | null, host: HostItem, i: number): LoginEvent =>
-  ({ id: `e${i}`, at: ago(min), kind, username, src_ip, host_id: host.id, hostname: host.hostname, offHours: false });
-function events(hosts: HostItem[]): LoginEvent[] {
-  const h = (id: string) => hosts.find((x) => x.id === id)!;
+  ({ id: `e${i}`, at: ago(min), kind, username, src_ip, host_id: host.id, hostname: host.hostname, site_name: host.site_name ?? 'Hauptstandort', offHours: false });
+/** all: Bestand für die festen Beispiele; zurück kommt nur, was zu den sichtbaren Servern gehört */
+function events(all: HostItem[], hosts: HostItem[]): LoginEvent[] {
+  const h = (id: string) => all.find((x) => x.id === id)!;
   const out: LoginEvent[] = [];
   let i = 0;
   // Häufung auf srv-web02 (Intranet, DMZ-nah)
@@ -39,7 +40,9 @@ function events(hosts: HostItem[]): LoginEvent[] {
   out.push(ev(60 * 26, 'ssh_ok', 'mbeispiel', '10.20.10.15', h('h9'), i++));
   const night = ev(60 * 30, 'ssh_ok', 'svc-deploy', '10.20.30.40', h('h1'), i++); night.offHours = true; out.push(night);
   out.push(ev(60 * 49, 'sudo_fail', 'mbeispiel', null, h('h9'), i++));
-  return out.sort((a, b) => b.at.localeCompare(a.at));
+  out.push(ev(60 * 2, 'ssh_ok', 'admin', '10.40.1.12', h('h31'), i++));
+  out.push(ev(60 * 2 + 1, 'ssh_fail', 'tmuster', '10.40.1.12', h('h31'), i++));
+  return out.filter((e) => hosts.some((x) => x.id === e.host_id)).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 const person = (key: string, username: string, name: string, entries: ReviewItem['entries'], decision: ReviewItem['decision'] = null, comment = ''): ReviewItem =>
@@ -52,7 +55,7 @@ let REVIEWS: AccessReview[] = [];
 function seedReviews(): AccessReview[] {
   const sources = {
     missing: [], pageGrants: [{ page: 'lager', role: 'uhd', level: 'write' }, { page: 'aufgaben', role: 'uhd', level: 'write' }, { page: 'uptime', role: 'lead', level: 'read' }, { page: 'server', role: 'lead', level: 'read' }],
-    toolGrants: [{ tool: 'csv-ersteller', role: 'uhd' }, { tool: 'zertifikat', role: 'extern' }],
+    toolGrants: [{ tool: 'csv-ersteller', role: 'uhd' }, { tool: 'zertifikat', role: 'extern' }], infraGrants: [{ app: 'proxy', role: 'uhd' }],
     groups: [{ path: '/Werkbank-Admins', realmRoles: ['werkbank-admin'], members: 2 }, { path: '/Werkbank-UHD', realmRoles: ['werkbank-uhd'], members: 3 },
       { path: '/IT-Portal-Bearbeiter', realmRoles: ['agent'], members: 4 }, { path: '/IT-Portal-Admins', realmRoles: ['admin'], members: 1 }],
   };
@@ -73,15 +76,15 @@ function seedReviews(): AccessReview[] {
   ];
 }
 
-export function demoSecurity(method: string, path: string, q: URLSearchParams, body: unknown, ctx: { hosts: HostItem[]; checks: HardeningCheck[] }): unknown {
+export function demoSecurity(method: string, path: string, q: URLSearchParams, body: unknown, ctx: { all: HostItem[]; hosts: HostItem[]; sites: string[]; checks: HardeningCheck[] }): unknown {
   if (!REVIEWS.length) REVIEWS = seedReviews();
   const linux = ctx.hosts.filter((h) => VARIANTS[h.id]);
-  const evs = events(ctx.hosts);
+  const evs = events(ctx.all, ctx.hosts);
   if (path === '/api/security/hosts') {
     const hosts = linux.map((h) => {
       const v = VARIANTS[h.id]!; const c = hostChecks(h.id, ctx.checks); const s = summarize(c);
       const mine = evs.filter((e) => e.host_id === h.id && Date.parse(e.at) > now - 86400_000);
-      return { host_id: h.id, hostname: h.hostname, ip: h.ip, environment: h.environment, last_seen_at: ago(v.age % 60 + 3),
+      return { host_id: h.id, hostname: h.hostname, site_id: h.site_id ?? 'st1', site_name: h.site_name ?? 'Hauptstandort', ip: h.ip, environment: h.environment, last_seen_at: ago(v.age % 60 + 3),
         received_at: c.length ? ago(v.age) : null, generated_at: c.length ? ago(v.age + 1) : null,
         pass: c.length ? s.pass : null, fail: c.length ? s.fail : null, warn: c.length ? s.warn : null, skip: c.length ? s.skip : null, na: c.length ? s.na : null,
         score: c.length ? s.score : null,
@@ -109,20 +112,21 @@ export function demoSecurity(method: string, path: string, q: URLSearchParams, b
     return { events: list, top: [...agg.values()].sort((a, b) => b.n - a.n).slice(0, 10), days };
   }
   if (path === '/api/security/decoys' && method === 'GET') {
-    const h = (id: string) => ctx.hosts.find((x) => x.id === id) ?? ctx.hosts[0]!;
-    return {
-      tokens: [
-        { id: 'k1', kind: 'ssh_user', username: 'svc-sicherung', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Lockzugang aus der Honeypot-Datei der Server-Härtung (koeder.sh, KOEDER_KONTO)', created_by: 'system', created_at: ago(60 * 24 * 2), hits: 2, last_hit: ago(47) },
-        { id: 'k2', kind: 'vault', username: null, vault_item_id: 'v-koeder', vault_name: 'Domänen-Admin (alt, nicht mehr nutzen)', vault_kind: 'password', note: 'Im Vault, Kategorie Windows', created_by: 'mbeispiel', created_at: ago(60 * 24), hits: 0, last_hit: null },
-        { id: 'k3', kind: 'ssh_user', username: 'adm-notfall', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Doku-Seite „Notfallzugänge 2023“', created_by: 'mbeispiel', created_at: ago(60 * 24 * 5), hits: 0, last_hit: null },
-      ],
-      hits: [
-        { id: '3', token_id: null, kind: 'file', at: ago(12), host_id: h('h4').id, hostname: h('h4').hostname, actor: 'tadmin', src_ip: null, detail: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', acknowledged_at: null, acknowledged_by: null, token_label: null },
-        { id: '2', token_id: 'k1', kind: 'ssh_user', at: ago(47), host_id: h('h4').id, hostname: h('h4').hostname, actor: 'svc-sicherung', src_ip: '10.20.50.7', detail: 'SSH-Anmeldeversuch', acknowledged_at: null, acknowledged_by: null, token_label: 'svc-sicherung' },
-        { id: '1', token_id: 'k1', kind: 'ssh_user', at: ago(60 * 26), host_id: h('h1').id, hostname: h('h1').hostname, actor: 'svc-sicherung', src_ip: '10.10.0.21', detail: 'SSH-Anmeldeversuch', acknowledged_at: ago(60 * 25), acknowledged_by: 'mbeispiel', token_label: 'svc-sicherung' },
-      ],
-      open: 2, retentionDays: 365,
-    };
+    const h = (id: string) => ctx.all.find((x) => x.id === id)!;
+    const site = (id: 'st1' | 'st3') => ({ site_id: id, site_name: id === 'st1' ? 'Hauptstandort' : 'Außenstelle Nord' });
+    const mine = <T extends { site_id: string }>(l: T[]) => l.filter((x) => ctx.sites.includes(x.site_id));
+    const tokens = mine([
+        { ...site('st1'), id: 'k1', kind: 'ssh_user', username: 'svc-sicherung', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Lockzugang aus der Honeypot-Datei der Server-Härtung (koeder.sh, KOEDER_KONTO)', created_by: 'system', created_at: ago(60 * 24 * 2), hits: 2, last_hit: ago(47) },
+        { ...site('st1'), id: 'k2', kind: 'vault', username: null, vault_item_id: 'v-koeder', vault_name: 'Domänen-Admin (alt, nicht mehr nutzen)', vault_kind: 'password', note: 'Im Vault, Kategorie Windows', created_by: 'mbeispiel', created_at: ago(60 * 24), hits: 0, last_hit: null },
+        { ...site('st1'), id: 'k3', kind: 'ssh_user', username: 'adm-notfall', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Doku-Seite „Notfallzugänge 2023“', created_by: 'mbeispiel', created_at: ago(60 * 24 * 5), hits: 0, last_hit: null },
+        { ...site('st3'), id: 'k4', kind: 'ssh_user', username: 'nord-admin', vault_item_id: null, vault_name: null, vault_kind: null, note: 'Alte Zugangsliste im Technikraum', created_by: 'tmuster', created_at: ago(60 * 24 * 3), hits: 0, last_hit: null },
+      ]);
+    const hits = mine([
+        { ...site('st1'), id: '3', token_id: null, kind: 'file', at: ago(12), host_id: h('h4').id, hostname: h('h4').hostname, actor: 'tadmin', src_ip: null, detail: 'Zugriff auf /root/zugang-sicherung-alt.txt mit /usr/bin/cat (als root, Systemaufruf 257)', acknowledged_at: null, acknowledged_by: null, token_label: null },
+        { ...site('st1'), id: '2', token_id: 'k1', kind: 'ssh_user', at: ago(47), host_id: h('h4').id, hostname: h('h4').hostname, actor: 'svc-sicherung', src_ip: '10.20.50.7', detail: 'SSH-Anmeldeversuch', acknowledged_at: null, acknowledged_by: null, token_label: 'svc-sicherung' },
+        { ...site('st1'), id: '1', token_id: 'k1', kind: 'ssh_user', at: ago(60 * 26), host_id: h('h1').id, hostname: h('h1').hostname, actor: 'svc-sicherung', src_ip: '10.10.0.21', detail: 'SSH-Anmeldeversuch', acknowledged_at: ago(60 * 25), acknowledged_by: 'mbeispiel', token_label: 'svc-sicherung' },
+      ]);
+    return { tokens, hits, open: hits.filter((x) => !x.acknowledged_at).length, retentionDays: 365 };
   }
   if (path.startsWith('/api/security/decoys')) return { ok: true, id: 'neu' };
   if (path === '/api/access-reviews' && method === 'GET') {

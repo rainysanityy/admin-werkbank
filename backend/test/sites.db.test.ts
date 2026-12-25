@@ -98,7 +98,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
         ['PUT', `/api/vault/${id}/deploy`, { targets: [`ziel-${tag}`] }], ['POST', `/api/vault/${id}/transfers`, { to_site: B, purpose: 'x' }],
         ['DELETE', `/api/vault/shares/${share.body.id}`], ['POST', '/api/security/decoys', { kind: 'vault', vault_item_id: id }],
       ] as ['GET' | 'POST' | 'PUT' | 'DELETE', string, unknown?][]) {
-        expect({ url, who, status: (await call(who, m, url, body)).status }).toEqual({ url, who, status: /deploy|decoys/.test(url) ? 403 : 404 });
+        expect({ url, who, status: (await call(who, m, url, body)).status }).toEqual({ url, who, status: /deploy/.test(url) ? 403 : 404 });
       }
       const text = JSON.stringify([(await call(who, 'GET', `/api/search?q=${tag}`)).body, (await call(who, 'GET', '/api/certs')).body, (await call(who, 'GET', '/api/home')).body.certs,
         (await call(who, 'GET', '/api/dashboard')).body.expiringCerts, (await call(who, 'GET', '/api/vault/hygiene')).body]);
@@ -357,18 +357,17 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
       VALUES ('mouse', 'knapp', false, 5, 2, 't', 't', $1), ('mouse', 'genug', false, 1, 2, 't', 't', $1)`, [site]);
     const of = async (who: string) => ((await call(who, 'GET', '/api/sites')).body.sites as Record<string, unknown>[]).find((x) => x.id === site)!;
     const main = await of('gina');
-    expect(main).toMatchObject({ articles: 2, low: 1, lent: 0, items: 0, expiring: 0, waiting: 0 });
+    expect(main).toMatchObject({ hosts: 0, down: 0, articles: 2, low: 1, lent: 0, items: 0, expiring: 0, waiting: 0 });
     expect(main.see_all).toHaveLength(1);
     expect(await of('ben')).toMatchObject({ articles: 2, low: 1, see_all: [] });
     await pool.query('DELETE FROM stock_articles WHERE site_id = $1', [site]);
     await pool.query('DELETE FROM site_admins WHERE site_id = $1', [site]);
   });
 
-  it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
-    const routes: string[] = ['/api/hosts', '/api/subnets', '/api/monitors', '/api/dashboard', '/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
-      '/api/patches', '/api/security/hosts', '/api/security/logins', '/api/security/decoys', '/api/recordings', '/api/rdp/credentials', '/api/ssh/keys', '/api/certs', '/api/maintenance', '/api/access-reviews',
-      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/hosts/export.csv',
-      '/api/vault/openbao', '/api/vault/../hosts', '/api/vault/%2e%2e/hosts', '/api//hosts', '/api/gibt-es-nicht'];
+  it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die die ganze Werkbank betrifft', async () => {
+    const routes: string[] = ['/api/recordings', '/api/recordings/retention', '/api/access-reviews', '/api/admin/tls', '/api/tools/permissions',
+      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/vault/openbao', '/api/vault/../admin/users', '/api/vault/%2e%2e/admin/users',
+      '/api//admin/users', '/api/docs/../admin/users', '/api/docs/%2e%2e/admin/users', '/api/gibt-es-nicht'];
     for (const url of routes) for (const who of ['ben', 'cora']) expect({ url, status: (await call(who, 'GET', url)).status }).toEqual({ url, status: 403 });
     expect((await call('gina', 'GET', '/api/hosts')).status).toBe(200);
     await pool.query(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, '10.98.0.9', 'vm')`, [`geheim-${tag}`]);
@@ -378,7 +377,10 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     expect(await bell('gina')).toContain(`Ausfall ${tag}`);
     expect(await bell('ben')).not.toContain(`Ausfall ${tag}`);
     const home = (await call('ben', 'GET', '/api/home')).body;
-    for (const k of ['monitors', 'inventory', 'hardening', 'tasks', 'meetings', 'team_today', 'team_tasks', 'doc_reviews']) expect(home[k] ?? null).toBeNull();
+    expect([home.monitors.total, home.inventory.hosts]).toEqual([0, 0]);
+    expect([home.tasks.open, home.team_tasks.open, home.team_tasks.people]).toEqual([0, 0, []]);
+    expect(home.hardening ?? null).toBeNull();
+    expect([home.meetings, home.team_today]).toEqual([{ items: [], open_tasks: 0 }, []]);
     expect(home.main).toBe(false);
     // Personenauswahl und Vault-Codes: niemand von anderen Dienststellen
     const people = (await call('ben', 'GET', '/api/sites')).body;

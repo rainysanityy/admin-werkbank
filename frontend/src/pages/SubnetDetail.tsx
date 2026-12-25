@@ -1,4 +1,4 @@
-import { useCanEdit } from '../auth/AuthProvider';
+import { useSites } from '../components/sites';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -11,7 +11,7 @@ import { HostForm, SubnetForm } from './Inventory';
 import { useDetailTitle } from '../util/pageTitle';
 
 export default function SubnetDetail() {
-  const canEdit = useCanEdit('server');
+  const sites = useSites('server');
   const { id = '' } = useParams();
   const nav = useNavigate();
   const snack = useSnackbar();
@@ -22,11 +22,12 @@ export default function SubnetDetail() {
   if (error) return <ErrorBanner error={error} />;
   if (!data) return <PageLoader />;
   const s = data.subnet;
+  const canEdit = sites.canEdit(s.site_id);
   return (
     <>
       <nav className="breadcrumb body-m"><Link to="/inventar/netze">Netze</Link> / {s.cidr}</nav>
       <div className="page-head">
-        <div><h1 className="headline-m mb-0 mt-0">{s.cidr}</h1><p className="body-m muted mt-0">{s.name}{s.vlan ? ` · VLAN ${s.vlan}` : ''}{s.location ? ` · ${s.location}` : ''}</p></div>
+        <div><h1 className="headline-m mb-0 mt-0">{s.cidr}</h1><p className="body-m muted mt-0">{s.name}{s.vlan ? ` · VLAN ${s.vlan}` : ''}{s.location ? ` · ${s.location}` : ''}{sites.sites.length > 1 && s.site_name ? ` · Dienststelle ${s.site_name}` : ''}</p></div>
         <div className="row">
           {canEdit ? <><button className="btn outlined" onClick={() => setEditNet(true)}><Icon name="edit" size={20} /> Bearbeiten</button>
           <button className="btn text" onClick={async () => {
@@ -62,14 +63,14 @@ export default function SubnetDetail() {
           <div className="card stack">
             <h2 className="title-m mt-0 mb-0">Nächste freie Adressen</h2>
             <div className="row">
-              {data.free.map((ip) => <button key={ip} className="chip filter mono" onClick={() => setNewIp(ip)} title="Server mit dieser IP anlegen">{ip}</button>)}
+              {data.free.map((ip) => !canEdit ? <span key={ip} className="chip mono">{ip}</span> : <button key={ip} className="chip filter mono" onClick={() => setNewIp(ip)} title="Server mit dieser IP anlegen">{ip}</button>)}
             </div>
-            <p className="body-s muted mt-0">Klick auf eine Adresse legt einen Server damit an.</p>
+            {canEdit ? <p className="body-s muted mt-0">Klick auf eine Adresse legt einen Server damit an.</p> : null}
           </div>
         </aside>
       </div>
       <SubnetForm open={editNet} subnet={s} onClose={() => setEditNet(false)} onSaved={() => { setEditNet(false); reload(); }} />
-      <HostForm open={newIp !== undefined} presetIp={newIp} onClose={() => setNewIp(undefined)} onSaved={() => { setNewIp(undefined); reload(); }} />
+      <HostForm open={newIp !== undefined} presetIp={newIp} presetSite={s.site_id} onClose={() => setNewIp(undefined)} onSaved={() => { setNewIp(undefined); reload(); }} />
     </>
   );
 }

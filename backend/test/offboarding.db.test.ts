@@ -98,7 +98,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     await setLead({ offboarding: 'write' });
 
     // Was die Person hat: 2 Aufgaben (eine erledigt), ein Dokument (über den Namen ohne Konto), ein Transponder, eine Vertretung nach dem letzten Tag
-    const t1 = await call('admin', 'POST', '/api/tasks', { title: `Patchday ${tag}`, assignee_sub: gone });
+    // Ausdrücklich die Haupt-Dienststelle: andere Testdateien ändern die Reihenfolge der Dienststellen
+    const site_id = (await pool.query<{ id: string }>('SELECT id FROM werkbank.sites WHERE is_main')).rows[0]!.id;
+    const t1 = await call('admin', 'POST', '/api/tasks', { title: `Patchday ${tag}`, assignee_sub: gone, site_id });
     const t2 = await call('admin', 'POST', '/api/tasks', { title: `Erledigt ${tag}`, assignee_sub: gone, status: 'done' });
     expect([t1.status, t2.status]).toEqual([201, 201]);
     await pool.query(`INSERT INTO docs (kind, title, owner, created_by, updated_by) VALUES ('page', $1, $2, 'x', 'x')`, [`Notfallhandbuch ${tag}`, `Name gone-${tag}`]);
@@ -109,10 +111,10 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
 
     // Nachfolge muss Werkbank-Zugang haben
     expect((await call('lead', 'POST', '/api/offboarding', { person_name: `Name gone-${tag}`, person_sub: gone, last_day: '2027-01-31', successor_sub: 'gibt-es-nicht' })).status).toBe(400);
-    const created = await call('lead', 'POST', '/api/offboarding', { person_name: `Name gone-${tag}`, person_sub: gone, person_username: `gone-${tag}`, last_day: '2027-01-31', successor_sub: next });
+    const created = await call('lead', 'POST', '/api/offboarding', { person_name: `Name gone-${tag}`, person_sub: gone, person_username: `gone-${tag}`, last_day: '2027-01-31', successor_sub: next, site_id });
     expect(created.status).toBe(201);
     const id = created.body.id as string;
-    expect((await call('lead', 'POST', '/api/offboarding', { person_name: 'Doppelt', person_sub: gone, last_day: '2027-01-31' })).status).toBe(409);
+    expect((await call('lead', 'POST', '/api/offboarding', { person_name: 'Doppelt', person_sub: gone, last_day: '2027-01-31', site_id })).status).toBe(409);
 
     const d = await call('lead', 'GET', `/api/offboarding/${id}`);
     expect(d.status).toBe(200);
@@ -159,7 +161,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     await pool.query(`UPDATE offboardings SET last_day = current_date - 1 WHERE id = $1`, [id]);
     await offboardingNotices(pool, `test-${tag}`);
     const n = await pool.query<{ audience: string }>(`SELECT audience FROM notifications WHERE dedupe_key LIKE $1 ORDER BY audience`, [`offboarding:open:${id}:test-${tag}:%`]);
-    expect(n.rows.map((r) => r.audience)).toEqual(['admin', `user:lead-${tag}`]);
+    expect(n.rows.map((r) => r.audience.replace(/:[0-9a-f-]{36}$/, ''))).toEqual(['main', 'site', `user:lead-${tag}`]);
 
     // Aufbewahrung: abgeschlossen und alt → gelöscht
     await call('admin', 'POST', `/api/offboarding/${id}/status`, { status: 'cancelled' });

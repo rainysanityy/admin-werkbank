@@ -9,13 +9,14 @@ import type { JSONContent } from '@tiptap/core';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { DocAccessRole, DocDetail, DocFolder, DocItem, DocStatus, DocTree, HostItem } from '../api/types';
-import { useAuth, useCanEdit } from '../auth/AuthProvider';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { RichEditor, RichView, scrollToHeading, templateToJson, toEditorContent, type RichHeading } from '../components/RichEditor';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { DOC_TEMPLATES } from './docTemplates';
 import { addMonths, isoToday, OwnerField, ReviewDialog, REVIEW_OPTIONS, reviewText, useDocPeople } from './docReview';
+import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
 import { classSuggestions, docClass } from '../util/docClass';
 import { useDetailTitle } from '../util/pageTitle';
 
@@ -114,18 +115,20 @@ function AccessDialog({ folder, folders, onClose, onSaved }: { folder: DocFolder
 }
 
 /* ---------------------------------------------------------------- Ordnerbaum */
-function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
-  tree: DocTree; current: string | null | 'all'; onSelect: (id: string | null | 'all') => void; canEdit: boolean; onChanged: () => void;
+function FolderTree({ tree, current, onSelect, onChanged }: {
+  tree: DocTree; current: string | null | 'all'; onSelect: (id: string | null | 'all') => void; onChanged: () => void;
 }) {
   const [dlg, setDlg] = useState<{ parent: string | null; edit?: DocFolder } | null>(null);
   const [access, setAccess] = useState<DocFolder | null>(null);
   const admin = useAuth().me.role === 'admin';
   const [name, setName] = useState('');
+  const sites = useSites('doku');
+  const [site, setSite] = useState('');
   const { busy, error, save, setError } = useSaver();
   const count = (id: string | null) => tree.docs.filter((d) => d.folder_id === id).length;
-  useEffect(() => { setName(dlg?.edit?.name ?? ''); setError(null); }, [dlg, setError]);
+  useEffect(() => { setName(dlg?.edit?.name ?? ''); setSite(defaultTarget(sites)); setError(null); }, [dlg, setError]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
-    const ok = await save(() => (dlg!.edit ? api.put(`/api/docs/folders/${dlg!.edit.id}`, { name, parent_id: dlg!.edit.parent_id }) : api.post('/api/docs/folders', { name, parent_id: dlg!.parent })), 'Ordner gespeichert');
+    const ok = await save(() => (dlg!.edit ? api.put(`/api/docs/folders/${dlg!.edit.id}`, { name, parent_id: dlg!.edit.parent_id }) : api.post('/api/docs/folders', { name, parent_id: dlg!.parent, ...(dlg!.parent ? {} : { site_id: site }) })), 'Ordner gespeichert');
     if (ok) { setDlg(null); onChanged(); }
   };
   const remove = async (f: DocFolder) => {
@@ -140,7 +143,7 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
           {f.access_roles ? <span className="doc-folder-lock" title={accessText(f.access_roles)} aria-label={accessText(f.access_roles)} role="img"><Icon name="lock" size={14} /></span> : null}
           <span className="body-s muted">{count(f.id) || ''}</span>
         </button>
-        {canEdit && current === f.id ? (
+        {sites.canEdit(f.site_id) && current === f.id ? (
           <span className="doc-folder-acts">
             {depth < 4 ? <button type="button" className="icon-btn small" title="Unterordner" aria-label={`Unterordner in ${f.name}`} onClick={() => setDlg({ parent: f.id })}><Icon name="folder_plus" size={16} /></button> : null}
             {admin ? <button type="button" className="icon-btn small" title="Wer darf den Ordner sehen?" aria-label={`Zugriff auf ${f.name}`} onClick={() => setAccess(f)}><Icon name="shield_lock" size={16} /></button> : null}
@@ -157,16 +160,20 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
       <ul>
         <li><div className={`doc-folder${current === 'all' ? ' active' : ''}`}><button type="button" className="doc-folder-btn" onClick={() => onSelect('all')}>
           <Icon name="book" size={18} /><span className="grow">Alle Dokumente</span><span className="body-s muted">{tree.docs.length}</span></button></div></li>
-        {tree.folders.filter((f) => !f.parent_id).map((f) => node(f, 0))}
+        {sites.showSite
+          ? sites.sites.map((s) => ({ s, roots: tree.folders.filter((f) => !f.parent_id && f.site_id === s.id) })).filter((x) => x.roots.length).map(({ s, roots }) => (
+            <li key={s.id}><div className="doc-tree-site label-m muted"><Icon name="map_pin" size={14} /> {s.name}</div><ul>{roots.map((f) => node(f, 0))}</ul></li>))
+          : tree.folders.filter((f) => !f.parent_id).map((f) => node(f, 0))}
         {count(null) ? <li><div className={`doc-folder${current === null ? ' active' : ''}`}><button type="button" className="doc-folder-btn" onClick={() => onSelect(null)}>
           <Icon name="inbox" size={18} /><span className="grow">Ohne Ordner</span><span className="body-s muted">{count(null)}</span></button></div></li> : null}
       </ul>
-      {canEdit ? <button type="button" className="btn text" onClick={() => setDlg({ parent: null })}><Icon name="folder_plus" size={18} /> Ordner anlegen</button> : null}
+      {sites.canCreate ? <button type="button" className="btn text" onClick={() => setDlg({ parent: null })}><Icon name="folder_plus" size={18} /> Ordner anlegen</button> : null}
       <Dialog open={!!dlg} title={dlg?.edit ? 'Ordner umbenennen' : dlg?.parent ? `Unterordner in „${tree.folders.find((f) => f.id === dlg.parent)?.name}“` : 'Ordner anlegen'} onClose={() => setDlg(null)}
         actions={<><button className="btn text" onClick={() => setDlg(null)}>Abbrechen</button><button className="btn filled" disabled={busy || !name.trim()} onClick={() => void submit()}>Speichern</button></>}>
         <ErrorBanner error={error} />
         <div className="field"><label htmlFor="fd-name">Name</label><input id="fd-name" className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) void submit(); }} autoFocus /></div>
+        {dlg && !dlg.edit && !dlg.parent ? <SiteSelect page="doku" id="fd-site" value={site} onChange={setSite} /> : null}
       </Dialog>
       <AccessDialog folder={access} folders={tree.folders} onClose={() => setAccess(null)} onSaved={onChanged} />
     </nav>
@@ -177,7 +184,9 @@ function FolderTree({ tree, current, onSelect, canEdit, onChanged }: {
 function NewPageDialog({ open, folders, classes, folder, onClose }: { open: boolean; folders: DocFolder[]; classes: string[]; folder: string | null; onClose: () => void }) {
   const nav = useNavigate();
   const { me } = useAuth();
-  const people = useDocPeople();
+  const sites = useSites('doku');
+  const [site, setSite] = useState('');
+  const people = useDocPeople(site);
   const [title, setTitle] = useState('');
   const [tpl, setTpl] = useState('leer');
   const [fid, setFid] = useState<string>('');
@@ -186,16 +195,17 @@ function NewPageDialog({ open, folders, classes, folder, onClose }: { open: bool
   const [months, setMonths] = useState<number | null>(null);
   const [hostId, setHostId] = useState('');
   const t = DOC_TEMPLATES.find((x) => x.id === tpl)!;
-  const hosts = useApi(() => (open && t.host ? api.get<HostItem[]>('/api/hosts').catch(() => [] as HostItem[]) : Promise.resolve(null)), [open, t.host]);
+  const hosts = useApi(() => (open && t.host ? api.get<HostItem[]>('/api/hosts', { site }).catch(() => [] as HostItem[]) : Promise.resolve(null)), [open, t.host, site]);
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { if (open) { setTitle(''); setTpl('leer'); setFid(folder ?? ''); setCls('intern'); setOwner(me.name); setMonths(null); setHostId(''); setError(null); } }, [open, folder, setError, me.name]);
+  useEffect(() => { if (open) { setTitle(''); setTpl('leer');
+    const f = folders.find((x) => x.id === folder && sites.canEdit(x.site_id)); setSite(f?.site_id ?? defaultTarget(sites)); setFid(f?.id ?? ''); setCls('intern'); setOwner(me.name); setMonths(null); setHostId(''); setError(null); } }, [open, folder, setError, me.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (id: string) => { setTpl(id); setMonths(DOC_TEMPLATES.find((x) => x.id === id)?.review ?? null); };
   const host = (hosts.data ?? []).find((h) => h.id === hostId) ?? null;
   const submit = async () => {
     let id = '';
     const ok = await save(async () => {
       const json = templateToJson(t.content(title.trim(), { host, owner: owner.trim() }));
-      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, classification: cls.trim(), content: JSON.stringify(json), format: 'richtext',
+      id = (await api.post<{ id: string }>('/api/docs', { title: title.trim(), folder_id: fid || null, site_id: site || undefined, classification: cls.trim(), content: JSON.stringify(json), format: 'richtext',
         owner: owner.trim(), review_months: months, tags: host ? [host.hostname] : [], comment: `Angelegt (${t.name})` })).id;
     }, 'Seite angelegt');
     if (ok) { onClose(); nav(`/werkzeuge/doku/${id}`, { state: { edit: true } }); }
@@ -225,9 +235,10 @@ function NewPageDialog({ open, folders, classes, folder, onClose }: { open: bool
       <div className="field"><label htmlFor="np-title">Titel <span className="req">*</span></label>
         <input id="np-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.id === 'stoerung' ? 'z. B. Störung Backup-Server 18.12.2026' : 'z. B. Betriebshandbuch Service-Portal'} autoFocus /></div>
       <div className="form-grid two">
+        <SiteSelect page="doku" id="np-site" value={site} onChange={(id) => { setSite(id); setFid(''); setHostId(''); }} />
         <div className="field"><label htmlFor="np-folder">Ordner</label>
           <select id="np-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
-            <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
+            <option value="">Ohne Ordner</option>{folderOptions(folders.filter((f) => f.site_id === site)).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
         <ClassField id="np-cls" value={cls} onChange={setCls} options={classes} />
         <OwnerField id="np-owner" value={owner} onChange={setOwner} people={people} />
         <div className="field"><label htmlFor="np-review">Überprüfen</label>
@@ -241,8 +252,9 @@ function NewPageDialog({ open, folders, classes, folder, onClose }: { open: bool
 
 /* ---------------------------------------------------------------- Liste */
 function DocList() {
-  const canEdit = useCanEdit('doku');
-  const { data, error, loading, reload } = useApi(() => api.get<DocTree>('/api/docs'), []);
+  const sites = useSites('doku');
+  const canEdit = sites.canCreate;
+  const { data, error, loading, reload } = useApi(() => api.get<DocTree>('/api/docs', sites.query), [sites.site]);
   const classes = useMemo(() => classSuggestions((data?.docs ?? []).map((d) => d.classification)), [data]);
   const [folder, setFolder] = useState<string | null | 'all'>('all');
   const [q, setQ] = useState('');
@@ -252,13 +264,14 @@ function DocList() {
   const [only, setOnly] = useState<'' | 'review' | 'mine'>('');
   const soon = addMonths(isoToday(), 1);
 
+  useEffect(() => { setFolder('all'); }, [sites.site]);
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) { setHits(null); return; }
     let live = true;
-    const t = window.setTimeout(() => { api.get<DocItem[]>('/api/docs/search', { q: term }).then((r) => { if (live) setHits(r); }).catch(() => undefined); }, 200);
+    const t = window.setTimeout(() => { api.get<DocItem[]>('/api/docs/search', { q: term, ...sites.query }).then((r) => { if (live) setHits(r); }).catch(() => undefined); }, 200);
     return () => { live = false; window.clearTimeout(t); };
-  }, [q]);
+  }, [q, sites.site]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => {
     if (hits) return hits;
@@ -277,13 +290,14 @@ function DocList() {
           <button className="btn filled" onClick={() => setNewPage(true)}><Icon name="add" size={20} /> Neue Seite</button>
         </> : null}
       </PageHead>
-      {canEdit ? null : <ReadOnlyNote />}
+      <SitePicker page="doku" />
+      {canEdit || (sites.site && !sites.canEdit(sites.site)) ? null : <ReadOnlyNote />}
       <ErrorBanner error={error} />
       {due ? <div className="banner tone-warning"><Icon name="calendar_time" /><div>{due === 1 ? 'Ein Dokument ist' : `${due} Dokumente sind`} zur Überprüfung fällig.</div></div> : null}
       {loading && !data ? <ListSkeleton /> : null}
       {data ? (
         <div className="docs-layout">
-          <FolderTree tree={data} current={folder} onSelect={(f) => { setFolder(f); setQ(''); }} canEdit={canEdit} onChanged={reload} />
+          <FolderTree tree={data} current={folder} onSelect={(f) => { setFolder(f); setQ(''); }} onChanged={reload} />
           <section className="docs-main stack" aria-label="Dokumente">
             <div className="wb-toolbar">
               <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel, Inhalt, Schlagwort, Dateiname …" aria-label="Dokumente durchsuchen" /></div>
@@ -308,7 +322,7 @@ function DocList() {
                       <span className="doc-row-main">
                         <span className="title-s">{d.title}</span>
                         <span className="body-s muted">
-                          {d.kind === 'file' ? `${d.file_name} · ${fmtSize(d.file_size)} · ` : ''}Version {d.version} · {fmtRelative(d.updated_at)} von {d.updated_by}
+                          {sites.showSite ? `${d.site_name} · ` : ''}{d.kind === 'file' ? `${d.file_name} · ${fmtSize(d.file_size)} · ` : ''}Version {d.version} · {fmtRelative(d.updated_at)} von {d.updated_by}
                           {d.owner ? ` · verantwortlich: ${d.owner}` : ''}{d.review_due && !d.review_overdue ? ` · prüfen bis ${fmtDate(d.review_due)}` : ''}
                           {folder === 'all' || hits ? (d.folder_id ? ` · ${folderPath(data.folders, d.folder_id)}` : '') : ''}
                         </span>
@@ -341,11 +355,13 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
   const [owner, setOwner] = useState(doc.owner);
   const [review, setReview] = useState(doc.review_due?.slice(0, 10) ?? '');
   const [months, setMonths] = useState<number | null>(doc.review_months ?? null);
-  const people = useDocPeople();
+  const [site, setSite] = useState(doc.site_id);
+  const people = useDocPeople(site);
   const [tags, setTags] = useState(doc.tags.join(', '));
   const [comment, setComment] = useState('');
+  const admin = useAuth().me.role === 'admin';
   const { busy, error, save } = useSaver();
-  const dirty = changed || title !== doc.title || fid !== (doc.folder_id ?? '') || cls !== doc.classification
+  const dirty = changed || title !== doc.title || site !== doc.site_id || fid !== (doc.folder_id ?? '') || cls !== doc.classification
     || owner !== doc.owner || review !== (doc.review_due?.slice(0, 10) ?? '') || months !== (doc.review_months ?? null) || tags !== doc.tags.join(', ');
   useEffect(() => {
     if (!dirty) return;
@@ -355,7 +371,7 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
   }, [dirty]);
   const submit = async () => {
     const ok = await save(() => api.put(`/api/docs/${doc.id}`, {
-      title: title.trim(), folder_id: fid || null, classification: cls.trim(), owner: owner.trim(), review_due: review || null, review_months: months,
+      title: title.trim(), folder_id: fid || null, ...(site !== doc.site_id ? { site_id: site } : {}), classification: cls.trim(), owner: owner.trim(), review_due: review || null, review_months: months,
       owner_sub: owner.trim() === doc.owner && doc.owner_sub ? doc.owner_sub : null,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean), base_version: doc.version, comment: comment.trim(),
       ...(doc.kind === 'page' && changed && json.current ? { content: JSON.stringify(json.current), format: 'richtext' } : {}),
@@ -371,15 +387,17 @@ function Editor({ doc, folders, classes, onSaved, onCancel, propsOnly = false }:
         <summary className="title-s">Eigenschaften</summary>
         <div className="form-grid two">
           <div className="field span-2"><label htmlFor="de-title">Titel</label><input id="de-title" className="input" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          {admin && !doc.system_key ? <SiteSelect page="doku" id="de-site" value={site} onChange={(id) => { setSite(id); setFid(id === doc.site_id ? doc.folder_id ?? '' : ''); }} /> : null}
           <div className="field"><label htmlFor="de-folder">Ordner</label>
             <select id="de-folder" className="select" value={fid} onChange={(e) => setFid(e.target.value)}>
-              <option value="">Ohne Ordner</option>{folderOptions(folders).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
+              <option value="">Ohne Ordner</option>{folderOptions(folders.filter((f) => f.site_id === site)).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
           <ClassField id="de-cls" value={cls} onChange={setCls} options={classes} />
           <OwnerField id="de-owner" value={owner} onChange={setOwner} people={people} />
           <div className="field"><label htmlFor="de-months">Prüfintervall</label>
             <select id="de-months" className="select" value={months ?? ''} onChange={(e) => { const m = e.target.value ? Number(e.target.value) : null; setMonths(m); if (m && !review) setReview(addMonths(isoToday(), m)); }}>
               {REVIEW_OPTIONS.map((o) => <option key={o.v ?? 0} value={o.v ?? ''}>{o.label}</option>)}</select></div>
           <div className="field"><label htmlFor="de-review">Nächste Überprüfung</label><input id="de-review" className="input" type="date" value={review} onChange={(e) => setReview(e.target.value)} /></div>
+          {site !== doc.site_id ? <p className="span-2 body-s mt-0 mb-0"><Icon name="info" size={16} /> Nach dem Speichern gehört das Dokument mit allen früheren Versionen der anderen Dienststelle. Die bisherige sieht es dann nicht mehr, außer sie ist die Haupt-Dienststelle.</p> : null}
           <div className="field span-2"><label htmlFor="de-tags">Schlagwörter (mit Komma getrennt)</label><input id="de-tags" className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="BSI, ISMS, Werkbank" /></div>
         </div>
       </details>
@@ -435,7 +453,7 @@ function VersionsDialog({ doc, onClose }: { doc: DocDetail; onClose: () => void 
 
 function DocView({ id }: { id: string }) {
   const { me } = useAuth();
-  const canEdit = useCanEdit('doku');
+  const sites = useSites('doku');
   const nav = useNavigate();
   const snack = useSnackbar();
   const doc = useApi(() => api.get<DocDetail>(`/api/docs/${id}`), [id]);
@@ -448,6 +466,7 @@ function DocView({ id }: { id: string }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const d = doc.data;
+  const canEdit = sites.canEdit(d?.site_id);
   const [heads, setHeads] = useState<RichHeading[]>([]);
   const artRef = useRef<HTMLElement>(null);
   const toc = heads.filter((h) => h.level <= 3);
@@ -518,6 +537,7 @@ function DocView({ id }: { id: string }) {
             ) : null}
             <div className="card outlined stack-s">
               <dl className="kv body-s">
+                {sites.sites.length > 1 ? <><dt>Dienststelle</dt><dd>{d.site_name}</dd></> : null}
                 <dt>Einstufung</dt><dd><span className={`chip ${docClass(d.classification).tone}`}>{docClass(d.classification).label}</span></dd>
                 <dt>Verantwortlich</dt><dd>{d.owner || '–'}{d.owner_sub && d.owner_sub === me.sub ? <span className="chip tone-primary ml-8">ich</span> : null}</dd>
                 <dt>Überprüfung</dt><dd className={d.review_overdue ? 'err-text' : undefined}>{d.review_due ? fmtDate(d.review_due) : '–'}
@@ -535,7 +555,7 @@ function DocView({ id }: { id: string }) {
                 </div>
               ) : null}
               {canEdit ? <button className={`btn ${d.review_overdue ? 'filled' : 'tonal'}`} onClick={() => setReviewOpen(true)}><Icon name="clock_check" size={18} /> Überprüfung bestätigen</button> : null}
-              {me.role === 'admin' ? <button className="btn text danger-text" onClick={() => void remove()}><Icon name="delete" size={18} /> Löschen</button> : null}
+              {me.role === 'admin' && canEdit ? <button className="btn text danger-text" onClick={() => void remove()}><Icon name="delete" size={18} /> Löschen</button> : null}
             </div>
             {d.reviews?.length ? (
               <details className="card outlined doc-reviews">
@@ -557,5 +577,5 @@ function DocView({ id }: { id: string }) {
 
 export default function Docs() {
   const { id } = useParams();
-  return id ? <DocView key={id} id={id} /> : <DocList />;
+  return <SiteRequired>{id ? <DocView key={id} id={id} /> : <DocList />}</SiteRequired>;
 }

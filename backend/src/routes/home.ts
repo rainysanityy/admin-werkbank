@@ -7,16 +7,16 @@ import { writeAudit } from '../audit.js';
 import { withTx } from '../db.js';
 import { requireAdmin } from '../toolAccess.js';
 import { forbidden } from '../util.js';
-import { sitePages, SITE_TOOLS } from '../siteGate.js';
+import { SITE_PAGES, sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
-import { auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
+import { assignedSites, auditFilter, siteAudiences, stockAudiences, vaultVisible, visibleSites } from '../sites.js';
 import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
 
 const PROBLEMS_SQL = `SELECT id, name, group_name, status, status_since, last_message FROM monitors
-  WHERE status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`;
+  WHERE site_id = ANY($1::uuid[]) AND status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`;
 const monitorSummary = (counts: { status: string; n: number }[], problems: unknown[]) => {
   const by = Object.fromEntries(counts.map((r) => [r.status, r.n]));
   return { total: counts.reduce((a, r) => a + r.n, 0), up: by['up'] ?? 0, warn: by['warn'] ?? 0, down: by['down'] ?? 0,
@@ -38,46 +38,47 @@ export const HOME_ROLES = ['admin', 'uhd', 'lead', 'extern'] as const;
 type HomeRole = (typeof HOME_ROLES)[number];
 
 /** Karten für die Leitungsebene und den User-Help-Desk – nur mit Freigabe der jeweiligen Seite */
-async function teamToday(pool: pg.Pool) {
+async function teamToday(pool: pg.Pool, sites: string[]) {
   const { rows } = await pool.query(
     `SELECT id, kind, person_name, deputy_name, contact, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
-      WHERE current_date BETWEEN start_date AND end_date
-      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`);
+      WHERE current_date BETWEEN start_date AND end_date AND site_id = ANY($1::uuid[])
+      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`, [sites]);
   return rows;
 }
-async function upcomingMeetings(pool: pg.Pool) {
+async function upcomingMeetings(pool: pg.Pool, sites: string[]) {
   const [list, open] = await Promise.all([
     pool.query(`SELECT m.id, m.title, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date, to_char(m.start_time, 'HH24:MI') AS start_time, m.location, m.status,
                        (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants
-                  FROM meetings m WHERE m.meeting_date >= current_date - 1 ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`),
-    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN tasks t ON t.id = i.task_id WHERE t.status <> 'done'`),
+                  FROM meetings m WHERE m.meeting_date >= current_date - 1 AND m.site_id = ANY($1::uuid[]) ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`, [sites]),
+    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id JOIN tasks t ON t.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site())
+                                  WHERE t.status <> 'done' AND m.site_id = ANY($1::uuid[])`, [sites]),
   ]);
   return { items: list.rows, open_tasks: open.rows[0]?.n ?? 0 };
 }
-async function teamTasks(pool: pg.Pool) {
+async function teamTasks(pool: pg.Pool, sites: string[]) {
   const [status, projects, people, recurring] = await Promise.all([
     pool.query<{ open: number; progress: number; waiting: number; done_week: number; overdue: number; unassigned: number }>(
       `SELECT count(*) FILTER (WHERE status = 'open')::int AS open, count(*) FILTER (WHERE status = 'progress')::int AS progress,
               count(*) FILTER (WHERE status = 'waiting')::int AS waiting, count(*) FILTER (WHERE status = 'done' AND done_at > now() - interval '7 days')::int AS done_week,
               count(*) FILTER (WHERE status <> 'done' AND due_date < current_date)::int AS overdue,
-              count(*) FILTER (WHERE status <> 'done' AND assignee_sub IS NULL)::int AS unassigned FROM tasks`),
+              count(*) FILTER (WHERE status <> 'done' AND assignee_sub IS NULL)::int AS unassigned FROM tasks WHERE site_id = ANY($1::uuid[])`, [sites]),
     pool.query(`SELECT p.id, p.name, p.color, to_char(p.end_date, 'YYYY-MM-DD') AS end_date,
                        count(t.id) FILTER (WHERE t.status <> 'done')::int AS open, count(t.id) FILTER (WHERE t.status = 'done')::int AS done
-                  FROM task_projects p LEFT JOIN tasks t ON t.project_id = p.id WHERE NOT p.archived
-                 GROUP BY p.id ORDER BY p.end_date NULLS LAST, lower(p.name) LIMIT 6`),
+                  FROM task_projects p LEFT JOIN tasks t ON t.project_id = p.id WHERE NOT p.archived AND p.site_id = ANY($1::uuid[])
+                 GROUP BY p.id ORDER BY p.end_date NULLS LAST, lower(p.name) LIMIT 6`, [sites]),
     pool.query(`SELECT coalesce(nullif(assignee_name, ''), 'Ohne Zuständige') AS name, count(*)::int AS open,
                        count(*) FILTER (WHERE due_date < current_date)::int AS overdue
-                  FROM tasks WHERE status <> 'done' GROUP BY 1 ORDER BY 2 DESC LIMIT 8`),
+                  FROM tasks WHERE status <> 'done' AND site_id = ANY($1::uuid[]) GROUP BY 1 ORDER BY 2 DESC LIMIT 8`, [sites]),
     pool.query(`SELECT id, title, to_char(next_due, 'YYYY-MM-DD') AS next_due FROM task_recurrences
-                 WHERE active AND next_due <= current_date + 14 ORDER BY next_due LIMIT 5`),
+                 WHERE active AND next_due <= current_date + 14 AND site_id = ANY($1::uuid[]) ORDER BY next_due LIMIT 5`, [sites]),
   ]);
   return { ...status.rows[0]!, projects: projects.rows, people: people.rows, recurring: recurring.rows };
 }
-async function docReviews(pool: pg.Pool, role: string, sub: string) {
+async function docReviews(pool: pg.Pool, role: string, sub: string, sites: string[]) {
   const { rows } = await pool.query(
     `SELECT d.id, d.title, d.owner, d.owner_sub = $2 AS mine, to_char(d.review_due, 'YYYY-MM-DD') AS review_due, (d.review_due < current_date) AS overdue
-       FROM docs d WHERE d.review_due IS NOT NULL AND d.review_due <= current_date + 30 AND d.status <> 'veraltet' AND doc_folder_visible(d.folder_id, $1)
-      ORDER BY (d.owner_sub = $2) DESC NULLS LAST, d.review_due LIMIT 8`, [role, sub]);
+       FROM docs d WHERE d.review_due IS NOT NULL AND d.review_due <= current_date + 30 AND d.status <> 'veraltet' AND doc_folder_visible(d.folder_id, $1) AND d.site_id = ANY($3::uuid[])
+      ORDER BY (d.owner_sub = $2) DESC NULLS LAST, d.review_due LIMIT 8`, [role, sub, sites]);
   return rows;
 }
 
@@ -89,7 +90,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
   const build = async (u: AuthUser, role: HomeRole) => {
     const admin = role === 'admin';
     const pages = admin ? null : u.main ? await opts.pages.pagesFor(role) : sitePages(await opts.pages.pagesFor(role));
-    const can = (p: keyof NonNullable<typeof pages>) => admin ? u.main || p === 'lager' : !!pages?.[p];
+    const can = (p: keyof NonNullable<typeof pages>) => admin ? u.main || (SITE_PAGES as string[]).includes(p) : !!pages?.[p];
     const aud = [...audiencesFor({ ...u, role }), ...await siteAudiences(pool, { role, sub: u.sub }), ...can('lager') ? await stockAudiences(pool, u) : []];
     const sites = (await visibleSites(pool, u)).map((s) => s.id);
     const stockQ = Promise.all([
@@ -104,22 +105,25 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
                    WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
+    // Anwesenheit und Besprechungen: das eigene Team, nicht alle sichtbaren Dienststellen
+    const own = (await assignedSites(pool, u)).map((s) => s.id);
+    const ownTeam = own.length ? own : sites;
     // Karten für Leitung und Help-Desk (alle Rollen, sofern die Seite freigegeben ist)
     const extraQ = Promise.all([
-      can('anwesenheit') ? teamToday(pool) : undefined,
-      can('besprechungen') ? upcomingMeetings(pool) : undefined,
-      can('aufgaben') ? teamTasks(pool) : undefined,
-      can('doku') ? docReviews(pool, role, u.sub) : undefined,
+      can('anwesenheit') ? teamToday(pool, ownTeam) : undefined,
+      can('besprechungen') ? upcomingMeetings(pool, ownTeam) : undefined,
+      can('aufgaben') ? teamTasks(pool, sites) : undefined,
+      can('doku') ? docReviews(pool, role, u.sub, sites) : undefined,
       loadRoleLayout(pool, role),
     ]);
     if (!admin) {
       const tools = (await opts.access.allowedFor(role)).filter((t) => u.main || (SITE_TOOLS as string[]).includes(t));
       const [[low, moves, counts, unread], [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([stockQ, extraQ]);
       const [tasks, monitors] = await Promise.all([
-        pages!.aufgaben ? homeTasks(pool, u.sub) : null,
+        pages!.aufgaben ? homeTasks(pool, u.sub, sites) : null,
         pages!.uptime ? Promise.all([
-          pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status'),
-          pool.query(PROBLEMS_SQL),
+          pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors WHERE site_id = ANY($1::uuid[]) GROUP BY status', [sites]),
+          pool.query(PROBLEMS_SQL, [sites]),
         ]) : null,
       ]);
       return {
@@ -133,21 +137,21 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
     const auditF = await auditFilter(pool, u, 1);
     const [[low, moves, counts, unread], monitors, problems, certs, inv, shares, audit, report, tasks, layout, [team, meetings, teamT, reviews, roleLayout]] = await Promise.all([
       stockQ,
-      u.main ? pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors GROUP BY status') : null,
-      u.main ? pool.query(PROBLEMS_SQL) : null,
+      pool.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM monitors WHERE site_id = ANY($1::uuid[]) GROUP BY status', [sites]),
+      pool.query(PROBLEMS_SQL, [sites]),
       pool.query(`SELECT * FROM (
-                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND $2::boolean
+                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND site_id = ANY($2::uuid[])
                     UNION ALL SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}) x
-                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, u.main]),
+                   WHERE not_after < now() + interval '30 days' ORDER BY not_after LIMIT 6`, [u.sub, sites]),
       pool.query<{ hosts: number; subnets: number; vault: number }>(
-        `SELECT (SELECT count(*)::int FROM hosts) AS hosts, (SELECT count(*)::int FROM subnets) AS subnets,
-                (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub]),
+        `SELECT (SELECT count(*)::int FROM hosts WHERE site_id = ANY($2::uuid[])) AS hosts, (SELECT count(*)::int FROM subnets WHERE site_id = ANY($2::uuid[])) AS subnets,
+                (SELECT count(*)::int FROM vault_items v WHERE ${vaultVisible('$1')}) AS vault`, [u.sub, sites]),
       pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM shares WHERE revoked_at IS NULL AND expires_at > now() AND downloads < max_downloads AND failed_pins < 5 AND enc_data IS NOT NULL
             AND (created_by = $2 OR EXISTS (SELECT 1 FROM vault_items v WHERE v.id = shares.vault_item_id AND ${vaultVisible('$1')}))`, [u.sub, u.username]),
       pool.query(`SELECT id::text, ts, actor_name, action, entity_type, outcome FROM audit_log WHERE ${auditF.sql} ORDER BY ts DESC LIMIT 8`, auditF.params),
       u.main ? readHardeningReport(opts.reportFile) : null,
-      u.main ? homeTasks(pool, u.sub) : undefined,
+      homeTasks(pool, u.sub, sites),
       loadLayout(pool, u.sub),
       extraQ,
     ]);
@@ -156,9 +160,9 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
       role,
       main: u.main,
       tools: u.main ? undefined : SITE_TOOLS,
-      monitors: monitors && problems ? monitorSummary(monitors.rows, problems.rows) : undefined,
+      monitors: monitorSummary(monitors.rows, problems.rows),
       certs: certs.rows,
-      inventory: u.main ? inv.rows[0] : undefined,
+      inventory: inv.rows[0],
       shares: { active: shares.rows[0]!.n },
       stock: { low: low.rows, movements: moves.rows, ...counts.rows[0] },
       hardening: u.main ? { generatedAt: report?.generatedAt ?? null, ...summarize(all) } : undefined,

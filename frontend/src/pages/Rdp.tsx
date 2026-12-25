@@ -8,11 +8,13 @@ import { vaultUnlockPath } from '../util/vaultReturn';
 import { accessToken, api, ApiError, DEMO } from '../api/client';
 import type { HostItem, RdpCertInfo, RdpCertState, RdpCredential, RdpSession, RdpStatus } from '../api/types';
 import { Icon } from '../components/Icon';
+import { RemoteTabs } from '../components/RemoteAccess';
+import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import Guacamole from '../vendor/guacamole/guacamole-common.js';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
-import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
+import { ArrangeHint, HostGrid, useConnectable, useHostOrder } from './HostOrder';
 import { useDetailTitle } from '../util/pageTitle';
 
 interface RdpState { id: string; ticket: string; hostname: string; ip: string; login: string }
@@ -390,7 +392,8 @@ const mb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).rep
 const OFF_TEXT = <>Web-RDP ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_rdpgw_token</code>, siehe Installationsanleitung).</>;
 
 export function RdpSessions() {
-  const { data, error, loading, reload } = useApi(() => api.get<RdpSession[]>('/api/rdp/sessions'), []);
+  const { query, site, showSite, canEdit } = useSites('server');
+  const { data, error, loading, reload } = useApi(() => api.get<RdpSession[]>('/api/rdp/sessions', query), [site]);
   const status = useApi(() => api.get<RdpStatus>('/api/rdp/status'), []);
   const [play, setPlay] = useState<RdpSession | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -416,14 +419,14 @@ export function RdpSessions() {
                 <tr key={s.id}>
                   <td title={fmtDateTime(s.created_at)}>{fmtRelative(s.started_at ?? s.created_at)}</td>
                   <td>{s.display_name || s.username}<div className="body-s muted mono">{s.client_ip}</div></td>
-                  <td className="mono"><strong>{s.hostname}</strong><div className="body-s muted">{s.target_ip}:{s.port}</div></td>
+                  <td className="mono"><strong>{s.hostname}</strong><div className="body-s muted">{s.target_ip}:{s.port}</div>{showSite ? <div className="body-s muted">{s.site_name}</div> : null}</td>
                   <td className="mono">{s.login_domain ? `${s.login_domain}\\` : ''}{s.login_user}</td>
                   <td>{s.vault_name}</td>
                   <td>{dur(s.started_at, s.ended_at)}{s.rec_bytes ? <div className="body-s muted">{mb(s.rec_bytes)}</div> : null}</td>
                   <td><span className={`chip status ${STATE[s.status].tone}`}>{STATE[s.status].label}</span>{s.end_reason ? <div className="body-s muted">{s.end_reason}</div> : null}</td>
                   <td><div className="row end nowrap">
                     {s.rec_chunks ? <button className="btn text" onClick={() => setPlay(s)}><Icon name="player_play" size={18} /> Abspielen</button> : null}
-                    {s.status === 'active' ? <button className="btn text danger-text" onClick={() => void kill(s)}><Icon name="player_stop" size={18} /> Beenden</button> : null}
+                    {s.status === 'active' && canEdit(s.site_id) ? <button className="btn text danger-text" onClick={() => void kill(s)}><Icon name="player_stop" size={18} /> Beenden</button> : null}
                   </div></td>
                 </tr>
               ))}
@@ -438,6 +441,7 @@ export function RdpSessions() {
 
 /* ---------------------------------------------------------------- Startseite „RDP“ (eigener Menüpunkt für Admins) */
 export function RdpStart() {
+  const mine = useConnectable();
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const sessions = useApi(() => api.get<RdpSession[]>('/api/rdp/sessions'), []);
   const status = useApi(() => api.get<RdpStatus>('/api/rdp/status'), []);
@@ -449,10 +453,10 @@ export function RdpStart() {
   const reopen = params.get('verbinden');
   useEffect(() => {
     if (!reopen || !hosts.data) return;
-    const h = hosts.data.find((x) => x.id === reopen);
+    const h = hosts.data.find((x) => x.id === reopen && mine(x));
     if (h) setTarget(h);
     setParams((p) => { p.delete('verbinden'); return p; }, { replace: true });
-  }, [reopen, hosts.data, setParams]);
+  }, [reopen, hosts.data, setParams, mine]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {
@@ -460,20 +464,21 @@ export function RdpStart() {
     const out: { host: HostItem; when: string; login: string }[] = [];
     for (const s of sessions.data ?? []) {
       const h = hosts.data?.find((x) => x.id === s.host_id);
-      if (!h || seen.has(h.id)) continue;
+      if (!h || !mine(h) || seen.has(h.id)) continue;
       seen.add(h.id); out.push({ host: h, when: s.started_at ?? s.created_at, login: s.login_domain ? `${s.login_domain}\\${s.login_user}` : s.login_user });
       if (out.length >= 6) break;
     }
     return out;
-  }, [sessions.data, hosts.data]);
+  }, [sessions.data, hosts.data, mine]);
   const order = useHostOrder('rdp', hosts.data, rdpDefaultSort);
   const [arrange, setArrange] = useState(false);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     return order.sorted
+      .filter(mine)
       .filter((h) => all || t || isWin(h) || order.favs.has(h.id))
       .filter((h) => !t || [h.hostname, h.ip, h.os, h.purpose, h.environment, ...h.tags].some((v) => v?.toLowerCase().includes(t)));
-  }, [order.sorted, order.favs, q, all]);
+  }, [order.sorted, order.favs, q, all, mine]);
   const favList = list.filter((h) => order.favs.has(h.id));
   const rest = list.filter((h) => !order.favs.has(h.id));
   const first = favList[0] ?? rest[0];
@@ -486,7 +491,9 @@ export function RdpStart() {
       <PageHead title="RDP" sub="Windows-Server im Browser – Zugangsdaten aus dem Vault, Zertifikat geprüft, jede Sitzung wird verschlüsselt aufgezeichnet.">
         <Link className="btn outlined" to="/sicherheit/rdp-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
+      <RemoteTabs />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>{OFF_TEXT}</div></div> : null}
+      <SitePicker page="server" />
       <ErrorBanner error={hosts.error} />
       {recent.length ? (
         <section className="stack-s ssh-recent">

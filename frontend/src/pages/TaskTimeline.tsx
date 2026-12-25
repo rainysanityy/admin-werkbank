@@ -5,9 +5,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { ProjectColor, TaskItem, TaskProject, TaskProjectInput } from '../api/types';
-import { useAuth, useCanEdit } from '../auth/AuthProvider';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
-import { Dialog, ErrorBanner, Segmented, useSaver, useSnackbar } from '../components/ui';
+import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { Dialog, ErrorBanner, ReadOnlyNote, Segmented, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate } from '../util/format';
 
 /* ---------------------------------------------------------------- Datum als Tageszahl (UTC, ohne Zeitzonen-Sprünge) */
@@ -57,14 +58,17 @@ const EMPTY_PROJECT: TaskProjectInput = { name: '', description: '', color: 'ind
 
 export function ProjectDialog({ project, open, onClose, onSaved }: { project: TaskProject | null; open: boolean; onClose: () => void; onSaved: (p: TaskProject | null) => void }) {
   const { me } = useAuth();
+  const ctx = useSites('aufgaben');
+  const first = defaultTarget(ctx);
+  const canEdit = !project || ctx.canEdit(project.site_id);
   const [p, setP] = useState<TaskProjectInput>(EMPTY_PROJECT);
   const { busy, error, save, setError } = useSaver();
   useEffect(() => {
     if (!open) return;
     setError(null);
     setP(project ? { name: project.name, description: project.description, color: project.color, start_date: project.start_date, end_date: project.end_date, archived: project.archived }
-      : { ...EMPTY_PROJECT, color: PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)]!.id });
-  }, [open, project, setError]);
+      : { ...EMPTY_PROJECT, site_id: first, color: PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)]!.id });
+  }, [open, project, first, setError]);
   if (!open) return null;
   const set = <K extends keyof TaskProjectInput>(k: K, v: TaskProjectInput[K]) => setP((x) => ({ ...x, [k]: v }));
   const bad = !!(p.start_date && p.end_date && p.start_date > p.end_date);
@@ -79,10 +83,13 @@ export function ProjectDialog({ project, open, onClose, onSaved }: { project: Ta
   return (
     <Dialog open title={project ? 'Projekt bearbeiten' : 'Neues Projekt'} onClose={onClose}
       actions={<>
-        {project && me.role === 'admin' ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
-        <span className="grow" /><button className="btn text" onClick={onClose}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !p.name.trim() || bad} onClick={() => void submit()}>{project ? 'Speichern' : 'Anlegen'}</button></>}>
+        {project && canEdit && me.role === 'admin' ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
+        <span className="grow" /><button className="btn text" onClick={onClose}>{canEdit ? 'Abbrechen' : 'Schließen'}</button>
+        {canEdit ? <button className="btn filled" disabled={busy || !p.name.trim() || bad} onClick={() => void submit()}>{project ? 'Speichern' : 'Anlegen'}</button> : null}</>}>
       <ErrorBanner error={error} />
+      {canEdit ? null : <ReadOnlyNote />}
+      <fieldset className="bare" disabled={!canEdit}>
+      {project ? null : <SiteSelect page="aufgaben" id="p-site" value={p.site_id ?? ''} onChange={(v) => set('site_id', v)} />}
       <div className="field"><label htmlFor="p-name">Name <span className="req">*</span></label>
         <input id="p-name" className="input" value={p.name} maxLength={80} autoFocus onChange={(e) => set('name', e.target.value)} placeholder="z. B. Patchday Q1, Umzug Rechenzentrum" /></div>
       <div className="form-grid two">
@@ -101,6 +108,7 @@ export function ProjectDialog({ project, open, onClose, onSaved }: { project: Ta
       <div className="field"><label htmlFor="p-desc">Beschreibung</label>
         <textarea id="p-desc" className="textarea" rows={3} value={p.description} maxLength={2000} onChange={(e) => set('description', e.target.value)} placeholder="Ziel, Ansprechpartner, Links …" /></div>
       {project ? <label className="row body-m"><input type="checkbox" checked={p.archived} onChange={(e) => set('archived', e.target.checked)} /> Archiviert (nicht mehr auf dem Zeitstrahl)</label> : null}
+      </fieldset>
     </Dialog>
   );
 }
@@ -117,7 +125,9 @@ const LABEL_W = 320;
 export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject }: {
   tasks: TaskItem[]; projects: TaskProject[]; onOpenTask: (id: string) => void; onReload: () => void; onEditProject: (p: TaskProject | null) => void;
 }) {
-  const canEdit = useCanEdit('aufgaben');
+  const ctx = useSites('aufgaben');
+  const canEdit = ctx.canCreate;
+  const mayMove = (kind: 'task' | 'project', id: string) => ctx.canEdit((kind === 'task' ? tasks : projects as { id: string; site_id: string }[]).find((x) => x.id === id)?.site_id);
   const snack = useSnackbar();
   const [zoom, setZoom] = useState<Zoom>(() => (localStorage.getItem(ZOOM_KEY) as Zoom | null) ?? 'month');
   const [folded, setFolded] = useState<Set<string>>(new Set());
@@ -191,8 +201,9 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
 
   /* ---------------------------------------------------------------- Ziehen */
   const begin = (e: React.PointerEvent, kind: Drag['kind'], id: string, mode: Drag['mode'], from: number, to: number, milestone = false) => {
-    if (!canEdit || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
+    if (!mayMove(kind, id)) { if (kind === 'task') onOpenTask(id); else onEditProject(projects.find((p) => p.id === id) ?? null); return; }
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDrag({ kind, id, mode, x0: e.clientX, from, to, milestone, dx: 0 });
   };
@@ -246,7 +257,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
 
   /** Tastatur: Alt+←/→ verschiebt um einen Tag, Alt+Umschalt+←/→ ändert das Ende */
   const keyMove = (e: React.KeyboardEvent, kind: Drag['kind'], id: string, from: number, to: number, milestone: boolean) => {
-    if (!canEdit || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (!e.altKey || !mayMove(kind, id) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     e.preventDefault();
     const n = e.key === 'ArrowLeft' ? -1 : 1;
     const d: Drag = { kind, id, mode: e.shiftKey ? 'end' : 'move', x0: 0, from, to, milestone, dx: n * px };
@@ -264,6 +275,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
     const r = live(kind, id, span.from, span.to, milestone);
     const left = x(r.from); const w = (r.to - r.from + 1) * px;
     const active = drag?.id === id;
+    const movable = mayMove(kind, id);
     if (milestone) {
       return (
         <button type="button" className={`tl-milestone ${cls} ${active ? 'dragging' : ''}`} style={{ left: left + px / 2 }} title={title} aria-label={aria}
@@ -274,13 +286,13 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
     }
     return (
       <div className={`tl-bar ${cls} ${active ? 'dragging' : ''} ${w < 120 ? 'narrow' : ''}`} style={{ left, width: Math.max(w, 6) }} title={title}>
-        {canEdit ? <span className="tl-handle start" aria-hidden="true" onPointerDown={(e) => begin(e, kind, id, 'start', span.from, span.to)} /> : null}
+        {movable ? <span className="tl-handle start" aria-hidden="true" onPointerDown={(e) => begin(e, kind, id, 'start', span.from, span.to)} /> : null}
         <button type="button" className="tl-bar-btn" aria-label={aria}
           onPointerDown={(e) => begin(e, kind, id, 'move', span.from, span.to)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (kind === 'task') onOpenTask(id); else onEditProject(projects.find((p) => p.id === id) ?? null); } keyMove(e, kind, id, span.from, span.to, false); }}>
           <span className="tl-bar-label">{label}</span>
         </button>
-        {canEdit ? <span className="tl-handle end" aria-hidden="true" onPointerDown={(e) => begin(e, kind, id, 'end', span.from, span.to)} /> : null}
+        {movable ? <span className="tl-handle end" aria-hidden="true" onPointerDown={(e) => begin(e, kind, id, 'end', span.from, span.to)} /> : null}
         {w < 120 ? <span className="tl-outside-label" aria-hidden="true">{label}</span> : null}
         {active && drag ? <span className="tl-drag-tip">{fmtDate(toIso(r.from))} – {fmtDate(toIso(r.to))}</span> : null}
       </div>
@@ -289,7 +301,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
 
   // Termin für Aufgaben ohne Datum: Klick in die Zeile setzt drei Tage ab diesem Tag
   const placeUndated = async (t: TaskItem, e: React.MouseEvent<HTMLDivElement>) => {
-    if (!canEdit || taskSpan(t)) return;
+    if (!ctx.canEdit(t.site_id) || taskSpan(t)) return;
     const r = e.currentTarget.getBoundingClientRect();
     const day = range.lo + Math.floor((e.clientX - r.left) / px);
     try { await api.post(`/api/tasks/${t.id}/schedule`, { start_date: toIso(day), due_date: toIso(day + 2) }); snack(`#${t.number}: ab ${fmtDate(toIso(day))} eingeplant`); }
@@ -340,7 +352,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
                       onClick={() => setFolded((s) => { const n = new Set(s); if (n.has(row.key)) n.delete(row.key); else n.add(row.key); return n; })}>
                       <Icon name="expand_more" size={18} /></button>
                     <span className="tl-dot" aria-hidden="true" />
-                    {p ? <button type="button" className="tl-name" onClick={() => onEditProject(p)} title="Projekt bearbeiten">{p.name}</button>
+                    {p ? <button type="button" className="tl-name" onClick={() => onEditProject(p)} title={ctx.canEdit(p.site_id) ? 'Projekt bearbeiten' : 'Projekt ansehen'}>{p.name}{ctx.showSite ? ` · ${p.site_name}` : ''}</button>
                       : <span className="tl-name muted">Ohne Projekt</span>}
                     <span className="count" title={`${done} von ${row.tasks.length} erledigt`}>{done}/{row.tasks.length}</span>
                     {row.undated.length ? (
@@ -362,6 +374,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
             }
             const t = row.task;
             const span = taskSpan(t);
+            const place = !span && ctx.canEdit(t.site_id);
             const overdue = t.status !== 'done' && !!t.due_date && toDay(t.due_date) < today;
             return (
               <div key={`t-${t.id}`} className={`tl-row tl-task pc-${row.color ?? 'slate'}`}>
@@ -370,14 +383,14 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
                   <button type="button" className="tl-name" onClick={() => onOpenTask(t.id)} title={t.title}><span className="task-no">#{t.number}</span> {t.title}</button>
                   {t.assignee_name ? <span className="tl-who" title={`Zuständig: ${t.assignee_name}`}>{t.assignee_name.split(' ').map((s) => s[0]).join('').slice(0, 2)}</span> : null}
                 </div>
-                <div className={`tl-track ${!span && canEdit ? 'placeable' : ''}`} style={{ width }} onClick={!span ? (e) => void placeUndated(t, e) : undefined}
-                  title={!span && canEdit ? 'Klicken, um die Aufgabe ab diesem Tag einzuplanen' : undefined}>
+                <div className={`tl-track ${place ? 'placeable' : ''}`} style={{ width }} onClick={!span ? (e) => void placeUndated(t, e) : undefined}
+                  title={place ? 'Klicken, um die Aufgabe ab diesem Tag einzuplanen' : undefined}>
                   {span ? bar('task', t.id, span, span.milestone,
                     `tl-task-bar ${t.status === 'done' ? 'done' : ''} ${overdue ? 'overdue' : ''} prio-${t.priority}`,
                     span.milestone ? `#${t.number} ${t.title}` : `#${t.number} ${t.title}`,
                     `#${t.number} ${t.title}\n${span.milestone ? `fällig ${fmtDate(t.due_date)}` : `${fmtDate(toIso(span.from))} – ${fmtDate(toIso(span.to))}`}${t.assignee_name ? `\n${t.assignee_name}` : ''}`,
                     `Aufgabe #${t.number} ${t.title}, ${span.milestone ? `fällig ${fmtDate(t.due_date)}` : `${fmtDate(toIso(span.from))} bis ${fmtDate(toIso(span.to))}`}`)
-                    : <span className="tl-empty body-s muted" style={{ left: x(today) + 8 }}>{canEdit ? 'ohne Termin – in die Zeile klicken zum Einplanen' : 'ohne Termin'}</span>}
+                    : <span className="tl-empty body-s muted" style={{ left: x(today) + 8 }}>{place ? 'ohne Termin – in die Zeile klicken zum Einplanen' : 'ohne Termin'}</span>}
                 </div>
               </div>
             );

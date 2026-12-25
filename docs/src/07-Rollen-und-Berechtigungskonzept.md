@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "2.4"
+version: "3.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -28,7 +28,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Vault, Protokoll oder Einstellungen |
-| Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt | kein Recht in der Werkbank selbst: der Menüpunkt *Infrastruktur* zeigt nur die freigegebenen Oberflächen; den Zugriff prüft der Bastion je Oberfläche (Gruppe + Kennwort + TOTP bei jeder Anmeldung, sonst Seite „Kein Zugang zu dieser Oberfläche“). Vergabe einzeln je Oberfläche und nur an Konten mit Werkbank-Zugang |
+| Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt | kein Recht in der Werkbank selbst: der Menüpunkt *Infrastruktur* zeigt nur die freigegebenen Oberflächen; den Zugriff prüft der Bastion je Oberfläche (Gruppe + Kennwort + TOTP bei jeder Anmeldung, sonst Seite „Kein Zugang zu dieser Oberfläche“). Vergabe je Oberfläche, einzeln je Person oder je Rolle, nur an Konten mit Werkbank-Zugang |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, zu einem Ticket und zur antragstellenden Person die ausgegebenen Geräte lesen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
@@ -71,15 +71,37 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
   * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
 
+## Infrastruktur je Rolle
+
+Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleiter oder Extern frei (Migration 065, Standard *Aus*).
+
+* **Wirkung:** Die Werkbank nimmt alle Personen der Rolle in `/Bastion/<name>` auf. Menüpunkt und Zugriff am Bastion hängen an derselben Gruppe, beides stimmt also immer überein.
+* **Nur Haupt-Dienststelle:** Die Freigabe gilt für Personen der Rolle, die der Haupt-Dienststelle zugeordnet sind. Andere Dienststellen bekommen Oberflächen nur mit ausdrücklichem Recht der einzelnen Person.
+* **Herkunft:** `bastion_role_members` hält fest, was über eine Rolle kam. Abschalten, Rollenwechsel und *Kein Zugang* entziehen genau das; einzeln vergebene Rechte bleiben (außer bei *Kein Zugang*).
+* **Admins** sind ausgenommen und bekommen Oberflächen nur einzeln durch eine andere Admin-Person. Wer selbst Mitglied einer Rolle ist, kann ihr nichts freigeben.
+* **Abgleich** nach jeder Änderung und alle fünf Minuten. Wer eine Person direkt in Keycloak aus der Gruppe nimmt, muss auch die Rollenfreigabe abschalten, sonst wird sie wieder eingetragen.
+* **Protokoll:** `role.infrastructure` (Vorgabe), `user.bastion_grant` und `user.bastion_revoke` je Person mit `via: rolle`. Der Nachweis der Zugriffsprüfung listet die Freigaben je Rolle.
+* **Empfehlung:** vCenter und Sicherungssysteme nur einzeln vergeben; je Rolle nur, was wirklich alle brauchen.
+
 ## Dienststellen
 
-Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 und 058). Genau eine Dienststelle ist die Haupt-Dienststelle.
+Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 064). Genau eine Dienststelle ist die Haupt-Dienststelle.
 
-* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager und Protokoll der anderen. Im Lager buchen darf sie nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
-* **Alle anderen:** sehen nur Lager, Transponder, Vault und Protokoll der eigenen Dienststelle, nichts von der Haupt-Dienststelle.
-* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Server, Netze, Uptime, SSH/RDP, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer, Rollen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
+* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, Patch-Stand, Sicherheit, SSH-/RDP-Aufzeichnungen und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
+* **Alle anderen:** sehen nur Lager, Transponder, Server, Netze, Uptime, Wartung, Zertifikats-Ablauf, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, CSV-Ersteller, Vault und Protokoll der eigenen Dienststelle, Admins dazu SSH, RDP, Patch-Stand und Sicherheit, nichts von der Haupt-Dienststelle.
+* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Aufbewahrung der Aufzeichnungen, Zugriffsprüfung, Zertifikat der Werkbank, Härtung, Nutzer, Rollen, Werkzeug-Berechtigungen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
 * **Vault:** nur Admins der Dienststelle, dazu eigene SSH-Schlüssel und RDP-Zugänge. User-Help-Desk, Abteilungsleiter und Externe haben keinen Zugang.
 * **Bestand:** Beim Update gehören alle Daten zum *Hauptstandort* und alle bekannten Personen zu beiden Dienststellen. Die IT-Leitung passt die Zuordnung danach an; erst dann wirkt die Trennung.
+* **Statusseite:** Welche Dienste und Wartungen öffentlich erscheinen, legt nur die Haupt-Dienststelle fest.
+* **Grenze der Trennung bei Uptime:** Die Werkbank prüft alle Monitore von ihrem eigenen Server aus. Wer Monitore anlegen darf, kann damit auch testen, ob ein Ziel einer anderen Dienststelle antwortet, sofern die Firewall es zulässt. Dokumentierte Server und Monitore der anderen sieht er nicht.
+* **SSH und RDP:** Verbinden nur zu Servern der eigenen Dienststelle. Ist die IP-Adresse eines Servers auch bei der Haupt-Dienststelle eingetragen, lehnt das Backend die Verbindung ab (403 `host_ip_shared`).
+* **Aufgaben:** Zuständig werden kann nur, wer an der Dienststelle der Aufgabe eingetragen ist. Server, Monitore und Projekte anderer Dienststellen lehnt das Backend ab; nur Aufgaben der Haupt-Dienststelle dürfen auf Server und Monitore aller verweisen. Wer die Dienststelle verlassen hat, bekommt keine Erinnerungen mehr. Die Spalten des Boards legt die Haupt-Dienststelle fest.
+* **Dokumentation:** Die Beschränkung eines Ordners auf Gruppen gilt zusätzlich zur Dienststelle. Ein Dokument an eine andere Dienststelle übergeben können nur Admins, die an beiden eingetragen sind (protokolliert `doc.update` mit `from_site`); damit gehen auch alle früheren Versionen über. Mitgelieferte Dokumente bleiben bei der Haupt-Dienststelle. Dass ein Dokument und seine Unterordner zur Dienststelle des Ordners gehören, erzwingt die Datenbank.
+* **Besprechungen und Anwesenheit:** Protokolle, Abwesenheiten und Rufbereitschaft anderer Dienststellen sieht nur die Haupt-Dienststelle. Konten lassen sich nur eintragen, wenn sie zur Dienststelle gehören; Gäste stehen als freier Name im Protokoll. Aufgaben aus einer Besprechung bekommen deren Dienststelle.
+* **On- und Offboarding:** Ein Offboarding zeigt nur Geräte, Aufgaben, Dokumente, Vault-Einträge und Termine seiner Dienststelle, das der Haupt-Dienststelle alles. Andere Dienststellen verknüpfen nur Konten, die bei ihnen eingetragen sind; Keycloak durchsuchen und Konten sperren kann nur die Haupt-Dienststelle. Vorlagen gelten je Dienststelle.
+* **CSV-Ersteller:** Adressliste und feste Felder je Dienststelle. Die Felder können ein Sperrkennwort enthalten und sind wie Vault-Einträge nur für Admins der eigenen Dienststelle lesbar, auch nicht für die Haupt-Dienststelle.
+* **Rollen-Freigaben** (Seiten und Werkzeuge) legt die Haupt-Dienststelle für alle Dienststellen gemeinsam fest.
+* **Honeypot-Konten** der Haupt-Dienststelle gelten auf allen Servern. Einen Treffer sehen die Dienststelle des Servers und die Haupt-Dienststelle; dabei wird der Kontoname sichtbar.
 * **Neue Personen** ohne Zuordnung sehen keine Daten. Die Admins der Haupt-Dienststelle werden benachrichtigt.
 * **Zuordnen:** Niemand kann sich selbst zu einer Dienststelle hinzufügen, die schon Admins hat. Entfernen dürfen nur Admins der Dienststelle, den letzten bei vorhandenen Vault-Einträgen niemand. Jede Änderung steht im Protokoll und in der Glocke.
 * **Notfall:** Hat die Haupt-Dienststelle keinen Admin, sehen alle Admins alles.
@@ -215,7 +237,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
 4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
-5. Oberflächen hinter dem Bastion (vCenter, ISP, ISP Plus, Proxy …; nur die benötigten und gesondert beantragten): unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.bastion_grant` (mit Name der Oberfläche).
+5. Oberflächen hinter dem Bastion (vCenter, ISP, ISP Plus, Proxy …; nur die benötigten und gesondert beantragten): unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken, für ganze Rollen unter *Einstellungen → Rollen → Infrastruktur*. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.bastion_grant` (mit Name der Oberfläche).
 6. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
 7. Die Person richtet am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, „Vault entsperren“).
 
@@ -286,4 +308,12 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 2.0 | Dezember 2026 | Offboarding als freigebbare Seite (Standard Aus, Migration 055): Vault nur Anzahl, Übertragen nur mit Aufgaben- bzw. Doku-Recht, Konto sperren nur Admins |
 | 2.1 | Dezember 2026 | Betriebssystem AlmaLinux 10 |
 | 2.2 | Dezember 2026 | Vault je Dienststelle (Zuordnung der Admins, Migration 057), Übergabe zwischen Dienststellen |
+| 2.3 | Dezember 2026 | Oberflächen am vCenter-Bastion (Gruppen `/Bastion/<name>`): Vergabe, Entzug, Zugriffsprüfung |
 | 2.4 | Dezember 2026 | Lager und Protokoll je Dienststelle, Mitglieder, Sperre aller übrigen Bereiche außerhalb der Haupt-Dienststelle (Migration 058) |
+| 2.5 | Dezember 2026 | Server, Netze, Uptime, Wartungsfenster und Zertifikats-Ablauf je Dienststelle (Migration 059); Statusseite nur Haupt-Dienststelle |
+| 2.6 | Dezember 2026 | SSH, RDP, Patch-Stand, Härtung, Anmeldungen und Honeypot je Dienststelle (Migration 060) |
+| 2.7 | Dezember 2026 | Aufgaben, Projekte und wiederkehrende Aufgaben je Dienststelle (Migration 061) |
+| 2.8 | Dezember 2026 | Dokumentation und Abteilungs-Links je Dienststelle (Migration 062) |
+| 2.9 | Dezember 2026 | Besprechungen und Anwesenheit je Dienststelle (Migration 063) |
+| 3.0 | Dezember 2026 | On- und Offboarding, Whiteboards und CSV-Ersteller je Dienststelle (Migration 064) |
+| 3.1 | Dezember 2026 | Infrastruktur je Rolle (Migration 065) |

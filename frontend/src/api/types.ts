@@ -5,14 +5,14 @@ export type MonitorKind = 'ping' | 'tcp' | 'http' | 'tls';
 export interface MonitorListItem {
   id: string; name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number;
   enabled: boolean; status: MonitorStatus; status_since: string; last_checked_at: string | null; last_message: string;
-  last_latency_ms: number | null; cert_expires_at: string | null; host_id: string | null; host_name: string | null;
+  last_latency_ms: number | null; cert_expires_at: string | null; host_id: string | null; host_name: string | null; site_id?: string; site_name?: string;
   uptime_24h: string | null; recent: [string, number | null][]; public_name?: string | null; public_group?: string;
 }
 
 export interface MonitorInput {
   name: string; group_name: string; kind: MonitorKind; target: string; port: number | null; interval_s: number; timeout_ms: number;
   fail_threshold: number; expect_status: string; keyword: string; verify_tls: boolean; cert_warn_days: number; enabled: boolean;
-  notes: string; host_id: string | null; public_name: string | null; public_group: string;
+  notes: string; host_id: string | null; public_name: string | null; public_group: string; site_id?: string; site_name?: string;
 }
 
 export interface MonitorFull extends MonitorInput {
@@ -39,13 +39,13 @@ export interface MonitorDetailData {
 
 export interface Subnet {
   id: string; cidr: string; name: string; vlan: number | null; gateway: string | null; dns_servers: string; location: string; notes: string;
-  used?: number; size?: number | null; updated_by?: string | null; updated_at?: string;
+  used?: number; size?: number | null; updated_by?: string | null; updated_at?: string; site_id?: string; site_name?: string;
 }
 
 export interface HostItem {
   id: string; hostname: string; ip: string; mac: string | null; kind: string; environment: string; os: string; purpose: string;
   location: string; responsible: string; tags: string[]; notes: string; subnet_id?: string | null; subnet_name?: string | null; vlan?: number | null;
-  monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string;
+  monitor_status?: MonitorStatus | null; updated_by?: string | null; updated_at?: string; site_id?: string; site_name?: string;
 }
 
 export interface VaultStatus { backend: 'openbao' | 'local' | 'none'; ready: boolean; sealed?: boolean; message: string;
@@ -85,6 +85,8 @@ export interface SitePerson { sub: string; name: string; username: string }
 export interface SiteEntry { id: string; name: string; active: boolean; mine: boolean; items: number; articles: number; is_main: boolean;
   /** Artikel unter Mindestbestand, ausgegebene Geräte, Zertifikate mit Ablauf in 30 Tagen, wartende Übergaben */
   low: number; lent: number; expiring: number; waiting: number;
+  /** Server und Monitore mit Ausfall oder Warnung */
+  hosts: number; down: number;
   /** Namen der Personen, die auch zur Haupt-Dienststelle gehören und deshalb alles sehen (nur für deren Admins) */
   see_all: string[];
   /** kommt aus dem Service-Portal; sonst reine Werkbank-Dienststelle ohne Ticketsystem */
@@ -210,8 +212,11 @@ export interface RolesAdmin {
   pages: { id: RolePage; name: string; readOnly?: boolean }[];
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
+  /** Oberflächen am vCenter-Bastion je Rolle; null = BASTION_URL oder Nutzerverwaltung nicht eingerichtet */
+  infrastructure: { apps: { name: string; title: string }[]; grants: { app: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] } | null;
 }
-export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; /** Freigegebene Bastion-Oberflächen (Namen, z. B. vcenter, isp) */ bastion?: string[] }
+export interface InfrastructureSaved { ok: true; changes: string[]; added: number; removed: number; pending: boolean }
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; /** Freigegebene Bastion-Oberflächen (Namen, z. B. vcenter, isp) */ bastion?: string[]; /** davon über die Rolle freigegeben (Einstellungen → Rollen) */ bastionRole?: string[] }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
 export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number; bastionCounts?: Record<string, number> }
@@ -230,6 +235,7 @@ export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; setti
 export type TaskStatus = 'open' | 'progress' | 'waiting' | 'done';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export interface TaskItem {
+  site_id: string; site_name: string;
   id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
   project_id: string | null; project_name: string | null; project_color: ProjectColor | null; start_date: string | null;
   assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
@@ -246,10 +252,12 @@ export interface TaskLink { id: string; name: string }
 export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export interface RecurrenceRule { freq: RecurrenceFreq; every: number; weekday: number | null; month_day: number | null; month_week: number | null; month: number | null }
 export interface RecurrenceInput extends RecurrenceRule {
+  site_id?: string;
   title: string; description: string; priority: TaskPriority; assignee_sub: string | null; host_ids: string[]; monitor_ids: string[]; project_id: string | null;
   labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active: boolean; start_from: string | null;
 }
 export interface TaskRecurrence extends Omit<RecurrenceInput, 'start_from'> {
+  site_id: string; site_name: string;
   id: string; assignee_name: string | null; hosts: TaskLink[]; monitors: TaskLink[]; project_name: string | null; project_color: ProjectColor | null;
   next_due: string; next_create: string; last_task_id: string | null; last_task_number: number | null; last_task_status: TaskStatus | null; last_run_at: string | null;
   created_count: number; skipped_count: number; last_skipped_due: string | null; version: number; created_by_sub: string; created_by: string; created_at: string;
@@ -263,8 +271,10 @@ export interface TaskDetail extends Omit<TaskItem, 'comments'> {
   description: string; created_by_sub: string;
   checklist: TaskChecklistItem[]; comments: TaskComment[]; activity: TaskActivity[];
 }
-export interface TaskPerson { sub: string; username: string; name: string }
+/** sites: Dienststellen, an denen die Person Aufgaben übernehmen kann */
+export interface TaskPerson { sub: string; username: string; name: string; sites: string[] }
 export interface TaskInput {
+  site_id?: string;
   title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
   host_ids: string[]; monitor_ids: string[]; labels: string[]; ticket: string;
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
@@ -274,11 +284,12 @@ export interface TaskInput {
 export type ProjectColor = 'indigo' | 'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'red' | 'pink' | 'violet' | 'slate';
 /** Projekt: bündelt Aufgaben, Zeitraum für den Zeitstrahl */
 export interface TaskProject {
+  site_id: string; site_name: string;
   id: string; name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean; version: number;
   created_by: string; created_at: string; updated_by: string; updated_at: string;
   tasks_total: number; tasks_done: number; tasks_from: string | null; tasks_to: string | null;
 }
-export interface TaskProjectInput { name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean }
+export interface TaskProjectInput { site_id?: string; name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean }
 /** Kanban-Spalte: gehört zu einem der vier Status, optional mit WIP-Limit */
 export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
 export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }
@@ -287,14 +298,16 @@ export interface HomeTasks { items: TaskItem[]; open: number; mine: number; over
 export interface MaintenanceWindow {
   id: string; title: string; description: string; starts_at: string; ends_at: string; all_monitors: boolean; monitor_ids: string[];
   public: boolean; announce_hours: number; created_by: string; created_at: string; updated_by: string | null; updated_at: string;
-  cancelled_at: string | null; state: 'planned' | 'active' | 'done' | 'cancelled'; monitors: { id: string; name: string }[];
+  cancelled_at: string | null; state: 'planned' | 'active' | 'done' | 'cancelled'; monitors: { id: string; name: string }[]; site_id?: string; site_name?: string;
 }
 export interface MaintenanceInput {
   title: string; description: string; starts_at: string; ends_at: string; all_monitors: boolean; monitor_ids: string[]; public: boolean; announce_hours: number;
+  site_id?: string;
 }
 
 /* ---------------------------------------------------------------- Patch-Stand */
 export interface PatchHost {
+  site_id: string; site_name: string;
   host_id: string; hostname: string; ip: string; os: string; environment: string; kind: string;
   token_hint: string | null; agent_since: string | null; last_seen_at: string | null; last_ip: string | null;
   reported_at: string | null; os_name: string | null; os_version: string | null; pkg_manager: string | null;
@@ -318,6 +331,7 @@ export interface SearchHit { type: string; id: string; title: string; subtitle: 
 /* ---------------------------------------------------------------- Web-SSH */
 export interface SshKey { id: string; name: string; username: string; host_id: string | null; host_name: string | null }
 export interface SshSession {
+  site_id: string; site_name: string;
   id: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string; port: number; login_user: string;
   vault_name: string; client_ip: string | null; status: 'pending' | 'active' | 'ended' | 'failed' | 'expired'; kill_requested: boolean;
   host_key_fp: string | null; created_at: string; started_at: string | null; ended_at: string | null; end_reason: string;
@@ -333,6 +347,7 @@ export interface RdpCertInfo { sha256: string; sha1: string; subject: string; is
 export interface RdpCertState { pinned: RdpCertInfo | null; current: RdpCertInfo | null; state: 'ok' | 'auto' | 'new' | 'changed' | 'error'; error: string | null }
 export interface RdpStatus { enabled: boolean; idleMinutes: number; maxHours: number; recording: boolean; clipboard: 'both' | 'to-server' | 'from-server' | 'off'; security: string; keyboard: string }
 export interface RdpSession {
+  site_id: string; site_name: string;
   id: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string; port: number; login_user: string; login_domain: string;
   vault_name: string; client_ip: string | null; status: 'pending' | 'active' | 'ended' | 'failed' | 'expired'; kill_requested: boolean; cert_sha256: string;
   created_at: string; started_at: string | null; ended_at: string | null; end_reason: string; bytes_out: number; rec_chunks: number; rec_bytes: number; width: number; height: number;
@@ -349,6 +364,7 @@ export interface DocFolder {
   access_roles?: DocAccessRole[] | null;
   /** wer den Ordner samt übergeordneter Beschränkungen tatsächlich sieht */
   effective_roles?: DocAccessRole[] | null;
+  site_id: string; site_name?: string;
 }
 export interface DocItem {
   id: string; folder_id: string | null; kind: 'page' | 'file'; title: string; classification: DocClass; status: DocStatus; tags: string[];
@@ -361,6 +377,7 @@ export interface DocItem {
   format?: 'markdown' | 'richtext';
   /** Mitgelieferte Doku (Konzepte, Handbuch aus dem Repository); dazu gibt es ein PDF unter /api/docs/:id/pdf */
   system_key?: string | null;
+  site_id: string; site_name?: string;
 }
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
 export interface DocReview { id: string; version: number; reviewed_by: string; reviewed_at: string; note: string; next_due: string | null }
@@ -394,7 +411,7 @@ export type OnbPhase = 'before' | 'day1' | 'week1' | 'month1';
 export type OnbOwner = 'it' | 'person' | 'mentor' | 'lead';
 export type OnbRole = 'admin' | 'uhd' | 'lead';
 export interface OnbStep { id: string; position: number; phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string; done_at: string | null; done_by: string }
-export interface Onboarding { id: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
+export interface Onboarding { id: string; site_id: string; site_name: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
   status: 'active' | 'done' | 'cancelled'; created_by: string; created_at: string; closed_at: string | null; total: number; done: number;
   phases?: { phase: OnbPhase; total: number; done: number }[]; next?: { title: string; owner: OnbOwner } | null; steps?: OnbStep[] }
 export interface OnbTemplateStep { phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string }
@@ -422,7 +439,7 @@ export interface OffInventory {
   open_total: number;
 }
 export interface Offboarding {
-  id: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
+  id: string; site_id: string; site_name: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
   note: string; status: 'active' | 'done' | 'cancelled'; close_note: string; open_at_close: Record<string, number> | null;
   created_by: string; created_at: string; closed_by: string; closed_at: string | null; version: number; total: number; done: number;
   phases?: { phase: OffPhase; total: number; done: number }[]; open?: Partial<Record<OffInventoryKind | 'steps', number>> | null;
@@ -504,6 +521,7 @@ export interface HostProfile {
 
 /* ---------------------------------------------------------------- Sicherheit über alle Server */
 export interface SecurityHost {
+  site_id: string; site_name: string;
   host_id: string; hostname: string; ip: string; environment: string; last_seen_at: string | null;
   received_at: string | null; generated_at: string | null;
   pass: number | null; fail: number | null; warn: number | null; skip: number | null; na: number | null; score: number | null;
@@ -518,12 +536,14 @@ export interface HostHardening {
   checks: HardeningCheck[]; summary: HardeningData['summary'];
 }
 export type LoginKind = 'ssh_fail' | 'ssh_ok' | 'sudo_fail';
-export interface LoginEvent { id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
+export interface LoginEvent { site_name: string; id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
 export interface Honeytoken {
+  site_id: string; site_name: string;
   id: string; kind: 'ssh_user' | 'vault'; username: string | null; vault_item_id: string | null; vault_name: string | null; vault_kind: string | null;
   note: string; created_by: string; created_at: string; hits: number; last_hit: string | null;
 }
 export interface HoneytokenHit {
+  site_id: string; site_name: string;
   id: string; token_id: string | null; kind: 'ssh_user' | 'vault' | 'file'; at: string; host_id: string | null; hostname: string; actor: string;
   src_ip: string | null; detail: string; acknowledged_at: string | null; acknowledged_by: string | null; token_label: string | null;
 }
@@ -544,7 +564,7 @@ export interface AccessReviewList { reviews: AccessReviewSummary[]; current: str
 export interface AccessReview {
   id: string; period: string; created_at: string; created_by: string; completed_at: string | null; completed_by: string | null;
   items: ReviewItem[];
-  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[];
+  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[]; /** seit Migration 065 */ infraGrants?: { app: string; role: string }[];
     groups: { path: string; realmRoles: string[]; members: number }[] };
 }
 
@@ -561,8 +581,7 @@ export interface RecordingRetention {
 export interface PersonPick { name: string; sub: string | null; username: string }
 export type AccountState = 'active' | 'disabled' | 'deleted' | 'unknown' | 'none';
 /** Dienststelle im Lager; write = dort auch buchen (die Haupt-Dienststelle sieht alle, bucht aber nur an den eigenen) */
-export interface StockSite { id: string; name: string; active: boolean; write: boolean }
-export interface StockMeta { portalUrl: string | null; accounts: boolean; sites: StockSite[] }
+export interface StockMeta { portalUrl: string | null; accounts: boolean }
 export interface StockPerson {
   key: string; name: string; sub: string | null; username: string; devices: number; transponders: number; lost: number;
   since: string | null; tickets: string[]; account: AccountState;
@@ -594,11 +613,14 @@ export interface MeetingParticipant { id?: string; name: string; person_sub: str
 export interface MeetingItem {
   id: string | null; kind: MeetingItemKind; text: string; owner_name: string; owner_sub: string | null; due_date: string | null;
   task_id?: string | null; task_number?: number | null; task_title?: string | null; task_status?: TaskStatus | null; task_column?: string | null; task_assignee?: string | null;
+  /** Aufgabe liegt inzwischen an einer anderen Dienststelle, die diese nicht sieht */
+  task_moved?: boolean;
 }
 export interface MeetingSummary {
   id: string; title: string; series: string; meeting_date: string; start_time: string | null; end_time: string | null; location: string; chair: string; minute_taker: string;
   status: 'draft' | 'final'; finalized_at: string | null; finalized_by: string; version: number; created_by: string; created_at: string; updated_by: string; updated_at: string;
   participants: number; present: number; excused: number; absent: number; decisions: number; tasks: number; tasks_pending: number; tasks_open: number;
+  site_id: string; site_name?: string;
 }
 export interface Meeting extends Omit<MeetingSummary, 'participants'> {
   agenda: string; notes: string; participants: MeetingParticipant[]; items: MeetingItem[]; can_reopen: boolean; can_create_tasks: boolean;
@@ -613,6 +635,6 @@ export type CalKind = 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft'
 export interface CalEntry {
   id: string; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string;
   deputy_name: string; deputy_sub: string | null; contact: string; note: string; created_by: string; created_at: string; updated_by: string; updated_at: string;
-  warnings?: string[];
+  warnings?: string[]; site_id: string;
 }
 export interface CalPerson { sub: string | null; name: string }

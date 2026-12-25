@@ -11,7 +11,8 @@ import { isIP } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { notify } from '../notify.js';
+import { notifySite } from '../notify.js';
+import { requireSite, siteScope } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { notFound, uuid } from '../util.js';
 import { reportSchema, summarize } from './hardening.js';
@@ -101,7 +102,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
         [a.host_id, Number.isFinite(gen) ? new Date(gen) : null, r.hardening.hostname.slice(0, 255), JSON.stringify(r.hardening.checks), s.pass, s.fail, s.warn, s.skip, s.na]);
       if (s.fail > 0) {
         const day = new Date().toISOString().slice(0, 10);
-        await notify(pool, { audience: 'admin', kind: 'hardening.host', severity: 'warning',
+        await notifySite(pool, a.site_id, { kind: 'hardening.host', severity: 'warning',
           title: `${a.hostname}: ${s.fail} Härtungsprüfung${s.fail === 1 ? '' : 'en'} nicht bestanden`,
           body: r.hardening.checks.filter((c) => c.status === 'fail').slice(0, 3).map((c) => c.title).join(' · '),
           link: `/sicherheit?host=${a.host_id}`, dedupeKey: `hosthard:${a.host_id}:${day}:${s.fail}` });
@@ -122,25 +123,26 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
     }
     await pool.query(`UPDATE patch_agents SET last_seen_at = now(), last_ip = $2 WHERE host_id = $1`, [a.host_id, a.clientIp]);
     if (r.logins_error) req.log.warn({ host: a.hostname, err: r.logins_error }, 'agent: logins not readable');
-    if (fresh.length) await loginNotices(pool, policy, a.host_id, a.hostname, fresh);
+    if (fresh.length) await loginNotices(pool, policy, a, fresh);
     // Honeypot: Anmeldeversuche mit einem Honeypot-Konto, Lesezugriffe auf die Honeypot-Datei → Alarm
-    const decoys = (fresh.length ? await loginDecoyHits(pool, a.host_id, a.hostname, fresh) : 0)
-      + (decoyFiles.length ? await fileDecoyHits(pool, a.host_id, a.hostname, decoyFiles) : 0);
+    const decoys = (fresh.length ? await loginDecoyHits(pool, a, fresh) : 0)
+      + (decoyFiles.length ? await fileDecoyHits(pool, a, decoyFiles) : 0);
     return { ok: true, hardening: !!r.hardening, logins: inserted, decoys };
   });
 
   // ---------------------------------------------------------------- Übersicht
-  app.get('/api/security/hosts', { preHandler: requireAdmin }, async () => {
+  app.get('/api/security/hosts', { preHandler: requireAdmin }, async (req) => {
     const { rows } = await pool.query(`
-      SELECT h.id AS host_id, h.hostname, host(h.ip) AS ip, h.environment, a.last_seen_at,
+      SELECT h.id AS host_id, h.hostname, host(h.ip) AS ip, h.environment, h.site_id, s.name AS site_name, a.last_seen_at,
              hh.received_at, hh.generated_at, hh.pass, hh.fail, hh.warn, hh.skip, hh.na, hh.checks,
              (SELECT count(*)::int FROM login_events e WHERE e.host_id = h.id AND e.kind = 'ssh_fail' AND e.at > now() - interval '24 hours') AS ssh_fail_24h,
              (SELECT count(*)::int FROM login_events e WHERE e.host_id = h.id AND e.kind = 'sudo_fail' AND e.at > now() - interval '24 hours') AS sudo_fail_24h,
              (SELECT count(*)::int FROM login_events e WHERE e.host_id = h.id AND e.kind = 'ssh_ok' AND e.at > now() - interval '24 hours') AS ssh_ok_24h,
              (SELECT max(e.at) FROM login_events e WHERE e.host_id = h.id AND e.kind = 'ssh_ok') AS last_login
-        FROM patch_agents a JOIN hosts h ON h.id = a.host_id
+        FROM patch_agents a JOIN hosts h ON h.id = a.host_id JOIN sites s ON s.id = h.site_id
         LEFT JOIN host_hardening hh ON hh.host_id = h.id
-       ORDER BY hh.fail DESC NULLS LAST, hh.warn DESC NULLS LAST, lower(h.hostname)`);
+       WHERE h.site_id = ANY($1::uuid[])
+       ORDER BY hh.fail DESC NULLS LAST, hh.warn DESC NULLS LAST, lower(h.hostname)`, [await siteScope(pool, req)]);
     const hosts = rows.map(({ checks, ...r }) => {
       const scored = (r.pass ?? 0) + (r.fail ?? 0) + (r.warn ?? 0);
       return { ...r, score: r.received_at && scored ? Math.round((100 * r.pass) / scored) : null, heap: checks ? heapSummary(checks) : null };
@@ -150,6 +152,7 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
 
   app.get('/api/security/hosts/:id/hardening', { preHandler: requireAdmin }, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'hosts', id);
     const { rows } = await pool.query(
       `SELECT h.id AS host_id, h.hostname, hh.received_at, hh.generated_at, hh.hostname AS reported_hostname, hh.checks
          FROM hosts h LEFT JOIN host_hardening hh ON hh.host_id = h.id WHERE h.id = $1`, [id]);
@@ -167,30 +170,30 @@ export async function securityRoutes(app: FastifyInstance, opts: SecurityOptions
   });
   app.get('/api/security/logins', { preHandler: requireAdmin }, async (req) => {
     const q = loginQuery.parse(req.query);
-    const where: string[] = ['e.at > now() - make_interval(days => $1)'];
-    const args: unknown[] = [q.days];
+    const where: string[] = ['e.at > now() - make_interval(days => $1)', 'h.site_id = ANY($2::uuid[])'];
+    const args: unknown[] = [q.days, await siteScope(pool, req)];
     if (q.host) { args.push(q.host); where.push(`e.host_id = $${args.length}`); }
     if (q.kind === 'fail') where.push(`e.kind IN ('ssh_fail','sudo_fail')`);
     else if (q.kind !== 'all') { args.push(q.kind); where.push(`e.kind = $${args.length}`); }
     if (q.user) { args.push(q.user); where.push(`e.username = $${args.length}`); }
     args.push(q.limit);
-    const { rows } = await pool.query<{ id: string; at: Date; kind: string; username: string; src_ip: string | null; host_id: string; hostname: string }>(
-      `SELECT e.id::text, e.at, e.kind, e.username, host(e.src_ip) AS src_ip, e.host_id, h.hostname
-         FROM login_events e JOIN hosts h ON h.id = e.host_id WHERE ${where.join(' AND ')} ORDER BY e.at DESC LIMIT $${args.length}`, args);
+    const { rows } = await pool.query<{ id: string; at: Date; kind: string; username: string; src_ip: string | null; host_id: string; hostname: string; site_name: string }>(
+      `SELECT e.id::text, e.at, e.kind, e.username, host(e.src_ip) AS src_ip, e.host_id, h.hostname, s.name AS site_name
+         FROM login_events e JOIN hosts h ON h.id = e.host_id JOIN sites s ON s.id = h.site_id WHERE ${where.join(' AND ')} ORDER BY e.at DESC LIMIT $${args.length}`, args);
     const events = rows.map((r) => ({ ...r, offHours: r.kind === 'ssh_ok' && outsideHours(new Date(r.at), policy) }));
     // Zusammenfassung: häufigste Quellen der Fehlversuche mit den versuchten Konten
     const agg = await pool.query<{ src_ip: string | null; users: string[]; n: number; last: Date }>(
       `SELECT host(e.src_ip) AS src_ip, count(*)::int AS n, max(e.at) AS last,
               (array_agg(DISTINCT e.username) FILTER (WHERE e.username <> ''))[1:6] AS users
-         FROM login_events e
-        WHERE ${where.slice(0, q.host ? 2 : 1).join(' AND ')} AND e.kind IN ('ssh_fail','sudo_fail')
-        GROUP BY 1 ORDER BY n DESC LIMIT 10`, args.slice(0, q.host ? 2 : 1));
+         FROM login_events e JOIN hosts h ON h.id = e.host_id
+        WHERE ${where.slice(0, q.host ? 3 : 2).join(' AND ')} AND e.kind IN ('ssh_fail','sudo_fail')
+        GROUP BY 1 ORDER BY n DESC LIMIT 10`, args.slice(0, q.host ? 3 : 2));
     return { events, top: agg.rows, days: q.days };
   });
 }
 
 /** Glocke: Häufung von Fehlversuchen, sudo-Fehler, Anmeldung außerhalb der Arbeitszeit. Dedupe je Server/Stunde bzw. Tag. */
-export async function loginNotices(pool: pg.Pool, policy: LoginPolicy, hostId: string, hostname: string, fresh: { at: Date; kind: string; user: string; ip: string }[]): Promise<number> {
+export async function loginNotices(pool: pg.Pool, policy: LoginPolicy, { host_id: hostId, hostname, site_id: siteId }: { host_id: string; hostname: string; site_id: string }, fresh: { at: Date; kind: string; user: string; ip: string }[]): Promise<number> {
   let n = 0;
   const burst = await pool.query<{ n: number; users: string[]; ips: string[] }>(
     `SELECT count(*)::int AS n, array_agg(DISTINCT username) FILTER (WHERE username <> '') AS users, array_agg(DISTINCT host(src_ip)) FILTER (WHERE src_ip IS NOT NULL) AS ips
@@ -198,7 +201,7 @@ export async function loginNotices(pool: pg.Pool, policy: LoginPolicy, hostId: s
   const b = burst.rows[0];
   if (b && b.n >= policy.failBurst) {
     const hour = new Date().toISOString().slice(0, 13);
-    await notify(pool, { audience: 'admin', kind: 'login.burst', severity: 'error',
+    await notifySite(pool, siteId, { kind: 'login.burst', severity: 'error',
       title: `${hostname}: ${b.n} fehlgeschlagene Anmeldungen in ${policy.failWindowMin} Minuten`,
       body: [b.ips?.length ? `Quellen: ${b.ips.slice(0, 5).join(', ')}` : '', b.users?.length ? `Konten: ${b.users.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' · '),
       link: `/sicherheit/anmeldungen?host=${hostId}`, dedupeKey: `login:burst:${hostId}:${hour}` });
@@ -207,12 +210,12 @@ export async function loginNotices(pool: pg.Pool, policy: LoginPolicy, hostId: s
   for (const e of fresh) {
     const day = e.at.toISOString().slice(0, 10);
     if (e.kind === 'sudo_fail') {
-      await notify(pool, { audience: 'admin', kind: 'login.sudo', severity: 'warning', title: `${hostname}: sudo mit falschem Kennwort${e.user ? ` (${e.user})` : ''}`,
+      await notifySite(pool, siteId, { kind: 'login.sudo', severity: 'warning', title: `${hostname}: sudo mit falschem Kennwort${e.user ? ` (${e.user})` : ''}`,
         link: `/sicherheit/anmeldungen?host=${hostId}`, dedupeKey: `login:sudo:${hostId}:${e.user}:${day}` });
       n++;
     } else if (e.kind === 'ssh_ok' && outsideHours(e.at, policy)) {
       const t = new Intl.DateTimeFormat('de-DE', { timeZone: policy.tz, weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(e.at);
-      await notify(pool, { audience: 'admin', kind: 'login.offhours', severity: 'warning',
+      await notifySite(pool, siteId, { kind: 'login.offhours', severity: 'warning',
         title: `${hostname}: SSH-Anmeldung außerhalb der Arbeitszeit (${e.user || 'unbekannt'}, ${t})`,
         body: e.ip ? `von ${e.ip}` : '', link: `/sicherheit/anmeldungen?host=${hostId}`, dedupeKey: `login:off:${hostId}:${e.user}:${day}` });
       n++;

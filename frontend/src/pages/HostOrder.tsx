@@ -7,7 +7,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api } from '../api/client';
 import type { HostItem, HostOrder } from '../api/types';
 import { Icon } from '../components/Icon';
+import { useSites } from '../components/sites';
 import { StatusDot, useSnackbar } from '../components/ui';
+
+/** Verbinden geht nur zu Servern der eigenen Dienststellen (das Backend weist andere ab), eingegrenzt auf die Auswahl oben. */
+export function useConnectable(): (h: HostItem) => boolean {
+  const { canEdit, site } = useSites('server');
+  return useCallback((h) => canEdit(h.site_id) && (!site || h.site_id === site), [canEdit, site]);
+}
 
 export type OrderScope = 'ssh' | 'rdp';
 
@@ -70,6 +77,7 @@ export function HostGrid({ hosts, arrange, order, icon, iconTone, children, labe
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  const { showSite } = useSites('server');
   return (
     <div className="ssh-grid" role="list" aria-label={label}>
       {hosts.map((h, i) => {
@@ -93,7 +101,7 @@ export function HostGrid({ hosts, arrange, order, icon, iconTone, children, labe
                 aria-label={fav ? `${h.hostname} aus Favoriten entfernen` : `${h.hostname} als Favorit`} title={fav ? 'Aus Favoriten entfernen' : 'Als Favorit oben anzeigen'}
                 onClick={() => order.toggleFav(h.id)}><Icon name="star" size={20} /></button>
             </div>
-            <div className="body-s muted ellipsis">{[h.os, h.environment, h.purpose].filter(Boolean).join(' · ') || '–'}</div>
+            <div className="body-s muted ellipsis">{[showSite ? h.site_name : '', h.os, h.environment, h.purpose].filter(Boolean).join(' · ') || '–'}</div>
             {arrange ? (
               <div className="row host-move">
                 <button type="button" className="btn outlined" disabled={i === 0} onClick={() => order.moveBy(hosts, h.id, -1)} aria-label={`${h.hostname} nach vorne`}><Icon name="back" size={20} /> Nach vorn</button>

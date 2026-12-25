@@ -4,9 +4,15 @@ import type { TaskItem } from '../api/types';
 import { TASK_STATUS, DueChip } from '../pages/Tasks';
 import { Icon } from './Icon';
 import { useApi } from './ui';
+import { pageLevel, useAuth } from '../auth/AuthProvider';
 
 /** Offene Aufgaben zu einem Server oder Monitor (Monitor-Details, Server-Dialog) */
-export function RelatedTasks({ host, monitor, compact }: { host?: string; monitor?: string; compact?: boolean }) {
+type Props = { host?: string; monitor?: string; compact?: boolean };
+export function RelatedTasks(p: Props) {
+  return pageLevel(useAuth().me, 'aufgaben') ? <TaskList {...p} /> : null;
+}
+
+function TaskList({ host, monitor, compact }: Props) {
   const q: Record<string, string> = host ? { host } : { monitor: monitor! };
   const { data } = useApi(() => api.get<TaskItem[]>('/api/tasks', { ...q, done: 'none' }), [host, monitor]);
   const qs = new URLSearchParams(q).toString();

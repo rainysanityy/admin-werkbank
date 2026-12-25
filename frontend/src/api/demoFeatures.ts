@@ -2,6 +2,7 @@
  * Demo-Daten für Wartungsfenster, Patch-Stand, globale Suche, Web-SSH und Dokumentation.
  * Nur im Demo-Build (VITE_DEMO=1) geladen.
  */
+import { ctx as demoSiteCtx, demoAtSite, demoNewSite } from './demoTaskSites';
 import type { DocAccessRole, DocDetail, DocFolder, DocItem, HostItem, HostOrder, MaintenanceInput, MaintenanceWindow, MonitorListItem, PatchHost, PatchHostDetails, PatchPackage, PublicMaintenance, RdpSession, RecordingRetention, SearchHit, SshSession, SshSnippet } from './types';
 import { SNIPPET_BUILTINS } from './sshSnippetBuiltins';
 import { DOC_TEMPLATES } from '../pages/docTemplates';
@@ -49,14 +50,21 @@ const DOC_REVIEWS: Record<string, DocReviewRow[]> = {
     { id: 'rv0', version: 3, reviewed_by: 'Lara Muster', reviewed_at: ago(60 * 24 * 540), note: '', next_due: null }],
   d5: [{ id: 'rv2', version: 2, reviewed_by: 'Max Beispiel', reviewed_at: ago(60 * 24 * 178), note: 'Telefonnummern geprüft', next_due: null }],
 };
+/** Dienststelle ergänzen: ohne Angabe Hauptstandort (st1) */
+type Sited<T> = Omit<T, 'site_id' | 'site_name'> & { site_id?: string };
+const SITE_NAMES: Record<string, string> = { st1: 'Hauptstandort', st2: 'Nebenstandort', st3: 'Außenstelle Nord' };
+const sited = <T extends { site_id?: string }>(x: T) => ({ ...x, site_id: x.site_id ?? 'st1', site_name: SITE_NAMES[x.site_id ?? 'st1']! });
+const seenBy = (list: { site_id?: string }[], ctx: DemoCtx, at: string | null) =>
+  list.map(sited).filter((x) => (at ? x.site_id === at : !ctx.sites || ctx.sites.includes(x.site_id)));
 const RDP_FP = 'a4:71:0e:c2:9b:3d:58:f6:11:e0:7a:4c:d9:62:85:3b:fe:20:c7:91:5a:0d:b4:36:e8:13:9f:6c:27:d5:40:8b';
 const RDP_PINNED = new Set<string>(['h2']);
-const RDP_HOST_ID: Record<string, string> = { dc01: 'h3', dc02: 'h10', 'srv-file01': 'h2' };
-const rdpS = (id: string, who: string, host: string, ip: string, login: string, domain: string, cred: string, startMin: number, lenMin: number | null, status: RdpSession['status'], reason = '', rec = 0): RdpSession => ({
+const RDP_HOST_ID: Record<string, string> = { dc01: 'h3', dc02: 'h10', 'srv-file01': 'h2', 'nord-file01': 'h32' };
+const rdpS = (id: string, who: string, host: string, ip: string, login: string, domain: string, cred: string, startMin: number, lenMin: number | null, status: RdpSession['status'], reason = '', rec = 0): Sited<RdpSession> => ({
   id, username: who.toLowerCase().replace(/[^a-z]/g, ''), display_name: who, host_id: RDP_HOST_ID[host] ?? null, hostname: host, target_ip: ip, port: 3389, login_user: login, login_domain: domain, vault_name: cred,
   client_ip: '10.20.0.15', status, kill_requested: false, cert_sha256: RDP_FP, created_at: ago(startMin), started_at: ago(startMin), ended_at: lenMin === null ? null : ago(startMin - lenMin),
   end_reason: reason, bytes_out: rec * 3, rec_chunks: rec ? Math.ceil(rec / 400000) : 0, rec_bytes: rec, width: 1600, height: 900 });
-const RDP_SESSIONS: RdpSession[] = [
+const RDP_SESSIONS: Sited<RdpSession>[] = [
+  { ...rdpS('r5', 'Tom Muster', 'nord-file01', '10.40.0.20', 'Administrator', '', 'Lokaler Admin nord-file01', 60 * 4, 26, 'ended', 'Browser getrennt', 4_900_000), client_ip: '10.40.1.12', site_id: 'st3' },
   rdpS('r1', 'Lara Muster', 'dc01', '10.20.30.5', 'adm-lmuster', 'ZSAN', 'Domänen-Admin (Tier 1)', 12, null, 'active', '', 3_400_000),
   rdpS('r2', 'Max Beispiel', 'srv-file01', '10.20.30.20', 'Administrator', '', 'Lokaler Admin srv-file01', 60 * 5, 34, 'ended', 'Browser getrennt', 18_700_000),
   rdpS('r3', 'Max Beispiel', 'dc02', '10.20.30.6', 'adm-mbeispiel', 'ZSAN', 'Domänen-Admin (Tier 1)', 60 * 26, 1, 'failed', 'Anmeldung fehlgeschlagen'),
@@ -64,7 +72,7 @@ const RDP_SESSIONS: RdpSession[] = [
 ];
 const at = (min: number) => new Date(now + min * 60_000).toISOString();
 
-export interface DemoCtx { hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' | 'extern' }
+export interface DemoCtx { sites?: string[]; hosts: HostItem[]; monitors: MonitorListItem[]; role: 'admin' | 'uhd' | 'lead' | 'extern' }
 
 /* ---------------------------------------------------------------- Wartung */
 let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string; updated_by: string | null; updated_at: string; cancelled_at: string | null })[] = [
@@ -72,6 +80,8 @@ let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string
     public: false, announce_hours: 0, created_by: 'mbeispiel', created_at: ago(60 * 26), updated_by: null, updated_at: ago(60 * 26), cancelled_at: null },
   { id: 'w2', title: 'Wartung Service-Portal', description: 'Einspielen der neuen Version. Das Portal ist bis zu 30 Minuten nicht erreichbar.', starts_at: at(60 * 44), ends_at: at(60 * 45),
     all_monitors: false, monitor_ids: ['m1', 'm2'], public: true, announce_hours: 72, created_by: 'mbeispiel', created_at: ago(60 * 5), updated_by: null, updated_at: ago(60 * 5), cancelled_at: null },
+  { id: 'w5', title: 'Update Fachanwendung Leitstelle', description: '', starts_at: at(60 * 50), ends_at: at(60 * 51), all_monitors: false, monitor_ids: ['m31'],
+    public: false, announce_hours: 48, created_by: 'tmuster', created_at: ago(60 * 3), updated_by: null, updated_at: ago(60 * 3), cancelled_at: null, site_id: 'st3' },
   { id: 'w3', title: 'Stromwartung Rechenzentrum 1', description: 'USV-Prüfung durch den Hersteller.', starts_at: ago(60 * 24 * 9), ends_at: ago(60 * 24 * 9 - 120), all_monitors: true, monitor_ids: [],
     public: true, announce_hours: 168, created_by: 'tadmin', created_at: ago(60 * 24 * 20), updated_by: null, updated_at: ago(60 * 24 * 20), cancelled_at: null },
 ];
@@ -88,6 +98,9 @@ const P = (name: string, from: string, to: string, security = false, x: Partial<
 const hist = (...counts: number[]) => counts.map((c, i) => ({ date: new Date(Date.now() - (counts.length - i) * 7 * 86400_000).toISOString().slice(0, 10), count: c }));
 type Rep = Partial<PatchHost> & { packages?: PatchPackage[]; details?: PatchHostDetails };
 const REPORTS: Record<string, Rep> = {
+  h31: { token_hint: 'Nd4r', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
+    reboot_required: false, updates_total: 2, updates_security: 1, security_since: ago(60 * 24 * 2), last_update_at: ago(60 * 24 * 9), uptime_s: 86400 * 9, reported_at: ago(17),
+    packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true, { repo: 'baseos', severity: 'important', cves: ['CVE-2026-31790'] }), P('curl', '8.12.1-2.el10', '8.12.1-3.el10', false, { repo: 'appstream' })] },
   h1: { token_hint: 'Q2x9', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
     reboot_required: true, updates_total: 3, updates_security: 0, last_update_at: ago(60 * 30), uptime_s: 86400 * 12, reported_at: ago(14),
     packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-7c1e0a4b2d' }), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-3f9a1d0e55' }),
@@ -126,6 +139,7 @@ const REPORTS: Record<string, Rep> = {
 function patchHost(h: HostItem): PatchHost {
   const r = REPORTS[h.id] ?? {};
   return {
+    site_id: h.site_id ?? 'st1', site_name: SITE_NAMES[h.site_id ?? 'st1']!,
     host_id: h.id, hostname: h.hostname, ip: h.ip, os: h.os, environment: h.environment, kind: h.kind,
     token_hint: r.token_hint ?? null, agent_since: r.token_hint ? ago(60 * 24 * 30) : null, last_seen_at: r.reported_at ?? null, last_ip: r.reported_at ? h.ip : null,
     reported_at: r.reported_at ?? null, os_name: r.os_name ?? null, os_version: r.os_version ?? null, pkg_manager: r.pkg_manager ?? null,
@@ -136,7 +150,10 @@ function patchHost(h: HostItem): PatchHost {
 }
 
 /* ---------------------------------------------------------------- SSH */
-const SESSIONS: SshSession[] = [
+const SESSIONS: Sited<SshSession>[] = [
+  { id: 's5', username: 'tmuster', display_name: 'Tom Muster', host_id: 'h31', hostname: 'nord-app01', target_ip: '10.40.0.11', port: 22, login_user: 'admin', vault_name: 'Admin-Schlüssel Nord',
+    client_ip: '10.40.1.12', status: 'ended', kill_requested: false, host_key_fp: 'SHA256:Kd7wQm2ZrT5vXc9bNp1sLf4hGj8uYe3aRi6oWq0tBzM', created_at: ago(60 * 2), started_at: ago(60 * 2), ended_at: ago(60 * 2 - 9), end_reason: 'Vom Nutzer beendet',
+    bytes_out: 22870, rec_chunks: 5, rec_bytes: 4310, cols: 120, rows: 32, site_id: 'st3' },
   { id: 's1', username: 'mbeispiel', display_name: 'Max Beispiel', host_id: 'h6', hostname: 'srv-db01', target_ip: '10.20.30.30', port: 22, login_user: 'admin', vault_name: 'Admin-Schlüssel Linux',
     client_ip: '10.20.10.15', status: 'active', kill_requested: false, host_key_fp: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8', created_at: ago(12), started_at: ago(12), ended_at: null, end_reason: '',
     bytes_out: 48211, rec_chunks: 9, rec_bytes: 9120, cols: 120, rows: 32 },
@@ -166,12 +183,13 @@ const REC_EVENTS: [number, string, string][] = (() => {
 
 /* ---------------------------------------------------------------- Doku */
 const FOLDERS: DocFolder[] = [
-  { id: 'fw', parent_id: null, name: 'Werkbank-Dokumentation', sort_order: -1 },
-  { id: 'f1', parent_id: null, name: 'Konzepte', sort_order: 0 },
-  { id: 'f2', parent_id: 'f1', name: 'Informationssicherheit', sort_order: 0 },
-  { id: 'f3', parent_id: null, name: 'Betriebshandbücher', sort_order: 1 },
-  { id: 'f4', parent_id: null, name: 'Notfallvorsorge', sort_order: 2 },
-  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3, access_roles: ['lead'] },
+  { id: 'fw', parent_id: null, name: 'Werkbank-Dokumentation', sort_order: -1, site_id: 'st1' },
+  { id: 'f1', parent_id: null, name: 'Konzepte', sort_order: 0, site_id: 'st1' },
+  { id: 'f2', parent_id: 'f1', name: 'Informationssicherheit', sort_order: 0, site_id: 'st1' },
+  { id: 'f3', parent_id: null, name: 'Betriebshandbücher', sort_order: 1, site_id: 'st1' },
+  { id: 'f4', parent_id: null, name: 'Notfallvorsorge', sort_order: 2, site_id: 'st1' },
+  { id: 'f5', parent_id: null, name: 'Verträge & Nachweise', sort_order: 3, access_roles: ['lead'], site_id: 'st1' },
+  { id: 'fn1', parent_id: null, name: 'Betriebshandbücher', sort_order: 0, site_id: 'st3' },
 ];
 const ISK = `# Informationssicherheitskonzept Admin-Werkbank
 
@@ -264,6 +282,8 @@ let DOCS: (DocItem & { content: string | null; versions: DocDetail['versions'] }
       purpose: 'PostgreSQL für Fachanwendungen', location: 'RZ 1, Cluster 1', responsible: 'Tim Beispiel', tags: [], notes: '', subnet_name: 'Server-Netz', vlan: 30 } }), 60 * 24 * 40, 'tbeispiel'), review_months: 12 },
   { ...mkDoc('d9', 'f3', 'page', 'Störungsbericht Backup-Server 18.12.2026', 'intern', 'entwurf', ['Störung', 'srv-backup01'], 'Max Beispiel', null, 1,
     DOC_TEMPLATES.find((t) => t.id === 'stoerung')!.content('Störungsbericht Backup-Server 18.12.2026', { owner: 'Max Beispiel' }), 90, 'mbeispiel') },
+  { ...mkDoc('dn1', 'fn1', 'page', 'Betriebshandbuch Leitstelle Nord', 'intern', 'freigegeben', ['Leitstelle'], 'Tom Muster', inDaysIso(12), 2, BH, 60 * 24 * 9, 'tmuster'), owner_sub: 'p4', review_months: 12 },
+  mkDoc('dn2', 'fn1', 'page', 'Netzplan Außenstelle Nord', 'intern', 'entwurf', ['Netz'], 'Tom Muster', null, 1, BH, 60 * 5, 'tmuster'),
   mkDoc('d6', 'f5', 'file', 'Wartungsvertrag Firewall 2026', 'vertraulich', 'freigegeben', ['Vertrag'], 'Einkauf', null, 1, null, 60 * 24 * 90, 'tadmin', ['Wartungsvertrag_Firewall_2026.pdf', 'application/pdf', 482113]),
   mkDoc('d7', 'f3', 'file', 'Netzplan Gebäude A', 'intern', 'veraltet', ['Netz'], 'Tina Admin', null, 2, null, 60 * 24 * 200, 'tadmin', ['Netzplan_Gebaeude_A.vsdx', 'application/vnd.ms-visio.drawing', 1290331]),
 ];
@@ -274,6 +294,7 @@ function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: 
     review_months: null as number | null, reviewed_at: null as string | null, reviewed_by: '',
     approved_by: status === 'freigegeben' ? 'mbeispiel' : null, approved_at: status === 'freigegeben' ? ago(minAgo - 30) : null,
     created_by: by, created_at: ago(minAgo + 60 * 24 * 30), updated_by: by, updated_at: ago(minAgo),
+    site_id: FOLDERS.find((f) => f.id === folder)?.site_id ?? 'st1',
     file_name: file?.[0] ?? null, file_mime: file?.[1] ?? null, file_size: file?.[2] ?? null,
     review_overdue: !!review && review < new Date().toISOString().slice(0, 10), content,
     versions: Array.from({ length: version }, (_, i) => ({
@@ -283,7 +304,8 @@ function mkDoc(id: string, folder: string | null, kind: 'page' | 'file', title: 
     })),
   };
 }
-const docItem = (d: (typeof DOCS)[number]): DocItem => { const { content: _c, versions: _v, ...rest } = d; return rest; };
+const siteName = (id: string) => demoNewSite(id).site_name;
+const docItem = (d: (typeof DOCS)[number]): DocItem => { const { content: _c, versions: _v, ...rest } = d; return { ...rest, site_name: siteName(d.site_id) }; };
 
 /* ---------------------------------------------------------------- Router */
 /** Steckbrief: Wartung, Patch-Stand, Doku, Sitzungen eines Servers (Demo) */
@@ -298,11 +320,11 @@ export function demoProfileParts(h: HostItem, ctx: DemoCtx) {
     maintenance: MW.filter((w) => !w.cancelled_at && Date.parse(w.ends_at) > Date.now() && (w.all_monitors || w.monitor_ids.some((id) => mon.includes(id))))
       .map((w) => ({ id: w.id, title: w.title, starts_at: w.starts_at, ends_at: w.ends_at, all_monitors: w.all_monitors, state: mwState(w) === 'active' ? 'active' as const : 'planned' as const })),
     patch: { ...ph, agent, overdue, stale },
-    docs: DOCS.filter((d) => d.tags.some((t) => t.toLowerCase() === lc || t === h.ip) || d.title.toLowerCase().includes(lc))
+    docs: demoAtSite(DOCS).filter((d) => d.tags.some((t) => t.toLowerCase() === lc || t === h.ip) || d.title.toLowerCase().includes(lc))
       .map((d) => ({ id: d.id, title: d.title, kind: d.kind, status: d.status, classification: d.classification, updated_at: d.updated_at, folder: FOLDERS.find((f) => f.id === d.folder_id)?.name ?? null })),
     sessions: {
-      ssh: SESSIONS.filter((x) => x.host_id === h.id || x.hostname === h.hostname).slice(0, 5),
-      rdp: RDP_SESSIONS.filter((x) => x.hostname === h.hostname).slice(0, 5),
+      ssh: SESSIONS.filter((x) => x.host_id === h.id || x.hostname === h.hostname).map(sited).slice(0, 5),
+      rdp: RDP_SESSIONS.filter((x) => x.hostname === h.hostname).map(sited).slice(0, 5),
     },
   };
 }
@@ -325,7 +347,10 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   // Wartung
   if (path === '/api/maintenance' && method === 'GET') {
-    return MW.map((w) => ({ ...w, state: mwState(w), monitors: w.monitor_ids.map((id) => ({ id, name: ctx.monitors.find((m) => m.id === id)?.name ?? id })) }))
+    const at = q.get('site');
+    return MW.map((w) => ({ ...w, site_id: w.site_id ?? 'st1', site_name: { st2: 'Nebenstandort', st3: 'Außenstelle Nord' }[w.site_id ?? ''] ?? 'Hauptstandort' }))
+      .filter((w) => (at ? w.site_id === at : !ctx.sites || ctx.sites.includes(w.site_id)))
+      .map((w) => ({ ...w, state: mwState(w), monitors: w.monitor_ids.map((id) => ({ id, name: ctx.monitors.find((m) => m.id === id)?.name ?? id })) }))
       .sort((a, b) => ['active', 'planned', 'done', 'cancelled'].indexOf(a.state) - ['active', 'planned', 'done', 'cancelled'].indexOf(b.state) || a.starts_at.localeCompare(b.starts_at));
   }
   if (path === '/api/maintenance' && method === 'POST') {
@@ -342,7 +367,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     return { ok: true };
   }
   // Patches
-  if (path === '/api/patches') return { hosts: ctx.hosts.map(patchHost), staleHours: 48, securityDays: 7, strictIp: true };
+  if (path === '/api/patches') return { hosts: ctx.hosts.filter((h) => !q.get('site') || (h.site_id ?? 'st1') === q.get('site')).map(patchHost), staleHours: 48, securityDays: 7, strictIp: true };
   m = /^\/api\/patches\/([^/]+)(\/token)?$/.exec(path);
   if (m) {
     const h = ctx.hosts.find((x) => x.id === m![1]);
@@ -364,7 +389,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     {
       for (const h of ctx.hosts.filter((x) => has(x.hostname, x.ip, x.purpose, x.os)).slice(0, 6)) hits.push({ type: 'host', id: h.id, title: h.hostname, subtitle: `${h.ip} · ${h.purpose}`, link: `/inventar?host=${h.id}` });
       for (const x of ctx.monitors.filter((y) => has(y.name, y.target)).slice(0, 6)) hits.push({ type: 'monitor', id: x.id, title: x.name, subtitle: `${x.target} · ${x.status}`, link: `/monitore/${x.id}` });
-      for (const d of DOCS.filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/werkzeuge/doku/${d.id}` });
+      for (const d of demoAtSite(DOCS).filter((y) => has(y.title, y.content, y.file_name, ...y.tags)).slice(0, 6)) hits.push({ type: 'doc', id: d.id, title: d.title, subtitle: d.kind === 'file' ? d.file_name ?? '' : 'Seite', link: `/werkzeuge/doku/${d.id}` });
       if (has('Notebook Lenovo ThinkPad T14', 'PF4X2K1')) hits.push({ type: 'device', id: 'dv1', title: 'Lenovo ThinkPad T14 Gen 5', subtitle: 'SN PF4X2K1 · im Lager', link: '/lager/geraete?q=PF4X2K1' });
       if (has('Zertifikat Intranet erneuern', 'Patch')) hits.push({ type: 'task', id: 't1', title: '#12 Sicherheitsupdates srv-db01 einspielen', subtitle: 'In Arbeit · Max Beispiel', link: '/aufgaben' });
     }
@@ -379,7 +404,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   // Schnellbefehle
   if (path === '/api/ssh/snippets' && method === 'GET') {
     const hid = q.get('host_id');
-    return SNIPPETS.filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.toLowerCase().localeCompare(b.category.toLowerCase()) || a.sort - b.sort);
+    return SNIPPETS.filter((x) => !x.host_id || ctx.hosts.some((h) => h.id === x.host_id)).filter((x) => !hid || !x.host_id || x.host_id === hid).sort((a, b) => a.category.toLowerCase().localeCompare(b.category.toLowerCase()) || a.sort - b.sort);
   }
   if (path === '/api/ssh/snippets' && method === 'POST') {
     const b = body as SshSnippet;
@@ -432,7 +457,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   if (path === '/api/ssh/keys') return [{ id: 'v7', name: 'Deploy-Schlüssel Backup', username: 'borg', host_id: 'h5', host_name: 'srv-backup01' }, { id: 'v8', name: 'Admin-Schlüssel Linux', username: 'admin', host_id: null, host_name: null }];
   m = /^\/api\/ssh\/hostkeys\/([^/]+)$/.exec(path);
   if (m) return m[1] === 'h6' || m[1] === 'h1' ? [{ key_type: 'ssh-ed25519', fingerprint: 'SHA256:4YWzxXGw6US1EKl2l3h45koSHummDBifHO8cmwU7G+8', accepted_by: 'mbeispiel', accepted_at: ago(60 * 24 * 20) }] : [];
-  if (path === '/api/ssh/sessions' && method === 'GET') return SESSIONS;
+  if (path === '/api/ssh/sessions' && method === 'GET') return seenBy(SESSIONS, ctx, q.get('site'));
   if (path === '/api/ssh/sessions' && method === 'POST') return { id: 'demo', ticket: 'wbs_demo' };
   m = /^\/api\/ssh\/sessions\/([^/]+)\/(recording|terminate)$/.exec(path);
   if (m && m[2] === 'recording') { const s = SESSIONS.find((x) => x.id === m![1])!; return { cols: s.cols, rows: s.rows, hostname: s.hostname, login_user: s.login_user, username: s.username, events: REC_EVENTS }; }
@@ -452,7 +477,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   if (m && method === 'POST') { RDP_PINNED.add(m[1]!); return { ok: true }; }
   if (m && method === 'DELETE') { RDP_PINNED.delete(m[1]!); return { removed: 1 }; }
-  if (path === '/api/rdp/sessions' && method === 'GET') return RDP_SESSIONS;
+  if (path === '/api/rdp/sessions' && method === 'GET') return seenBy(RDP_SESSIONS, ctx, q.get('site'));
   if (path === '/api/rdp/sessions' && method === 'POST') return { id: 'demo', ticket: 'wbr_demo' };
   m = /^\/api\/rdp\/sessions\/([^/]+)\/terminate$/.exec(path);
   if (m) { const s = RDP_SESSIONS.find((x) => x.id === m![1]); if (s) { s.status = 'ended'; s.ended_at = new Date().toISOString(); s.end_reason = 'Von einer Admin-Person beendet'; } return { ok: true }; }
@@ -467,15 +492,15 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   };
   const seen = (id: string | null) => ctx.role === 'admin' || !id || effRoles(id).includes(ctx.role as DocAccessRole);
   if (path === '/api/docs' && method === 'GET') return {
-    folders: FOLDERS.filter((f) => seen(f.id)).map((f) => ({ ...f, access_roles: f.access_roles ?? null, effective_roles: effRoles(f.id) })),
-    docs: DOCS.filter((d) => seen(d.folder_id)).map(docItem).sort((a, b) => a.title.localeCompare(b.title)),
+    folders: demoAtSite(FOLDERS, q.get('site')).filter((f) => seen(f.id)).map((f) => ({ ...f, site_name: siteName(f.site_id), access_roles: f.access_roles ?? null, effective_roles: effRoles(f.id) })),
+    docs: demoAtSite(DOCS, q.get('site')).filter((d) => seen(d.folder_id)).map(docItem).sort((a, b) => a.title.localeCompare(b.title)),
   };
   m = /^\/api\/docs\/folders\/([^/]+)\/access$/.exec(path);
   if (m && method === 'PUT') { const f = FOLDERS.find((x) => x.id === m![1]); if (f) f.access_roles = (body as { roles: DocAccessRole[] | null }).roles; return { ok: true, access_roles: f?.access_roles ?? null }; }
-  if (path === '/api/docs/people') return DOC_PEOPLE;
+  if (path === '/api/docs/people') return demoSiteCtx.sites.length > 1 ? DOC_PEOPLE : [{ sub: 'p4', name: 'Tom Muster' }];
   m = /^\/api\/docs\/([^/]+)\/reviewed$/.exec(path);
   if (m) {
-    const d = DOCS.find((x) => x.id === m![1]);
+    const d = demoAtSite(DOCS).find((x) => x.id === m![1]);
     if (!d) throw new Error('Nicht gefunden');
     const b = body as { note: string; next_due: string | null };
     const me = ctx.role === 'lead' ? 'Sabine Hoffmann' : ctx.role === 'uhd' ? 'Lena Weber' : 'Max Beispiel';
@@ -486,20 +511,21 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   if (path === '/api/docs/search') {
     const term = (q.get('q') ?? '').toLowerCase();
-    return DOCS.filter((d) => seen(d.folder_id)).filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
+    return demoAtSite(DOCS, q.get('site')).filter((d) => seen(d.folder_id)).filter((d) => [d.title, d.content ?? '', d.file_name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(term))).map((d) => {
       const i = d.content?.toLowerCase().indexOf(term) ?? -1;
       return { ...docItem(d), excerpt: i >= 0 ? d.content!.slice(Math.max(0, i - 60), i + 120) : null };
     });
   }
   if (path === '/api/docs' && method === 'POST') {
-    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; format?: 'markdown' | 'richtext'; comment: string; owner?: string; review_months?: number | null; tags?: string[] };
+    const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; content: string; format?: 'markdown' | 'richtext'; comment: string; owner?: string; review_months?: number | null; tags?: string[]; site_id?: string };
     const due = b.review_months ? (() => { const x = new Date(); x.setMonth(x.getMonth() + b.review_months!); return x.toISOString().slice(0, 10); })() : null;
-    const d = { ...mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', b.tags ?? [], b.owner ?? '', due, 1, b.content, 0, 'mbeispiel'), format: b.format ?? 'markdown', review_months: b.review_months ?? null };
+    const d = { ...mkDoc(`d${Date.now()}`, b.folder_id, 'page', b.title, b.classification, 'entwurf', b.tags ?? [], b.owner ?? '', due, 1, b.content, 0, 'mbeispiel'), format: b.format ?? 'markdown', review_months: b.review_months ?? null,
+      site_id: FOLDERS.find((f) => f.id === b.folder_id)?.site_id ?? demoNewSite(b.site_id).site_id };
     d.versions[0]!.comment = b.comment;
     DOCS = [...DOCS, d];
     return { id: d.id };
   }
-  if (path === '/api/docs/folders' && method === 'POST') { const f = { id: `f${Date.now()}`, sort_order: 9, ...(body as { name: string; parent_id: string | null }) }; FOLDERS.push(f); return f; }
+  if (path === '/api/docs/folders' && method === 'POST') { const b = body as { name: string; parent_id: string | null; site_id?: string }; const f = { id: `f${Date.now()}`, sort_order: 9, ...b, site_id: FOLDERS.find((x) => x.id === b.parent_id)?.site_id ?? demoNewSite(b.site_id).site_id }; FOLDERS.push(f); return f; }
   m = /^\/api\/docs\/folders\/([^/]+)$/.exec(path);
   if (m) {
     const i = FOLDERS.findIndex((f) => f.id === m![1]);
@@ -509,7 +535,7 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
   }
   m = /^\/api\/docs\/([^/]+)(?:\/(versions|status)(?:\/(\d+))?)?$/.exec(path);
   if (m) {
-    const d = DOCS.find((x) => x.id === m![1]);
+    const d = demoAtSite(DOCS).find((x) => x.id === m![1]);
     if (!d) throw new Error('Nicht gefunden');
     if (m[2] === 'versions') { const v = d.versions.find((x) => x.version === Number(m![3])); return { ...v, format: d.format, content: Number(m[3]) === d.version || d.format === 'richtext' ? d.content : `${d.content ?? ''}\n\n*(ältere Fassung – Demo)*` }; }
     if (m[2] === 'status') {
@@ -519,9 +545,9 @@ export function demoFeatures(method: string, path: string, q: URLSearchParams, b
     }
     if (method === 'DELETE') { DOCS = DOCS.filter((x) => x !== d); return { ok: true }; }
     if (method === 'PUT') {
-      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; review_months?: number | null; content?: string; format?: 'markdown' | 'richtext'; comment: string };
+      const b = body as { title: string; folder_id: string | null; classification: DocItem['classification']; tags: string[]; owner: string; review_due: string | null; review_months?: number | null; content?: string; format?: 'markdown' | 'richtext'; comment: string; site_id?: string };
       const changed = b.content !== undefined && b.content !== d.content;
-      Object.assign(d, { title: b.title, folder_id: b.folder_id, classification: b.classification, tags: b.tags, owner: b.owner, owner_sub: ownerSub(b.owner), review_due: b.review_due,
+      Object.assign(d, { title: b.title, folder_id: b.folder_id, site_id: FOLDERS.find((f) => f.id === b.folder_id)?.site_id ?? b.site_id ?? d.site_id, classification: b.classification, tags: b.tags, owner: b.owner, owner_sub: ownerSub(b.owner), review_due: b.review_due,
         review_months: b.review_months ?? null, review_overdue: !!b.review_due && b.review_due < inDaysIso(0), updated_at: new Date().toISOString(), updated_by: 'mbeispiel' });
       if (changed) {
         d.content = b.content!; d.format = b.format ?? d.format; d.version++;

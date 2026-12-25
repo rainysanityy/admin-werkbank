@@ -1,5 +1,6 @@
 /** Demo-Daten für das Whiteboard (ohne Backend): eine Netzskizze und ein zweiter Teilnehmer mit Cursor. */
 import type { El } from '../pages/tools/Whiteboard';
+import { ctx, demoAtSite, demoNewSite } from './demoTaskSites';
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -41,31 +42,33 @@ const NETZ: El[] = [
   el('n3', { type: 'note', x: 880, y: 420, w: 220, h: 120, fill: '#90caf9', text: 'WLAN-Gäste in eigenes VLAN 60?', fontSize: 16, width: 1, z: 5 }),
 ];
 
-interface DemoBoard { id: string; name: string; seq: number; created_by: string; created_at: string; updated_by: string; updated_at: string; els: Map<string, El> }
+interface DemoBoard { id: string; site_id: string; name: string; seq: number; created_by: string; created_at: string; updated_by: string; updated_at: string; els: Map<string, El> }
 const boards: DemoBoard[] = [
-  { id: WB1, name: 'Netzplan Standort Nord', seq: 42, created_by: 'Max Beispiel', created_at: ago(60 * 26), updated_by: 'Lara Muster', updated_at: ago(3), els: new Map(NETZ.map((e) => [e.id, e])) },
-  { id: '0c4e8a1b-2f3d-4e5a-9b6c-7d8e9f0a1b2c', name: 'Retro Dezember', seq: 17, created_by: 'Lara Muster', created_at: ago(60 * 72), updated_by: 'Tim Beispiel', updated_at: ago(60 * 20), els: new Map() },
-  { id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', name: 'Ablauf Laptop-Ausgabe', seq: 8, created_by: 'Lena Weber', created_at: ago(60 * 24 * 6), updated_by: 'Lena Weber', updated_at: ago(60 * 24 * 2), els: new Map() },
+  { id: WB1, site_id: 'st1', name: 'Netzplan Standort Nord', seq: 42, created_by: 'Max Beispiel', created_at: ago(60 * 26), updated_by: 'Lara Muster', updated_at: ago(3), els: new Map(NETZ.map((e) => [e.id, e])) },
+  { id: '0c4e8a1b-2f3d-4e5a-9b6c-7d8e9f0a1b2c', site_id: 'st1', name: 'Retro Dezember', seq: 17, created_by: 'Lara Muster', created_at: ago(60 * 72), updated_by: 'Tim Beispiel', updated_at: ago(60 * 20), els: new Map() },
+  { id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', site_id: 'st1', name: 'Ablauf Laptop-Ausgabe', seq: 8, created_by: 'Lena Weber', created_at: ago(60 * 24 * 6), updated_by: 'Lena Weber', updated_at: ago(60 * 24 * 2), els: new Map() },
+  { id: '5d2e7f10-3b4c-4d8e-a1f6-2c9b8a7e6d50', site_id: 'st3', name: 'Raumplan Leitstelle', seq: 6, created_by: 'Tom Muster', created_at: ago(60 * 50), updated_by: 'Kim Nord', updated_at: ago(60 * 5),
+    els: new Map(NETZ.filter((e) => ['r2', 't2', 'n1'].includes(e.id.slice(5))).map((e) => [e.id, e])) },
 ];
 const OTHER = [{ client: 'demo-lara', name: 'Lara Muster', x: 700, y: 330, color: '#2e7d32' }];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function demoWhiteboard(method: string, path: string, query: URLSearchParams, body: unknown): Promise<unknown> {
   if (path === '/api/whiteboards' && method === 'GET') {
-    return boards.map((b) => ({ id: b.id, name: b.name, seq: String(b.seq), created_by: b.created_by, created_at: b.created_at, updated_by: b.updated_by,
+    return demoAtSite(boards, query.get('site')).map((b) => ({ id: b.id, ...demoNewSite(b.site_id), name: b.name, seq: String(b.seq), created_by: b.created_by, created_at: b.created_at, updated_by: b.updated_by,
       updated_at: b.updated_at, elements: b.els.size || (b.seq > 10 ? 12 : 5), online: b.id === WB1 ? 1 : 0 }));
   }
   if (path === '/api/whiteboards' && method === 'POST') {
-    const b: DemoBoard = { id: crypto.randomUUID(), name: (body as { name: string }).name, seq: 0, created_by: 'Max Beispiel', created_at: new Date().toISOString(),
-      updated_by: 'Max Beispiel', updated_at: new Date().toISOString(), els: new Map() };
+    const b: DemoBoard = { id: crypto.randomUUID(), site_id: demoNewSite((body as { site_id?: string }).site_id).site_id, name: (body as { name: string }).name, seq: 0, created_by: ctx.name, created_at: new Date().toISOString(),
+      updated_by: ctx.name, updated_at: new Date().toISOString(), els: new Map() };
     boards.unshift(b);
     return { id: b.id, name: b.name };
   }
   const m = /^\/api\/whiteboards\/([0-9a-f-]{36})(?:\/(ops|changes|presence))?$/.exec(path);
   if (!m) return undefined;
-  const b = boards.find((x) => x.id === m[1]);
+  const b = demoAtSite(boards).find((x) => x.id === m[1]);
   if (!b) throw new Error('Whiteboard nicht gefunden');
-  if (!m[2] && method === 'GET') return { id: b.id, name: b.name, seq: String(b.seq), elements: [...b.els.values()], presence: b.id === WB1 ? OTHER : [] };
+  if (!m[2] && method === 'GET') return { id: b.id, ...demoNewSite(b.site_id), name: b.name, seq: String(b.seq), elements: [...b.els.values()], presence: b.id === WB1 ? OTHER : [] };
   if (!m[2] && method === 'PUT') { b.name = (body as { name: string }).name; return { ok: true }; }
   if (!m[2] && method === 'DELETE') { boards.splice(boards.indexOf(b), 1); return { ok: true }; }
   if (m[2] === 'ops') {

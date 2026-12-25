@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.9"
+version: "1.10"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -340,7 +340,8 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 ## Oberflächen am vCenter-Bastion (ab Dezember 2026)
 
 * **Aufgabenteilung (ORP.4.A4, OPS.1.2.5):** Der vCenter-Bastion ist ein eigener Server und einziger Weg zu vCenter und weiteren Oberflächen des Management-Netzes. Die Werkbank vergibt nur die Rechte (Keycloak-Gruppe je Oberfläche) und verlinkt; der Datenverkehr zum vCenter läuft nicht über sie. Ob jemand hineindarf, prüft allein der Bastion. Der Menüpunkt *Infrastruktur* mit seinen Kacheln ist eine Bedienhilfe, keine Zugriffskontrolle.
-* **Vergabe:** nur Admins, nie am eigenen Konto, nur für Konten mit Werkbank-Zugang, einzeln je Oberfläche, zweiter Faktor wird erzwungen. Vergabe und Entzug stehen im Protokoll (`user.bastion_grant`, `user.bastion_revoke`); *Kein Zugang* entzieht alles unter `/Bastion`, auch Rechte an Oberflächen, die der Bastion nicht mehr meldet. Antwortet Keycloak dabei nicht, schlägt der Vorgang sichtbar fehl.
+* **Vergabe:** nur Admins, nie am eigenen Konto, nur für Konten mit Werkbank-Zugang, je Person oder je Rolle und je Oberfläche, zweiter Faktor wird erzwungen. Vergabe und Entzug stehen im Protokoll (`user.bastion_grant`, `user.bastion_revoke`); *Kein Zugang* entzieht alles unter `/Bastion`, auch Rechte an Oberflächen, die der Bastion nicht mehr meldet. Antwortet Keycloak dabei nicht, schlägt der Vorgang sichtbar fehl.
+* **Freigabe je Rolle (Migration 065):** UHD, Abteilungsleiter und Externe können Oberflächen über die Rolle bekommen (`bastion_role_grants`). Die Werkbank setzt das in echte Gruppenmitgliedschaften um und merkt sich, welche daher stammen (`bastion_role_members`); beim Entzug entfernt sie nur diese und beendet die Sitzungen. Der Abgleich läuft bei jeder Änderung und alle fünf Minuten. Antwortet Keycloak nicht, wird nichts vergeben oder entzogen, die Oberfläche warnt und der nächste Lauf holt es nach. Sie gilt nur für Personen der Haupt-Dienststelle. Die Rolle Admin ist nicht wählbar, und wer selbst Mitglied einer Rolle ist, kann dieser nichts freigeben: Das Vier-Augen-Prinzip bleibt.
 * **Liste der Oberflächen:** Schema geprüft (nur `https`, begrenzte Namen und Längen), über geprüftes TLS geladen.
 * **Restrisiko:** Ein übernommenes Admin-Konto der Werkbank kann anderen Konten den vCenter-Zugang geben. Gegenmaßnahmen: zweiter Faktor, Protokoll, Zugriffsprüfung je Quartal (eigenes System *Bastion*), eigene Anmeldung am vCenter.
 
@@ -462,3 +463,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.7 | Dezember 2026 | Umstellung auf AlmaLinux 10 und rootless Podman (Quadlet, SELinux-Trennung der Container, Journal) |
 | 1.8 | Dezember 2026 | Anwendungskontrolle (fapolicyd), Honeypot mit Alarm, Geheimnisse verschlüsselt mit TPM (systemd-creds) |
 | 1.9 | Dezember 2026 | vCenter-Bastion: Rechte je Oberfläche, Kommunikationsbeziehungen, Restrisiko |
+| 1.10 | Dezember 2026 | Infrastruktur je Rolle (Abgleich mit Keycloak-Gruppen) |

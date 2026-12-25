@@ -7,8 +7,11 @@
  *  - Entwurf → Abschließen (unveränderlich, Protokoll) → Wieder öffnen nur durch Admins oder wer die Besprechung angelegt hat.
  *  - Folgetermin übernimmt Reihe, Ort, Leitung, Tagesordnung, Teilnehmende und alle noch offenen Aufgaben.
  *  - Optimistisches Sperren (version) gegen versehentliches Überschreiben; Texte im Browser nur als Text gerendert.
+ *  - Eine Besprechung gehört zu einer Dienststelle, ihre Folgetermine und übernommenen Aufgaben auch. Wird eine Aufgabe später an eine
+ *    andere Dienststelle übergeben, zeigt die Besprechung nur noch, dass es sie gibt (task_moved).
  *  - Protokoll ohne Notiztexte (nur Titel, Datum, Anzahl).
  */
+import { personAtSite, requireSite, siteForNew, siteScope } from '../sites.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -61,7 +64,7 @@ const lists = {
   participants: z.array(participant).max(MAX_PARTICIPANTS).default([]),
   items: z.array(item).max(MAX_ITEMS).default([]),
 };
-const createBody = header.extend({ ...lists, follow_up_of: uuid.nullable().default(null) });
+const createBody = header.extend({ ...lists, follow_up_of: uuid.nullable().default(null), site_id: uuid.optional() });
 const updateBody = header.extend({ ...lists, version: z.number().int().min(1) });
 const toTaskBody = z.object({
   assignee_sub: sub.nullable().optional(),
@@ -90,7 +93,9 @@ export function taskTitle(t: string): string {
 }
 const deDate = (d: string) => d.split('-').reverse().join('.');
 
-const LIST_SQL = `SELECT m.id, m.title, m.series, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date,
+/** Aufgabe einer Besprechung nur, solange sie an derselben Dienststelle liegt; die Haupt-Dienststelle darf alle sehen */
+const OWN_TASK = 't.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site())';
+const LIST_SQL = `SELECT m.id, m.site_id, s.name AS site_name, m.title, m.series, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date,
     to_char(m.start_time, 'HH24:MI') AS start_time, to_char(m.end_time, 'HH24:MI') AS end_time, m.location, m.chair, m.minute_taker,
     m.status, m.finalized_at, m.finalized_by, m.version, m.created_by, m.created_at, m.updated_by, m.updated_at,
     (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants,
@@ -100,11 +105,12 @@ const LIST_SQL = `SELECT m.id, m.title, m.series, to_char(m.meeting_date, 'YYYY-
     (SELECT count(*)::int FROM meeting_items i WHERE i.meeting_id = m.id AND i.kind = 'decision') AS decisions,
     (SELECT count(*)::int FROM meeting_items i WHERE i.meeting_id = m.id AND i.kind = 'task') AS tasks,
     (SELECT count(*)::int FROM meeting_items i WHERE i.meeting_id = m.id AND i.kind = 'task' AND i.task_id IS NULL) AS tasks_pending,
-    (SELECT count(*)::int FROM meeting_items i JOIN tasks t ON t.id = i.task_id WHERE i.meeting_id = m.id AND t.status <> 'done') AS tasks_open
-  FROM meetings m`;
+    (SELECT count(*)::int FROM meeting_items i JOIN tasks t ON ${OWN_TASK} WHERE i.meeting_id = m.id AND t.status <> 'done') AS tasks_open
+  FROM meetings m JOIN sites s ON s.id = m.site_id`;
 const ITEMS_SQL = `SELECT i.id, i.position, i.kind, i.text, i.owner_name, i.owner_sub, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.task_id,
-    t.number AS task_number, t.title AS task_title, t.status AS task_status, col.name AS task_column, t.assignee_name AS task_assignee
-  FROM meeting_items i LEFT JOIN tasks t ON t.id = i.task_id LEFT JOIN task_columns col ON col.id = t.column_id
+    t.number AS task_number, t.title AS task_title, t.status AS task_status, col.name AS task_column, t.assignee_name AS task_assignee,
+    (i.task_id IS NOT NULL AND t.id IS NULL) AS task_moved
+  FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${OWN_TASK} LEFT JOIN task_columns col ON col.id = t.column_id
   WHERE i.meeting_id = $1 ORDER BY i.position`;
 
 export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }): Promise<void> {
@@ -112,18 +118,18 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   const idOf = (req: FastifyRequest, key = 'id') => uuid.parse((req.params as Record<string, string>)[key]);
   const canTasks = async (u: AuthUser) => u.role === 'admin' || (await opts.pages.pagesFor(u.role))['aufgaben'] === 'write';
 
-  /** Konten, die es nicht (mehr) gibt, werden zu reinen Namen */
-  const knownSubs = async (db: DbClient, subs: (string | null)[]) => {
+  /** Konten, die es an dieser Dienststelle nicht (mehr) gibt, werden zu reinen Namen */
+  const knownSubs = async (db: DbClient, subs: (string | null)[], site: string) => {
     const list = [...new Set(subs.filter((s): s is string => !!s))];
     if (!list.length) return new Set<string>();
-    const { rows } = await db.query<{ sub: string }>('SELECT sub FROM werkbank_people WHERE sub = ANY($1)', [list]);
+    const { rows } = await db.query<{ sub: string }>(`SELECT p.sub FROM werkbank_people p WHERE p.sub = ANY($1) AND ${personAtSite('$2::uuid')}`, [list, site]);
     return new Set(rows.map((r) => r.sub));
   };
 
   const load = async (db: DbClient, id: string, lock = false) => {
     const { rows } = await db.query(`${LIST_SQL.replace('SELECT m.id,', 'SELECT m.agenda, m.notes, m.created_by_sub, m.id,')} WHERE m.id = $1${lock ? ' FOR UPDATE OF m' : ''}`, [id]);
     if (!rows[0]) throw notFound();
-    return rows[0] as Record<string, unknown> & { id: string; title: string; series: string; meeting_date: string; status: 'draft' | 'final'; version: number; created_by_sub: string };
+    return rows[0] as Record<string, unknown> & { id: string; title: string; series: string; meeting_date: string; status: 'draft' | 'final'; version: number; created_by_sub: string; site_id: string };
   };
   const detail = async (id: string, u: AuthUser) => {
     const m = await load(pool, id);
@@ -136,8 +142,8 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   };
 
   /** Teilnehmende und Punkte schreiben. Punkte behalten ihre ID (und damit eine übernommene Aufgabe). */
-  const writeLists = async (c: pg.PoolClient, id: string, participants: Participant[], items: (Item & { carry_task?: string | null })[]) => {
-    const known = await knownSubs(c, [...participants.map((p) => p.person_sub), ...items.map((x) => x.owner_sub)]);
+  const writeLists = async (c: pg.PoolClient, id: string, site: string, participants: Participant[], items: (Item & { carry_task?: string | null })[]) => {
+    const known = await knownSubs(c, [...participants.map((p) => p.person_sub), ...items.map((x) => x.owner_sub)], site);
     await c.query('DELETE FROM meeting_participants WHERE meeting_id = $1', [id]);
     for (const [pos, p] of participants.entries()) {
       await c.query('INSERT INTO meeting_participants (meeting_id, position, name, person_sub, function, attendance) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -168,9 +174,9 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
 
   // ---------------------------------------------------------------- lesen
   app.get('/api/meetings', async (req) => {
-    const q = z.object({ q: line(0, 100).default(''), series: line(0, 80).optional(), status: z.enum(['draft', 'final']).optional() }).parse(req.query);
-    const where: string[] = [];
-    const args: unknown[] = [];
+    const q = z.object({ q: line(0, 100).default(''), series: line(0, 80).optional(), status: z.enum(['draft', 'final']).optional() }).loose().parse(req.query);
+    const where = ['m.site_id = ANY($1::uuid[])'];
+    const args: unknown[] = [await siteScope(pool, req)];
     const arg = (v: unknown) => { args.push(v); return `$${args.length}`; };
     if (q.series !== undefined) where.push(`lower(m.series) = lower(${arg(q.series)})`);
     if (q.status) where.push(`m.status = ${arg(q.status)}`);
@@ -180,7 +186,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         OR EXISTS (SELECT 1 FROM meeting_items i WHERE i.meeting_id = m.id AND i.text ILIKE ${like})
         OR EXISTS (SELECT 1 FROM meeting_participants p WHERE p.meeting_id = m.id AND p.name ILIKE ${like}))`);
     }
-    const { rows } = await pool.query(`${LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    const { rows } = await pool.query(`${LIST_SQL} WHERE ${where.join(' AND ')}
       ORDER BY m.meeting_date DESC, m.start_time DESC NULLS LAST, m.created_at DESC LIMIT 500`, args);
     return rows;
   });
@@ -188,23 +194,31 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   /** Vorschläge: Reihen, Personen mit Werkbank-Konto, wer Aufgaben übernehmen kann, Projekte */
   app.get('/api/meetings/meta', async (req) => {
     const u = mustUser(req);
+    const sites = await siteScope(pool, req);
+    const atSite = `EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS w(id) WHERE ${personAtSite('w.id')})`;
     const tasks = await canTasks(u);
     const editors = ['admin', ...(await opts.pages.rolesWith('aufgaben', 'write'))];
     const [series, people, taskPeople, projects] = await Promise.all([
-      pool.query<{ series: string }>(`SELECT series FROM meetings WHERE series <> '' GROUP BY series ORDER BY max(meeting_date) DESC LIMIT 50`),
-      pool.query(`SELECT sub, name, role FROM werkbank_people WHERE role IN ('admin','uhd','lead') ORDER BY lower(name) LIMIT 500`),
-      tasks ? pool.query('SELECT sub, name FROM werkbank_people WHERE role = ANY($1) ORDER BY lower(name)', [editors]) : null,
-      tasks ? pool.query('SELECT id, name, color FROM task_projects WHERE NOT archived ORDER BY lower(name)') : null,
+      pool.query<{ series: string }>(`SELECT series FROM meetings WHERE series <> '' AND site_id = ANY($1::uuid[]) GROUP BY series ORDER BY max(meeting_date) DESC LIMIT 50`, [sites]),
+      pool.query(`SELECT p.sub, p.name, p.role FROM werkbank_people p WHERE p.role IN ('admin','uhd','lead') AND ${atSite} ORDER BY lower(p.name) LIMIT 500`, [sites]),
+      tasks ? pool.query(`SELECT p.sub, p.name FROM werkbank_people p WHERE p.role = ANY($2) AND ${atSite} ORDER BY lower(p.name)`, [sites, editors]) : null,
+      tasks ? pool.query('SELECT id, name, color FROM task_projects WHERE NOT archived AND site_id = ANY($1::uuid[]) ORDER BY lower(name)', [sites]) : null,
     ]);
     return { series: series.rows.map((r) => r.series), people: people.rows, can_create_tasks: tasks, task_people: taskPeople?.rows ?? [], projects: projects?.rows ?? [] };
   });
 
-  app.get('/api/meetings/:id', async (req) => detail(idOf(req), mustUser(req)));
+  app.get('/api/meetings/:id', async (req) => {
+    const id = idOf(req);
+    await requireSite(pool, req, 'meetings', id);
+    return detail(id, mustUser(req));
+  });
 
   // ---------------------------------------------------------------- anlegen, ändern, abschließen
   app.post('/api/meetings', { bodyLimit: MEETING_BODY }, async (req, reply) => {
     const u = mustUser(req);
     const b = createBody.parse(req.body);
+    // Folgetermine bleiben an der Dienststelle der vorigen Besprechung
+    const site = b.follow_up_of ? await requireSite(pool, req, 'meetings', b.follow_up_of) : await siteForNew(pool, u, b.site_id);
     const id = await withTx(pool, async (c) => {
       let participants = b.participants;
       let items: (Item & { carry_task?: string | null })[] = b.items;
@@ -218,7 +232,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         }
         const { rows: open } = await c.query<Item & { task_id: string | null }>(
           `SELECT i.kind, i.text, i.owner_name, i.owner_sub, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.task_id
-             FROM meeting_items i LEFT JOIN tasks t ON t.id = i.task_id
+             FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${OWN_TASK}
             WHERE i.meeting_id = $1 AND i.kind = 'task' AND (i.task_id IS NULL OR t.status <> 'done') ORDER BY i.position`, [prev.id]);
         carried = open.length;
         // Übernommene Aufgaben zeigen auch im Folgetermin auf dieselbe Kanban-Karte
@@ -226,10 +240,10 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
       }
       checkMeeting({ ...b, participants });
       const { rows } = await c.query<{ id: string }>(
-        `INSERT INTO meetings (title, series, meeting_date, start_time, end_time, location, chair, minute_taker, agenda, notes, created_by_sub, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12) RETURNING id`,
-        [b.title, b.series, b.meeting_date, b.start_time, b.end_time, b.location, b.chair, b.minute_taker, b.agenda, b.notes, u.sub, u.name]);
-      await writeLists(c, rows[0]!.id, participants, items);
+        `INSERT INTO meetings (title, series, meeting_date, start_time, end_time, location, chair, minute_taker, agenda, notes, created_by_sub, created_by, updated_by, site_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13) RETURNING id`,
+        [b.title, b.series, b.meeting_date, b.start_time, b.end_time, b.location, b.chair, b.minute_taker, b.agenda, b.notes, u.sub, u.name, site]);
+      await writeLists(c, rows[0]!.id, site, participants, items);
       return { id: rows[0]!.id, carried };
     });
     await writeAudit(pool, req, { action: 'meeting.create', entityType: 'meeting', entityId: id.id,
@@ -243,6 +257,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
     const id = idOf(req);
     const b = updateBody.parse(req.body);
     checkMeeting(b);
+    const site = await requireSite(pool, req, 'meetings', id);
     await withTx(pool, async (c) => {
       const m = await load(c, id, true);
       if (m.status === 'final') throw new HttpError(409, 'Die Besprechung ist abgeschlossen. Zum Ändern erst wieder öffnen.', 'meeting_final');
@@ -251,7 +266,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         `UPDATE meetings SET title=$2, series=$3, meeting_date=$4, start_time=$5, end_time=$6, location=$7, chair=$8, minute_taker=$9, agenda=$10, notes=$11,
            updated_by=$12, updated_at=now(), version=version+1 WHERE id=$1`,
         [id, b.title, b.series, b.meeting_date, b.start_time, b.end_time, b.location, b.chair, b.minute_taker, b.agenda, b.notes, u.name]);
-      await writeLists(c, id, b.participants, b.items);
+      await writeLists(c, id, site, b.participants, b.items);
     });
     await writeAudit(pool, req, { action: 'meeting.update', entityType: 'meeting', entityId: id,
       details: { title: b.title, date: b.meeting_date, participants: b.participants.length, items: b.items.length } });
@@ -261,6 +276,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   app.post('/api/meetings/:id/finalize', async (req) => {
     const u = mustUser(req);
     const id = idOf(req);
+    await requireSite(pool, req, 'meetings', id);
     const m = await withTx(pool, async (c) => {
       const m = await load(c, id, true);
       if (m.status === 'final') throw new HttpError(409, 'Die Besprechung ist bereits abgeschlossen.', 'meeting_final');
@@ -275,6 +291,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   app.post('/api/meetings/:id/reopen', async (req) => {
     const u = mustUser(req);
     const id = idOf(req);
+    await requireSite(pool, req, 'meetings', id);
     const m = await withTx(pool, async (c) => {
       const m = await load(c, id, true);
       if (m.status !== 'final') throw new HttpError(409, 'Die Besprechung ist nicht abgeschlossen.', 'meeting_draft');
@@ -289,10 +306,11 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   app.delete('/api/meetings/:id', async (req) => {
     const u = mustUser(req);
     const id = idOf(req);
+    const siteId = await requireSite(pool, req, 'meetings', id);
     const m = await load(pool, id);
     if (u.role !== 'admin' && m.created_by_sub !== u.sub) throw new HttpError(403, 'Löschen dürfen Admins und wer die Besprechung angelegt hat.', 'not_owner');
     await pool.query('DELETE FROM meetings WHERE id = $1', [id]);
-    await writeAudit(pool, req, { action: 'meeting.delete', entityType: 'meeting', entityId: id, details: { title: m.title, date: m.meeting_date, status: m.status } });
+    await writeAudit(pool, req, { action: 'meeting.delete', entityType: 'meeting', entityId: id, details: { title: m.title, date: m.meeting_date, status: m.status }, siteId });
     return { ok: true };
   });
 
@@ -300,6 +318,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   /** Legt für die Punkte (Art „Aufgabe“, noch nicht übernommen) je eine Aufgabe an. Auch nach dem Abschließen möglich. */
   const toTasks = async (req: FastifyRequest, id: string, only: string | null, b: z.infer<typeof toTaskBody>) => {
     const u = mustUser(req);
+    const site = await requireSite(pool, req, 'meetings', id);
     if (!(await canTasks(u))) throw new HttpError(403, 'Aufgaben anlegen ist für Ihre Rolle nicht freigegeben (Seite Aufgaben: Bearbeiten).', 'tasks_not_granted');
     const created = await withTx(pool, async (c) => {
       const m = await load(c, id, true);
@@ -319,16 +338,16 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         const input = { title: taskTitle(x.text), description, priority: b.priority, due_date: x.due_date, project_id: b.project_id, labels: ['Besprechung'] };
         // Zuständig: ausdrücklich gewählt, sonst die verantwortliche Person aus dem Protokoll, wenn sie Aufgaben übernehmen kann
         let t;
-        if (b.assignee_sub !== undefined) t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: b.assignee_sub });
+        if (b.assignee_sub !== undefined) t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: b.assignee_sub }, site);
         else {
           await c.query('SAVEPOINT meeting_task');
           try {
-            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: x.owner_sub });
+            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: x.owner_sub }, site);
             await c.query('RELEASE SAVEPOINT meeting_task');
           } catch (e) {
             if (!(e instanceof HttpError) || e.code !== 'task_assignee') throw e;
             await c.query('ROLLBACK TO SAVEPOINT meeting_task');
-            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: null });
+            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: null }, site);
           }
         }
         await c.query('UPDATE meeting_items SET task_id = $2 WHERE id = $1', [x.id, t.id]);

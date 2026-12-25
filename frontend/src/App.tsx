@@ -77,13 +77,20 @@ const stockRoutes = (
     <Route path="/lager/journal" element={<Stock tab="journal" />} />
   </>
 );
-// Sicherheit (Härtung, Patch-Stand, Anmeldungen, Zugriffsprüfung, Sitzungen): nur Admins, nicht freigebbar
+// Sicherheit (Härtung, Patch-Stand, Anmeldungen, Sitzungen) sowie SSH und RDP: Admins aller Dienststellen, nicht freigebbar
 const securityRoutes = (
   <>
+    <Route path="/inventar/ssh" element={<Navigate to="/sicherheit/ssh-sitzungen" replace />} />
+    <Route path="/inventar/rdp" element={<Navigate to="/sicherheit/rdp-sitzungen" replace />} />
+    <Route path="/rdp" element={<RdpStart />} />
+    <Route path="/rdp/sitzung" element={<RdpSession />} />
+    <Route path="/ssh" element={<SshStart />} />
+    <Route path="/ssh/terminal" element={<SshTerminal />} />
+    <Route path="/ssh/mehrere" element={<SshMulti />} />
+    <Route path="/ssh/schnellbefehle" element={<SshSnippetsPage />} />
     <Route path="/sicherheit" element={<Security />} />
     <Route path="/sicherheit/patches" element={<Security tab="patches" />} />
     <Route path="/sicherheit/anmeldungen" element={<Security tab="logins" />} />
-    <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
     <Route path="/sicherheit/honeypot" element={<Security tab="decoys" />} />
     <Route path="/sicherheit/koeder" element={<Navigate to="/sicherheit/honeypot" replace />} />
     <Route path="/sicherheit/honeypod" element={<Navigate to="/sicherheit/honeypot" replace />} />
@@ -152,6 +159,17 @@ export default function App() {
             <Route path="/links" element={<Links />} />
             <Route path="/infrastruktur" element={<Infrastructure />} />
             {stockRoutes}
+            {uptimeRoutes}
+            {taskRoutes}
+            {serverRoutes}
+            {docRoutes}
+            {meetingRoutes}
+            {onboardingRoutes}
+            {offboardingRoutes}
+            <Route path="/werkzeuge/anwesenheit" element={<TeamCalendar />} />
+            <Route path="/links/abteilung" element={<Links scope="team" />} />
+            {securityRoutes}
+            <Route path="/zertifikate" element={<Certificates />} />
             <Route path="/vault" element={<Vault />} />
             <Route path="/tresor" element={<TresorRedirect />} />
             <Route path="/werkzeuge" element={<Tools />} />
@@ -176,7 +194,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/links" element={<Links />} />
             <Route path="/infrastruktur" element={<Infrastructure />} />
-            <Route path="/links/abteilung" element={me.role === 'extern' || !me.main ? <Navigate to="/links" replace /> : <Links scope="team" />} />
+            <Route path="/links/abteilung" element={me.role === 'extern' ? <Navigate to="/links" replace /> : <Links scope="team" />} />
             {pageLevel(me, 'lager') ? stockRoutes : null}
             {pageLevel(me, 'aufgaben') ? taskRoutes : null}
             {pageLevel(me, 'uptime') ? uptimeRoutes : null}
@@ -210,16 +228,9 @@ export default function App() {
           {taskRoutes}
           {uptimeRoutes}
           {serverRoutes}
-          <Route path="/inventar/ssh" element={<Navigate to="/sicherheit/ssh-sitzungen" replace />} />
-          <Route path="/inventar/rdp" element={<Navigate to="/sicherheit/rdp-sitzungen" replace />} />
-          <Route path="/rdp" element={<RdpStart />} />
-          <Route path="/rdp/sitzung" element={<RdpSession />} />
-          <Route path="/ssh" element={<SshStart />} />
-          <Route path="/ssh/terminal" element={<SshTerminal />} />
-          <Route path="/ssh/mehrere" element={<SshMulti />} />
-          <Route path="/ssh/schnellbefehle" element={<SshSnippetsPage />} />
           <Route path="/zertifikate" element={<Certificates />} />
           {securityRoutes}
+          <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
           {docRoutes}
           <Route path="/vault" element={<Vault />} />
           <Route path="/tresor" element={<TresorRedirect />} />

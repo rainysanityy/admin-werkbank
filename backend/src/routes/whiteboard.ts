@@ -1,5 +1,6 @@
 /**
- * Whiteboard: gemeinsame Zeichenflächen für alle Rollen, denen das Werkzeug „whiteboard“ freigegeben ist.
+ * Whiteboard: gemeinsame Zeichenflächen einer Dienststelle für alle Rollen, denen das Werkzeug „whiteboard“ freigegeben ist.
+ * Die Haupt-Dienststelle sieht die Tafeln aller, zeichnet aber nur bei eigener Zuordnung.
  *
  * Zusammenarbeit ohne WebSocket (läuft durch den bestehenden Proxy, keine neue Angriffsfläche):
  *  - Änderungen werden als kleine Operationen gesendet (Element setzen/löschen), jede erhöht die Folgenummer.
@@ -16,6 +17,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import type { ToolAccess } from '../toolAccess.js';
+import { requireSite, siteForNew, siteScope } from '../sites.js';
 import { HttpError, line, uuid } from '../util.js';
 
 const MAX_ELEMENTS = 5000;
@@ -71,25 +73,27 @@ export async function whiteboardRoutes(app: FastifyInstance, opts: { pool: pg.Po
     for (const [k, p] of m) if (now - p.at > 30_000) m.delete(k);
     return [...m.values()].filter((p) => p.client !== exceptClient).map(({ client, name, x, y, color }) => ({ client, name, x, y, color }));
   };
+  /** Dienststelle der Tafel prüfen: Ansehen, wo man sie sehen darf, Zeichnen nur bei eigener Zuordnung */
+  const gate = (req: FastifyRequest) => requireSite(pool, req, 'whiteboards', idOf(req));
   const board = async (id: string) => {
-    const { rows } = await pool.query('SELECT id, name, seq::text, created_by_sub, created_by, created_at, updated_by, updated_at FROM whiteboards WHERE id = $1', [id]);
+    const { rows } = await pool.query('SELECT id, site_id, name, seq::text, created_by_sub, created_by, created_at, updated_by, updated_at FROM whiteboards WHERE id = $1', [id]);
     if (!rows[0]) throw new HttpError(404, 'Whiteboard nicht gefunden', 'not_found');
     return rows[0] as { id: string; name: string; seq: string; created_by_sub: string; created_by: string };
   };
 
-  app.get('/api/whiteboards', guard, async () => {
+  app.get('/api/whiteboards', guard, async (req) => {
     const { rows } = await pool.query(
-      `SELECT w.id, w.name, w.seq::text, w.created_by, w.created_at, w.updated_by, w.updated_at,
+      `SELECT w.id, w.site_id, s.name AS site_name, w.name, w.seq::text, w.created_by, w.created_at, w.updated_by, w.updated_at,
               (SELECT count(*)::int FROM whiteboard_elements e WHERE e.board_id = w.id AND NOT e.deleted) AS elements
-         FROM whiteboards w ORDER BY w.updated_at DESC LIMIT 200`);
+         FROM whiteboards w JOIN sites s ON s.id = w.site_id WHERE w.site_id = ANY($1::uuid[]) ORDER BY w.updated_at DESC LIMIT 200`, [await siteScope(pool, req)]);
     return rows.map((r) => ({ ...r, online: livePresence(r.id).length }));
   });
 
   app.post('/api/whiteboards', { ...guard, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const u = mustUser(req);
-    const b = z.object({ name: line(1, 120) }).parse(req.body);
-    const { rows } = await pool.query('INSERT INTO whiteboards (name, created_by_sub, created_by, updated_by) VALUES ($1,$2,$3,$3) RETURNING id, name',
-      [b.name, u.sub, u.name]);
+    const b = z.object({ name: line(1, 120), site_id: uuid.optional() }).parse(req.body);
+    const { rows } = await pool.query('INSERT INTO whiteboards (name, created_by_sub, created_by, updated_by, site_id) VALUES ($1,$2,$3,$3,$4) RETURNING id, name',
+      [b.name, u.sub, u.name, await siteForNew(pool, u, b.site_id)]);
     await writeAudit(pool, req, { action: 'whiteboard.create', entityType: 'tool', entityId: rows[0].id, details: { name: b.name } });
     reply.code(201);
     return rows[0];
@@ -98,6 +102,7 @@ export async function whiteboardRoutes(app: FastifyInstance, opts: { pool: pg.Po
   app.put('/api/whiteboards/:id', guard, async (req) => {
     const id = idOf(req);
     const b = z.object({ name: line(1, 120) }).parse(req.body);
+    await gate(req);
     const before = await board(id);
     await pool.query('UPDATE whiteboards SET name = $2, updated_by = $3, updated_at = now() WHERE id = $1', [id, b.name, mustUser(req).name]);
     await writeAudit(pool, req, { action: 'whiteboard.rename', entityType: 'tool', entityId: id, details: { name: b.name, before: before.name } });
@@ -108,17 +113,19 @@ export async function whiteboardRoutes(app: FastifyInstance, opts: { pool: pg.Po
   app.delete('/api/whiteboards/:id', guard, async (req) => {
     const id = idOf(req);
     const u = mustUser(req);
+    const siteId = await gate(req);
     const b = await board(id);
     if (b.created_by_sub !== u.sub && u.role !== 'admin') throw new HttpError(403, 'Nur wer die Tafel angelegt hat oder ein Admin darf sie löschen.', 'not_owner');
     await pool.query('DELETE FROM whiteboards WHERE id = $1', [id]);
     presence.delete(id);
     bus.emit(id, { deleted: true });
-    await writeAudit(pool, req, { action: 'whiteboard.delete', entityType: 'tool', entityId: id, details: { name: b.name } });
+    await writeAudit(pool, req, { action: 'whiteboard.delete', entityType: 'tool', entityId: id, siteId, details: { name: b.name } });
     return { ok: true };
   });
 
   app.get('/api/whiteboards/:id', guard, async (req) => {
     const id = idOf(req);
+    await gate(req);
     const b = await board(id);
     const { rows } = await pool.query<{ data: BoardElement }>('SELECT data FROM whiteboard_elements WHERE board_id = $1 AND NOT deleted ORDER BY (data->>\'z\')::float, updated_at', [id]);
     return { ...b, elements: rows.map((r) => r.data), presence: livePresence(id) };
@@ -129,6 +136,7 @@ export async function whiteboardRoutes(app: FastifyInstance, opts: { pool: pg.Po
     const id = idOf(req);
     const u = mustUser(req);
     const b = opsBody.parse(req.body);
+    await gate(req);
     const client = await pool.connect();
     let seq = '0';
     try {
@@ -162,7 +170,8 @@ export async function whiteboardRoutes(app: FastifyInstance, opts: { pool: pg.Po
     const id = idOf(req);
     const u = mustUser(req);
     const b = z.object({ client: z.string().regex(/^[A-Za-z0-9_-]{6,40}$/), x: coord.nullable(), y: coord.nullable(), color }).parse(req.body);
-    if (!presence.has(id)) { await board(id); presence.set(id, new Map()); }
+    await gate(req);
+    if (!presence.has(id)) presence.set(id, new Map());
     const m = presence.get(id)!;
     if (m.size > 50 && !m.has(b.client)) return { ok: true };
     m.set(b.client, { client: b.client, sub: u.sub, name: u.name, x: b.x, y: b.y, color: b.color, at: Date.now() });
@@ -174,6 +183,7 @@ export async function whiteboardRoutes(app: FastifyInstance, opts: { pool: pg.Po
   app.get('/api/whiteboards/:id/changes', { ...guard, config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req) => {
     const id = idOf(req);
     const q = z.object({ after: z.coerce.number().int().min(0), client: z.string().regex(/^[A-Za-z0-9_-]{6,40}$/).optional(), wait: z.coerce.number().int().min(0).max(1).default(1) }).parse(req.query);
+    await gate(req);
     const load = async () => {
       const b = await board(id);
       if (Number(b.seq) <= q.after) return { seq: b.seq, name: b.name, changes: [] as { id: string; deleted: boolean; data: BoardElement }[] };

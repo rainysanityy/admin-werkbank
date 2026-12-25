@@ -1,10 +1,12 @@
 import type pg from 'pg';
 import type { FastifyBaseLogger } from 'fastify';
 import { notify } from './notify.js';
+import { siteAndMain } from './sites.js';
 import { nextStatus, runCheck, type MonitorSpec } from './checks.js';
 
 interface DueMonitor extends MonitorSpec {
   id: string;
+  site_id: string;
   name: string;
   status: string;
   fail_count: number;
@@ -14,7 +16,7 @@ interface DueMonitor extends MonitorSpec {
 /** Führt eine Prüfung aus und speichert Ergebnis, Status und ggf. Statuswechsel. */
 /** Liegt der Monitor gerade in einem Wartungsfenster? */
 export const IN_MAINTENANCE_SQL = `EXISTS (SELECT 1 FROM maintenance_windows w
-   WHERE w.cancelled_at IS NULL AND now() >= w.starts_at AND now() < w.ends_at AND (w.all_monitors OR m.id = ANY(w.monitor_ids)))`;
+   WHERE w.cancelled_at IS NULL AND now() >= w.starts_at AND now() < w.ends_at AND w.site_id = m.site_id AND (w.all_monitors OR m.id = ANY(w.monitor_ids)))`;
 
 export async function checkAndStore(pool: pg.Pool, m: DueMonitor): Promise<{ status: string; message: string; latencyMs: number | null }> {
   const r = await runCheck(m);
@@ -51,8 +53,8 @@ export async function checkAndStore(pool: pg.Pool, m: DueMonitor): Promise<{ sta
         [m.id, m.status, next.status, r.message.slice(0, 500)]);
       const bad = next.status === 'down' || next.status === 'warn';
       if (bad || (next.status === 'up' && (m.status === 'down' || m.status === 'warn'))) {
-        await notify(client, {
-          audience: 'admin', kind: `monitor.${next.status}`,
+        for (const audience of siteAndMain(m.site_id)) await notify(client, {
+          audience, kind: `monitor.${next.status}`,
           severity: next.status === 'down' ? 'error' : bad ? 'warning' : 'success',
           title: next.status === 'down' ? `Ausfall: ${m.name}` : bad ? `Warnung: ${m.name}` : `Wieder erreichbar: ${m.name}`,
           body: r.message.slice(0, 300), link: `/monitore/${m.id}`,
@@ -69,7 +71,7 @@ export async function checkAndStore(pool: pg.Pool, m: DueMonitor): Promise<{ sta
   return { status: next.status, message: r.message, latencyMs: r.latencyMs };
 }
 
-export const MONITOR_COLUMNS = `id, name, kind, target, port, timeout_ms, expect_status, keyword, verify_tls, cert_warn_days,
+export const MONITOR_COLUMNS = `id, site_id, name, kind, target, port, timeout_ms, expect_status, keyword, verify_tls, cert_warn_days,
   status, fail_count, fail_threshold`;
 
 /**

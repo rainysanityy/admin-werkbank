@@ -13,7 +13,7 @@ import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
 import { CATEGORY, HandoverDialog } from './Stock';
-import { useStockSite } from './stockSite';
+import { useSites } from '../components/sites';
 
 export const EMPTY_PERSON: PersonPick = { name: '', sub: null, username: '' };
 /** Felder für die API (Ausgabe): Name + optional Konto */
@@ -196,7 +196,7 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
   personKey: string | null; onClose: () => void; onChanged: () => void; onTicket: (t: string) => void; onKey: (key: string) => void;
 }) {
   // Die Person kann auch Geräte anderer Dienststellen haben: zurücknehmen nur, was an den eigenen geführt wird
-  const { canEdit: canEditAt, targets, query, site, showSite } = useStockSite();
+  const { canEdit: canEditAt, targets, query, site, showSite } = useSites('lager');
   const canEdit = targets.length > 0;
   const { data, error, reload } = useApi(() => (personKey ? api.get<StockPersonDetail>('/api/stock/people/detail', { key: personKey, ...query }) : Promise.resolve(null)), [personKey, site]);
   const [mode, setMode] = useState<'view' | 'return' | 'link'>('view');
@@ -335,7 +335,7 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
 
 /* ---------------------------------------------------------------- Reiter „Personen“ */
 export default function People() {
-  const { site, query } = useStockSite();
+  const { site, query } = useSites('lager');
   const { data, error, loading, reload } = useApi(() => api.get<StockPerson[]>('/api/stock/people', query), [site]);
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');

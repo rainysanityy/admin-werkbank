@@ -8,7 +8,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
-import { siteForStock, stockScope } from '../sites.js';
+import { siteForNew, siteScope } from '../sites.js';
 import { conflict, HttpError, line, notFound, text, uuid } from '../util.js';
 
 export const CATEGORIES = ['laptop', 'desktop', 'monitor', 'dock', 'keyboard', 'mouse', 'headset', 'phone', 'tablet', 'cable', 'printer', 'other'] as const;
@@ -203,12 +203,12 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
   const idParam = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
 
   app.get('/api/stock/articles', async (req) =>
-    (await pool.query(`${ARTICLE_SQL} WHERE a.site_id = ANY($1::uuid[]) ORDER BY a.category, lower(a.manufacturer), lower(a.name)`, [await stockScope(pool, req)])).rows);
+    (await pool.query(`${ARTICLE_SQL} WHERE a.site_id = ANY($1::uuid[]) ORDER BY a.category, lower(a.manufacturer), lower(a.name)`, [await siteScope(pool, req)])).rows);
 
   app.post('/api/stock/articles', async (req, reply) => {
     const u = mustUser(req);
     const { site_id, ...b } = articleBody.extend({ site_id: uuid.optional() }).parse(req.body);
-    const site = await siteForStock(pool, u, site_id);
+    const site = await siteForNew(pool, u, site_id);
     try {
       const { rows } = await pool.query(
         `INSERT INTO stock_articles (category, name, manufacturer, serialized, min_quantity, location, room, shelf, bin, notes, created_by, updated_by, site_id)
@@ -224,7 +224,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const u = mustUser(req);
     const id = idParam(req);
     const b = articleBody.omit({ serialized: true }).parse(req.body);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     try {
       const r = await pool.query(
         `UPDATE stock_articles SET category=$2, name=$3, manufacturer=$4, min_quantity=$5, location=$6, room=$7, shelf=$8, bin=$9, notes=$10, updated_by=$11, updated_at=now()
@@ -237,7 +237,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
 
   app.delete('/api/stock/articles/:id', async (req) => {
     const id = idParam(req);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     let name: string;
     let siteId: string;
     try {
@@ -258,7 +258,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const delta = quantityDelta(b.kind, b.quantity);
     if (delta === 0) throw new HttpError(400, 'Die Korrektur ändert nichts', 'stock_quantity');
     if (b.kind === 'out' && !b.person) throw new HttpError(400, 'Bitte angeben, wer den Artikel bekommt', 'stock_person');
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -289,7 +289,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
 
   app.get('/api/stock/devices', async (req) => {
     const q = z.object({ article: uuid.optional() }).parse(req.query);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const { rows } = q.article
       ? await pool.query(`${DEVICE_SQL} WHERE a.site_id = ANY($1::uuid[]) AND d.article_id = $2 ORDER BY d.status, lower(d.serial_no)`, [sites, q.article])
       : await pool.query(`${DEVICE_SQL} WHERE a.site_id = ANY($1::uuid[]) ORDER BY a.category, lower(a.name), d.status, lower(d.serial_no)`, [sites]);
@@ -301,7 +301,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const u = mustUser(req);
     const articleId = idParam(req);
     const b = deviceBody.parse(req.body);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     let deviceId: string;
     try {
@@ -333,7 +333,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const u = mustUser(req);
     const id = idParam(req);
     const b = deviceBody.parse(req.body);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     try {
       const r = await pool.query(
         `UPDATE stock_devices SET serial_no=$2, location=$3, room=$4, shelf=$5, bin=$6, notes=$7, updated_by=$8, updated_at=now()
@@ -349,7 +349,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const u = mustUser(req);
     const id = idParam(req);
     const b = moveBody.parse(req.body);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     let audit: Record<string, unknown>;
     try {
@@ -367,7 +367,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
   app.get('/api/stock/movements', async (req) => {
     const q = z.object({ article: uuid.optional(), device: uuid.optional(), limit: z.coerce.number().int().min(1).max(500).default(200) }).parse(req.query);
     const where: string[] = ['site_id = ANY($1::uuid[])'];
-    const args: unknown[] = [await stockScope(pool, req)];
+    const args: unknown[] = [await siteScope(pool, req)];
     if (q.article) { args.push(q.article); where.push(`article_id = $${args.length}`); }
     if (q.device) { args.push(q.device); where.push(`device_id = $${args.length}`); }
     args.push(q.limit);
@@ -381,7 +381,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const u = mustUser(req);
     const id = idParam(req);
     const b = z.object({ reason: line(3, 500) }).parse(req.body ?? {});
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -408,8 +408,8 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
   // Im Journal steht bei beiden Dienststellen eine Korrektur; ältere Buchungen bleiben bei der alten Dienststelle.
   const relocate = async (req: FastifyRequest, fn: (c: pg.PoolClient, o: { from: string[]; to: string; toName: string; by: string }) => Promise<{ entityId: string; details: Record<string, unknown> }>) => {
     const u = mustUser(req);
-    const from = await stockScope(pool, req);
-    const to = await siteForStock(pool, u, z.object({ site_id: uuid }).passthrough().parse(req.body).site_id);
+    const from = await siteScope(pool, req);
+    const to = await siteForNew(pool, u, z.object({ site_id: uuid }).passthrough().parse(req.body).site_id);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -476,7 +476,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
 
   // Prognose je Artikel: wann wird er voraussichtlich leer / unter Mindestbestand fallen
   app.get('/api/stock/forecast', async (req) => {
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const { rows } = await pool.query<{ id: string; site_id: string; name: string; manufacturer: string; category: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(
       `SELECT * FROM (${FORECAST_SQL}) f WHERE f.site_id = ANY($1::uuid[])`, [sites]);
     return rows.map((r) => ({ article_id: r.id, site_id: r.site_id, name: r.name, manufacturer: r.manufacturer, category: r.category, available: r.available, min_quantity: r.min_quantity,
@@ -489,7 +489,7 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const { rows } = await pool.query<{ signature_png: Buffer; [k: string]: unknown }>(
       `SELECT h.id, h.direction, h.signer_name, h.statement, h.signature_png, h.sha256, h.signed_at, h.witnessed_by,
               m.article_name, m.serial_no, m.quantity, m.person, m.ticket, m.created_at
-         FROM stock_handovers h JOIN stock_movements m ON m.id = h.movement_id WHERE h.id = $1 AND m.site_id = ANY($2::uuid[])`, [id, await stockScope(pool, req)]);
+         FROM stock_handovers h JOIN stock_movements m ON m.id = h.movement_id WHERE h.id = $1 AND m.site_id = ANY($2::uuid[])`, [id, await siteScope(pool, req)]);
     const h = rows[0];
     if (!h) throw notFound();
     const { signature_png, ...rest } = h;

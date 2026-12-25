@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { CertEntry, CertList, CertSource } from '../api/types';
 import { pageLevel, useAuth } from '../auth/AuthProvider';
+import { SitePicker, SiteRequired, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi } from '../components/ui';
 import { fmtDate } from '../util/format';
@@ -18,7 +19,8 @@ const SOURCE: Record<CertSource, { label: string; icon: string }> = {
 type Range = 'soon' | '90' | 'all';
 
 export default function Certificates() {
-  const { data, error, loading } = useApi(() => api.get<CertList>('/api/certs'), []);
+  const { query, site } = useSites('zertifikate');
+  const { data, error, loading } = useApi(() => api.get<CertList>('/api/certs', query), [site]);
   const { me } = useAuth();
   // Verweise nur auf Seiten, die die Rolle öffnen darf (Vault nur Admins)
   const canOpen = (c: CertEntry) => (c.source === 'vault' ? me.role === 'admin' : c.source === 'monitor' ? !!pageLevel(me, 'uptime') : !!pageLevel(me, 'server'));
@@ -36,6 +38,8 @@ export default function Certificates() {
   return (
     <>
       <PageHead title="Zertifikats-Ablauf" sub="Alle Zertifikate aus Vault, TLS-Prüfungen und Remotedesktop – die Glocke warnt 30, 14 und 7 Tage vorher." />
+      <SiteRequired>
+      <SitePicker page="zertifikate" />
       <div className="kpi-row">
         <div className={`kpi ${count((c) => c.days < 0) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">Abgelaufen</div><div className="value">{count((c) => c.days < 0)}</div></div></div>
         <div className={`kpi ${count((c) => c.days >= 0 && c.days <= 7) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">≤ 7 Tage</div><div className="value">{count((c) => c.days >= 0 && c.days <= 7)}</div></div></div>
@@ -77,6 +81,7 @@ export default function Certificates() {
         </div>
       ) : null}
       <p className="body-s muted">{list.length} von {items.length} Zertifikaten. Ein Zertifikat ersetzen: neuen Vault-Eintrag hochladen bzw. Zertifikat auf dem Server tauschen – die TLS-Prüfung sieht das neue beim nächsten Lauf.</p>
+      </SiteRequired>
     </>
   );
 }

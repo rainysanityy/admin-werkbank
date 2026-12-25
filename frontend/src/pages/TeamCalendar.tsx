@@ -9,6 +9,7 @@ import { api } from '../api/client';
 import type { CalEntry, CalKind, CalPerson } from '../api/types';
 import { useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { OneSitePicker, SiteRequired, useOneSite } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, initials } from '../util/format';
 import { presenceOn, rowKey } from '../util/presence';
@@ -47,7 +48,7 @@ const NOTE_HINT: Record<CalKind, string> = {
 type Form = { id: string | null; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string; deputy_name: string; deputy_sub: string | null; contact: string; note: string };
 const blank = (day: string, person?: CalPerson): Form => ({ id: null, kind: 'persoenlich', person_name: person?.name ?? '', person_sub: person?.sub ?? null, start_date: day, end_date: day, deputy_name: '', deputy_sub: null, contact: '', note: '' });
 
-function EntryDialog({ form, onClose, people, onSaved }: { form: Form | null; onClose: () => void; people: CalPerson[]; onSaved: () => void }) {
+function EntryDialog({ form, site, onClose, people, onSaved }: { form: Form | null; site: string; onClose: () => void; people: CalPerson[]; onSaved: () => void }) {
   const [f, setF] = useState<Form | null>(form);
   const [lastForm, setLastForm] = useState<Form | null>(form);
   if (form !== lastForm) { setLastForm(form); setF(form); }
@@ -59,7 +60,7 @@ function EntryDialog({ form, onClose, people, onSaved }: { form: Form | null; on
   const away = CAL_KIND[f.kind].away;
   const submit = () => void save(async () => {
     const body = { ...f, deputy_name: away ? f.deputy_name : '', deputy_sub: away ? f.deputy_sub : null, contact: f.kind === 'rufbereitschaft' ? f.contact : '' };
-    const r = f.id ? await api.put<CalEntry>(`/api/team-calendar/${f.id}`, body) : await api.post<CalEntry>('/api/team-calendar', body);
+    const r = f.id ? await api.put<CalEntry>(`/api/team-calendar/${f.id}`, body) : await api.post<CalEntry>('/api/team-calendar', { ...body, site_id: site });
     for (const w of r.warnings ?? []) snack(w, true);
   }, f.id ? 'Eintrag gespeichert' : 'Eintrag angelegt', () => { onSaved(); onClose(); });
   const close = () => { setError(null); setConfirmDel(false); onClose(); };
@@ -199,7 +200,7 @@ function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
           <button type="button" className={`tc-bar tc-k-${e.kind}${e.start_date === day ? ' s' : ''}${e.end_date === day ? ' e' : ''}${startHere ? ' first' : ''}`}
             title={`${e.person_name}: ${CAL_KIND[e.kind].label}, ${span(e)}${e.deputy_name ? ` · Vertretung ${e.deputy_name}` : ''}${e.contact ? ` · ${e.contact}` : ''}${e.note ? `\n${e.note}` : ''}`}
             aria-label={`${e.person_name}, ${CAL_KIND[e.kind].label}, ${span(e)}${startHere && e.note ? `, ${e.note}` : ''}`} onClick={() => onOpen(e)}>
-            {startHere ? <span className="tc-bar-text" style={{ width: `calc(${len * 100}% - 12px)` }}>
+            {startHere ? <span className="tc-bar-text" style={{ width: `calc(${len * 100}% - ${len > 1 ? 12 : 5}px)` }}>
               {e.kind === 'rufbereitschaft' ? initials(e.person_name) : CAL_KIND[e.kind].short}{e.note ? (len > 1 ? <span className="tc-bar-note">{e.note}</span> : <span className="tc-bar-dot" />) : null}
             </span> : null}
           </button>
@@ -241,6 +242,13 @@ function MonthGrid({ month, entries, people, canEdit, onNew, onOpen }: {
 }
 
 export function TeamCalendar() {
+  return <SiteRequired><Calendar /></SiteRequired>;
+}
+
+/** Immer eine Dienststelle: Zeilen fassen gleiche Namen zusammen, das ginge über mehrere hinweg schief */
+function Calendar() {
+  const cur = useOneSite().cur;
+  const site = cur?.id ?? '';
   const [month, setMonth] = useState(todayIso().slice(0, 7));
   const [view, setView] = useState<'month' | 'list'>('month');
   const first = `${month}-01`;
@@ -248,9 +256,9 @@ export function TeamCalendar() {
   // Für „Heute“ und „Nächste 14 Tage“ immer ab heute laden, für den Monat dessen Spanne
   const from = first < todayIso() ? first : todayIso();
   const to = last > addDays(todayIso(), 31) ? last : addDays(todayIso(), 31);
-  const data = useApi(() => api.get<CalEntry[]>('/api/team-calendar', { from, to }), [from, to]);
-  const people = useApi(() => api.get<CalPerson[]>('/api/team-calendar/people'), []);
-  const canEdit = useCanEdit('anwesenheit');
+  const data = useApi(() => api.get<CalEntry[]>('/api/team-calendar', { from, to, site }), [from, to, site]);
+  const people = useApi(() => api.get<CalPerson[]>('/api/team-calendar/people', { site }), [site]);
+  const canEdit = useCanEdit('anwesenheit') && !!cur?.write && cur.active;
   const [form, setForm] = useState<Form | null>(null);
   const [kindFilter, setKindFilter] = useState<CalKind | ''>('');
   const all = data.data ?? [];
@@ -268,7 +276,8 @@ export function TeamCalendar() {
       <PageHead title="Anwesenheit & Vertretung" sub="Wer ist da, wer vertritt wen, wer hat Rufbereitschaft">
         {canEdit ? <button className="btn filled" onClick={() => setForm(blank(todayIso()))}><Icon name="add" size={20} /> Eintrag</button> : null}
       </PageHead>
-      {!canEdit ? <ReadOnlyNote /> : null}
+      <OneSitePicker />
+      {!canEdit && cur?.write ? <ReadOnlyNote /> : null}
       <ErrorBanner error={data.error ?? people.error} />
       {data.loading && !data.data ? <ListSkeleton rows={4} /> : <Today entries={all} people={people.data ?? null} onOpen={open} onNew={canEdit ? (p) => setForm(blank(todayIso(), p)) : undefined} />}
 
@@ -311,7 +320,7 @@ export function TeamCalendar() {
           </table>
         </div>
       )}
-      <EntryDialog form={form} onClose={() => setForm(null)} people={people.data ?? []} onSaved={data.reload} />
+      <EntryDialog form={form} site={site} onClose={() => setForm(null)} people={people.data ?? []} onSaved={data.reload} />
     </>
   );
 }

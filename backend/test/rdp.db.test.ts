@@ -141,7 +141,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Web-RDP', () => {
     expect(changed.body.pinned.sha256).toBe(fp('aa'));
     expect((await call('admin', 'POST', `/api/rdp/cert/${hostId}`, { sha256: fp('dd') })).status).toBe(200);
     const n = await pool.query("SELECT 1 FROM notifications WHERE kind = 'rdp.cert' AND link = $1", [`/inventar?host=${hostId}`]);
-    expect(n.rowCount).toBe(1);
+    expect(n.rowCount).toBe(2); // Dienststelle des Servers und Haupt-Dienststelle
 
     // gültige CA-Kette → automatisch übernommen
     cert = { ...cert, sha256: fp('ee'), trusted: true };

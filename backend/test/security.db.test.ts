@@ -150,7 +150,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
 
     const n = await pool.query<{ kind: string }>('SELECT kind FROM notifications WHERE link LIKE $1', [`/sicherheit%${hostId}%`]);
     expect(n.rows.map((x) => x.kind)).toEqual(expect.arrayContaining(['hardening.host', 'login.burst', 'login.sudo', 'login.offhours']));
-    expect(n.rows.filter((x) => x.kind === 'login.burst')).toHaveLength(1);
+    expect(n.rows.filter((x) => x.kind === 'login.burst')).toHaveLength(2); // Dienststelle des Servers und Haupt-Dienststelle
 
     await pool.query("INSERT INTO login_events (host_id, at, kind, username, fp) VALUES ($1, now() - interval '400 days', 'ssh_ok', 'alt', '\\x00112233445566778899aabbccddeeff')", [hostId]);
     expect(await purgeLoginEvents(pool, 180)).toBeGreaterThanOrEqual(1);
@@ -161,8 +161,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     const send = (body: unknown) => app.inject({ method: 'POST', url: '/api/agent/security-report', payload: body as object, headers: { authorization: `Bearer ${t.body.token as string}` } });
     expect((await call('lead', 'GET', '/api/security/decoys')).status).toBe(403);
     // Standard-Honeypot svc-sicherung (Migration 056) + eigener
-    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `adm-${tag}`, note: 'Test' })).status).toBe(201);
-    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `ADM-${tag}` })).status).toBe(409);
+    const site_id = (await pool.query('SELECT site_id FROM hosts WHERE id = $1', [hostId])).rows[0].site_id;
+    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `adm-${tag}`, note: 'Test', site_id })).status).toBe(201);
+    expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: `ADM-${tag}`, site_id })).status).toBe(409);
     expect((await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: 'a b' })).status).toBe(400);
     const at = new Date(Date.now() - 5_000).toISOString();
     const logins = [
@@ -191,7 +192,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     expect(mine.find((h: any) => h.kind === 'file')).toMatchObject({ actor: 'marek', hostname: `sec-${tag}` });
     expect(mine.find((h: any) => h.kind === 'vault').detail).toContain('Geheimnis angezeigt');
     const n = await pool.query<{ severity: string }>(`SELECT severity FROM notifications WHERE kind = 'honeytoken.hit' AND (title LIKE $1 OR body LIKE $2)`, [`%sec-${tag}%`, `%${tag}%`]);
-    expect(n.rows).toHaveLength(5); // der Vault-Treffer geht an die Dienststelle und an die Haupt-Dienststelle
+    expect(n.rows).toHaveLength(8); // jeder Treffer geht an die Dienststelle und an die Haupt-Dienststelle
     expect(n.rows.every((x) => x.severity === 'error')).toBe(true);
     // erledigt markieren: einmal, danach 404; löschen darf die Anwendung Treffer nicht ändern
     const hit = mine[0];

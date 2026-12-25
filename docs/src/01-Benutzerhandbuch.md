@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -15,6 +15,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen, auf Wunsch mit öffentlicher **Statusseite** für alle Beschäftigten.
 * **Server & IPs:** Netze und Server mit festen IP-Adressen dokumentieren.
 * **Vault:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
+* **Remote Access:** per SSH und RDP im Browser auf Server verbinden (nur Admins).
 * **Infrastruktur:** vCenter, ISP, ISP Plus und Proxy im Management-Netz öffnen, sofern freigegeben.
 * **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
@@ -111,13 +112,13 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 
 | Meldung | Wer sieht sie |
 |---|---|
-| Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
-| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins; bei Vault-Zertifikaten nur die Admins der Dienststelle |
+| Ausfall, Warnung, wieder erreichbar (Monitor) | Admins der Dienststelle und der Haupt-Dienststelle |
+| Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins der Dienststelle; bei TLS-Prüfungen und RDP auch die der Haupt-Dienststelle |
 | Übergabe an eine Dienststelle (neu, angenommen, abgelehnt, zurückgezogen, abgelaufen) | Admins der betroffenen Dienststelle |
 | Person einer Dienststelle zugeordnet oder entfernt, neue Dienststelle aus dem Portal, neue Person ohne Dienststelle | Admins der Haupt-Dienststelle; bei Zuordnungen auch die Admins der Dienststelle |
 | Lager knapp oder leer | Admins und UHD der Dienststelle |
 | Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD der Dienststelle |
-| Abweichungen bei der Server-Härtung | Admins |
+| Abweichungen bei der Härtung, auffällige Anmeldungen, Honeypot-Treffer, überfällige Updates, geänderte Host-Schlüssel und RDP-Zertifikate eines Servers | Admins der Dienststelle und der Haupt-Dienststelle |
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
 Meldungen werden nach 90 Tagen gelöscht.
@@ -198,6 +199,16 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 
+## Aufgaben je Dienststelle
+
+Jede Aufgabe, jedes Projekt und jede wiederkehrende Aufgabe gehört zu einer **Dienststelle**. Oben wählt man, welche man sieht; bei *Alle Dienststellen* steht der Name an jeder Karte. Zur Auswahl stehen je Aufgabe nur Zuständige, Projekte, Server und Monitore dieser Dienststelle.
+
+* **Ansehen und ändern:** Die Haupt-Dienststelle sieht alle Aufgaben und ändert nur dort, wo man eingetragen ist. Alle anderen sehen nur ihre eigenen.
+* **Übergeben:** Wer an mehreren Dienststellen eingetragen ist, ändert rechts in der Aufgabe das Feld **Dienststelle**. Kommentare, Checkliste und Verlauf gehen mit; Server, Monitore und Projekt entfallen, die zuständige Person bleibt nur, wenn sie auch dort eingetragen ist.
+* **Spalten des Boards** gelten für alle Dienststellen. Ändern können sie nur Admins der Haupt-Dienststelle.
+* **Umgezogener Server:** Kommt ein Server zu einer anderen Dienststelle, verschwindet er aus den Aufgaben der bisherigen. Nur Aufgaben der Haupt-Dienststelle zeigen ihn weiter.
+* Aus **Besprechungen** übernommene Aufgaben gehören zur Dienststelle der Besprechung.
+
 ## Wiederkehrende Aufgaben
 
 Regelmäßige Arbeiten wie die monatliche Zertifikatsprüfung, den Restore-Test oder den Patchday legt man einmal als **wiederkehrende Aufgabe** an; die Werkbank stellt sie dann zum richtigen Zeitpunkt selbst als Karte ins Board. Der Reiter **Wiederkehrend** (`/aufgaben/wiederkehrend`) listet alle Regeln mit Rhythmus, nächster Fälligkeit, zuletzt angelegter Aufgabe und Zähler.
@@ -238,7 +249,7 @@ Die Glocke meldet sich, wenn
 
 * dir jemand eine Aufgabe **zuweist**,
 * jemand eine Aufgabe **kommentiert**, für die du zuständig bist oder die du angelegt hast,
-* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei allen Admins.
+* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei den Admins der Dienststelle und der Haupt-Dienststelle.
 
 Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben nach Fälligkeit und die Zahl der offenen, überfälligen und noch nicht verteilten Aufgaben im Team.
 
@@ -337,12 +348,12 @@ Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CID
 
 ## Server
 
-Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Standort und Verantwortliche.
+Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Ort und Verantwortliche. Gehört die Person zu mehreren Dienststellen oder zur Haupt-Dienststelle, wählt sie oben die Dienststelle oder *Alle Dienststellen*.
 
 ![Server-Liste](../screenshots/05-server-liste.png)
 
 * **Suchen** durchsucht alle Felder.
-* **Server hinzufügen** legt einen Eintrag an. Jede IP-Adresse darf nur einmal vorkommen. Eine doppelte Adresse wird abgelehnt.
+* **Server hinzufügen** legt einen Eintrag an. Jede IP-Adresse darf an einer Dienststelle nur einmal vorkommen. Eine doppelte Adresse wird abgelehnt.
 * **CSV** lädt die Liste für Excel herunter (Semikolon, UTF-8).
 
 ![Server anlegen](../screenshots/06-server-anlegen.png)
@@ -355,7 +366,7 @@ Ein Klick auf einen Server in der Liste öffnet seinen **Steckbrief**: alles zu 
 * **Patch-Stand**: offene Updates und Sicherheitsupdates, Neustartbedarf, Kernel, letzte Meldung. Ein roter Hinweis erscheint, wenn Sicherheitsupdates länger als die eingestellte Frist (Standard 7 Tage) offen sind oder der Agent sich nicht meldet,
 * **Dokumentation**: Doku-Seiten, die den Hostnamen oder die IP-Adresse als **Schlagwort** tragen oder im Titel nennen,
 * **Letzte Sitzungen**: die letzten fünf SSH- und RDP-Sitzungen (nur Admins),
-* **Stammdaten**: Zweck, Netz und VLAN, MAC, Standort, Verantwortliche, Schlagwörter, Notizen,
+* **Stammdaten**: Zweck, Netz und VLAN, MAC, Ort, Verantwortliche, Schlagwörter, Notizen,
 * **Wartungsfenster**, die gerade laufen oder geplant sind und einen Monitor dieses Servers betreffen,
 * **Zertifikate** des Servers (aus Vault, TLS-Prüfung und Remotedesktop) mit Restlaufzeit (nur Admins),
 * **Offene Aufgaben** zum Server; *+ Aufgabe* legt eine neue mit diesem Server an.
@@ -429,10 +440,10 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault. Ist er gesperrt, führt der Hinweis im Verbindungsdialog zum Vault; nach dem Entsperren springt die Werkbank automatisch zurück und öffnet den Verbindungsdialog für denselben Server wieder (gilt genauso für Remotedesktop, *Mehrere Server* und Aufzeichnungen).
 
    ![Nach dem Entsperren zurück zu SSH](../screenshots/152-vault-zurueck.png)
-2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
+2. Links im Menü **Remote Access** wählen (nur für Admins sichtbar), Reiter **SSH**. Der Menüpunkt öffnet immer die zuletzt genutzte Seite, SSH oder RDP. Dann Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
 
-![Menüpunkt SSH: Server wählen](../screenshots/97-ssh-start.png)
+![Remote Access, Reiter SSH: Server wählen](../screenshots/97-ssh-start.png)
 
 **Favoriten und Reihenfolge:** Mit dem **Stern** auf einer Karte kommt ein Server in den Abschnitt *Favoriten* ganz oben. **Anordnen** schaltet in den Sortiermodus: Karten mit der Maus ziehen oder mit **Nach vorn**/**Nach hinten** verschieben (geht auch auf dem Tablet), **Fertig** beendet ihn. *Standardreihenfolge* setzt die Reihenfolge zurück, die Favoriten bleiben. Reihenfolge und Favoriten gelten nur für das eigene Konto und getrennt für SSH und RDP. Enter im Suchfeld verbindet mit dem ersten Treffer, Favoriten zuerst.
 
@@ -555,7 +566,7 @@ Gelöschte Aufzeichnungen geben ihren Platz in der Datenbank frei; PostgreSQL nu
 Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen – ohne `mstsc`, ohne Kennwort zum Abtippen und ohne dass das Kennwort den Browser erreicht.
 
 1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als eigener **RDP-Zugang** (Kennwort-Eintrag, (Benutzer z. B. `ZSAN\adm-name` oder `Administrator`, Kennwort; optional dem Server zugeordnet).
-2. Links im Menü **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
+2. Links im Menü **Remote Access** und den Reiter **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
 3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
 4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
 
@@ -563,7 +574,7 @@ Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen �
 Ein Kennwort, das einmal für RDP genutzt wurde, wird zum **eigenen RDP-Zugang**: nur man selbst sieht und nutzt ihn, und das Kennwort ist im Vault **nicht mehr anzeigbar** (siehe *Vault → RDP-Zugänge*). Der Dialog weist beim ersten Verbinden darauf hin. Zur Auswahl stehen nur eigene Einträge.
 :::
 
-![Menüpunkt RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
+![Remote Access, Reiter RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
 
 Favoriten (Stern) und **Anordnen** funktionieren wie auf der SSH-Seite; ein Favorit erscheint auch dann, wenn er kein Windows-Server ist.
 
@@ -886,7 +897,7 @@ Unter **Infrastruktur** liegen die Verwaltungsoberflächen des Management-Netzes
 2. Am vCenter-Bastion mit Kennwort und zweitem Faktor anmelden.
 3. Danach in der Oberfläche selbst wie gewohnt anmelden.
 
-Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins unter *Einstellungen → Nutzer* (Abschnitt *Oberflächen am vCenter-Bastion*).
+Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins je Person unter *Einstellungen → Nutzer* oder je Rolle unter *Einstellungen → Rollen*.
 
 # Sicherheit (nur Admins)
 
@@ -973,27 +984,54 @@ Mehrere Dienststellen nutzen dieselbe Werkbank, ohne die Daten der anderen zu se
 
 ![Dienststellen, ihre Admins und Mitglieder](../screenshots/233-standorte.png)
 
-Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen ändern** trägt Personen ein und aus, **Lager öffnen** springt in das Lager dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
+Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Servern, gestörten Diensten, Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen ändern** trägt Personen ein und aus, **Lager öffnen** und **Server öffnen** springen in den Bereich dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
 
 **Wer sieht was**
 
 | | Haupt-Dienststelle | alle anderen Dienststellen |
 |---|---|---|
 | Lager, Transponder, Auswertungen | alle ansehen, buchen nur bei eigener Zuordnung | nur eigene |
+| Server & IPs, Netze, Uptime, Wartungsfenster, Zertifikats-Ablauf | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
 | Vault | nur eigene Dienststellen | nur eigene Dienststellen |
 | Protokoll | alles | nur Einträge der eigenen Dienststelle und eigene Handlungen |
-| Server & IPs, Uptime, SSH, RDP, Sicherheit, Aufgaben, Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
-| Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
+| Öffentliche Statusseite | verwalten und Wartungen ankündigen | – |
+| SSH und RDP (Admins) | Sitzungen und Aufzeichnungen aller ansehen, verbinden und beenden nur bei eigener Zuordnung | nur eigene Server und Sitzungen |
+| Patch-Stand, Härtung, Anmeldungen, Honeypot (Admins) | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Aufbewahrung der Aufzeichnungen, Zugriffsprüfung | verwalten | – |
+| Aufgaben, Projekte, wiederkehrende Aufgaben | alle ansehen, ändern nur bei eigener Zuordnung; Spalten des Boards einstellen | nur eigene |
+| Dokumentation | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Abteilungs-Links | je Dienststelle eine eigene Liste, andere nach Auswahl ansehen | nur eigene |
+| Besprechungen | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Anwesenheit & Vertretung | je Dienststelle eine eigene Übersicht, andere nach Auswahl ansehen | nur eigene |
+| On- und Offboarding | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Whiteboard | alle ansehen, zeichnen nur bei eigener Zuordnung | nur eigene |
+| CSV-Ersteller | Adresslisten aller ansehen, feste Felder nur bei eigener Zuordnung | nur eigene |
+| Nutzer, Rollen, Werkzeug-Berechtigungen, Härtung, Zertifikat der Werkbank | verwalten | – |
+| Werkzeuge | alle freigegebenen | alle freigegebenen, mit eigenen Daten |
 
-Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
+Was die ganze Werkbank betrifft (Nutzer, Rollen, Härtung, Zugriffsprüfung), sperrt der Server für alle außerhalb der Haupt-Dienststelle. Welche Rolle welche Seite nutzen darf, gilt damit an allen Dienststellen gleich. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
 
 ![Ansicht einer Dienststelle, die nur die Werkbank nutzt](../screenshots/236-dienststelle-ansicht.png)
 
-**Nach dem Update** gehören Lager, Buchungen, Transponder und Vault-Einträge zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
+**Server und Uptime je Dienststelle:** Server, Netze, Monitore und Wartungsfenster gehören zu einer Dienststelle. Zwei Dienststellen dürfen denselben Adressbereich nutzen. Ein Monitor gehört immer zur Dienststelle seines Servers, und *Alle Monitore* in einem Wartungsfenster meint nur die der eigenen Dienststelle.
+
+![Server aller Dienststellen](../screenshots/238-server-dienststellen.png)
+
+Vorhandene Server ordnet man über **Netze → Bearbeiten → Dienststelle** zu: Auf Wunsch wandern alle Server des Netzes samt Monitoren mit. Einzelne Server wechseln über **Stammdaten → Dienststelle**. Das geht nur zwischen Dienststellen, an denen man selbst eingetragen ist. Vault-Einträge bleiben, wo sie sind.
+
+![Netz mit seinen Servern in eine andere Dienststelle verschieben](../screenshots/239-netz-verschieben.png)
+
+**SSH, RDP und Sicherheit je Dienststelle:** Verbinden geht nur zu Servern der eigenen Dienststellen. Eine Sitzung bleibt bei der Dienststelle, in der sie stattfand, auch wenn der Server später umzieht. Patch-Stand, Härtungsbericht und Anmeldungen wandern dagegen mit dem Server mit, samt der bisherigen Einträge. Ein Honeypot-Konto der Haupt-Dienststelle gilt auf allen Servern, jedes andere nur auf den eigenen; die anderen sehen es nicht in ihrer Liste, einen Treffer auf ihrem Server aber schon.
+
+Hat ein Server dieselbe IP-Adresse wie ein Server der Haupt-Dienststelle, lehnt die Werkbank SSH und RDP dorthin ab, denn sie erreicht unter einer Adresse nur einen Rechner.
+
+![Patch-Stand aller Dienststellen](../screenshots/139-sicherheit-patch-stand.png)
+
+**Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore, Wartungsfenster, Sitzungen und Honeypots zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 
 **Neue Dienststelle nur für die Werkbank** (ohne Ticketsystem):
 
-1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
+1. **Neue Dienststelle** wählen und den Namen eingeben. Sie bekommt ein eigenes, leeres Lager und einen eigenen Vault sowie leere Listen für Server und Uptime und trägt den Hinweis *nur Werkbank*. Das Service-Portal kennt sie nicht und ändert sie nicht.
 2. Den ersten Admin eintragen, UHD und andere Rollen als Mitglieder.
 3. Wer dort arbeitet, darf nicht zusätzlich in der Haupt-Dienststelle stehen, sonst sieht die Person die ganze Werkbank.
 
@@ -1192,6 +1230,15 @@ Die Beschränkung gilt für **alle Unterordner und Dokumente** darin. Ein beschr
 
 Wer kein Admin ist, aber die Dokumentation bearbeiten darf, kann Dokumente und Ordner nur dorthin verschieben, wo höchstens dieselben Gruppen Zugriff haben; so wird nichts aus Versehen für mehr Leute sichtbar. Jede Änderung der Ordnerrechte steht im Protokoll (*doc.folder.access*, vorher/nachher).
 
+## Dokumentation je Dienststelle
+
+Jeder Ordner und jedes Dokument gehört zu einer **Dienststelle**. Alles in einem Ordner gehört zur Dienststelle des Ordners. Die Haupt-Dienststelle sieht alle und wählt oben, welche; ändern kann man nur dort, wo man eingetragen ist. Alle anderen sehen nur ihre eigene Dokumentation.
+
+* **Verantwortlich** können nur Personen sein, die an der Dienststelle des Dokuments eingetragen sind. Ohne Person gehen die Erinnerungen an deren Admins.
+* **Übergeben:** Admins, die an beiden Dienststellen eingetragen sind, ändern unter *Eigenschaften* das Feld **Dienststelle**. Die neue Dienststelle sieht dann auch alle früheren Versionen, die alte das Dokument nicht mehr (außer sie ist die Haupt-Dienststelle).
+* **Ordner** bleiben bei ihrer Dienststelle, verschieben lassen sich nur einzelne Dokumente.
+* Die **mitgelieferte Dokumentation** liegt bei der Haupt-Dienststelle. Andere Dienststellen sehen sie nicht; das Benutzerhandbuch kann man ihnen als PDF geben.
+
 ## Mitgelieferte Dokumentation
 
 Der Ordner **Werkbank-Dokumentation** füllt sich von selbst: Beim Start spielt die Werkbank das **Benutzerhandbuch**, die **Installationsanleitung** und die Konzepte (**Informationssicherheits-**, **Datenschutz-**, **Betriebs-**, **Krypto-** sowie **Rollen- und Berechtigungskonzept**) in der Fassung ein, die zum installierten Stand gehört. Sie tragen den Chip **Mitgeliefert**, sind freigegeben und haben die Einstufung aus ihrem Dokumentkopf (ISK und Kryptokonzept *vertraulich*, die übrigen *intern*).
@@ -1244,7 +1291,7 @@ Unter **Links** gibt es zwei Reiter: **Abteilung** mit den gemeinsamen Links fü
 
 ## Abteilungs-Links
 
-Die Abteilungs-Links sehen **alle** Personen mit Zugang zur Werkbank (Admins, User-Help-Desk, Abteilungsleitung) gleich, auf der Seite *Links* und oben auf der Startseite. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
+Jede Dienststelle hat ihre eigenen Abteilungs-Links mit eigenen Kategorien. **Alle** Personen der Dienststelle (Admins, User-Help-Desk, Abteilungsleitung) sehen sie gleich, auf der Seite *Links* und oben auf der Startseite. Wer zur Haupt-Dienststelle gehört, kann oben auch die Links einer anderen ansehen. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** dieser Dienststelle pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
 
 ![Abteilungs-Links](../screenshots/101-links-abteilung.png)
 
@@ -1296,6 +1343,8 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 3. **Postfächer auswählen:** suchen und anhaken.
 4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
 
+**Je Dienststelle:** Adressliste und feste Felder gibt es je Dienststelle einmal. Die Felder sieht nur, wer dort Admin ist, weil ein Kennwort darin stehen kann.
+
 ![CSV-Ersteller](../screenshots/15-csv-ersteller.png)
 
 ## Weitere Werkzeuge
@@ -1333,7 +1382,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 
 ![Whiteboard – Übersicht der Tafeln](../screenshots/66-whiteboard-uebersicht.png)
 
-1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste.
+1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle an der Dienststelle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste. Die Haupt-Dienststelle sieht auch die Tafeln der anderen, zeichnet dort aber nur, wer eingetragen ist.
 2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
 3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
 4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
@@ -1350,7 +1399,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 ![Icons einfügen](../screenshots/94-whiteboard-icons.png)
 
 ::: warning
-Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
+Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle an der Dienststelle mit Whiteboard-Zugriff sichtbar, dazu für die Haupt-Dienststelle. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
 :::
 
 ![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
@@ -1403,6 +1452,8 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
 
+**Je Dienststelle:** Jedes Onboarding gehört zu einer Dienststelle, und jede hat ihre eigenen Vorlagen. Ohne Anpassung gilt die mitgelieferte. Konten legt weiterhin die Haupt-Dienststelle an.
+
 # Offboarding
 
 Unter **Werkzeuge → Offboarding** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*, Standard *Aus*) wird der **Austritt** einer Person abgearbeitet: das Gegenstück zum Onboarding. Ein Offboarding hat zwei Teile:
@@ -1423,7 +1474,7 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 **In der Detailansicht:**
 
 * **Im Lager zurücknehmen** öffnet *Lager → Personen* mit der Person; dort geht die **Sammelrücknahme** mit einer Unterschrift.
-* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
+* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Übertragen werden nur Aufgaben der Dienststellen, an denen beide eingetragen sind; der Rest bleibt in der Liste. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
 * **Konto sperren** (nur Admins) sperrt das Keycloak-Konto und beendet alle Sitzungen, für Werkbank und Service-Portal. Entsperren geht unter *Einstellungen → Nutzer*.
 * Vault-Einträge löschen Admins im **Vault**; andere Rollen sehen nur die Anzahl, keine Namen.
 
@@ -1435,13 +1486,15 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 
 ![Abschließen mit offenen Punkten nur mit Begründung](../screenshots/223-offboarding-abschliessen.png)
 
-**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an alle Admins und an die Person, die das Offboarding angelegt hat.
+**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an die Admins der Dienststelle und der Haupt-Dienststelle und an die Person, die das Offboarding angelegt hat.
 
 **Vorlage:** Unter *Offboarding → Vorlage* passen Admins und Rollen mit *Offboarding: Bearbeiten* die Schritte an; **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf neue Offboardings.
 
 ![Offboarding-Vorlage](../screenshots/225-offboarding-vorlage.png)
 
 **Aufbewahrung:** Abgeschlossene und abgebrochene Offboardings löscht die Werkbank **400 Tage** nach dem Abschluss selbst. Löschen von Hand bleibt Admins vorbehalten.
+
+**Je Dienststelle:** Ein Offboarding gehört zu einer Dienststelle und zeigt nur, was die Person **dort** noch hat; ein Offboarding der Haupt-Dienststelle zeigt alles. Arbeitet jemand an mehreren Dienststellen, startet die Haupt-Dienststelle das Offboarding. Person und Nachfolge wählt man aus den Personen der Dienststelle, nur die Haupt-Dienststelle durchsucht alle Konten. **Konto sperren** erscheint nur für Admins der Haupt-Dienststelle; andere bitten sie darum. Die Vorlage gibt es je Dienststelle.
 
 # Besprechungen
 
@@ -1475,13 +1528,15 @@ Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenh
 
 Die Suche oben findet Titel, Notizen, Punkte und Teilnehmende; die Chips filtern nach Reihe, rechts nach *Entwurf* und *Abgeschlossen*.
 
+**Je Dienststelle:** Jede Besprechung gehört zu einer Dienststelle, ein Folgetermin bleibt bei der seines Vorgängers. Vorgeschlagen werden nur Personen dieser Dienststelle, und übernommene Aufgaben landen auf ihrem Board. Die Haupt-Dienststelle liest alle Besprechungen und ändert nur dort, wo man eingetragen ist. Wurde eine Aufgabe später an eine andere Dienststelle übergeben, steht am Punkt nur *an andere Dienststelle übergeben*.
+
 # Anwesenheit & Vertretung
 
 Unter **Werkzeuge → Anwesenheit & Vertretung** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
 
 ![Anwesenheit & Vertretung: heute, nächste 14 Tage und Monatsübersicht](../screenshots/196-anwesenheit.png)
 
-Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, wer danach), **Heute anwesend** mit allen, die für heute keine Abwesenheit eingetragen haben (mobil Arbeitende getrennt unter *Mobil erreichbar*, die Zahl zählt beide), **Heute nicht da** mit Vertretung, und **Nächste 14 Tage** mit geplanten Abwesenheiten. Darunter die **Monatsübersicht**: eine Zeile je Person, oben die Zeile *Rufbereitschaft*, Wochenenden grau, heute markiert. Mit den Pfeilen den Monat wechseln, **Liste** zeigt dieselben Einträge als Tabelle mit Arbeitstagen. Die Chips der Legende filtern nach Art.
+Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, wer danach), **Heute anwesend** mit allen Personen der gewählten Dienststelle, die für heute keine Abwesenheit eingetragen haben (mobil Arbeitende getrennt unter *Mobil erreichbar*, die Zahl zählt beide), **Heute nicht da** mit Vertretung, und **Nächste 14 Tage** mit geplanten Abwesenheiten. Darunter die **Monatsübersicht**: eine Zeile je Person, oben die Zeile *Rufbereitschaft*, Wochenenden grau, heute markiert. Mit den Pfeilen den Monat wechseln, **Liste** zeigt dieselben Einträge als Tabelle mit Arbeitstagen. Die Chips der Legende filtern nach Art.
 
 **Eintrag anlegen:** **+ Eintrag** oder in der Monatsübersicht auf einen freien Tag einer Person klicken (Person und Datum sind dann vorausgefüllt). Einen bestehenden Balken anklicken zum Ändern oder Löschen. Ein Klick auf eine Person unter *Heute anwesend* öffnet einen neuen Eintrag für heute.
 
@@ -1501,6 +1556,8 @@ Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 * **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in den Freitext.
 * **Heute anwesend** richtet sich nur nach den Einträgen: Feiertage kennt die Werkbank nicht, am Wochenende steht ein Hinweis dabei.
 * Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
+
+**Je Dienststelle:** Die Seite zeigt immer genau eine Dienststelle; wer mehrere sieht, wählt sie oben. Zur Auswahl stehen die Konten dieser Dienststelle, andere Namen lassen sich frei eintragen. Wer an zwei Dienststellen arbeitet, braucht an beiden einen Eintrag. Die Startseite zeigt nur die eigenen Dienststellen.
 
 ![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)
 
@@ -1528,11 +1585,13 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 
 ### Oberflächen am vCenter-Bastion
 
-Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier fest:
+Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier je Person fest, für ganze Rollen unter *Einstellungen → Rollen* (Abschnitt *Infrastruktur je Rolle*):
 
 1. *Einstellungen → Nutzer*, in der Zeile der Person die Spalte der Oberfläche anhaken und bestätigen. Die Person braucht einen Werkbank-Zugang; am eigenen Konto geht es nicht, das übernimmt eine andere Admin-Person.
 2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) unter **Infrastruktur** im Menü. Ein Klick auf die Kachel öffnet sie in einem **neuen Tab**.
 3. Am Bastion meldet sie sich mit Kennwort und zweitem Faktor an, danach im vCenter selbst wie gewohnt.
+
+Steht unter einem Häkchen *über Rolle*, kommt die Oberfläche über die Rolle der Person und lässt sich nur dort abschalten.
 
 Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt *Infrastruktur* oder die Kachel oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
 
@@ -1584,6 +1643,20 @@ Freigeben lassen sich außerdem **Zertifikats-Ablauf** (nur *Lesen*) und **Onboa
 * **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
 * **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.
 * **Onboarding intern: Bearbeiten** erlaubt starten, abhaken und Vorlagen pflegen, Löschen bleibt Admins.
+
+### Infrastruktur je Rolle
+
+Im Abschnitt **Infrastruktur** lassen sich vCenter, ISP, ISP Plus, Proxy und weitere Oberflächen am vCenter-Bastion für User-Help-Desk, Abteilungsleiter und Externe freigeben.
+
+![Infrastruktur je Rolle freigeben](../screenshots/235-rollen-infrastruktur.png)
+
+* Mit **Speichern** bekommen alle Personen der Rolle aus der **Haupt-Dienststelle** den Zugang, auch wer später dazukommt (spätestens nach fünf Minuten). Fehlt der zweite Faktor, wird er bei der nächsten Anmeldung verlangt.
+* **Abschalten** entzieht den Zugang und beendet die Sitzungen. Wer die Oberfläche zusätzlich einzeln bekommen hat, behält sie.
+* Personen anderer Dienststellen bekommen Oberflächen nur einzeln unter *Einstellungen → Nutzer*.
+* Wechselt eine Person die Rolle, gelten die Oberflächen der neuen Rolle. Wird sie Admin, fallen die der alten Rolle weg.
+* **Admins** bekommen Oberflächen nur einzeln durch eine andere Admin-Person (*Einstellungen → Nutzer*). So kann sich niemand selbst freischalten.
+* Meldet die Seite, dass Keycloak noch nicht alles übernommen hat, versucht die Werkbank es alle fünf Minuten erneut. Danach unter *Nutzer* prüfen.
+* „Noch nicht eingerichtet“ heißt: `BASTION_URL` fehlt (Installationsanleitung).
 
 ### Rolle Extern
 

@@ -1,4 +1,5 @@
 /** Demo-Modus: Besprechungen und Anwesenheit & Vertretung (nur im Demo-Build geladen) */
+import { ctx, demoAtSite, demoNewSite } from './demoTaskSites';
 import { demoTasks } from './demoTasks';
 import type { CalEntry, CalKind, Meeting, MeetingItem, MeetingParticipant, MeetingSummary, TaskItem } from './types';
 
@@ -15,21 +16,24 @@ export const DEMO_MEETING_PEOPLE = [
   { sub: 'u3', name: 'Tim Beispiel', role: 'admin' },
   { sub: 'demo-uhd', name: 'Lena Weber', role: 'uhd' },
 ];
+const NORD_PEOPLE = [{ sub: 'p4', name: 'Tom Muster', role: 'admin' }];
+const peopleAt = (site: string | null) => ((site ?? ctx.sites[0]) === 'st1' ? DEMO_MEETING_PEOPLE : (site ?? ctx.sites[0]) === 'st3' ? NORD_PEOPLE : []);
+const subOf = (name: string) => [...DEMO_MEETING_PEOPLE, ...NORD_PEOPLE].find((x) => x.name === name)?.sub ?? null;
 const TASK_PEOPLE = DEMO_MEETING_PEOPLE.filter((p) => ['demo', 'u2', 'u3'].includes(p.sub));
 
 type Stored = Omit<Meeting, 'present' | 'excused' | 'absent' | 'decisions' | 'tasks' | 'tasks_pending' | 'tasks_open' | 'can_reopen' | 'can_create_tasks'> & { created_by_sub: string };
 let seq = 0;
 const nid = () => `dm${++seq}`;
 const p = (name: string, attendance: MeetingParticipant['attendance'], fn = '', sub: string | null = null): MeetingParticipant =>
-  ({ id: nid(), name, person_sub: sub ?? DEMO_MEETING_PEOPLE.find((x) => x.name === name)?.sub ?? null, function: fn, attendance });
+  ({ id: nid(), name, person_sub: sub ?? subOf(name), function: fn, attendance });
 const it = (kind: MeetingItem['kind'], text: string, owner = '', due: number | null = null, task_id: string | null = null): MeetingItem =>
-  ({ id: nid(), kind, text, owner_name: owner, owner_sub: DEMO_MEETING_PEOPLE.find((x) => x.name === owner)?.sub ?? null, due_date: due === null ? null : day(due), task_id });
+  ({ id: nid(), kind, text, owner_name: owner, owner_sub: subOf(owner), due_date: due === null ? null : day(due), task_id });
 const team = (a: MeetingParticipant['attendance'][]) => [
   p('Sabine Hoffmann', a[0]!, 'Abteilungsleitung'), p('Max Beispiel', a[1]!, 'Administration'), p('Lara Muster', a[2]!, 'Administration'),
   p('Tim Beispiel', a[3]!, 'Netzwerk'), p('Lena Weber', a[4]!, 'User-Help-Desk'), p('Jonas Klein', a[5]!, 'Haustechnik'),
 ];
 const base = (o: Partial<Stored> & Pick<Stored, 'title' | 'meeting_date'>): Stored => ({
-  id: nid(), series: '', start_time: null, end_time: null, location: '', chair: '', minute_taker: '', agenda: '', notes: '', status: 'draft', finalized_at: null, finalized_by: '',
+  id: nid(), site_id: 'st1', series: '', start_time: null, end_time: null, location: '', chair: '', minute_taker: '', agenda: '', notes: '', status: 'draft', finalized_at: null, finalized_by: '',
   version: 1, created_by: 'Sabine Hoffmann', created_by_sub: 'demo-lead', created_at: ago(60 * 24 * 3), updated_by: 'Sabine Hoffmann', updated_at: ago(30), participants: [], items: [], ...o,
 });
 
@@ -62,6 +66,9 @@ let MEETINGS: Stored[] = [
   base({ title: 'Abteilungsrunde IT', series: 'Abteilungsrunde IT', meeting_date: day(-14), start_time: '09:00', end_time: '10:00', location: 'Besprechungsraum 2.14', chair: 'Sabine Hoffmann',
     status: 'final', finalized_at: ago(60 * 24 * 14), finalized_by: 'Sabine Hoffmann', participants: team(['present', 'present', 'excused', 'present', 'present', 'present']),
     items: [it('decision', 'Keycloak-Update auf 26.5 im Januar.')] }),
+  base({ title: 'Runde Außenstelle Nord', series: 'Runde Außenstelle', site_id: 'st3', meeting_date: day(2), start_time: '10:00', end_time: '10:30', location: 'Leitstelle', chair: 'Tom Muster', created_by: 'Tom Muster', created_by_sub: 'p4',
+    agenda: '1. Umzug Dateiablage\n2. Zertifikat Leitstellen-Anwendung', participants: [p('Tom Muster', 'open', 'Administration'), p('Kim Nord', 'open', 'Leitstelle')],
+    items: [it('task', 'Termin für den Umzug der Dateiablage abstimmen', 'Tom Muster', 6)] }),
 ];
 
 const taskOf = (id: string | null | undefined): TaskItem | null => {
@@ -74,7 +81,7 @@ const withTask = (i: MeetingItem): MeetingItem => {
 };
 const summary = (m: Stored): MeetingSummary => {
   const items = m.items.map(withTask);
-  return { ...m, participants: m.participants.length, present: m.participants.filter((x) => x.attendance === 'present').length,
+  return { ...m, site_name: demoNewSite(m.site_id).site_name, participants: m.participants.length, present: m.participants.filter((x) => x.attendance === 'present').length,
     excused: m.participants.filter((x) => x.attendance === 'excused').length, absent: m.participants.filter((x) => x.attendance === 'absent').length,
     decisions: items.filter((i) => i.kind === 'decision').length, tasks: items.filter((i) => i.kind === 'task').length,
     tasks_pending: items.filter((i) => i.kind === 'task' && !i.task_id).length, tasks_open: items.filter((i) => i.kind === 'task' && i.task_id && i.task_status !== 'done').length };
@@ -83,8 +90,8 @@ const detail = (m: Stored, role: string): Meeting => {
   const { created_by_sub, ...rest } = m;
   return { ...summary(m), ...rest, items: m.items.map(withTask), participants: m.participants, can_reopen: role === 'admin' || created_by_sub === SUB[role], can_create_tasks: role === 'admin' } as unknown as Meeting;
 };
-const byId = (id: string) => { const m = MEETINGS.find((x) => x.id === id); if (!m) throw new Error('Nicht gefunden'); return m; };
-const sorted = () => [...MEETINGS].sort((a, b) => b.meeting_date.localeCompare(a.meeting_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
+const byId = (id: string) => { const m = demoAtSite(MEETINGS).find((x) => x.id === id); if (!m) throw new Error('Nicht gefunden'); return m; };
+const sorted = (site: string | null = null) => demoAtSite(MEETINGS, site).sort((a, b) => b.meeting_date.localeCompare(a.meeting_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
 const err = (msg: string) => { throw new Error(msg); };
 
 function toTasks(m: Stored, only: string | null, b: Record<string, unknown>) {
@@ -92,7 +99,7 @@ function toTasks(m: Stored, only: string | null, b: Record<string, unknown>) {
   for (const i of m.items.filter((x) => x.kind === 'task' && !x.task_id && (!only || x.id === only))) {
     const assignee = b['assignee_sub'] !== undefined ? b['assignee_sub'] : TASK_PEOPLE.some((x) => x.sub === i.owner_sub) ? i.owner_sub : null;
     const t = demoTasks('POST', '/api/tasks', new URLSearchParams(), {
-      title: i.text.split('\n')[0]!.slice(0, 200), priority: b['priority'] ?? 'normal', due_date: i.due_date, project_id: b['project_id'] ?? null, labels: ['Besprechung'], assignee_sub: assignee,
+      title: i.text.split('\n')[0]!.slice(0, 200), priority: b['priority'] ?? 'normal', due_date: i.due_date, project_id: b['project_id'] ?? null, site_id: m.site_id, labels: ['Besprechung'], assignee_sub: assignee,
       description: `Aus der Besprechung „${m.title}“ vom ${m.meeting_date.split('-').reverse().join('.')}.\n\n${i.text}`,
     }) as TaskItem;
     i.task_id = t.id;
@@ -105,17 +112,18 @@ export function demoMeetings(method: string, path: string, query: URLSearchParam
   const b = (body ?? {}) as Record<string, unknown>;
   if (path === '/api/meetings' && method === 'GET') {
     const q = (query.get('q') ?? '').toLowerCase();
-    return sorted().filter((m) => !q || [m.title, m.series, m.location, m.notes, m.agenda, ...m.items.map((i) => i.text), ...m.participants.map((x) => x.name)].some((s) => s.toLowerCase().includes(q))).map(summary);
+    return sorted(query.get('site')).filter((m) => !q || [m.title, m.series, m.location, m.notes, m.agenda, ...m.items.map((i) => i.text), ...m.participants.map((x) => x.name)].some((s) => s.toLowerCase().includes(q))).map(summary);
   }
   if (path === '/api/meetings/meta') {
-    return { series: [...new Set(sorted().map((m) => m.series).filter(Boolean))], people: DEMO_MEETING_PEOPLE, can_create_tasks: role === 'admin', task_people: role === 'admin' ? TASK_PEOPLE : [],
-      projects: role === 'admin' ? [{ id: 'pj-backup', name: 'Backup-Härtung', color: 'blue' }, { id: 'pj-patch', name: 'Patchday Dezember', color: 'teal' }] : [] };
+    return { series: [...new Set(sorted(query.get('site')).map((m) => m.series).filter(Boolean))], people: peopleAt(query.get('site')), can_create_tasks: role === 'admin', task_people: role !== 'admin' ? [] : (query.get('site') ?? ctx.sites[0]) === 'st1' ? TASK_PEOPLE : peopleAt(query.get('site')),
+      projects: role === 'admin' && (query.get('site') ?? ctx.sites[0]) === 'st1' ? [{ id: 'pj-backup', name: 'Backup-Härtung', color: 'blue' }, { id: 'pj-patch', name: 'Patchday Dezember', color: 'teal' }] : [] };
   }
   if (path === '/api/meetings' && method === 'POST') {
     const m = base({ title: String(b['title']), meeting_date: String(b['meeting_date']), series: String(b['series'] ?? ''), start_time: (b['start_time'] as string) || null,
       end_time: (b['end_time'] as string) || null, location: String(b['location'] ?? ''), created_by: ME[role] ?? 'Max Beispiel', created_by_sub: SUB[role] ?? 'demo', created_at: new Date().toISOString(),
       updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() });
     const prev = b['follow_up_of'] ? byId(String(b['follow_up_of'])) : null;
+    m.site_id = prev?.site_id ?? demoNewSite(b['site_id']).site_id;
     if (prev) {
       m.participants = prev.participants.map((x) => ({ ...x, id: nid(), attendance: 'open' }));
       m.items = prev.items.filter((i) => i.kind === 'task' && (!i.task_id || taskOf(i.task_id)?.status !== 'done')).map((i) => ({ ...i, id: nid() }));
@@ -159,7 +167,7 @@ export function demoMeetings(method: string, path: string, query: URLSearchParam
 // ---------------------------------------------------------------- Anwesenheit & Vertretung
 let calSeq = 0;
 const e = (kind: CalKind, person_name: string, from: number, to: number, o: Partial<CalEntry> = {}): CalEntry => ({
-  id: `cal${++calSeq}`, kind, person_name, person_sub: DEMO_MEETING_PEOPLE.find((x) => x.name === person_name)?.sub ?? null, start_date: day(from), end_date: day(to),
+  id: `cal${++calSeq}`, site_id: 'st1', kind, person_name, person_sub: subOf(person_name), start_date: day(from), end_date: day(to),
   deputy_name: '', deputy_sub: null, contact: '', note: '', created_by: 'Sabine Hoffmann', created_at: ago(60 * 24 * 5), updated_by: 'Sabine Hoffmann', updated_at: ago(60 * 24 * 5), ...o,
 });
 let CAL: CalEntry[] = [
@@ -175,6 +183,9 @@ let CAL: CalEntry[] = [
   e('mobil', 'Tim Beispiel', 1, 1),
   e('persoenlich', 'Jonas Klein', 0, 1),
   e('persoenlich', 'Lena Weber', 9, 10, { deputy_name: 'Jonas Klein' }),
+  e('rufbereitschaft', 'Tom Muster', -1, 5, { site_id: 'st3', contact: 'Bereitschaftshandy Nord 0170 7654321', created_by: 'Tom Muster' }),
+  e('mobil', 'Kim Nord', 0, 0, { site_id: 'st3', created_by: 'Tom Muster' }),
+  e('persoenlich', 'Tom Muster', 6, 9, { site_id: 'st3', deputy_name: 'Kim Nord', created_by: 'Tom Muster' }),
 ];
 const AWAY: CalKind[] = ['persoenlich', 'dienstlich'];
 const same = (a: { person_sub: string | null; person_name: string }, b: { person_sub: string | null; person_name: string }) =>
@@ -185,18 +196,18 @@ export function demoTeamCalendar(method: string, path: string, query: URLSearchP
   const b = (body ?? {}) as CalEntry;
   if (path === '/api/team-calendar' && method === 'GET') {
     const from = query.get('from') ?? day(-30); const to = query.get('to') ?? day(60);
-    return CAL.filter((x) => x.start_date <= to && x.end_date >= from).sort((a, c) => a.start_date.localeCompare(c.start_date));
+    return demoAtSite(CAL, query.get('site')).filter((x) => x.start_date <= to && x.end_date >= from).sort((a, c) => a.start_date.localeCompare(c.start_date));
   }
   if (path === '/api/team-calendar/people') {
-    const names = new Map<string, { sub: string | null; name: string }>(DEMO_MEETING_PEOPLE.map((x) => [x.name.toLowerCase(), { sub: x.sub, name: x.name }]));
-    for (const x of CAL) if (!names.has(x.person_name.toLowerCase())) names.set(x.person_name.toLowerCase(), { sub: null, name: x.person_name });
+    const names = new Map<string, { sub: string | null; name: string }>(peopleAt(query.get('site')).map((x) => [x.name.toLowerCase(), { sub: x.sub, name: x.name }]));
+    for (const x of demoAtSite(CAL, query.get('site'))) if (!names.has(x.person_name.toLowerCase())) names.set(x.person_name.toLowerCase(), { sub: null, name: x.person_name });
     return [...names.values()].sort((a, c) => a.name.localeCompare(c.name, 'de'));
   }
   const save = (id: string | null) => {
     if (b.end_date < b.start_date) err('Das Ende liegt vor dem Beginn.');
     const away = AWAY.includes(b.kind);
     const x: CalEntry = { ...(id ? CAL.find((c) => c.id === id)! : e(b.kind, b.person_name, 0, 0)), ...b, id: id ?? `cal${++calSeq}`,
-      person_sub: DEMO_MEETING_PEOPLE.find((q) => q.name.toLowerCase() === b.person_name.trim().toLowerCase())?.sub ?? null,
+      person_sub: subOf(b.person_name.trim()), site_id: id ? CAL.find((c) => c.id === id)!.site_id : demoNewSite(b.site_id).site_id,
       deputy_name: away ? b.deputy_name ?? '' : '', deputy_sub: away ? b.deputy_sub ?? null : null, contact: b.kind === 'rufbereitschaft' ? b.contact ?? '' : '',
       updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() };
     if (x.kind !== 'rufbereitschaft') {

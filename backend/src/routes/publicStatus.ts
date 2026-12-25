@@ -40,8 +40,8 @@ async function loadSettings(pool: pg.Pool): Promise<Settings> {
 
 /** Baut die öffentliche Antwort. draft = Vorschau mit ungespeicherten Änderungen. */
 async function buildStatus(pool: pg.Pool, settings: Settings, fallbackTitle: string, draft?: ServiceDraft[]) {
-  const all = await pool.query<{ id: string; name: string | null; group_name: string; public_order: number; status: string }>(
-    'SELECT id, public_name AS name, public_group AS group_name, public_order, status FROM monitors');
+  const all = await pool.query<{ id: string; name: string | null; group_name: string; public_order: number; status: string; site_id: string }>(
+    'SELECT id, public_name AS name, public_group AS group_name, public_order, status, site_id FROM monitors');
   const overrides = new Map((draft ?? []).map((d) => [d.id, d]));
   const services = all.rows
     .map((m) => { const d = overrides.get(m.id); return d ? { ...m, name: d.public_name, group_name: d.public_group, public_order: d.public_order } : m; })
@@ -71,16 +71,18 @@ async function buildStatus(pool: pg.Pool, settings: Settings, fallbackTitle: str
   const worst = items.some((s) => s.status === 'down') ? 'down' : items.some((s) => s.status === 'degraded') ? 'degraded'
     : items.some((s) => s.status === 'maintenance') ? 'maintenance' : 'up';
   // Angekündigte und laufende Wartungen – nur mit öffentlichen Dienstnamen
-  const publicName = new Map(services.map((s) => [s.id, s.name]));
-  const mw = await pool.query<{ title: string; description: string; starts_at: Date; ends_at: Date; all_monitors: boolean; monitor_ids: string[] }>(
-    `SELECT title, description, starts_at, ends_at, all_monitors, monitor_ids FROM maintenance_windows
+  const mw = await pool.query<{ title: string; description: string; starts_at: Date; ends_at: Date; all_monitors: boolean; monitor_ids: string[]; site_id: string }>(
+    `SELECT title, description, starts_at, ends_at, all_monitors, monitor_ids, site_id FROM maintenance_windows
       WHERE public AND cancelled_at IS NULL AND ends_at > now() AND starts_at < now() + make_interval(hours => announce_hours)
       ORDER BY starts_at LIMIT 10`);
   const maintenances = mw.rows.map((w) => {
-    const names = w.all_monitors ? [] : w.monitor_ids.map((id) => publicName.get(id)).filter((n): n is string => !!n);
+    // „Alle Monitore“ meint die der Dienststelle: nur „alle Dienste“, wenn auf der Seite keine andere vorkommt
+    const hit = services.filter((s) => s.site_id === w.site_id && (w.all_monitors || w.monitor_ids.includes(s.id)));
+    const allServices = w.all_monitors && hit.length === services.length;
+    const names = allServices ? [] : hit.map((s) => s.name);
     return { title: w.title, description: w.description, startsAt: w.starts_at.toISOString(), endsAt: w.ends_at.toISOString(),
-      active: w.starts_at.getTime() <= Date.now(), allServices: w.all_monitors, services: names };
-  }).filter((w) => w.allServices || w.services.length > 0);
+      active: w.starts_at.getTime() <= Date.now(), allServices, services: names };
+  }).filter((w) => (w.allServices && services.length > 0) || w.services.length > 0);
   return {
     title: settings.title || fallbackTitle, intro: settings.intro, notice: settings.notice, noticeLevel: settings.notice_level, contact: settings.contact,
     showBars: settings.show_bars, showPercent: settings.show_percent,

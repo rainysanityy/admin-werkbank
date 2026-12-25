@@ -41,11 +41,10 @@ interface NewItem {
 const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false, siteId: '' };
 
 function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; onClose: () => void; onSaved: () => void }) {
-  const { me } = useAuth();
   const [n, setN] = useState<NewItem>(EMPTY);
   const [certMode, setCertMode] = useState<'p12' | 'pem'>('p12');
   const { busy, error, save, setError } = useSaver();
-  const hosts = useApi(() => (open && me.main ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
+  const hosts = useApi(() => (open ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
   useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
@@ -98,7 +97,7 @@ function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites
           <input id="v-url" className="input mono" value={n.url} onChange={(e) => set('url', e.target.value)} /></div>
         <div className="field"><label htmlFor="v-host">Zugehöriger Server</label>
           <select id="v-host" className="select" value={n.host_id} onChange={(e) => set('host_id', e.target.value)}>
-            <option value="">– keiner –</option>{(hosts.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.hostname} ({h.ip})</option>)}</select></div>
+            <option value="">– keiner –</option>{(hosts.data ?? []).filter((h) => h.site_id === siteId).map((h) => <option key={h.id} value={h.id}>{h.hostname} ({h.ip})</option>)}</select></div>
       </div>
       {n.kind === 'password' ? (
         <div className="field"><label htmlFor="v-pw">Kennwort</label>
@@ -155,12 +154,11 @@ const FIELD_LABEL: Record<string, string> = { publicKey: 'Öffentlicher Schlüss
 
 /** Eintrag nachträglich ändern: Metadaten; Kennwort bzw. Notiz-Inhalt nur ersetzen (das alte wird nie angezeigt) */
 function EditItemDialog({ item, onClose }: { item: VaultItem; onClose: (changed: boolean) => void }) {
-  const { me } = useAuth();
   const [f, setF] = useState({ name: item.name, username: item.username, url: item.url, host_id: item.host_id ?? '', tags: item.tags.join(', '), description: item.description });
   const [replace, setReplace] = useState(false);
   const [newSecret, setNewSecret] = useState('');
   const { busy, error, save } = useSaver();
-  const hosts = useApi(() => (me.main ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), []);
+  const hosts = useApi(() => api.get<HostItem[]>('/api/hosts', { site: item.site_id }), []);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const secretKind = item.kind === 'password' ? 'password' : item.kind === 'note' ? 'text' : null;
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { HostItem, MonitorInput, MonitorKind } from '../api/types';
+import { useAuth } from '../auth/AuthProvider';
+import { defaultTarget, SiteSelect, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, Segmented, useApi, useSaver } from '../components/ui';
 
@@ -20,12 +22,16 @@ const KIND_HINT: Record<MonitorKind, string> = {
 export function MonitorForm({ open, initial, id, onClose, onSaved }: {
   open: boolean; initial?: MonitorInput; id?: string; onClose: () => void; onSaved: (id?: string) => void;
 }) {
+  const sites = useSites('uptime');
+  const { me } = useAuth();
   const [m, setM] = useState<MonitorInput>(initial ?? EMPTY_MONITOR);
   const { busy, error, save, setError } = useSaver();
   const hosts = useApi(() => (open ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
   useEffect(() => {
-    if (open) { setM(initial ? { ...initial, public_name: initial.public_name ?? null, public_group: initial.public_group ?? '' } : EMPTY_MONITOR); setError(null); }
-  }, [open, initial, setError]);
+    if (open) { setM(initial ? { ...initial, public_name: initial.public_name ?? null, public_group: initial.public_group ?? '' } : { ...EMPTY_MONITOR, site_id: defaultTarget(sites) }); setError(null); }
+  }, [open, initial, setError]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ein Monitor gehört zur Dienststelle seines Servers, deshalb stehen nur deren Server zur Wahl
+  const hostChoices = (hosts.data ?? []).filter((h) => !m.site_id || h.site_id === m.site_id);
   const set = <K extends keyof MonitorInput>(k: K, v: MonitorInput[K]) => setM((x) => ({ ...x, [k]: v }));
   const needsPort = m.kind === 'tcp' || m.kind === 'tls';
 
@@ -47,6 +53,7 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
         options={[{ value: 'http', label: 'HTTP(S)' }, { value: 'tcp', label: 'TCP-Port' }, { value: 'ping', label: 'Ping' }, { value: 'tls', label: 'Zertifikat' }]} />
       <p className="body-s muted mt-0">{KIND_HINT[m.kind]}</p>
       <div className="form-grid two">
+        <SiteSelect page="uptime" id="m-site" value={m.site_id ?? ''} onChange={(v) => setM((x) => ({ ...x, site_id: v, host_id: null }))} />
         <div className="field"><label htmlFor="m-name">Name <span className="req">*</span></label>
           <input id="m-name" className="input" value={m.name} onChange={(e) => set('name', e.target.value)} placeholder="z. B. Mailserver SMTP" /></div>
         <div className="field"><label htmlFor="m-group">Gruppe</label>
@@ -84,7 +91,7 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
         <div className="field"><label htmlFor="m-host">Zugehöriger Server</label>
           <select id="m-host" className="select" value={m.host_id ?? ''} onChange={(e) => set('host_id', e.target.value || null)}>
             <option value="">– keiner –</option>
-            {(hosts.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.hostname} ({h.ip})</option>)}
+            {hostChoices.map((h) => <option key={h.id} value={h.id}>{h.hostname} ({h.ip})</option>)}
           </select></div>
       </div>
       {m.kind === 'http' || m.kind === 'tls' ? (
@@ -92,7 +99,8 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
           Zertifikatskette prüfen (aus nur für Testsysteme mit selbstsigniertem Zertifikat)</label>
       ) : null}
       <label className="checkbox"><input type="checkbox" className="switch" checked={m.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Prüfung aktiv</label>
-      <fieldset className="public-box">
+      {/* Die Statusseite gehört der Haupt-Dienststelle: nur deren Admins veröffentlichen Dienste */}
+      {me.role === 'admin' && me.main ? <fieldset className="public-box">
         <legend className="label-l"><Icon name="world" size={18} /> Öffentliche Statusseite</legend>
         <label className="checkbox"><input type="checkbox" className="switch" checked={m.public_name !== null}
           onChange={(e) => setM((x) => ({ ...x, public_name: e.target.checked ? (x.public_name ?? x.name) : null }))} />
@@ -106,7 +114,7 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
           </div>
         ) : null}
         <p className="body-s muted mt-0">Dort erscheinen nur dieser Name, die Gruppe, der Status (in Betrieb, gestört, Ausfall, Wartung) und die Verfügbarkeit der letzten 30 Tage. Ziel, Port, Meldungen und Antwortzeiten bleiben intern.</p>
-      </fieldset>
+      </fieldset> : null}
       <div className="field"><label htmlFor="m-notes">Notizen (z. B. Ansprechpartner, Wiederanlauf)</label>
         <textarea id="m-notes" className="textarea" value={m.notes} onChange={(e) => set('notes', e.target.value)} /></div>
     </Dialog>

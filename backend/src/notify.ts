@@ -4,7 +4,7 @@ import { PATCH_NOTICE_SQL } from './routes/patches.js';
 import { DOC_REVIEW_SQL } from './routes/docs.js';
 import { CERT_SQL, certLink, certStep } from './routes/certs.js';
 import type { DbClient } from './db.js';
-import { vaultAudience } from './sites.js';
+import { siteAndMain, vaultAudience } from './sites.js';
 import { cleanLine, cleanText } from './util.js';
 
 export type Audience = 'admin' | `stock:${string}` | `site:${string}` | `main:${string}` | `user:${string}`;
@@ -40,6 +40,13 @@ export async function notify(db: DbClient, n: Notice): Promise<void> {
   );
 }
 
+/** Hinweis zu einer Dienststelle: an ihre Admins und die der Haupt-Dienststelle (wer zu beiden gehört, bekommt ihn einmal). */
+export async function notifySite(db: DbClient, siteId: string, n: Omit<Notice, 'audience'>): Promise<void> {
+  for (const audience of siteAndMain(siteId)) {
+    await notify(db, { ...n, audience, dedupeKey: n.dedupeKey && audience.startsWith('main:') ? `${n.dedupeKey}:main` : n.dedupeKey });
+  }
+}
+
 /** Zielgruppen, die eine Person sieht (Hinweise je Dienststelle: siteAudiences und stockAudiences in sites.ts) */
 /** „admin“ meint die ganze Werkbank (Server, Monitore, Anmeldungen) und geht deshalb nur an Admins der Haupt-Dienststelle. */
 export function audiencesFor(user: { role: string; username: string; main: boolean }): string[] {
@@ -64,22 +71,22 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
   let count = 0;
   if (opts.patches) {
     const week = isoWeek(new Date());
-    const rows = await db.query<{ id: string; hostname: string; updates_security: number | null; reboot_required: boolean | null; overdue: boolean; stale: boolean }>(
+    const rows = await db.query<{ id: string; site_id: string; hostname: string; updates_security: number | null; reboot_required: boolean | null; overdue: boolean; stale: boolean }>(
       PATCH_NOTICE_SQL, [opts.patches.securityDays, opts.patches.staleHours]);
     for (const h of rows.rows) {
       if (h.overdue) {
-        await notify(db, { audience: 'admin', kind: 'patch.security', severity: 'error',
+        await notifySite(db, h.site_id, { kind: 'patch.security', severity: 'error',
           title: `${h.hostname}: ${h.updates_security} Sicherheitsupdate${h.updates_security === 1 ? '' : 's'} seit über ${opts.patches.securityDays} Tagen offen`,
           link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:sec:${h.id}:${week}` });
         count++;
       }
       if (h.reboot_required) {
-        await notify(db, { audience: 'admin', kind: 'patch.reboot', severity: 'warning', title: `${h.hostname}: Neustart nötig (Kernel oder Bibliotheken aktualisiert)`,
+        await notifySite(db, h.site_id, { kind: 'patch.reboot', severity: 'warning', title: `${h.hostname}: Neustart nötig (Kernel oder Bibliotheken aktualisiert)`,
           link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:reboot:${h.id}:${week}` });
         count++;
       }
       if (h.stale) {
-        await notify(db, { audience: 'admin', kind: 'patch.stale', severity: 'warning', title: `${h.hostname}: Patch-Agent meldet sich nicht (über ${opts.patches.staleHours} h)`,
+        await notifySite(db, h.site_id, { kind: 'patch.stale', severity: 'warning', title: `${h.hostname}: Patch-Agent meldet sich nicht (über ${opts.patches.staleHours} h)`,
           link: `/sicherheit/patches?host=${h.id}`, dedupeKey: `patch:stale:${h.id}:${week}` });
         count++;
       }
@@ -93,24 +100,25 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
   for (const c of certs.rows) {
     const step = certStep(c.days);
     if (!step) continue;
-    await notify(db, {
-      // Vault-Zertifikate: nur die Admins der Dienststelle (hat sie keine, die der Haupt-Dienststelle)
-      audience: c.source === 'vault' ? await vaultAudience(db, c.id) : 'admin', kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
+    // Vault-Zertifikate: nur die Admins der Dienststelle (hat sie keine, die der Haupt-Dienststelle)
+    for (const audience of c.source === 'vault' ? [await vaultAudience(db, c.id)] : siteAndMain(c.site_id!)) await notify(db, {
+      audience, kind: 'cert.expiring', severity: c.days <= 7 ? 'error' : 'warning',
       title: c.days < 0 ? `Zertifikat abgelaufen: ${c.name}` : `Zertifikat läuft in ${c.days} Tag${c.days === 1 ? '' : 'en'} ab: ${c.name}`,
       body: c.source === 'vault' ? `Eintrag im Vault (${c.site_name})` : c.source === 'monitor' ? 'Gesehen bei einer TLS-Prüfung' : `RDP-Zertifikat von ${c.host_name ?? 'Server'}`,
       link: certLink(c),
-      dedupeKey: `cert:${c.source}:${c.id}:${step}`,
+      dedupeKey: `cert:${c.source}:${c.id}:${step}${audience.startsWith('main:') ? ':main' : ''}`,
     });
     count++;
   }
-  // Doku-Wiedervorlage: an die verantwortliche Person (Konto), sonst an alle Admins; 7 Tage vorher einmal, ab Fälligkeit wöchentlich
-  const reviews = await db.query<{ id: string; title: string; due: string; days: number; owner_username: string | null }>(DOC_REVIEW_SQL);
+  // Doku-Wiedervorlage: an die verantwortliche Person (Konto), sonst an die Admins der Dienststelle; 7 Tage vorher einmal, ab Fälligkeit wöchentlich
+  const reviews = await db.query<{ id: string; title: string; due: string; days: number; site_id: string; owner_username: string | null }>(DOC_REVIEW_SQL);
   for (const d of reviews.rows) {
     const soon = d.days > 0;
-    await notify(db, { audience: d.owner_username ? `user:${d.owner_username}` : 'admin', kind: 'doc.review', severity: soon ? 'info' : 'warning',
+    const n = { kind: 'doc.review' as const, severity: soon ? 'info' as const : 'warning' as const,
       title: soon ? `Dokument in ${d.days} Tag${d.days === 1 ? '' : 'en'} überprüfen: ${d.title}` : `Dokument überprüfen: ${d.title}`,
       body: soon ? `Nächste Überprüfung am ${d.due.split('-').reverse().join('.')}.` : 'Die Wiedervorlage ist fällig.',
-      link: `/werkzeuge/doku/${d.id}`, dedupeKey: soon ? `doc:review-soon:${d.id}:${d.due}` : `doc:review:${d.id}:${d.due}:${isoWeek(new Date())}` });
+      link: `/werkzeuge/doku/${d.id}`, dedupeKey: soon ? `doc:review-soon:${d.id}:${d.due}` : `doc:review:${d.id}:${d.due}:${isoWeek(new Date())}` };
+    await (d.owner_username ? notify(db, { ...n, audience: `user:${d.owner_username}` }) : notifySite(db, d.site_id, n));
     count++;
   }
   // Lager: an die Leute der Dienststelle (hat sie keine, an die Haupt-Dienststelle)

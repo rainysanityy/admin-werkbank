@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { CertEntry, HostProfile as Profile, ProfileSession } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
+import { useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
 import { ErrorBanner, PageLoader, StatusChip, StatusDot, useApi } from '../components/ui';
 import { ENV_LABEL, fmtDate, fmtDateTime, fmtPct, fmtRelative, HOST_KIND_LABEL, KIND_LABEL } from '../util/format';
@@ -65,6 +66,7 @@ export default function HostProfile() {
   const nav = useNavigate();
   const { me } = useAuth();
   const admin = me.role === 'admin';
+  const sites = useSites('server');
   const { data, error, reload } = useApi(() => api.get<Profile>(`/api/hosts/${id}/profile`), [id]);
   const [edit, setEdit] = useState(false);
   useDetailTitle(data?.host.hostname);
@@ -92,8 +94,8 @@ export default function HostProfile() {
           </div>
         </div>
         <div className="row wrap">
-          {admin && win ? <button className="btn filled" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> Remotedesktop</button> : null}
-          {admin ? <button className={`btn ${win ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
+          {admin && win && sites.canEdit(h.site_id) ? <button className="btn filled" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> Remotedesktop</button> : null}
+          {admin && sites.canEdit(h.site_id) ? <button className={`btn ${win ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
           <button className="btn outlined" onClick={() => setEdit(true)}><Icon name="edit" size={20} /> Stammdaten</button>
         </div>
       </div>
@@ -188,9 +190,10 @@ export default function HostProfile() {
           <Section icon="dns" title="Stammdaten">
             <dl className="profile-facts one">
               <Fact label="Zweck">{h.purpose}</Fact>
+              {sites.sites.length > 1 ? <Fact label="Dienststelle">{h.site_name}</Fact> : null}
               <Fact label="Netz">{h.subnet_id ? <Link to={`/inventar/netze/${h.subnet_id}`}>{h.subnet_name}</Link> : null}{h.vlan ? <span className="muted"> · VLAN {h.vlan}</span> : null}</Fact>
               <Fact label="MAC-Adresse"><span className="mono">{h.mac}</span></Fact>
-              <Fact label="Standort">{h.location}</Fact>
+              <Fact label="Ort">{h.location}</Fact>
               <Fact label="Verantwortlich">{h.responsible}</Fact>
               {h.tags.length ? <Fact label="Schlagwörter">{h.tags.map((t) => <span key={t} className="tag">{t}</span>)}</Fact> : null}
               {h.notes ? <Fact label="Notizen"><span className="pre-wrap">{h.notes}</span></Fact> : null}

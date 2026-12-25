@@ -9,6 +9,7 @@ import { api } from '../api/client';
 import type { OnbOwner, OnbPhase, OnbRole, OnbStep, OnbTemplate, OnbTemplateStep, Onboarding } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, useOneSite, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
 
@@ -78,13 +79,17 @@ function Tabs() {
 // ---------------------------------------------------------------- Anlegen
 function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => void; preset: { name: string; username: string; role: OnbRole } }) {
   const nav = useNavigate();
+  const sites = useSites('onboarding');
+  const [site, setSite] = useState('');
   const [f, setF] = useState({ person_name: '', username: '', role: 'uhd' as OnbRole, start_date: today(), mentor: '', note: '' });
   const { busy, error, save, setError } = useSaver();
-  useEffect(() => { if (open) { setF({ person_name: preset.name, username: preset.username, role: preset.role, start_date: today(), mentor: '', note: '' }); setError(null); } }, [open, preset.name, preset.username, preset.role, setError]);
+  useEffect(() => { if (open) { setF({ person_name: preset.name, username: preset.username, role: preset.role, start_date: today(), mentor: '', note: '' }); setSite(defaultTarget(sites)); setError(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, preset.name, preset.username, preset.role, setError]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async () => {
     let id = '';
-    if (await save(async () => { id = (await api.post<{ id: string }>('/api/onboarding', f)).id; }, 'Onboarding gestartet')) nav(`/werkzeuge/onboarding/${id}`);
+    if (await save(async () => { id = (await api.post<{ id: string }>('/api/onboarding', { ...f, ...(site ? { site_id: site } : {}) })).id; }, 'Onboarding gestartet')) nav(`/werkzeuge/onboarding/${id}`);
   };
   return (
     <Dialog open={open} title="Onboarding starten" onClose={onClose}
@@ -99,6 +104,7 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
         ))}
       </div>
       <div className="form-grid two">
+        <SiteSelect page="onboarding" id="onb-site" value={site} onChange={setSite} />
         <div className="field"><label htmlFor="onb-name">Name <span className="req">*</span></label><input id="onb-name" className="input" maxLength={120} value={f.person_name} onChange={set('person_name')} autoFocus /></div>
         <div className="field"><label htmlFor="onb-start">Erster Arbeitstag <span className="req">*</span></label><input id="onb-start" className="input" type="date" value={f.start_date} onChange={set('start_date')} /></div>
         <div className="field"><label htmlFor="onb-user">Anmeldename (optional)</label><input id="onb-user" className="input mono" maxLength={120} value={f.username} onChange={set('username')} placeholder="vorname.nachname" />
@@ -111,7 +117,7 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
 }
 
 // ---------------------------------------------------------------- Übersicht
-function OnbCard({ o }: { o: Onboarding }) {
+function OnbCard({ o, showSite }: { o: Onboarding; showSite: boolean }) {
   const p = pct(o);
   return (
     <Link to={`/werkzeuge/onboarding/${o.id}`} className={`onb-card ${ROLE[o.role].cls}${o.status !== 'active' ? ' closed' : ''}`}>
@@ -124,7 +130,8 @@ function OnbCard({ o }: { o: Onboarding }) {
         <ProgressRing value={p} size={58} stroke={6} />
       </div>
       <div className="body-s muted onb-card-meta"><Icon name="calendar" size={16} /> {fmtDate(o.start_date)} · {o.status === 'active' ? startText(o.start_date) : o.status === 'done' ? 'abgeschlossen' : 'abgebrochen'}
-        {o.mentor ? <> · <Icon name="users_group" size={16} /> {o.mentor}</> : null}</div>
+        {o.mentor ? <> · <Icon name="users_group" size={16} /> {o.mentor}</> : null}
+        {showSite ? <> · <Icon name="map_pin" size={16} /> {o.site_name}</> : null}</div>
       {o.phases ? <PhaseBar phases={o.phases} /> : null}
       {o.status === 'active' && o.next ? (
         <div className="onb-next"><span className="body-s muted onb-next-label">Als Nächstes</span><span className="body-s">{o.next.title}</span>
@@ -135,10 +142,12 @@ function OnbCard({ o }: { o: Onboarding }) {
 }
 
 export function OnboardingList() {
+  const sites = useSites('onboarding');
+  const { me } = useAuth();
   const [sp, setSp] = useSearchParams();
   const [status, setStatus] = useState<'active' | 'closed'>('active');
-  const list = useApi(() => api.get<Onboarding[]>('/api/onboarding', { status }), [status]);
-  const canEdit = useCanEdit('onboarding');
+  const list = useApi(() => api.get<Onboarding[]>('/api/onboarding', { status, ...sites.query }), [status, sites.site]);
+  const canEdit = sites.canCreate;
   const [open, setOpen] = useState(!!sp.get('neu') && canEdit);
   const preset = { name: sp.get('name') ?? '', username: sp.get('neu') ?? '', role: (['admin', 'uhd', 'lead'].includes(sp.get('role') ?? '') ? sp.get('role') : 'uhd') as OnbRole };
   const items = list.data ?? [];
@@ -155,6 +164,8 @@ export function OnboardingList() {
         {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="user_plus" size={20} /> Onboarding starten</button> : null}
       </PageHead>
       <Tabs />
+      <SiteRequired>
+      <SitePicker page="onboarding" />
       {status === 'active' ? (
         <div className="kpi-row onb-kpis">
           <div className="kpi tone-primary"><Icon name="rocket" size={28} /><div><div className="value">{stats.count}</div><div className="label">laufend</div></div></div>
@@ -170,10 +181,11 @@ export function OnboardingList() {
       {list.loading && !list.data ? <ListSkeleton rows={3} /> : null}
       {list.data && items.length === 0 ? (
         <EmptyState icon="rocket" title={status === 'active' ? 'Gerade kein Onboarding' : 'Noch nichts abgeschlossen'}>
-          <p className="muted">Beim Anlegen eines Kontos unter Einstellungen → Nutzer lässt sich das Onboarding direkt starten.</p>
+          {me.main ? <p className="muted">Beim Anlegen eines Kontos unter Einstellungen → Nutzer lässt sich das Onboarding direkt starten.</p> : null}
         </EmptyState>
       ) : null}
-      <div className="onb-grid">{items.map((o) => <OnbCard key={o.id} o={o} />)}</div>
+      <div className="onb-grid">{items.map((o) => <OnbCard key={o.id} o={o} showSite={sites.showSite} />)}</div>
+      </SiteRequired>
       <NewDialog open={open} preset={preset} onClose={() => { setOpen(false); if (sp.get('neu') !== null) setSp({}, { replace: true }); }} />
     </>
   );
@@ -251,7 +263,8 @@ export function OnboardingDetail() {
   const [confirmDel, setConfirmDel] = useState(false);
   const { busy, error, save } = useSaver();
   const { me } = useAuth();
-  const canEdit = useCanEdit('onboarding');
+  const sites = useSites('onboarding');
+  const canEdit = sites.canEdit(d.data?.site_id);
   const o = d.data;
   const [meta, setMeta] = useState({ person_name: '', username: '', start_date: '', mentor: '', note: '' });
   useEffect(() => { if (o) setMeta({ person_name: o.person_name, username: o.username, start_date: o.start_date, mentor: o.mentor, note: o.note }); }, [o]);
@@ -272,6 +285,7 @@ export function OnboardingDetail() {
           <div className="row wrap onb-hero-chips">
             <span className="chip onb-role-chip"><Icon name={ROLE[o.role].icon} size={16} /> {ROLE[o.role].label}</span>
             <span className="chip tone-neutral"><Icon name="calendar" size={16} /> {fmtDate(o.start_date)} · {startText(o.start_date)}</span>
+            {sites.sites.length > 1 ? <span className="chip tone-neutral"><Icon name="map_pin" size={16} /> {o.site_name}</span> : null}
             {o.mentor ? <span className="chip tone-neutral"><Icon name="users_group" size={16} /> Pate/Patin: {o.mentor}</span> : null}
             {o.username ? <span className="chip tone-neutral mono"><Icon name="person" size={16} /> {o.username}</span> : null}
             {o.status !== 'active' ? <span className="chip tone-success">{o.status === 'done' ? 'Abgeschlossen' : 'Abgebrochen'}</span> : null}
@@ -324,12 +338,15 @@ export function OnboardingDetail() {
 
 // ---------------------------------------------------------------- Vorlagen
 export function OnboardingTemplates() {
-  const t = useApi(() => api.get<Record<OnbRole, OnbTemplate>>('/api/onboarding-templates'), []);
+  // Vorlagen gehören zu genau einer Dienststelle
+  const { cur: cur0 } = useOneSite();
+  const at = `?site=${cur0?.id ?? ''}`;
+  const t = useApi(() => api.get<Record<OnbRole, OnbTemplate>>('/api/onboarding-templates', { site: cur0?.id }), [cur0?.id]);
   const [role, setRole] = useState<OnbRole>('admin');
   const [steps, setSteps] = useState<OnbTemplateStep[] | null>(null);
   const [edit, setEdit] = useState<{ i: number; v: OnbTemplateStep } | null>(null);
   const { busy, error, save } = useSaver();
-  const canEdit = useCanEdit('onboarding');
+  const canEdit = useCanEdit('onboarding') && !!cur0?.write;
   useEffect(() => { if (t.data) setSteps(t.data[role].steps.map((s) => ({ ...s }))); }, [t.data, role]);
   const cur = t.data?.[role];
   const dirty = !!(cur && steps && JSON.stringify(cur.steps) !== JSON.stringify(steps));
@@ -339,13 +356,15 @@ export function OnboardingTemplates() {
       <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Onboarding intern</nav>
       <PageHead title="Onboarding intern" sub="Vorlagen je Rolle – neue Onboardings übernehmen die Schritte beim Anlegen" />
       <Tabs />
+      <SiteRequired>
+      <OneSitePicker />
       <div className="row between wrap">
         <Segmented label="Rolle" value={role} onChange={setRole} options={(Object.keys(ROLE) as OnbRole[]).map((r) => ({ value: r, label: ROLE[r].label, icon: ROLE[r].icon }))} />
         <div className="row">
           {cur?.custom ? <span className="body-s muted">angepasst von {cur.updated_by}, {cur.updated_at ? fmtDateTime(cur.updated_at) : ''}</span> : <span className="body-s muted">Standardvorlage</span>}
-          {cur?.custom && canEdit ? <button className="btn text" disabled={busy} onClick={() => void save(() => api.del(`/api/onboarding-templates/${role}`), 'Standardvorlage wiederhergestellt', t.reload)}><Icon name="undo" size={20} /> Standard</button> : null}
+          {cur?.custom && canEdit ? <button className="btn text" disabled={busy} onClick={() => void save(() => api.del(`/api/onboarding-templates/${role}${at}`), 'Standardvorlage wiederhergestellt', t.reload)}><Icon name="undo" size={20} /> Standard</button> : null}
           {canEdit ? <button className="btn tonal" onClick={() => setEdit({ i: -1, v: { phase: 'week1', title: '', description: '', owner: 'it', link: '' } })}><Icon name="add" size={20} /> Schritt</button> : null}
-          {canEdit ? <button className="btn filled" disabled={!dirty || busy} onClick={() => void save(() => api.put(`/api/onboarding-templates/${role}`, { steps }), 'Vorlage gespeichert', t.reload)}><Icon name="check" size={20} /> Speichern</button> : null}
+          {canEdit ? <button className="btn filled" disabled={!dirty || busy} onClick={() => void save(() => api.put(`/api/onboarding-templates/${role}${at}`, { steps }), 'Vorlage gespeichert', t.reload)}><Icon name="check" size={20} /> Speichern</button> : null}
         </div>
       </div>
       <ErrorBanner error={error ?? t.error} />
@@ -377,6 +396,7 @@ export function OnboardingTemplates() {
         </div>
       )}
       {dirty ? <p className="body-s muted">Ungespeicherte Änderungen. Laufende Onboardings bleiben unverändert.</p> : null}
+      </SiteRequired>
       <Dialog open={!!edit} title={edit?.i === -1 ? 'Schritt hinzufügen' : 'Schritt bearbeiten'} onClose={() => setEdit(null)}
         actions={<><button className="btn text" onClick={() => setEdit(null)}>Abbrechen</button>
           <button className="btn filled" disabled={!edit?.v.title.trim()} onClick={() => {

@@ -7,7 +7,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
-import { siteForStock, stockScope } from '../sites.js';
+import { siteForNew, siteScope } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { conflict, HttpError, line, notFound, text, uuid } from '../util.js';
 
@@ -91,20 +91,20 @@ export async function transponderRoutes(app: FastifyInstance, opts: { pool: pg.P
   const idParam = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
 
   app.get('/api/stock/transponders', async (req) => {
-    const { rows } = await pool.query(`${SQL} WHERE t.site_id = ANY($1::uuid[]) ORDER BY lower(t.number)`, [await stockScope(pool, req)]);
+    const { rows } = await pool.query(`${SQL} WHERE t.site_id = ANY($1::uuid[]) ORDER BY lower(t.number)`, [await siteScope(pool, req)]);
     return rows;
   });
 
   app.get('/api/stock/transponders/:id/events', async (req) => {
     const id = idParam(req);
-    return (await pool.query('SELECT * FROM transponder_events WHERE transponder_id = $1 AND site_id = ANY($2::uuid[]) ORDER BY created_at DESC, id DESC LIMIT 500', [id, await stockScope(pool, req)])).rows;
+    return (await pool.query('SELECT * FROM transponder_events WHERE transponder_id = $1 AND site_id = ANY($2::uuid[]) ORDER BY created_at DESC, id DESC LIMIT 500', [id, await siteScope(pool, req)])).rows;
   });
 
   // Einen oder mehrere Transponder (z. B. eine Lieferung) in den Bestand aufnehmen
   app.post('/api/stock/transponders', async (req, reply) => {
     const u = mustUser(req);
     const b = createBody.parse(req.body);
-    const site = await siteForStock(pool, u, b.site_id);
+    const site = await siteForNew(pool, u, b.site_id);
     const numbers = [...new Set(b.numbers.map((n) => n.trim()))];
     const client = await pool.connect();
     const ids: string[] = [];
@@ -128,11 +128,11 @@ export async function transponderRoutes(app: FastifyInstance, opts: { pool: pg.P
     const u = mustUser(req);
     const id = idParam(req);
     const b = updateBody.parse(req.body);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const old = (await pool.query<{ site_id: string }>('SELECT site_id FROM transponders WHERE id = $1 AND site_id = ANY($2::uuid[])', [id, sites])).rows[0];
     if (!old) throw notFound();
     // andere Dienststelle: nur eine eigene, aktive
-    const site = b.site_id && b.site_id !== old.site_id ? await siteForStock(pool, u, b.site_id) : old.site_id;
+    const site = b.site_id && b.site_id !== old.site_id ? await siteForNew(pool, u, b.site_id) : old.site_id;
     try {
       const r = await pool.query(`UPDATE transponders SET number=$2, kind=$3, profile=$4, notes=$5, updated_by=$6, updated_at=now(), site_id=$7 WHERE id=$1 AND site_id = $8`,
         [id, b.number, b.kind, b.profile, b.notes, u.username, site, old.site_id]);
@@ -148,7 +148,7 @@ export async function transponderRoutes(app: FastifyInstance, opts: { pool: pg.P
     const u = mustUser(req);
     const id = idParam(req);
     const b = actionBody.parse(req.body);
-    const sites = await stockScope(pool, req);
+    const sites = await siteScope(pool, req);
     const client = await pool.connect();
     let audit: Record<string, unknown>;
     try {
@@ -164,7 +164,7 @@ export async function transponderRoutes(app: FastifyInstance, opts: { pool: pg.P
   app.delete('/api/stock/transponders/:id', { preHandler: requireAdmin }, async (req) => {
     const u = mustUser(req);
     const id = idParam(req);
-    const { rows } = await pool.query<{ number: string; status: string; site_id: string }>('SELECT number, status, site_id FROM transponders WHERE id = $1 AND site_id = ANY($2::uuid[])', [id, await stockScope(pool, req)]);
+    const { rows } = await pool.query<{ number: string; status: string; site_id: string }>('SELECT number, status, site_id FROM transponders WHERE id = $1 AND site_id = ANY($2::uuid[])', [id, await siteScope(pool, req)]);
     if (!rows[0]) throw notFound();
     if (rows[0].status === 'issued' || rows[0].status === 'lost') throw new HttpError(409, 'Ausgegebene oder verlorene Transponder können nicht gelöscht werden', 'transponder_in_use');
     await pool.query(`INSERT INTO transponder_events (transponder_id, number, kind, created_by, site_id) VALUES ($1,$2,'delete',$3,$4)`, [id, rows[0].number, u.username, rows[0].site_id]);
