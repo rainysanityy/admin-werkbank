@@ -22,12 +22,26 @@ export function SitePickProvider({ children }: { children: ReactNode }) {
   return <PickCtx.Provider value={value}>{children}</PickCtx.Provider>;
 }
 
-/** Für Seiten, die immer genau eine Dienststelle zeigen (Abteilungs-Links): die gewählte, sonst die erste eigene */
+/** Für Seiten, die immer genau eine Dienststelle zeigen (Abteilungs-Links, Anwesenheit): die gewählte, sonst die erste eigene */
 export function useOneSite(): { sites: Site[]; cur: Site | undefined; setSite: (id: string) => void } {
   const ctx = useContext(PickCtx);
   if (!ctx) throw new Error('SitePickProvider fehlt');
   const sites = useAuth().me.sites ?? [];
   return { sites, setSite: ctx.setSite, cur: sites.find((s) => s.id === ctx.picked) ?? sites.find((s) => s.write && s.active) ?? sites[0] };
+}
+
+export function OneSitePicker() {
+  const { sites, cur, setSite } = useOneSite();
+  if (!cur || sites.length < 2) return null;
+  return (
+    <div className="row wrap site-pick">
+      <Icon name="map_pin" size={20} />
+      <select className="select" aria-label="Dienststelle" value={cur.id} onChange={(e) => setSite(e.target.value)}>
+        {sites.map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? '' : ' (inaktiv)'}</option>)}
+      </select>
+      {!cur.write ? <span className="chip tone-neutral"><Icon name="eye" size={16} /> nur ansehen</span> : null}
+    </div>
+  );
 }
 
 export interface SiteCtx {

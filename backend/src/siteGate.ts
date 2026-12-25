@@ -1,7 +1,7 @@
 /**
  * Tür für alle, die nicht zur Haupt-Dienststelle gehören.
  *
- * Nur die Bereiche dieser Liste sind je Dienststelle getrennt. Alles andere (Besprechungen,
+ * Nur die Bereiche dieser Liste sind je Dienststelle getrennt. Alles andere (On- und Offboarding,
  * Benutzerverwaltung …) kennt noch keine Dienststelle und ist deshalb für sie gesperrt, auch neue Routen (Default-Deny).
  * Wird ein Bereich getrennt, kommt er hier dazu. Die Haupt-Dienststelle ist davon nicht betroffen.
  */
@@ -9,7 +9,7 @@ import type { PageId, PageMap } from './pageAccess.js';
 import type { ToolId } from './toolAccess.js';
 
 /** Freigegebene Seiten der Rollenverwaltung, die je Dienststelle getrennt sind */
-export const SITE_PAGES: PageId[] = ['lager', 'server', 'uptime', 'zertifikate', 'aufgaben', 'doku'];
+export const SITE_PAGES: PageId[] = ['lager', 'server', 'uptime', 'zertifikate', 'aufgaben', 'doku', 'besprechungen', 'anwesenheit'];
 /** Werkzeuge ohne gemeinsame Daten */
 export const SITE_TOOLS: ToolId[] = ['zertifikat', 'firewall-antrag'];
 
@@ -19,6 +19,7 @@ const OPEN = [
   '/api/hosts', '/api/hosts/', '/api/subnets', '/api/subnets/', '/api/monitors', '/api/monitors/', '/api/dashboard', '/api/maintenance', '/api/maintenance/', '/api/certs',
   '/api/patches', '/api/patches/', '/api/ssh/', '/api/rdp/', '/api/security/hosts', '/api/security/hosts/', '/api/security/logins', '/api/security/decoys', '/api/security/decoys/',
   '/api/tasks', '/api/tasks/', '/api/docs', '/api/docs/', '/api/team-links', '/api/team-links/',
+  '/api/meetings', '/api/meetings/', '/api/team-calendar', '/api/team-calendar/',
   '/api/tools/access', '/api/tools/x509', '/api/onboarding/mine', '/api/onboarding/mine/',
 ];
 /** Ausnahmen: betreffen die ganze Werkbank (Zertifikat der Werkbank und des Portals, Versiegeln und Entsperren von OpenBao, Startseiten je Rolle) */

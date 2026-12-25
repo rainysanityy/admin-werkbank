@@ -833,7 +833,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/home' && isNord) {
     const mon = ofSite(MONITORS);
     const ok = new Set(demoSites().map((x) => x.id)); const s = stockArticles().filter((x) => ok.has(x.site_id)); const d = DEVICES.filter((x) => ok.has(x.site_id));
-    return { role: 'admin', main: false, doc_reviews: demoHomeExtras('admin', { doku: 'write' } as ReturnType<typeof demoPages>).doc_reviews, tasks: demoHomeTasks(), tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
+    return { role: 'admin', main: false, ...(({ doc_reviews, team_today, meetings }) => ({ doc_reviews, team_today, meetings }))(demoHomeExtras('admin', {})), tasks: demoHomeTasks(), tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
       inventory: { hosts: ofSite(HOSTS).length, subnets: ofSite(SUBNETS).length, vault: ofSite(VAULT).length },
       monitors: { total: mon.length, up: mon.filter((x) => x.status === 'up').length, warn: mon.filter((x) => x.status === 'warn').length, down: 0, pending: 0, paused: 0,
         problems: mon.filter((x) => x.status === 'warn').map((x) => ({ id: x.id, name: x.name, group_name: x.group_name, status: x.status, status_since: x.status_since, last_message: x.last_message })) },
@@ -976,10 +976,10 @@ const demoRoleLayouts: Record<string, { layout: unknown[]; by: string; at: strin
 function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'write'>>) {
   const admin = role === 'admin';
   const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const team = admin || p.anwesenheit ? (demoTeamCalendar('GET', '/api/team-calendar', new URLSearchParams({ from: iso, to: iso }), undefined, role) as CalEntry[])
+  const team = admin || p.anwesenheit ? (demoTeamCalendar('GET', '/api/team-calendar', new URLSearchParams({ from: iso, to: iso, site: isNord ? 'st3' : 'st1' }), undefined, role) as CalEntry[])
     .map((x) => ({ id: x.id, kind: x.kind, person_name: x.person_name, deputy_name: x.deputy_name, contact: x.contact, end_date: x.end_date })) : undefined;
   const meetings = admin || p.besprechungen ? (() => {
-    const all = demoMeetings('GET', '/api/meetings', new URLSearchParams(), undefined, role) as MeetingSummary[];
+    const all = demoMeetings('GET', '/api/meetings', new URLSearchParams({ site: isNord ? 'st3' : 'st1' }), undefined, role) as MeetingSummary[];
     return { items: all.filter((m) => m.meeting_date >= iso).sort((a, b) => a.meeting_date.localeCompare(b.meeting_date)).slice(0, 5)
       .map((m) => ({ id: m.id, title: m.title, meeting_date: m.meeting_date, start_time: m.start_time, location: m.location, status: m.status, participants: m.participants })),
       open_tasks: all.reduce((n, m) => n + m.tasks_open, 0) };
@@ -1155,7 +1155,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write', doku: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write', doku: 'write', besprechungen: 'write', anwesenheit: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },

@@ -610,11 +610,14 @@ export interface MeetingParticipant { id?: string; name: string; person_sub: str
 export interface MeetingItem {
   id: string | null; kind: MeetingItemKind; text: string; owner_name: string; owner_sub: string | null; due_date: string | null;
   task_id?: string | null; task_number?: number | null; task_title?: string | null; task_status?: TaskStatus | null; task_column?: string | null; task_assignee?: string | null;
+  /** Aufgabe liegt inzwischen an einer anderen Dienststelle, die diese nicht sieht */
+  task_moved?: boolean;
 }
 export interface MeetingSummary {
   id: string; title: string; series: string; meeting_date: string; start_time: string | null; end_time: string | null; location: string; chair: string; minute_taker: string;
   status: 'draft' | 'final'; finalized_at: string | null; finalized_by: string; version: number; created_by: string; created_at: string; updated_by: string; updated_at: string;
   participants: number; present: number; excused: number; absent: number; decisions: number; tasks: number; tasks_pending: number; tasks_open: number;
+  site_id: string; site_name?: string;
 }
 export interface Meeting extends Omit<MeetingSummary, 'participants'> {
   agenda: string; notes: string; participants: MeetingParticipant[]; items: MeetingItem[]; can_reopen: boolean; can_create_tasks: boolean;
@@ -629,6 +632,6 @@ export type CalKind = 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft'
 export interface CalEntry {
   id: string; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string;
   deputy_name: string; deputy_sub: string | null; contact: string; note: string; created_by: string; created_at: string; updated_by: string; updated_at: string;
-  warnings?: string[];
+  warnings?: string[]; site_id: string;
 }
 export interface CalPerson { sub: string | null; name: string }
