@@ -54,6 +54,25 @@ describe.skipIf(!HOST)('Kopplung Service-Portal → Lager', () => {
   });
   afterAll(async () => { await app?.close(); await pool?.end(); });
 
+  it('nennt Fehlzeiten nur als Tage, ohne Art, Bezeichnung oder Bemerkung', async () => {
+    const tag = randomUUID().slice(0, 8);
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const add = (over: object) => call(person(), 'POST', '/api/team-calendar', { person_name: `Uwe ${tag}`, start_date: day(10), end_date: day(12), note: `geheim ${tag}`, ...over });
+    expect((await add({ kind: 'persoenlich' })).status).toBe(201);
+    expect((await add({ kind: 'mobil', start_date: day(14), end_date: day(14) })).status).toBe(201);
+    expect((await add({ kind: 'freitext', label: 'Schulung', away: false, start_date: day(16), end_date: day(16) })).status).toBe(201);
+    expect((await add({ kind: 'freitext', label: 'Messe', away: true, start_date: day(18), end_date: day(18) })).status).toBe(201);
+    expect((await add({ kind: 'rufbereitschaft', start_date: day(17), end_date: day(17) })).status).toBe(201);
+    const res = await call(service(), 'GET', `/api/integration/absences?from=${day(11)}&to=${day(30)}`);
+    expect(res.status).toBe(200);
+    // auf den gefragten Zeitraum gekürzt; anwesend mit Freitext und Rufbereitschaft zählen nicht
+    expect(res.body.filter((e: { name: string }) => e.name === `Uwe ${tag}`)).toEqual([
+      { sub: null, name: `Uwe ${tag}`, from: day(11), to: day(12) }, { sub: null, name: `Uwe ${tag}`, from: day(14), to: day(14) }, { sub: null, name: `Uwe ${tag}`, from: day(18), to: day(18) }]);
+    expect(JSON.stringify(res.body)).not.toMatch(/geheim|Messe|Schulung|persoenlich|mobil/);
+    expect((await call(service(), 'GET', `/api/integration/absences?from=${day(0)}&to=${day(200)}`)).status).toBe(400);
+    expect((await call(person(), 'GET', `/api/integration/absences?from=${day(0)}&to=${day(5)}`)).status).toBe(403);
+  });
+
   it('liest den Bestand, bucht Gerät und Menge mit Ticketnummer aus, Wiederholung bucht nicht doppelt', async () => {
     const tag = randomUUID().slice(0, 8);
     const laptop = await call(person(), 'POST', '/api/stock/articles', { category: 'laptop', name: `Laptop ${tag}`, serialized: true, min_quantity: 2 });

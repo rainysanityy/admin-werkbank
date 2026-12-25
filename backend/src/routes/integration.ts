@@ -4,6 +4,7 @@
  *  - Zugang nur mit Dienstkonto-Token (Keycloak Client-Credentials, eigene azp und Realm-Rolle),
  *    nur auf /api/integration/*, im Proxy zusätzlich auf INTEGRATION_ALLOW_CIDR beschränkt.
  *  - Lager: Bestand lesen, Geräte/Mengen mit Ticketnummer ausbuchen (idempotent über "ref").
+ *  - Fehlzeiten: Tage, an denen jemand nicht vor Ort ist, ohne Art oder Grund (Terminbuchung beim UHD).
  *  - Dienststellen: das Portal schickt seine Liste (Namen, Aktivstatus), nie Zuordnungen von Personen.
  *  - Zertifikate: Standard ist jetzt der Push durch die Werkbank (certRollout.ts). Die Abholung (Pull) bleibt für Ziele,
  *    die den Empfang nicht eingeschaltet haben.
@@ -20,6 +21,7 @@ import type { VaultCrypto } from '../vaultCrypto.js';
 import { privateKeyPem } from './shares.js';
 import type { CertRollout } from '../certRollout.js';
 import { registerSiteSync } from './sites.js';
+import { AWAY_KINDS } from './teamCalendar.js';
 import { canSeeItem, vaultNameCheck } from '../sites.js';
 import { SITES_ON } from '../sitesSwitch.js';
 
@@ -218,6 +220,23 @@ export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.P
            FROM transponders WHERE status IN ('issued','lost') AND holder_sub = $1 AND ($2::uuid IS NULL OR site_id = $2) AND site_id IN ${KNOWN} ORDER BY lower(number)`, [q.sub, site])).rows,
     ] : [];
     return { ticket, person };
+  });
+
+  // ---------------------------------------------------------------- Fehlzeiten für die Terminbuchung im Portal
+  // Nur, wer an welchen Tagen nicht vor Ort ist (abwesend oder mobil). Art, Bezeichnung, Vertretung und Bemerkung bleiben hier,
+  // der Name geht nur mit, wenn der Eintrag kein Konto hat (sonst könnte das Portal ihn niemandem zuordnen).
+  app.get('/api/integration/absences', async (req) => {
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
+    const q = z.object({ from: day, to: day, siteId: uuid.optional() }).strict().parse(req.query);
+    const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
+    if (days < 0 || days > 120) throw new HttpError(400, 'Zeitraum höchstens 120 Tage.', 'cal_range');
+    const site = await portalSite(q.siteId);
+    const { rows } = await pool.query(
+      `SELECT DISTINCT person_sub AS sub, CASE WHEN person_sub IS NULL THEN person_name ELSE '' END AS name,
+              to_char(greatest(start_date, $1::date), 'YYYY-MM-DD') AS "from", to_char(least(end_date, $2::date), 'YYYY-MM-DD') AS "to"
+         FROM team_calendar_all($1::date, $2::date, (SELECT coalesce(array_agg(id), '{}') FROM sites WHERE ($3::uuid IS NULL OR id = $3) AND id IN ${KNOWN}))
+        WHERE kind = ANY($4) OR (kind = 'freitext' AND away) ORDER BY 3, 1, 2`, [q.from, q.to, site, [...AWAY_KINDS, 'mobil']]);
+    return rows;
   });
 
   // ---------------------------------------------------------------- Zertifikate (Pull durch das Ziel)

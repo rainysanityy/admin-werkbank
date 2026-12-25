@@ -209,6 +209,7 @@ Standardmäßig **aus**. Die Kopplung erlaubt dem Portal (Pull-Modell, kein Date
 
 * dem UHD in der Support-Übersicht und im Ticket zu zeigen, welche Artikel leer oder unter Mindestbestand sind,
 * aus einem Ticket ein Gerät oder eine Menge auszubuchen (idempotent über die Ticket-Referenz, im Journal mit Ticketnummer und `portal:<Anmeldename>`),
+* die Fehlzeiten aus *Anwesenheit & Vertretung* für die Terminbuchung beim UHD zu lesen: nur Tage, an denen jemand nicht vor Ort ist (abwesend oder mobil), ohne Art, Bezeichnung oder Bemerkung,
 * das TLS-Zertifikat aus dem Vault der Werkbank zu empfangen: **die Werkbank rollt es selbst aus** (Push an `/api/integration/werkbank/tls` des Portals). Dafür braucht es nur den Empfang im Portal, nicht die übrige Kopplung.
 
 Das Portal nutzt dazu ein eigenes Dienstkonto, das **nur** `/api/integration/` erreicht, und nur von der IP des Portal-Servers; Personen können diesen Pfad nicht nutzen.
