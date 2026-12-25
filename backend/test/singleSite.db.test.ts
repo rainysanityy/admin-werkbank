@@ -97,6 +97,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen ausgeschaltet', () =
     if (pool) {
       const subs = [...ADMINS, 'nina', 'olaf'].map(sub);
       for (const t of ['site_admins', 'site_members', 'site_view_limits']) await pool.query(`DELETE FROM ${t} WHERE sub = ANY($1)`, [subs]);
+      await pool.query('DELETE FROM notifications WHERE title LIKE $1 OR body LIKE $1', [`%${tag}%`]);
+      await pool.query('DELETE FROM vault_items WHERE name LIKE $1', [`%${tag}`]);
       await pool.query('UPDATE sites SET portal_id = NULL, active = false, sort_order = 999 WHERE id = $1', [B]);
       for (const x of portalIds) await pool.query('UPDATE sites SET portal_id = $2, sort_order = $3 WHERE id = $1', [x.id, x.portal_id, x.sort_order]);
       await pool.query(`DELETE FROM page_grants WHERE granted_by = 'test' AND role = 'uhd' AND page IN ('zertifikate', 'aufgaben')`);
