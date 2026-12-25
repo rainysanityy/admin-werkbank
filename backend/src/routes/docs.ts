@@ -20,6 +20,7 @@ import { createReadStream } from 'node:fs';
 import { bundledPdfPath } from '../bundledDocs.js';
 import { HttpError, conflict, line, likeEscape, notFound, uuid } from '../util.js';
 import { withTx } from '../db.js';
+import { SITES_ON } from '../sitesSwitch.js';
 
 /** Seiten mit eingebetteten Bildern (im Browser verkleinert) */
 const MAX_PAGE = 10 * 1024 * 1024;
@@ -70,7 +71,7 @@ const reviewBody = z.object({ note: line(0, 500).default(''), next_due: z.iso.da
 async function resolveOwner(db: pg.Pool, owner: string, ownerSub: string | null, site: string, before: string | null = null): Promise<{ owner: string; owner_sub: string | null }> {
   if (ownerSub) {
     const { rows } = await db.query<{ name: string }>(`SELECT p.name FROM werkbank_people p WHERE p.sub = $1 AND (p.sub = $3 OR ${personAtSite('$2::uuid')})`, [ownerSub, site, before]);
-    if (!rows[0]) throw new HttpError(400, 'Diese Person ist an dieser Dienststelle nicht (mehr) eingetragen.', 'doc_owner');
+    if (!rows[0]) throw new HttpError(400, 'Diese Person gibt es hier nicht (mehr).', 'doc_owner');
     return { owner: owner.trim() || rows[0].name, owner_sub: ownerSub };
   }
   if (!owner.trim()) return { owner: '', owner_sub: null };
@@ -233,7 +234,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const from = await docVisible(req, id);
     const prev = (await pool.query<{ folder_id: string | null; owner_sub: string | null; system_key: string | null }>('SELECT folder_id, owner_sub, system_key FROM docs WHERE id = $1', [id])).rows[0];
     const site = b.folder_id ? await folderSite(req, b.folder_id) : b.site_id && b.site_id !== from ? await siteForNew(pool, u, b.site_id) : from;
-    if (site !== from) {
+    if (SITES_ON && site !== from) {
       // Mit dem Dokument sieht die andere Dienststelle auch alle früheren Versionen
       if (u.role !== 'admin') throw new HttpError(403, 'An eine andere Dienststelle übergeben kann hier nur eine Admin-Person.', 'doc_site');
       if (prev?.system_key) throw new HttpError(400, 'Mitgelieferte Dokumente bleiben bei der Haupt-Dienststelle.', 'doc_system_site');
@@ -338,7 +339,7 @@ export async function docRoutes(app: FastifyInstance, opts: { pool: pg.Pool; bun
     const cur = (await pool.query<{ parent_id: string | null }>('SELECT parent_id FROM doc_folders WHERE id = $1 AND doc_folder_visible(id, $2)', [id, role])).rows[0];
     if (!cur) throw notFound();
     const site = await requireSite(pool, req, 'doc_folders', id);
-    if (b.parent_id && (await folderSite(req, b.parent_id)) !== site) throw new HttpError(400, 'Ordner lassen sich nicht in eine andere Dienststelle verschieben, nur einzelne Dokumente.', 'folder_site');
+    if (b.parent_id && (await folderSite(req, b.parent_id)) !== site) throw new HttpError(400, SITES_ON ? 'Ordner lassen sich nicht in eine andere Dienststelle verschieben, nur einzelne Dokumente.' : 'Dieser Ordner lässt sich nicht dorthin verschieben. Einzelne Dokumente daraus schon.', 'folder_site');
     await noWidening(cur.parent_id, b.parent_id, role);
     // keine Schleifen: neuer Elternordner darf nicht unterhalb liegen
     if (b.parent_id) {

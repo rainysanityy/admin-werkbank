@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar, ReadOnlyNote } from '../components/ui';
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { RelatedTasks } from '../components/RelatedTasks';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites, useSitesOn } from '../components/sites';
 
 // xterm.js nur laden, wenn das SSH-Terminal wirklich gebraucht wird
 const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
@@ -174,6 +174,7 @@ const hostMatches = (h: HostItem, needle: string) => !needle
   || [h.hostname, h.ip, h.mac ?? '', h.os, h.purpose, h.responsible, h.location, ...h.tags].some((v) => v.toLowerCase().includes(needle));
 
 function Hosts() {
+  const sitesOn = useSitesOn();
   const { canCreate, query, site } = useSites('server');
   const { data, error, loading, reload } = useApi(() => api.get<HostItem[]>('/api/hosts', query), [site]);
   const [params, setParams] = useSearchParams();
@@ -207,7 +208,7 @@ function Hosts() {
       {loading && !data ? <ListSkeleton /> : null}
       {data && list.length === 0 ? <EmptyState icon="dns" title={data.length ? 'Keine Treffer' : 'Noch keine Server erfasst'} /> : null}
       {list.length > 0 ? <HostTable hosts={list} onEdit={(h) => nav(`/inventar/server/${h.id}`)} /> : null}
-      <p className="body-s muted">{list.length} von {data?.length ?? 0} Einträgen · Eine IP-Adresse gibt es an jeder Dienststelle nur einmal.</p>
+      <p className="body-s muted">{list.length} von {data?.length ?? 0} Einträgen · Eine IP-Adresse gibt es{sitesOn ? ' an jeder Dienststelle' : ''} nur einmal.</p>
       <HostForm open={edit !== undefined} host={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />
     </>
   );

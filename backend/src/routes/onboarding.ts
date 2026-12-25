@@ -14,6 +14,7 @@ import { DEFAULT_TEMPLATES, OWNERS, PHASES, type OnboardingRole, type TemplateSt
 import { oneSite, requireSite, siteForNew, siteScope } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
+import { sameSite } from '../sitesSwitch.js';
 
 const ROLES = ['admin', 'uhd', 'lead'] as const;
 const idOf = (req: FastifyRequest, key = 'id') => uuid.parse((req.params as Record<string, string>)[key]);
@@ -109,7 +110,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     const site = await siteForNew(pool, u, b.site_id);
     const id = await withTx(pool, async (c) => {
       if (b.username) {
-        const dup = await c.query(`SELECT 1 FROM onboardings WHERE status = 'active' AND lower(username) = $1 AND site_id = $2`, [b.username, site]);
+        const dup = await c.query(`SELECT 1 FROM onboardings WHERE status = 'active' AND lower(username) = $1 AND ${sameSite('site_id', '$2::uuid')}`, [b.username, site]);
         if (dup.rowCount) throw new HttpError(409, 'Für dieses Konto läuft bereits ein Onboarding.', 'duplicate');
       }
       const { rows } = await c.query<{ id: string }>(

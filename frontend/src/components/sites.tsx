@@ -36,6 +36,9 @@ export function useOneSite(): { sites: Site[]; cur: Site | undefined; setSite: (
   return { sites, setSite: ctx.setSite, cur: sites.find((s) => s.id === ctx.picked) ?? ownSite(sites) };
 }
 
+/** Sind Dienststellen eingeschaltet (Backend: sitesSwitch.ts)? */
+export const useSitesOn = (): boolean => useAuth().me.sitesOn === true;
+
 export function OneSitePicker() {
   const { sites, cur, setSite } = useOneSite();
   if (!cur || sites.length < 2) return null;
@@ -91,6 +94,8 @@ export function SiteRequired({ children }: { children: ReactNode }) {
 /** Auswahl über dem Inhalt; bei nur einer Dienststelle steht dort ihr Name. */
 export function SitePicker({ page }: { page: PageId | null }) {
   const { sites, site, setSite } = useSites(page);
+  const on = useSitesOn();
+  if (!on) return null;
   const cur = sites.find((s) => s.id === (site || (sites.length === 1 ? sites[0]!.id : '')));
   return (
     <div className="row wrap site-pick">

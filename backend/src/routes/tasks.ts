@@ -21,6 +21,7 @@ import { withTx } from '../db.js';
 import { notify, notifySite } from '../notify.js';
 import { assignedSites, personAtSite, personSees, viewLimited, requireSite, siteForNew, siteScope, visibleSites } from '../sites.js';
 import { conflict, HttpError, likeEscape, line, notFound, text, uuid } from '../util.js';
+import { mayLink, sameSite, siteHidden, SITES_ON } from '../sitesSwitch.js';
 
 export const TASK_STATUS = ['open', 'progress', 'waiting', 'done'] as const;
 export const TASK_PRIORITY = ['low', 'normal', 'high', 'urgent'] as const;
@@ -183,7 +184,7 @@ export function dueStep(days: number): 'overdue' | 'today' | 'tomorrow' | null {
 }
 
 /** Verknüpfte Server und Monitore nur zeigen, wenn sie zur selben Dienststelle gehören (ein Server kann umgezogen sein); die Haupt-Dienststelle darf auf alle verweisen. viewer = Parameter mit der sub: was ihr verborgen bleibt, fehlt. */
-const linkOk = (row: string, x: string, viewer: string) => `((${x}.site_id = ${row}.site_id OR ${row}.site_id = werkbank.main_site()) AND NOT site_hidden(${viewer}, ${x}.site_id))`;
+const linkOk = (row: string, x: string, viewer: string) => `(${mayLink(`${row}.site_id`, `${x}.site_id`)} AND NOT ${siteHidden(viewer, `${x}.site_id`)})`;
 /** host_ids, monitor_ids (nur die sichtbaren) und ihre Namen in der gewählten Reihenfolge; row = Alias von tasks bzw. task_recurrences */
 export const linkSql = (row: string, viewer: string) => `
     ARRAY(SELECT h.id FROM unnest(${row}.host_ids) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id AND ${linkOk(row, 'h', viewer)} ORDER BY x.n) AS host_ids,
@@ -206,7 +207,7 @@ const listSql = (viewer: string) => `SELECT t.id, t.number, t.title, t.status, t
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id) AS checklist_total,
     (SELECT count(*)::int FROM task_checklist k WHERE k.task_id = t.id AND k.done) AS checklist_done
   FROM tasks t JOIN task_columns col ON col.id = t.column_id JOIN sites st ON st.id = t.site_id
-  LEFT JOIN task_projects pr ON pr.id = t.project_id LEFT JOIN task_recurrences rc ON rc.id = t.recurrence_id AND rc.site_id = t.site_id`;
+  LEFT JOIN task_projects pr ON pr.id = t.project_id LEFT JOIN task_recurrences rc ON rc.id = t.recurrence_id AND ${sameSite('rc.site_id', 't.site_id')}`;
 
 const detailSql = (viewer: string) => listSql(viewer).replace('SELECT t.id,', 'SELECT t.description, t.created_by_sub, t.id,');
 
@@ -230,14 +231,14 @@ export async function taskPerson(db: DbClient, pages: PageAccess, sub: string | 
   if (!sub) return { sub: null, username: '', name: '' };
   const { rows } = await db.query<{ sub: string; username: string; name: string }>(
     `SELECT p.sub, p.username, p.name FROM werkbank_people p WHERE p.sub = $1 AND p.role = ANY($2) AND ($3::uuid IS NULL OR ${personAtSite('$3::uuid')})`, [sub, await editorRolesOf(pages), site]);
-  if (!rows[0]) throw new HttpError(400, 'Diese Person kann hier keine Aufgaben übernehmen (nicht bei dieser Dienststelle eingetragen, oder die Rolle darf Aufgaben nicht bearbeiten).', 'task_assignee');
+  if (!rows[0]) throw new HttpError(400, `Diese Person kann hier keine Aufgaben übernehmen (${SITES_ON ? 'nicht bei dieser Dienststelle eingetragen, oder die' : 'die'} Rolle darf Aufgaben nicht bearbeiten).`, 'task_assignee');
   return rows[0];
 }
 /** Server und Monitore prüfen (es muss jeden geben, bei der Dienststelle der Aufgabe; die Haupt-Dienststelle darf auf alle verweisen) und ihre Namen in der gewählten Reihenfolge liefern */
 export async function taskLinks(db: DbClient, hostIds: string[], monitorIds: string[], site: string): Promise<{ hosts: Named; monitors: Named }> {
   const [h, m] = await Promise.all([
-    hostIds.length ? db.query<{ id: string; name: string }>('SELECT id, hostname AS name FROM hosts WHERE id = ANY($1::uuid[]) AND (site_id = $2::uuid OR $2::uuid = werkbank.main_site())', [hostIds, site]) : null,
-    monitorIds.length ? db.query<{ id: string; name: string }>('SELECT id, name FROM monitors WHERE id = ANY($1::uuid[]) AND (site_id = $2::uuid OR $2::uuid = werkbank.main_site())', [monitorIds, site]) : null,
+    hostIds.length ? db.query<{ id: string; name: string }>(`SELECT id, hostname AS name FROM hosts WHERE id = ANY($1::uuid[]) AND ${mayLink('$2::uuid', 'site_id')}`, [hostIds, site]) : null,
+    monitorIds.length ? db.query<{ id: string; name: string }>(`SELECT id, name FROM monitors WHERE id = ANY($1::uuid[]) AND ${mayLink('$2::uuid', 'site_id')}`, [monitorIds, site]) : null,
   ]);
   const pick = (ids: string[], rows: Named | undefined) => ids.map((id) => rows?.find((r) => r.id === id)).filter((x): x is Named[number] => !!x);
   const hosts = pick(hostIds, h?.rows);
@@ -252,7 +253,7 @@ export async function taskLinks(db: DbClient, hostIds: string[], monitorIds: str
  */
 export async function keepHidden(db: DbClient, sub: string, table: 'hosts' | 'monitors', before: string[], wanted: string[]): Promise<string[]> {
   if (!(await viewLimited(db, sub))) return wanted;
-  const hidden = new Set((await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE id = ANY($1::uuid[]) AND site_hidden($2, site_id)`, [[...before, ...wanted], sub])).rows.map((r) => r.id));
+  const hidden = new Set((await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE id = ANY($1::uuid[]) AND ${siteHidden('$2', 'site_id')}`, [[...before, ...wanted], sub])).rows.map((r) => r.id));
   if (wanted.some((id) => hidden.has(id) && !before.includes(id))) {
     throw new HttpError(400, table === 'hosts' ? 'Den Server gibt es nicht (mehr).' : 'Den Monitor gibt es nicht (mehr).', table === 'hosts' ? 'task_host' : 'task_monitor');
   }
@@ -262,8 +263,8 @@ export async function keepHidden(db: DbClient, sub: string, table: 'hosts' | 'mo
 }
 export async function taskProjectName(db: DbClient, id: string | null, site: string) {
   if (!id) return null;
-  const { rows } = await db.query<{ name: string }>('SELECT name FROM task_projects WHERE id = $1 AND site_id = $2', [id, site]);
-  if (!rows[0]) throw new HttpError(400, 'Das Projekt gibt es an dieser Dienststelle nicht (mehr).', 'task_project');
+  const { rows } = await db.query<{ name: string }>(`SELECT name FROM task_projects WHERE id = $1 AND ${sameSite('site_id', '$2::uuid')}`, [id, site]);
+  if (!rows[0]) throw new HttpError(400, 'Das Projekt gibt es hier nicht (mehr).', 'task_project');
   return rows[0].name;
 }
 async function taskAssignedNotice(db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; assignee_username: string; assignee_sub: string | null; due_date: string | null }) {
@@ -619,7 +620,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const p = b.assignee_sub !== undefined && (b.assignee_sub ?? null) !== (t.assignee_sub ?? null)
         ? await person(c, b.assignee_sub, site) : { sub: t.assignee_sub, username: t.assignee_username, name: t.assignee_name };
       // Bahn „Server“: der gewählte Server wird zum ersten, die übrigen bleiben; „ohne Server“ entfernt alle
-      const first = (await c.query<{ id: string }>('SELECT h.id FROM unnest($1::uuid[]) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id WHERE NOT site_hidden($2, h.site_id) ORDER BY x.n LIMIT 1', [t.host_ids, u.sub])).rows[0]?.id ?? null;
+      const first = (await c.query<{ id: string }>(`SELECT h.id FROM unnest($1::uuid[]) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id WHERE NOT ${siteHidden('$2', 'h.site_id')} ORDER BY x.n LIMIT 1`, [t.host_ids, u.sub])).rows[0]?.id ?? null;
       const hostIds = b.host_id === undefined || (b.host_id ?? null) === first ? t.host_ids
         : await keepHidden(c, u.sub, 'hosts', t.host_ids, b.host_id ? [b.host_id, ...t.host_ids.filter((x) => x !== b.host_id)] : []);
       const n = sameIds(hostIds, t.host_ids) ? { hosts: t.hosts } : { hosts: (await taskLinks(c, hostIds, [], site)).hosts };

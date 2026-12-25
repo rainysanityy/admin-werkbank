@@ -21,6 +21,7 @@ import { notifySite } from '../notify.js';
 import { HIDDEN, siteForNew, siteScope, vaultNameCheck, vaultVisible, visibleSites } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
+import { mayLink } from '../sitesSwitch.js';
 
 export const HIT_RETENTION_DAYS = 365;
 
@@ -83,7 +84,7 @@ export async function loginDecoyHits(db: Db, { host_id: hostId, hostname, site_i
   if (!names.length) return 0;
   const t = await db.query<{ id: string; u: string }>(
     `SELECT id::text, lower(username) AS u FROM honeytokens WHERE kind = 'ssh_user' AND lower(username) = ANY($1)
-        AND (site_id = $2 OR site_id = (SELECT id FROM sites WHERE is_main)) ORDER BY (site_id = $2)`, [names, siteId]);
+        AND ${mayLink('site_id', '$2::uuid')} ORDER BY (site_id = $2)`, [names, siteId]);
   if (!t.rows.length) return 0;
   const byName = new Map(t.rows.map((r) => [r.u, r.id]));
   let n = 0;

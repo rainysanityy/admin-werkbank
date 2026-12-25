@@ -189,7 +189,7 @@ function RegistrationInfo() {
 function Users() {
   const { me, refresh } = useAuth();
   const snack = useSnackbar();
-  const siteData = useApi(() => api.get<SiteAdminData>('/api/sites'), []);
+  const siteData = useApi(() => (me.sitesOn ? api.get<SiteAdminData>('/api/sites') : Promise.resolve(null)), [me.sitesOn]);
   const [params, setParams] = useSearchParams();
   const siteFilter = params.get('dienststelle') ?? '';
   const [siteEdit, setSiteEdit] = useState<AdminUser | null>(null);
@@ -555,11 +555,11 @@ export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 
   }
   return (
     <>
-      <PageHead title="Einstellungen" sub="Nutzer, Rollen, Dienststellen, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />
+      <PageHead title="Einstellungen" sub={`Nutzer, Rollen, ${me.sitesOn ? 'Dienststellen, ' : ''}Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat`} />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/einstellungen" end className="tab"><Icon name="users_group" size={20} /> Nutzer</NavLink>
         <NavLink to="/einstellungen/rollen" className="tab"><Icon name="shield_lock" size={20} /> Rollen</NavLink>
-        <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Dienststellen</NavLink>
+        {me.sitesOn ? <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Dienststellen</NavLink> : null}
         <NavLink to="/einstellungen/protokoll" className="tab"><Icon name="history" size={20} /> Protokoll</NavLink>
         <NavLink to="/einstellungen/haertung" className="tab"><Icon name="shield_check" size={20} /> Härtung</NavLink>
         <NavLink to="/einstellungen/statusseite" className="tab"><Icon name="world" size={20} /> Statusseite</NavLink>

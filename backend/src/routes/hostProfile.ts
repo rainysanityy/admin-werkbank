@@ -15,6 +15,7 @@ import { requireSite, visibleSites } from '../sites.js';
 import { notFound, uuid } from '../util.js';
 import { CERT_SQL, certLink, certVisible } from './certs.js';
 import { HOST_SELECT } from './inventory.js';
+import { sameSite } from '../sitesSwitch.js';
 
 export interface HostProfileOptions { pool: pg.Pool; pages: PageAccess; securityDays: number; staleHours: number }
 
@@ -43,7 +44,7 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
     const maintenance = pages.uptime ? (await pool.query(
       `SELECT w.id, w.title, w.starts_at, w.ends_at, w.all_monitors, CASE WHEN now() >= w.starts_at THEN 'active' ELSE 'planned' END AS state
          FROM maintenance_windows w
-        WHERE w.cancelled_at IS NULL AND w.ends_at > now() AND w.site_id = (SELECT site_id FROM hosts WHERE id = $1)
+        WHERE w.cancelled_at IS NULL AND w.ends_at > now() AND ${sameSite('w.site_id', '(SELECT site_id FROM hosts WHERE id = $1)')}
           AND (w.all_monitors OR EXISTS (SELECT 1 FROM monitors m WHERE m.host_id = $1 AND m.id = ANY(w.monitor_ids)))
         ORDER BY w.starts_at LIMIT 10`, [id])).rows : null;
 

@@ -10,6 +10,7 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { requireSite, siteForNew, siteScope } from '../sites.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
+import { sameSite } from '../sitesSwitch.js';
 
 const MAX_MS = 14 * 24 * 3600 * 1000;
 
@@ -38,7 +39,7 @@ const LIST_SQL = `
          CASE WHEN w.cancelled_at IS NOT NULL THEN 'cancelled' WHEN now() >= w.ends_at THEN 'done'
               WHEN now() >= w.starts_at THEN 'active' ELSE 'planned' END AS state,
          (SELECT coalesce(json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY lower(m.name)), '[]'::json)
-            FROM monitors m WHERE m.site_id = w.site_id AND (w.all_monitors OR m.id = ANY(w.monitor_ids))) AS monitors
+            FROM monitors m WHERE ${sameSite('m.site_id', 'w.site_id')} AND (w.all_monitors OR m.id = ANY(w.monitor_ids))) AS monitors
     FROM maintenance_windows w`;
 
 export async function maintenanceRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
@@ -46,8 +47,8 @@ export async function maintenanceRoutes(app: FastifyInstance, opts: { pool: pg.P
 
   const checkMonitors = async (ids: string[], site: string) => {
     if (!ids.length) return;
-    const { rows } = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM monitors WHERE id = ANY($1::uuid[]) AND site_id = $2', [ids, site]);
-    if (rows[0]!.n !== ids.length) throw new HttpError(400, 'Ein gewählter Monitor existiert nicht mehr oder gehört zu einer anderen Dienststelle', 'monitor_unknown');
+    const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM monitors WHERE id = ANY($1::uuid[]) AND ${sameSite('site_id', '$2::uuid')}`, [ids, site]);
+    if (rows[0]!.n !== ids.length) throw new HttpError(400, 'Ein gewählter Monitor existiert nicht mehr oder gehört nicht hierher', 'monitor_unknown');
   };
 
   // Laufende und geplante, dazu die letzten 30 Tage

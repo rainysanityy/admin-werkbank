@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import type { PersonPick } from '../api/types';
-import { defaultTarget, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SiteSelect, useSites, useSitesOn } from '../components/sites';
 import { EMPTY_PERSON, PersonPicker } from './StockPeople';
 
 export const T_STATUS: Record<TransponderStatus, { label: string; tone: string; icon: string }> = {
@@ -112,6 +112,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
   const canEdit = sites.canEdit(t.site_id);
   const [siteId, setSiteId] = useState(t.site_id);
   const { me } = useAuth();
+  const sitesOn = useSitesOn();
   const ev = useApi(() => api.get<TransponderEvent[]>(`/api/stock/transponders/${t.id}/events`), [t.id, t.updated_at]);
   const [edit, setEdit] = useState(false);
   const [number, setNumber] = useState(t.number);
@@ -147,7 +148,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
         <>
           <div className="row wrap tp-chips"><span className={`chip status ${st.tone}`}><Icon name={st.icon} size={16} /> {st.label}</span>{t.overdue ? <span className="chip tone-error">Rückgabe überfällig</span> : null}</div>
           <dl className="kv">
-            <dt>Dienststelle</dt><dd>{t.site_name}</dd>
+            {sitesOn ? <><dt>Dienststelle</dt><dd>{t.site_name}</dd></> : null}
             <dt>Schließprofil</dt><dd>{t.profile || '–'}</dd>
             {t.holder ? <><dt>Person</dt><dd><strong>{t.holder}</strong>{t.department ? ` · ${t.department}` : ''}</dd></> : null}
             {t.issued_at ? <><dt>Ausgegeben</dt><dd>{fmtDate(t.issued_at)} ({fmtRelative(t.issued_at)}){t.ticket ? <span className="mono"> · {t.ticket}</span> : null}</dd></> : null}
@@ -181,6 +182,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
 const csvCell = (v: string) => (/[;"\n\r]/.test(v) || /^[=+\-@]/.test(v) ? `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"` : v);
 
 export default function Transponders() {
+  const sitesOn = useSitesOn();
   const { site, query, showSite, canEdit: canEditAt, targets, canCreate } = useSites('lager');
   const canEdit = targets.length > 0;
   const { data, error, loading, reload } = useApi(() => api.get<Transponder[]>('/api/stock/transponders', query), [site]);
@@ -199,8 +201,8 @@ export default function Transponders() {
       .sort((a, b) => (filter === 'issued' ? a.holder.localeCompare(b.holder, 'de') : 0) || a.number.localeCompare(b.number, 'de', { numeric: true }));
   }, [all, q, filter]);
   const exportCsv = () => {
-    const head = ['Dienststelle', 'Nummer', 'Art', 'Status', 'Person', 'Abteilung', 'Schließprofil', 'Ausgegeben', 'Rückgabe bis', 'Ticket'];
-    const rows = list.map((t) => [t.site_name, t.number, KIND[t.kind], T_STATUS[t.status].label.replace(' – sperren!', ''), t.holder, t.department, t.profile, t.issued_at ? fmtDate(t.issued_at) : '', t.due_back ? fmtDate(t.due_back) : '', t.ticket]);
+    const head = [...(sitesOn ? ['Dienststelle'] : []), 'Nummer', 'Art', 'Status', 'Person', 'Abteilung', 'Schließprofil', 'Ausgegeben', 'Rückgabe bis', 'Ticket'];
+    const rows = list.map((t) => [...(sitesOn ? [t.site_name] : []), t.number, KIND[t.kind], T_STATUS[t.status].label.replace(' – sperren!', ''), t.holder, t.department, t.profile, t.issued_at ? fmtDate(t.issued_at) : '', t.due_back ? fmtDate(t.due_back) : '', t.ticket]);
     const csv = [head, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
     saveBlob(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }), `Transponder_${today()}.csv`);
   };

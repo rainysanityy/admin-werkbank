@@ -131,7 +131,7 @@ function LinkDialog({ open, link, preset, picked, cats, base, team, siteId, onCl
           <input id="l-note" className="input" maxLength={200} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="z. B. nur aus dem Admin-Netz" /></div>
       </div>
       <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
-      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen alle an dieser Dienststelle (Admins, UHD, Abteilungsleiter), nicht aber Externe. Personen der Haupt-Dienststelle können sie ebenfalls ansehen. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Vault.</p>
+      <p className="body-s muted mt-0">{team ? 'Abteilungs-Links sehen Admins, UHD und Abteilungsleiter, nicht aber Externe. Änderungen stehen im Protokoll.' : 'Nur Sie sehen Ihre Links.'} Bitte keine Zugangsdaten in Adresse oder Notiz – dafür gibt es den Vault.</p>
     </Dialog>
   );
 }
@@ -199,7 +199,7 @@ function CategoryDialog({ open, cat, parentPreset, cats, base, team, siteId, onC
       </div>
       <ColorPicker value={v.color} auto={autoLabel} onChange={(color) => setV({ ...v, color })} />
       <h3 className={`link-group ${preview.className}`} style={preview.style}><span className="link-group-dot" aria-hidden="true" />{v.name || 'Vorschau'}</h3>
-      <p className="body-s muted mt-0">{team ? 'Kategorien der Abteilungs-Links sehen alle an dieser Dienststelle; ändern können sie nur deren Admins (protokolliert).' : 'Ihre Kategorien sieht nur Ihr Konto.'} Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie.</p>
+      <p className="body-s muted mt-0">{team ? 'Kategorien der Abteilungs-Links sehen Admins, UHD und Abteilungsleiter; ändern können sie nur Admins (protokolliert).' : 'Ihre Kategorien sieht nur Ihr Konto.'} Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie.</p>
     </Dialog>
   );
 }
@@ -292,7 +292,7 @@ function LinkPage({ scope = 'own' }: { scope?: 'own' | 'team' }) {
 
   return (
     <>
-      <PageHead title="Links" sub={team ? 'Gemeinsame Links je Dienststelle – dort für alle gleich, gepflegt von den Admins' : 'Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten'}>
+      <PageHead title="Links" sub={team ? 'Gemeinsame Links der Abteilung – für alle gleich, gepflegt von den Admins' : 'Ihre persönliche Startseite für Admin-Oberflächen, Dokumentation und Werkzeuge – statt Browser-Favoriten'}>
         {canEdit ? <button className="btn tonal" onClick={() => setManage(true)}><Icon name="category" size={20} /> Kategorien</button> : null}
         {canEdit ? <button className="btn filled" onClick={() => setEdit({ link: null, preset: null })}><Icon name="add" size={20} /> Link hinzufügen</button> : null}
       </PageHead>

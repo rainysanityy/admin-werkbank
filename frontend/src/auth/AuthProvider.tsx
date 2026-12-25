@@ -20,6 +20,8 @@ export interface Me {
   main: boolean;
   /** Mindestens einer Dienststelle zugeordnet */
   hasSite?: boolean;
+  /** Trennung nach Dienststellen eingeschaltet; aus: `sites` enthält nur die eine, und nirgends gibt es etwas zu wählen */
+  sitesOn?: boolean;
   sites?: Site[];
 }
 

@@ -14,6 +14,7 @@ import { homeTasks } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
+import { mayLink, siteHidden, siteNotices } from '../sitesSwitch.js';
 
 const PROBLEMS_SQL = `SELECT id, name, group_name, status, status_since, last_message FROM monitors
   WHERE site_id = ANY($1::uuid[]) AND status IN ('down','warn') ORDER BY CASE status WHEN 'down' THEN 0 ELSE 1 END, status_since LIMIT 8`;
@@ -50,8 +51,8 @@ async function upcomingMeetings(pool: pg.Pool, sites: string[], sub: string) {
     pool.query(`SELECT m.id, m.title, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date, to_char(m.start_time, 'HH24:MI') AS start_time, m.location, m.status,
                        (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants
                   FROM meetings m WHERE m.meeting_date >= current_date - 1 AND m.site_id = ANY($1::uuid[]) ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`, [sites]),
-    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id JOIN tasks t ON t.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site())
-                                  WHERE t.status <> 'done' AND m.site_id = ANY($1::uuid[]) AND NOT site_hidden($2, t.site_id)`, [sites, sub]),
+    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id JOIN tasks t ON t.id = i.task_id AND ${mayLink('m.site_id', 't.site_id')}
+                                  WHERE t.status <> 'done' AND m.site_id = ANY($1::uuid[]) AND NOT ${siteHidden('$2', 't.site_id')}`, [sites, sub]),
   ]);
   return { items: list.rows, open_tasks: open.rows[0]?.n ?? 0 };
 }
@@ -102,7 +103,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
                 count(*) FILTER (WHERE d.status = 'stock')::int AS devices, count(*) FILTER (WHERE d.status = 'issued')::int AS issued
            FROM stock_devices d JOIN stock_articles a ON a.id = d.article_id WHERE a.site_id = ANY($1::uuid[])`, [sites]),
       pool.query(`SELECT n.id::text, n.kind, n.severity, n.title, n.link, n.created_at FROM notifications n
-                   WHERE n.audience = ANY($1) AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
+                   WHERE n.audience = ANY($1) AND ${siteNotices} AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_sub = $2)
                    ORDER BY n.created_at DESC LIMIT 5`, [aud, u.sub]),
     ]);
     // Anwesenheit und Besprechungen: das eigene Team, nicht alle sichtbaren Dienststellen

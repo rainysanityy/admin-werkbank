@@ -33,7 +33,7 @@ export function OwnerField({ id, value, onChange, people }: { id: string; value:
     <div className="field"><label htmlFor={id}>Verantwortlich</label>
       <input id={id} className="input" maxLength={120} list={`${id}-list`} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Person aus der Liste oder Freitext" />
       <datalist id={`${id}-list`}>{people.map((p) => <option key={p.sub} value={p.name} />)}</datalist>
-      <span className="supporting">{value.trim() ? (known ? 'Wird vor der Überprüfung in der Glocke erinnert.' : 'Kein Konto an dieser Dienststelle: die Erinnerung geht an deren Admins.') : 'Ohne Person gehen Erinnerungen an die Admins der Dienststelle.'}</span></div>
+      <span className="supporting">{value.trim() ? (known ? 'Wird vor der Überprüfung in der Glocke erinnert.' : 'Kein passendes Konto: die Erinnerung geht an die Admins.') : 'Ohne Person gehen Erinnerungen an die Admins.'}</span></div>
   );
 }
 

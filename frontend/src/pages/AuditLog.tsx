@@ -4,6 +4,7 @@ import type { AuditEntry, ChainCheck } from '../api/types';
 import { Icon } from '../components/Icon';
 import { ErrorBanner, ListSkeleton, PageHead, Pagination, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
+import { useSitesOn } from '../components/sites';
 
 export const ACTION_LABEL: Record<string, string> = {
   'monitor.create': 'Monitor angelegt', 'monitor.update': 'Monitor geändert', 'monitor.delete': 'Monitor gelöscht',
@@ -96,6 +97,7 @@ function ChainPanel({ onChecked }: { onChecked: () => void }) {
 }
 
 export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
+  const sitesOn = useSitesOn();
   const [page, setPage] = useState(1);
   const [area, setArea] = useState('');
   const { data, error, loading, reload } = useApi(() => api.get<{ items: AuditEntry[]; total: number; limited?: boolean }>('/api/audit', { page, pageSize: 50, entity: area }), [page, area]);
@@ -107,7 +109,7 @@ export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
         : data ? <ChainPanel onChecked={() => { if (page === 1) reload(); }} /> : null}
       <div className="wb-toolbar">
         <select className="select" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} aria-label="Bereich">
-          {AREAS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
+          {AREAS.filter((a) => sitesOn || a.value !== 'site').map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}

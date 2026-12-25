@@ -26,6 +26,7 @@ import { mustUser } from '../auth.js';
 import { LOW_STOCK_SQL, notify } from '../notify.js';
 import { claimFirstSites, seesAll, siteAndMain } from '../sites.js';
 import type { PortalSites } from '../portalSites.js';
+import { SITES_ON } from '../sitesSwitch.js';
 import { requireAdmin } from '../toolAccess.js';
 import type { DbClient } from '../db.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
@@ -475,7 +476,7 @@ export function registerSiteSync(app: FastifyInstance, pool: pg.Pool): void {
     } finally { c.release(); }
     if (changed) await writeAudit(pool, req, { action: 'site.sync', entityType: 'site', details: { sites: list.length, changed, created: created.map((s) => s.name).join(', ') } });
     if (viewsChanged) await writeAudit(pool, req, { action: 'site.view.sync', entityType: 'user', details: { limited: views!.length, changed: viewsChanged } });
-    for (const s of created) {
+    if (SITES_ON) for (const s of created) {
       await notify(pool, { audience: `main:${s.id}`, kind: 'site.new', severity: 'info', title: `Neue Dienststelle aus dem Portal: ${s.name}`,
         body: 'Noch ohne Admins. Unter Einstellungen → Dienststellen zuordnen, damit sie Vault und Lager nutzen kann.', link: '/einstellungen/standorte', dedupeKey: `site:new:${s.id}` });
     }

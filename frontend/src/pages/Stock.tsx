@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
-import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
+import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites, useSitesOn } from '../components/sites';
 import { RelocateDialog } from './RelocateDialog';
 import People, { AccountChip, EMPTY_PERSON, PersonPicker, personKeyOf, personPayload, TicketDialog, TicketLink } from './StockPeople';
 
@@ -146,6 +146,7 @@ const EMPTY_ARTICLE: ArticleInput = { category: 'laptop', name: '', manufacturer
 const SERIALIZED_DEFAULT = new Set<StockCategory>(['laptop', 'desktop', 'monitor', 'dock', 'phone', 'tablet', 'printer']);
 
 function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; article: StockArticle | null; onClose: () => void; onSaved: () => void }) {
+  const sitesOn = useSitesOn();
   const sites = useSites('lager');
   const canEdit = article ? sites.canEdit(article.site_id) : sites.targets.length > 0;
   const [siteId, setSiteId] = useState('');
@@ -174,7 +175,7 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
         {canEdit ? <button className="btn filled" disabled={busy || !a.name} onClick={() => void submit()}>Speichern</button> : null}
       </>}>
       <ErrorBanner error={error} />
-      {article ? <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteSelect page="lager" id="a-site" value={siteId} onChange={setSiteId} />}
+      {article ? sitesOn && <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteSelect page="lager" id="a-site" value={siteId} onChange={setSiteId} />}
       {article && moving ? <RelocateDialog what={articleTitle(article)} url={`/api/stock/articles/${article.id}/relocate`} from={{ id: article.site_id, name: article.site_name }} max={article.quantity}
         onClose={() => setMoving(false)} onSaved={() => { setMoving(false); onSaved(); }} /> : null}
       <div className="form-grid two">

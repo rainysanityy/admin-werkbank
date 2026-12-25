@@ -50,7 +50,7 @@ const SQL = `SELECT t.*, (SELECT s.name FROM sites s WHERE s.id = t.site_id) AS 
 
 function pgError(e: unknown): never {
   const err = e as { code?: string; constraint?: string };
-  if (err.code === '23505') throw conflict('Diese Transpondernummer ist an dieser Dienststelle schon erfasst.');
+  if (err.code === '23505') throw conflict('Diese Transpondernummer ist schon erfasst.');
   throw e;
 }
 

@@ -245,7 +245,7 @@ function BoardList() {
     <SiteRequired>
       <SitePicker page={null} />
       <div className="row between wrap">
-        <p className="body-m muted mt-0 mb-0">Gemeinsame Tafeln für Skizzen, Netzpläne und Besprechungen. Alle an der Dienststelle mit Zugriff auf das Whiteboard sehen Änderungen sofort.</p>
+        <p className="body-m muted mt-0 mb-0">Gemeinsame Tafeln für Skizzen, Netzpläne und Besprechungen. Alle mit Zugriff auf das Whiteboard sehen Änderungen sofort.</p>
         {sites.canCreate ? <button className="btn filled" onClick={() => { setName(''); setSite(defaultTarget(sites)); setError(null); setCreating(true); }}><Icon name="add" size={20} /> Neues Whiteboard</button> : null}
       </div>
       <ErrorBanner error={list.error} />

@@ -154,7 +154,7 @@ export const DEVICE_SQL = `SELECT d.id, d.article_id, d.serial_no, d.status, d.a
 
 function pgError(e: unknown): never {
   const err = e as { code?: string; constraint?: string };
-  if (err.code === '23505' && err.constraint === 'stock_articles_name_uniq') throw conflict('Diesen Artikel gibt es an dieser Dienststelle schon.');
+  if (err.code === '23505' && err.constraint === 'stock_articles_name_uniq') throw conflict('Diesen Artikel gibt es schon.');
   if (err.code === '23505' && err.constraint === 'stock_devices_serial_uniq') throw conflict('Diese Seriennummer ist für den Artikel schon erfasst.');
   if (err.code === '23505' && err.constraint === 'stock_devices_asset_uniq') throw conflict('Diese Inventarnummer ist schon vergeben.');
   if (err.code === '23503') throw conflict('Der Artikel hat noch Geräte und kann nicht gelöscht werden.');

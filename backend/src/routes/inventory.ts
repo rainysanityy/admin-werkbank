@@ -8,6 +8,7 @@ import { withTx } from '../db.js';
 import { freeAddresses, parseCidr } from '../ipv4.js';
 import { requireSite, siteForNew, siteScope, vaultVisible } from '../sites.js';
 import { conflict, HttpError, line, notFound, text, uuid } from '../util.js';
+import { sameSite, SITES_ON } from '../sitesSwitch.js';
 
 const ip = z.string().trim().refine((v) => isIP(v) !== 0, 'Ungültige IP-Adresse');
 const mac = z.string().trim().regex(/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/, 'MAC-Adresse im Format aa:bb:cc:dd:ee:ff');
@@ -44,8 +45,8 @@ const hostBody = z.object({
 
 function pgError(e: unknown): never {
   const err = e as { code?: string; constraint?: string };
-  if (err.code === '23505' && err.constraint === 'hosts_ip_uniq') throw conflict('Diese IP-Adresse ist an dieser Dienststelle bereits einem anderen Eintrag zugeordnet.');
-  if (err.code === '23505') throw conflict('Dieses Netz ist an dieser Dienststelle bereits erfasst.');
+  if (err.code === '23505' && err.constraint === 'hosts_ip_uniq') throw conflict('Diese IP-Adresse ist bereits einem anderen Eintrag zugeordnet.');
+  if (err.code === '23505') throw conflict('Dieses Netz ist bereits erfasst.');
   if (err.code === '22P02' || err.code === '23514') throw new HttpError(400, 'Eingaben ungültig', 'validation_error');
   throw e;
 }
@@ -60,9 +61,9 @@ function csvCell(v: unknown): string {
 /** Server mit Netz und schlechtestem Monitor-Status (Liste, Einzelansicht, Steckbrief) */
 export const HOST_SELECT = `SELECT h.id, h.hostname, host(h.ip) AS ip, h.mac::text AS mac, h.kind, h.environment, h.os, h.purpose, h.location,
        h.responsible, h.tags, h.notes, h.updated_by, h.updated_at, h.site_id, (SELECT x.name FROM sites x WHERE x.id = h.site_id) AS site_name,
-       (SELECT s.id FROM subnets s WHERE s.site_id = h.site_id AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
-       (SELECT s.name FROM subnets s WHERE s.site_id = h.site_id AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
-       (SELECT s.vlan FROM subnets s WHERE s.site_id = h.site_id AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
+       (SELECT s.id FROM subnets s WHERE ${sameSite('s.site_id', 'h.site_id')} AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_id,
+       (SELECT s.name FROM subnets s WHERE ${sameSite('s.site_id', 'h.site_id')} AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS subnet_name,
+       (SELECT s.vlan FROM subnets s WHERE ${sameSite('s.site_id', 'h.site_id')} AND h.ip << s.cidr ORDER BY masklen(s.cidr) DESC LIMIT 1) AS vlan,
        (SELECT m.status FROM monitors m WHERE m.host_id = h.id AND m.enabled
           ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END LIMIT 1) AS monitor_status
      FROM hosts h`;
@@ -84,7 +85,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
   // ---------------- Netze ----------------
   app.get('/api/subnets', async (req) => {
     const { rows } = await pool.query(`
-      SELECT s.*, host(s.gateway) AS gateway, x.name AS site_name, (SELECT count(*)::int FROM hosts h WHERE h.site_id = s.site_id AND h.ip << s.cidr) AS used
+      SELECT s.*, host(s.gateway) AS gateway, x.name AS site_name, (SELECT count(*)::int FROM hosts h WHERE ${sameSite('h.site_id', 's.site_id')} AND h.ip << s.cidr) AS used
         FROM subnets s JOIN sites x ON x.id = s.site_id WHERE s.site_id = ANY($1::uuid[]) ORDER BY s.vlan NULLS LAST, s.cidr`, [await siteScope(pool, req)]);
     return rows.map((r: { cidr: string }) => ({ ...r, size: parseCidr(r.cidr)?.size ?? null }));
   });
@@ -96,7 +97,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
     const subnet = s.rows[0] as { cidr: string; gateway: string | null } | undefined;
     if (!subnet) throw notFound();
     const hosts = await pool.query(`SELECT id, hostname, host(ip) AS ip, kind, environment, os, purpose, responsible
-                                      FROM hosts WHERE ip << $1::cidr AND site_id = $2 ORDER BY ip`, [subnet.cidr, site]);
+                                      FROM hosts WHERE ip << $1::cidr AND ${sameSite('site_id', '$2::uuid')} ORDER BY ip`, [subnet.cidr, site]);
     const used = hosts.rows.map((h: { ip: string }) => h.ip);
     if (subnet.gateway) used.push(subnet.gateway);
     const range = parseCidr(subnet.cidr);
@@ -157,7 +158,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
 
   app.get('/api/hosts/export.csv', async (req, reply) => {
     const { rows } = await pool.query(`${HOST_SELECT} WHERE h.site_id = ANY($1::uuid[]) ORDER BY h.ip`, [await siteScope(pool, req)]);
-    const cols = ['site_name', 'hostname', 'ip', 'mac', 'kind', 'environment', 'os', 'purpose', 'location', 'responsible', 'subnet_name', 'vlan', 'tags', 'notes'];
+    const cols = [...(SITES_ON ? ['site_name'] : []), 'hostname', 'ip', 'mac', 'kind', 'environment', 'os', 'purpose', 'location', 'responsible', 'subnet_name', 'vlan', 'tags', 'notes'];
     const body = [cols.join(';'), ...rows.map((r: Record<string, unknown>) => cols.map((c) => csvCell(r[c])).join(';'))].join('\r\n') + '\r\n';
     await writeAudit(pool, req, { action: 'host.export', entityType: 'host', details: { count: rows.length } });
     reply.header('Content-Type', 'text/csv; charset=utf-8');
@@ -180,8 +181,16 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
 
   const hostValues = (b: z.infer<typeof hostBody>) => [b.hostname, b.ip, b.mac, b.kind, b.environment, b.os, b.purpose, b.location, b.responsible, b.tags, b.notes];
 
+  /** Der Index gilt je Dienststelle; ohne Trennung gibt es jede IP-Adresse insgesamt nur einmal */
+  const ipFree = async (ip: string, self: string | null) => {
+    if (!SITES_ON && (await pool.query('SELECT 1 FROM hosts WHERE ip = $1::inet AND id IS DISTINCT FROM $2::uuid LIMIT 1', [ip, self])).rowCount) {
+      throw conflict('Diese IP-Adresse ist bereits einem anderen Eintrag zugeordnet.');
+    }
+  };
+
   app.post('/api/hosts', async (req, reply) => {
     const b = hostBody.parse(req.body);
+    await ipFree(b.ip, null);
     const site = await siteForNew(pool, mustUser(req), b.site_id);
     try {
       const { rows } = await pool.query<{ id: string }>(
@@ -197,6 +206,7 @@ export async function inventoryRoutes(app: FastifyInstance, opts: { pool: pg.Poo
     const id = uuid.parse((req.params as { id: string }).id);
     const b = hostBody.parse(req.body);
     const from = await requireSite(pool, req, 'hosts', id);
+    if (b.ip !== (await pool.query<{ ip: string }>('SELECT host(ip) AS ip FROM hosts WHERE id = $1', [id])).rows[0]?.ip) await ipFree(b.ip, id);
     const to = b.site_id && b.site_id !== from ? await siteForNew(pool, mustUser(req), b.site_id) : from;
     try {
       await withTx(pool, async (c) => {

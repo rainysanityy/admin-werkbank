@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { line, text, uuid } from '../util.js';
+import { SITES_ON } from '../sitesSwitch.js';
 
 const PUBLIC_STATUS: Record<string, string> = { up: 'up', warn: 'degraded', down: 'down', pending: 'unknown', paused: 'maintenance', maintenance: 'maintenance' };
 const CACHE_MS = 30_000;
@@ -77,7 +78,7 @@ async function buildStatus(pool: pg.Pool, settings: Settings, fallbackTitle: str
       ORDER BY starts_at LIMIT 10`);
   const maintenances = mw.rows.map((w) => {
     // „Alle Monitore“ meint die der Dienststelle: nur „alle Dienste“, wenn auf der Seite keine andere vorkommt
-    const hit = services.filter((s) => s.site_id === w.site_id && (w.all_monitors || w.monitor_ids.includes(s.id)));
+    const hit = services.filter((s) => (!SITES_ON || s.site_id === w.site_id) && (w.all_monitors || w.monitor_ids.includes(s.id)));
     const allServices = w.all_monitors && hit.length === services.length;
     const names = allServices ? [] : hit.map((s) => s.name);
     return { title: w.title, description: w.description, startsAt: w.starts_at.toISOString(), endsAt: w.ends_at.toISOString(),
