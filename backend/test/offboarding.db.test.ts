@@ -109,6 +109,10 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     await pool.query(`INSERT INTO team_calendar (kind, person_name, start_date, end_date, deputy_name, deputy_sub, created_by, updated_by)
       VALUES ('persoenlich', 'Jemand', '2027-02-01', '2027-02-05', $1, $2, 'x', 'x')`, [`Name gone-${tag}`, gone]);
 
+    // Reihen ohne Ende laufen über den letzten Tag hinaus: eigene und als Vertretung
+    await pool.query(`INSERT INTO team_calendar_series (kind, person_name, person_sub, weekdays, start_date, deputy_name, deputy_sub, created_by, updated_by)
+      VALUES ('mobil', $1, $2, '{5}', '2026-12-25', '', NULL, 'x', 'x'), ('dienstlich', 'Jemand', NULL, '{3}', '2026-12-25', $1, $2, 'x', 'x')`, [`Name gone-${tag}`, gone]);
+
     // Nachfolge muss Werkbank-Zugang haben
     expect((await call('lead', 'POST', '/api/offboarding', { person_name: `Name gone-${tag}`, person_sub: gone, last_day: '2027-01-31', successor_sub: 'gibt-es-nicht' })).status).toBe(400);
     const created = await call('lead', 'POST', '/api/offboarding', { person_name: `Name gone-${tag}`, person_sub: gone, person_username: `gone-${tag}`, last_day: '2027-01-31', successor_sub: next, site_id });
@@ -124,7 +128,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     expect(inv.tasks.map((t: { title: string }) => t.title)).toEqual([`Patchday ${tag}`]);
     expect(inv.docs.map((x: { title: string }) => x.title)).toEqual([`Notfallhandbuch ${tag}`]);
     expect(inv.transponders).toHaveLength(1);
-    expect(inv.deputy).toHaveLength(1);
+    expect(inv.deputy.map((x: { recurring: boolean; end_date: string | null }) => [x.recurring, x.end_date])).toEqual([[true, null], [false, '2027-02-05']]);
+    expect(inv.oncall).toMatchObject([{ kind: 'mobil', recurring: true, end_date: null }]);
     expect(inv.vault).toEqual({ count: 0, items: null }); // Lead sieht keine Vault-Namen
     expect(inv.account.state).toBe('unknown'); // ohne Keycloak-Verwaltung
     expect(d.body.can).toEqual({ tasks: false, docs: false, account: false });
@@ -150,7 +155,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     const closed = await call('lead', 'GET', `/api/offboarding/${id}`);
     expect(closed.body.status).toBe('done');
     expect(closed.body.inventory).toBe(null);
-    expect(closed.body.open_at_close).toMatchObject({ transponders: 1, deputy: 1 });
+    expect(closed.body.open_at_close).toMatchObject({ transponders: 1, deputy: 2, oncall: 1 });
     expect((await call('lead', 'POST', `/api/offboarding/${id}/steps`, { phase: 'after', title: 'x', owner: 'it' })).status).toBe(400);
 
     // Wieder öffnen, Löschen nur Admin

@@ -1,8 +1,10 @@
 /** Demo-Modus: Besprechungen und Anwesenheit & Vertretung (nur im Demo-Build geladen) */
 import { ctx, demoAtSite, demoNewSite } from './demoTaskSites';
 import { isAway } from '../util/presence';
+import { normalizeSeries, seriesDays, seriesOn } from '../util/presenceSeries';
+import { addDays } from '../util/recurrence';
 import { demoTasks } from './demoTasks';
-import type { CalEntry, CalKind, Meeting, MeetingItem, MeetingParticipant, MeetingSummary, TaskItem } from './types';
+import type { CalEntry, CalKind, CalRepeat, Meeting, MeetingItem, MeetingParticipant, MeetingSummary, TaskItem } from './types';
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -190,6 +192,26 @@ let CAL: CalEntry[] = [
   e('mobil', 'Kim Nord', 0, 0, { site_id: 'st3', created_by: 'Tom Muster' }),
   e('persoenlich', 'Tom Muster', 6, 9, { site_id: 'st3', deputy_name: 'Kim Nord', created_by: 'Tom Muster' }),
 ];
+/** Wiederkehrende Einträge: Regel und ausgefallene Termine; die Termine berechnet entriesIn() */
+type Series = Omit<CalEntry, 'end_date' | 'series_id' | 'repeat' | 'warnings'> & CalRepeat;
+const s = (kind: CalKind, person_name: string, weekdays: number[], every: number, from: number, o: Partial<Series> = {}): Series =>
+  normalizeSeries<Series>({ ...e(kind, person_name, from, from), weekdays, every, end_date: null, skipped: [], ...o })!;
+let SERIES: Series[] = [
+  s('mobil', 'Tim Beispiel', [5], 1, -90, { note: 'Homeoffice' }),
+  s('mobil', 'Jonas Klein', [5], 1, -60),
+  s('mobil', 'Lena Weber', [2, 4], 2, -45),
+  s('mobil', 'Kim Nord', [3], 1, -30, { site_id: 'st3', created_by: 'Tom Muster' }),
+];
+const entryOf = ({ weekdays, every, start_date, end_date, skipped, ...x }: Series, d: string): CalEntry =>
+  ({ ...x, id: `${x.id}:${d}`, series_id: x.id, start_date: d, end_date: d, repeat: { weekdays, every, start_date, end_date, skipped } });
+/** Einmalige Einträge und Termine der Reihen; ein einmaliger Eintrag derselben Person geht vor */
+const entriesIn = (from: string, to: string): CalEntry[] => {
+  const single = CAL.filter((x) => x.start_date <= to && x.end_date >= from);
+  const duty = (x: { kind: CalKind }) => x.kind === 'rufbereitschaft';
+  return [...single, ...SERIES.flatMap((r) => seriesDays(r, from, to)
+    .filter((d) => !r.skipped.includes(d) && !single.some((x) => x.site_id === r.site_id && duty(x) === duty(r) && same(x, r) && x.start_date <= d && x.end_date >= d))
+    .map((d) => entryOf(r, d)))];
+};
 const same = (a: { person_sub: string | null; person_name: string }, b: { person_sub: string | null; person_name: string }) =>
   (!!a.person_sub && a.person_sub === b.person_sub) || a.person_name.toLowerCase() === b.person_name.toLowerCase();
 const dmy = (s: string) => s.split('-').reverse().join('.');
@@ -198,35 +220,71 @@ export function demoTeamCalendar(method: string, path: string, query: URLSearchP
   const b = (body ?? {}) as CalEntry;
   if (path === '/api/team-calendar' && method === 'GET') {
     const from = query.get('from') ?? day(-30); const to = query.get('to') ?? day(60);
-    return demoAtSite(CAL, query.get('site')).filter((x) => x.start_date <= to && x.end_date >= from).sort((a, c) => a.start_date.localeCompare(c.start_date));
+    return demoAtSite(entriesIn(from, to), query.get('site')).sort((a, c) => a.start_date.localeCompare(c.start_date));
   }
   if (path === '/api/team-calendar/people') {
     const names = new Map<string, { sub: string | null; name: string }>(peopleAt(query.get('site')).map((x) => [x.name.toLowerCase(), { sub: x.sub, name: x.name }]));
-    for (const x of demoAtSite(CAL, query.get('site'))) if (!names.has(x.person_name.toLowerCase())) names.set(x.person_name.toLowerCase(), { sub: null, name: x.person_name });
+    for (const x of demoAtSite([...CAL, ...SERIES], query.get('site'))) if (!names.has(x.person_name.toLowerCase())) names.set(x.person_name.toLowerCase(), { sub: null, name: x.person_name });
     return [...names.values()].sort((a, c) => a.name.localeCompare(c.name, 'de'));
   }
-  const save = (id: string | null) => {
-    if (b.end_date < b.start_date) err('Das Ende liegt vor dem Beginn.');
+  /** Felder, die einmalige Einträge und Reihen gemeinsam haben */
+  const common = () => {
     if (b.kind === 'freitext' && !b.label?.trim()) err('Bitte eine Bezeichnung für die Kategorie eingeben.');
     const away = isAway(b);
-    const x: CalEntry = { ...(id ? CAL.find((c) => c.id === id)! : e(b.kind, b.person_name, 0, 0)), ...b, id: id ?? `cal${++calSeq}`,
+    return { kind: b.kind, person_name: b.person_name.trim(), person_sub: subOf(b.person_name.trim()), note: b.note ?? '',
       label: b.kind === 'freitext' ? b.label.trim() : '', away: b.kind === 'freitext' && b.away,
-      person_sub: subOf(b.person_name.trim()), site_id: id ? CAL.find((c) => c.id === id)!.site_id : demoNewSite(b.site_id).site_id,
       deputy_name: away ? b.deputy_name ?? '' : '', deputy_sub: away ? b.deputy_sub ?? null : null, contact: b.kind === 'rufbereitschaft' ? b.contact ?? '' : '',
       updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() };
+  };
+  const save = (id: string | null, site?: string) => {
+    if (b.end_date < b.start_date) err('Das Ende liegt vor dem Beginn.');
+    const x: CalEntry = { ...(id ? CAL.find((c) => c.id === id)! : e(b.kind, b.person_name, 0, 0)), ...common(), start_date: b.start_date, end_date: b.end_date, id: id ?? `cal${++calSeq}`,
+      site_id: site ?? (id ? CAL.find((c) => c.id === id)!.site_id : demoNewSite(b.site_id).site_id) };
     if (x.kind !== 'rufbereitschaft') {
       const clash = CAL.find((c) => c.id !== id && c.kind !== 'rufbereitschaft' && same(c, x) && c.start_date <= x.end_date && c.end_date >= x.start_date);
       if (clash) err(`Für ${x.person_name} gibt es in dieser Zeit schon einen Eintrag (${dmy(clash.start_date)} – ${dmy(clash.end_date)}).`);
     }
     const warnings: string[] = [];
     if (x.deputy_name) {
-      const d = CAL.find((c) => isAway(c) && c.person_name.toLowerCase() === x.deputy_name.toLowerCase() && c.start_date <= x.end_date && c.end_date >= x.start_date);
+      const d = entriesIn(x.start_date, x.end_date).find((c) => isAway(c) && c.person_name.toLowerCase() === x.deputy_name.toLowerCase());
       if (d) warnings.push(`Die Vertretung ${x.deputy_name} ist in dieser Zeit selbst abwesend (${dmy(d.start_date)} – ${dmy(d.end_date)}).`);
     }
     CAL = [...CAL.filter((c) => c.id !== id), x];
     return { ...x, warnings };
   };
   if (path === '/api/team-calendar' && method === 'POST') return save(null);
+  const sr = /^\/api\/team-calendar\/series(?:\/([^/]+)(?:\/days\/([^/]+))?)?$/.exec(path);
+  if (sr) {
+    const [, id, at] = sr;
+    const old = id ? SERIES.find((c) => c.id === id) : undefined;
+    if (id && !old) err('Nicht gefunden.');
+    if (old && at) {
+      if (method === 'PUT') { old.skipped = old.skipped.filter((d) => d !== at); return { ok: true }; }
+      const r = method === 'POST' ? save(null, old.site_id) : { ok: true };
+      old.skipped = [...old.skipped, at].sort();
+      return r;
+    }
+    const cut = query.get('from');
+    const split = old && cut && cut > old.start_date ? cut : null;
+    const before = split ? { ...old!, end_date: addDays(split, -1), skipped: old!.skipped.filter((d) => d < split) } : null;
+    if (method === 'DELETE') { SERIES = SERIES.flatMap((c) => (c.id !== id ? [c] : before ? [before] : [])); return { ok: true }; }
+    const w = body as CalRepeat;
+    if (!w.weekdays?.length) err('Bitte mindestens einen Wochentag wählen.');
+    const next = normalizeSeries<Series>({ ...(old ?? e(b.kind, b.person_name, 0, 0)), ...common(), weekdays: w.weekdays, every: w.every, start_date: w.start_date, end_date: w.end_date,
+      id: old && !split ? old.id : `cal${++calSeq}`, site_id: old?.site_id ?? demoNewSite(b.site_id).site_id, skipped: [] });
+    if (!next) return err('In diesem Zeitraum liegt kein Termin.');
+    next.skipped = (old?.skipped ?? []).filter((d) => seriesOn(next, d));
+    const rest = [...SERIES.filter((c) => c.id !== id), ...(before ? [before] : [])];
+    if (next.kind !== 'rufbereitschaft') for (const c of rest.filter((c2) => c2.kind !== 'rufbereitschaft' && c2.site_id === next.site_id && same(c2, next))) {
+      const start = c.start_date > next.start_date ? c.start_date : next.start_date;
+      const hit = seriesDays(c, start, addDays(start, 931)).find((d) => seriesOn(next, d));
+      if (hit) err(`Für ${next.person_name} gibt es schon einen wiederkehrenden Eintrag, der auf dieselben Tage fällt (zuerst am ${dmy(hit)}).`);
+    }
+    SERIES = [...rest, next];
+    const all = next.deputy_name ? entriesIn(day(0), day(366)) : [];
+    const miss = all.filter((x) => x.series_id === next.id).find((x) => all.some((c) => isAway(c) && c.person_name.toLowerCase() === next.deputy_name.toLowerCase() && c.start_date <= x.start_date && c.end_date >= x.start_date));
+    return { ...next, warnings: miss ? [`Die Vertretung ${next.deputy_name} ist an einem der Termine selbst abwesend (zuerst am ${dmy(miss.start_date)}).`] : [] };
+  }
   const x = /^\/api\/team-calendar\/([^/]+)$/.exec(path);
   if (x && method === 'PUT') return save(x[1]!);
   if (x && method === 'DELETE') { CAL = CAL.filter((c) => c.id !== x[1]); return { ok: true }; }

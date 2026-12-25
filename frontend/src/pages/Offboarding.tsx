@@ -14,6 +14,11 @@ import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, use
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials, VAULT_KIND_LABEL } from '../util/format';
 import { ProgressRing } from './Onboarding';
+import { TEAM_KIND } from './homeLabels';
+
+/** Zeitraum eines Eintrags der Anwesenheit; Reihen können ohne Ende laufen */
+const calSpan = (d: { start_date: string; end_date: string | null; recurring: boolean }) =>
+  (d.recurring ? `wiederkehrend seit ${fmtDate(d.start_date)}, ${d.end_date ? `bis ${fmtDate(d.end_date)}` : 'ohne Ende'}` : `${fmtDate(d.start_date)} – ${fmtDate(d.end_date)}`);
 
 export const OFF_PHASES: { id: OffPhase; label: string; short: string; icon: string }[] = [
   { id: 'before', label: 'Vor dem letzten Tag', short: 'Vorher', icon: 'calendar' },
@@ -337,11 +342,11 @@ function InventoryView({ o, reload }: { o: Offboarding; reload: () => void }) {
             ? <ul className="off-list">{inv.vault.items.map((v) => li(v.id, v.name, VAULT_KIND_LABEL[v.kind] ?? v.kind))}</ul>
             : <p className="body-s muted mt-0 mb-0">{inv.vault.count} persönliche SSH-Schlüssel oder RDP-Zugänge. Namen sehen nur Admins.</p>}
         </InvBox>
-        <InvBox k="deputy" n={inv.deputy.length + inv.oncall.length} title="Vertretung und Rufbereitschaft nach dem letzten Tag"
+        <InvBox k="deputy" n={inv.deputy.length + inv.oncall.length} title="Vertretung, Rufbereitschaft und wiederkehrende Einträge nach dem letzten Tag"
           actions={inv.deputy.length + inv.oncall.length ? <Link className="btn tonal small" to="/werkzeuge/anwesenheit"><Icon name="calendar_user" size={18} /> Neu planen</Link> : null}>
           <ul className="off-list">
-            {inv.deputy.map((d) => li(d.id, `Vertritt ${d.person_name}`, `${fmtDate(d.start_date)} – ${fmtDate(d.end_date)}`))}
-            {inv.oncall.map((d) => li(d.id, 'Rufbereitschaft', `${fmtDate(d.start_date)} – ${fmtDate(d.end_date)}`))}
+            {inv.deputy.map((d) => li(d.id, `Vertritt ${d.person_name}`, calSpan(d)))}
+            {inv.oncall.map((d) => li(d.id, d.label || TEAM_KIND[d.kind].label, calSpan(d)))}
           </ul>
         </InvBox>
         {inv.mentor.length ? (

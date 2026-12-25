@@ -137,7 +137,7 @@ function TeamToday({ items }: { items: NonNullable<HomeData['team_today']> }) {
           <div key={x.id} className="list-item static">
             <Icon name={CAL_KIND[x.kind].icon} />
             <div><div className="body-m"><strong>{x.person_name}</strong> · {x.label || CAL_KIND[x.kind].label}</div>
-              <div className="meta"><span>bis {fmtDate(x.end_date)}</span>{x.deputy_name ? <span>Vertretung: <strong>{x.deputy_name}</strong></span> : <span className="bad">keine Vertretung eingetragen</span>}</div></div>
+              <div className="meta"><span>{x.recurring ? 'nur heute, wiederkehrend' : `bis ${fmtDate(x.end_date)}`}</span>{x.deputy_name ? <span>Vertretung: <strong>{x.deputy_name}</strong></span> : <span className="bad">keine Vertretung eingetragen</span>}</div></div>
             <span />
           </div>
         ))}

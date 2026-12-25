@@ -1484,7 +1484,7 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 Unter **Werkzeuge → Offboarding** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*, Standard *Aus*) wird der **Austritt** einer Person abgearbeitet: das Gegenstück zum Onboarding. Ein Offboarding hat zwei Teile:
 
-* **Was die Person noch hat:** Die Werkbank sucht bei jedem Aufruf **live** alles zusammen, was noch an der Person hängt: ausgegebene **Geräte** und **Transponder** (auch als verloren gemeldete), **offene Aufgaben** und **wiederkehrende Aufgaben**, **Doku**, für die sie verantwortlich ist, eigene **Vault-Einträge** (persönliche SSH-Schlüssel, RDP-Zugänge), **Vertretungen** und **Rufbereitschaft** nach dem letzten Tag, Patenschaften in laufenden **Onboardings** und den Status des **Keycloak-Kontos**. Jeder Bereich zeigt eine Zahl; grün heißt erledigt.
+* **Was die Person noch hat:** Die Werkbank sucht bei jedem Aufruf **live** alles zusammen, was noch an der Person hängt: ausgegebene **Geräte** und **Transponder** (auch als verloren gemeldete), **offene Aufgaben** und **wiederkehrende Aufgaben**, **Doku**, für die sie verantwortlich ist, eigene **Vault-Einträge** (persönliche SSH-Schlüssel, RDP-Zugänge), **Vertretungen**, **Rufbereitschaft** und **wiederkehrende Einträge** der *Anwesenheit* nach dem letzten Tag, Patenschaften in laufenden **Onboardings** und den Status des **Keycloak-Kontos**. Jeder Bereich zeigt eine Zahl; grün heißt erledigt.
 * **Checkliste** in drei Phasen: *Vor dem letzten Tag*, *Letzter Tag*, *Danach*. Jeder Schritt sagt, wer zuständig ist (*IT*, *User-Help-Desk*, *Führungskraft*), und führt mit **Öffnen** auf die passende Seite.
 
 ![Offboarding-Übersicht: laufende Austritte mit offenen Punkten](../screenshots/218-offboarding.png)
@@ -1566,6 +1566,20 @@ Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 
 **Eintrag anlegen:** **+ Eintrag** oder in der Monatsübersicht auf einen freien Tag einer Person klicken (Person und Datum sind dann vorausgefüllt). Einen bestehenden Balken anklicken zum Ändern oder Löschen. Ein Klick auf eine Person unter *Heute anwesend* öffnet einen neuen Eintrag für heute.
 
+**Wiederkehrend eintragen:** Unter *Wiederholung* **Wöchentlich** wählen, z. B. für *jeden Freitag Mobiles Arbeiten*. Dann einen oder mehrere **Wochentage** antippen, den **Abstand** angeben (alle 1 bis 12 Wochen, gezählt ab dem ersten Termin) und auf Wunsch ein **Ende**; ohne Ende läuft die Reihe weiter. Darunter stehen die nächsten Termine zur Kontrolle. Das geht bei jeder Art, auch bei *Freitext* und *Rufbereitschaft*. In der Monatsübersicht tragen solche Termine ein Kreispfeil-Zeichen, in der Liste steht der Rhythmus dabei.
+
+![Jeden Freitag Mobiles Arbeiten eintragen](../screenshots/243-anwesenheit-wiederkehrend.png)
+
+Einen Termin der Reihe anklicken und oben festlegen, was geändert wird:
+
+| Auswahl | Ändern | Löschen |
+|---|---|---|
+| **Nur dieser Tag** | der Termin wird ein einmaliger Eintrag, die Reihe läuft sonst weiter | *Ausfallen lassen*: nur dieser Termin entfällt |
+| **Ab diesem Termin** | frühere Termine bleiben, ab hier gilt die neue Regel | die Reihe endet am Tag davor |
+| **Ganze Reihe** | alle Termine, auch vergangene | alle Termine, auch vergangene |
+
+Ausgefallene oder einzeln geänderte Tage stehen im selben Fenster unter *Ab diesem Termin* und *Ganze Reihe* und lassen sich dort mit einem Klick wieder aufnehmen. **Einmalige Einträge gehen vor:** Liegt Urlaub auf einem Homeoffice-Freitag, zählt die Person als abwesend; nach dem Löschen des Urlaubs ist der Termin wieder da. Zwei Reihen derselben Person dürfen nicht auf denselben Tag fallen (Rufbereitschaft ausgenommen).
+
 **Eigene Kategorie:** Passt keine Art, **Freitext** wählen und die Bezeichnung selbst eingeben, z. B. *Schulung* (bis 40 Zeichen; schon verwendete werden vorgeschlagen). Unter *Person zählt als* festlegen, ob die Person damit **abwesend** (dann mit Vertretung) oder **anwesend** ist. Die Bezeichnung steht überall als Art des Eintrags, auch auf der Startseite.
 
 **Bemerkung:** Jede Art hat ein freiwilliges, mehrzeiliges Textfeld (bis 300 Zeichen), z. B. für Übergaben oder Zeiten. Der Text steht in den Karten oben, in der Liste und im Balken der Monatsübersicht; bei eintägigen Einträgen zeigt dort ein Punkt, dass es einen Text gibt (vollständig beim Überfahren). Alle mit Zugriff auf die Seite können ihn lesen, auf der Startseite erscheint er nicht.
@@ -1584,7 +1598,7 @@ Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 * Ist die **Vertretung in der Zeit selbst abwesend**, wird trotzdem gespeichert, aber ein Hinweis erscheint.
 * **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung oder die Bezeichnung einer eigenen Kategorie.
 * **Heute anwesend** richtet sich nur nach den Einträgen: Feiertage kennt die Werkbank nicht, am Wochenende steht ein Hinweis dabei.
-* Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
+* Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht. Bei laufenden Reihen verschwinden Termine, die länger als 400 Tage zurückliegen.
 
 **Je Dienststelle:** Die Seite zeigt immer genau eine Dienststelle; wer mehrere sieht, wählt sie oben. Zur Auswahl stehen die Konten dieser Dienststelle, andere Namen lassen sich frei eintragen. Wer an zwei Dienststellen arbeitet, braucht an beiden einen Eintrag. Die Startseite zeigt nur die eigenen Dienststellen.
 

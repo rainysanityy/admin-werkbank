@@ -193,7 +193,7 @@ export interface HomeData {
   /** Admin-Vorschau einer anderen Rolle (?als=) */
   preview?: boolean;
   /** Karten für Leitung und Help-Desk, nur mit Freigabe der jeweiligen Seite */
-  team_today?: { id: string; kind: CalKind; label: string; away: boolean; person_name: string; deputy_name: string; contact: string; end_date: string }[];
+  team_today?: { id: string; kind: CalKind; label: string; away: boolean; person_name: string; deputy_name: string; contact: string; end_date: string; recurring: boolean }[];
   meetings?: { items: { id: string; title: string; meeting_date: string; start_time: string | null; location: string; status: 'draft' | 'final'; participants: number }[]; open_tasks: number };
   team_tasks?: { open: number; progress: number; waiting: number; done_week: number; overdue: number; unassigned: number;
     projects: { id: string; name: string; color: ProjectColor; end_date: string | null; open: number; done: number }[];
@@ -438,8 +438,9 @@ export interface OffInventory {
   recurrences: { id: string; title: string; next_due: string }[];
   docs: { id: string; title: string; review_due: string | null }[];
   vault: { count: number; items: { id: string; name: string; kind: string }[] | null };
-  deputy: { id: string; person_name: string; kind: string; start_date: string; end_date: string }[];
-  oncall: { id: string; start_date: string; end_date: string }[];
+  deputy: { id: string; person_name: string; kind: string; start_date: string; end_date: string | null; recurring: boolean }[];
+  /** Rufbereitschaften und eigene wiederkehrende Einträge jeder Art */
+  oncall: { id: string; kind: CalKind; label: string; start_date: string; end_date: string | null; recurring: boolean }[];
   mentor: { id: string; person_name: string }[];
   open: Partial<Record<OffInventoryKind, number>>;
   open_total: number;
@@ -645,5 +646,9 @@ export interface CalEntry {
   id: string; kind: CalKind; label: string; away: boolean; person_name: string; person_sub: string | null; start_date: string; end_date: string;
   deputy_name: string; deputy_sub: string | null; contact: string; note: string; created_by: string; created_at: string; updated_by: string; updated_at: string;
   warnings?: string[]; site_id: string;
+  /** Termin einer Reihe: id ist dann „<Reihe>:<Tag>“, start_date = end_date = Tag */
+  series_id?: string | null; repeat?: CalRepeat;
 }
+/** Regel einer Reihe; end_date null = ohne Ende, skipped = ausgefallene Termine (ab dem letzten Monat) */
+export interface CalRepeat { weekdays: number[]; every: number; start_date: string; end_date: string | null; skipped: string[] }
 export interface CalPerson { sub: string | null; name: string }

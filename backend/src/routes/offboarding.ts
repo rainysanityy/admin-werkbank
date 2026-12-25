@@ -55,8 +55,10 @@ export interface Inventory {
   docs: { id: string; title: string; review_due: string | null }[];
   /** Namen nur für Admins; sonst nur die Anzahl */
   vault: { count: number; items: { id: string; name: string; kind: string }[] | null };
-  deputy: { id: string; person_name: string; kind: string; start_date: string; end_date: string }[];
-  oncall: { id: string; start_date: string; end_date: string }[];
+  /** end_date null: wiederkehrender Eintrag ohne Ende */
+  deputy: { id: string; person_name: string; kind: string; start_date: string; end_date: string | null; recurring: boolean }[];
+  /** Rufbereitschaften und alle eigenen wiederkehrenden Einträge, die über den letzten Tag hinaus laufen */
+  oncall: { id: string; kind: string; label: string; start_date: string; end_date: string | null; recurring: boolean }[];
   mentor: { id: string; person_name: string }[];
   /** Offene Punkte je Bereich (Konto: 1, solange es aktiv ist) */
   open: Partial<Record<InventoryKind, number>>;
@@ -108,12 +110,16 @@ export async function inventoryOf(db: DbClient, o: { site_id: string; person_nam
        WHERE (d.owner_sub = $1 OR (d.owner_sub IS NULL AND d.owner <> '' AND lower(btrim(d.owner)) = ANY($2::text[])))
          AND doc_folder_visible(d.folder_id, $3) AND d.site_id = ANY($4::uuid[]) ORDER BY lower(d.title) LIMIT 200`, [sub, names, role, sites]),
     sub ? db.query<{ id: string; name: string; kind: string }>(`SELECT id, name, kind FROM vault_items WHERE owner_sub = $1 AND site_id = ANY($2::uuid[]) ORDER BY lower(name) LIMIT 200`, [sub, sites]) : null,
-    db.query(`SELECT id, person_name, kind, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
-       WHERE site_id = ANY($4::uuid[]) AND end_date > $3::date AND (deputy_sub = $1 OR (deputy_sub IS NULL AND deputy_name <> '' AND lower(btrim(deputy_name)) = ANY($2::text[])))
-       ORDER BY start_date LIMIT 100`, [sub, names, o.last_day, sites]),
-    db.query(`SELECT id, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
-       WHERE site_id = ANY($4::uuid[]) AND kind = 'rufbereitschaft' AND end_date > $3::date AND (person_sub = $1 OR (person_sub IS NULL AND lower(btrim(person_name)) = ANY($2::text[])))
-       ORDER BY start_date LIMIT 100`, [sub, names, o.last_day, sites]),
+    db.query(`SELECT id, person_name, kind, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, recurring FROM (
+         SELECT id, person_name, kind, start_date, end_date, site_id, deputy_sub, deputy_name, FALSE AS recurring FROM team_calendar
+         UNION ALL SELECT id, person_name, kind, start_date, end_date, site_id, deputy_sub, deputy_name, TRUE FROM team_calendar_series) c
+       WHERE site_id = ANY($4::uuid[]) AND (end_date IS NULL OR end_date > $3::date) AND (deputy_sub = $1 OR (deputy_sub IS NULL AND deputy_name <> '' AND lower(btrim(deputy_name)) = ANY($2::text[])))
+       ORDER BY c.start_date LIMIT 100`, [sub, names, o.last_day, sites]),
+    db.query(`SELECT id, kind, label, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, recurring FROM (
+         SELECT id, kind, label, start_date, end_date, site_id, person_sub, person_name, FALSE AS recurring FROM team_calendar WHERE kind = 'rufbereitschaft'
+         UNION ALL SELECT id, kind, label, start_date, end_date, site_id, person_sub, person_name, TRUE FROM team_calendar_series) c
+       WHERE site_id = ANY($4::uuid[]) AND (end_date IS NULL OR end_date > $3::date) AND (person_sub = $1 OR (person_sub IS NULL AND lower(btrim(person_name)) = ANY($2::text[])))
+       ORDER BY c.start_date LIMIT 100`, [sub, names, o.last_day, sites]),
     db.query(`SELECT id, person_name FROM onboardings WHERE status = 'active' AND mentor <> '' AND lower(btrim(mentor)) = ANY($1::text[]) AND site_id = ANY($2::uuid[]) ORDER BY start_date`, [names, sites]),
     sub ? db.query<{ username: string; role: string }>('SELECT username, role FROM werkbank_people WHERE sub = $1', [sub]) : null,
   ]);
