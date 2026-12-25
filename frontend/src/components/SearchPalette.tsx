@@ -22,7 +22,8 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'Netze', link: '/inventar/netze', icon: 'lan', page: 'server', words: 'subnetze vlan' },
   { title: 'Patch-Stand', link: '/sicherheit/patches', icon: 'shield', admin: true, words: 'updates agent' },
   { title: 'SSH-Sitzungen', link: '/sicherheit/ssh-sitzungen', icon: 'terminal', admin: true, words: 'aufzeichnung terminal' },
-  { title: 'RDP (Remotedesktop)', link: '/rdp', icon: 'desktop', admin: true, words: 'windows remotedesktop fernzugriff' },
+  { title: 'SSH (Terminal)', link: '/ssh', icon: 'terminal', admin: true, words: 'remote access fernzugriff putty konsole linux' },
+  { title: 'RDP (Remotedesktop)', link: '/rdp', icon: 'desktop', admin: true, words: 'remote access windows remotedesktop fernzugriff mstsc' },
   { title: 'RDP-Sitzungen', link: '/sicherheit/rdp-sitzungen', icon: 'desktop', admin: true, words: 'aufzeichnung remotedesktop' },
   { title: 'Vault', link: '/vault', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
   { title: 'Infrastruktur', link: '/infrastruktur', icon: 'server2', bastion: true, words: 'bastion management verwaltungsoberflächen' },
@@ -47,7 +48,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
 ];
 
 /** Admin-Seiten, die es auch für Admins anderer Dienststellen gibt */
-const SITE_ADMIN = new Set(['/vault', '/einstellungen/protokoll', '/rdp', '/sicherheit', '/sicherheit/patches', '/sicherheit/anmeldungen', '/sicherheit/honeypot',
+const SITE_ADMIN = new Set(['/vault', '/einstellungen/protokoll', '/ssh', '/rdp', '/sicherheit', '/sicherheit/patches', '/sicherheit/anmeldungen', '/sicherheit/honeypot',
   '/sicherheit/ssh-sitzungen', '/sicherheit/rdp-sitzungen']);
 
 const TYPE: Record<string, { label: string; icon: string }> = {

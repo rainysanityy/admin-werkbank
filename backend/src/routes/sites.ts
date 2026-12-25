@@ -28,7 +28,7 @@ const idOf = (req: { params: unknown }) => uuid.parse((req.params as { id: strin
 const nameTaken = (err: unknown) => ((err as { code?: string }).code === '23505'
   ? new HttpError(409, 'Eine Dienststelle mit diesem Namen gibt es schon.', 'site_exists') : err);
 
-export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
+export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool; onMembers?: () => unknown }): Promise<void> {
   const { pool } = opts;
   const admin = { preHandler: requireAdmin };
   /** Darf alle Dienststellen verwalten: Admins der Haupt-Dienststelle; hat sie (noch) keine, alle Admins. */
@@ -191,6 +191,7 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
       return r.rowCount ? { site: site.name, username: p?.username ?? sub } : null;
     });
     if (done) await writeAudit(pool, req, { action: add ? 'site.member.add' : 'site.member.remove', entityType: 'site', entityId: id, details: done });
+    if (done) opts.onMembers?.();
     return { ok: true };
   };
   const subText = z.string().min(1).max(100);

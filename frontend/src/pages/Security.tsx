@@ -453,7 +453,7 @@ function ReviewDetail({ id, onChanged }: { id: string; onChanged: () => void }) 
 
 function ReviewPrint({ data, exportedBy }: { data: AccessReview; exportedBy: string }) {
   const box = (on: boolean) => (on ? '☒' : '☐');
-  const roles = [...new Set([...data.sources.pageGrants.map((g) => g.role), ...data.sources.toolGrants.map((g) => g.role)])];
+  const roles = [...new Set([...data.sources.pageGrants.map((g) => g.role), ...data.sources.toolGrants.map((g) => g.role), ...(data.sources.infraGrants ?? []).map((g) => g.role)])];
   return (
     <PrintSheet>
       <h1>Zugriffsüberprüfung {data.period}</h1>
@@ -474,11 +474,12 @@ function ReviewPrint({ data, exportedBy }: { data: AccessReview; exportedBy: str
         <>
           <h2>Rechte der Werkbank-Rollen (Freigaben)</h2>
           <table className="hp-grid">
-            <thead><tr><th>Rolle</th><th>Seiten</th><th>Werkzeuge</th></tr></thead>
+            <thead><tr><th>Rolle</th><th>Seiten</th><th>Werkzeuge</th><th>Infrastruktur</th></tr></thead>
             <tbody>{roles.map((r) => (
               <tr key={r}><td>{r}</td>
                 <td>{data.sources.pageGrants.filter((g) => g.role === r).map((g) => `${g.page} (${g.level === 'write' ? 'schreiben' : 'lesen'})`).join(', ') || '–'}</td>
-                <td>{data.sources.toolGrants.filter((g) => g.role === r).map((g) => g.tool).join(', ') || '–'}</td></tr>
+                <td>{data.sources.toolGrants.filter((g) => g.role === r).map((g) => g.tool).join(', ') || '–'}</td>
+                <td>{(data.sources.infraGrants ?? []).filter((g) => g.role === r).map((g) => g.app).join(', ') || '–'}</td></tr>
             ))}</tbody>
           </table>
         </>

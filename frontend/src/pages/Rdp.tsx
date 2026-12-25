@@ -8,6 +8,7 @@ import { vaultUnlockPath } from '../util/vaultReturn';
 import { accessToken, api, ApiError, DEMO } from '../api/client';
 import type { HostItem, RdpCertInfo, RdpCertState, RdpCredential, RdpSession, RdpStatus } from '../api/types';
 import { Icon } from '../components/Icon';
+import { RemoteTabs } from '../components/RemoteAccess';
 import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import Guacamole from '../vendor/guacamole/guacamole-common.js';
@@ -490,6 +491,7 @@ export function RdpStart() {
       <PageHead title="RDP" sub="Windows-Server im Browser – Zugangsdaten aus dem Vault, Zertifikat geprüft, jede Sitzung wird verschlüsselt aufgezeichnet.">
         <Link className="btn outlined" to="/sicherheit/rdp-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
+      <RemoteTabs />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>{OFF_TEXT}</div></div> : null}
       <SitePicker page="server" />
       <ErrorBanner error={hosts.error} />

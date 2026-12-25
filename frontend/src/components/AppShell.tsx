@@ -8,11 +8,13 @@ import { initials } from '../util/format';
 import { sectionTitle, setTitle } from '../util/pageTitle';
 import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
+import { isRemoteAccess, remoteAccessLink } from './RemoteAccess';
 import { SearchButton } from './SearchPalette';
 
 /** page: nötige Freigabe; alsoPage: alternativ diese; notAdmin: nur für andere Rollen (Admins erreichen die Seite anders);
- *  bastion: für jede Rolle, aber nur mit mindestens einer freigegebenen Oberfläche am vCenter-Bastion */
-interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean; bastion?: boolean; site?: boolean }
+ *  bastion: für jede Rolle, aber nur mit mindestens einer freigegebenen Oberfläche am vCenter-Bastion;
+ *  remote: SSH und RDP zusammen, führt zur zuletzt genutzten Seite */
+interface NavEntry { to: string; label: string; icon: string; end?: boolean; all?: boolean; page?: PageId; alsoPage?: PageId; notAdmin?: boolean; bastion?: boolean; remote?: boolean; site?: boolean }
 
 /** site: für Admins auch ohne Haupt-Dienststelle (Bereich ist je Dienststelle getrennt) */
 const NAV: NavEntry[] = [
@@ -20,8 +22,7 @@ const NAV: NavEntry[] = [
   { to: '/aufgaben', label: 'Aufgaben', icon: 'list_check', page: 'aufgaben' },
   { to: '/uptime', label: 'Uptime', icon: 'activity', page: 'uptime' },
   { to: '/inventar', label: 'Server & IPs', icon: 'dns', page: 'server' },
-  { to: '/ssh', label: 'SSH', icon: 'terminal', site: true },
-  { to: '/rdp', label: 'RDP', icon: 'desktop', site: true },
+  { to: '/ssh', label: 'Remote Access', icon: 'terminal', remote: true, site: true },
   { to: '/vault', label: 'Vault', icon: 'lock', site: true },
   { to: '/infrastruktur', label: 'Infrastruktur', icon: 'server2', bastion: true },
   { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check', site: true },
@@ -34,14 +35,20 @@ const NAV: NavEntry[] = [
 
 function NavItems() {
   const { me } = useAuth();
+  const { pathname } = useLocation();
   return (
     <>
-      {NAV.filter((i) => (i.bastion ? !!me.bastion?.apps.length : me.role === 'admin' && me.main ? !i.notAdmin : i.all || (me.role === 'admin' && i.site) || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (
+      {NAV.filter((i) => (i.bastion ? !!me.bastion?.apps.length : me.role === 'admin' && me.main ? !i.notAdmin : i.all || (me.role === 'admin' && i.site) || (i.page && pageLevel(me, i.page)) || (i.alsoPage && pageLevel(me, i.alsoPage)))).map((i) => (i.remote ? (
+        <Link key={i.to} to={remoteAccessLink()} className="nav-item" aria-current={isRemoteAccess(pathname) ? 'page' : undefined}>
+          <span className="indicator"><Icon name={i.icon} /></span>
+          <span>{i.label}</span>
+        </Link>
+      ) : (
         <NavLink key={i.to} to={i.to} end={i.end} className="nav-item">
           <span className="indicator"><Icon name={i.icon} /></span>
           <span>{i.label}</span>
         </NavLink>
-      ))}
+      )))}
     </>
   );
 }

@@ -4,7 +4,7 @@
  */
 import { demoWhiteboard } from './demoWhiteboard';
 import { checkInfo } from './hardeningCatalog';
-import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
+import type { AdminUser, RolesAdmin, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoTaskCtx } from './demoTaskSites';
@@ -611,6 +611,12 @@ const DEMO_BASTION = [
   { name: 'proxy', title: 'Proxy', url: 'https://proxy.mgmt.example.local/' },
 ];
 
+/** Infrastruktur je Rolle: im Demo-Modus gilt die Rolle zusätzlich zu den einzeln vergebenen Oberflächen */
+let demoInfraGrants: NonNullable<RolesAdmin['infrastructure']>['grants'] = [{ app: 'proxy', role: 'uhd', granted_by: 'lmuster', granted_at: ago(1440 * 2) }];
+const infraOf = (role: string) => demoInfraGrants.filter((g) => g.role === role).map((g) => g.app);
+const bastionOf = (u: AdminUser) => [...new Set([...(u.bastion ?? []), ...infraOf(u.access)])];
+const demoBastionFor = (role: string, own: string[] = []) => ({ url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION.filter((a) => own.includes(a.name) || infraOf(role).includes(a.name)) });
+
 const USERS: AdminUser[] = [
   { id: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 200), bastion: ['vcenter', 'isp', 'ispplus', 'proxy'] },
   { id: 'u2', username: 'lmuster', name: 'Lara Muster', email: 'lara.muster@example.org', enabled: true, access: 'admin', otp: true, otpPending: false, created: ago(1440 * 150), bastion: ['vcenter'] },
@@ -898,9 +904,9 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/admin/users' && method === 'GET') {
     const q = (new URLSearchParams(demoLastQuery).get('q') ?? '').toLowerCase();
     const admins = USERS.filter((u) => u.access === 'admin').length;
-    const mark = (list: AdminUser[]) => list.map((u) => ({ ...u, deletable: u.id !== 'demo' && (u.access !== 'none' || u.id.startsWith('new-')) && !(u.access === 'admin' && admins <= 1) }));
+    const mark = (list: AdminUser[]) => list.map((u) => ({ ...u, bastion: bastionOf(u), bastionRole: infraOf(u.access), deletable: u.id !== 'demo' && (u.access !== 'none' || u.id.startsWith('new-')) && !(u.access === 'admin' && admins <= 1) }));
     if (q.length >= 2) return { users: mark([...USERS, ...OTHER_USERS].filter((u) => `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q))), adminCount: 3, uhdCount: 3 };
-    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length, bastionCounts: Object.fromEntries(DEMO_BASTION.map((a) => [a.name, USERS.filter((u) => u.bastion?.includes(a.name)).length])) };
+    return { users: mark(USERS.filter((u) => u.access !== 'none')), adminCount: USERS.filter((u) => u.access === 'admin').length, uhdCount: USERS.filter((u) => u.access === 'uhd').length, leadCount: USERS.filter((u) => u.access === 'lead').length, externCount: USERS.filter((u) => u.access === 'extern').length, bastionCounts: Object.fromEntries(DEMO_BASTION.map((a) => [a.name, USERS.filter((u) => bastionOf(u).includes(a.name)).length])) };
   }
   m = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
   if (m && method === 'DELETE') {
@@ -1151,9 +1157,9 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     return r({ ok: true, added: [], removed: [] });
   }
   if (path === '/api/me') return r({ ...(isUhd
-    ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
-    : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
-    : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
+    ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd', bastion: demoBastionFor('uhd') }
+    : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead', bastion: demoBastionFor('lead') }
+    : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern', bastion: demoBastionFor('extern') }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
     : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write', doku: 'write', besprechungen: 'write', anwesenheit: 'write', onboarding: 'write', offboarding: 'write' } : demoPages(), tools: demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
@@ -1170,7 +1176,13 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
       { id: 'rdp', name: 'Remote Desktop', reason: 'Anmeldung auf Servern mit eigenen Zugangsdaten aus dem Vault; der Vault ist nur für Admins vorgesehen.' },
     ],
     grants: demoPageGrants,
+    infrastructure: { apps: DEMO_BASTION.map(({ name, title }) => ({ name, title })), grants: demoInfraGrants },
   });
+  if (path === '/api/admin/roles/infrastruktur' && method === 'PUT') {
+    const g = (body as { grants: { app: string; role: 'uhd' | 'lead' | 'extern' }[] }).grants;
+    demoInfraGrants = g.map((x) => demoInfraGrants.find((y) => y.app === x.app && y.role === x.role) ?? { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() });
+    return r({ ok: true, changes: [], added: 0, removed: 0, pending: false });
+  }
   if (path === '/api/admin/roles' && method === 'PUT') {
     const g = (body as { grants: { page: DemoPage; role: 'uhd' | 'lead' | 'extern'; level: 'read' | 'write' }[] }).grants;
     demoPageGrants = g.map((x) => { const old = demoPageGrants.find((y) => y.page === x.page && y.role === x.role); return old && old.level === x.level ? old : { ...x, granted_by: 'mbeispiel', granted_at: new Date().toISOString() }; });

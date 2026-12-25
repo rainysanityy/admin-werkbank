@@ -52,6 +52,7 @@ import { honeytokenRoutes } from './routes/honeytokens.js';
 import { accessReviewRoutes } from './routes/accessReviews.js';
 import type { KeycloakAdmin } from './keycloakAdmin.js';
 import type { BastionApps } from './bastion.js';
+import { BastionRoles } from './bastionRoles.js';
 import { CertRollout, type CertRolloutOptions } from './certRollout.js';
 import type { AuditKey } from './auditChain.js';
 
@@ -64,6 +65,8 @@ export interface BuildOptions {
   kc?: KeycloakAdmin | null;
   /** Bastion (vCenter, Backup, Proxy): Rechte je Oberfläche in der Nutzerverwaltung, Einstieg unter Infrastruktur (null = aus) */
   bastion?: BastionApps | null;
+  /** Infrastruktur je Rolle; server.ts übergibt dieselbe Instanz wie dem regelmäßigen Abgleich */
+  bastionRoles?: BastionRoles | null;
   /** Ziele, die Zertifikate selbst abholen (Pull); „portal“ wird mit certRollout.portal zum Push-Ziel */
   deployTargets?: string[];
   /** Service-Portal für Ticket-Links im Lager (null = keine Links) */
@@ -198,11 +201,13 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await rollout.recover().catch((err) => app.log.warn({ err }, 'cert rollout recover failed'));
   registerRolloutOverview(app, opts.pool, rollout);
   await app.register(vaultRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin, rollout, passwordMaxDays: opts.passwordMaxDays });
-  await app.register(siteRoutes, { pool: opts.pool });
+  const bastionRoles = opts.bastionRoles ?? (opts.kc && opts.bastion ? new BastionRoles(opts.pool, opts.kc, opts.bastion) : null);
+  // Zuordnung zur Haupt-Dienststelle entscheidet über Rollenfreigaben der Infrastruktur: gleich nachziehen, sonst holt es der regelmäßige Lauf nach
+  await app.register(siteRoutes, { pool: opts.pool, onMembers: () => bastionRoles?.sync().catch((err: unknown) => app.log.warn({ err }, 'infrastructure role sync failed')) });
   await app.register(vaultLockRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, required: opts.vaultLock?.required ?? true, unlockMinutes: opts.vaultLock?.minutes ?? 10 });
   await app.register(vaultUnsealRoutes, { pool: opts.pool, unsealer: opts.vaultCrypto.unsealer, crypto: opts.vaultCrypto, enabled: opts.vaultUnseal?.enabled ?? true,
     sealEnabled: opts.vaultUnseal?.sealEnabled ?? true, requireMfa: opts.auth.requireMfa ?? false, distinct: opts.vaultUnseal?.distinct ?? true });
-  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, bastion: opts.bastion ?? null, kc: opts.kc ?? null });
+  await app.register(roleRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess, bastion: opts.bastion ?? null, bastionRoles, kc: opts.kc ?? null });
   await app.register(toolRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, access: toolAccess });
   await app.register(whiteboardRoutes, { pool: opts.pool, access: toolAccess });
   await app.register(stockRoutes, { pool: opts.pool });
@@ -210,7 +215,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(stockPeopleRoutes, { pool: opts.pool, kc: opts.kc ?? null, portalUrl: opts.portalUrl ?? null });
   await app.register(onboardingRoutes, { pool: opts.pool });
   await app.register(offboardingRoutes, { pool: opts.pool, kc: opts.kc ?? null, pages: pageAccess });
-  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''], bastion: opts.bastion ?? null });
+  await app.register(userRoutes, { pool: opts.pool, kc: opts.kc ?? null, werkbankRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''], bastion: opts.bastion ?? null, bastionRoles });
   const hardening = opts.hardening ?? { reportFile: '/host-report/report.json', appChecks: [] };
   const liveChecks = createLiveChecks({ pool: opts.pool, kc: opts.kc ?? null, wbRoles: [opts.auth.requiredRole, opts.auth.uhdRole ?? '', opts.auth.leadRole ?? '', opts.auth.externRole ?? ''].filter(Boolean), auditKey: !!opts.auditKey });
   await app.register(hardeningRoutes, { ...hardening, liveChecks });

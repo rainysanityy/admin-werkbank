@@ -10,6 +10,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { api, ApiError, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
+import { RemoteTabs } from '../components/RemoteAccess';
 import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
@@ -556,6 +557,7 @@ export function SshStart() {
         <Link className="btn outlined" to="/ssh/mehrere"><Icon name="columns" size={20} /> Mehrere Server</Link>
         <Link className="btn outlined" to="/sicherheit/ssh-sitzungen"><Icon name="history" size={20} /> Alle Sitzungen</Link>
       </PageHead>
+      <RemoteTabs />
       {off ? <div className="banner tone-warning"><Icon name="info" /><div>Web-SSH ist aus: Es fehlt das Gateway-Token (<code>secrets/werkbank_sshgw_token</code>, siehe Installationsanleitung).</div></div> : null}
       <SitePicker page="server" />
       <ErrorBanner error={hosts.error} />
