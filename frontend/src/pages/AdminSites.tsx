@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { SiteAdminData, SiteEntry, SitePerson } from '../api/types';
+import type { SiteAdminData, SiteEntry, SitePerson, SiteView } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver } from '../components/ui';
 import { useSites } from '../components/sites';
@@ -78,16 +78,84 @@ function Fact({ value, label, warn }: { value: number; label: string; warn?: boo
   return <div className={`site-fact${warn && value ? ' warn' : ''}`}><strong>{value}</strong><span>{label}</span></div>;
 }
 
+function ViewDialog({ p, data, onClose }: { p: SiteView; data: SiteAdminData; onClose: (changed: boolean) => void }) {
+  const others = data.sites.filter((s) => !s.is_main);
+  const [all, setAll] = useState(p.own === null);
+  const [picked, setPicked] = useState<string[]>(p.own ?? p.sees);
+  const { busy, error, save } = useSaver();
+  const submit = () => save(() => api.put(`/api/sites/views/${encodeURIComponent(p.sub)}`, { all, sites: all ? [] : picked }), 'Sicht gespeichert', () => onClose(true));
+  const names = (ids: string[]) => others.filter((s) => ids.includes(s.id)).map((s) => s.name).join(', ');
+  return (
+    <Dialog open title={`Was sieht ${p.name}?`} onClose={() => onClose(false)}
+      actions={<><button className="btn text" onClick={() => onClose(false)}>Abbrechen</button>
+        <button className="btn filled" disabled={busy} onClick={() => void submit()}><Icon name="check" size={20} /> Speichern</button></>}>
+      <ErrorBanner error={error} />
+      {p.portal ? <div className="banner tone-info"><Icon name="info" /><div>Im Service-Portal eingeschränkt auf: {names(p.portal) || 'keine andere Dienststelle'}. Mehr davon lässt sich nur im Portal freigeben. Dienststellen ohne Ticketsystem kennt das Portal nicht, die haken Sie hier an.</div></div> : null}
+      <label className="radio-row"><input type="radio" name="view" checked={all} onChange={() => setAll(true)} />
+        <span>{p.portal ? 'Wie im Portal eingestellt' : 'Alle Dienststellen'}<br /><span className="body-s muted">{p.portal ? 'Hier keine eigene Einschränkung.' : 'Auch solche, die später dazukommen.'}</span></span></label>
+      <label className="radio-row"><input type="radio" name="view" checked={!all} onChange={() => setAll(false)} />
+        <span>Nur ausgewählte<br /><span className="body-s muted">Neue Dienststellen erst, wenn Sie sie hier anhaken.</span></span></label>
+      {!all ? (
+        <fieldset className="stack gap-xs view-sites"><legend className="sr-only">Dienststellen</legend>
+          {others.map((s) => {
+            const own = p.assigned.includes(s.id);
+            const closed = !own && s.portal && !!p.portal && !p.portal.includes(s.id);
+            return (
+              <label key={s.id} className="radio-row"><input type="checkbox" disabled={own || closed} checked={own || (!closed && picked.includes(s.id))}
+                onChange={(e) => setPicked(e.target.checked ? [...picked, s.id] : picked.filter((x) => x !== s.id))} />
+                <span>{s.name}{own ? <span className="body-s muted"> – dort eingetragen</span> : closed ? <span className="body-s muted"> – im Portal gesperrt</span> : null}</span></label>
+            );
+          })}
+        </fieldset>
+      ) : null}
+      {p.admin && !all ? <p className="body-s muted mb-0">Nutzer, Rollen und Härtung betreffen alle Dienststellen. Mit eingeschränkter Sicht sind diese Seiten für {p.name} gesperrt.</p> : null}
+    </Dialog>
+  );
+}
+
+/** Wer von der Haupt-Dienststelle die anderen sieht */
+function Views({ data, main, reload }: { data: SiteAdminData; main: string; reload: () => void }) {
+  const [edit, setEdit] = useState<SiteView | null>(null);
+  const others = data.sites.filter((s) => !s.is_main);
+  if (!data.views.length || !others.length) return null;
+  return (
+    <section className="card outlined stack" aria-label="Wer sieht die anderen Dienststellen?">
+      <div className="row wrap"><Icon name="eye" size={20} /><h2 className="title-m mt-0 mb-0">Wer sieht die anderen Dienststellen?</h2></div>
+      <p className="body-m muted mt-0 mb-0">Wer zur Haupt-Dienststelle ({main}) gehört, sieht ohne Einschränkung alles. Ändern können Sie die Sicht der anderen, nicht Ihre eigene.
+        {data.portalViews ? <> Was Sie <a href={data.portalViews} target="_blank" rel="noopener noreferrer">im Service-Portal</a> einschränken, gilt auch hier.</> : null}</p>
+      <ul className="view-list">
+        {data.views.map((p) => {
+          const free = p.own === null && p.portal === null;
+          const extra = others.filter((s) => p.assigned.includes(s.id) || p.sees.includes(s.id));
+          return (
+            <li key={p.sub}>
+              <span className="grow"><strong>{p.name}</strong>{p.sub === data.me ? ' (Sie)' : ''}<span className="body-s muted"> · {p.admin ? 'Admin' : 'andere Rolle'}</span></span>
+              <span className="row wrap">
+                {free ? <span className="chip tone-success">alle Dienststellen</span>
+                  : extra.length ? extra.map((s) => <span key={s.id} className="chip tone-secondary">{s.name}</span>) : <span className="chip tone-neutral">nur {main}</span>}
+                {p.portal ? <span className="chip tone-neutral" title="Im Service-Portal eingeschränkt">Portal</span> : null}
+              </span>
+              <button className="btn text" disabled={p.sub === data.me} title={p.sub === data.me ? 'Die eigene Sicht ändert eine andere Admin-Person' : undefined}
+                aria-label={`Sicht von ${p.name} ändern`} onClick={() => setEdit(p)}><Icon name="edit" size={20} /> Ändern</button>
+            </li>
+          );
+        })}
+      </ul>
+      {edit ? <ViewDialog p={edit} data={data} onClose={(c) => { setEdit(null); if (c) reload(); }} /> : null}
+    </section>
+  );
+}
+
 function SiteCard({ s, data, reload, onEdit }: { s: SiteEntry; data: SiteAdminData; reload: () => void; onEdit: () => void }) {
   const navigate = useNavigate();
   const { setSite } = useSites('lager');
   const [people, setPeople] = useState(false);
-  const may = data.main || s.mine;
+  const may = data.main || (s.mine && !s.is_main);
   const open = todos(s);
   return (
     <section className="card outlined stack" aria-label={s.name}>
       <div className="row wrap"><Icon name="map_pin" size={20} /><h2 className="title-m mt-0 mb-0">{s.name}</h2>
-        {s.is_main ? <span className="chip tone-primary" title="Sieht die ganze Werkbank, auch Lager und Protokoll der anderen">Haupt-Dienststelle</span> : null}
+        {s.is_main ? <span className="chip tone-primary" title="Sieht auch die anderen Dienststellen, wenn die Sicht nicht eingeschränkt ist">Haupt-Dienststelle</span> : null}
         {data.synced && !s.portal ? <span className="chip tone-secondary" title="Ohne Ticketsystem, das Service-Portal kennt sie nicht">nur Werkbank</span> : null}
         {!s.active ? <span className="chip tone-neutral">inaktiv</span> : null}</div>
       <div className="site-facts">
@@ -127,7 +195,7 @@ export function SitesAdmin() {
     <div className="stack">
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0 grow">{!data || data.main
-          ? <>Jede Dienststelle hat eigene Server, ein eigenes Lager und einen eigenen Vault. Wer zu {main} gehört, sieht die ganze Werkbank, ändert Server, Uptime und Lager aber nur dort, wo er oder sie eingetragen ist. Alle anderen sehen nur ihre eigene Dienststelle. In den Vault sehen immer nur die Admins der jeweiligen Dienststelle.</>
+          ? <>Jede Dienststelle hat eigene Server, ein eigenes Lager und einen eigenen Vault. Wer zu {main} gehört, sieht die ganze Werkbank, wenn die Sicht unten nicht eingeschränkt ist, ändert Server, Uptime und Lager aber nur dort, wo er oder sie eingetragen ist. Alle anderen sehen nur ihre eigene Dienststelle. In den Vault sehen immer nur die Admins der jeweiligen Dienststelle.</>
           : <>Wer hier eingetragen ist, sieht Server, Uptime, Lager und (nur Admins) Vault Ihrer Dienststelle.</>}</p>
         {data?.main ? <button className="btn filled" onClick={() => setEditing('new')}><Icon name="add" size={20} /> Neue Dienststelle</button> : null}
       </div>
@@ -136,6 +204,7 @@ export function SitesAdmin() {
       {!data && !error ? <ListSkeleton rows={2} /> : null}
       {data && !data.sites.length ? <div className="banner tone-warning"><Icon name="warning" /><div>Sie sind noch keiner Dienststelle zugeordnet. Eine Admin-Person der Haupt-Dienststelle trägt Sie ein.</div></div> : null}
       <div className="site-grid">{data?.sites.map((s) => <SiteCard key={s.id} s={s} data={data} reload={reload} onEdit={() => setEditing(s)} />)}</div>
+      {data?.main ? <Views data={data} main={main} reload={reload} /> : null}
       {editing ? <SiteDialog site={editing === 'new' ? null : editing} synced={!!data?.synced} onClose={(c) => { setEditing(null); if (c) reload(); }} /> : null}
     </div>
   );

@@ -45,13 +45,13 @@ async function teamToday(pool: pg.Pool, sites: string[]) {
       ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`, [sites]);
   return rows;
 }
-async function upcomingMeetings(pool: pg.Pool, sites: string[]) {
+async function upcomingMeetings(pool: pg.Pool, sites: string[], sub: string) {
   const [list, open] = await Promise.all([
     pool.query(`SELECT m.id, m.title, to_char(m.meeting_date, 'YYYY-MM-DD') AS meeting_date, to_char(m.start_time, 'HH24:MI') AS start_time, m.location, m.status,
                        (SELECT count(*)::int FROM meeting_participants p WHERE p.meeting_id = m.id) AS participants
                   FROM meetings m WHERE m.meeting_date >= current_date - 1 AND m.site_id = ANY($1::uuid[]) ORDER BY m.meeting_date, m.start_time NULLS LAST LIMIT 5`, [sites]),
     pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id JOIN tasks t ON t.id = i.task_id AND (t.site_id = m.site_id OR m.site_id = werkbank.main_site())
-                                  WHERE t.status <> 'done' AND m.site_id = ANY($1::uuid[])`, [sites]),
+                                  WHERE t.status <> 'done' AND m.site_id = ANY($1::uuid[]) AND NOT site_hidden($2, t.site_id)`, [sites, sub]),
   ]);
   return { items: list.rows, open_tasks: open.rows[0]?.n ?? 0 };
 }
@@ -111,7 +111,7 @@ export async function homeRoutes(app: FastifyInstance, opts: { pool: pg.Pool; re
     // Karten für Leitung und Help-Desk (alle Rollen, sofern die Seite freigegeben ist)
     const extraQ = Promise.all([
       can('anwesenheit') ? teamToday(pool, ownTeam) : undefined,
-      can('besprechungen') ? upcomingMeetings(pool, ownTeam) : undefined,
+      can('besprechungen') ? upcomingMeetings(pool, ownTeam, u.sub) : undefined,
       can('aufgaben') ? teamTasks(pool, sites) : undefined,
       can('doku') ? docReviews(pool, role, u.sub, sites) : undefined,
       loadRoleLayout(pool, role),

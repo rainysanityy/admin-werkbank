@@ -988,7 +988,7 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 
 **Wer sieht was**
 
-| | Haupt-Dienststelle | alle anderen Dienststellen |
+| | Haupt-Dienststelle (ohne Einschränkung) | alle anderen Dienststellen |
 |---|---|---|
 | Lager, Transponder, Auswertungen | alle ansehen, buchen nur bei eigener Zuordnung | nur eigene |
 | Server & IPs, Netze, Uptime, Wartungsfenster, Zertifikats-Ablauf | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
@@ -1026,6 +1026,21 @@ Vorhandene Server ordnet man über **Netze → Bearbeiten → Dienststelle** zu:
 Hat ein Server dieselbe IP-Adresse wie ein Server der Haupt-Dienststelle, lehnt die Werkbank SSH und RDP dorthin ab, denn sie erreicht unter einer Adresse nur einen Rechner.
 
 ![Patch-Stand aller Dienststellen](../screenshots/139-sicherheit-patch-stand.png)
+
+**Wer vom Hauptstandort darf die anderen sehen?** Ohne Einstellung sieht jede Person der Haupt-Dienststelle alle anderen Dienststellen. Unter den Karten steht dazu eine Liste aller Personen der Haupt-Dienststelle:
+
+![Wer sieht die anderen Dienststellen?](../screenshots/240-dienststellen-sicht.png)
+
+1. Bei der Person **Ändern** wählen.
+2. **Alle Dienststellen** (auch solche, die später dazukommen) oder **Nur ausgewählte** wählen und die Dienststellen anhaken. Ohne Haken bleibt nur die eigene.
+
+![Sicht einer Person einschränken](../screenshots/241-dienststellen-sicht-person.png)
+
+Die Einschränkung gilt sofort und überall: in Listen, Suche, Zahlen, Glocke und Protokoll. Verweist eine Aufgabe der Haupt-Dienststelle auf einen verborgenen Server, fehlt sein Name. Wo jemand selbst eingetragen ist, sieht er oder sie weiterhin alles.
+
+* **Eingeschränkte Admins** verwalten nur noch ihre eigenen Dienststellen. Nutzer, Rollen, Härtung und Zugriffsprüfung betreffen alle und sind für sie gesperrt.
+* **Ändern** können die Einstellung nur Admins der Haupt-Dienststelle, die selbst alles sehen, und nie für sich selbst. Der letzte von ihnen lässt sich nicht austragen.
+* **Mit Service-Portal** genügt es, die Sicht dort einzustellen: Das Portal schickt sie der Werkbank, solche Personen tragen den Hinweis *Portal*. Hier lässt sich die Sicht dann nur weiter einschränken. Dienststellen ohne Ticketsystem kennt das Portal nicht; wer dort eingeschränkt ist, sieht sie erst, wenn sie hier angehakt sind.
 
 **Nach dem Update** gehören Lager, Buchungen, Transponder, Vault-Einträge, Server, Netze, Monitore, Wartungsfenster, Sitzungen und Honeypots zum *Hauptstandort*, und alle bekannten Personen sind beiden Dienststellen zugeordnet. Es ändert sich also zunächst nichts. Die Trennung wirkt für eine Person, sobald sie aus der Haupt-Dienststelle entfernt ist.
 

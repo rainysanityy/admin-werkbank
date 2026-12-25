@@ -4,7 +4,7 @@
  */
 import { demoWhiteboard } from './demoWhiteboard';
 import { checkInfo } from './hardeningCatalog';
-import type { AdminUser, RolesAdmin, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
+import type { AdminUser, RolesAdmin, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, SiteView, VaultTransfer } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
 import { demoTaskCtx } from './demoTaskSites';
@@ -140,6 +140,14 @@ const SITES: SiteEntry[] = [
     members: [person('u2', 'Jan Krause', 'uhd.krause', 2)] },
   { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
+/** Eingeschränkte Sicht der Haupt-Dienststelle: hier bzw. im Portal eingestellt */
+const VIEWS: Record<string, { own: string[] | null; portal: string[] | null }> = { 'demo-uhd': { own: null, portal: ['st2'] }, 'demo-lead': { own: ['st2', 'st3'], portal: null } };
+const siteViews = (): SiteView[] => [...SITES[0]!.admins.map((p) => ({ ...p, admin: true })), ...SITES[0]!.members.map((p) => ({ ...p, admin: false }))].map((p) => {
+  const v = VIEWS[p.sub] ?? { own: null, portal: null };
+  const assigned = SITES.filter((s) => (p.admin ? s.admins : s.members).some((x) => x.sub === p.sub)).map((s) => s.id);
+  const sees = SITES.filter((s) => !s.is_main && (!v.own || v.own.includes(s.id)) && (!v.portal || v.portal.includes(s.id) || (!s.portal && !!v.own?.includes(s.id)))).map((s) => s.id);
+  return { sub: p.sub, name: p.name, username: p.username, admin: p.admin, assigned, own: v.own, portal: v.portal, sees };
+});
 const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u2', name: 'Jan Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }];
 const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
 const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }, { sub: 'p4', name: 'Tom Muster', username: 'tmuster' }];
@@ -1286,7 +1294,9 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     low: stockArticles().filter((y) => y.site_id === x.id && y.in_stock < y.min_quantity).length, lent: DEVICES.filter((y) => y.site_id === x.id && y.status === 'issued').length,
     expiring: VAULT.filter((y) => y.site_id === x.id && y.cert_not_after && +new Date(y.cert_not_after) < Date.now() + 30 * 86_400_000).length,
     waiting: TRANSFERS.filter((y) => y.to_name === x.name && y.status === 'pending').length,
-    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
+    see_all: isNord || x.is_main ? [] : [...x.admins, ...x.members].filter((p) => [...SITES[0]!.admins, ...SITES[0]!.members].some((h) => h.sub === p.sub)).map((p) => p.name) })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo', views: isNord ? [] : siteViews(), portalViews: isNord ? null : 'https://portal.example.local/admin/dienststellen/konten' });
+  m = /^\/api\/sites\/views\/([^/]+)$/.exec(path);
+  if (m) { const b = body as { all: boolean; sites: string[] }; const k = decodeURIComponent(m[1]!); VIEWS[k] = { portal: VIEWS[k]?.portal ?? null, own: b.all ? null : b.sites }; return r({ ok: true }); }
   if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, hosts: 0, down: 0, articles: 0, low: 0, lent: 0, expiring: 0, waiting: 0, see_all: [], is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)$/.exec(path);
   if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }

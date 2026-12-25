@@ -13,7 +13,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'vault.delete': 'Vault-Eintrag gelöscht', 'vault.download': 'Zertifikat heruntergeladen',
   'vault.transfer.create': 'An Dienststelle übergeben', 'vault.transfer.accept': 'Übergabe angenommen', 'vault.transfer.decline': 'Übergabe abgelehnt',
   'vault.transfer.revoke': 'Übergabe zurückgezogen', 'vault.transfer.expire': 'Übergabe abgelaufen',
-  'site.create': 'Dienststelle angelegt', 'site.update': 'Dienststelle geändert', 'site.sync': 'Dienststellen aus dem Portal übernommen',
+  'site.create': 'Dienststelle angelegt', 'site.update': 'Dienststelle geändert', 'site.sync': 'Dienststellen aus dem Portal übernommen', 'site.view': 'Sicht auf andere Dienststellen geändert', 'site.view.sync': 'Sicht auf Dienststellen aus dem Portal übernommen',
   'site.admin.add': 'Admin einer Dienststelle zugeordnet', 'site.admin.remove': 'Admin von einer Dienststelle entfernt', 'site.admin.first': 'Dienststellen erstmals zugeordnet',
   'site.member.add': 'Person einer Dienststelle zugeordnet', 'site.member.remove': 'Person von einer Dienststelle entfernt', 'stock.relocate': 'Lager: an andere Dienststelle umgelagert',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
