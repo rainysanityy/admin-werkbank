@@ -1481,9 +1481,11 @@ Unter **Werkzeuge → Anwesenheit & Vertretung** steht, **wer da ist, wer wen ve
 
 ![Anwesenheit & Vertretung: heute, nächste 14 Tage und Monatsübersicht](../screenshots/196-anwesenheit.png)
 
-Oben drei Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, wer danach), **Heute nicht da** mit Vertretung sowie *Mobil erreichbar*, und **Nächste 14 Tage** mit geplanten Abwesenheiten. Darunter die **Monatsübersicht**: eine Zeile je Person, oben die Zeile *Rufbereitschaft*, Wochenenden grau, heute markiert. Mit den Pfeilen den Monat wechseln, **Liste** zeigt dieselben Einträge als Tabelle mit Arbeitstagen. Die Chips der Legende filtern nach Art.
+Oben vier Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, wer danach), **Heute anwesend** mit allen, die für heute keine Abwesenheit eingetragen haben (mobil Arbeitende getrennt unter *Mobil erreichbar*, die Zahl zählt beide), **Heute nicht da** mit Vertretung, und **Nächste 14 Tage** mit geplanten Abwesenheiten. Darunter die **Monatsübersicht**: eine Zeile je Person, oben die Zeile *Rufbereitschaft*, Wochenenden grau, heute markiert. Mit den Pfeilen den Monat wechseln, **Liste** zeigt dieselben Einträge als Tabelle mit Arbeitstagen. Die Chips der Legende filtern nach Art.
 
-**Eintrag anlegen:** **+ Eintrag** oder in der Monatsübersicht auf einen freien Tag einer Person klicken (Person und Datum sind dann vorausgefüllt). Einen bestehenden Balken anklicken zum Ändern oder Löschen.
+**Eintrag anlegen:** **+ Eintrag** oder in der Monatsübersicht auf einen freien Tag einer Person klicken (Person und Datum sind dann vorausgefüllt). Einen bestehenden Balken anklicken zum Ändern oder Löschen. Ein Klick auf eine Person unter *Heute anwesend* öffnet einen neuen Eintrag für heute.
+
+**Freitext:** Jede Art hat ein freiwilliges, mehrzeiliges Textfeld (bis 300 Zeichen), z. B. für Übergaben oder Zeiten. Der Text steht in den Karten oben, in der Liste und im Balken der Monatsübersicht; bei eintägigen Einträgen zeigt dort ein Punkt, dass es einen Text gibt (vollständig beim Überfahren). Alle mit Zugriff auf die Seite können ihn lesen, auf der Startseite erscheint er nicht.
 
 ![Eintrag mit Vertretung](../screenshots/197-anwesenheit-eintrag.png)
 
@@ -1496,7 +1498,8 @@ Oben drei Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 
 * Abwesenheiten derselben Person dürfen sich nicht überschneiden (die Werkbank nennt den vorhandenen Eintrag). Rufbereitschaften dürfen parallel laufen (z. B. Linux und Windows).
 * Ist die **Vertretung in der Zeit selbst abwesend**, wird trotzdem gespeichert, aber ein Hinweis erscheint.
-* **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung.
+* **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in den Freitext.
+* **Heute anwesend** richtet sich nur nach den Einträgen: Feiertage kennt die Werkbank nicht, am Wochenende steht ein Hinweis dabei.
 * Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
 
 ![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)

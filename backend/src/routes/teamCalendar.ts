@@ -4,7 +4,7 @@
  * wer hat Rufbereitschaft (mit Erreichbarkeit).
  *
  * Datenschutz: kein Grund (Urlaub, krank …) – „persönlich abwesend“ nennt keinen Grund (Gesundheitsdaten). Einträge werden
- * 400 Tage nach ihrem Ende gelöscht (purgeTeamCalendar, täglich). Protokoll ohne Bemerkungstext.
+ * 400 Tage nach ihrem Ende gelöscht (purgeTeamCalendar, täglich). Protokoll ohne Freitext.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -13,7 +13,7 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import type { DbClient } from '../db.js';
 import { withTx } from '../db.js';
-import { HttpError, line, notFound, uuid } from '../util.js';
+import { HttpError, line, notFound, text, uuid } from '../util.js';
 
 /** persönlich abwesend, dienstlich abwesend, mobiles Arbeiten (Migration 050) und Rufbereitschaft */
 export const CAL_KINDS = ['persoenlich', 'dienstlich', 'mobil', 'rufbereitschaft'] as const;
@@ -34,7 +34,8 @@ const entryBody = z.object({
   deputy_name: line(0, 160).default(''),
   deputy_sub: sub.nullable().default(null),
   contact: line(0, 80).default(''),
-  note: line(0, 300).default(''),
+  // Freitext, mehrzeilig
+  note: text(0, 300).default(''),
 });
 export type CalEntry = z.infer<typeof entryBody>;
 
