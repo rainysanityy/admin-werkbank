@@ -164,6 +164,8 @@ export default function App() {
             {serverRoutes}
             {docRoutes}
             {meetingRoutes}
+            {onboardingRoutes}
+            {offboardingRoutes}
             <Route path="/werkzeuge/anwesenheit" element={<TeamCalendar />} />
             <Route path="/links/abteilung" element={<Links scope="team" />} />
             {securityRoutes}

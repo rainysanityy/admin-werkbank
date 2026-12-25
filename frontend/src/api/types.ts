@@ -408,7 +408,7 @@ export type OnbPhase = 'before' | 'day1' | 'week1' | 'month1';
 export type OnbOwner = 'it' | 'person' | 'mentor' | 'lead';
 export type OnbRole = 'admin' | 'uhd' | 'lead';
 export interface OnbStep { id: string; position: number; phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string; done_at: string | null; done_by: string }
-export interface Onboarding { id: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
+export interface Onboarding { id: string; site_id: string; site_name: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
   status: 'active' | 'done' | 'cancelled'; created_by: string; created_at: string; closed_at: string | null; total: number; done: number;
   phases?: { phase: OnbPhase; total: number; done: number }[]; next?: { title: string; owner: OnbOwner } | null; steps?: OnbStep[] }
 export interface OnbTemplateStep { phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string }
@@ -436,7 +436,7 @@ export interface OffInventory {
   open_total: number;
 }
 export interface Offboarding {
-  id: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
+  id: string; site_id: string; site_name: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
   note: string; status: 'active' | 'done' | 'cancelled'; close_note: string; open_at_close: Record<string, number> | null;
   created_by: string; created_at: string; closed_by: string; closed_at: string | null; version: number; total: number; done: number;
   phases?: { phase: OffPhase; total: number; done: number }[]; open?: Partial<Record<OffInventoryKind | 'steps', number>> | null;

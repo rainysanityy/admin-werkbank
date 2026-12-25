@@ -8,6 +8,7 @@ import { HttpError, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { GRANTABLE_ROLES, requireAdmin, TOOL_CATALOG, TOOL_IDS, ToolAccess, type GrantRole } from '../toolAccess.js';
 import { SITE_TOOLS } from '../siteGate.js';
+import { assignedSites, oneSite } from '../sites.js';
 import { mustUser } from '../auth.js';
 
 const settingsBody = z.object({
@@ -18,15 +19,17 @@ const settingsBody = z.object({
 
 /** Gespeicherte Form: Zeilenende im Klartext, die festen Felder (enthalten u. a. ein Sperrkennwort) verschlüsselt wie Vault-Einträge. */
 interface StoredSettings { lineEnding: CsvSettings['lineEnding']; delimiter: ';'; sealed?: { keyId: string; iv: string; tag: string; data: string }; fields?: string[] }
-const SETTINGS_ID = 'tool:csv.settings';
+/** Feste Felder je Dienststelle. Die Haupt-Dienststelle behält den bisherigen Schlüssel; er geht in die Verschlüsselung ein. */
+const settingsKey = async (pool: pg.Pool, site: string) =>
+  ((await pool.query('SELECT 1 FROM sites WHERE id = $1 AND is_main', [site])).rowCount ? 'csv.settings' : `csv.settings.${site}`);
 
-async function getSettings(pool: pg.Pool, crypto: VaultCrypto): Promise<CsvSettings> {
-  const { rows } = await pool.query<{ value: StoredSettings }>("SELECT value FROM tool_settings WHERE key = 'csv.settings'");
+async function getSettings(pool: pg.Pool, crypto: VaultCrypto, key: string): Promise<CsvSettings> {
+  const { rows } = await pool.query<{ value: StoredSettings }>('SELECT value FROM tool_settings WHERE key = $1', [key]);
   const v = rows[0]?.value;
   if (!v) return DEFAULT_CSV_SETTINGS;
   let fields: string[] = v.fields ?? []; // Altbestand (unverschlüsselt)
   if (v.sealed) {
-    const secret = await crypto.unseal(SETTINGS_ID, { keyId: v.sealed.keyId, iv: Buffer.from(v.sealed.iv, 'base64'), tag: Buffer.from(v.sealed.tag, 'base64'), data: Buffer.from(v.sealed.data, 'base64') });
+    const secret = await crypto.unseal(`tool:${key}`, { keyId: v.sealed.keyId, iv: Buffer.from(v.sealed.iv, 'base64'), tag: Buffer.from(v.sealed.tag, 'base64'), data: Buffer.from(v.sealed.data, 'base64') });
     fields = JSON.parse(secret['fields'] ?? '[]') as string[];
   }
   return { fields, delimiter: ';', lineEnding: v.lineEnding };
@@ -74,62 +77,70 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
 
   app.get('/api/tools/csv', csv, async (req) => {
     // Die festen Felder (enthalten u. a. ein Sperrkennwort) sehen nur Admins; andere Rollen können nur erzeugen
-    const admin = mustUser(req).role === 'admin';
-    const addresses = await pool.query('SELECT id, name, email FROM csv_addresses ORDER BY lower(name)');
+    // und auch die nur an der eigenen Dienststelle, wie Einträge im Vault
+    const u = mustUser(req);
+    const site = await oneSite(pool, req);
+    const canUse = (await assignedSites(pool, u)).some((s) => s.id === site);
+    const admin = u.role === 'admin' && canUse;
+    const addresses = await pool.query('SELECT id, name, email FROM csv_addresses WHERE site_id = $1 ORDER BY lower(name)', [site]);
     try {
-      const settings = await getSettings(pool, crypto);
+      const settings = await getSettings(pool, crypto, await settingsKey(pool, site));
       const shown = admin ? settings : { ...settings, fields: settings.fields.map(() => '••••') };
-      return { addresses: addresses.rows, settings: shown, configured: settings.fields.length > 0, locked: false, canEdit: admin };
+      return { addresses: addresses.rows, settings: shown, configured: settings.fields.length > 0, locked: false, canEdit: admin, canUse };
     } catch (err) {
       // Vault versiegelt/nicht erreichbar: Adressliste trotzdem zeigen, Export sperren
       if (!(err instanceof HttpError) || err.statusCode !== 503) throw err;
-      return { addresses: addresses.rows, settings: { ...DEFAULT_CSV_SETTINGS }, configured: false, locked: true, lockedMessage: err.message, canEdit: admin };
+      return { addresses: addresses.rows, settings: { ...DEFAULT_CSV_SETTINGS }, configured: false, locked: true, lockedMessage: err.message, canEdit: admin, canUse };
     }
   });
 
-  const storeSettings = async (b: CsvSettings): Promise<StoredSettings> => {
-    const sealed = await crypto.seal(SETTINGS_ID, { fields: JSON.stringify(b.fields) });
+  const storeSettings = async (b: CsvSettings, key: string): Promise<StoredSettings> => {
+    const sealed = await crypto.seal(`tool:${key}`, { fields: JSON.stringify(b.fields) });
     return { delimiter: ';', lineEnding: b.lineEnding, sealed: { keyId: sealed.keyId, iv: sealed.iv.toString('base64'), tag: sealed.tag.toString('base64'), data: sealed.data.toString('base64') } };
   };
 
   app.put('/api/tools/csv/settings', { preHandler: requireAdmin }, async (req) => {
     const b = settingsBody.parse(req.body);
+    const siteId = await oneSite(pool, req);
+    const key = await settingsKey(pool, siteId);
     await pool.query(
-      `INSERT INTO tool_settings (key, value, updated_by) VALUES ('csv.settings', $1, $2)
+      `INSERT INTO tool_settings (key, value, updated_by) VALUES ($1, $2, $3)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-      [JSON.stringify(await storeSettings(b)), req.user!.username]);
+      [key, JSON.stringify(await storeSettings(b, key)), req.user!.username]);
     // Feldinhalte nicht protokollieren (können ein Kennwort enthalten)
-    await writeAudit(pool, req, { action: 'tool.csv.settings', entityType: 'tool', entityId: 'csv', details: { fieldCount: b.fields.length, lineEnding: b.lineEnding } });
+    await writeAudit(pool, req, { action: 'tool.csv.settings', entityType: 'tool', entityId: 'csv', siteId, details: { fieldCount: b.fields.length, lineEnding: b.lineEnding } });
     return { ok: true };
   });
 
   app.post('/api/tools/csv/import', { bodyLimit: 512 * 1024, ...csv }, async (req) => {
     const b = z.object({ csv: z.string().min(1).max(500 * 1024), mode: z.enum(['merge', 'replace']).default('merge') }).parse(req.body);
+    const siteId = await oneSite(pool, req);
     let parsed: ReturnType<typeof parseAddressCsv>;
     try { parsed = parseAddressCsv(b.csv); } catch (e) { throw new HttpError(400, (e as Error).message, 'csv_invalid'); }
     if (parsed.rows.length === 0) throw new HttpError(400, 'Keine gültigen Zeilen gefunden', 'csv_empty');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      if (b.mode === 'replace') await client.query('DELETE FROM csv_addresses');
+      if (b.mode === 'replace') await client.query('DELETE FROM csv_addresses WHERE site_id = $1', [siteId]);
       for (const r of parsed.rows) {
         await client.query(
-          `INSERT INTO csv_addresses (name, email) VALUES ($1, $2)
-           ON CONFLICT (lower(email)) DO UPDATE SET name = EXCLUDED.name`, [r.name, r.email]);
+          `INSERT INTO csv_addresses (name, email, site_id) VALUES ($1, $2, $3)
+           ON CONFLICT (site_id, lower(email)) DO UPDATE SET name = EXCLUDED.name`, [r.name, r.email, siteId]);
       }
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
-    await writeAudit(pool, req, { action: 'tool.csv.import', entityType: 'tool', entityId: 'csv', details: { imported: parsed.rows.length, skipped: parsed.skipped, mode: b.mode } });
+    await writeAudit(pool, req, { action: 'tool.csv.import', entityType: 'tool', entityId: 'csv', siteId, details: { imported: parsed.rows.length, skipped: parsed.skipped, mode: b.mode } });
     return { imported: parsed.rows.length, skipped: parsed.skipped };
   });
 
   app.post('/api/tools/csv/export', csv, async (req, reply) => {
     const b = z.object({ ids: z.array(uuid).min(1).max(1000) }).parse(req.body);
-    const settings = await getSettings(pool, crypto);
+    const siteId = await oneSite(pool, req);
+    const settings = await getSettings(pool, crypto, await settingsKey(pool, siteId));
     if (settings.fields.length === 0) throw new HttpError(409, 'Die festen Felder sind noch nicht eingestellt', 'csv_unconfigured');
-    const { rows } = await pool.query<{ email: string }>('SELECT email FROM csv_addresses WHERE id = ANY($1::uuid[]) ORDER BY lower(name)', [b.ids]);
+    const { rows } = await pool.query<{ email: string }>('SELECT email FROM csv_addresses WHERE id = ANY($1::uuid[]) AND site_id = $2 ORDER BY lower(name)', [b.ids, siteId]);
     const name = csvFileName();
-    await writeAudit(pool, req, { action: 'tool.csv.export', entityType: 'tool', entityId: 'csv', details: { name: 'CSV-Ersteller', count: rows.length, file: name } });
+    await writeAudit(pool, req, { action: 'tool.csv.export', entityType: 'tool', entityId: 'csv', siteId, details: { name: 'CSV-Ersteller', count: rows.length, file: name } });
     reply.header('Content-Type', 'text/csv; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="${name}"`);
     return buildCsv(rows.map((r) => r.email), settings); // UTF-8 ohne BOM

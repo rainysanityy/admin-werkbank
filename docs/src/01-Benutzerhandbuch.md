@@ -1002,10 +1002,13 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 | Abteilungs-Links | je Dienststelle eine eigene Liste, andere nach Auswahl ansehen | nur eigene |
 | Besprechungen | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
 | Anwesenheit & Vertretung | je Dienststelle eine eigene Übersicht, andere nach Auswahl ansehen | nur eigene |
-| On- und Offboarding, Whiteboard, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
-| Werkzeuge | alle freigegebenen | Dokumentation, Besprechungen, Anwesenheit, *Zertifikat erstellen* und *Firewall-Antrag* |
+| On- und Offboarding | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Whiteboard | alle ansehen, zeichnen nur bei eigener Zuordnung | nur eigene |
+| CSV-Ersteller | Adresslisten aller ansehen, feste Felder nur bei eigener Zuordnung | nur eigene |
+| Nutzer, Rollen, Werkzeug-Berechtigungen, Härtung, Zertifikat der Werkbank | verwalten | – |
+| Werkzeuge | alle freigegebenen | alle freigegebenen, mit eigenen Daten |
 
-Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
+Was die ganze Werkbank betrifft (Nutzer, Rollen, Härtung, Zugriffsprüfung), sperrt der Server für alle außerhalb der Haupt-Dienststelle. Welche Rolle welche Seite nutzen darf, gilt damit an allen Dienststellen gleich. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
 
 ![Ansicht einer Dienststelle, die nur die Werkbank nutzt](../screenshots/236-dienststelle-ansicht.png)
 
@@ -1339,6 +1342,8 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 3. **Postfächer auswählen:** suchen und anhaken.
 4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
 
+**Je Dienststelle:** Adressliste und feste Felder gibt es je Dienststelle einmal. Die Felder sieht nur, wer dort Admin ist, weil ein Kennwort darin stehen kann.
+
 ![CSV-Ersteller](../screenshots/15-csv-ersteller.png)
 
 ## Weitere Werkzeuge
@@ -1376,7 +1381,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 
 ![Whiteboard – Übersicht der Tafeln](../screenshots/66-whiteboard-uebersicht.png)
 
-1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste.
+1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle an der Dienststelle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste. Die Haupt-Dienststelle sieht auch die Tafeln der anderen, zeichnet dort aber nur, wer eingetragen ist.
 2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
 3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
 4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
@@ -1393,7 +1398,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 ![Icons einfügen](../screenshots/94-whiteboard-icons.png)
 
 ::: warning
-Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
+Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle an der Dienststelle mit Whiteboard-Zugriff sichtbar, dazu für die Haupt-Dienststelle. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
 :::
 
 ![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
@@ -1446,6 +1451,8 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
 
+**Je Dienststelle:** Jedes Onboarding gehört zu einer Dienststelle, und jede hat ihre eigenen Vorlagen. Ohne Anpassung gilt die mitgelieferte. Konten legt weiterhin die Haupt-Dienststelle an.
+
 # Offboarding
 
 Unter **Werkzeuge → Offboarding** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*, Standard *Aus*) wird der **Austritt** einer Person abgearbeitet: das Gegenstück zum Onboarding. Ein Offboarding hat zwei Teile:
@@ -1478,13 +1485,15 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 
 ![Abschließen mit offenen Punkten nur mit Begründung](../screenshots/223-offboarding-abschliessen.png)
 
-**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an alle Admins und an die Person, die das Offboarding angelegt hat.
+**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an die Admins der Dienststelle und der Haupt-Dienststelle und an die Person, die das Offboarding angelegt hat.
 
 **Vorlage:** Unter *Offboarding → Vorlage* passen Admins und Rollen mit *Offboarding: Bearbeiten* die Schritte an; **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf neue Offboardings.
 
 ![Offboarding-Vorlage](../screenshots/225-offboarding-vorlage.png)
 
 **Aufbewahrung:** Abgeschlossene und abgebrochene Offboardings löscht die Werkbank **400 Tage** nach dem Abschluss selbst. Löschen von Hand bleibt Admins vorbehalten.
+
+**Je Dienststelle:** Ein Offboarding gehört zu einer Dienststelle und zeigt nur, was die Person **dort** noch hat; ein Offboarding der Haupt-Dienststelle zeigt alles. Arbeitet jemand an mehreren Dienststellen, startet die Haupt-Dienststelle das Offboarding. Person und Nachfolge wählt man aus den Personen der Dienststelle, nur die Haupt-Dienststelle durchsucht alle Konten. **Konto sperren** erscheint nur für Admins der Haupt-Dienststelle; andere bitten sie darum. Die Vorlage gibt es je Dienststelle.
 
 # Besprechungen
 

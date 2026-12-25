@@ -1143,7 +1143,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     { sub: 'u2', username: 'lmuster', confirmed_at: ago(1440 * 30), locked_until: null, created_at: ago(1440 * 30), self: false },
     { sub: 'u3', username: 'tbeispiel', confirmed_at: ago(1440 * 3), locked_until: null, created_at: ago(1440 * 3), self: false },
   ]);
-  if (path === '/api/tools/access') return r({ role: demoRole, tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools() });
+  if (path === '/api/tools/access') return r({ role: demoRole, tools: demoTools() });
   if (path === '/api/tools/permissions' && method === 'GET') return r({ tools: DEMO_TOOL_CATALOG, roles: ['uhd', 'lead', 'extern'], grants: demoGrants });
   if (path === '/api/tools/permissions' && method === 'PUT') {
     const g = (body as { grants: { tool: string; role: 'uhd' | 'lead' | 'extern' }[] }).grants;
@@ -1155,7 +1155,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write', doku: 'write', besprechungen: 'write', anwesenheit: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write', doku: 'write', besprechungen: 'write', anwesenheit: 'write', onboarding: 'write', offboarding: 'write' } : demoPages(), tools: demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
@@ -1308,7 +1308,12 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     delete secret['p12'];
     return r({ secret });
   }
-  if (path === '/api/tools/csv') return r({ addresses: ADDRESSES, settings: demoRole === 'admin' ? csvSettings : { ...csvSettings, fields: csvSettings.fields.map(() => '••••') }, configured: true, canEdit: demoRole === 'admin' });
+  if (path === '/api/tools/csv') {
+    const at = new URLSearchParams(url.split('?')[1] ?? '').get('site') || demoSites()[0]!.id;
+    const own = !!demoSites().find((x) => x.id === at)?.write;
+    if (at !== 'st1') return r({ addresses: at === 'st3' ? [{ id: 'csv-n1', name: 'Leitstelle Nord', email: 'leitstelle.nord@example.org' }] : [], settings: { fields: [], delimiter: ';', lineEnding: 'crlf' }, configured: false, canEdit: own && demoRole === 'admin', canUse: own });
+    return r({ addresses: ADDRESSES, settings: demoRole === 'admin' ? csvSettings : { ...csvSettings, fields: csvSettings.fields.map(() => '••••') }, configured: true, canEdit: demoRole === 'admin', canUse: own });
+  }
   if (path === '/api/tools/csv/settings') { csvSettings = body as typeof csvSettings; return r({ ok: true }); }
   if (path === '/api/tools/x509') return r({ certs: [{ subject: 'CN=intranet.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:intranet.example.local',
     serialNumber: '4F2A99C01B', validFrom: inDays(-356), validTo: inDays(9), daysRemaining: 9, fingerprint256: 'A1:B2:C3:D4:…', key: 'RSA 3072 bit', selfSigned: false, keyUsage: ['1.3.6.1.5.5.7.3.1'], ca: false }] });

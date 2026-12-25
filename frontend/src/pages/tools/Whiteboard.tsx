@@ -9,6 +9,7 @@ import { api, ApiError, saveBlob } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../components/Icon';
+import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../../components/sites';
 import { TABLER } from '../../components/tabler-icons';
 import { OpQueue, type Op, type QueueState } from './opQueue';
 import { WB_ICON_GROUPS, iconLabel } from './whiteboardIcons';
@@ -20,7 +21,7 @@ export interface El {
   id: string; type: ElType; x: number; y: number; w: number; h: number; points?: number[];
   stroke: string; fill: string; width: number; text?: string; fontSize?: number; z: number;
 }
-interface BoardInfo { id: string; name: string; seq: string; created_by: string; created_at: string; updated_by: string; updated_at: string; elements: number; online: number }
+interface BoardInfo { id: string; site_id: string; site_name: string; name: string; seq: string; created_by: string; created_at: string; updated_by: string; updated_at: string; elements: number; online: number }
 interface Presence { client: string; name: string; x: number | null; y: number | null; color: string }
 type Tool = 'select' | 'hand' | 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'note' | 'icon' | 'eraser';
 
@@ -228,21 +229,24 @@ function IconPicker({ value, onPick, onClose }: { value: string; onPick: (name: 
 
 function BoardList() {
   const [, setParams] = useSearchParams();
-  const list = useApi(() => api.get<BoardInfo[]>('/api/whiteboards'), []);
+  const sites = useSites(null);
+  const list = useApi(() => api.get<BoardInfo[]>('/api/whiteboards', sites.query), [sites.site]);
+  const [site, setSite] = useState('');
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [del, setDel] = useState<BoardInfo | null>(null);
   const { busy, error, save, setError } = useSaver();
   const create = async () => {
     let id = '';
-    const ok = await save(async () => { id = (await api.post<{ id: string }>('/api/whiteboards', { name: name.trim() })).id; }, 'Whiteboard angelegt');
+    const ok = await save(async () => { id = (await api.post<{ id: string }>('/api/whiteboards', { name: name.trim(), ...(site ? { site_id: site } : {}) })).id; }, 'Whiteboard angelegt');
     if (ok) { setCreating(false); setParams({ tafel: id }); }
   };
   return (
-    <>
+    <SiteRequired>
+      <SitePicker page={null} />
       <div className="row between wrap">
-        <p className="body-m muted mt-0 mb-0">Gemeinsame Tafeln für Skizzen, Netzpläne und Besprechungen. Alle mit Zugriff auf das Whiteboard sehen Änderungen sofort.</p>
-        <button className="btn filled" onClick={() => { setName(''); setError(null); setCreating(true); }}><Icon name="add" size={20} /> Neues Whiteboard</button>
+        <p className="body-m muted mt-0 mb-0">Gemeinsame Tafeln für Skizzen, Netzpläne und Besprechungen. Alle an der Dienststelle mit Zugriff auf das Whiteboard sehen Änderungen sofort.</p>
+        {sites.canCreate ? <button className="btn filled" onClick={() => { setName(''); setSite(defaultTarget(sites)); setError(null); setCreating(true); }}><Icon name="add" size={20} /> Neues Whiteboard</button> : null}
       </div>
       <ErrorBanner error={list.error} />
       {list.loading && !list.data ? <ListSkeleton rows={3} /> : null}
@@ -254,11 +258,11 @@ function BoardList() {
               <span className="tile-icon small tone-secondary"><Icon name="chalkboard" size={22} /></span>
               <span className="stack gap-xs">
                 <span className="title-m">{b.name}</span>
-                <span className="body-s muted">{b.elements} Elemente · geändert {fmtRelative(b.updated_at)} von {b.updated_by}</span>
+                <span className="body-s muted">{b.elements} Elemente · geändert {fmtRelative(b.updated_at)} von {b.updated_by}{sites.showSite ? ` · ${b.site_name}` : ''}</span>
                 {b.online ? <span className="chip tone-success chip-inline"><Icon name="users_online" size={14} /> {b.online} gerade dabei</span> : null}
               </span>
             </button>
-            <button className="icon-btn" title="Löschen" aria-label={`${b.name} löschen`} onClick={() => { setError(null); setDel(b); }}><Icon name="delete" /></button>
+            {sites.canEdit(b.site_id) ? <button className="icon-btn" title="Löschen" aria-label={`${b.name} löschen`} onClick={() => { setError(null); setDel(b); }}><Icon name="delete" /></button> : null}
           </div>
         ))}
       </div>
@@ -266,7 +270,8 @@ function BoardList() {
         actions={<><button className="btn text" onClick={() => setCreating(false)}>Abbrechen</button><button className="btn filled" disabled={busy || !name.trim()} onClick={() => void create()}>Anlegen</button></>}>
         <ErrorBanner error={error} />
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
-          <div className="field"><label htmlFor="wb-name">Name</label><input id="wb-name" className="input" maxLength={120} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Netzplan Standort Nord" /></div>
+          <SiteSelect page={null} id="wb-site" value={site} onChange={setSite} />
+          <div className="field"><label htmlFor="wb-name">Name</label><input id="wb-name" className="input" maxLength={120} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Netzplan Außenstelle Nord" /></div>
         </form>
       </Dialog>
       <Dialog open={!!del} title="Whiteboard löschen?" onClose={() => setDel(null)}
@@ -275,7 +280,7 @@ function BoardList() {
         <ErrorBanner error={error} />
         <p className="body-m mt-0">„{del?.name}“ wird für alle gelöscht. Das geht nur, wenn Sie die Tafel angelegt haben oder Admin sind.</p>
       </Dialog>
-    </>
+    </SiteRequired>
   );
 }
 
@@ -321,6 +326,10 @@ function BoardView({ id }: { id: string }) {
   const [loaded, setLoaded] = useState(false);
   const [presence, setPresence] = useState<Presence[]>([]);
   const [tool, setTool] = useState<Tool>('pen');
+  // Tafel einer anderen Dienststelle: nur ansehen (verschieben, zoomen, exportieren)
+  const sites = useSites(null);
+  const [siteId, setSiteId] = useState<string>();
+  const ro = loaded && !sites.canEdit(siteId);
   const { resolved } = useTheme();
   // Dunkle Tafel: folgt dem Farbschema der Werkbank, lässt sich je Gerät umschalten
   const [darkPref, setDarkPref] = useState<boolean | null>(() => { const v = localStorage.getItem('wb-dark'); return v === null ? null : v === '1'; });
@@ -369,10 +378,11 @@ function BoardView({ id }: { id: string }) {
 
   /** Eigene Änderung: lokal anwenden, senden, für Rückgängig merken */
   const commit = useCallback((before: El | null, after: El | null, record = true) => {
+    if (ro) return;
     if (after) { els.current.set(after.id, after); send({ op: 'put', el: after }); } else if (before) { els.current.delete(before.id); send({ op: 'del', id: before.id }); }
     if (record) { history.current.undo.push({ before, after }); history.current.undo.splice(0, Math.max(0, history.current.undo.length - 100)); history.current.redo = []; }
     redraw();
-  }, [send, redraw]);
+  }, [send, redraw, ro]);
   const undo = useCallback(() => {
     const h = history.current.undo.pop(); if (!h) return;
     history.current.redo.push(h);
@@ -389,10 +399,10 @@ function BoardView({ id }: { id: string }) {
     let alive = true;
     (async () => {
       try {
-        const b = await api.get<{ name: string; seq: string; elements: El[]; presence: Presence[] }>(`/api/whiteboards/${id}`);
+        const b = await api.get<{ site_id: string; name: string; seq: string; elements: El[]; presence: Presence[] }>(`/api/whiteboards/${id}`);
         if (!alive) return;
         els.current = new Map(b.elements.map((e) => [e.id, e]));
-        seq.current = b.seq; setName(b.name); setPresence(b.presence.filter((p) => p.client !== client)); setLoaded(true); redraw();
+        seq.current = b.seq; setName(b.name); setSiteId(b.site_id); setPresence(b.presence.filter((p) => p.client !== client)); setLoaded(true); redraw();
         // Ansicht auf den Inhalt ausrichten
         if (b.elements.length && svg.current) {
           const bb = b.elements.map(bbox);
@@ -432,11 +442,12 @@ function BoardView({ id }: { id: string }) {
   // ---- Cursor senden (höchstens 1× pro Sekunde)
   const lastPresence = useRef(0);
   const sendPresence = useCallback((x: number | null, y: number | null) => {
+    if (!loaded || ro) return;
     const now = Date.now();
     if (x !== null && now - lastPresence.current < 1000) return;
     lastPresence.current = now;
     api.post(`/api/whiteboards/${id}/presence`, { client, x: x === null ? null : round(x), y: y === null ? null : round(y), color: myColor }).catch(() => undefined);
-  }, [id, client, myColor]);
+  }, [id, client, myColor, loaded, ro]);
   useEffect(() => { sendPresence(null, null); }, [sendPresence]);
 
   // ---- Koordinaten
@@ -484,7 +495,7 @@ function BoardView({ id }: { id: string }) {
     (ev.target as Element).setPointerCapture?.(ev.pointerId);
     const p = world(ev);
     const hit = hitId(ev.target);
-    if (tool === 'hand' || ev.button === 1 || (tool === 'select' && !hit)) {
+    if (ro || tool === 'hand' || ev.button === 1 || (tool === 'select' && !hit)) {
       if (tool === 'select') setSelected(null);
       drag.current = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y };
       return;
@@ -678,21 +689,23 @@ function BoardView({ id }: { id: string }) {
   const sel = selected ? els.current.get(selected) : undefined;
   const selBox = sel ? bbox(sel) : null;
   const gridSize = 24 * view.s;
-  const toolClass = `wb-canvas tool-${tool}${dark ? ' dark' : ''}`;
+  const toolClass = `wb-canvas tool-${ro ? 'hand' : tool}${dark ? ' dark' : ''}`;
 
   return (
     <div className="wb-shell">
       <div className="wb-topbar">
         <button className="icon-btn" title="Zur Übersicht" aria-label="Zur Übersicht" onClick={() => setParams({})}><Icon name="back" /></button>
-        <input className="input wb-title" aria-label="Name des Whiteboards" defaultValue={name} key={name} maxLength={120} onBlur={(e) => void rename(e.target.value)}
+        <input className="input wb-title" aria-label="Name des Whiteboards" defaultValue={name} key={name} maxLength={120} readOnly={ro} onBlur={(e) => { if (!ro) void rename(e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         <div className="wb-people" aria-label="Gerade dabei">
           <span className="wb-avatar me" title={`${me.name} (Sie)`}>{me.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
           {presence.map((p) => <span key={p.client} className="wb-avatar" title={p.name}><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill={p.color} /></svg>{p.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>)}
         </div>
         <div className="row wb-actions">
-          <button className="icon-btn" title="Rückgängig (Strg+Z)" aria-label="Rückgängig" onClick={undo}><Icon name="undo" /></button>
-          <button className="icon-btn" title="Wiederholen (Strg+Y)" aria-label="Wiederholen" onClick={redo}><Icon name="redo" /></button>
+          {ro ? <span className="chip tone-neutral"><Icon name="eye" size={16} /> nur ansehen</span> : <>
+            <button className="icon-btn" title="Rückgängig (Strg+Z)" aria-label="Rückgängig" onClick={undo}><Icon name="undo" /></button>
+            <button className="icon-btn" title="Wiederholen (Strg+Y)" aria-label="Wiederholen" onClick={redo}><Icon name="redo" /></button>
+          </>}
           <button className="icon-btn" title="Verkleinern" aria-label="Verkleinern" onClick={() => zoom(1 / 1.2)}><Icon name="zoom_out" /></button>
           <span className="body-s muted wb-zoom">{Math.round(view.s * 100)} %</span>
           <button className="icon-btn" title="Vergrößern" aria-label="Vergrößern" onClick={() => zoom(1.2)}><Icon name="zoom_in" /></button>
@@ -704,7 +717,7 @@ function BoardView({ id }: { id: string }) {
       <ErrorBanner error={error} />
       <SaveBanner state={save} onRetry={() => queue.retryNow()} />
       <div className="wb-stage">
-        <div className="wb-tools" role="toolbar" aria-label="Werkzeuge">
+        {ro ? null : <div className="wb-tools" role="toolbar" aria-label="Werkzeuge">
           {TOOLS.map((t) => (
             <button key={t.id} className={`icon-btn ${tool === t.id ? 'selected' : ''}`} aria-pressed={tool === t.id} title={`${t.label} (${t.key.toUpperCase()})`} aria-label={t.label}
               onClick={() => { if (t.id === 'icon') { setIconPicker((o) => !o); setTool('icon'); return; } setIconPicker(false); setTool(t.id); if (t.id !== 'select') setSelected(null); }}><Icon name={t.icon} /></button>
@@ -738,13 +751,13 @@ function BoardView({ id }: { id: string }) {
               <svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r={1 + w} fill="currentColor" /></svg>
             </button>
           ))}
-        </div>
+        </div>}
         {iconPicker ? (
           <IconPicker value={iconName} onClose={() => setIconPicker(false)}
             onPick={(n) => { setIconName(n); setIconPicker(false); if (sel?.type === 'icon') commit(sel, { ...sel, text: n }); else { setTool('icon'); setSelected(null); } }} />
         ) : null}
         <svg ref={svg} className={toolClass} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => sendPresence(null, null)}
-          onDoubleClick={(ev) => { const hit = hitId(ev.target); const e = hit ? els.current.get(hit) : undefined; if (e && (e.type === 'text' || e.type === 'note')) { setSelected(hit); setEditing(hit); } }}
+          onDoubleClick={(ev) => { if (ro) return; const hit = hitId(ev.target); const e = hit ? els.current.get(hit) : undefined; if (e && (e.type === 'text' || e.type === 'note')) { setSelected(hit); setEditing(hit); } }}
           role="img" aria-label={`Whiteboard ${name}`}>
           <defs>
             <pattern id="wb-grid" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse" x={view.x % gridSize} y={view.y % gridSize}>
@@ -778,8 +791,10 @@ function BoardView({ id }: { id: string }) {
         </svg>
         {!loaded && !error ? <div className="wb-loading"><ListSkeleton rows={2} /></div> : null}
       </div>
+      {ro ? <p className="body-s muted wb-hint">Tafel einer anderen Dienststelle: nur ansehen. Ziehen verschiebt, Mausrad oder zwei Finger zoomen.</p> : <>
       <p className="body-s muted wb-hint wb-hint-touch">Tipp: Mit zwei Fingern verschieben und zoomen. Doppeltipp auf Text oder Notiz bearbeitet sie (Auswahlwerkzeug).</p>
       <p className="body-s muted wb-hint wb-hint-mouse">Tipp: Mausrad zoomt. Verschieben mit der Hand (H) oder durch Ziehen auf leerer Fläche im Auswahlmodus (V). Doppelklick bearbeitet Text, Entf löscht die Auswahl, Strg+Z macht rückgängig.</p>
+      </>}
     </div>
   );
 }

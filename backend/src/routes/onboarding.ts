@@ -1,5 +1,6 @@
 /**
  * Onboarding (Admins und Rollen mit Freigabe „Onboarding intern“, Prüfung im Auth-Hook): Abläufe je Rolle mit Schritten zum Abhaken, Vorlagen je Rolle.
+ * Abläufe und Vorlagen gehören zu einer Dienststelle; ohne eigene Vorlage gilt die Standardvorlage aus dem Code.
  * Die neue Person selbst (Konto mit passendem Anmeldenamen) sieht ihr laufendes Onboarding über /api/onboarding/mine
  * und darf nur die Schritte abhaken, für die sie selbst zuständig ist (owner = person).
  */
@@ -10,6 +11,7 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import { withTx } from '../db.js';
 import { DEFAULT_TEMPLATES, OWNERS, PHASES, type OnboardingRole, type TemplateStep } from '../onboardingTemplates.js';
+import { oneSite, requireSite, siteForNew, siteScope } from '../sites.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 
@@ -35,21 +37,23 @@ const createBody = z.object({
   note: text(0, 1000).default(''),
 });
 
-type Row = { id: string; person_name: string; username: string; role: OnboardingRole; start_date: string; mentor: string; note: string; status: string;
+type Row = { id: string; site_id: string; site_name: string; person_name: string; username: string; role: OnboardingRole; start_date: string; mentor: string; note: string; status: string;
   created_by: string; created_at: string; closed_at: string | null; total: number; done: number };
 
 export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Pool }) {
   const { pool } = opts;
 
-  const template = async (db: pg.Pool | pg.PoolClient, role: OnboardingRole): Promise<{ steps: TemplateStep[]; custom: boolean; updated_by?: string; updated_at?: string }> => {
-    const { rows } = await db.query<{ steps: TemplateStep[]; updated_by: string; updated_at: string }>('SELECT steps, updated_by, updated_at FROM onboarding_templates WHERE role = $1', [role]);
+  const template = async (db: pg.Pool | pg.PoolClient, role: OnboardingRole, site: string): Promise<{ steps: TemplateStep[]; custom: boolean; updated_by?: string; updated_at?: string }> => {
+    const { rows } = await db.query<{ steps: TemplateStep[]; updated_by: string; updated_at: string }>('SELECT steps, updated_by, updated_at FROM onboarding_templates WHERE role = $1 AND site_id = $2', [role, site]);
     return rows[0] ? { steps: rows[0].steps, custom: true, updated_by: rows[0].updated_by, updated_at: rows[0].updated_at } : { steps: DEFAULT_TEMPLATES[role], custom: false };
   };
-  const LIST_SQL = `SELECT o.id, o.person_name, o.username, o.role, to_char(o.start_date, 'YYYY-MM-DD') AS start_date, o.mentor, o.note, o.status,
+  /** Kennung des Ablaufs, wenn die Person ihn an seiner Dienststelle ansehen bzw. ändern darf */
+  const gate = async (req: FastifyRequest) => { const id = idOf(req); await requireSite(pool, req, 'onboardings', id); return id; };
+  const LIST_SQL = `SELECT o.id, o.site_id, s.name AS site_name, o.person_name, o.username, o.role, to_char(o.start_date, 'YYYY-MM-DD') AS start_date, o.mentor, o.note, o.status,
       o.created_by, o.created_at, o.closed_at,
       (SELECT count(*)::int FROM onboarding_steps s WHERE s.onboarding_id = o.id) AS total,
       (SELECT count(*)::int FROM onboarding_steps s WHERE s.onboarding_id = o.id AND s.done_at IS NOT NULL) AS done
-    FROM onboardings o`;
+    FROM onboardings o JOIN sites s ON s.id = o.site_id`;
   const steps = async (id: string) => (await pool.query(
     `SELECT id, position, phase, title, description, owner, link, done_at, done_by FROM onboarding_steps WHERE onboarding_id = $1 ORDER BY position`, [id])).rows;
 
@@ -77,8 +81,8 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   // ---------------------------------------------------------------- Admins
   app.get('/api/onboarding', async (req) => {
     const q = z.object({ status: z.enum(['active', 'closed', 'all']).default('active') }).parse(req.query);
-    const where = q.status === 'active' ? `WHERE o.status = 'active'` : q.status === 'closed' ? `WHERE o.status <> 'active'` : '';
-    const { rows } = await pool.query<Row>(`${LIST_SQL} ${where} ORDER BY o.status = 'active' DESC, o.start_date DESC LIMIT 500`);
+    const where = q.status === 'active' ? `AND o.status = 'active'` : q.status === 'closed' ? `AND o.status <> 'active'` : '';
+    const { rows } = await pool.query<Row>(`${LIST_SQL} WHERE o.site_id = ANY($1::uuid[]) ${where} ORDER BY o.status = 'active' DESC, o.start_date DESC LIMIT 500`, [await siteScope(pool, req)]);
     // Nächster offener Schritt und Phasenstand je Onboarding (für die Karten)
     const ids = rows.map((r) => r.id);
     const ph = ids.length ? (await pool.query<{ onboarding_id: string; phase: string; total: number; done: number }>(
@@ -93,7 +97,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   });
 
   app.get('/api/onboarding/:id', async (req) => {
-    const id = idOf(req);
+    const id = await gate(req);
     const { rows } = await pool.query<Row>(`${LIST_SQL} WHERE o.id = $1`, [id]);
     if (!rows[0]) throw notFound();
     return { ...rows[0], steps: await steps(id) };
@@ -101,16 +105,17 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
 
   app.post('/api/onboarding', async (req, reply) => {
     const u = mustUser(req);
-    const b = createBody.parse(req.body);
+    const b = createBody.extend({ site_id: uuid.optional() }).parse(req.body);
+    const site = await siteForNew(pool, u, b.site_id);
     const id = await withTx(pool, async (c) => {
       if (b.username) {
-        const dup = await c.query(`SELECT 1 FROM onboardings WHERE status = 'active' AND lower(username) = $1`, [b.username]);
+        const dup = await c.query(`SELECT 1 FROM onboardings WHERE status = 'active' AND lower(username) = $1 AND site_id = $2`, [b.username, site]);
         if (dup.rowCount) throw new HttpError(409, 'Für dieses Konto läuft bereits ein Onboarding.', 'duplicate');
       }
       const { rows } = await c.query<{ id: string }>(
-        `INSERT INTO onboardings (person_name, username, role, start_date, mentor, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [b.person_name, b.username, b.role, b.start_date, b.mentor, b.note, u.name]);
-      const t = await template(c, b.role);
+        `INSERT INTO onboardings (person_name, username, role, start_date, mentor, note, created_by, site_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [b.person_name, b.username, b.role, b.start_date, b.mentor, b.note, u.name, site]);
+      const t = await template(c, b.role, site);
       let pos = 0;
       for (const p of PHASES) {
         for (const st of t.steps.filter((x) => x.phase === p)) {
@@ -126,7 +131,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   });
 
   app.put('/api/onboarding/:id', async (req) => {
-    const id = idOf(req);
+    const id = await gate(req);
     const b = createBody.omit({ role: true }).extend({ status: z.enum(['active', 'done', 'cancelled']) }).parse(req.body);
     const r = await pool.query(
       `UPDATE onboardings SET person_name=$2, username=$3, start_date=$4, mentor=$5, note=$6, status=$7,
@@ -140,15 +145,16 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   // Löschen bleibt Admins vorbehalten (wie bei Aufgaben und Doku)
   app.delete('/api/onboarding/:id', { preHandler: requireAdmin }, async (req) => {
     const id = idOf(req);
+    const siteId = await requireSite(pool, req, 'onboardings', id);
     const r = await pool.query<{ person_name: string }>('DELETE FROM onboardings WHERE id = $1 RETURNING person_name', [id]);
     if (!r.rowCount) throw notFound();
-    await writeAudit(pool, req, { action: 'onboarding.delete', entityType: 'onboarding', entityId: id, details: { person: r.rows[0]!.person_name } });
+    await writeAudit(pool, req, { action: 'onboarding.delete', entityType: 'onboarding', entityId: id, siteId, details: { person: r.rows[0]!.person_name } });
     return { ok: true };
   });
 
   app.put('/api/onboarding/:id/steps/:sid', async (req) => {
     const u = mustUser(req);
-    const id = idOf(req); const sid = idOf(req, 'sid');
+    const id = await gate(req); const sid = idOf(req, 'sid');
     const { done } = z.object({ done: z.boolean() }).parse(req.body);
     const r = await pool.query<{ total: number; open: number }>(
       `WITH s AS (UPDATE onboarding_steps SET done_at = CASE WHEN $3 THEN coalesce(done_at, now()) ELSE NULL END, done_by = CASE WHEN $3 THEN CASE WHEN done_by = '' THEN $4 ELSE done_by END ELSE '' END
@@ -159,7 +165,7 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   });
 
   app.post('/api/onboarding/:id/steps', async (req, reply) => {
-    const id = idOf(req);
+    const id = await gate(req);
     const b = stepBody.parse(req.body);
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO onboarding_steps (onboarding_id, position, phase, title, description, owner, link)
@@ -172,15 +178,17 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
   });
 
   app.delete('/api/onboarding/:id/steps/:sid', async (req) => {
-    const r = await pool.query('DELETE FROM onboarding_steps WHERE id = $2 AND onboarding_id = $1', [idOf(req), idOf(req, 'sid')]);
+    const r = await pool.query('DELETE FROM onboarding_steps WHERE id = $2 AND onboarding_id = $1', [await gate(req), idOf(req, 'sid')]);
     if (!r.rowCount) throw notFound();
     return { ok: true };
   });
 
   // ---------------------------------------------------------------- Vorlagen
-  app.get('/api/onboarding-templates', async () => {
+  // Immer die einer Dienststelle: ?site=<id>, sonst die der ersten eigenen
+  app.get('/api/onboarding-templates', async (req) => {
+    const site = await oneSite(pool, req);
     const out: Record<string, unknown> = {};
-    for (const r of ROLES) out[r] = await template(pool, r);
+    for (const r of ROLES) out[r] = await template(pool, r, site);
     return out;
   });
 
@@ -188,16 +196,18 @@ export async function onboardingRoutes(app: FastifyInstance, opts: { pool: pg.Po
     const u = mustUser(req);
     const role = z.enum(ROLES).parse((req.params as { role: string }).role);
     const { steps: list } = z.object({ steps: z.array(stepBody).min(1).max(80) }).parse(req.body);
-    await pool.query(`INSERT INTO onboarding_templates (role, steps, updated_by) VALUES ($1, $2, $3)
-      ON CONFLICT (role) DO UPDATE SET steps = EXCLUDED.steps, updated_by = EXCLUDED.updated_by, updated_at = now()`, [role, JSON.stringify(list), u.name]);
-    await writeAudit(pool, req, { action: 'onboarding.template', entityType: 'onboarding', entityId: role, details: { steps: list.length } });
+    const siteId = await oneSite(pool, req);
+    await pool.query(`INSERT INTO onboarding_templates (role, steps, updated_by, site_id) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (site_id, role) DO UPDATE SET steps = EXCLUDED.steps, updated_by = EXCLUDED.updated_by, updated_at = now()`, [role, JSON.stringify(list), u.name, siteId]);
+    await writeAudit(pool, req, { action: 'onboarding.template', entityType: 'onboarding', entityId: role, siteId, details: { steps: list.length } });
     return { ok: true };
   });
 
   app.delete('/api/onboarding-templates/:role', async (req) => {
     const role = z.enum(ROLES).parse((req.params as { role: string }).role);
-    await pool.query('DELETE FROM onboarding_templates WHERE role = $1', [role]);
-    await writeAudit(pool, req, { action: 'onboarding.template', entityType: 'onboarding', entityId: role, details: { reset: true } });
+    const siteId = await oneSite(pool, req);
+    await pool.query('DELETE FROM onboarding_templates WHERE role = $1 AND site_id = $2', [role, siteId]);
+    await writeAudit(pool, req, { action: 'onboarding.template', entityType: 'onboarding', entityId: role, siteId, details: { reset: true } });
     return { ok: true };
   });
 }
