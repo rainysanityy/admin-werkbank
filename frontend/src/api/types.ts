@@ -83,6 +83,10 @@ export interface VaultTransfer {
 }
 export interface SitePerson { sub: string; name: string; username: string }
 export interface SiteEntry { id: string; name: string; active: boolean; mine: boolean; items: number; articles: number; is_main: boolean;
+  /** Artikel unter Mindestbestand, ausgegebene Geräte, Zertifikate mit Ablauf in 30 Tagen, wartende Übergaben */
+  low: number; lent: number; expiring: number; waiting: number;
+  /** Namen der Personen, die auch zur Haupt-Dienststelle gehören und deshalb alles sehen (nur für deren Admins) */
+  see_all: string[];
   /** kommt aus dem Service-Portal; sonst reine Werkbank-Dienststelle ohne Ticketsystem */
   portal: boolean;
   admins: (SitePerson & { added_by: string; added_at: string })[];

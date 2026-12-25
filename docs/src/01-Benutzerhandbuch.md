@@ -974,6 +974,8 @@ Mehrere Dienststellen nutzen dieselbe Werkbank, ohne die Daten der anderen zu se
 
 ![Dienststellen, ihre Admins und Mitglieder](../screenshots/233-standorte.png)
 
+Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle eine Karte mit Lagerartikeln, Nachbestellungen, ausgegebenen Geräten, Vault-Einträgen, bald ablaufenden Zertifikaten und wartenden Übergaben. Ein Hinweis zeigt, was noch fehlt (kein Admin, leeres Lager) und wer zusätzlich zur Haupt-Dienststelle gehört und deshalb alles sieht. **Personen ändern** trägt Personen ein und aus, **Lager öffnen** springt in das Lager dieser Dienststelle. Aus dem Vault sieht man nur die Anzahl.
+
 **Wer sieht was**
 
 | | Haupt-Dienststelle | alle anderen Dienststellen |

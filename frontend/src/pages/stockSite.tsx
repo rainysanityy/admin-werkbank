@@ -31,6 +31,9 @@ export function useStockSite(): Ctx {
 const KEY = 'werkbank.lager.dienststelle';
 const stored = () => { try { return sessionStorage.getItem(KEY) ?? ''; } catch { return ''; } };
 
+/** Lager gleich mit dieser Dienststelle öffnen (Link von der Übersicht) */
+export const preselectStockSite = (id: string) => { try { sessionStorage.setItem(KEY, id); } catch { /* dann mit der letzten Auswahl */ } };
+
 export function StockSiteProvider({ children }: { children: ReactNode }) {
   const level = useCanEdit('lager');
   const { data, error } = useApi(() => api.get<StockMeta>('/api/stock/meta'), []);
@@ -42,7 +45,7 @@ export function StockSiteProvider({ children }: { children: ReactNode }) {
     return <EmptyState icon="map_pin" title="Noch keiner Dienststelle zugeordnet">Eine Admin-Person trägt Sie unter Einstellungen → Dienststellen ein. Danach sehen Sie hier das Lager Ihrer Dienststelle.</EmptyState>;
   }
   const site = sites.some((s) => s.id === picked) ? picked : '';
-  const setSite = (id: string) => { setPicked(id); try { sessionStorage.setItem(KEY, id); } catch { /* ohne Speicher gilt die Auswahl nur bis zum Neuladen */ } };
+  const setSite = (id: string) => { setPicked(id); preselectStockSite(id); };
   const canEdit = (id: string) => level && sites.some((s) => s.id === id && s.write);
   const targets = level ? sites.filter((s) => s.write && s.active) : [];
   const value: Ctx = { sites, site, setSite, query: site ? { site } : {}, showSite: !site && sites.length > 1, canEdit,
