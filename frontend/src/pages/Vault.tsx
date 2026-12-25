@@ -41,10 +41,11 @@ interface NewItem {
 const EMPTY: NewItem = { kind: 'password', name: '', username: '', url: '', description: '', tags: '', host_id: '', password: '', p12File: null, p12Password: '', certPem: '', keyPem: '', text: '', rdpOnly: false, siteId: '' };
 
 function NewItemDialog({ open, sites, onClose, onSaved }: { open: boolean; sites: VaultSites['mine']; onClose: () => void; onSaved: () => void }) {
+  const { me } = useAuth();
   const [n, setN] = useState<NewItem>(EMPTY);
   const [certMode, setCertMode] = useState<'p12' | 'pem'>('p12');
   const { busy, error, save, setError } = useSaver();
-  const hosts = useApi(() => (open ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
+  const hosts = useApi(() => (open && me.main ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), [open]);
   useEffect(() => { if (open) { setN(EMPTY); setError(null); } }, [open, setError]);
   const set = <K extends keyof NewItem>(k: K, v: NewItem[K]) => setN((x) => ({ ...x, [k]: v }));
   const isCert = n.kind === 'tls' || n.kind === 'smime';
@@ -154,11 +155,12 @@ const FIELD_LABEL: Record<string, string> = { publicKey: 'Öffentlicher Schlüss
 
 /** Eintrag nachträglich ändern: Metadaten; Kennwort bzw. Notiz-Inhalt nur ersetzen (das alte wird nie angezeigt) */
 function EditItemDialog({ item, onClose }: { item: VaultItem; onClose: (changed: boolean) => void }) {
+  const { me } = useAuth();
   const [f, setF] = useState({ name: item.name, username: item.username, url: item.url, host_id: item.host_id ?? '', tags: item.tags.join(', '), description: item.description });
   const [replace, setReplace] = useState(false);
   const [newSecret, setNewSecret] = useState('');
   const { busy, error, save } = useSaver();
-  const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
+  const hosts = useApi(() => (me.main ? api.get<HostItem[]>('/api/hosts') : Promise.resolve([] as HostItem[])), []);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const secretKind = item.kind === 'password' ? 'password' : item.kind === 'note' ? 'text' : null;
 
@@ -337,6 +339,7 @@ export default function Vault() {
   const status = useApi(() => api.get<VaultStatus>('/api/vault/status'), []);
   const relock = useCallback(() => lock.reload(), [lock.reload]);
   const unsealed = useCallback(() => { status.reload(); lock.reload(); }, [status.reload, lock.reload]);
+  const { me } = useAuth();
   const st = lock.data;
   const unlocked = !!st && (!st.required || !!st.unlockedUntil);
   // Von SSH/RDP hergeschickt: nach dem Entsperren (oder wenn schon offen) dorthin zurück
@@ -349,7 +352,7 @@ export default function Vault() {
     return (
       <>
         <PageHead title="Vault" sub="Kennwörter, TLS- und E-Mail-Zertifikate, SSH-Schlüssel" />
-        <VaultUnsealCard onUnsealed={unsealed} />
+        {me.main ? <VaultUnsealCard onUnsealed={unsealed} /> : <div className="banner tone-warning"><Icon name="lock" /><div className="body-m"><strong>Vault versiegelt.</strong> Entsperren können ihn nur Admins der Haupt-Dienststelle.</div></div>}
       </>
     );
   }
@@ -374,7 +377,7 @@ export default function Vault() {
 /** Karte „OpenBao einrichten“ für Admins, solange OpenBao für die Werkbank nicht eingerichtet ist */
 function BaoSetup({ status, onDone }: { status: VaultStatus | null | undefined; onDone: () => void }) {
   const { me } = useAuth();
-  if (me.role !== 'admin' || !status?.setup) return null;
+  if (me.role !== 'admin' || !me.main || !status?.setup) return null;
   return <OpenBaoSetupCard onDone={onDone} />;
 }
 
@@ -382,7 +385,7 @@ function BaoSetup({ status, onDone }: { status: VaultStatus | null | undefined; 
 function SealButton({ status, onSealed }: { status: VaultStatus | null | undefined; onSealed: () => void }) {
   const { me } = useAuth();
   const [open, setOpen] = useState(false);
-  if (me.role !== 'admin' || !status || status.sealed) return null;
+  if (me.role !== 'admin' || !me.main || !status || status.sealed) return null;
   if (status.backend !== 'openbao') {
     // sichtbar lassen, damit klar ist, warum es nicht geht
     return <button className="btn outlined" disabled title="Versiegeln gibt es nur mit OpenBao. Zuerst unten „OpenBao einrichten“."><Icon name="shield_lock" size={20} /> Versiegeln</button>;

@@ -477,9 +477,9 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
   // Prognose je Artikel: wann wird er voraussichtlich leer / unter Mindestbestand fallen
   app.get('/api/stock/forecast', async (req) => {
     const sites = await stockScope(pool, req);
-    const { rows } = await pool.query<{ id: string; name: string; manufacturer: string; category: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(
+    const { rows } = await pool.query<{ id: string; site_id: string; name: string; manufacturer: string; category: string; min_quantity: number; available: number; used30: number; used120: number; outs: number }>(
       `SELECT * FROM (${FORECAST_SQL}) f WHERE f.site_id = ANY($1::uuid[])`, [sites]);
-    return rows.map((r) => ({ article_id: r.id, name: r.name, manufacturer: r.manufacturer, category: r.category, available: r.available, min_quantity: r.min_quantity,
+    return rows.map((r) => ({ article_id: r.id, site_id: r.site_id, name: r.name, manufacturer: r.manufacturer, category: r.category, available: r.available, min_quantity: r.min_quantity,
       used30: r.used30, used120: r.used120, ...forecast({ available: r.available, min: r.min_quantity, used30: r.used30, used120: r.used120, outs: r.outs }) }));
   });
 

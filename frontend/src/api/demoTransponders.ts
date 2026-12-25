@@ -8,9 +8,10 @@ export const EV: TransponderEvent[] = [];
 const ev = (t: Transponder, kind: TransponderEvent['kind'], daysAgo: number, holder = '', note = '', ticket = '', by = 'uhd.mueller') => {
   EV.push({ id: String(seq++), transponder_id: t.id, number: t.number, kind, holder, ticket, note, created_by: by, created_at: ago(daysAgo) });
 };
+const NAMES: Record<string, string> = { st1: 'Hauptstandort', st2: 'Nebenstandort', st3: 'Außenstelle Nord' };
 function mk(n: string, status: Transponder['status'], holder = '', dept = '', profile = 'Haupteingang, Etage 1–3', issuedDays: number | null = null, due: string | null = null, extra: Partial<Transponder> = {}): Transponder {
   const t: Transponder = {
-    id: `tp-${n}`, number: n, kind: 'transponder', profile, status, holder, department: dept, issued_at: issuedDays === null ? null : ago(issuedDays), due_back: due,
+    site_id: 'st1', site_name: 'Hauptstandort', id: `tp-${n}`, number: n, kind: 'transponder', profile, status, holder, department: dept, issued_at: issuedDays === null ? null : ago(issuedDays), due_back: due,
     lost_at: null, ticket: '', notes: '', overdue: !!due && due < day(0) && status === 'issued', created_by: 'uhd.mueller', created_at: ago(400), updated_by: 'uhd.mueller', updated_at: ago(issuedDays ?? 30), ...extra,
   };
   ev(t, 'create', 400);
@@ -29,6 +30,7 @@ export const T: Transponder[] = [
   mk('T-0109', 'blocked', 'Anna Wolf', 'Einkauf', 'Haupteingang, Etage 2', 600, null),
   mk('T-0110', 'stock'), mk('T-0111', 'stock'), mk('T-0112', 'stock'), mk('T-0113', 'stock', '', '', 'Haupteingang, Etage 1–3, Serverraum A'),
   mk('K-0201', 'issued', 'Hausmeister Peter Lang', 'Haustechnik', 'Generalschlüssel Gebäude A', 900, null, { kind: 'schluessel' }),
+  mk('N-0301', 'issued', 'Paul Nebel', 'Außendienst', 'Haupteingang Nebengebäude', 30, null, { site_id: 'st2', site_name: 'Nebenstandort' }), mk('N-0302', 'stock', '', '', 'Haupteingang Nebengebäude', null, null, { site_id: 'st2', site_name: 'Nebenstandort' }),
   mk('T-0090', 'retired', '', '', 'Haupteingang (alt)', null),
 ];
 {
@@ -45,14 +47,15 @@ const nextStatus = (cur: Transponder['status'], a: string): Transponder['status'
 } as Record<string, Transponder['status'] | null>)[a] ?? null;
 
 
-export function demoTransponders(method: string, path: string, body: unknown): unknown {
-  if (path === '/api/stock/transponders' && method === 'GET') return T.map((t) => ({ ...t, overdue: t.status === 'issued' && !!t.due_back && t.due_back < day(0) }));
+export function demoTransponders(method: string, path: string, body: unknown, site: string | null = null): unknown {
+  if (path === '/api/stock/transponders' && method === 'GET') return T.filter((t) => !site || t.site_id === site).map((t) => ({ ...t, overdue: t.status === 'issued' && !!t.due_back && t.due_back < day(0) }));
   if (path === '/api/stock/transponders' && method === 'POST') {
-    const b = body as { numbers: string[]; kind: Transponder['kind']; profile: string };
+    const b = body as { site_id?: string; numbers: string[]; kind: Transponder['kind']; profile: string };
     const ids: string[] = [];
     for (const n of b.numbers) {
       if (T.some((t) => t.number.toLowerCase() === n.toLowerCase())) throw new Error('Diese Transpondernummer ist schon erfasst.');
       const t = mk(n, 'stock', '', '', b.profile); t.kind = b.kind; t.created_at = new Date().toISOString(); EV[EV.length - 1]!.created_at = t.created_at;
+      Object.assign(t, { site_id: b.site_id ?? 'st1', site_name: NAMES[b.site_id ?? 'st1'] ?? '' });
       T.push(t); ids.push(t.id);
     }
     return { ids };
@@ -77,7 +80,7 @@ export function demoTransponders(method: string, path: string, body: unknown): u
       EV.push({ id: String(seq++), transponder_id: t.id, number: t.number, kind: b.action as TransponderEvent['kind'], holder, holder_sub: evSub, ticket: evTicket, note: b.note, created_by: 'mbeispiel', created_at: t.updated_at });
       return t;
     }
-    if (method === 'PUT') { Object.assign(t, body as object, { updated_at: new Date().toISOString() }); return t; }
+    if (method === 'PUT') { Object.assign(t, body as object, { site_name: NAMES[(body as { site_id?: string }).site_id ?? t.site_id] ?? t.site_name, updated_at: new Date().toISOString() }); return t; }
     if (method === 'DELETE') { T.splice(T.indexOf(t), 1); return { ok: true }; }
   }
   return undefined;

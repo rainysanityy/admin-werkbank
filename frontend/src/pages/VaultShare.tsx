@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { ShareCreated, ShareItem, ShareState, VaultItem } from '../api/types';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime } from '../util/format';
@@ -131,6 +132,11 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
 
 /** Automatisches Ausrollen: Ziele dieses Zertifikats; die Werkbank liefert es selbst aus und prüft es. */
 export function DeployBox({ item }: { item: VaultItem }) {
+  // Werkbank und Portal gehören zur ganzen Installation: ausrollen nur durch die Haupt-Dienststelle
+  const { me } = useAuth();
+  return me.main ? <DeployTargets item={item} /> : null;
+}
+function DeployTargets({ item }: { item: VaultItem }) {
   const snack = useSnackbar();
   const info = useApi(() => api.get<RolloutOverview>('/api/vault/deploy-targets'), [item.id]);
   const [busy, setBusy] = useState(false);

@@ -118,13 +118,17 @@ const VAULT: VaultItem[] = [
 ];
 
 // Dienststellen und Austausch
+const person = (sub: string, name: string, username: string, days: number) => ({ sub, name, username, added_by: 'mbeispiel', added_at: ago(60 * 24 * days) });
 const SITES: SiteEntry[] = [
-  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, admins: [
-    { sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel', added_by: 'system', added_at: ago(60 * 24 * 9) }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster', added_by: 'system', added_at: ago(60 * 24 * 9) }] },
-  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, admins: [
-    { sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel', added_by: 'system', added_at: ago(60 * 24 * 9) }, { sub: 'p3', name: 'Anna Muster', username: 'amuster', added_by: 'mbeispiel', added_at: ago(60 * 24 * 2) }] },
+  { id: 'st1', name: 'Hauptstandort', active: true, mine: true, items: 0, articles: 0, is_main: true, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p2', 'Lara Muster', 'lmuster', 9)],
+    members: [person('demo-uhd', 'Lena Weber', 'uhd.weber', 9), person('demo-lead', 'Sabine Hoffmann', 'al.hoffmann', 9)] },
+  { id: 'st2', name: 'Nebenstandort', active: true, mine: true, items: 0, articles: 0, is_main: false, portal: true, admins: [person('demo', 'Max Beispiel', 'mbeispiel', 9), person('p3', 'Anna Muster', 'amuster', 2)],
+    members: [person('u2', 'Jan Krause', 'uhd.krause', 2)] },
+  { id: 'st3', name: 'Außenstelle Nord', active: true, mine: false, items: 0, articles: 0, is_main: false, portal: false, admins: [person('p4', 'Tom Muster', 'tmuster', 1)], members: [] },
 ];
-const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }];
+const SITE_STAFF = [{ sub: 'demo-uhd', name: 'Lena Weber', username: 'uhd.weber' }, { sub: 'u2', name: 'Jan Krause', username: 'uhd.krause' }, { sub: 'demo-lead', name: 'Sabine Hoffmann', username: 'al.hoffmann' }];
+const siteName = (id: string) => SITES.find((x) => x.id === id)?.name ?? '';
+const SITE_PEOPLE = [{ sub: 'demo', name: 'Max Beispiel', username: 'mbeispiel' }, { sub: 'p2', name: 'Lara Muster', username: 'lmuster' }, { sub: 'p3', name: 'Anna Muster', username: 'amuster' }, { sub: 'p4', name: 'Tom Muster', username: 'tmuster' }];
 const tr = (x: Partial<VaultTransfer> & Pick<VaultTransfer, 'id' | 'item_name' | 'item_kind' | 'purpose' | 'created_by'>): VaultTransfer => ({
   delete_source: false, source_deleted: null, created_at: ago(60 * 3), expires_at: new Date(Date.now() + 2.8 * 86_400_000).toISOString(), decided_by: null, decided_at: null, decide_note: '',
   from_name: 'Hauptstandort', to_name: 'Nebenstandort', status: 'pending', incoming: false, outgoing: true, new_item_id: null, ...x });
@@ -202,6 +206,9 @@ const isUhd = demoSearch.includes('uhd');
 const isLead = demoSearch.includes('lead');
 // Externe: ?extern
 const isExtern = demoSearch.includes('extern');
+/** Admin einer reinen Werkbank-Dienststelle: sieht nur die eigene */
+const isNord = demoSearch.includes('nord');
+if (isNord) for (const x of SITES) x.mine = x.id === 'st3';
 const demoRole = isUhd ? 'uhd' : isLead ? 'lead' : isExtern ? 'extern' : 'admin';
 let demoGrants: { tool: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] = [
   { tool: 'zertifikat', role: 'extern', granted_by: 'mbeispiel', granted_at: ago(1440 * 1) },
@@ -262,8 +269,8 @@ async function demoSealed(): Promise<{ iv: string; data: string }> {
 void b64u;
 
 // ---------------------------------------------------------------- Lager (Demo)
-const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, place: [string, string, string, string]): StockArticle =>
-  ({ id, category, manufacturer, name, serialized, quantity, min_quantity: min, location: place[0], room: place[1], shelf: place[2], bin: place[3], notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
+const art = (id: string, category: StockCategory, manufacturer: string, name: string, serialized: boolean, quantity: number, min: number, place: [string, string, string, string], site = 'st1'): StockArticle =>
+  ({ site_id: site, site_name: siteName(site), id, category, manufacturer, name, serialized, quantity, min_quantity: min, location: place[0], room: place[1], shelf: place[2], bin: place[3], notes: '', in_stock: 0, issued: 0, repair: 0, devices: 0, updated_by: 'uhd.weber', updated_at: ago(600) });
 const ARTICLES: StockArticle[] = [
   art('a1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 3, ['IT-Lager Haus B', '0.12', 'R1', 'Ebene 2']),
   art('a2', 'laptop', 'Dell', 'Latitude 7450', true, 0, 2, ['IT-Lager Haus B', '0.12', 'R1', 'Ebene 2']),
@@ -274,10 +281,13 @@ const ARTICLES: StockArticle[] = [
   art('a7', 'headset', 'Jabra', 'Evolve2 40 USB-C', false, 4, 3, ['IT-Lager Haus B', '0.12', 'R3', 'Ebene 3']),
   art('a8', 'cable', '', 'USB-C auf DisplayPort, 2 m', false, 22, 5, ['IT-Lager Haus B', '0.12', 'R3', 'Kiste K4']),
   art('a9', 'phone', 'Samsung', 'Galaxy A55', true, 0, 1, ['IT-Büro Haus A', '1.04', 'Schrank 2', '']),
+  art('b1', 'laptop', 'Lenovo', 'ThinkPad T14 Gen 5', true, 0, 2, ['Technikraum', 'E.05', 'Schrank 1', ''], 'st2'),
+  art('b2', 'keyboard', 'Cherry', 'KC 1000 (DE)', false, 5, 4, ['Technikraum', 'E.05', 'Schrank 1', 'Fach 2'], 'st2'),
+  art('c1', 'monitor', 'Dell', 'P2425H 24"', true, 0, 1, ['Lager Nord', '1', '', ''], 'st3'),
 ];
 const dev = (id: string, article_id: string, serial_no: string, status: StockDevice['status'], assigned_to = '', assignedDaysAgo = 0, who: { sub?: string; username?: string; ticket?: string } = {}): StockDevice => {
   const a = ARTICLES.find((x) => x.id === article_id)!;
-  return { id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, status, assigned_to,
+  return { site_id: a.site_id, site_name: a.site_name, id, article_id, article_name: a.name, category: a.category, manufacturer: a.manufacturer, serial_no, status, assigned_to,
     assigned_sub: who.sub ?? null, assigned_username: who.username ?? '', assigned_ticket: who.ticket ?? '',
     assigned_at: assigned_to ? ago(assignedDaysAgo * 1440) : null, location: '', room: '', shelf: '', bin: '',
     a_location: '', a_room: '', a_shelf: '', a_bin: '', notes: '', updated_by: 'uhd.weber', updated_at: ago(assignedDaysAgo * 1440 + 30) };
@@ -285,7 +295,7 @@ const dev = (id: string, article_id: string, serial_no: string, status: StockDev
 /** Geräte mit dem aktuellen Lagerort ihres Artikels */
 const withArticlePlace = (d: StockDevice): StockDevice => {
   const a = ARTICLES.find((x) => x.id === d.article_id);
-  return { ...d, a_location: a?.location ?? '', a_room: a?.room ?? '', a_shelf: a?.shelf ?? '', a_bin: a?.bin ?? '' };
+  return { ...d, site_id: a?.site_id ?? d.site_id, site_name: a?.site_name ?? d.site_name, a_location: a?.location ?? '', a_room: a?.room ?? '', a_shelf: a?.shelf ?? '', a_bin: a?.bin ?? '' };
 };
 const DEVICES: StockDevice[] = [
   dev('d1', 'a1', 'PF4XK2M1', 'stock'), dev('d2', 'a1', 'PF4XK2M7', 'issued', 'Erika Muster', 12, { sub: 'kc-erika', username: 'emuster', ticket: 'SR-2026-0142' }),
@@ -294,6 +304,7 @@ const DEVICES: StockDevice[] = [
   dev('d7', 'a3', 'CN-0F4R2-001', 'stock'), dev('d8', 'a3', 'CN-0F4R2-002', 'stock'), dev('d9', 'a3', 'CN-0F4R2-003', 'issued', 'Erika Muster', 12, { sub: 'kc-erika', username: 'emuster', ticket: 'SR-2026-0142' }),
   dev('d10', 'a4', 'S1D4X99', 'stock'), dev('d11', 'a9', 'R58W30ABC', 'issued', 'Bereitschaft IT', 90),
   dev('d12', 'a1', 'PF1OLD00', 'retired'),
+  dev('n1', 'b1', 'PF5NB0A1', 'stock'), dev('n2', 'b1', 'PF5NB0A2', 'issued', 'Paul Nebel', 30, { ticket: 'SR-2026-0120' }), dev('n3', 'c1', 'CN-0F4R2-101', 'stock'),
   dev('d13', 'a2', '5TT8PL2', 'issued', 'Lea Schmidt', 45, { sub: 'kc-lea', username: 'lschmidt', ticket: 'SR-2026-0011' }),
   dev('d14', 'a9', 'R58W30XYZ', 'issued', 'Lea Schmidt', 45, { sub: 'kc-lea', username: 'lschmidt', ticket: 'SR-2026-0011' }),
 ];
@@ -316,10 +327,10 @@ const DEMO_USAGE: Record<string, [number, StockForecast['confidence']]> = { a1: 
 function demoForecast(): StockForecast[] {
   return stockArticles().map((a) => {
     const u = DEMO_USAGE[a.id]; const day = (d: number) => inDays(Math.ceil(d)).slice(0, 10);
-    if (!u) return { article_id: a.id, name: a.name, manufacturer: a.manufacturer, category: a.category, available: a.in_stock, min_quantity: a.min_quantity,
+    if (!u) return { article_id: a.id, site_id: a.site_id, name: a.name, manufacturer: a.manufacturer, category: a.category, available: a.in_stock, min_quantity: a.min_quantity,
       used30: 0, used120: 0, perWeek: 0, daysLeft: null, emptyOn: null, belowMinOn: null, confidence: 'none' };
     const rate = u[0] / 7; const left = a.in_stock / rate;
-    return { article_id: a.id, name: a.name, manufacturer: a.manufacturer, category: a.category, available: a.in_stock, min_quantity: a.min_quantity,
+    return { article_id: a.id, site_id: a.site_id, name: a.name, manufacturer: a.manufacturer, category: a.category, available: a.in_stock, min_quantity: a.min_quantity,
       used30: Math.round(rate * 30), used120: Math.round(rate * 120), perWeek: u[0], daysLeft: Math.floor(left), emptyOn: day(left),
       belowMinOn: a.min_quantity ? day(Math.max(0, (a.in_stock - a.min_quantity) / rate)) : null, confidence: u[1] };
   });
@@ -351,6 +362,8 @@ function seedHandovers() {
   const sig = demoSignature(); if (!sig) return;
   for (const id of [9, 8, 7]) { const mv = MOVES.find((x) => x.id === id); if (mv) demoHandover(mv, 'out', 'Erika Muster', sig, mv.created_by); }
 }
+/** Lager in der Demo: Haupt-Dienststelle sieht alle, bucht an den eigenen */
+const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine }));
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
     const ds = DEVICES.filter((d) => d.article_id === a.id);
@@ -402,7 +415,7 @@ function holdings() {
   ];
 }
 function demoPeople(method: string, path: string, query: URLSearchParams, b: Record<string, unknown>, user: string): unknown {
-  if (path === '/api/stock/meta') return { portalUrl: 'https://servicerequest.firma.de', accounts: true };
+  if (path === '/api/stock/meta') return { portalUrl: 'https://servicerequest.firma.de', accounts: true, sites: demoSites() };
   if (path === '/api/stock/people' && method === 'GET') {
     const by = new Map<string, StockPerson>();
     for (const h of holdings()) {
@@ -481,13 +494,15 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   const user = isUhd ? 'uhd.weber' : 'mbeispiel';
   seedHandovers();
   const ho = b['handover'] as { signer_name: string; signature: string } | undefined;
-  if (path === '/api/stock/forecast') return demoForecast();
+  const at = query.get('site');
+  const inSite = <T extends { site_id: string }>(l: T[]) => { const ok = new Set(demoSites().map((x) => x.id)); return l.filter((x) => (at ? x.site_id === at : ok.has(x.site_id))); };
+  if (path === '/api/stock/forecast') return inSite(demoForecast());
   const hm = /^\/api\/stock\/handovers\/([^/]+)$/.exec(path);
   if (hm) { const h = HANDOVERS.get(hm[1]!); if (!h) throw new Error('Nicht gefunden'); return h; }
-  if (path === '/api/stock/articles' && method === 'GET') return stockArticles();
+  if (path === '/api/stock/articles' && method === 'GET') return inSite(stockArticles());
   if (path === '/api/stock/articles' && method === 'POST') {
     const a = art(`a${Date.now()}`, b['category'] as StockCategory, String(b['manufacturer'] ?? ''), String(b['name']), Boolean(b['serialized']), 0, Number(b['min_quantity'] ?? 0),
-      [String(b['location'] ?? ''), String(b['room'] ?? ''), String(b['shelf'] ?? ''), String(b['bin'] ?? '')]);
+      [String(b['location'] ?? ''), String(b['room'] ?? ''), String(b['shelf'] ?? ''), String(b['bin'] ?? '')], String(b['site_id'] ?? 'st1'));
     ARTICLES.push(a); return a;
   }
   let m = /^\/api\/stock\/articles\/([^/]+)$/.exec(path);
@@ -514,7 +529,21 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
     MOVES.unshift({ id: ++mvId, article_id: d.article_id, device_id: d.id, article_name: d.article_name, serial_no: d.serial_no, kind: 'in', quantity: 1, person: '', ticket: '', note: '', created_by: user, created_at: new Date().toISOString() });
     return d;
   }
-  if (path === '/api/stock/devices') return DEVICES.map(withArticlePlace);
+  if (path === '/api/stock/devices') return inSite(DEVICES.map(withArticlePlace));
+  m = /^\/api\/stock\/(articles|devices)\/([^/]+)\/relocate$/.exec(path);
+  if (m) {
+    const d = m[1] === 'devices' ? DEVICES.find((x) => x.id === m![2])! : null;
+    const from = ARTICLES.find((x) => x.id === (d?.article_id ?? m![2]))!;
+    const to = String(b['site_id']); const q = d ? (d.status === 'stock' ? 1 : 0) : Number(b['quantity']);
+    if (!d && from.quantity < q) throw new Error(`Nicht genug auf Lager (Bestand ${from.quantity})`);
+    let t = ARTICLES.find((x) => x.site_id === to && x.name === from.name && x.manufacturer === from.manufacturer);
+    if (!t) { t = art(`a${Date.now()}`, from.category, from.manufacturer, from.name, from.serialized, 0, 0, ['', '', '', ''], to); ARTICLES.push(t); }
+    if (d) Object.assign(d, { article_id: t.id, site_id: to, site_name: t.site_name, location: '', room: '', shelf: '', bin: '' }); else { from.quantity -= q; t.quantity += q; }
+    for (const [a, n, note] of [[from, -q, `Umgelagert nach ${t.site_name}`], [t, q, `Umgelagert von ${from.site_name}`]] as const) {
+      MOVES.unshift({ id: ++mvId, article_id: a.id, device_id: d?.id ?? null, article_name: a.name, serial_no: d?.serial_no ?? '', kind: 'correct', quantity: n, person: '', ticket: '', note, created_by: user, created_at: new Date().toISOString() });
+    }
+    return { ok: true };
+  }
   const people = demoPeople(method, path, query, b, user);
   if (people !== undefined) return people;
   m = /^\/api\/stock\/devices\/([^/]+)(\/move)?$/.exec(path);
@@ -532,7 +561,8 @@ function demoStock(method: string, path: string, query: URLSearchParams, body: u
   }
   if (path === '/api/stock/movements') {
     const devId = query.get('device');
-    return devId ? MOVES.filter((x) => x.device_id === devId) : MOVES;
+    const all = inSite(MOVES.map((x) => { const a = ARTICLES.find((y) => y.id === x.article_id); return { ...x, site_id: a?.site_id ?? 'st1', site_name: a?.site_name ?? 'Hauptstandort' }; }));
+    return devId ? all.filter((x) => x.device_id === devId) : all;
   }
   return null;
 }
@@ -553,7 +583,7 @@ const NOTICES: Notice[] = [
   { id: '4', kind: 'hardening.fail', severity: 'warning', title: 'Härtung: 1 Prüfung nicht bestanden', body: 'Sicherheitsupdates', link: '/einstellungen/haertung', created_at: ago(60 * 22), read: true },
   { id: '3', kind: 'monitor.up', severity: 'success', title: 'Wieder erreichbar: Firewall extern', body: 'Antwort in 3 ms', link: '/monitore/m9', created_at: ago(60 * 31), read: true },
 ];
-const myNotices = () => NOTICES.filter((n) => !isUhd || n.kind.startsWith('stock.'));
+const myNotices = () => NOTICES.filter((n) => !isNord && (!isUhd || n.kind.startsWith('stock.')));
 const lowStock = () => stockArticles().filter((a) => a.min_quantity > 0 && a.in_stock < a.min_quantity)
   .map((a) => ({ id: a.id, name: a.name, category: a.category, min_stock: a.min_quantity, available: a.in_stock }));
 
@@ -782,6 +812,11 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
     demoRoleLayouts[rl[1]!] = b.layout.length ? { layout: b.layout, by: 'Max Beispiel', at: new Date().toISOString() } : undefined;
     if (b.reset_personal && rl[1] === demoRole) demoHomeLayout = null;
     return { ok: true, reset_personal: b.reset_personal ? (rl[1] === 'lead' ? 1 : rl[1] === 'admin' ? 2 : 0) : 0 };
+  }
+  if (path === '/api/home' && isNord) {
+    const ok = new Set(demoSites().map((x) => x.id)); const s = stockArticles().filter((x) => ok.has(x.site_id)); const d = DEVICES.filter((x) => ok.has(x.site_id));
+    return { role: 'admin', main: false, tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: [], shares: { active: 0 }, audit: [],
+      stock: { low: lowStock().filter((x) => s.some((a) => a.id === x.id)), movements: [], articles: s.length, devices: d.filter((x) => x.status === 'stock').length, issued: 0 } };
   }
   if (path === '/api/home') {
     const als = new URLSearchParams(demoLastQuery).get('als');
@@ -1034,7 +1069,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     const sx = demoSecurity(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, checks: HOST_CHECKS });
     if (sx !== undefined) return r(sx);
   }
-  if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body); if (t !== undefined) return r(t); }
+  if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (t !== undefined) return r(t); }
   if (/^\/api\/(maintenance|patches|search|ssh|rdp|docs|recordings)\b/.test(path)) {
     const f = demoFeatures(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
     if (f !== undefined) return r(f);
@@ -1086,7 +1121,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     { sub: 'u2', username: 'lmuster', confirmed_at: ago(1440 * 30), locked_until: null, created_at: ago(1440 * 30), self: false },
     { sub: 'u3', username: 'tbeispiel', confirmed_at: ago(1440 * 3), locked_until: null, created_at: ago(1440 * 3), self: false },
   ]);
-  if (path === '/api/tools/access') return r({ role: demoRole, tools: demoTools() });
+  if (path === '/api/tools/access') return r({ role: demoRole, tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools() });
   if (path === '/api/tools/permissions' && method === 'GET') return r({ tools: DEMO_TOOL_CATALOG, roles: ['uhd', 'lead', 'extern'], grants: demoGrants });
   if (path === '/api/tools/permissions' && method === 'PUT') {
     const g = (body as { grants: { tool: string; role: 'uhd' | 'lead' | 'extern' }[] }).grants;
@@ -1097,7 +1132,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     ? { sub: 'demo-uhd', username: 'uhd.weber', name: 'Lena Weber', email: 'lena.weber@example.org', version: '0.1.0-demo', role: 'uhd' }
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: demoPages(), tools: demoTools() });
+    : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
@@ -1189,7 +1225,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
       secret_fields: b.kind === 'note' ? ['text'] : ['password'], site_id: b.site_id ?? 'st1', site_name: SITES.find((x) => x.id === b.site_id)?.name ?? 'Hauptstandort' }));
     return r({ id, rollout: [] });
   }
-  if (path === '/api/vault') return r(VAULT);
+  if (path === '/api/vault') return r(isNord ? VAULT.filter((x) => x.site_id === 'st3') : VAULT);
   if (path === '/api/vault/sites') return r({ mine: SITES.filter((x) => x.mine), targets: SITES.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name, has_admins: x.admins.length > 0 })) });
   if (path === '/api/vault/transfers') return r(TRANSFERS);
   m = /^\/api\/vault\/([^/]+)\/transfers$/.exec(path);
@@ -1209,16 +1245,17 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
       ...(t.item_kind === 'tls' ? { cert_subject: `CN=${t.item_name}`, cert_issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', cert_san: `DNS:${t.item_name}`, cert_not_before: inDays(-2), cert_not_after: inDays(363) } : {}) }));
     return r({ ok: true, id });
   }
-  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length })), people: SITE_PEOPLE, synced: false, me: 'demo' });
-  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, admins: [] }); return r({ ok: true }); }
+  if (path === '/api/sites' && method === 'GET') return r({ sites: SITES.filter((x) => !isNord || x.mine).map((x) => ({ ...x, items: VAULT.filter((y) => y.site_id === x.id).length, articles: ARTICLES.filter((y) => y.site_id === x.id).length })), people: SITE_PEOPLE, staff: isNord ? [] : SITE_STAFF, synced: true, main: !isNord, me: isNord ? 'p4' : 'demo' });
+  if (path === '/api/sites') { SITES.push({ id: `st${Date.now()}`, name: (body as { name: string }).name, active: true, mine: false, items: 0, articles: 0, is_main: false, portal: false, admins: [], members: [] }); return r({ ok: true }); }
   m = /^\/api\/sites\/([^/]+)$/.exec(path);
   if (m) { Object.assign(SITES.find((x) => x.id === m![1])!, body as object); return r({ ok: true }); }
-  m = /^\/api\/sites\/([^/]+)\/admins(?:\/([^/]+))?$/.exec(path);
+  m = /^\/api\/sites\/([^/]+)\/(?:admins|members)(?:\/([^/]+))?$/.exec(path);
   if (m) {
     const s = SITES.find((x) => x.id === m![1])!;
     const who = m[2] ?? (body as { sub: string }).sub;
-    if (method === 'DELETE') s.admins = s.admins.filter((a) => a.sub !== who);
-    else s.admins.push({ ...SITE_PEOPLE.find((p) => p.sub === who)!, added_by: 'mbeispiel', added_at: new Date().toISOString() });
+    const kind = path.includes('/members') ? 'members' : 'admins';
+    if (method === 'DELETE') s[kind] = s[kind].filter((a) => a.sub !== who);
+    else s[kind].push({ ...[...SITE_PEOPLE, ...SITE_STAFF].find((p) => p.sub === who)!, added_by: 'mbeispiel', added_at: new Date().toISOString() });
     s.mine = s.admins.some((a) => a.sub === 'demo');
     return r({ ok: true });
   }
@@ -1246,6 +1283,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (path === '/api/tools/csv/settings') { csvSettings = body as typeof csvSettings; return r({ ok: true }); }
   if (path === '/api/tools/x509') return r({ certs: [{ subject: 'CN=intranet.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:intranet.example.local',
     serialNumber: '4F2A99C01B', validFrom: inDays(-356), validTo: inDays(9), daysRemaining: 9, fingerprint256: 'A1:B2:C3:D4:…', key: 'RSA 3072 bit', selfSigned: false, keyUsage: ['1.3.6.1.5.5.7.3.1'], ca: false }] });
+  if (path === '/api/audit' && isNord) return r({ items: [], total: 0, limited: true });
   if (path === '/api/audit') return r({ items: AUDIT.map((a) => ({ ...a, chain_v: 2, row_hash: demoHash(a.id), prev_hash: a.id > 1 ? demoHash(a.id - 1) : 'GENESIS' })), total: AUDIT.length });
   if (path === '/api/audit/verify') {
     const head = 1842;

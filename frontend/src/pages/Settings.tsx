@@ -499,6 +499,19 @@ function byPublicOrder(a: StatusPageMonitor, b: StatusPageMonitor) {
 function pubKey(m: StatusPageMonitor) { return [m.id, m.public_name, m.public_group]; }
 
 export default function Settings({ tab = 'users' }: { tab?: 'users' | 'roles' | 'sites' | 'hardening' | 'status' | 'certificate' | 'audit' }) {
+  const { me } = useAuth();
+  if (!me.main) {
+    return (
+      <>
+        <PageHead title="Einstellungen" sub="Ihre Dienststelle und ihr Protokoll" />
+        <nav className="tabs" aria-label="Bereiche">
+          <NavLink to="/einstellungen/standorte" className="tab"><Icon name="map_pin" size={20} /> Dienststellen</NavLink>
+          <NavLink to="/einstellungen/protokoll" className="tab"><Icon name="history" size={20} /> Protokoll</NavLink>
+        </nav>
+        {tab === 'audit' ? <AuditLog embedded /> : <SitesAdmin />}
+      </>
+    );
+  }
   return (
     <>
       <PageHead title="Einstellungen" sub="Nutzer, Rollen, Dienststellen, Protokoll, Server-Härtung, öffentliche Statusseite und TLS-Zertifikat" />

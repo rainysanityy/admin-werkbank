@@ -6,11 +6,12 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, saveBlob } from '../api/client';
 import type { Transponder, TransponderEvent, TransponderStatus } from '../api/types';
-import { useAuth, useCanEdit } from '../auth/AuthProvider';
+import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import type { PersonPick } from '../api/types';
+import { defaultTarget, SiteSelect, useStockSite } from './stockSite';
 import { EMPTY_PERSON, PersonPicker } from './StockPeople';
 
 export const T_STATUS: Record<TransponderStatus, { label: string; tone: string; icon: string }> = {
@@ -39,6 +40,8 @@ const ACTIONS: Record<Action, { label: string; icon: string; from: TransponderSt
 const today = () => new Date().toISOString().slice(0, 10);
 
 function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const sites = useStockSite();
+  const [siteId, setSiteId] = useState(() => defaultTarget(sites));
   const [numbers, setNumbers] = useState('');
   const [kind, setKind] = useState<Transponder['kind']>('transponder');
   const [profile, setProfile] = useState('');
@@ -48,9 +51,10 @@ function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => v
     <Dialog open={open} title="Transponder erfassen" onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !list.length || list.length > 200}
-          onClick={() => void save(() => api.post('/api/stock/transponders', { numbers: list, kind, profile: profile.trim() }), `${list.length} erfasst`, () => { setNumbers(''); onSaved(); })}>
+          onClick={() => void save(() => api.post('/api/stock/transponders', { numbers: list, kind, profile: profile.trim(), site_id: siteId || undefined }), `${list.length} erfasst`, () => { setNumbers(''); onSaved(); })}>
           {list.length > 1 ? `${list.length} erfassen` : 'Erfassen'}</button></>}>
       <ErrorBanner error={error} />
+      <SiteSelect id="tp-site" value={siteId} onChange={setSiteId} />
       <div className="field"><label htmlFor="tp-nums">Nummern <span className="req">*</span></label>
         <textarea id="tp-nums" className="textarea mono" rows={5} value={numbers} onChange={(e) => setNumbers(e.target.value)} placeholder={'T-0142\nT-0143\nT-0144'} autoFocus />
         <span className="body-s muted">Eine Nummer je Zeile (wie auf dem Transponder aufgedruckt) – so lässt sich eine ganze Lieferung auf einmal erfassen.</span></div>
@@ -104,7 +108,9 @@ function ActionDialog({ t, action, onClose, onSaved }: { t: Transponder; action:
 }
 
 function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onClose: () => void; onAction: (a: Action) => void; onChanged: () => void }) {
-  const canEdit = useCanEdit('lager');
+  const sites = useStockSite();
+  const canEdit = sites.canEdit(t.site_id);
+  const [siteId, setSiteId] = useState(t.site_id);
   const { me } = useAuth();
   const ev = useApi(() => api.get<TransponderEvent[]>(`/api/stock/transponders/${t.id}/events`), [t.id, t.updated_at]);
   const [edit, setEdit] = useState(false);
@@ -122,8 +128,8 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
   return (
     <Dialog open wide title={`${KIND[t.kind]} ${t.number}`} onClose={onClose} closeOnBackdrop={!edit}
       actions={edit ? <><button className="btn text" onClick={() => setEdit(false)}>Abbrechen</button>
-        <button className="btn filled" disabled={busy || !number.trim()} onClick={() => void save(() => api.put(`/api/stock/transponders/${t.id}`, { number: number.trim(), kind, profile: profile.trim(), notes }), 'Gespeichert', () => { setEdit(false); onChanged(); })}>Speichern</button></>
-        : <>{me.role === 'admin' && (t.status === 'stock' || t.status === 'retired' || t.status === 'blocked') ? <button className="btn text danger-text" onClick={() => void remove()}><Icon name="delete" size={18} /> Löschen</button> : null}
+        <button className="btn filled" disabled={busy || !number.trim()} onClick={() => void save(() => api.put(`/api/stock/transponders/${t.id}`, { number: number.trim(), kind, profile: profile.trim(), notes, site_id: siteId }), 'Gespeichert', () => { setEdit(false); onChanged(); })}>Speichern</button></>
+        : <>{canEdit && me.role === 'admin' && (t.status === 'stock' || t.status === 'retired' || t.status === 'blocked') ? <button className="btn text danger-text" onClick={() => void remove()}><Icon name="delete" size={18} /> Löschen</button> : null}
           <span className="grow" />
           {canEdit ? <button className="btn text" onClick={() => setEdit(true)}><Icon name="edit" size={18} /> Bearbeiten</button> : null}
           <button className="btn filled" onClick={onClose}>Schließen</button></>}>
@@ -133,6 +139,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
           <div className="field"><label htmlFor="td-num">Nummer</label><input id="td-num" className="input mono" maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></div>
           <div className="field"><label htmlFor="td-kind">Art</label><select id="td-kind" className="select" value={kind} onChange={(e) => setKind(e.target.value as Transponder['kind'])}>
             {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+          <SiteSelect id="td-site" value={siteId} onChange={setSiteId} />
           <div className="field span-2"><label htmlFor="td-prof">Schließprofil / Bereiche</label><input id="td-prof" className="input" maxLength={200} value={profile} onChange={(e) => setProfile(e.target.value)} /></div>
           <div className="field span-2"><label htmlFor="td-notes">Notizen</label><textarea id="td-notes" className="textarea" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
         </div>
@@ -140,6 +147,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
         <>
           <div className="row wrap tp-chips"><span className={`chip status ${st.tone}`}><Icon name={st.icon} size={16} /> {st.label}</span>{t.overdue ? <span className="chip tone-error">Rückgabe überfällig</span> : null}</div>
           <dl className="kv">
+            <dt>Dienststelle</dt><dd>{t.site_name}</dd>
             <dt>Schließprofil</dt><dd>{t.profile || '–'}</dd>
             {t.holder ? <><dt>Person</dt><dd><strong>{t.holder}</strong>{t.department ? ` · ${t.department}` : ''}</dd></> : null}
             {t.issued_at ? <><dt>Ausgegeben</dt><dd>{fmtDate(t.issued_at)} ({fmtRelative(t.issued_at)}){t.ticket ? <span className="mono"> · {t.ticket}</span> : null}</dd></> : null}
@@ -173,8 +181,9 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
 const csvCell = (v: string) => (/[;"\n\r]/.test(v) || /^[=+\-@]/.test(v) ? `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"` : v);
 
 export default function Transponders() {
-  const canEdit = useCanEdit('lager');
-  const { data, error, loading, reload } = useApi(() => api.get<Transponder[]>('/api/stock/transponders'), []);
+  const { site, query, showSite, canEdit: canEditAt, targets, canCreate } = useStockSite();
+  const canEdit = targets.length > 0;
+  const { data, error, loading, reload } = useApi(() => api.get<Transponder[]>('/api/stock/transponders', query), [site]);
   const [params] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [filter, setFilter] = useState<'issued' | 'attention' | 'stock' | 'all'>(() => (params.get('q') ? 'all' : 'issued'));
@@ -190,8 +199,8 @@ export default function Transponders() {
       .sort((a, b) => (filter === 'issued' ? a.holder.localeCompare(b.holder, 'de') : 0) || a.number.localeCompare(b.number, 'de', { numeric: true }));
   }, [all, q, filter]);
   const exportCsv = () => {
-    const head = ['Nummer', 'Art', 'Status', 'Person', 'Abteilung', 'Schließprofil', 'Ausgegeben', 'Rückgabe bis', 'Ticket'];
-    const rows = list.map((t) => [t.number, KIND[t.kind], T_STATUS[t.status].label.replace(' – sperren!', ''), t.holder, t.department, t.profile, t.issued_at ? fmtDate(t.issued_at) : '', t.due_back ? fmtDate(t.due_back) : '', t.ticket]);
+    const head = ['Dienststelle', 'Nummer', 'Art', 'Status', 'Person', 'Abteilung', 'Schließprofil', 'Ausgegeben', 'Rückgabe bis', 'Ticket'];
+    const rows = list.map((t) => [t.site_name, t.number, KIND[t.kind], T_STATUS[t.status].label.replace(' – sperren!', ''), t.holder, t.department, t.profile, t.issued_at ? fmtDate(t.issued_at) : '', t.due_back ? fmtDate(t.due_back) : '', t.ticket]);
     const csv = [head, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
     saveBlob(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }), `Transponder_${today()}.csv`);
   };
@@ -212,7 +221,7 @@ export default function Transponders() {
           { value: 'issued', label: 'Ausgegeben' }, { value: 'attention', label: 'Handlungsbedarf' }, { value: 'stock', label: 'Im Lager' }, { value: 'all', label: 'Alle' }]} />
         <span className="grow" />
         <button className="btn outlined" onClick={exportCsv} disabled={!list.length}><Icon name="download" size={20} /> CSV</button>
-        {canEdit ? <button className="btn filled" onClick={() => setCreate(true)}><Icon name="add" size={20} /> Transponder erfassen</button> : null}
+        {canCreate ? <button className="btn filled" onClick={() => setCreate(true)}><Icon name="add" size={20} /> Transponder erfassen</button> : null}
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
@@ -227,14 +236,14 @@ export default function Transponders() {
                 const quick: Action | null = t.status === 'issued' ? 'return' : t.status === 'stock' ? 'issue' : t.status === 'lost' ? 'block' : null;
                 return (
                   <tr key={t.id} className="clickable" onClick={() => setOpen(t)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(t); }}>
-                    <td className="mono"><strong>{t.number}</strong>{t.kind !== 'transponder' ? <div className="body-s muted">{KIND[t.kind]}</div> : null}</td>
+                    <td className="mono"><strong>{t.number}</strong>{t.kind !== 'transponder' ? <div className="body-s muted">{KIND[t.kind]}</div> : null}{showSite ? <div className="body-s muted">{t.site_name}</div> : null}</td>
                     <td><span className={`chip status ${st.tone}`}>{st.label}</span></td>
                     <td>{t.holder || <span className="muted">–</span>}</td>
                     <td>{t.department || <span className="muted">–</span>}</td>
                     <td className="body-s">{t.profile || <span className="muted">–</span>}</td>
                     <td className="nowrap">{t.status === 'issued' && t.issued_at ? fmtDate(t.issued_at) : t.status === 'lost' && t.lost_at ? <span className="err-text">{fmtRelative(t.lost_at)}</span> : <span className="muted">–</span>}</td>
                     <td className="nowrap">{t.due_back ? <span className={t.overdue ? 'err-text' : undefined}>{fmtDate(t.due_back)}</span> : <span className="muted">unbefristet</span>}</td>
-                    {canEdit ? <td className="nowrap tp-quick" onClick={(e) => e.stopPropagation()}>{quick ? <button className="btn text" onClick={() => setAct({ t, a: quick })}><Icon name={ACTIONS[quick].icon} size={18} /> {ACTIONS[quick].label}</button> : null}</td> : null}
+                    {canEdit ? <td className="nowrap tp-quick" onClick={(e) => e.stopPropagation()}>{quick && canEditAt(t.site_id) ? <button className="btn text" onClick={() => setAct({ t, a: quick })}><Icon name={ACTIONS[quick].icon} size={18} /> {ACTIONS[quick].label}</button> : null}</td> : null}
                   </tr>
                 );
               })}
@@ -243,7 +252,7 @@ export default function Transponders() {
         </div>
       ) : null}
       <p className="body-s muted">{list.length} von {all.length} · Verlorene Transponder sofort im Schließsystem sperren; die Glocke erinnert, bis die Sperre bestätigt ist.</p>
-      <NewDialog open={create} onClose={() => setCreate(false)} onSaved={() => { setCreate(false); reload(); }} />
+      {create ? <NewDialog open onClose={() => setCreate(false)} onSaved={() => { setCreate(false); reload(); }} /> : null}
       {open && !act ? <DetailDialog t={open} onClose={() => setOpen(null)} onAction={(a) => setAct({ t: open, a })} onChanged={() => { setOpen(null); reload(); }} /> : null}
       {act ? <ActionDialog t={act.t} action={act.a} onClose={() => setAct(null)} onSaved={() => { setAct(null); void refreshOpen(); }} /> : null}
     </>

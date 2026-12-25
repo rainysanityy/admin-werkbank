@@ -7,6 +7,7 @@ import { buildCsv, csvFileName, DEFAULT_CSV_SETTINGS, parseAddressCsv, type CsvS
 import { HttpError, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { GRANTABLE_ROLES, requireAdmin, TOOL_CATALOG, TOOL_IDS, ToolAccess, type GrantRole } from '../toolAccess.js';
+import { SITE_TOOLS } from '../siteGate.js';
 import { mustUser } from '../auth.js';
 
 const settingsBody = z.object({
@@ -39,7 +40,7 @@ export async function toolRoutes(app: FastifyInstance, opts: { pool: pg.Pool; cr
   // Für alle Rollen: welche Werkzeuge darf ich?
   app.get('/api/tools/access', async (req) => {
     const u = mustUser(req);
-    return { role: u.role, tools: await access.allowedFor(u.role) };
+    return { role: u.role, tools: (await access.allowedFor(u.role)).filter((t) => u.main || (SITE_TOOLS as string[]).includes(t)) };
   });
 
   // Nur Admins: Freigaben je Rolle ansehen und setzen

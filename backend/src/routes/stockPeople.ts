@@ -79,7 +79,7 @@ const HOLDINGS_SQL = `
          t.holder, t.holder_sub, t.holder_username, CASE WHEN t.status = 'lost' THEN 'lost' ELSE 'transponder' END, t.issued_at, t.ticket
     FROM transponders t WHERE t.status IN ('issued','lost') AND t.holder <> '' AND t.site_id = ANY($1::uuid[])`;
 
-const TRANSPONDER_SQL = `SELECT t.id, t.number, t.kind, t.profile, t.status, t.holder, t.holder_sub, t.holder_username, t.department, t.issued_at, t.due_back, t.ticket,
+const TRANSPONDER_SQL = `SELECT t.id, t.number, t.kind, t.profile, t.status, t.holder, t.holder_sub, t.holder_username, t.department, t.issued_at, t.due_back, t.ticket, t.site_id, (SELECT s.name FROM sites s WHERE s.id = t.site_id) AS site_name,
   (t.status = 'issued' AND t.due_back IS NOT NULL AND t.due_back < current_date) AS overdue FROM transponders t`;
 
 /** WHERE-Teil für „gehört zu dieser Person“: Konto, oder ohne Konto gleicher Name; bei Konto zusätzlich frühere Namen ohne Konto */

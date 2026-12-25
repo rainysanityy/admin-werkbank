@@ -1,4 +1,3 @@
-import { useCanEdit } from '../auth/AuthProvider';
 import Transponders from './Transponders';
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
@@ -8,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
+import { defaultTarget, RelocateDialog, SiteSelect, StockSitePicker, StockSiteProvider, useStockSite } from './stockSite';
 import People, { AccountChip, EMPTY_PERSON, PersonPicker, personKeyOf, personPayload, TicketDialog, TicketLink } from './StockPeople';
 
 export const CATEGORY: Record<StockCategory, { label: string; icon: string }> = {
@@ -145,15 +145,18 @@ const EMPTY_ARTICLE: ArticleInput = { category: 'laptop', name: '', manufacturer
 const SERIALIZED_DEFAULT = new Set<StockCategory>(['laptop', 'desktop', 'monitor', 'dock', 'phone', 'tablet', 'printer']);
 
 function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; article: StockArticle | null; onClose: () => void; onSaved: () => void }) {
-  const canEdit = useCanEdit('lager');
+  const sites = useStockSite();
+  const canEdit = article ? sites.canEdit(article.site_id) : sites.targets.length > 0;
+  const [siteId, setSiteId] = useState('');
+  const [moving, setMoving] = useState(false);
   const [a, setA] = useState<ArticleInput>(EMPTY_ARTICLE);
   const { busy, error, save, setError } = useSaver();
   const snack = useSnackbar();
   useEffect(() => { if (open) { setA(article ? { category: article.category, name: article.name, manufacturer: article.manufacturer, serialized: article.serialized, min_quantity: article.min_quantity,
-    location: article.location, room: article.room, shelf: article.shelf, bin: article.bin, notes: article.notes } : EMPTY_ARTICLE); setError(null); } }, [open, article, setError]);
+    location: article.location, room: article.room, shelf: article.shelf, bin: article.bin, notes: article.notes } : EMPTY_ARTICLE); setSiteId(defaultTarget(sites)); setMoving(false); setError(null); } }, [open, article, setError]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof ArticleInput>(k: K, v: ArticleInput[K]) => setA((x) => ({ ...x, [k]: v }));
   const submit = () => save(async () => {
-    if (article) { const { serialized: _s, ...rest } = a; await api.put(`/api/stock/articles/${article.id}`, rest); } else await api.post('/api/stock/articles', a);
+    if (article) { const { serialized: _s, ...rest } = a; await api.put(`/api/stock/articles/${article.id}`, rest); } else await api.post('/api/stock/articles', { ...a, site_id: siteId });
     onSaved();
   }, article ? 'Artikel gespeichert' : 'Artikel angelegt');
   const remove = async () => {
@@ -164,11 +167,15 @@ function ArticleDialog({ open, article, onClose, onSaved }: { open: boolean; art
     <Dialog open={open} title={article ? articleTitle(article) : 'Artikel anlegen'} onClose={onClose}
       actions={<>
         {article && canEdit ? <button className="btn text" onClick={() => void remove()}><Icon name="delete" size={20} /> Löschen</button> : null}
+        {article && canEdit && !article.serialized && article.quantity > 0 && sites.targets.some((s) => s.id !== article.site_id) ? <button className="btn text" onClick={() => setMoving(true)}><Icon name="map_pin" size={20} /> Umlagern</button> : null}
         <span className="grow" />
         <button className="btn text" onClick={onClose}>{canEdit ? 'Abbrechen' : 'Schließen'}</button>
         {canEdit ? <button className="btn filled" disabled={busy || !a.name} onClick={() => void submit()}>Speichern</button> : null}
       </>}>
       <ErrorBanner error={error} />
+      {article ? <p className="body-m mt-0"><Icon name="map_pin" size={18} /> Dienststelle <strong>{article.site_name}</strong>{canEdit ? '' : ' · nur ansehen'}</p> : <SiteSelect id="a-site" value={siteId} onChange={setSiteId} />}
+      {article && moving ? <RelocateDialog what={articleTitle(article)} url={`/api/stock/articles/${article.id}/relocate`} from={{ id: article.site_id, name: article.site_name }} max={article.quantity}
+        onClose={() => setMoving(false)} onSaved={() => { setMoving(false); onSaved(); }} /> : null}
       <div className="form-grid two">
         <div className="field"><label htmlFor="a-cat">Kategorie</label>
           <select id="a-cat" className="select" value={a.category} onChange={(e) => {
@@ -274,7 +281,9 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
 }
 
 function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null; onClose: () => void; onSaved: () => void }) {
-  const canEdit = useCanEdit('lager');
+  const sites = useStockSite();
+  const canEdit = !!device && sites.canEdit(device.site_id);
+  const [moving, setMoving] = useState(false);
   const navigate = useNavigate();
   const [mode, setMode] = useState<'view' | 'edit' | 'holder' | 'out' | 'return' | 'repair' | 'retire' | 'delete'>('view');
   const [pick, setPick] = useState<PersonPick>(EMPTY_PERSON);
@@ -287,7 +296,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
   const [note, setNote] = useState('');
   const { busy, error, save, setError } = useSaver();
   const history = useApi(() => (device ? api.get<StockMovement[]>('/api/stock/movements', { device: device.id }) : Promise.resolve([])), [device?.id]);
-  useEffect(() => { setMode('view'); setPerson(''); setPick(EMPTY_PERSON); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD(deviceInput(device)); }, [device, setError]);
+  useEffect(() => { setMode('view'); setMoving(false); setPerson(''); setPick(EMPTY_PERSON); setTicket(''); setNote(''); setHo({ on: true, name: '', sig: null }); setError(null); if (device) setD(deviceInput(device)); }, [device, setError]);
   useEffect(() => {
     setHo({ on: mode === 'out', name: '', sig: null });
     if (mode === 'holder' && device) { setPick({ name: device.assigned_to, sub: device.assigned_sub, username: device.assigned_username }); setTicket(device.assigned_ticket); setNote(''); }
@@ -314,6 +323,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
         <button className="btn text" onClick={() => setMode('edit')}><Icon name="edit" size={20} /> Bearbeiten</button>
         {device.status === 'issued' ? <button className="btn text" onClick={() => setMode('holder')}><Icon name="user" size={20} /> Zuordnung</button> : null}
         {device.status !== 'issued' ? <button className="btn text danger-text" onClick={() => setMode('delete')}><Icon name="delete" size={20} /> Löschen</button> : null}
+        {sites.targets.some((s) => s.id !== device.site_id) ? <button className="btn text" onClick={() => setMoving(true)}><Icon name="map_pin" size={20} /> Umlagern</button> : null}
         <span className="grow" />
         {device.status === 'stock' || device.status === 'repair' ? <button className="btn text" onClick={() => setMode('retire')}><Icon name="archive" size={20} /> Ausmustern</button> : null}
         {device.status === 'stock' || device.status === 'issued' ? <button className="btn outlined" onClick={() => setMode('repair')}><Icon name="repair" size={20} /> Reparatur</button> : null}
@@ -329,7 +339,10 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
           {{ out: 'Ausgeben', return: 'Zurücknehmen', repair: 'In Reparatur geben', retire: 'Ausmustern' }[mode]}</button> : null}
       </>}>
       <div className="row wrap"><span className={`chip status ${st.tone}`}>{st.label}</span>
-        <span className="chip tone-secondary"><Icon name={CATEGORY[device.category].icon} size={16} /> {CATEGORY[device.category].label}</span></div>
+        <span className="chip tone-secondary"><Icon name={CATEGORY[device.category].icon} size={16} /> {CATEGORY[device.category].label}</span>
+        <span className="chip tone-neutral"><Icon name="map_pin" size={16} /> {device.site_name}</span></div>
+      {moving ? <RelocateDialog what={`${deviceTitle(device)} · ${device.serial_no}`} url={`/api/stock/devices/${device.id}/relocate`} from={{ id: device.site_id, name: device.site_name }}
+        onClose={() => setMoving(false)} onSaved={() => { setMoving(false); onSaved(); }} /> : null}
       <ErrorBanner error={error} />
       {mode === 'holder' ? (
         <div className="stack">
@@ -410,7 +423,9 @@ function ReachChip({ f }: { f?: StockForecast }) {
 }
 
 function Forecast() {
-  const { data, error, loading } = useApi(() => api.get<StockForecast[]>('/api/stock/forecast'), []);
+  const { site, query, showSite, sites } = useStockSite();
+  const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? '';
+  const { data, error, loading } = useApi(() => api.get<StockForecast[]>('/api/stock/forecast', query), [site]);
   const [all, setAll] = useState(false);
   const list = useMemo(() => (data ?? [])
     .filter((f) => all || f.daysLeft !== null)
@@ -439,7 +454,7 @@ function Forecast() {
             <tbody>
               {list.map((f) => (
                 <tr key={f.article_id}>
-                  <td><span className="row nowrap"><Icon name={CATEGORY[f.category].icon} size={20} /> <strong>{articleTitle(f)}</strong></span></td>
+                  <td><span className="row nowrap"><Icon name={CATEGORY[f.category].icon} size={20} /> <strong>{articleTitle(f)}</strong></span>{showSite ? <div className="body-s muted">{siteName(f.site_id)}</div> : null}</td>
                   <td className="num">{f.available}{f.min_quantity ? <span className="muted body-s"> / min. {f.min_quantity}</span> : null}</td>
                   <td className="num">{f.daysLeft === null ? <span className="muted">–</span> : f.perWeek.toLocaleString('de-DE')}</td>
                   <td className="fc-reach">
@@ -465,9 +480,9 @@ function Forecast() {
 
 /* ---------------------------------------------------------------- Ansichten */
 function Articles({ onChanged }: { onChanged: () => void }) {
-  const canEdit = useCanEdit('lager');
-  const { data, error, loading, reload } = useApi(() => api.get<StockArticle[]>('/api/stock/articles'), []);
-  const fc = useApi(() => api.get<StockForecast[]>('/api/stock/forecast'), [data]);
+  const { site, query, showSite, canEdit, canCreate } = useStockSite();
+  const { data, error, loading, reload } = useApi(() => api.get<StockArticle[]>('/api/stock/articles', query), [site]);
+  const fc = useApi(() => api.get<StockForecast[]>('/api/stock/forecast', query), [data]);
   const fcBy = useMemo(() => new Map((fc.data ?? []).map((f) => [f.article_id, f])), [fc.data]);
   const [params] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
@@ -500,7 +515,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
           <option value="">Alle Kategorien</option>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
         {onlyLow ? <button className="chip filter" aria-pressed onClick={() => setOnlyLow(false)}><Icon name="close" size={16} /> Nur Nachbestellen</button> : null}
         <span className="spacer" />
-        {canEdit ? <button className="btn filled" onClick={() => setEdit(null)}><Icon name="add" size={20} /> Artikel anlegen</button> : null}
+        {canCreate ? <button className="btn filled" onClick={() => setEdit(null)}><Icon name="add" size={20} /> Artikel anlegen</button> : null}
       </div>
       <ErrorBanner error={error} />
       {loading && !data ? <ListSkeleton /> : null}
@@ -513,7 +528,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
               {list.map((a) => (
                 <tr key={a.id} className="clickable" onClick={() => setEdit(a)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setEdit(a); }}>
                   <td><span className="row nowrap"><Icon name={CATEGORY[a.category].icon} size={20} /> {CATEGORY[a.category].label}</span></td>
-                  <td><strong>{articleTitle(a)}</strong><div className="body-s muted">{a.serialized ? 'mit Seriennummer' : 'Menge'}</div></td>
+                  <td><strong>{articleTitle(a)}</strong><div className="body-s muted">{a.serialized ? 'mit Seriennummer' : 'Menge'}</div>{showSite ? <div className="body-s muted">{a.site_name}</div> : null}</td>
                   <td className="num"><span className={`stock-count ${low(a) ? 'low' : ''}`}>{a.in_stock}</span>
                     {low(a) ? <span className="chip status tone-error">nachbestellen</span> : null}</td>
                   <td className="num">{a.serialized ? a.issued : <span className="muted">–</span>}</td>
@@ -521,7 +536,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
                   <td><ReachChip f={fcBy.get(a.id)} /></td>
                   <td>{fmtPlace(a)}</td>
                   <td className="actions" onClick={(e) => e.stopPropagation()}>
-                    {!canEdit ? null : a.serialized
+                    {!canEdit(a.site_id) ? null : a.serialized
                       ? <button className="btn tonal small" onClick={() => setAddDev(a)}><Icon name="package_in" size={18} /> Gerät einbuchen</button>
                       : <button className="btn tonal small" onClick={() => setBook(a)}><Icon name="package" size={18} /> Buchen</button>}
                   </td>
@@ -539,7 +554,8 @@ function Articles({ onChanged }: { onChanged: () => void }) {
 }
 
 function Devices() {
-  const { data, error, loading, reload } = useApi(() => api.get<StockDevice[]>('/api/stock/devices'), []);
+  const { site, query, showSite } = useStockSite();
+  const { data, error, loading, reload } = useApi(() => api.get<StockDevice[]>('/api/stock/devices', query), [site]);
   const [params] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [status, setStatus] = useState<string>('active');
@@ -573,7 +589,7 @@ function Devices() {
                 return (
                   <tr key={d.id} className="clickable" onClick={() => setOpen(d)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(d); }}>
                     <td><span className={`chip status ${DEVICE_STATUS[d.status].tone}`}>{DEVICE_STATUS[d.status].label}</span></td>
-                    <td><span className="row nowrap"><Icon name={CATEGORY[d.category].icon} size={20} /> {deviceTitle(d)}</span></td>
+                    <td><span className="row nowrap"><Icon name={CATEGORY[d.category].icon} size={20} /> {deviceTitle(d)}</span>{showSite ? <div className="body-s muted">{d.site_name}</div> : null}</td>
                     <td className="mono">{d.serial_no}</td>
                     <td>{d.status === 'issued' ? <>{d.assigned_to}<div className="body-s muted row nowrap">seit {fmtDate(d.assigned_at)}{d.assigned_ticket ? <TicketLink ticket={d.assigned_ticket} onOpen={setTicket} /> : null}</div></> : hasPlace(p) ? fmtPlace(p) : <span className="muted">–</span>}</td>
                   </tr>
@@ -591,7 +607,8 @@ function Devices() {
 }
 
 function Journal() {
-  const { data, error, loading } = useApi(() => api.get<StockMovement[]>('/api/stock/movements', { limit: 300 }), []);
+  const { site, query, showSite } = useStockSite();
+  const { data, error, loading } = useApi(() => api.get<StockMovement[]>('/api/stock/movements', { limit: 300, ...query }), [site]);
   const [q, setQ] = useState('');
   const [onlySigned, setOnlySigned] = useState(false);
   const [showHo, setShowHo] = useState<string | null>(null);
@@ -621,7 +638,7 @@ function Journal() {
                 <tr key={m.id}>
                   <td className="nowrap">{fmtDateTime(m.created_at)}</td>
                   <td><span className={`chip ${MOVE_LABEL[m.kind].tone}`}>{MOVE_LABEL[m.kind].label}</span></td>
-                  <td>{m.article_name}{m.serial_no ? <div className="mono body-s muted">{m.serial_no}</div> : null}</td>
+                  <td>{m.article_name}{m.serial_no ? <div className="mono body-s muted">{m.serial_no}</div> : null}{showSite && m.site_name ? <div className="body-s muted">{m.site_name}</div> : null}</td>
                   <td className="num mono">{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</td>
                   <td>{m.person && (m.kind === 'out' || m.kind === 'return' || m.kind === 'correct' || m.kind === 'repair')
                     ? <button type="button" className="btn text small" onClick={() => toPerson(personKeyOf(m.person_sub, m.person))}>{m.person}</button> : m.person}</td>
@@ -645,6 +662,8 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
   return (
     <>
       <PageHead title="Lager" sub="Laptops, Monitore, Zubehör und Türtransponder – Bestand, Ausgabe, Rücknahme" />
+      <StockSiteProvider>
+      <StockSitePicker />
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/lager" end className="tab"><Icon name="package" size={20} /> Bestand</NavLink>
         <NavLink to="/lager/geraete" className="tab"><Icon name="laptop" size={20} /> Geräte</NavLink>
@@ -654,6 +673,7 @@ export default function Stock({ tab = 'articles' }: { tab?: 'articles' | 'device
         <NavLink to="/lager/journal" className="tab"><Icon name="history" size={20} /> Journal</NavLink>
       </nav>
       {tab === 'articles' ? <Articles onChanged={() => setTick((t) => t + 1)} /> : tab === 'devices' ? <Devices /> : tab === 'people' ? <People /> : tab === 'transponder' ? <Transponders /> : tab === 'forecast' ? <Forecast /> : <Journal />}
+      </StockSiteProvider>
     </>
   );
 }

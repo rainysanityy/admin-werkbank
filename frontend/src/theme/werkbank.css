@@ -1715,3 +1715,5 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
   :root[data-look='prism'] .list-cols > .list-item:nth-child(3) { border-top: none; }
   .onb-tpl:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.stock-site { margin-bottom: 8px; }
+.stock-site .select { width: auto; min-width: 220px; }

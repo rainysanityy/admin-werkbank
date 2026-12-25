@@ -15,6 +15,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'vault.transfer.revoke': 'Übergabe zurückgezogen', 'vault.transfer.expire': 'Übergabe abgelaufen',
   'site.create': 'Dienststelle angelegt', 'site.update': 'Dienststelle geändert', 'site.sync': 'Dienststellen aus dem Portal übernommen',
   'site.admin.add': 'Admin einer Dienststelle zugeordnet', 'site.admin.remove': 'Admin von einer Dienststelle entfernt', 'site.admin.first': 'Dienststellen erstmals zugeordnet',
+  'site.member.add': 'Person einer Dienststelle zugeordnet', 'site.member.remove': 'Person von einer Dienststelle entfernt', 'stock.relocate': 'Lager: an andere Dienststelle umgelagert',
   'tool.csv.export': 'CSV erstellt', 'tool.csv.import': 'Adressliste importiert', 'tool.csv.settings': 'CSV-Felder geändert',
   'user.access': 'Werkbank-Zugang geändert', 'user.bastion_grant': 'Zugang über vCenter-Bastion vergeben', 'user.bastion_revoke': 'Zugang über vCenter-Bastion entzogen', 'user.password_reset': 'Kennwort zurückgesetzt', 'user.otp_reset': '2FA zurückgesetzt',
   'user.enable': 'Konto entsperrt', 'user.disable': 'Konto gesperrt', 'user.logout': 'Sitzungen beendet',
@@ -97,12 +98,13 @@ function ChainPanel({ onChecked }: { onChecked: () => void }) {
 export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
   const [page, setPage] = useState(1);
   const [area, setArea] = useState('');
-  const { data, error, loading, reload } = useApi(() => api.get<{ items: AuditEntry[]; total: number }>('/api/audit', { page, pageSize: 50, entity: area }), [page, area]);
+  const { data, error, loading, reload } = useApi(() => api.get<{ items: AuditEntry[]; total: number; limited?: boolean }>('/api/audit', { page, pageSize: 50, entity: area }), [page, area]);
   return (
     <>
       {embedded ? <p className="body-m muted mt-0">Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet.</p>
         : <PageHead title="Protokoll" sub="Wer hat wann was geändert oder eingesehen. Einträge sind unveränderlich und hash-verkettet." />}
-      <ChainPanel onChecked={() => { if (page === 1) reload(); }} />
+      {data?.limited ? <div className="banner tone-info"><Icon name="info" /><div>Sie sehen Ihre eigenen Aktionen und die Einträge Ihrer Dienststelle. Das ganze Protokoll und den Export hat die Haupt-Dienststelle.</div></div>
+        : data ? <ChainPanel onChecked={() => { if (page === 1) reload(); }} /> : null}
       <div className="wb-toolbar">
         <select className="select" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} aria-label="Bereich">
           {AREAS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
@@ -120,7 +122,7 @@ export default function AuditLog({ embedded = false }: { embedded?: boolean }) {
                   <td>{e.actor_name ?? 'System'}</td>
                   <td><span className={`chip ${e.outcome === 'success' ? (e.action === 'vault.reveal' ? 'tone-warning' : 'tone-neutral') : 'tone-error'}`}>{ACTION_LABEL[e.action] ?? e.action}</span></td>
                   <td className="mono body-s">{String(e.details['name'] ?? e.details['hostname'] ?? (e.details['number'] !== undefined ? `#${String(e.details['number'])}` : undefined) ?? e.details['cidr'] ?? e.entity_id ?? '–')}</td>
-                  <td className="body-s muted">{Object.entries(e.details).filter(([k]) => !['name', 'hostname'].includes(k)).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</td>
+                  <td className="body-s muted">{Object.entries(e.details).filter(([k]) => !['name', 'hostname', 'site_id'].includes(k)).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</td>
                   <td className="mono body-s muted chain-cell" title={e.row_hash ? `#${e.id}\nHash: ${e.row_hash}\nVorgänger: ${e.prev_hash ?? '–'}` : undefined}>{e.row_hash ? e.row_hash.slice(0, 8) : '–'}</td>
                 </tr>
               ))}
