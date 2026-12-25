@@ -350,6 +350,20 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     } finally { await pool.query('UPDATE sites SET portal_id = NULL'); }
   });
 
+  it('Übersicht: Lagerstand je Dienststelle und wer trotz Zuordnung alles sieht, nur für die Haupt-Dienststelle', async () => {
+    const site = (await call('gina', 'POST', '/api/sites', { name: `Übersicht ${tag}` })).body.id as string;
+    await pool.query(`INSERT INTO site_admins (site_id, sub, added_by) VALUES ($1, $2, 't'), ($1, $3, 't')`, [site, sub('gina'), sub('ben')]);
+    await pool.query(`INSERT INTO stock_articles (category, name, serialized, min_quantity, quantity, created_by, updated_by, site_id)
+      VALUES ('mouse', 'knapp', false, 5, 2, 't', 't', $1), ('mouse', 'genug', false, 1, 2, 't', 't', $1)`, [site]);
+    const of = async (who: string) => ((await call(who, 'GET', '/api/sites')).body.sites as Record<string, unknown>[]).find((x) => x.id === site)!;
+    const main = await of('gina');
+    expect(main).toMatchObject({ articles: 2, low: 1, lent: 0, items: 0, expiring: 0, waiting: 0 });
+    expect(main.see_all).toHaveLength(1);
+    expect(await of('ben')).toMatchObject({ articles: 2, low: 1, see_all: [] });
+    await pool.query('DELETE FROM stock_articles WHERE site_id = $1', [site]);
+    await pool.query('DELETE FROM site_admins WHERE site_id = $1', [site]);
+  });
+
   it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
     const routes: string[] = ['/api/hosts', '/api/subnets', '/api/monitors', '/api/dashboard', '/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
       '/api/patches', '/api/security/hosts', '/api/security/logins', '/api/security/decoys', '/api/recordings', '/api/rdp/credentials', '/api/ssh/keys', '/api/certs', '/api/maintenance', '/api/access-reviews',
