@@ -42,7 +42,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicht der Haupt-Dienststelle einsc
     expect(r).toMatchObject({ status: 201 });
     return r.body as Row;
   };
-  const view = (who: string, target: string, sites: string[] | null) => call(who, 'PUT', `/api/sites/views/${sub(target)}`, sites ? { all: false, sites } : { all: true });
+  const people = (who: string, target: string, body: unknown) => call(who, 'PUT', `/api/sites/people/${sub(target)}`, body);
+  const view = (who: string, target: string, sites: string[] | null) => people(who, target, { sites: [target === 'anna' ? A : H], view: sites ? { all: false, sites } : { all: true } });
   const sees = async (who: string) => ((await call(who, 'GET', '/api/me')).body.sites as Row[]).map((s) => s.id).filter((id) => [H, A, B].includes(id));
   const clear = () => pool.query('DELETE FROM site_view_limits WHERE sub LIKE $1', [`%${tag}`]);
 
@@ -127,6 +128,44 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicht der Haupt-Dienststelle einsc
     const v = (await call('gina', 'GET', '/api/sites')).body.views as Row[];
     expect(v.find((p) => p['sub'] === sub('hugo'))).toMatchObject({ own: [], portal: null, sees: [], assigned: [H] });
     expect(v.find((p) => p['sub'] === sub('gina'))).toMatchObject({ own: null, portal: null });
+  });
+
+  it('setzt Dienststellen und Sicht einer Person in einem Schritt, mit denselben Regeln', async () => {
+    await clear();
+    const of = async (target: string, table = 'site_admins') => (await pool.query<{ site_id: string }>(`SELECT site_id FROM ${table} WHERE sub = $1`, [sub(target)])).rows.map((r) => r.site_id).sort();
+    const list = (...ids: string[]) => ids.sort();
+    // Help-Desk: von der Haupt-Dienststelle nach A, dann beide mit eingeschränkter Sicht
+    expect((await people('gina', 'paul', { sites: [A] })).status).toBe(200);
+    expect(await of('paul', 'site_members')).toEqual([A]);
+    expect(await of('paul')).toEqual([]);
+    expect(await sees('paul')).toEqual([A]);
+    expect((await people('gina', 'paul', { sites: [H, A], view: { all: false, sites: [B] } })).status).toBe(200);
+    expect(await sees('paul')).toEqual([H, A, B]);
+    expect((await people('gina', 'paul', { sites: [H], view: { all: false, sites: [] } })).status).toBe(200);
+    expect(await sees('paul')).toEqual([H]);
+    // Unverändert gespeichert: kein neuer Protokolleintrag
+    const logged = async () => (await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE action LIKE 'site.%'")).rows[0].n as number;
+    const n = await logged();
+    await people('gina', 'paul', { sites: [H], view: { all: false, sites: [] } });
+    expect(await logged()).toBe(n);
+    // Schlägt ein Teil fehl, ändert sich nichts
+    expect((await people('gina', 'paul', { sites: [A], view: { all: true } })).body.error).toBe('site_view_person');
+    expect((await people('gina', 'paul', { sites: [A, randomUUID()] })).body.error).toBe('site_unknown');
+    expect(await of('paul', 'site_members')).toEqual([H]);
+    expect((await people('gina', 'niemand', { sites: [A] })).body.error).toBe('site_person_unknown');
+    // Admins landen in site_admins; nur wer alles sieht, darf zuordnen, und niemand trägt sich selbst ein
+    expect((await people('gina', 'hugo', { sites: [H, B] })).status).toBe(200);
+    expect(await of('hugo')).toEqual(list(H, B));
+    expect((await people('gina', 'hugo', { sites: [H] })).status).toBe(200);
+    for (const who of ['anna', 'ben']) expect((await people(who, who, { sites: [A, B] })).body.error).toBe('site_main_only');
+    expect((await people('gina', 'gina', { sites: [H, A] })).body.error).toBe('site_self');
+    expect(await of('gina')).toEqual([H]);
+    // Letzter Admin einer Dienststelle mit Vault-Einträgen bleibt
+    await pool.query(`INSERT INTO vault_items (id, kind, name, username, url, tags, description, enc_key_id, enc_iv, enc_tag, enc_data, secret_fields, created_by, updated_by, site_id)
+      VALUES ($1, 'password', $2, '', '', '{}', '', 'k1', '\\x00', '\\x00', '\\x00', '{}', 'test', 'test', $3)`, [randomUUID(), `a-${tag}`, A]);
+    expect((await people('gina', 'anna', { sites: [B] })).body.error).toBe('site_last_admin');
+    expect(await of('anna')).toEqual([A]);
+    await clear();
   });
 
   it('Aufgaben, Besprechungen und Zertifikate der Haupt-Dienststelle verraten keine fremden Server und Aufgaben', async () => {
