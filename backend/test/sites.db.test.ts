@@ -365,9 +365,9 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
   });
 
   it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
-    const routes: string[] = ['/api/tasks', '/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
+    const routes: string[] = ['/api/docs', '/api/meetings', '/api/team-calendar', '/api/team-links', '/api/whiteboards',
       '/api/recordings', '/api/recordings/retention', '/api/access-reviews', '/api/admin/tls',
-      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/vault/openbao', '/api/vault/../tasks', '/api/vault/%2e%2e/tasks', '/api//tasks', '/api/gibt-es-nicht'];
+      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/vault/openbao', '/api/vault/../docs', '/api/vault/%2e%2e/docs', '/api//docs', '/api/tasks/../docs', '/api/tasks/%2e%2e/docs', '/api/gibt-es-nicht'];
     for (const url of routes) for (const who of ['ben', 'cora']) expect({ url, status: (await call(who, 'GET', url)).status }).toEqual({ url, status: 403 });
     expect((await call('gina', 'GET', '/api/hosts')).status).toBe(200);
     await pool.query(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, '10.98.0.9', 'vm')`, [`geheim-${tag}`]);
@@ -378,7 +378,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     expect(await bell('ben')).not.toContain(`Ausfall ${tag}`);
     const home = (await call('ben', 'GET', '/api/home')).body;
     expect([home.monitors.total, home.inventory.hosts]).toEqual([0, 0]);
-    for (const k of ['hardening', 'tasks', 'meetings', 'team_today', 'team_tasks', 'doc_reviews']) expect(home[k] ?? null).toBeNull();
+    expect([home.tasks.open, home.team_tasks.open, home.team_tasks.people]).toEqual([0, 0, []]);
+    for (const k of ['hardening', 'meetings', 'team_today', 'doc_reviews']) expect(home[k] ?? null).toBeNull();
     expect(home.main).toBe(false);
     // Personenauswahl und Vault-Codes: niemand von anderen Dienststellen
     const people = (await call('ben', 'GET', '/api/sites')).body;

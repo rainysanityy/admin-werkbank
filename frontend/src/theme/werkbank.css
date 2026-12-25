@@ -1727,3 +1727,6 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .site-fact.warn { background: var(--md-ext-color-warning-container); color: var(--md-ext-color-on-warning-container); }
 .site-fact.warn span { color: inherit; }
 .site-todos { margin: 0; padding-left: 18px; }
+
+/* Sperrt Eingaben am Stück, ohne das Layout zu ändern */
+fieldset.bare { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

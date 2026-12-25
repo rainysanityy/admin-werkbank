@@ -9,6 +9,7 @@
  *  - Optimistisches Sperren (version) gegen versehentliches Überschreiben; Texte im Browser nur als Text gerendert.
  *  - Protokoll ohne Notiztexte (nur Titel, Datum, Anzahl).
  */
+import { personAtSite } from '../sites.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -193,8 +194,8 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
     const [series, people, taskPeople, projects] = await Promise.all([
       pool.query<{ series: string }>(`SELECT series FROM meetings WHERE series <> '' GROUP BY series ORDER BY max(meeting_date) DESC LIMIT 50`),
       pool.query(`SELECT sub, name, role FROM werkbank_people WHERE role IN ('admin','uhd','lead') ORDER BY lower(name) LIMIT 500`),
-      tasks ? pool.query('SELECT sub, name FROM werkbank_people WHERE role = ANY($1) ORDER BY lower(name)', [editors]) : null,
-      tasks ? pool.query('SELECT id, name, color FROM task_projects WHERE NOT archived ORDER BY lower(name)') : null,
+      tasks ? pool.query(`SELECT p.sub, p.name FROM werkbank_people p WHERE p.role = ANY($1) AND ${personAtSite('werkbank.main_site()')} ORDER BY lower(p.name)`, [editors]) : null,
+      tasks ? pool.query('SELECT id, name, color FROM task_projects WHERE NOT archived AND site_id = werkbank.main_site() ORDER BY lower(name)') : null,
     ]);
     return { series: series.rows.map((r) => r.series), people: people.rows, can_create_tasks: tasks, task_people: taskPeople?.rows ?? [], projects: projects?.rows ?? [] };
   });
@@ -312,6 +313,8 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         if (x.kind !== 'task') throw new HttpError(400, 'Nur Punkte der Art „Aufgabe“ lassen sich übernehmen.', 'meeting_item_kind');
         if (x.task_id) throw new HttpError(409, 'Dieser Punkt ist schon als Aufgabe im Kanban.', 'meeting_item_linked');
       }
+      // Besprechungen gehören zur Haupt-Dienststelle, ihre Aufgaben damit auch
+      const site = (await c.query<{ id: string }>('SELECT werkbank.main_site() AS id')).rows[0]!.id;
       const out: { item: string; id: string; number: number; assignee_sub: string | null }[] = [];
       for (const x of items.filter((y) => y.kind === 'task' && !y.task_id)) {
         const description = [`Aus der Besprechung „${m.title}“ vom ${deDate(m.meeting_date)}${m.series ? ` (${m.series})` : ''}.`,
@@ -319,16 +322,16 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         const input = { title: taskTitle(x.text), description, priority: b.priority, due_date: x.due_date, project_id: b.project_id, labels: ['Besprechung'] };
         // Zuständig: ausdrücklich gewählt, sonst die verantwortliche Person aus dem Protokoll, wenn sie Aufgaben übernehmen kann
         let t;
-        if (b.assignee_sub !== undefined) t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: b.assignee_sub });
+        if (b.assignee_sub !== undefined) t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: b.assignee_sub }, site);
         else {
           await c.query('SAVEPOINT meeting_task');
           try {
-            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: x.owner_sub });
+            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: x.owner_sub }, site);
             await c.query('RELEASE SAVEPOINT meeting_task');
           } catch (e) {
             if (!(e instanceof HttpError) || e.code !== 'task_assignee') throw e;
             await c.query('ROLLBACK TO SAVEPOINT meeting_task');
-            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: null });
+            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: null }, site);
           }
         }
         await c.query('UPDATE meeting_items SET task_id = $2 WHERE id = $1', [x.id, t.id]);

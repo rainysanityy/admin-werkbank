@@ -232,6 +232,7 @@ export interface StatusPageAdmin { enabled: boolean; defaultTitle: string; setti
 export type TaskStatus = 'open' | 'progress' | 'waiting' | 'done';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export interface TaskItem {
+  site_id: string; site_name: string;
   id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
   project_id: string | null; project_name: string | null; project_color: ProjectColor | null; start_date: string | null;
   assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
@@ -248,10 +249,12 @@ export interface TaskLink { id: string; name: string }
 export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export interface RecurrenceRule { freq: RecurrenceFreq; every: number; weekday: number | null; month_day: number | null; month_week: number | null; month: number | null }
 export interface RecurrenceInput extends RecurrenceRule {
+  site_id?: string;
   title: string; description: string; priority: TaskPriority; assignee_sub: string | null; host_ids: string[]; monitor_ids: string[]; project_id: string | null;
   labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active: boolean; start_from: string | null;
 }
 export interface TaskRecurrence extends Omit<RecurrenceInput, 'start_from'> {
+  site_id: string; site_name: string;
   id: string; assignee_name: string | null; hosts: TaskLink[]; monitors: TaskLink[]; project_name: string | null; project_color: ProjectColor | null;
   next_due: string; next_create: string; last_task_id: string | null; last_task_number: number | null; last_task_status: TaskStatus | null; last_run_at: string | null;
   created_count: number; skipped_count: number; last_skipped_due: string | null; version: number; created_by_sub: string; created_by: string; created_at: string;
@@ -265,8 +268,10 @@ export interface TaskDetail extends Omit<TaskItem, 'comments'> {
   description: string; created_by_sub: string;
   checklist: TaskChecklistItem[]; comments: TaskComment[]; activity: TaskActivity[];
 }
-export interface TaskPerson { sub: string; username: string; name: string }
+/** sites: Dienststellen, an denen die Person Aufgaben übernehmen kann */
+export interface TaskPerson { sub: string; username: string; name: string; sites: string[] }
 export interface TaskInput {
+  site_id?: string;
   title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
   host_ids: string[]; monitor_ids: string[]; labels: string[]; ticket: string;
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
@@ -276,11 +281,12 @@ export interface TaskInput {
 export type ProjectColor = 'indigo' | 'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'red' | 'pink' | 'violet' | 'slate';
 /** Projekt: bündelt Aufgaben, Zeitraum für den Zeitstrahl */
 export interface TaskProject {
+  site_id: string; site_name: string;
   id: string; name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean; version: number;
   created_by: string; created_at: string; updated_by: string; updated_at: string;
   tasks_total: number; tasks_done: number; tasks_from: string | null; tasks_to: string | null;
 }
-export interface TaskProjectInput { name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean }
+export interface TaskProjectInput { site_id?: string; name: string; description: string; color: ProjectColor; start_date: string | null; end_date: string | null; archived: boolean }
 /** Kanban-Spalte: gehört zu einem der vier Status, optional mit WIP-Limit */
 export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
 export interface HomeTasks { items: TaskItem[]; open: number; mine: number; overdue: number; unassigned: number }

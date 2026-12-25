@@ -7,6 +7,7 @@ import { checkInfo } from './hardeningCatalog';
 import type { AdminUser, AuditEntry, HardeningCheck, HostItem, Notice, MonitorListItem, ShareItem, StockArticle, StockCategory, StockDevice, StatusPageSettings, StockForecast, StockHandover, StockMovement, Subnet, VaultItem, SiteEntry, VaultTransfer } from './types';
 
 import { demoHomeTasks, demoTasks } from './demoTasks';
+import { demoTaskCtx } from './demoTaskSites';
 import { demoRecurrences, demoRecurringSoon } from './demoRecurring';
 import type { CalEntry, DocItem, MeetingSummary } from './types';
 import type { AccountState, CertEntry, HygieneItem, HygieneReport, StockHistoryItem, StockPerson, StockPersonDetail, StockTicket, TaskItem } from './types';
@@ -379,6 +380,7 @@ function seedHandovers() {
 /** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
 const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
 const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine }));
+demoTaskCtx({ sites: demoSites().map((x) => x.id), ...(isNord ? { sub: 'p4', name: 'Tom Muster' } : { sub: 'demo', name: 'Max Beispiel' }) });
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {
     const ds = DEVICES.filter((d) => d.article_id === a.id);
@@ -798,7 +800,7 @@ function demoHygiene(): HygieneReport {
 function demoProfile(id: string) {
   const h = HOSTS.find((x) => x.id === id);
   if (!h) throw Object.assign(new Error('Nicht gefunden'), { status: 404 });
-  const pages = isNord ? { uptime: 'write', aufgaben: undefined, doku: undefined } : demoPages();
+  const pages = isNord ? { uptime: 'write', aufgaben: 'write', doku: undefined } : demoPages();
   const admin = demoRole === 'admin';
   const parts = demoProfileParts(h, { hosts: HOSTS, monitors: MONITORS, role: demoRole });
   const monitors = MONITORS.filter((m) => m.host_id === id).map((m) => ({ id: m.id, name: m.name, kind: m.kind, target: m.target, port: m.port, status: m.status,
@@ -831,7 +833,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/home' && isNord) {
     const mon = ofSite(MONITORS);
     const ok = new Set(demoSites().map((x) => x.id)); const s = stockArticles().filter((x) => ok.has(x.site_id)); const d = DEVICES.filter((x) => ok.has(x.site_id));
-    return { role: 'admin', main: false, tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
+    return { role: 'admin', main: false, tasks: demoHomeTasks(), tools: ['zertifikat', 'firewall-antrag'], layout: null, role_layout: null, notifications: [], certs: demoCerts().filter((x) => x.days < 30).map((x) => ({ source: x.source, id: x.id, name: x.name, not_after: x.not_after })), shares: { active: 0 }, audit: [],
       inventory: { hosts: ofSite(HOSTS).length, subnets: ofSite(SUBNETS).length, vault: ofSite(VAULT).length },
       monitors: { total: mon.length, up: mon.filter((x) => x.status === 'up').length, warn: mon.filter((x) => x.status === 'warn').length, down: 0, pending: 0, paused: 0,
         problems: mon.filter((x) => x.status === 'warn').map((x) => ({ id: x.id, name: x.name, group_name: x.group_name, status: x.status, status_since: x.status_since, last_message: x.last_message })) },
@@ -1095,7 +1097,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     if (f !== undefined) return r(f);
   }
   if (path.startsWith('/api/whiteboards')) { const w = await demoWhiteboard(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (w !== undefined) return r(w); }
-  if (path.startsWith('/api/tasks/recurrences')) { const rr = demoRecurrences(method, path, body); if (rr !== undefined) return r(rr); }
+  if (path.startsWith('/api/tasks/recurrences')) { const rr = demoRecurrences(method, path, body, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (rr !== undefined) return r(rr); }
   if (path.startsWith('/api/tasks')) { const t = demoTasks(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body); if (t !== undefined) return r(t); }
   if (path.startsWith('/api/stock/')) return r(demoStock(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body));
   if (path === `/api/public/shares/${DEMO_SHARE_ID}` && method === 'GET') {
@@ -1153,7 +1155,7 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
     : isLead ? { sub: 'demo-lead', username: 'al.hoffmann', name: 'Sabine Hoffmann', email: 'sabine.hoffmann@example.org', version: '0.1.0-demo', role: 'lead' }
     : isExtern ? { sub: 'demo-extern', username: 'ext.nordnetz', name: 'Jan Kowalski (NordNetz GmbH)', email: 'j.kowalski@nordnetz.example', version: '0.1.0-demo', role: 'extern' }
     : isNord ? { sub: 'p4', username: 'tmuster', name: 'Tom Muster', email: 'tom.muster@example.org', version: '0.1.0-demo', role: 'admin' }
-    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
+    : { sub: 'demo', username: 'mbeispiel', name: 'Max Beispiel', email: 'max.beispiel@example.org', version: '0.1.0-demo', role: 'admin', bastion: { url: 'https://bastion.mgmt.example.local/', apps: DEMO_BASTION } }), pages: isNord ? { lager: 'write', server: 'write', uptime: 'write', zertifikate: 'write', aufgaben: 'write' } : demoPages(), tools: isNord ? ['zertifikat', 'firewall-antrag'] : demoTools(), main: !isNord, hasSite: true, sites: demoSites() });
   if (path === '/api/admin/roles' && method === 'GET') return r({
     roles: ['uhd', 'lead', 'extern'],
     pages: [{ id: 'aufgaben', name: 'Aufgaben' }, { id: 'uptime', name: 'Uptime' }, { id: 'server', name: 'Server & IPs' }, { id: 'lager', name: 'Lager' }, { id: 'doku', name: 'Dokumentation' },
