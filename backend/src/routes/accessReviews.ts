@@ -90,7 +90,8 @@ export async function accessReviewRoutes(app: FastifyInstance, opts: { pool: pg.
     const items = buildItems(snap, opts.bastionGroup);
     const pages = await pool.query('SELECT page, role, level FROM page_grants ORDER BY role, page');
     const tools = await pool.query('SELECT tool, role FROM tool_grants ORDER BY role, tool');
-    const sources = { missing: snap.missing, pageGrants: pages.rows, toolGrants: tools.rows,
+    const infra = await pool.query('SELECT app, role FROM bastion_role_grants ORDER BY role, app');
+    const sources = { missing: snap.missing, pageGrants: pages.rows, toolGrants: tools.rows, infraGrants: infra.rows,
       groups: snap.groups.map((g) => ({ path: g.path, realmRoles: g.realmRoles, members: g.members.length })) };
     const { rows } = await pool.query<{ id: string }>(
       'INSERT INTO access_reviews (period, created_by, items, sources) VALUES ($1,$2,$3,$4) RETURNING id',

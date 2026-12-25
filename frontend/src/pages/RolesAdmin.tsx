@@ -1,12 +1,14 @@
 /**
  * Einstellungen → Rollen: Seiten und Werkzeuge je Rolle freigeben (UHD, Abteilungsleiter, Extern).
  * Seiten: Aus / Lesen / Bearbeiten. Vault, Protokoll, Einstellungen, Sicherheit, SSH und Remote Desktop bleiben fest bei Admins.
+ * Infrastruktur (vCenter, ISP, ISP Plus, Proxy …): Freigabe je Rolle wird im Backend zur Mitgliedschaft in der Keycloak-Gruppe,
+ * die der vCenter-Bastion prüft; Admins bekommen Oberflächen nur einzeln (niemand schaltet sich selbst frei).
  * Das Backend prüft jede Anfrage selbst (Default-Deny) – diese Seite verwaltet nur die Freigaben.
  */
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { Link } from 'react-router-dom';
-import type { HomeRole, RoleHomeLayout, RolePage, RolesAdmin, ToolPermissions } from '../api/types';
+import type { HomeRole, InfrastructureSaved, RoleHomeLayout, RolePage, RolesAdmin, ToolPermissions } from '../api/types';
 import { fmtRelative } from '../util/format';
 import { HOME_ROLE_LABEL } from './homeLabels';
 import { Icon } from '../components/Icon';
@@ -40,12 +42,17 @@ export function RolesAdminView() {
   const tools = useApi(() => api.get<ToolPermissions>('/api/tools/permissions'), []);
   const [levels, setLevels] = useState<Record<string, Level>>({});
   const [toolSel, setToolSel] = useState<Set<string>>(new Set());
+  const [infraSel, setInfraSel] = useState<Set<string>>(new Set());
+  const [infraDirty, setInfraDirty] = useState(false);
+  const [infraLate, setInfraLate] = useState(false);
   const [dirty, setDirty] = useState(false);
   const { busy, error, save } = useSaver();
 
   useEffect(() => {
     if (!roles.data) return;
     setLevels(Object.fromEntries(roles.data.grants.map((g) => [`${g.page}|${g.role}`, g.level])));
+    setInfraSel(new Set((roles.data.infrastructure?.grants ?? []).map((g) => `${g.app}|${g.role}`)));
+    setInfraDirty(false);
   }, [roles.data]);
   useEffect(() => { if (tools.data) setToolSel(new Set(tools.data.grants.map((g) => `${g.tool}|${g.role}`))); }, [tools.data]);
 
@@ -55,12 +62,17 @@ export function RolesAdminView() {
 
   const setLevel = (k: string, v: Level) => { setLevels((s) => ({ ...s, [k]: v })); setDirty(true); };
   const toggleTool = (k: string) => { setToolSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; }); setDirty(true); };
+  const toggleInfra = (k: string) => { setInfraSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; }); setInfraDirty(true); setDirty(true); };
   const submit = async () => {
     const grants = Object.entries(levels).filter(([, v]) => v !== 'none').map(([k, level]) => { const [page, role] = k.split('|'); return { page, role, level }; });
     const toolGrants = [...toolSel].map((k) => { const [tool, role] = k.split('|'); return { tool, role }; });
     const ok = await save(async () => {
       await api.put('/api/admin/roles', { grants });
       await api.put('/api/tools/permissions', { grants: toolGrants });
+      if (infraDirty) {
+        const r = await api.put<InfrastructureSaved>('/api/admin/roles/infrastruktur', { grants: [...infraSel].map((k) => { const [app, role] = k.split('|'); return { app, role }; }) });
+        setInfraLate(r.pending);
+      }
     }, 'Rollen gespeichert');
     if (ok) { setDirty(false); roles.reload(); tools.reload(); }
   };
@@ -73,6 +85,7 @@ export function RolesAdminView() {
         Betroffene sehen neue Menüpunkte nach dem Neuladen der Seite.
       </p>
       <ErrorBanner error={error} />
+      {infraLate ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Gespeichert, aber Keycloak hat noch nicht alle Infrastruktur-Rechte übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach unter Einstellungen → Nutzer prüfen.</div> : null}
 
       <div className="card outlined stack">
         <h2 className="title-m mt-0 mb-0">Seiten</h2>
@@ -113,6 +126,31 @@ export function RolesAdminView() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="card outlined stack">
+        <div><h2 className="title-m mt-0 mb-0">Infrastruktur</h2>
+          <p className="body-s muted mb-0">Oberflächen am vCenter-Bastion. Eine Freigabe gilt sofort für alle Personen der Rolle, auch für später hinzukommende; beim Abschalten enden ihre Sitzungen. Einzeln vergebene Rechte (<Link to="/einstellungen">Nutzer</Link>) bleiben unberührt.
+            Admins bekommen Oberflächen nur einzeln durch eine andere Admin-Person, damit sich niemand selbst freischaltet.</p></div>
+        {R.infrastructure ? (
+          <div className="table-wrap">
+            <table className="data perm-table">
+              <thead><tr><th>Oberfläche</th><th>Admin</th>{R.roles.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>
+              <tbody>
+                {R.infrastructure.apps.map((a) => (
+                  <tr key={a.name}>
+                    <td><div className="body-m">{a.title}</div></td>
+                    <td><span className="chip tone-neutral">je Person</span></td>
+                    {R.roles.map((r) => {
+                      const k = `${a.name}|${r}`;
+                      return <td key={r}><input type="checkbox" className="switch" aria-label={`${a.title}: ${ROLE_LABEL[r]}`} checked={infraSel.has(k)} onChange={() => toggleInfra(k)} /></td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="body-m muted mt-0 mb-0">Noch nicht eingerichtet: In der <code>.env</code> der Werkbank fehlt <code>BASTION_URL</code> oder die Nutzerverwaltung über Keycloak.</p>}
       </div>
 
       <div className="card outlined stack">

@@ -16,6 +16,8 @@
  *  - Bastion (optional, BASTION_URL gesetzt): Recht je Oberfläche (vCenter, Backup, Proxy …) = Mitgliedschaft in
  *    <BASTION_GROUP>/<name>, die der Bastion prüft. Nur für Konten MIT Werkbank-Zugang; Entzug des Werkbank-Zugangs entzieht
  *    alle Bastion-Rechte. Beim Vergeben wird die TOTP-Einrichtung erzwungen, beim Entzug werden alle Sitzungen beendet.
+ *    Kommt eine Oberfläche über die Rolle der Person (Einstellungen → Rollen, bastionRoles.ts), lässt sie sich hier nicht
+ *    einzeln entziehen; jede Änderung am Zugang gleicht die Rollenfreigaben ab.
  * Alles steht im Protokoll; das temporäre Kennwort wird nur einmal angezeigt und nie protokolliert.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -26,12 +28,19 @@ import { mustUser } from '../auth.js';
 import { accessFromGroups, temporaryPassword, WERKBANK_GROUPS, type KeycloakAdmin, type WerkbankAccess } from '../keycloakAdmin.js';
 import { HttpError, line, uuid } from '../util.js';
 import type { BastionApp, BastionApps } from '../bastion.js';
+import type { BastionRoles } from '../bastionRoles.js';
 
 const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
-export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[]; bastion?: BastionApps | null }) {
+export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc: KeycloakAdmin | null; werkbankRoles?: string[]; bastion?: BastionApps | null; bastionRoles?: BastionRoles | null }) {
   const { pool, kc } = opts;
   const bastion = opts.bastion ?? null;
+  const bastionRoles = opts.bastionRoles ?? null;
+  /** Rollenfreigaben der Infrastruktur nachziehen; true = Keycloak antwortete nicht vollständig, der regelmäßige Abgleich holt es nach */
+  const syncRoles = async (req: FastifyRequest): Promise<boolean> => {
+    if (!bastionRoles) return false;
+    return bastionRoles.sync(req).then((r) => r.failed > 0, (err: unknown) => { req.log.warn({ err }, 'infrastructure role sync failed'); return true; });
+  };
   // Reihenfolge: [Admin, UHD, Abteilungsleiter]; leere Einträge = Rolle abgeschaltet
   const [roleAdmin = 'werkbank-admin', roleUhd = 'werkbank-uhd', roleLead = 'werkbank-abteilungsleiter', roleExtern = 'werkbank-extern'] = opts.werkbankRoles ?? [];
   const wbRoles = [roleAdmin, roleUhd, roleLead, roleExtern].filter(Boolean);
@@ -88,6 +97,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     let users;
     if (q.q.length >= 2) users = (await k.searchUsers(q.q, 0, 30)).users;
     else users = await Promise.all([...new Set([...m.admins, ...m.uhd, ...m.lead, ...m.extern, ...[...m.bastionMembers.values()].flatMap((x) => [...x])])].slice(0, 200).map((id) => k.getUser(id)));
+    const roleGrants = bastionRoles ? await bastionRoles.grants() : [];
     const me = mustUser(req);
     const here = await createdHere(users.filter((u) => accessFromGroups(u.id, m.admins, m.uhd, m.lead, m.extern) === 'none'));
     const rows = await Promise.all(users.map(async (u) => {
@@ -95,7 +105,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
       const creds = access !== 'none' ? await k.credentials(u.id).catch(() => []) : [];
       return {
         id: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username, email: u.email ?? null,
-        enabled: u.enabled, access, bastion: m.bastionOf(u.id), otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
+        enabled: u.enabled, access, bastion: m.bastionOf(u.id), bastionRole: roleGrants.filter((g) => g.role === access).map((g) => g.app), otp: creds.some((c) => c.type === 'otp'), otpPending: (u.requiredActions ?? []).includes('CONFIGURE_TOTP'),
         created: u.createdTimestamp ? new Date(u.createdTimestamp).toISOString() : null,
         deletable: u.id !== me.sub && (access !== 'none' || here.has(u.username)) && !(access === 'admin' && m.admins.size <= 1),
       };
@@ -129,6 +139,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     const id = await k.createUser({ username: b.username, firstName: b.firstName, lastName: b.lastName, email: b.email || null, password: pw,
       requiredActions: b.access === 'none' ? ['UPDATE_PASSWORD'] : ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'] });
     if (b.access !== 'none') await k.addToGroup(id, WERKBANK_GROUPS[b.access]);
+    const bastionPending = b.access !== 'none' ? await syncRoles(req) : false;
     // Gegenprobe: hat das Konto mehr bekommen als vergeben (Standardrollen/-gruppen des Realms)?
     const [roles, groups] = await Promise.all([k.effectiveRealmRoles(id), k.userGroups(id)]);
     const expected: string[] = b.access === 'none' ? [] : [WERKBANK_GROUPS[b.access], roleOf[b.access]];
@@ -136,7 +147,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     await writeAudit(pool, req, { action: 'user.create', entityType: 'user', entityId: b.username,
       outcome: unexpected.length ? 'failure' : 'success', details: { access: b.access, email: b.email ? 'gesetzt' : 'leer', unexpected } });
     reply.code(201);
-    return { ok: true, id, username: b.username, access: b.access, temporaryPassword: pw, unexpected };
+    return { ok: true, id, username: b.username, access: b.access, temporaryPassword: pw, unexpected, bastionPending };
   });
 
   app.put('/api/admin/users/:id/access', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
@@ -155,14 +166,17 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     // Aus den Gruppen der Person, nicht aus der Liste des Bastions: erfasst auch dort schon entfernte Oberflächen
     const bastionRevoked = bastion && access === 'none' ? (await k.userGroups(id)).filter((p) => p === bastion.group || p.startsWith(`${bastion.group}/`)) : [];
     for (const path of bastionRevoked) await k.removeFromGroup(id, path);
+    if (bastionRoles && access === 'none') await pool.query('DELETE FROM bastion_role_members WHERE sub = $1', [id]);
     const revokedNames = bastionRevoked.map((p) => p.slice(p.lastIndexOf('/') + 1));
     // Kein Admin mehr: auch keine Standorte im Vault (bei erneuter Vergabe neu zuordnen)
     if (before === 'admin') await pool.query('DELETE FROM site_admins WHERE sub = $1', [id]);
+    // Neue Rolle: Oberflächen der alten Rolle entziehen, die der neuen vergeben
+    const bastionPending = await syncRoles(req);
     // Neue Rechte/Entzug sofort wirksam; beim Vergeben 2FA-Einrichtung erzwingen (Werkbank verlangt OTP)
     await k.logout(id).catch(() => undefined);
     const otpRequired = access !== 'none' ? await k.requireOtpSetup(id).catch(() => false) : false;
     await writeAudit(pool, req, { action: 'user.access', entityType: 'user', entityId: user.username, details: { from: before, to: access, otpRequired, ...(bastionRevoked.length ? { bastionRevoked: revokedNames } : {}) } });
-    return { ok: true, access, otpRequired, bastionRevoked: revokedNames };
+    return { ok: true, access, otpRequired, bastionRevoked: revokedNames, bastionPending };
   });
 
   // Recht für eine Oberfläche des Bastions vergeben oder entziehen (Gruppe <BASTION_GROUP>/<name>)
@@ -171,10 +185,16 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
     const id = idParam(req);
     const name = z.string().regex(/^[a-z0-9-]{1,40}$/).parse((req.params as { app: string }).app);
     const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body);
-    const { k, m } = await guard(req, id);
+    const { k, m, access } = await guard(req, id);
     const target = m.apps.find((a) => a.name === name);
     if (!target) throw new HttpError(404, `Oberfläche ${name} gibt es auf dem Bastion nicht`, 'unknown_app');
     const before = m.bastionMembers.get(name)!.has(id);
+    if (bastionRoles) {
+      const viaRole = (await bastionRoles.grants()).some((g) => g.app === name && g.role === access);
+      if (viaRole && !enabled) throw new HttpError(409, `„${target.title}“ kommt über die Rolle der Person. Entziehen unter Einstellungen → Rollen.`, 'via_role');
+      // Einzeln vergeben heißt: Der Abgleich der Rollen darf das Recht nicht mehr entfernen
+      if (!viaRole && enabled) await pool.query('DELETE FROM bastion_role_members WHERE sub = $1 AND app = $2', [id, name]);
+    }
     if (before === enabled) return { ok: true, app: name, enabled, otpRequired: false };
     const user = await k.getUser(id);
     let otpRequired = false;
@@ -268,6 +288,7 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               o AS (DELETE FROM vault_totp WHERE sub = $1 RETURNING 1),
               u AS (DELETE FROM vault_unlocks WHERE sub = $1 RETURNING 1),
               sa AS (DELETE FROM site_admins WHERE sub = $1 RETURNING 1),
+              bm AS (DELETE FROM bastion_role_members WHERE sub = $1 RETURNING 1),
               p AS (DELETE FROM werkbank_people WHERE sub = $1 RETURNING 1),
               k AS (DELETE FROM vault_items WHERE (kind = 'ssh' OR rdp_only) AND owner_sub = $1 RETURNING 1),
               sn AS (DELETE FROM ssh_snippets WHERE owner_sub = $1 RETURNING 1),

@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { BastionApps } from './bastion.js';
+import { BastionRoles } from './bastionRoles.js';
 import { remoteJwks } from './auth.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db.js';
@@ -83,6 +84,8 @@ const recordingDefaults = { sshDays: env.SSH_RECORDING_DAYS, rdpDays: env.RDP_RE
   sshMaxHours: env.SSH_MAX_HOURS, rdpMaxHours: env.RDP_MAX_HOURS };
 const hardening = { reportFile: env.SECURITY_REPORT_FILE, appChecks };
 
+const bastion = env.BASTION_URL ? new BastionApps({ url: env.BASTION_URL, group: env.BASTION_GROUP }) : null;
+const bastionRoles = kc && bastion ? new BastionRoles(pool, kc, bastion) : null;
 const app = await buildApp({
   pool,
   kc,
@@ -115,7 +118,8 @@ const app = await buildApp({
     integration: env.INTEGRATION_ENABLED === 1 ? { azp: env.INTEGRATION_CLIENT_ID, role: env.INTEGRATION_ROLE } : undefined,
   },
   portalUrl: portalLinkUrl,
-  bastion: env.BASTION_URL ? new BastionApps({ url: env.BASTION_URL, group: env.BASTION_GROUP }) : null,
+  bastion,
+  bastionRoles,
   deployTargets: env.CERT_DEPLOY_TARGETS.split(',').filter(Boolean),
   certRollout: {
     auto: env.CERT_AUTO_ROLLOUT === 1,
@@ -197,6 +201,14 @@ const transferTimer = setInterval(() => {
 }, 60 * 1000);
 transferTimer.unref();
 
+// Alle fünf Minuten: Rollenfreigaben der Infrastruktur mit den Keycloak-Gruppen abgleichen (neue Mitglieder, Nachholen nach Ausfall)
+const runBastionRoles = () => bastionRoles?.sync()
+  .then((r) => { if (r.added || r.removed || r.failed) app.log.info({ bastionRoles: r }, 'infrastructure role sync finished'); })
+  .catch((err) => app.log.warn({ err }, 'infrastructure role sync failed'));
+const bastionRolesTimer = bastionRoles ? setInterval(runBastionRoles, 5 * 60 * 1000) : null;
+bastionRolesTimer?.unref();
+if (bastionRoles) setTimeout(runBastionRoles, 20_000).unref();
+
 const recurrencePages = new PageAccess(pool);
 
 // Stündlich: Hinweise für die Glocke (Zertifikate, Lager, Härtung) und Aufräumen nach 90 Tagen
@@ -224,6 +236,7 @@ const shutdown = async (signal: string) => {
   clearInterval(shareTimer);
   clearInterval(transferTimer);
   clearInterval(noticeTimer);
+  if (bastionRolesTimer) clearInterval(bastionRolesTimer);
   if (tlsMirrorTimer) clearInterval(tlsMirrorTimer);
   await app.close();
   await pool.end();

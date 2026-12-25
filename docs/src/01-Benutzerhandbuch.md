@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -15,6 +15,7 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche 
 * **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen, auf Wunsch mit öffentlicher **Statusseite** für alle Beschäftigten.
 * **Server & IPs:** Netze und Server mit festen IP-Adressen dokumentieren.
 * **Vault:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
+* **Remote Access:** per SSH und RDP im Browser auf Server verbinden (nur Admins).
 * **Infrastruktur:** vCenter, ISP, ISP Plus und Proxy im Management-Netz öffnen, sofern freigegeben.
 * **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
 * **Links:** persönliche Linksammlung statt Browser-Favoriten.
@@ -429,10 +430,10 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault. Ist er gesperrt, führt der Hinweis im Verbindungsdialog zum Vault; nach dem Entsperren springt die Werkbank automatisch zurück und öffnet den Verbindungsdialog für denselben Server wieder (gilt genauso für Remotedesktop, *Mehrere Server* und Aufzeichnungen).
 
    ![Nach dem Entsperren zurück zu SSH](../screenshots/152-vault-zurueck.png)
-2. Links im Menü **SSH** wählen (nur für Admins sichtbar): Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
+2. Links im Menü **Remote Access** wählen (nur für Admins sichtbar), Reiter **SSH**. Der Menüpunkt öffnet immer die zuletzt genutzte Seite, SSH oder RDP. Dann Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
 
-![Menüpunkt SSH: Server wählen](../screenshots/97-ssh-start.png)
+![Remote Access, Reiter SSH: Server wählen](../screenshots/97-ssh-start.png)
 
 **Favoriten und Reihenfolge:** Mit dem **Stern** auf einer Karte kommt ein Server in den Abschnitt *Favoriten* ganz oben. **Anordnen** schaltet in den Sortiermodus: Karten mit der Maus ziehen oder mit **Nach vorn**/**Nach hinten** verschieben (geht auch auf dem Tablet), **Fertig** beendet ihn. *Standardreihenfolge* setzt die Reihenfolge zurück, die Favoriten bleiben. Reihenfolge und Favoriten gelten nur für das eigene Konto und getrennt für SSH und RDP. Enter im Suchfeld verbindet mit dem ersten Treffer, Favoriten zuerst.
 
@@ -555,7 +556,7 @@ Gelöschte Aufzeichnungen geben ihren Platz in der Datenbank frei; PostgreSQL nu
 Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen – ohne `mstsc`, ohne Kennwort zum Abtippen und ohne dass das Kennwort den Browser erreicht.
 
 1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als eigener **RDP-Zugang** (Kennwort-Eintrag, (Benutzer z. B. `ZSAN\adm-name` oder `Administrator`, Kennwort; optional dem Server zugeordnet).
-2. Links im Menü **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
+2. Links im Menü **Remote Access** und den Reiter **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
 3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
 4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
 
@@ -563,7 +564,7 @@ Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen �
 Ein Kennwort, das einmal für RDP genutzt wurde, wird zum **eigenen RDP-Zugang**: nur man selbst sieht und nutzt ihn, und das Kennwort ist im Vault **nicht mehr anzeigbar** (siehe *Vault → RDP-Zugänge*). Der Dialog weist beim ersten Verbinden darauf hin. Zur Auswahl stehen nur eigene Einträge.
 :::
 
-![Menüpunkt RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
+![Remote Access, Reiter RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
 
 Favoriten (Stern) und **Anordnen** funktionieren wie auf der SSH-Seite; ein Favorit erscheint auch dann, wenn er kein Windows-Server ist.
 
@@ -895,7 +896,7 @@ Unter **Infrastruktur** liegen die Verwaltungsoberflächen des Management-Netzes
 2. Am vCenter-Bastion mit Kennwort und zweitem Faktor anmelden.
 3. Danach in der Oberfläche selbst wie gewohnt anmelden.
 
-Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins unter *Einstellungen → Nutzer* (Abschnitt *Oberflächen am vCenter-Bastion*).
+Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins je Person unter *Einstellungen → Nutzer* oder je Rolle unter *Einstellungen → Rollen*.
 
 # Sicherheit (nur Admins)
 
@@ -1488,11 +1489,13 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 
 ### Oberflächen am vCenter-Bastion
 
-Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier fest:
+Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier je Person fest, für ganze Rollen unter *Einstellungen → Rollen* (Abschnitt *Infrastruktur je Rolle*):
 
 1. *Einstellungen → Nutzer*, in der Zeile der Person die Spalte der Oberfläche anhaken und bestätigen. Die Person braucht einen Werkbank-Zugang; am eigenen Konto geht es nicht, das übernimmt eine andere Admin-Person.
 2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) unter **Infrastruktur** im Menü. Ein Klick auf die Kachel öffnet sie in einem **neuen Tab**.
 3. Am Bastion meldet sie sich mit Kennwort und zweitem Faktor an, danach im vCenter selbst wie gewohnt.
+
+Steht unter einem Häkchen *über Rolle*, kommt die Oberfläche über die Rolle der Person und lässt sich nur dort abschalten.
 
 Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt *Infrastruktur* oder die Kachel oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
 
@@ -1544,6 +1547,19 @@ Freigeben lassen sich außerdem **Zertifikats-Ablauf** (nur *Lesen*) und **Onboa
 * **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
 * **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.
 * **Onboarding intern: Bearbeiten** erlaubt starten, abhaken und Vorlagen pflegen, Löschen bleibt Admins.
+
+### Infrastruktur je Rolle
+
+Im Abschnitt **Infrastruktur** lassen sich vCenter, ISP, ISP Plus, Proxy und weitere Oberflächen am vCenter-Bastion für User-Help-Desk, Abteilungsleiter und Externe freigeben.
+
+![Infrastruktur je Rolle freigeben](../screenshots/235-rollen-infrastruktur.png)
+
+* Mit **Speichern** bekommen alle Personen der Rolle den Zugang, auch wer später dazukommt (spätestens nach fünf Minuten). Fehlt der zweite Faktor, wird er bei der nächsten Anmeldung verlangt.
+* **Abschalten** entzieht den Zugang und beendet die Sitzungen. Wer die Oberfläche zusätzlich einzeln bekommen hat, behält sie.
+* Wechselt eine Person die Rolle, gelten die Oberflächen der neuen Rolle. Wird sie Admin, fallen die der alten Rolle weg.
+* **Admins** bekommen Oberflächen nur einzeln durch eine andere Admin-Person (*Einstellungen → Nutzer*). So kann sich niemand selbst freischalten.
+* Meldet die Seite, dass Keycloak noch nicht alles übernommen hat, versucht die Werkbank es alle fünf Minuten erneut. Danach unter *Nutzer* prüfen.
+* „Noch nicht eingerichtet“ heißt: `BASTION_URL` fehlt (Installationsanleitung).
 
 ### Rolle Extern
 

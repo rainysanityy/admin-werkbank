@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "2.3"
+version: "2.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -28,7 +28,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 | Empfangende ohne Konto | keine Rolle; Einmal-Link + PIN | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Kein Zugang | alle übrigen Konten des Realms | keine; Versuche werden protokolliert |
 | **Extern** | Realm-Rolle `werkbank-extern` (über Gruppe `/Werkbank-Extern`, Name per `WERKBANK_EXTERN_ROLE` änderbar) | für Dienstleister und Partner: Startseite, eigene Links, Benachrichtigungen und **nur die einzeln freigegebenen Seiten und Werkzeuge** (Default-Deny). Nie Abteilungs-Links, Vault, Protokoll oder Einstellungen |
-| Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt | kein Recht in der Werkbank selbst: der Menüpunkt *Infrastruktur* zeigt nur die freigegebenen Oberflächen; den Zugriff prüft der Bastion je Oberfläche (Gruppe + Kennwort + TOTP bei jeder Anmeldung, sonst Seite „Kein Zugang zu dieser Oberfläche“). Vergabe einzeln je Oberfläche und nur an Konten mit Werkbank-Zugang |
+| Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt | kein Recht in der Werkbank selbst: der Menüpunkt *Infrastruktur* zeigt nur die freigegebenen Oberflächen; den Zugriff prüft der Bastion je Oberfläche (Gruppe + Kennwort + TOTP bei jeder Anmeldung, sonst Seite „Kein Zugang zu dieser Oberfläche“). Vergabe je Oberfläche, einzeln je Person oder je Rolle, nur an Konten mit Werkbank-Zugang |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank`, Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, zu einem Ticket und zur antragstellenden Person die ausgegebenen Geräte lesen, freigegebenes Zertifikat abholen |
 
 Hat ein Konto mehrere Rollen, gilt die stärkste (Admin vor UHD vor Abteilungsleiter). Für UHD und Abteilungsleiter prüft das Backend je eine **Positivliste**: gemeinsam `/api/me`, `/api/home`, `/api/links`, `/api/notifications`, `/api/tools/`, `/api/whiteboards`; dazu die Seiten, die unter *Einstellungen → Rollen* freigegeben sind (siehe unten). Alles andere wird abgewiesen und protokolliert (`auth.denied`, Grund `admin_only`, `page_not_granted` oder `read_only`), auch wenn neue Bereiche dazukommen.
@@ -70,6 +70,17 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
   * *Offboarding* (seit Version 2.0, Migration 055) ist personenbezogen (Austritt, letzter Tag, was die Person noch hat). Wer es lesen darf, sieht Geräte, Transponder, Aufgaben, Doku-Titel (nur aus sichtbaren Ordnern), Vertretungen und den Konto-Status der Person; **Vault-Einträge nur als Anzahl**, Namen sehen nur Admins. **Übertragen** an die Nachfolge braucht zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten* (Prüfung im Backend). **Konto sperren** bleibt Admins vorbehalten (gleiche Schnittstelle wie *Einstellungen → Nutzer*). Die Nachfolge muss ein Konto mit Werkbank-Zugang sein; Aufgaben übernimmt nur, wer Aufgaben bearbeiten darf.
   * Die Glocke für Härtung, Anmeldungen, Zertifikate und die Quartalserinnerung geht nur an Admins.
 * Jede Änderung wird protokolliert (`role.pages`, z. B. `uptime|lead: aus → read`) und wirkt nach spätestens 15 Sekunden. Die Härtungsübersicht zeigt die aktuellen Freigaben als Hinweis.
+
+## Infrastruktur je Rolle
+
+Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleiter oder Extern frei (Migration 058, Standard *Aus*).
+
+* **Wirkung:** Die Werkbank nimmt alle Personen der Rolle in `/Bastion/<name>` auf. Menüpunkt und Zugriff am Bastion hängen an derselben Gruppe, beides stimmt also immer überein.
+* **Herkunft:** `bastion_role_members` hält fest, was über eine Rolle kam. Abschalten, Rollenwechsel und *Kein Zugang* entziehen genau das; einzeln vergebene Rechte bleiben (außer bei *Kein Zugang*).
+* **Admins** sind ausgenommen und bekommen Oberflächen nur einzeln durch eine andere Admin-Person. Wer selbst Mitglied einer Rolle ist, kann ihr nichts freigeben.
+* **Abgleich** nach jeder Änderung und alle fünf Minuten. Wer eine Person direkt in Keycloak aus der Gruppe nimmt, muss auch die Rollenfreigabe abschalten, sonst wird sie wieder eingetragen.
+* **Protokoll:** `role.infrastructure` (Vorgabe), `user.bastion_grant` und `user.bastion_revoke` je Person mit `via: rolle`. Der Nachweis der Zugriffsprüfung listet die Freigaben je Rolle.
+* **Empfehlung:** vCenter und Sicherungssysteme nur einzeln vergeben; je Rolle nur, was wirklich alle brauchen.
 
 ## Standorte im Vault
 
@@ -210,7 +221,7 @@ Spalte „UHD“ gilt für Werkzeuge, Startseite, Links und Benachrichtigungen e
 2. Freigabe durch die IT-Leitung.
 3. Prüfung, dass das Konto TOTP eingerichtet hat.
 4. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Standard: *Kein Zugang*; temporäres Kennwort persönlich übergeben). Zugang unter *Einstellungen → Nutzer* durch eine Werkbank-Admin-Person (setzt die Gruppe `/Werkbank-Admins`, `/Werkbank-UHD` bzw. `/Werkbank-Abteilungsleiter`; ohne TOTP wird die Einrichtung bei der nächsten Anmeldung erzwungen). Ohne Nutzerverwaltung: Gruppe in Keycloak setzen.
-5. Oberflächen hinter dem Bastion (vCenter, ISP, ISP Plus, Proxy …; nur die benötigten und gesondert beantragten): unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.bastion_grant` (mit Name der Oberfläche).
+5. Oberflächen hinter dem Bastion (vCenter, ISP, ISP Plus, Proxy …; nur die benötigten und gesondert beantragten): unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken, für ganze Rollen unter *Einstellungen → Rollen → Infrastruktur*. Nur für Konten mit Werkbank-Zugang; die TOTP-Einrichtung wird erzwungen. Protokoll `user.bastion_grant` (mit Name der Oberfläche).
 6. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung).
 7. Die Person richtet am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, „Vault entsperren“).
 
@@ -282,3 +293,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 2.1 | Dezember 2026 | Betriebssystem AlmaLinux 10 |
 | 2.2 | Dezember 2026 | Vault je Standort (Zuordnung der Admins, Migration 057), Übergabe zwischen Standorten |
 | 2.3 | Dezember 2026 | Oberflächen am vCenter-Bastion (Gruppen `/Bastion/<name>`): Vergabe, Entzug, Zugriffsprüfung |
+| 2.4 | Dezember 2026 | Infrastruktur je Rolle (Migration 058) |

@@ -196,8 +196,11 @@ export interface RolesAdmin {
   pages: { id: RolePage; name: string; readOnly?: boolean }[];
   locked: { id: string; name: string; reason: string }[];
   grants: RolePageGrant[];
+  /** Oberflächen am vCenter-Bastion je Rolle; null = BASTION_URL oder Nutzerverwaltung nicht eingerichtet */
+  infrastructure: { apps: { name: string; title: string }[]; grants: { app: string; role: 'uhd' | 'lead' | 'extern'; granted_by: string; granted_at: string }[] } | null;
 }
-export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; /** Freigegebene Bastion-Oberflächen (Namen, z. B. vcenter, isp) */ bastion?: string[] }
+export interface InfrastructureSaved { ok: true; changes: string[]; added: number; removed: number; pending: boolean }
+export interface AdminUser { id: string; username: string; name: string; email: string | null; enabled: boolean; access: Access; otp: boolean; otpPending: boolean; created: string | null; deletable?: boolean; /** Freigegebene Bastion-Oberflächen (Namen, z. B. vcenter, isp) */ bastion?: string[]; /** davon über die Rolle freigegeben (Einstellungen → Rollen) */ bastionRole?: string[] }
 export interface RegistrationCheck { checked: boolean; registrationAllowed: boolean | null; leaks: string[] }
 export interface CreatedUser { ok: true; id: string; username: string; access: Access; temporaryPassword: string; unexpected: string[] }
 export interface AdminUserList { users: AdminUser[]; adminCount: number; uhdCount: number; leadCount?: number; externCount?: number; bastionCounts?: Record<string, number> }
@@ -530,7 +533,7 @@ export interface AccessReviewList { reviews: AccessReviewSummary[]; current: str
 export interface AccessReview {
   id: string; period: string; created_at: string; created_by: string; completed_at: string | null; completed_by: string | null;
   items: ReviewItem[];
-  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[];
+  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[]; /** seit Migration 058 */ infraGrants?: { app: string; role: string }[];
     groups: { path: string; realmRoles: string[]; members: number }[] };
 }
 

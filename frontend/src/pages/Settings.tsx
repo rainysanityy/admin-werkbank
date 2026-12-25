@@ -52,11 +52,13 @@ function UserRow({ u, self, apps, onAction, onDelete }: { u: AdminUser; self: bo
       </td>
       {apps.map((a) => {
         const on = !!u.bastion?.includes(a.name);
+        const viaRole = !!u.bastionRole?.includes(a.name);
         return (
           <td key={a.name}>
-            <input type="checkbox" checked={on} disabled={self || (!member && !on)}
-              title={self ? 'Am eigenen Konto nicht möglich – das übernimmt eine andere Admin-Person' : member ? undefined : 'Nur für Konten mit Werkbank-Zugang'}
+            <input type="checkbox" checked={on} disabled={self || viaRole || (!member && !on)}
+              title={self ? 'Am eigenen Konto nicht möglich – das übernimmt eine andere Admin-Person' : viaRole ? 'Über die Rolle freigegeben. Ändern unter Einstellungen → Rollen' : member ? undefined : 'Nur für Konten mit Werkbank-Zugang'}
               aria-label={`Zugang zu ${a.title} für ${u.name}`} onChange={(e) => onAction({ user: u, action: 'bastion', app: a, enabled: e.target.checked })} />
+            {viaRole ? <div className="body-s muted">{on ? 'über Rolle' : 'folgt in Kürze'}</div> : null}
           </td>
         );
       })}
@@ -176,6 +178,7 @@ function RegistrationInfo() {
 function Users() {
   const { me } = useAuth();
   const snack = useSnackbar();
+  const [late, setLate] = useState(false);
   const status = useApi(() => api.get<{ enabled: boolean; bastion?: { url: string; group: string; apps: BastionApp[] } | null }>('/api/admin/users/status'), []);
   const apps = status.data?.bastion?.apps ?? [];
   const [q, setQ] = useState('');
@@ -207,7 +210,10 @@ function Users() {
       else if (action === 'logout') await api.post(`${base}/logout`);
       else if (action === 'disable' || action === 'enable') await api.put(`${base}/enabled`, { enabled: action === 'enable' });
       else if (action === 'bastion') await api.put(`${base}/bastion/${encodeURIComponent(pending.app!.name)}`, { enabled: !!pending.enabled });
-      else await api.put(`${base}/access`, { access: pending.access });
+      else {
+        const r = await api.put<{ bastionPending?: boolean }>(`${base}/access`, { access: pending.access });
+        setLate(!!r.bastionPending);
+      }
     }, { password: 'Kennwort zurückgesetzt', otp: 'Zweiter Faktor zurückgesetzt', logout: 'Sitzungen beendet', disable: 'Konto gesperrt', enable: 'Konto entsperrt', access: 'Zugang geändert',
       bastion: `Zugang zu „${pending.app?.title ?? ''}“ ${pending.enabled ? 'vergeben' : 'entzogen'}` }[action]);
     if (ok) { setPending(null); list.reload(); }
@@ -229,6 +235,7 @@ function Users() {
       </div>
       <RegistrationInfo />
       <ErrorBanner error={list.error ?? status.error} />
+      {late ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Keycloak hat nicht alle Infrastruktur-Rechte der Rolle übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach hier prüfen.</div> : null}
       {term ? <p className="body-s muted">Suchergebnis für „{term}“ – auch Konten ohne Werkbank-Zugang. <button className="btn text small" onClick={() => { setQ(''); setTerm(''); }}>Zurück zu den Mitgliedern</button></p> : null}
       {list.loading && !list.data ? <ListSkeleton rows={4} /> : null}
       {list.data && users.length === 0 ? <EmptyState icon="search" title="Keine Konten gefunden" /> : null}
