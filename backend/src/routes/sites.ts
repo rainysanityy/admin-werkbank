@@ -6,7 +6,7 @@
  *  - Wer zu einer Dienststelle gehört, wird nur hier festgelegt, nie vom Portal. Niemand kann sich selbst zu einer Dienststelle
  *    hinzufügen, die schon Admins hat; das macht eine andere Admin-Person. Entfernen dürfen Admins der Dienststelle und der Haupt-Dienststelle.
  *  - Alle anderen Rollen (z. B. User-Help-Desk) sehen das Lager der Dienststellen, denen Admins der Dienststelle sie zuordnen.
- *  - Wer zur Haupt-Dienststelle gehört, sieht alle anderen, außer die Sicht ist eingeschränkt (site_view_limits, Migration 066):
+ *  - Wer zur Haupt-Dienststelle gehört, sieht alle anderen, außer die Sicht ist eingeschränkt (site_view_limits, Migration 067):
  *    hier je Person oder im Portal, es gilt die engere. Einschränken und freigeben können nur Admins, die selbst alles sehen, und nie
  *    für sich selbst; so bleibt immer jemand, der es ändern kann. Eingeschränkte Admins verwalten nur noch ihre eigenen Dienststellen.
  *  - Die Haupt-Dienststelle verwaltet alle Dienststellen. Admins der anderen sehen und ändern nur ihre eigenen; über die

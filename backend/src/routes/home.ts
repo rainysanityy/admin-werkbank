@@ -40,9 +40,9 @@ type HomeRole = (typeof HOME_ROLES)[number];
 /** Karten für die Leitungsebene und den User-Help-Desk – nur mit Freigabe der jeweiligen Seite */
 async function teamToday(pool: pg.Pool, sites: string[]) {
   const { rows } = await pool.query(
-    `SELECT id, kind, person_name, deputy_name, contact, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
+    `SELECT id, kind, label, away, person_name, deputy_name, contact, to_char(end_date, 'YYYY-MM-DD') AS end_date FROM team_calendar
       WHERE current_date BETWEEN start_date AND end_date AND site_id = ANY($1::uuid[])
-      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 ELSE 3 END, lower(person_name) LIMIT 30`, [sites]);
+      ORDER BY CASE kind WHEN 'rufbereitschaft' THEN 0 WHEN 'persoenlich' THEN 1 WHEN 'dienstlich' THEN 2 WHEN 'freitext' THEN 3 ELSE 4 END, lower(person_name) LIMIT 30`, [sites]);
   return rows;
 }
 async function upcomingMeetings(pool: pg.Pool, sites: string[], sub: string) {

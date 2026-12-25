@@ -85,7 +85,7 @@ Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberfl
 
 ## Dienststellen
 
-Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 064 und 066). Genau eine Dienststelle ist die Haupt-Dienststelle.
+Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 064 und 067). Genau eine Dienststelle ist die Haupt-Dienststelle.
 
 * **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, Patch-Stand, Sicherheit, SSH-/RDP-Aufzeichnungen und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
 * **Eingeschränkte Sicht:** Je Person der Haupt-Dienststelle lässt sich festlegen, welche anderen Dienststellen sie sieht (Tabellen `site_view_limits`, `site_view_grants`). Vorgabe ist alles; mit Einschränkung bleiben die eigenen und die freigegebenen, neue Dienststellen kommen nicht von selbst dazu. Eine eingeschränkte Person ist für das Backend keine Person mit Sicht auf die ganze Werkbank: Verwaltung, vollständiges Protokoll und alle Schnittstellen außerhalb von `siteGate.ts` sind gesperrt. Verweise auf verborgene Server, Monitore und Aufgaben liefert es nicht aus.
@@ -320,4 +320,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 2.9 | Dezember 2026 | Besprechungen und Anwesenheit je Dienststelle (Migration 063) |
 | 3.0 | Dezember 2026 | On- und Offboarding, Whiteboards und CSV-Ersteller je Dienststelle (Migration 064) |
 | 3.1 | Dezember 2026 | Infrastruktur je Rolle (Migration 065) |
-| 3.2 | Dezember 2026 | Sicht der Haupt-Dienststelle je Person einschränken, Übernahme aus dem Portal (Migration 066) |
+| 3.2 | Dezember 2026 | Sicht der Haupt-Dienststelle je Person einschränken, Übernahme aus dem Portal (Migration 067) |

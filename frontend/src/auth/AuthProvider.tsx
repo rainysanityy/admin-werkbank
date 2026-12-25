@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // nach Änderungen an Dienststellen und Zuordnungen, ohne die Seite neu zu laden
   const refresh = () => { api.get<Me>('/api/me').then(setMe).catch(() => undefined); };
   if (!me) return <PageLoader label="Anmeldung über Keycloak …" />;
-  return <AuthCtx.Provider value={{ me, refresh }}><SitePickProvider>{children}</SitePickProvider><SessionBanner /></AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ me, refresh }}><SitePickProvider key={me.sub}>{children}</SitePickProvider><SessionBanner /></AuthCtx.Provider>;
 }
 
 export function useAuth(): { me: Me; refresh: () => void } {

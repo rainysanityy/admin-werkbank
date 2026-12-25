@@ -191,7 +191,7 @@ export interface HomeData {
   /** Admin-Vorschau einer anderen Rolle (?als=) */
   preview?: boolean;
   /** Karten für Leitung und Help-Desk, nur mit Freigabe der jeweiligen Seite */
-  team_today?: { id: string; kind: 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft'; person_name: string; deputy_name: string; contact: string; end_date: string }[];
+  team_today?: { id: string; kind: CalKind; label: string; away: boolean; person_name: string; deputy_name: string; contact: string; end_date: string }[];
   meetings?: { items: { id: string; title: string; meeting_date: string; start_time: string | null; location: string; status: 'draft' | 'final'; participants: number }[]; open_tasks: number };
   team_tasks?: { open: number; progress: number; waiting: number; done_week: number; overdue: number; unassigned: number;
     projects: { id: string; name: string; color: ProjectColor; end_date: string | null; open: number; done: number }[];
@@ -637,9 +637,10 @@ export interface MeetingMeta {
 }
 
 // ---------------------------------------------------------------- Anwesenheit & Vertretung
-export type CalKind = 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft';
+export type CalKind = 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft' | 'freitext';
 export interface CalEntry {
-  id: string; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string;
+  /** label und away nur bei „freitext“: eigene Bezeichnung und ob die Person damit als abwesend zählt */
+  id: string; kind: CalKind; label: string; away: boolean; person_name: string; person_sub: string | null; start_date: string; end_date: string;
   deputy_name: string; deputy_sub: string | null; contact: string; note: string; created_by: string; created_at: string; updated_by: string; updated_at: string;
   warnings?: string[]; site_id: string;
 }
