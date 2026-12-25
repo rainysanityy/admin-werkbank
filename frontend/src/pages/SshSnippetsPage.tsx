@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, SshSnippet, SshSnippetBuiltin } from '../api/types';
 import { Icon } from '../components/Icon';
+import { useSites } from '../components/sites';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSnackbar } from '../components/ui';
 import { isRiskyCommand } from '../util/riskyCommand';
 import { placeholders } from '../util/snippetVars';
@@ -25,6 +26,7 @@ const STATE: Record<SshSnippetBuiltin['state'], { label: string; tone: string }>
 
 export default function SshSnippetsPage() {
   const snack = useSnackbar();
+  const { canEdit } = useSites('server');
   const list = useApi(() => api.get<SshSnippet[]>('/api/ssh/snippets'), []);
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const builtins = useApi(() => api.get<SshSnippetBuiltin[]>('/api/ssh/snippet-builtins'), []);
@@ -39,7 +41,7 @@ export default function SshSnippetsPage() {
     if (!order) return all;
     return [...all].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   }, [list.data, order]);
-  const hostList = useMemo(() => [...(hosts.data ?? [])].sort((a, b) => a.hostname.localeCompare(b.hostname)), [hosts.data]);
+  const hostList = useMemo(() => (hosts.data ?? []).filter((h) => canEdit(h.site_id)).sort((a, b) => a.hostname.localeCompare(b.hostname)), [hosts.data, canEdit]);
   const categories = useMemo(() => [...new Set(items.map((s) => s.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [items]);
   const needle = q.trim().toLowerCase();
   const shown = items.filter((s) => (!needle || `${s.name} ${s.category} ${s.description ?? ''} ${s.command}`.toLowerCase().includes(needle))

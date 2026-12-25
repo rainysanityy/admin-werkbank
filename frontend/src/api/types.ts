@@ -298,6 +298,7 @@ export interface MaintenanceInput {
 
 /* ---------------------------------------------------------------- Patch-Stand */
 export interface PatchHost {
+  site_id: string; site_name: string;
   host_id: string; hostname: string; ip: string; os: string; environment: string; kind: string;
   token_hint: string | null; agent_since: string | null; last_seen_at: string | null; last_ip: string | null;
   reported_at: string | null; os_name: string | null; os_version: string | null; pkg_manager: string | null;
@@ -321,6 +322,7 @@ export interface SearchHit { type: string; id: string; title: string; subtitle: 
 /* ---------------------------------------------------------------- Web-SSH */
 export interface SshKey { id: string; name: string; username: string; host_id: string | null; host_name: string | null }
 export interface SshSession {
+  site_id: string; site_name: string;
   id: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string; port: number; login_user: string;
   vault_name: string; client_ip: string | null; status: 'pending' | 'active' | 'ended' | 'failed' | 'expired'; kill_requested: boolean;
   host_key_fp: string | null; created_at: string; started_at: string | null; ended_at: string | null; end_reason: string;
@@ -336,6 +338,7 @@ export interface RdpCertInfo { sha256: string; sha1: string; subject: string; is
 export interface RdpCertState { pinned: RdpCertInfo | null; current: RdpCertInfo | null; state: 'ok' | 'auto' | 'new' | 'changed' | 'error'; error: string | null }
 export interface RdpStatus { enabled: boolean; idleMinutes: number; maxHours: number; recording: boolean; clipboard: 'both' | 'to-server' | 'from-server' | 'off'; security: string; keyboard: string }
 export interface RdpSession {
+  site_id: string; site_name: string;
   id: string; username: string; display_name: string; host_id: string | null; hostname: string; target_ip: string; port: number; login_user: string; login_domain: string;
   vault_name: string; client_ip: string | null; status: 'pending' | 'active' | 'ended' | 'failed' | 'expired'; kill_requested: boolean; cert_sha256: string;
   created_at: string; started_at: string | null; ended_at: string | null; end_reason: string; bytes_out: number; rec_chunks: number; rec_bytes: number; width: number; height: number;
@@ -507,6 +510,7 @@ export interface HostProfile {
 
 /* ---------------------------------------------------------------- Sicherheit über alle Server */
 export interface SecurityHost {
+  site_id: string; site_name: string;
   host_id: string; hostname: string; ip: string; environment: string; last_seen_at: string | null;
   received_at: string | null; generated_at: string | null;
   pass: number | null; fail: number | null; warn: number | null; skip: number | null; na: number | null; score: number | null;
@@ -521,12 +525,14 @@ export interface HostHardening {
   checks: HardeningCheck[]; summary: HardeningData['summary'];
 }
 export type LoginKind = 'ssh_fail' | 'ssh_ok' | 'sudo_fail';
-export interface LoginEvent { id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
+export interface LoginEvent { site_name: string; id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
 export interface Honeytoken {
+  site_id: string; site_name: string;
   id: string; kind: 'ssh_user' | 'vault'; username: string | null; vault_item_id: string | null; vault_name: string | null; vault_kind: string | null;
   note: string; created_by: string; created_at: string; hits: number; last_hit: string | null;
 }
 export interface HoneytokenHit {
+  site_id: string; site_name: string;
   id: string; token_id: string | null; kind: 'ssh_user' | 'vault' | 'file'; at: string; host_id: string | null; hostname: string; actor: string;
   src_ip: string | null; detail: string; acknowledged_at: string | null; acknowledged_by: string | null; token_label: string | null;
 }

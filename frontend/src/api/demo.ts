@@ -809,7 +809,7 @@ function demoProfile(id: string) {
   return {
     host: h, monitors: pages.uptime ? monitors : null, maintenance: pages.uptime ? parts.maintenance : null, patch: parts.patch,
     tasks: pages.aufgaben ? tasks : null, docs: pages.doku ? parts.docs : null, certs: admin ? demoCerts().filter((c) => c.host_id === id) : null,
-    sessions: admin && !isNord ? parts.sessions : null, securityDays: 7, staleHours: 48,
+    sessions: admin ? parts.sessions : null, securityDays: 7, staleHours: 48,
   };
 }
 
@@ -873,7 +873,7 @@ function demoExtras(method: string, path: string, body: unknown): unknown {
   if (path === '/api/notifications/read-all') { myNotices().forEach((n) => { n.read = true; }); return { ok: true }; }
   let m = /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
   if (m) { const n = NOTICES.find((x) => x.id === m![1]); if (n) n.read = true; return { ok: true }; }
-  if (path === '/api/admin/tls' && method === 'GET') {
+  if ((path === '/api/admin/tls' || path === '/api/patches/tls') && method === 'GET') {
     const active = { subject: 'CN=werkbank.example.local', issuer: 'CN=Beispiel Issuing CA 02, O=Beispiel', subjectAltName: 'DNS:werkbank.example.local',
       serialNumber: '5F3A19C2D7E04B11', validFrom: ago(1440 * 120), validTo: inDays(245), daysRemaining: 245,
       fingerprint256: 'A1:7C:3E:90:4B:D2:18:6F:0E:55:C9:21:8A:47:B3:F0:62:1D:9E:84:CB:05:73:AF:12:6E:D8:39:40:B7:E5:2C', key: 'ECDSA P-384', selfSigned: false,
@@ -1085,7 +1085,8 @@ export async function demoRequest<T>(method: string, url: string, body: unknown)
   if (isExtern && path.startsWith('/api/team-links')) throw new Error('Keine Berechtigung');
   if (path === '/api/links' || path.startsWith('/api/links/') || path.startsWith('/api/team-links')) { const l = demoLinks(method, path, body, demoRole); if (l !== undefined) return r(l); }
   if (path.startsWith('/api/security/') || path.startsWith('/api/access-reviews')) {
-    const sx = demoSecurity(method, path, new URLSearchParams(url.split('?')[1] ?? ''), body, { hosts: HOSTS, checks: HOST_CHECKS });
+    const sq = new URLSearchParams(url.split('?')[1] ?? ''); const at = sq.get('site');
+    const sx = demoSecurity(method, path, sq, body, { all: HOSTS, hosts: ofSite(HOSTS, at), sites: at ? [at] : demoSites().map((x) => x.id), checks: HOST_CHECKS });
     if (sx !== undefined) return r(sx);
   }
   if (path.startsWith('/api/stock/transponders')) { const t = demoTransponders(method, path, body, new URLSearchParams(url.split('?')[1] ?? '').get('site')); if (t !== undefined) return r(t); }

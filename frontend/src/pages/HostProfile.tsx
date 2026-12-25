@@ -65,8 +65,7 @@ export default function HostProfile() {
   const { id = '' } = useParams();
   const nav = useNavigate();
   const { me } = useAuth();
-  // SSH, RDP, Patch-Stand und Sitzungen gibt es nur für die Haupt-Dienststelle
-  const admin = me.role === 'admin' && me.main;
+  const admin = me.role === 'admin';
   const sites = useSites('server');
   const { data, error, reload } = useApi(() => api.get<Profile>(`/api/hosts/${id}/profile`), [id]);
   const [edit, setEdit] = useState(false);
@@ -95,8 +94,8 @@ export default function HostProfile() {
           </div>
         </div>
         <div className="row wrap">
-          {admin && win ? <button className="btn filled" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> Remotedesktop</button> : null}
-          {admin ? <button className={`btn ${win ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
+          {admin && win && sites.canEdit(h.site_id) ? <button className="btn filled" onClick={() => setRdp(true)}><Icon name="desktop" size={20} /> Remotedesktop</button> : null}
+          {admin && sites.canEdit(h.site_id) ? <button className={`btn ${win ? 'outlined' : 'filled'}`} onClick={() => setSsh(true)}><Icon name="terminal" size={20} /> SSH-Terminal</button> : null}
           <button className="btn outlined" onClick={() => setEdit(true)}><Icon name="edit" size={20} /> Stammdaten</button>
         </div>
       </div>

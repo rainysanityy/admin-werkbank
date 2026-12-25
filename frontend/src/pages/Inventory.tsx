@@ -25,8 +25,7 @@ export function HostForm({ open, host, presetIp, presetSite, onClose, onSaved, o
   const sites = useSites('server');
   const canEdit = host ? sites.canEdit(host.site_id) : sites.canCreate || !!presetSite;
   const { me } = useAuth();
-  // SSH, RDP und Patch-Stand gibt es nur für die Haupt-Dienststelle
-  const admin = me.role === 'admin' && me.main;
+  const admin = me.role === 'admin';
   const [ssh, setSsh] = useState(false);
   const [rdp, setRdp] = useState(false);
   const [h, setH] = useState<HostInput>(EMPTY_HOST);

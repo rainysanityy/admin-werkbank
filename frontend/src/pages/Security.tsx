@@ -14,6 +14,7 @@ import type {
 } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { CHECK_FILTERS, CheckTable, type CheckFilter } from './hardening/CheckTable';
@@ -29,22 +30,24 @@ const Patches = lazy(() => import('./Patches'));
 type Tab = 'hardening' | 'logins' | 'access' | 'decoys' | 'patches' | 'ssh' | 'rdp';
 
 export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
+  const { me } = useAuth();
   const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews /> : tab === 'decoys' ? <SecurityDecoys />
-    : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <><RecordingRetention kind="ssh" /><SshSessions /></> : <><RecordingRetention kind="rdp" /><RdpSessions /></>}</Suspense>;
+    : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <>{me.main ? <RecordingRetention kind="ssh" /> : null}<SshSessions /></> : <>{me.main ? <RecordingRetention kind="rdp" /> : null}<RdpSessions /></>}</Suspense>;
   return (
     <>
-      <PageHead title="Sicherheit" sub="Härtung aller Server, Patch-Stand, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal, Honeypot mit Alarm und aufgezeichnete Sitzungen">
+      <PageHead title="Sicherheit" sub={`Härtung aller Server, Patch-Stand, auffällige Anmeldungen, ${me.main ? 'die Zugriffsüberprüfung je Quartal, ' : ''}Honeypot mit Alarm und aufgezeichnete Sitzungen`}>
         <Link className="btn outlined" to="/zertifikate"><Icon name="certificate" size={20} /> Zertifikats-Ablauf</Link>
       </PageHead>
       <nav className="tabs" aria-label="Bereiche">
         <NavLink to="/sicherheit" end className="tab"><Icon name="shield_check" size={20} /> Server-Härtung</NavLink>
         <NavLink to="/sicherheit/patches" className="tab"><Icon name="shield" size={20} /> Patch-Stand</NavLink>
         <NavLink to="/sicherheit/anmeldungen" className="tab"><Icon name="fingerprint" size={20} /> Anmeldungen</NavLink>
-        <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink>
+        {me.main ? <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink> : null}
         <NavLink to="/sicherheit/honeypot" className="tab"><Icon name="bug" size={20} /> Honeypot</NavLink>
         <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink>
         <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink>
       </nav>
+      {tab === 'access' ? null : <SitePicker page="server" />}
       <div className="stack">{body}</div>
     </>
   );
@@ -59,7 +62,8 @@ const isStale = (iso: string | null) => !!iso && Date.now() - Date.parse(iso) > 
 function HardeningAll() {
   const [params, setParams] = useSearchParams();
   const hostId = params.get('host');
-  const { data, error, loading, reload } = useApi(() => api.get<SecurityHosts>('/api/security/hosts'), []);
+  const { query, site, showSite } = useSites('server');
+  const { data, error, loading, reload } = useApi(() => api.get<SecurityHosts>('/api/security/hosts', query), [site]);
   if (hostId) return <HostDetail id={hostId} onBack={() => setParams({})} />;
   if (!data) return <><ErrorBanner error={error} />{loading ? <ListSkeleton rows={5} /> : null}</>;
   const hosts = data.hosts;
@@ -94,7 +98,7 @@ function HardeningAll() {
               {hosts.map((h) => (
                 <tr key={h.host_id}>
                   <td><button className="link-btn" onClick={() => setParams({ host: h.host_id })}><strong className="mono">{h.hostname}</strong></button>
-                    <div className="body-s muted mono">{h.ip}</div></td>
+                    <div className="body-s muted mono">{h.ip}</div>{showSite ? <div className="body-s muted">{h.site_name}</div> : null}</td>
                   <td><span className={`chip ${scoreTone(h)}`}>{h.received_at ? (h.score === null ? '–' : `${h.score} %`) : 'kein Bericht'}</span></td>
                   <td>{h.fail ?? '–'}</td><td>{h.warn ?? '–'}</td><td>{h.skip ?? '–'}</td>
                   <td className="nowrap">{h.received_at ? <HeapChip heap={h.heap} /> : <span className="muted">–</span>}</td>
@@ -227,8 +231,9 @@ function Logins() {
   const days = Number(params.get('days') ?? 7);
   const user = params.get('user') ?? '';
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }); };
-  const hosts = useApi(() => api.get<SecurityHosts>('/api/security/hosts'), []);
-  const { data, error, loading, reload } = useApi(() => api.get<LoginList>('/api/security/logins', { host: host || undefined, kind, days, user: user || undefined }), [host, kind, days, user]);
+  const { query, site, showSite } = useSites('server');
+  const hosts = useApi(() => api.get<SecurityHosts>('/api/security/hosts', query), [site]);
+  const { data, error, loading, reload } = useApi(() => api.get<LoginList>('/api/security/logins', { ...query, host: host || undefined, kind, days, user: user || undefined }), [host, kind, days, user, site]);
   const policy = hosts.data?.policy;
   const ev = data?.events ?? [];
   const fails = ev.filter((e) => e.kind !== 'ssh_ok').length;
@@ -242,6 +247,7 @@ function Logins() {
       <div className="wb-toolbar">
         <select className="select" value={host} onChange={(e) => set('host', e.target.value)} aria-label="Server">
           <option value="">Alle Server</option>
+          {host && hosts.data && !hosts.data.hosts.some((h) => h.host_id === host) ? <option value={host}>Server einer anderen Dienststelle</option> : null}
           {(hosts.data?.hosts ?? []).map((h) => <option key={h.host_id} value={h.host_id}>{h.hostname}</option>)}
         </select>
         <Segmented<KindFilter> value={kind} onChange={(v) => set('kind', v === 'all' ? '' : v)} label="Art"
@@ -277,7 +283,7 @@ function Logins() {
             <tbody>{ev.map((e) => (
               <tr key={e.id}>
                 <td className="nowrap">{fmtDateTime(e.at)}{e.offHours ? <span className="chip tone-warning chip-inline">außerhalb der Arbeitszeit</span> : null}</td>
-                <td><button className="link-btn mono" onClick={() => set('host', e.host_id)}>{e.hostname}</button></td>
+                <td><button className="link-btn mono" onClick={() => set('host', e.host_id)}>{e.hostname}</button>{showSite ? <div className="body-s muted">{e.site_name}</div> : null}</td>
                 <td><span className={`chip ${KIND_TONE[e.kind]}`}>{KIND_LABEL[e.kind]}</span></td>
                 <td><button className="link-btn mono" onClick={() => set('user', e.username)}>{e.username || '–'}</button></td>
                 <td className="mono">{e.src_ip ?? <span className="muted">lokal</span>}</td>
