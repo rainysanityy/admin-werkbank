@@ -220,7 +220,7 @@ export default function Transponders() {
       {list.length ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Nummer</th><th>Status</th><th>Person</th><th>Abteilung</th><th>Schließprofil</th><th>Seit</th><th className="nowrap">Rückgabe bis</th>{canEdit ? <th aria-label="Aktion" /> : null}</tr></thead>
+            <thead><tr><th>Nummer</th><th>Status</th><th>Person</th><th>Abteilung</th><th>Schließprofil</th><th>Seit</th><th className="nowrap">Rückgabe bis</th>{canEdit ? <th><span className="sr-only">Aktion</span></th> : null}</tr></thead>
             <tbody>
               {list.map((t) => {
                 const st = T_STATUS[t.status];

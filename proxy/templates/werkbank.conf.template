@@ -229,19 +229,6 @@ server {
     proxy_pass http://wb_frontend;
   }
 
-  # Dokumentation: Dateien ablegen (bis 25 MB, Prüfung von Endung und Inhalt im Backend)
-  location ~ "^/api/docs/(upload|[0-9a-f-]{36}/upload)$" {
-    include /etc/nginx/snippets/security-headers.conf;
-    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
-    limit_req zone=api burst=5 nodelay;
-    client_max_body_size 26m;
-    client_body_buffer_size 1m;
-    limit_except POST { deny all; }
-    proxy_request_buffering on;
-    proxy_read_timeout 60s;
-    proxy_pass http://wb_backend;
-  }
-
   # Dokumentation: Seiten anlegen/speichern (formatierter Text mit eingebetteten Bildern, bis 10 MB)
   location ~ "^/api/docs(/[0-9a-f-]{36})?$" {
     include /etc/nginx/snippets/security-headers.conf;
@@ -262,6 +249,28 @@ server {
     limit_req zone=api burst=10 nodelay;
     client_max_body_size 600k;
     limit_except GET POST { deny all; }  # GET = Tresor-Liste, POST = Anlegen/Import
+    proxy_read_timeout 30s;
+    proxy_pass http://wb_backend;
+  }
+
+  # Whiteboard: gebündelte Änderungen (ein langer Stiftzug hat rund 28 KB)
+  location ~ "^/api/whiteboards/[0-9a-f-]{36}/ops$" {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=api burst=60 nodelay;
+    client_max_body_size 1m;
+    limit_except POST { deny all; }
+    proxy_read_timeout 30s;
+    proxy_pass http://wb_backend;
+  }
+
+  # Unterschriften im Lager, Besprechungen und Zertifikat der Werkbank
+  location ~ "^/api/(stock/(articles/[0-9a-f-]{36}/book|devices/[0-9a-f-]{36}/move|people/return)|meetings(/[0-9a-f-]{36})?|admin/tls)$" {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    limit_req zone=api burst=60 nodelay;
+    client_max_body_size 600k;
+    limit_except GET POST PUT DELETE { deny all; }
     proxy_read_timeout 30s;
     proxy_pass http://wb_backend;
   }

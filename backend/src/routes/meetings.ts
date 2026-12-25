@@ -24,6 +24,8 @@ export const ATTENDANCE = ['open', 'present', 'excused', 'absent'] as const;
 export const ITEM_KINDS = ['decision', 'task', 'info'] as const;
 const MAX_PARTICIPANTS = 80;
 const MAX_ITEMS = 150;
+/** Volles Protokoll: 150 Punkte zu 1.000 Zeichen plus Notizen; gleiche Grenze im Proxy beachten */
+const MEETING_BODY = 512 * 1024;
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Uhrzeit im Format HH:MM');
@@ -200,7 +202,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
   app.get('/api/meetings/:id', async (req) => detail(idOf(req), mustUser(req)));
 
   // ---------------------------------------------------------------- anlegen, ändern, abschließen
-  app.post('/api/meetings', async (req, reply) => {
+  app.post('/api/meetings', { bodyLimit: MEETING_BODY }, async (req, reply) => {
     const u = mustUser(req);
     const b = createBody.parse(req.body);
     const id = await withTx(pool, async (c) => {
@@ -236,7 +238,7 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
     return detail(id.id, u);
   });
 
-  app.put('/api/meetings/:id', async (req) => {
+  app.put('/api/meetings/:id', { bodyLimit: MEETING_BODY }, async (req) => {
     const u = mustUser(req);
     const id = idOf(req);
     const b = updateBody.parse(req.body);

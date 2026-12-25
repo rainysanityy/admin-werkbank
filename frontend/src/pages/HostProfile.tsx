@@ -13,6 +13,7 @@ import { ENV_LABEL, fmtDate, fmtDateTime, fmtPct, fmtRelative, HOST_KIND_LABEL, 
 import { DueChip, TASK_STATUS } from './Tasks';
 import { HostForm } from './Inventory';
 import { docClass } from '../util/docClass';
+import { useDetailTitle } from '../util/pageTitle';
 
 const SshConnectDialog = lazy(() => import('./Ssh').then((m) => ({ default: m.SshConnectDialog })));
 const RdpConnectDialog = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpConnectDialog })));
@@ -66,6 +67,7 @@ export default function HostProfile() {
   const admin = me.role === 'admin';
   const { data, error, reload } = useApi(() => api.get<Profile>(`/api/hosts/${id}/profile`), [id]);
   const [edit, setEdit] = useState(false);
+  useDetailTitle(data?.host.hostname);
   const [ssh, setSsh] = useState(false);
   const [rdp, setRdp] = useState(false);
 

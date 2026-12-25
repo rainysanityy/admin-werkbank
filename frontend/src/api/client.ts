@@ -1,4 +1,5 @@
-import { getAccessToken, keycloak } from '../auth/keycloak';
+import { authSession, getAccessToken, keycloak } from '../auth/keycloak';
+import { AuthUnavailableError, SessionEndedError } from '../auth/session';
 
 export class ApiError extends Error {
   constructor(
@@ -9,6 +10,16 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Token für eine Anfrage; Störungen der Anmeldung als verständliche Meldung (ohne die Seite zu verlassen). */
+export async function accessToken(): Promise<string> {
+  return getAccessToken().catch(authError);
+}
+function authError(e: unknown): never {
+  if (e instanceof AuthUnavailableError) throw new ApiError(503, 'Die Anmeldung ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.', [], 'auth_unavailable');
+  if (e instanceof SessionEndedError) throw new ApiError(401, 'Sitzung abgelaufen');
+  throw e;
 }
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -33,18 +44,23 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     const { demoRequest } = await import('./demo');
     return demoRequest<T>(method, buildUrl(path, query), body);
   }
-  const token = await getAccessToken();
-  const res = await fetch(buildUrl(path, query), {
+  const send = async () => fetch(buildUrl(path, query), {
     method,
     credentials: 'omit',
     cache: 'no-store',
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${await accessToken()}`,
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  let res = await send();
+  if (res.status === 401) {
+    // Token abgelehnt: einmal erneuern und wiederholen (die Anfrage wurde nicht ausgeführt), erst dann neu anmelden
+    await authSession()?.refresh().catch(authError);
+    res = await send();
+  }
   if (res.status === 401) {
     await keycloak().login();
     throw new ApiError(401, 'Sitzung abgelaufen');
@@ -63,7 +79,7 @@ async function download(path: string, query: Query | undefined, fallbackName: st
     const { demoDownload } = await import('./demo');
     return saveBlob(await demoDownload(buildUrl(path, query), body), fallbackName);
   }
-  const token = await getAccessToken();
+  const token = await accessToken();
   const res = await fetch(buildUrl(path, query), {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'omit', cache: 'no-store',

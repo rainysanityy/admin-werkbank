@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { ErrorBanner, PageLoader, useApi, useSnackbar } from '../components/ui';
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { HostForm, SubnetForm } from './Inventory';
+import { useDetailTitle } from '../util/pageTitle';
 
 export default function SubnetDetail() {
   const canEdit = useCanEdit('server');
@@ -16,6 +17,7 @@ export default function SubnetDetail() {
   const snack = useSnackbar();
   const { data, error, reload } = useApi(() => api.get<{ subnet: Subnet; hosts: HostItem[]; free: string[] }>(`/api/subnets/${id}`), [id]);
   const [editNet, setEditNet] = useState(false);
+  useDetailTitle(data?.subnet.cidr);
   const [newIp, setNewIp] = useState<string | undefined>(undefined);
   if (error) return <ErrorBanner error={error} />;
   if (!data) return <PageLoader />;

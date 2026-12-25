@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "1.9"
+version: "2.0"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -149,7 +149,7 @@ Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gat
 
 ## Dokumentation
 
-Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), hochgeladene Dateien ebenfalls in der Datenbank und damit im normalen Backup. Seiten mit eingebetteten Bildern dürfen bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`); Bilder werden schon im Browser auf höchstens 1600 Pixel verkleinert. Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
+Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), damit im normalen Backup. Dateien und Bilder lassen sich nicht hochladen; Zeichnungen vom Whiteboard liegen in der Seite selbst. Eine Seite darf dadurch bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`). Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
 
 ## Zentrale Protokollierung
 
@@ -396,6 +396,8 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | Symptom | Ursache | Abhilfe |
 |---|---|---|
 | „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `docker compose logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, Keycloak des Portals prüfen |
+| Hinweis „Anmeldung gerade nicht erreichbar“ unten auf der Seite | Keycloak antwortet nicht (Neustart, Netz) | Seite offen lassen: Eingaben sowie SSH- und RDP-Sitzungen bleiben erhalten, die Werkbank versucht es alle 3 bis 30 Sekunden erneut. Abgemeldet wird nur, wenn Keycloak die Sitzung ablehnt. Hält es an: Keycloak des Portals prüfen |
+| „Änderungen sind noch nicht gespeichert“ im Whiteboard | Verbindung oder Backend gestört | Seite offen lassen, gesendet wird automatisch; Backend prüfen (`werkbank-ctl status`) |
 | „Zweiter Faktor erforderlich“ trotz Einmalcode | AMR-Mapper fehlt oder Ablauf setzt keinen AMR-Wert | `keycloak-client.mjs` erneut ausführen, Token prüfen (README) |
 | Vault „versiegelt“ | Neustart | Abschnitt „OpenBao entsperren“ |
 | Vault „nicht erreichbar“ | OpenBao-Container gestoppt oder TLS-Fehler | `docker compose ps openbao`, `docker compose logs openbao` |
@@ -472,3 +474,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 1.7 | Dezember 2026 | Heap-Härtung (hardened_malloc): Kontrolle nach Updates, Abbruch als Sicherheitsvorfall |
 | 1.8 | Dezember 2026 | Betrieb mit AlmaLinux 10 und Podman/Quadlet (werkbank-ctl status/logs/restart, Pfade, Störungen) |
 | 1.9 | Dezember 2026 | Anwendungskontrolle (Scharfschalten, Ausnahmen), Honeypot-Alarm, Geheimnisse mit TPM (Notfallkopie) |
+| 2.0 | Dezember 2026 | Verhalten bei Keycloak-Störung und nicht gespeicherten Whiteboard-Änderungen; Abschnitt Dokumentation ohne Datei-Uploads |

@@ -5,8 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { vaultUnlockPath } from '../util/vaultReturn';
-import { api, ApiError, DEMO } from '../api/client';
-import { getAccessToken } from '../auth/keycloak';
+import { accessToken, api, ApiError, DEMO } from '../api/client';
 import type { HostItem, RdpCertInfo, RdpCertState, RdpCredential, RdpSession, RdpStatus } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -14,6 +13,7 @@ import Guacamole from '../vendor/guacamole/guacamole-common.js';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { isVaultLocked } from './VaultLock';
 import { ArrangeHint, HostGrid, useHostOrder } from './HostOrder';
+import { useDetailTitle } from '../util/pageTitle';
 
 interface RdpState { id: string; ticket: string; hostname: string; ip: string; login: string }
 
@@ -165,6 +165,7 @@ export function RdpSessionPage() {
   const loc = useLocation();
   const nav = useNavigate();
   const st = loc.state as RdpState | null;
+  useDetailTitle(st ? `RDP ${st.hostname}` : undefined);
   const box = useRef<HTMLDivElement>(null);
   const clientRef = useRef<Guacamole.Client | null>(null);
   const [phase, setPhase] = useState<Phase>('connecting');
@@ -312,7 +313,7 @@ export function RdpSessionPage() {
 /* ---------------------------------------------------------------- Aufzeichnung */
 async function fetchRecording(id: string): Promise<Blob> {
   if (DEMO) return new Blob([demoRecording()], { type: 'text/plain' });
-  const token = await getAccessToken();
+  const token = await accessToken();
   const res = await fetch(`/api/rdp/sessions/${id}/recording`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit' });
   if (!res.ok) {
     const d = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
@@ -409,7 +410,7 @@ export function RdpSessions() {
       {data?.length ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Beginn</th><th>Person</th><th>Server</th><th>Anmeldung</th><th>Zugangsdaten</th><th>Dauer</th><th>Status</th><th aria-label="Aktionen" /></tr></thead>
+            <thead><tr><th>Beginn</th><th>Person</th><th>Server</th><th>Anmeldung</th><th>Zugangsdaten</th><th>Dauer</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
             <tbody>
               {data.map((s) => (
                 <tr key={s.id}>

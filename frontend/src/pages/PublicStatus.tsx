@@ -56,14 +56,15 @@ const NOTICE: Record<NonNullable<Data['noticeLevel']>, { icon: string; tone: str
 };
 
 /** Darstellung der Statusseite – auch für die Vorschau in den Einstellungen. */
-export function StatusView({ data }: { data: Data }) {
+export function StatusView({ data, embedded = false }: { data: Data; embedded?: boolean }) {
+  const Heading = embedded ? 'h3' : 'h1'; // in der Vorschau hat die Seite schon eine h1
   const groups = new Map<string, PublicService[]>();
   for (const s of data.services) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
   const o = OVERALL[data.overall];
   const n = data.notice ? NOTICE[data.noticeLevel ?? 'info'] : null;
   return (
     <>
-      <div className="pickup-brand"><span className="brand-mark"><ExpressiveShape lobes={6} depth={0.09} /></span><h1 className="title-l mt-0 mb-0">{data.title}</h1></div>
+      <div className="pickup-brand"><span className="brand-mark"><ExpressiveShape lobes={6} depth={0.09} /></span><Heading className="title-l mt-0 mb-0">{data.title}</Heading></div>
       {data.intro ? <p className="body-m ps-intro">{data.intro}</p> : null}
       {n ? <div className={`ps-notice ${n.tone}`}><Icon name={n.icon} size={22} /><span className="body-m pre">{data.notice}</span></div> : null}
       <div className={`ps-overall ${TONE[data.overall]}`}><Icon name={o.icon} size={28} /><span className="title-m">{o.text}</span></div>

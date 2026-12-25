@@ -60,7 +60,7 @@ export default function Certificates() {
       {list.length ? (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Läuft ab</th><th>Name</th><th>Quelle</th><th>Server</th><th>Aussteller</th><th aria-label="Restlaufzeit" /></tr></thead>
+            <thead><tr><th>Läuft ab</th><th>Name</th><th>Quelle</th><th>Server</th><th>Aussteller</th><th><span className="sr-only">Restlaufzeit</span></th></tr></thead>
             <tbody>
               {list.map((c) => (
                 <tr key={`${c.source}:${c.id}`}>

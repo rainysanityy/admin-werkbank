@@ -18,7 +18,7 @@ import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
 import type { KeycloakAdmin, KcUser } from '../keycloakAdmin.js';
 import { HttpError, line, notFound, uuid } from '../util.js';
-import { DEVICE_SQL, moveDevice, personFields } from './stock.js';
+import { DEVICE_SQL, SIGNATURE_BODY, moveDevice, personFields } from './stock.js';
 import { transponderAction } from './transponders.js';
 
 export type AccountState = 'active' | 'disabled' | 'deleted' | 'unknown' | 'none';
@@ -279,7 +279,7 @@ export async function stockPeopleRoutes(app: FastifyInstance, opts: { pool: pg.P
   });
 
   // Sammelrücknahme: alles oder eine Auswahl auf einmal zurücknehmen (z. B. beim Austritt)
-  app.post('/api/stock/people/return', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/api/stock/people/return', { bodyLimit: SIGNATURE_BODY, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const u = mustUser(req);
     const b = returnBody.parse(req.body);
     if (!b.device_ids.length && !b.transponder_ids.length) throw new HttpError(400, 'Bitte mindestens ein Gerät oder einen Transponder wählen', 'stock_empty');

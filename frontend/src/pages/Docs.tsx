@@ -17,6 +17,7 @@ import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import { DOC_TEMPLATES } from './docTemplates';
 import { addMonths, isoToday, OwnerField, ReviewDialog, REVIEW_OPTIONS, reviewText, useDocPeople } from './docReview';
 import { classSuggestions, docClass } from '../util/docClass';
+import { useDetailTitle } from '../util/pageTitle';
 
 const STATUS: Record<DocStatus, { label: string; tone: string; icon: string }> = {
   entwurf: { label: 'Entwurf', tone: 'tone-warning', icon: 'edit' },
@@ -416,7 +417,7 @@ function VersionsDialog({ doc, onClose }: { doc: DocDetail; onClose: () => void 
       {show ? <div className="doc-old"><RichView content={show.content} format={show.format} /></div> : (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Version</th><th>Datum</th><th>Von</th><th>Notiz</th><th>{doc.kind === 'file' ? 'Datei' : 'Größe'}</th><th aria-label="Aktion" /></tr></thead>
+            <thead><tr><th>Version</th><th>Datum</th><th>Von</th><th>Notiz</th><th>{doc.kind === 'file' ? 'Datei' : 'Größe'}</th><th><span className="sr-only">Aktion</span></th></tr></thead>
             <tbody>{doc.versions.map((v) => (
               <tr key={v.version}>
                 <td><strong>{v.version}</strong>{v.version === doc.version ? <span className="chip tone-primary ml-8">aktuell</span> : null}</td>
@@ -438,6 +439,7 @@ function DocView({ id }: { id: string }) {
   const nav = useNavigate();
   const snack = useSnackbar();
   const doc = useApi(() => api.get<DocDetail>(`/api/docs/${id}`), [id]);
+  useDetailTitle(doc.data?.title);
   const tree = useApi(() => api.get<DocTree>('/api/docs'), []);
   const startEdit = (window.history.state as { usr?: { edit?: boolean } } | null)?.usr?.edit === true;
   const [edit, setEdit] = useState(startEdit);

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
 import { initials } from '../util/format';
+import { sectionTitle, setTitle } from '../util/pageTitle';
 import { ExpressiveShape, Icon } from './Icon';
 import { NotificationBell, NotificationsProvider } from './Notifications';
 import { SearchButton } from './SearchPalette';
@@ -39,6 +40,33 @@ function NavItems() {
         </NavLink>
       ))}
     </>
+  );
+}
+
+/** Untere Leiste am Handy: scrollt waagerecht, holt den aktiven Punkt ins Bild und blendet Ränder mit weiteren Punkten aus. */
+function MobileNav({ path }: { path: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const [more, setMore] = useState<'none' | 'left' | 'right' | 'both'>('none');
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setMore(left && right ? 'both' : left ? 'left' : right ? 'right' : 'none');
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    const active = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (el && active) el.scrollLeft = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
+    measure();
+  }, [path, measure]);
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measure]);
+  return (
+    <nav ref={ref} className="nav-bar" data-more={more} onScroll={measure} aria-label="Hauptnavigation (mobil)">
+      <NavItems />
+    </nav>
   );
 }
 
@@ -115,6 +143,7 @@ function UserMenu() {
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { setTitle(sectionTitle(location.pathname)); }, [location.pathname]);
   useEffect(() => {
     window.scrollTo({ top: 0 });
     mainRef.current?.focus({ preventScroll: true });
@@ -145,9 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
           </main>
         </div>
-        <nav className="nav-bar" aria-label="Hauptnavigation (mobil)">
-          <NavItems />
-        </nav>
+        <MobileNav path={location.pathname} />
         {DEMO ? <span className="chip tone-warning demo-ribbon">Demo-Modus · Beispieldaten</span> : null}
       </div>
     </NotificationsProvider>

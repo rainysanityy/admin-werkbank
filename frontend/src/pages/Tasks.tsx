@@ -44,8 +44,8 @@ export function DueChip({ due, status }: { due: string | null; status: TaskStatu
   return <span className={`chip task-due ${tone}`} title={`Fällig am ${fmtDate(due)}`}><Icon name="calendar" size={14} /> {done ? fmtDate(due) : text}</span>;
 }
 function Avatar({ name, small }: { name: string; small?: boolean }) {
-  if (!name) return <span className={`task-avatar unassigned ${small ? 'small' : ''}`} title="Noch niemand zuständig" aria-label="Noch niemand zuständig"><Icon name="person" size={small ? 14 : 16} /></span>;
-  return <span className={`task-avatar ${small ? 'small' : ''}`} title={name} aria-label={`Zuständig: ${name}`}>{initials(name)}</span>;
+  if (!name) return <span className={`task-avatar unassigned ${small ? 'small' : ''}`} title="Noch niemand zuständig" role="img" aria-label="Noch niemand zuständig"><Icon name="person" size={small ? 14 : 16} /></span>;
+  return <span className={`task-avatar ${small ? 'small' : ''}`} title={name} role="img" aria-label={`Zuständig: ${name}`}>{initials(name)}</span>;
 }
 function PrioMark({ p }: { p: TaskPriority }) {
   if (p === 'normal') return null;

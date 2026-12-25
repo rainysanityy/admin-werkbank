@@ -5,6 +5,7 @@ import type { SealRightState, SealState, TotpAccount, VaultLockState } from '../
 import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime } from '../util/format';
+import { useWindowTitle } from '../util/pageTitle';
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
@@ -40,16 +41,6 @@ function CodeInput({ value, onChange, onSubmit, busy, label, focusKey }: { value
   );
 }
 
-/** Eigener Fenstertitel, solange der Code abgefragt wird – KeePass ordnet Auto-Type über den Fenstertitel zu. */
-function useWindowTitle(title: string) {
-  useEffect(() => {
-    const prefix = () => /^\(\d+\)\s*/.exec(document.title)?.[0] ?? ''; // Zähler der Glocke behalten
-    const prev = document.title.replace(/^\(\d+\)\s*/, '');
-    document.title = `${prefix()}${title}`;
-    return () => { document.title = `${prefix()}${prev}`; };
-  }, [title]);
-}
-
 /** Sperrbildschirm: Einrichtung (QR-Code) oder Entsperren mit TOTP-Code. */
 export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; onUnlocked: () => void }) {
   const snack = useSnackbar();
@@ -59,6 +50,7 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
+  // KeePass ordnet Auto-Type über den Fenstertitel zu: „Vault entsperren – Admin-Werkbank“ nicht ändern
   useWindowTitle(state.enrolled ? 'Vault entsperren – Admin-Werkbank' : 'Vault-Code einrichten – Admin-Werkbank');
 
   const startSetup = async () => {

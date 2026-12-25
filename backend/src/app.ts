@@ -109,7 +109,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     // Genau ein vertrauenswürdiger Hop: der Reverse Proxy
     trustProxy: (_address: string, hop: number) => hop === 0,
     bodyLimit: 64 * 1024,
-    maxParamLength: 100,
+    routerOptions: { maxParamLength: 100 },
     genReqId: (req) => {
       const h = req.headers['x-request-id'];
       return typeof h === 'string' && REQUEST_ID.test(h) ? h : randomUUID();

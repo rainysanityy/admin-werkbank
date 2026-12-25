@@ -508,7 +508,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
       {list.length ? (
         <div className="table-wrap">
           <table className="data stock-table">
-            <thead><tr><th>Kategorie</th><th>Artikel</th><th className="num">Auf Lager</th><th className="num">Ausgegeben</th><th className="num">Mindestbestand</th><th>Reicht noch</th><th>Lagerort</th><th aria-label="Aktionen" /></tr></thead>
+            <thead><tr><th>Kategorie</th><th>Artikel</th><th className="num">Auf Lager</th><th className="num">Ausgegeben</th><th className="num">Mindestbestand</th><th>Reicht noch</th><th>Lagerort</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
             <tbody>
               {list.map((a) => (
                 <tr key={a.id} className="clickable" onClick={() => setEdit(a)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setEdit(a); }}>
