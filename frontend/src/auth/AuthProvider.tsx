@@ -7,8 +7,8 @@ import { initKeycloak, keycloak, loadRuntimeConfig, logout } from './keycloak';
 
 export type PageId = 'aufgaben' | 'uptime' | 'server' | 'lager' | 'doku' | 'zertifikate' | 'onboarding' | 'besprechungen' | 'anwesenheit' | 'offboarding';
 export type PageLevel = 'read' | 'write';
-/** Dienststelle, deren Lager, Server und Uptime die Person sieht; write = dort auch ändern */
-export interface Site { id: string; name: string; active: boolean; write: boolean }
+/** Dienststelle, deren Lager, Server und Uptime die Person sieht; write = dort auch ändern, main = Haupt-Dienststelle */
+export interface Site { id: string; name: string; active: boolean; write: boolean; main?: boolean }
 export interface Me {
   sub: string; username: string; name: string; email: string | null; version: string; role: 'admin' | 'uhd' | 'lead' | 'extern';
   /** Freigegebene Seiten (Rollenverwaltung); Admins: alle mit „write“ */

@@ -1,33 +1,39 @@
 /**
  * Bereiche je Dienststelle (Lager, Server, Uptime, Zertifikate): welche Dienststellen die Person sieht, welche gerade gewählt ist
- * und wo sie etwas ändern darf. Die Auswahl gilt für alle diese Bereiche und bleibt bis zum Schließen des Browser-Tabs erhalten.
+ * und wo sie etwas ändern darf. Vorgabe ist immer die eigene Dienststelle. Eine andere Auswahl oder „Alle“ gilt für alle diese Bereiche,
+ * bis die Werkbank neu geladen wird. Hinweise der Glocke, Suchtreffer und Direktlinks auf einen Eintrag zeigen alle (util/ownSite.ts).
  * Was jemand wirklich sehen und ändern darf, prüft das Backend.
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { pageLevel, useAuth, type PageId, type Site } from '../auth/AuthProvider';
+import { jumpsToEntry, ownSite } from '../util/ownSite';
 import { Icon } from './Icon';
 import { EmptyState } from './ui';
 
-const KEY = 'werkbank.dienststelle';
-const stored = () => { try { return sessionStorage.getItem(KEY) ?? ''; } catch { return ''; } };
-
-const PickCtx = createContext<{ picked: string; setSite: (id: string) => void } | null>(null);
+/** picked: null = nichts gewählt (eigene Dienststelle), '' = alle; jump = Sprung zu einem Eintrag, zeigt vorübergehend alle */
+const PickCtx = createContext<{ picked: string | null; jump: boolean; setSite: (id: string) => void } | null>(null);
 
 export function SitePickProvider({ children }: { children: ReactNode }) {
-  const [picked, setPicked] = useState(stored);
-  const value = useMemo(() => ({ picked, setSite: (id: string) => {
+  const [picked, setPicked] = useState<string | null>(null);
+  const loc = useLocation();
+  const [at, setAt] = useState(() => ({ loc, jump: jumpsToEntry(loc, null, false) }));
+  // Während des Renderns, damit die Zielseite nicht erst mit der falschen Dienststelle lädt
+  if (at.loc !== loc) setAt({ loc, jump: jumpsToEntry(loc, at.loc, at.jump) });
+  const { jump } = at;
+  const value = useMemo(() => ({ picked, jump, setSite: (id: string) => {
     setPicked(id);
-    try { sessionStorage.setItem(KEY, id); } catch { /* gilt dann nur bis zum Neuladen */ }
-  } }), [picked]);
+    setAt((x) => ({ ...x, jump: false }));
+  } }), [picked, jump]);
   return <PickCtx.Provider value={value}>{children}</PickCtx.Provider>;
 }
 
-/** Für Seiten, die immer genau eine Dienststelle zeigen (Abteilungs-Links, Anwesenheit, Vorlagen, CSV-Ersteller): die gewählte, sonst die erste eigene */
+/** Für Seiten, die immer genau eine Dienststelle zeigen (Abteilungs-Links, Anwesenheit, Vorlagen, CSV-Ersteller): die gewählte, sonst die eigene */
 export function useOneSite(): { sites: Site[]; cur: Site | undefined; setSite: (id: string) => void } {
   const ctx = useContext(PickCtx);
   if (!ctx) throw new Error('SitePickProvider fehlt');
   const sites = useAuth().me.sites ?? [];
-  return { sites, setSite: ctx.setSite, cur: sites.find((s) => s.id === ctx.picked) ?? sites.find((s) => s.write && s.active) ?? sites[0] };
+  return { sites, setSite: ctx.setSite, cur: sites.find((s) => s.id === ctx.picked) ?? ownSite(sites) };
 }
 
 export function OneSitePicker() {
@@ -63,15 +69,16 @@ export function useSites(page: PageId | null): SiteCtx {
   if (!ctx) throw new Error('SitePickProvider fehlt');
   const { me } = useAuth();
   const level = page === null || pageLevel(me, page) === 'write';
-  const { picked, setSite } = ctx;
+  const { picked, jump, setSite } = ctx;
   return useMemo(() => {
     const sites = me.sites ?? [];
-    const site = sites.some((s) => s.id === picked) ? picked : '';
+    // Bei nur einer sichtbaren gibt es nichts einzugrenzen
+    const site = jump || picked === '' || sites.length < 2 ? '' : (sites.find((s) => s.id === picked) ?? ownSite(sites))?.id ?? '';
     const targets = level ? sites.filter((s) => s.write && s.active) : [];
     return { sites, site, setSite, query: site ? { site } : {} as Record<string, string>, showSite: !site && sites.length > 1,
       canEdit: (id: string | undefined) => level && sites.some((s) => s.id === id && s.write),
       targets, canCreate: site ? targets.some((s) => s.id === site) : targets.length > 0 };
-  }, [me.sites, picked, setSite, level]);
+  }, [me.sites, picked, jump, setSite, level]);
 }
 
 /** Inhalt nur für zugeordnete Personen; alle anderen lesen, wer sie einträgt. */
@@ -110,5 +117,5 @@ export function SiteSelect({ page, id, value, onChange }: { page: PageId | null;
   );
 }
 
-/** Vorauswahl beim Anlegen: gewählte Dienststelle, sonst die erste eigene */
-export const defaultTarget = (c: SiteCtx): string => (c.targets.find((s) => s.id === c.site) ?? c.targets[0])?.id ?? '';
+/** Vorauswahl beim Anlegen: gewählte Dienststelle, sonst die eigene */
+export const defaultTarget = (c: SiteCtx): string => (c.targets.find((s) => s.id === c.site) ?? ownSite(c.targets))?.id ?? '';

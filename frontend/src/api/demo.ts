@@ -397,7 +397,7 @@ function seedHandovers() {
 /** Lager in der Demo: Haupt-Dienststelle sieht alle, bucht an den eigenen */
 /** Server, Netze und Monitore der sichtbaren bzw. gewählten Dienststelle */
 const ofSite = <T extends { site_id?: string }>(l: T[], site?: string | null) => l.filter((x) => (site ? x.site_id === site : demoSites().some((y) => y.id === x.site_id)));
-const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine }));
+const demoSites = () => SITES.filter((x) => !isNord || x.mine).map((x) => ({ id: x.id, name: x.name, active: x.active, write: isUhd ? x.members.some((p) => p.sub === 'demo-uhd') : x.mine, main: x.is_main }));
 setDemoAccount((['uhd', 'lead', 'extern', 'nord'] as const).find((x) => demoSearch.includes(x)) ?? 'admin');
 function stockArticles(): StockArticle[] {
   return ARTICLES.map((a) => {

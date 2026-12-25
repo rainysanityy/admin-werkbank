@@ -80,6 +80,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicht der Haupt-Dienststelle einsc
     const me = (await call('hugo', 'GET', '/api/me')).body;
     expect(me).toMatchObject({ main: false });
     expect(me.sites.find((s: Row) => s.id === A).write).toBe(false);
+    // Die Oberfläche zeigt damit zuerst die eigene Dienststelle
+    expect(me.sites.filter((s: Row) => s.main).map((s: Row) => s.id)).toEqual([H]);
     for (const p of ['/api/hosts', '/api/tasks', '/api/stock/articles', '/api/offboarding', '/api/patches', '/api/certs']) {
       expect({ p, s: (await call('hugo', 'GET', `${p}?site=${B}`)).status }).toEqual({ p, s: 403 });
       expect({ p, s: (await call('hugo', 'GET', `${p}?site=${A}`)).status }).toEqual({ p, s: 200 });

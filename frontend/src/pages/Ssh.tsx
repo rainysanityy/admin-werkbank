@@ -508,6 +508,7 @@ const isWin = (h: HostItem) => /windows/i.test(h.os);
 const sshDefaultSort = (a: HostItem, b: HostItem) => Number(isWin(a)) - Number(isWin(b)) || a.hostname.localeCompare(b.hostname);
 export function SshStart() {
   const mine = useConnectable();
+  const { canEdit } = useSites('server');
   const hosts = useApi(() => api.get<HostItem[]>('/api/hosts'), []);
   const sessions = useApi(() => api.get<SshSession[]>('/api/ssh/sessions'), []);
   const status = useApi(() => api.get<{ enabled: boolean; idleMinutes: number; maxHours: number }>('/api/ssh/status'), []);
@@ -519,10 +520,10 @@ export function SshStart() {
   const [agentFor, setAgentFor] = useState<string | null>(null);
   useEffect(() => {
     if (!reopen || !hosts.data) return;
-    const h = hosts.data.find((x) => x.id === reopen && mine(x));
+    const h = hosts.data.find((x) => x.id === reopen && canEdit(x.site_id));
     if (h) { setTarget(h); setAgentFor(params.get('agent') === '1' ? h.id : null); }
     setParams((p) => { p.delete('verbinden'); p.delete('agent'); return p; }, { replace: true });
-  }, [reopen, hosts.data, setParams, params, mine]);
+  }, [reopen, hosts.data, setParams, params, canEdit]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
   const recent = useMemo(() => {
