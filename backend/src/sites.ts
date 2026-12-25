@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { writeAudit } from './audit.js';
 import { mustUser, type AuthUser } from './auth.js';
 import type { DbClient } from './db.js';
-import { HttpError, uuid } from './util.js';
+import { HttpError, notFound, uuid } from './util.js';
 
 /**
  * Dienststellen und Sichtbarkeit im Vault.
@@ -73,8 +73,8 @@ function pickSite(sites: SiteRef[], wanted: string | undefined): string {
 type Person = { role: string; sub: string };
 const siteTable = (u: Person) => (u.role === 'admin' ? 'site_admins' : 'site_members') as 'site_admins' | 'site_members';
 
-/** Dienststellen, in deren Lager eine Person bucht: Admins über site_admins, alle anderen Rollen über site_members. */
-export const stockSites = (db: DbClient, u: Person): Promise<SiteRef[]> => mySites(db, u.sub, siteTable(u));
+/** Dienststellen, für die eine Person etwas ändern darf (Lager, Server, Uptime): Admins über site_admins, alle anderen Rollen über site_members. */
+export const assignedSites = (db: DbClient, u: Person): Promise<SiteRef[]> => mySites(db, u.sub, siteTable(u));
 
 /** Gehört die Person zur Haupt-Dienststelle? Dann darf sie Lager und Protokoll aller Dienststellen ansehen. */
 export async function isMainPerson(db: DbClient, u: Person): Promise<boolean> {
@@ -90,32 +90,54 @@ export async function seesAll(db: DbClient, u: Person): Promise<boolean> {
     && !(await db.query('SELECT 1 FROM site_admins a JOIN sites s ON s.id = a.site_id WHERE s.is_main LIMIT 1')).rowCount);
 }
 
-/** Dienststellen, deren Lager eine Person ansehen darf. write = dort auch buchen. */
+/** Dienststellen, deren Lager, Server und Uptime eine Person ansehen darf. write = dort auch ändern. */
 export async function visibleSites(db: DbClient, u: Person): Promise<(SiteRef & { write: boolean })[]> {
-  const own = await stockSites(db, u);
-  if (!(await isMainPerson(db, u))) return own.map((s) => ({ ...s, write: true }));
+  const own = await assignedSites(db, u);
+  if (!(await seesAll(db, u))) return own.map((s) => ({ ...s, write: true }));
   return (await db.query<SiteRef>('SELECT id, name, active FROM sites ORDER BY sort_order, lower(name)')).rows
     .map((s) => ({ ...s, write: own.some((o) => o.id === s.id) }));
 }
 
-/** Dienststellen für eine Lager-Anfrage: beim Lesen alle sichtbaren, sonst nur die eigenen; mit ?site=<id> nur dieser. */
-export async function stockScope(pool: pg.Pool, req: FastifyRequest): Promise<string[]> {
+/** Dienststellen für eine Anfrage: beim Lesen alle sichtbaren, sonst nur die eigenen; mit ?site=<id> nur dieser. */
+export async function siteScope(pool: pg.Pool, req: FastifyRequest): Promise<string[]> {
   const u = mustUser(req);
   const { site } = z.object({ site: uuid.optional() }).parse(req.query ?? {});
   if (u.role === 'admin') await claimFirstSites(pool, req, u);
-  const allowed = (await (req.method === 'GET' ? visibleSites(pool, u) : stockSites(pool, u))).map((s) => s.id);
+  const allowed = (await (req.method === 'GET' ? visibleSites(pool, u) : assignedSites(pool, u))).map((s) => s.id);
   if (!site) return allowed;
   if (!allowed.includes(site)) throw new HttpError(403, 'Dieser Dienststelle sind Sie nicht zugeordnet.', 'site_forbidden');
   return [site];
 }
 
-/** Dienststelle für etwas Neues im Lager oder als Ziel einer Umlagerung: eigene und aktive Dienststelle. */
-export const siteForStock = async (db: DbClient, u: Person, wanted: string | undefined): Promise<string> =>
-  pickSite(await stockSites(db, u), wanted);
+/** Dienststelle für etwas Neues oder als neues Ziel für Vorhandenes: eigene und aktive Dienststelle. */
+export const siteForNew = async (db: DbClient, u: Person, wanted: string | undefined): Promise<string> =>
+  pickSite(await assignedSites(db, u), wanted);
+
+/**
+ * Dienststelle eines Eintrags, geprüft für die Anfrage: nicht sichtbar → 404 (wie nicht vorhanden),
+ * sichtbar, aber bei einer Änderung nicht zugeordnet → 403.
+ */
+export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'hosts' | 'subnets' | 'monitors' | 'maintenance_windows', id: string): Promise<string> {
+  const site = (await pool.query<{ site_id: string }>(`SELECT site_id FROM ${table} WHERE id = $1`, [id])).rows[0]?.site_id;
+  const hit = site ? (await visibleSites(pool, mustUser(req))).find((s) => s.id === site) : undefined;
+  if (!site || !hit) throw notFound();
+  if (req.method !== 'GET' && !hit.write) throw new HttpError(403, `Ändern können hier nur Personen, die bei ${hit.name} eingetragen sind.`, 'site_forbidden');
+  return site;
+}
+
+/**
+ * Darf ein Eintrag der Dienststelle `site` auf diesen Server verweisen? Nur auf eigene Server; die Haupt-Dienststelle auf alle.
+ * Sonst stünde der Name eines fremden Servers am Eintrag.
+ */
+export async function assertHostLink(db: DbClient, host: string | null, site: string): Promise<void> {
+  if (host && !(await db.query('SELECT 1 FROM hosts h WHERE h.id = $1 AND (h.site_id = $2 OR EXISTS (SELECT 1 FROM sites s WHERE s.id = $2 AND s.is_main))', [host, site])).rowCount) {
+    throw new HttpError(400, 'Dieser Server gehört zu einer anderen Dienststelle.', 'host_site');
+  }
+}
 
 /** Zielgruppen der Glocke für Lager-Hinweise. Nur aufrufen, wenn die Rolle das Lager sehen darf. */
 export const stockAudiences = async (db: DbClient, u: Person): Promise<string[]> =>
-  (await stockSites(db, u)).map((s) => `stock:${s.id}`);
+  (await assignedSites(db, u)).map((s) => `stock:${s.id}`);
 
 /** Anzeige statt des Namens, wenn etwas zu einer Dienststelle gehört, die die Person nicht sehen darf. */
 export const HIDDEN = 'Eintrag einer anderen Dienststelle';

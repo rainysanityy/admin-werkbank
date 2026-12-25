@@ -7,7 +7,7 @@ import { parsePkcs12, P12Error } from '../pkcs12.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { claimLegacyRdpCredentials, claimLegacySshKeys } from '../sshOwner.js';
-import { canSeeItem, claimFirstSites, siteForNewItem, vaultVisible } from '../sites.js';
+import { assertHostLink, canSeeItem, claimFirstSites, siteForNewItem, vaultVisible } from '../sites.js';
 import { assertUnlocked } from './vaultLock.js';
 import { registerShareAdminRoutes } from './shares.js';
 import { registerTransferRoutes } from './vaultTransfers.js';
@@ -118,7 +118,11 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   app.post('/api/vault', { bodyLimit: 256 * 1024 }, async (req, reply) => {
     const b = createBody.parse(req.body);
     await claimFirstSites(pool, req, req.user!);
-    const siteId = await siteForNewItem(pool, req.user!.sub, b.site_id);
+    // Ohne Angabe: Dienststelle des gewählten Servers, wenn die Person dort zugeordnet ist, sonst ihre erste
+    const hostSite = b.site_id || !b.host_id ? undefined
+      : (await pool.query<{ site_id: string }>('SELECT h.site_id FROM hosts h JOIN site_admins a ON a.site_id = h.site_id AND a.sub = $2 WHERE h.id = $1', [b.host_id, req.user!.sub])).rows[0]?.site_id;
+    const siteId = await siteForNewItem(pool, req.user!.sub, b.site_id ?? hostSite);
+    await assertHostLink(pool, b.host_id, siteId);
     const { meta, pem } = extractCert(b);
     const secret: Record<string, string> = {};
     for (const key of SECRET_KEYS) { const v = b.secret[key]; if (v) secret[key] = v; }
@@ -216,9 +220,10 @@ export async function vaultRoutes(app: FastifyInstance, opts: { pool: pg.Pool; c
   app.put('/api/vault/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const b = metaBody.parse(req.body);
-    const cur = (await pool.query<{ kind: string; name: string; username: string; url: string; description: string; host_id: string | null; tags: string[] }>(
-      'SELECT kind, name, username, url, description, host_id, tags FROM vault_items WHERE id = $1', [id])).rows[0];
+    const cur = (await pool.query<{ kind: string; name: string; username: string; url: string; description: string; host_id: string | null; tags: string[]; site_id: string }>(
+      'SELECT kind, name, username, url, description, host_id, tags, site_id FROM vault_items WHERE id = $1', [id])).rows[0];
     if (!cur) throw notFound();
+    if (b.host_id !== cur.host_id) await assertHostLink(pool, b.host_id, cur.site_id);
     if (b.password !== undefined && cur.kind !== 'password') throw new HttpError(400, 'Ein Kennwort gibt es nur bei Einträgen der Art Kennwort', 'vault_secret_kind');
     if (b.text !== undefined && cur.kind !== 'note') throw new HttpError(400, 'Einen Inhalt gibt es nur bei Notizen', 'vault_secret_kind');
     const newSecret = b.password !== undefined ? { field: 'password', value: b.password } : b.text !== undefined ? { field: 'text', value: b.text } : null;

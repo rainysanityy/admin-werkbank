@@ -1,4 +1,4 @@
-import { useCanEdit } from '../auth/AuthProvider';
+import { useSites } from '../components/sites';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -20,11 +20,12 @@ export default function MonitorDetail() {
   useDetailTitle(data?.monitor.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
-  const canEdit = useCanEdit('uptime');
+  const sites = useSites('uptime');
 
   if (error) return <ErrorBanner error={error} />;
   if (!data) return <PageLoader />;
   const m = data.monitor;
+  const canEdit = sites.canEdit(m.site_id);
   const certDays = daysUntil(m.cert_expires_at);
 
   const checkNow = async () => {
@@ -99,6 +100,7 @@ export default function MonitorDetail() {
           <div className="card stack">
             <h2 className="title-m mt-0 mb-0">Einstellungen</h2>
             <dl className="kv">
+              {sites.sites.length > 1 ? <><dt>Dienststelle</dt><dd>{m.site_name}</dd></> : null}
               <dt>Intervall</dt><dd>{m.interval_s < 60 ? `${m.interval_s} s` : `${m.interval_s / 60} min`}</dd>
               <dt>Timeout</dt><dd>{m.timeout_ms / 1000} s</dd>
               <dt>Ausfall nach</dt><dd>{m.fail_threshold} Fehlschlag/-schlägen</dd>

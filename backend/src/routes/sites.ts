@@ -60,6 +60,8 @@ export async function siteRoutes(app: FastifyInstance, opts: { pool: pg.Pool }):
                 (SELECT coalesce(json_agg(json_build_object('sub', a.sub, 'name', coalesce(p.name, 'Unbekanntes Konto'), 'username', coalesce(p.username, ''),
                           'added_by', a.added_by, 'added_at', a.added_at) ORDER BY lower(p.name)), '[]'::json)
                    FROM site_admins a LEFT JOIN werkbank_people p ON p.sub = a.sub WHERE a.site_id = s.id) AS admins,
+                (SELECT count(*)::int FROM hosts h WHERE h.site_id = s.id) AS hosts,
+                (SELECT count(*)::int FROM monitors m WHERE m.site_id = s.id AND m.enabled AND m.status IN ('down','warn')) AS down,
                 (SELECT count(*)::int FROM stock_articles k WHERE k.site_id = s.id) AS articles,
                 (SELECT count(*)::int FROM (${LOW_STOCK_SQL}) l WHERE l.site_id = s.id AND l.available < l.min_stock) AS low,
                 (SELECT count(*)::int FROM stock_devices d JOIN stock_articles k ON k.id = d.article_id WHERE k.site_id = s.id AND d.status = 'issued') AS lent,

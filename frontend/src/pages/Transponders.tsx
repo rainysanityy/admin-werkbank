@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import type { PersonPick } from '../api/types';
-import { defaultTarget, SiteSelect, useStockSite } from './stockSite';
+import { defaultTarget, SiteSelect, useSites } from '../components/sites';
 import { EMPTY_PERSON, PersonPicker } from './StockPeople';
 
 export const T_STATUS: Record<TransponderStatus, { label: string; tone: string; icon: string }> = {
@@ -40,7 +40,7 @@ const ACTIONS: Record<Action, { label: string; icon: string; from: TransponderSt
 const today = () => new Date().toISOString().slice(0, 10);
 
 function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
-  const sites = useStockSite();
+  const sites = useSites('lager');
   const [siteId, setSiteId] = useState(() => defaultTarget(sites));
   const [numbers, setNumbers] = useState('');
   const [kind, setKind] = useState<Transponder['kind']>('transponder');
@@ -54,7 +54,7 @@ function NewDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => v
           onClick={() => void save(() => api.post('/api/stock/transponders', { numbers: list, kind, profile: profile.trim(), site_id: siteId || undefined }), `${list.length} erfasst`, () => { setNumbers(''); onSaved(); })}>
           {list.length > 1 ? `${list.length} erfassen` : 'Erfassen'}</button></>}>
       <ErrorBanner error={error} />
-      <SiteSelect id="tp-site" value={siteId} onChange={setSiteId} />
+      <SiteSelect page="lager" id="tp-site" value={siteId} onChange={setSiteId} />
       <div className="field"><label htmlFor="tp-nums">Nummern <span className="req">*</span></label>
         <textarea id="tp-nums" className="textarea mono" rows={5} value={numbers} onChange={(e) => setNumbers(e.target.value)} placeholder={'T-0142\nT-0143\nT-0144'} autoFocus />
         <span className="body-s muted">Eine Nummer je Zeile (wie auf dem Transponder aufgedruckt) – so lässt sich eine ganze Lieferung auf einmal erfassen.</span></div>
@@ -108,7 +108,7 @@ function ActionDialog({ t, action, onClose, onSaved }: { t: Transponder; action:
 }
 
 function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onClose: () => void; onAction: (a: Action) => void; onChanged: () => void }) {
-  const sites = useStockSite();
+  const sites = useSites('lager');
   const canEdit = sites.canEdit(t.site_id);
   const [siteId, setSiteId] = useState(t.site_id);
   const { me } = useAuth();
@@ -139,7 +139,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
           <div className="field"><label htmlFor="td-num">Nummer</label><input id="td-num" className="input mono" maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></div>
           <div className="field"><label htmlFor="td-kind">Art</label><select id="td-kind" className="select" value={kind} onChange={(e) => setKind(e.target.value as Transponder['kind'])}>
             {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-          <SiteSelect id="td-site" value={siteId} onChange={setSiteId} />
+          <SiteSelect page="lager" id="td-site" value={siteId} onChange={setSiteId} />
           <div className="field span-2"><label htmlFor="td-prof">Schließprofil / Bereiche</label><input id="td-prof" className="input" maxLength={200} value={profile} onChange={(e) => setProfile(e.target.value)} /></div>
           <div className="field span-2"><label htmlFor="td-notes">Notizen</label><textarea id="td-notes" className="textarea" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
         </div>
@@ -181,7 +181,7 @@ function DetailDialog({ t, onClose, onAction, onChanged }: { t: Transponder; onC
 const csvCell = (v: string) => (/[;"\n\r]/.test(v) || /^[=+\-@]/.test(v) ? `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"` : v);
 
 export default function Transponders() {
-  const { site, query, showSite, canEdit: canEditAt, targets, canCreate } = useStockSite();
+  const { site, query, showSite, canEdit: canEditAt, targets, canCreate } = useSites('lager');
   const canEdit = targets.length > 0;
   const { data, error, loading, reload } = useApi(() => api.get<Transponder[]>('/api/stock/transponders', query), [site]);
   const [params] = useSearchParams();

@@ -1,11 +1,12 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { HOST_RE } from '../checks.js';
 import { checkAndStore, MONITOR_COLUMNS } from '../monitorRunner.js';
-import { vaultVisible } from '../sites.js';
-import { line, notFound, text, uuid } from '../util.js';
+import { requireSite, siteForNew, siteScope, vaultVisible } from '../sites.js';
+import { mustUser } from '../auth.js';
+import { HttpError, line, notFound, text, uuid } from '../util.js';
 
 const monitorBody = z.object({
   name: line(1, 120),
@@ -23,6 +24,8 @@ const monitorBody = z.object({
   enabled: z.boolean().default(true),
   notes: text(0, 2000).default(''),
   host_id: uuid.nullable().default(null),
+  // Dienststelle; mit Server immer die des Servers, beim Ändern ohne Angabe unverändert
+  site_id: uuid.optional(),
   // Öffentliche Statusseite: leer = nicht öffentlich
   public_name: line(0, 80).nullable().default(null).transform((v) => (v ? v : null)),
   public_group: line(0, 60).default(''),
@@ -42,7 +45,8 @@ type MonitorBody = z.infer<typeof monitorBody>;
 
 const LIST_SQL = `
   SELECT m.id, m.name, m.group_name, m.kind, m.target, m.port, m.interval_s, m.enabled, m.status, m.status_since,
-         m.last_checked_at, m.last_message, m.last_latency_ms, m.cert_expires_at, m.host_id, m.public_name, m.public_group, h.hostname AS host_name,
+         m.last_checked_at, m.last_message, m.last_latency_ms, m.cert_expires_at, m.host_id, m.public_name, m.public_group, h.hostname AS host_name, m.site_id,
+         (SELECT x.name FROM sites x WHERE x.id = m.site_id) AS site_name,
          (SELECT round(100.0 * count(*) FILTER (WHERE c.ok) / NULLIF(count(*),0), 2)
             FROM monitor_checks c WHERE c.monitor_id = m.id AND NOT c.maint AND c.ts > now() - interval '24 hours') AS uptime_24h,
          (SELECT coalesce(json_agg(json_build_array(s.status, s.latency_ms) ORDER BY s.ts), '[]'::json)
@@ -52,31 +56,33 @@ const LIST_SQL = `
 export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool }): Promise<void> {
   const { pool } = opts;
 
-  app.get('/api/monitors', async () => {
-    const { rows } = await pool.query(`${LIST_SQL} ORDER BY m.group_name, lower(m.name)`);
+  app.get('/api/monitors', async (req) => {
+    const { rows } = await pool.query(`${LIST_SQL} WHERE m.site_id = ANY($1::uuid[]) ORDER BY m.group_name, lower(m.name)`, [await siteScope(pool, req)]);
     return rows;
   });
 
   app.get('/api/dashboard', async (req) => {
+    const sites = await siteScope(pool, req);
     // Vault-Metadaten (Zertifikatsnamen) nur für Admins
     const vaultSql = req.user?.role === 'admin' ? `UNION ALL
-                    SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND ${vaultVisible('$1')}` : '';
+                    SELECT 'vault', v.id, v.name, v.cert_not_after FROM vault_items v WHERE v.cert_not_after IS NOT NULL AND v.site_id = ANY($1::uuid[]) AND ${vaultVisible('$2')}` : '';
     const [monitors, events, certs] = await Promise.all([
-      pool.query(`${LIST_SQL} ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END, m.group_name, lower(m.name)`),
+      pool.query(`${LIST_SQL} WHERE m.site_id = ANY($1::uuid[]) ORDER BY CASE m.status WHEN 'down' THEN 0 WHEN 'warn' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END, m.group_name, lower(m.name)`, [sites]),
       pool.query(`SELECT e.id, e.ts, e.from_status, e.to_status, e.message, m.id AS monitor_id, m.name
-                    FROM monitor_events e JOIN monitors m ON m.id = e.monitor_id ORDER BY e.ts DESC LIMIT 15`),
+                    FROM monitor_events e JOIN monitors m ON m.id = e.monitor_id WHERE m.site_id = ANY($1::uuid[]) ORDER BY e.ts DESC LIMIT 15`, [sites]),
       // ablaufende Zertifikate: aus Monitoren (live gesehen) und aus dem Vault
       pool.query(`SELECT * FROM (
-                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled
+                    SELECT 'monitor' AS source, id, name, cert_expires_at AS not_after FROM monitors WHERE cert_expires_at IS NOT NULL AND enabled AND site_id = ANY($1::uuid[])
                     ${vaultSql}) x
-                   WHERE not_after < now() + interval '60 days' ORDER BY not_after LIMIT 20`, vaultSql ? [req.user!.sub] : []),
+                   WHERE not_after < now() + interval '60 days' ORDER BY not_after LIMIT 20`, vaultSql ? [sites, req.user!.sub] : [sites]),
     ]);
     return { monitors: monitors.rows, events: events.rows, expiringCerts: certs.rows };
   });
 
   app.get('/api/monitors/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
-    const m = await pool.query('SELECT * FROM monitors WHERE id = $1', [id]);
+    await requireSite(pool, req, 'monitors', id);
+    const m = await pool.query('SELECT m.*, s.name AS site_name FROM monitors m JOIN sites s ON s.id = m.site_id WHERE m.id = $1', [id]);
     if (!m.rows[0]) throw notFound();
     const [stats, daily, series, events, checks] = await Promise.all([
       pool.query(`SELECT
@@ -101,21 +107,30 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
   const values = (b: MonitorBody) => [b.name, b.group_name, b.kind, b.target, b.kind === 'ping' || b.kind === 'http' ? null : b.port,
     b.interval_s, b.timeout_ms, b.fail_threshold, b.expect_status, b.keyword, b.verify_tls, b.cert_warn_days, b.enabled, b.notes, b.host_id, b.public_name, b.public_group];
 
-  // Ob ein Dienst auf der öffentlichen Statusseite erscheint, entscheiden nur Admins
-  const publicFields = async (req: { user?: { role: string } | null }, b: MonitorBody, id: string | null): Promise<MonitorBody> => {
-    if (req.user?.role === 'admin') return b;
+  // Ob ein Dienst auf der öffentlichen Statusseite erscheint, entscheiden nur Admins der Haupt-Dienststelle
+  const publicFields = async (req: { user?: { role: string; main: boolean } | null }, b: MonitorBody, id: string | null): Promise<MonitorBody> => {
+    if (req.user?.role === 'admin' && req.user.main) return b;
     if (!id) return { ...b, public_name: null };
     const { rows } = await pool.query<{ public_name: string | null; public_group: string }>('SELECT public_name, public_group FROM monitors WHERE id = $1', [id]);
     return rows[0] ? { ...b, public_name: rows[0].public_name, public_group: rows[0].public_group } as MonitorBody : b;
   };
 
+  /** Dienststelle eines Monitors: mit Server die des Servers, sonst die gewünschte. Neue Ziele nur eigene Dienststellen. */
+  const siteOf = async (req: FastifyRequest, b: MonitorBody, cur: string | null): Promise<string> => {
+    const host = b.host_id ? (await pool.query<{ site_id: string }>('SELECT site_id FROM hosts WHERE id = $1 AND site_id = ANY($2::uuid[])', [b.host_id, await siteScope(pool, req)])).rows[0]?.site_id : undefined;
+    if (b.host_id && !host) throw new HttpError(400, 'Den Server gibt es nicht (mehr), oder er gehört zu einer anderen Dienststelle.', 'monitor_host');
+    const wanted = host ?? b.site_id;
+    return cur && (!wanted || wanted === cur) ? cur : siteForNew(pool, mustUser(req), wanted);
+  };
+
   app.post('/api/monitors', async (req, reply) => {
     const b = await publicFields(req, monitorBody.parse(req.body), null);
+    const site = await siteOf(req, b, null);
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO monitors (name, group_name, kind, target, port, interval_s, timeout_ms, fail_threshold, expect_status, keyword,
-                             verify_tls, cert_warn_days, enabled, notes, host_id, public_name, public_group, created_by, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $13 THEN 'pending' ELSE 'paused' END) RETURNING id`,
-      [...values(b), req.user!.username],
+                             verify_tls, cert_warn_days, enabled, notes, host_id, public_name, public_group, created_by, site_id, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, CASE WHEN $13 THEN 'pending' ELSE 'paused' END) RETURNING id`,
+      [...values(b), req.user!.username, site],
     );
     await writeAudit(pool, req, { action: 'monitor.create', entityType: 'monitor', entityId: rows[0]!.id, details: { name: b.name, kind: b.kind, target: b.target } });
     reply.code(201);
@@ -124,14 +139,16 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
 
   app.put('/api/monitors/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    const cur = await requireSite(pool, req, 'monitors', id);
     const b = await publicFields(req, monitorBody.parse(req.body), id);
+    const site = await siteOf(req, b, cur);
     const r = await pool.query(
       `UPDATE monitors SET name=$1, group_name=$2, kind=$3, target=$4, port=$5, interval_s=$6, timeout_ms=$7, fail_threshold=$8,
               expect_status=$9, keyword=$10, verify_tls=$11, cert_warn_days=$12, enabled=$13, notes=$14, host_id=$15, public_name=$16, public_group=$17, updated_at=now(),
               status = CASE WHEN NOT $13 THEN 'paused' WHEN status = 'paused' THEN 'pending' ELSE status END,
-              last_checked_at = NULL, fail_count = 0
+              last_checked_at = NULL, fail_count = 0, site_id = $19
         WHERE id = $18`,
-      [...values(b), id],
+      [...values(b), id, site],
     );
     if (!r.rowCount) throw notFound();
     await writeAudit(pool, req, { action: 'monitor.update', entityType: 'monitor', entityId: id, details: { name: b.name, kind: b.kind, target: b.target, enabled: b.enabled, public: b.public_name } });
@@ -140,15 +157,17 @@ export async function monitorRoutes(app: FastifyInstance, opts: { pool: pg.Pool 
 
   app.delete('/api/monitors/:id', async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    const siteId = await requireSite(pool, req, 'monitors', id);
     const r = await pool.query<{ name: string }>('DELETE FROM monitors WHERE id = $1 RETURNING name', [id]);
     if (!r.rows[0]) throw notFound();
-    await writeAudit(pool, req, { action: 'monitor.delete', entityType: 'monitor', entityId: id, details: { name: r.rows[0].name } });
+    await writeAudit(pool, req, { action: 'monitor.delete', entityType: 'monitor', entityId: id, siteId, details: { name: r.rows[0].name } });
     return { ok: true };
   });
 
   // Sofort prüfen (zählt wie eine geplante Prüfung)
   app.post('/api/monitors/:id/check', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
+    await requireSite(pool, req, 'monitors', id);
     const { rows } = await pool.query(`UPDATE monitors SET last_checked_at = now() WHERE id = $1 RETURNING ${MONITOR_COLUMNS}`, [id]);
     if (!rows[0]) throw notFound();
     return checkAndStore(pool, rows[0]);

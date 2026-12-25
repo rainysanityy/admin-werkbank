@@ -152,6 +152,9 @@ export default function App() {
             <Route path="/links" element={<Links />} />
             <Route path="/infrastruktur" element={<Infrastructure />} />
             {stockRoutes}
+            {uptimeRoutes}
+            {serverRoutes}
+            <Route path="/zertifikate" element={<Certificates />} />
             <Route path="/vault" element={<Vault />} />
             <Route path="/tresor" element={<TresorRedirect />} />
             <Route path="/werkzeuge" element={<Tools />} />
