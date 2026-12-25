@@ -364,10 +364,10 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     await pool.query('DELETE FROM site_admins WHERE site_id = $1', [site]);
   });
 
-  it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die noch nicht je Dienststelle getrennt ist', async () => {
-    const routes: string[] = ['/api/whiteboards',
-      '/api/recordings', '/api/recordings/retention', '/api/access-reviews', '/api/admin/tls',
-      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/onboarding', '/api/offboarding', '/api/tools/csv', '/api/vault/openbao', '/api/vault/../offboarding', '/api/vault/%2e%2e/offboarding', '/api//offboarding', '/api/docs/../offboarding', '/api/docs/%2e%2e/offboarding', '/api/gibt-es-nicht'];
+  it('Wer nicht zur Haupt-Dienststelle gehört, kommt an keine Seite, die die ganze Werkbank betrifft', async () => {
+    const routes: string[] = ['/api/recordings', '/api/recordings/retention', '/api/access-reviews', '/api/admin/tls', '/api/tools/permissions',
+      '/api/admin/users', '/api/admin/roles', '/api/admin/hardening', '/api/admin/cert-rollouts', '/api/vault/openbao', '/api/vault/../admin/users', '/api/vault/%2e%2e/admin/users',
+      '/api//admin/users', '/api/docs/../admin/users', '/api/docs/%2e%2e/admin/users', '/api/gibt-es-nicht'];
     for (const url of routes) for (const who of ['ben', 'cora']) expect({ url, status: (await call(who, 'GET', url)).status }).toEqual({ url, status: 403 });
     expect((await call('gina', 'GET', '/api/hosts')).status).toBe(200);
     await pool.query(`INSERT INTO hosts (hostname, ip, kind) VALUES ($1, '10.98.0.9', 'vm')`, [`geheim-${tag}`]);

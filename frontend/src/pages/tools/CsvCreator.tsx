@@ -1,24 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client';
 import { Icon } from '../../components/Icon';
+import { OneSitePicker, SiteRequired, useOneSite } from '../../components/sites';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSaver, useSnackbar } from '../../components/ui';
 
 interface Address { id: string; name: string; email: string }
 interface Settings { fields: string[]; delimiter: string; lineEnding: 'crlf' | 'lf' }
-interface Data { addresses: Address[]; settings: Settings; configured: boolean; locked?: boolean; lockedMessage?: string; canEdit?: boolean }
+interface Data { addresses: Address[]; settings: Settings; configured: boolean; locked?: boolean; lockedMessage?: string; canEdit?: boolean; canUse?: boolean }
 
 /**
  * Nachbau des PowerShell-Skripts „CSV-Ersteller“: Adressen auswählen, je Adresse eine Zeile
  * „E-Mail;Feld1;Feld2;…“, UTF-8 ohne BOM, Dateiname = Zeitstempel. Die festen Felder sind einstellbar
- * und stehen nicht im Code.
+ * und stehen nicht im Code. Adressliste und Felder gehören zu einer Dienststelle.
  */
 export default function CsvCreator() {
   const snack = useSnackbar();
-  const { data, error, loading, reload } = useApi(() => api.get<Data>('/api/tools/csv'), []);
+  const { cur } = useOneSite();
+  const at = `?site=${cur?.id ?? ''}`;
+  const { data, error, loading, reload } = useApi(() => api.get<Data>('/api/tools/csv', { site: cur?.id }), [cur?.id]);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  useEffect(() => { setSel(new Set()); }, [cur?.id]);
+  const canUse = data?.canUse !== false;
 
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
@@ -34,17 +39,19 @@ export default function CsvCreator() {
       const d = new Date(), pad = (n: number) => String(n).padStart(2, '0');
       // Name wie beim Skript (JJJJMMTT-HHMMSS.csv); im Betrieb liefert ihn der Server
       const fallback = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.csv`;
-      await api.downloadPost('/api/tools/csv/export', { ids: [...sel] }, fallback);
+      await api.downloadPost(`/api/tools/csv/export${at}`, { ids: [...sel] }, fallback);
       snack(`CSV mit ${sel.size} Zeile${sel.size === 1 ? '' : 'n'} erstellt`);
     } catch (e) { snack((e as Error).message, true); }
   };
 
   return (
+    <SiteRequired>
     <div className="stack">
+      <OneSitePicker />
       <div className="row between">
         <p className="body-m muted mt-0">Postfächer auswählen. Je Auswahl entsteht eine Zeile im Format für das Card-Management-Tool, Dateiname ist die aktuelle Uhrzeit.</p>
         <div className="row">
-          <button className="btn outlined" onClick={() => setImportOpen(true)}><Icon name="upload" size={20} /> Adressliste importieren</button>
+          {canUse ? <button className="btn outlined" onClick={() => setImportOpen(true)}><Icon name="upload" size={20} /> Adressliste importieren</button> : null}
           {data?.canEdit !== false ? <button className="btn outlined" disabled={data?.locked} onClick={() => setSettingsOpen(true)}><Icon name="settings" size={20} /> Felder</button> : null}
         </div>
       </div>
@@ -52,7 +59,7 @@ export default function CsvCreator() {
       {data?.locked ? (
         <div className="banner tone-error" role="alert"><Icon name="lock" /><div>Die festen Felder liegen verschlüsselt im Vault. {data.lockedMessage ?? 'Der Vault ist nicht verfügbar.'} Bis dahin ist der Export gesperrt.</div></div>
       ) : data && !data.configured ? (
-        <div className="banner tone-warning"><Icon name="warning" /><div>Die festen Felder hinter der E-Mail-Adresse sind noch nicht eingestellt. Bitte unter <strong>Felder</strong> hinterlegen.</div></div>
+        <div className="banner tone-warning"><Icon name="warning" /><div>Die festen Felder hinter der E-Mail-Adresse sind noch nicht eingestellt. {data.canEdit !== false ? <>Bitte unter <strong>Felder</strong> hinterlegen.</> : 'Das macht eine Admin-Person dieser Dienststelle.'}</div></div>
       ) : null}
       {loading && !data ? <ListSkeleton /> : null}
       {data ? (
@@ -81,20 +88,21 @@ export default function CsvCreator() {
               <pre className="code-out wrap">{preview.length ? preview.join('\n') : '– noch nichts ausgewählt –'}</pre>
               <p className="body-s muted mt-0">UTF-8 ohne BOM, Zeilenende {s?.lineEnding === 'lf' ? 'LF' : 'CRLF (Windows)'}, ohne Kopfzeile.</p>
               <div className="row">
-                <button className="btn filled" disabled={sel.size === 0 || !data.configured} onClick={() => void exportCsv()}><Icon name="download" size={20} /> CSV erstellen</button>
+                <button className="btn filled" disabled={sel.size === 0 || !data.configured || !canUse} onClick={() => void exportCsv()}><Icon name="download" size={20} /> CSV erstellen</button>
                 <button className="btn text" disabled={sel.size === 0} onClick={() => setSel(new Set())}>Auswahl leeren</button>
               </div>
             </div>
           </aside>
         </div>
       ) : null}
-      {s ? <SettingsDialog open={settingsOpen} settings={s} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); reload(); }} /> : null}
-      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); setSel(new Set()); reload(); }} />
+      {s ? <SettingsDialog key={cur?.id} at={at} open={settingsOpen} settings={s} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); reload(); }} /> : null}
+      <ImportDialog at={at} open={importOpen} onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); setSel(new Set()); reload(); }} />
     </div>
+    </SiteRequired>
   );
 }
 
-function SettingsDialog({ open, settings, onClose, onSaved }: { open: boolean; settings: Settings; onClose: () => void; onSaved: () => void }) {
+function SettingsDialog({ at, open, settings, onClose, onSaved }: { at: string; open: boolean; settings: Settings; onClose: () => void; onSaved: () => void }) {
   const [fields, setFields] = useState(settings.fields.join(';'));
   const [lineEnding, setLineEnding] = useState(settings.lineEnding);
   const { busy, error, save } = useSaver();
@@ -102,7 +110,7 @@ function SettingsDialog({ open, settings, onClose, onSaved }: { open: boolean; s
     <Dialog open={open} title="Feste Felder" onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy} onClick={() => void save(async () => {
-          await api.put('/api/tools/csv/settings', { fields: fields.split(';').map((f) => f.trim()), delimiter: ';', lineEnding });
+          await api.put(`/api/tools/csv/settings${at}`, { fields: fields.split(';').map((f) => f.trim()), delimiter: ';', lineEnding });
           onSaved();
         }, 'Einstellungen gespeichert')}>Speichern</button></>}>
       <ErrorBanner error={error} />
@@ -112,12 +120,12 @@ function SettingsDialog({ open, settings, onClose, onSaved }: { open: boolean; s
       <div className="field"><label htmlFor="csv-le">Zeilenende</label>
         <select id="csv-le" className="select" value={lineEnding} onChange={(e) => setLineEnding(e.target.value as 'crlf' | 'lf')}>
           <option value="crlf">CRLF (Windows, wie bisher)</option><option value="lf">LF (Linux)</option></select></div>
-      <p className="body-s muted">Ist eines der Felder ein Kennwort, steht es damit in der Datenbank der Werkbank und in jeder erzeugten CSV. Zugriff haben nur Werkbank-Admins, Änderungen werden protokolliert.</p>
+      <p className="body-s muted">Ist eines der Felder ein Kennwort, steht es damit in der Datenbank der Werkbank und in jeder erzeugten CSV. Zugriff haben nur Admins dieser Dienststelle, Änderungen werden protokolliert.</p>
     </Dialog>
   );
 }
 
-function ImportDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+function ImportDialog({ at, open, onClose, onSaved }: { at: string; open: boolean; onClose: () => void; onSaved: () => void }) {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<'replace' | 'merge'>('merge');
   const { busy, error, save } = useSaver();
@@ -125,7 +133,7 @@ function ImportDialog({ open, onClose, onSaved }: { open: boolean; onClose: () =
     <Dialog open={open} title="Adressliste importieren" onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !text.trim()} onClick={() => void save(async () => {
-          const r = await api.post<{ imported: number; skipped: number }>('/api/tools/csv/import', { csv: text, mode });
+          const r = await api.post<{ imported: number; skipped: number }>(`/api/tools/csv/import${at}`, { csv: text, mode });
           setText(''); onSaved();
           return r;
         }, 'Adressliste importiert')}>Importieren</button></>}>

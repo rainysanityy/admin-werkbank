@@ -85,9 +85,9 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
               AND ${vaultVisible('$2')}
             ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub]);
     }
-    if (u.main && (!tools || tools.includes('whiteboard'))) {
+    if (!tools || tools.includes('whiteboard')) {
       run(`SELECT 'whiteboard' AS type, id::text, name AS title, 'Whiteboard' AS subtitle, '/werkzeuge/whiteboard?tafel=' || id AS link
-             FROM whiteboards WHERE name ILIKE $1 ORDER BY updated_at DESC LIMIT ${PER_TYPE}`, [like]);
+             FROM whiteboards WHERE site_id = ANY($2::uuid[]) AND name ILIKE $1 ORDER BY updated_at DESC LIMIT ${PER_TYPE}`, [like, sites]);
     }
     run(`SELECT 'link' AS type, id::text, title, url AS subtitle, url AS link FROM user_links WHERE owner_sub = $2 AND (title ILIKE $1 OR url ILIKE $1)
           ORDER BY lower(title) LIMIT ${PER_TYPE}`, [like, u.sub]);

@@ -10,6 +10,7 @@ import { api } from '../api/client';
 import type { OffInventory, OffInventoryKind, OffOwner, OffPerson, OffPhase, OffStep, OffTemplate, OffTemplateStep, Offboarding } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, useOneSite, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials, VAULT_KIND_LABEL } from '../util/format';
 import { ProgressRing } from './Onboarding';
@@ -86,8 +87,8 @@ function Tabs() {
 
 // ---------------------------------------------------------------- Person wählen (Werkbank-Personen und Keycloak-Konten)
 type Pick = { name: string; sub: string | null; username: string };
-function OffPersonPicker({ id, label, value, onChange, onlyWerkbank, hint, autoFocus, required }: {
-  id: string; label: string; required?: boolean; value: Pick; onChange: (p: Pick) => void; onlyWerkbank?: boolean; hint?: string; autoFocus?: boolean;
+function OffPersonPicker({ id, label, site, value, onChange, onlyWerkbank, hint, autoFocus, required }: {
+  id: string; label: string; site: string; required?: boolean; value: Pick; onChange: (p: Pick) => void; onlyWerkbank?: boolean; hint?: string; autoFocus?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [res, setRes] = useState<{ people: OffPerson[]; error: string | null } | null>(null);
@@ -98,10 +99,10 @@ function OffPersonPicker({ id, label, value, onChange, onlyWerkbank, hint, autoF
     if (!open || q.length < 2 || value.sub) { setRes(null); return; }
     let alive = true;
     const t = window.setTimeout(() => {
-      api.get<{ people: OffPerson[]; error: string | null }>('/api/offboarding/people', { q }).then((r) => { if (alive) { setRes(r); setActive(0); } }).catch(() => alive && setRes(null));
+      api.get<{ people: OffPerson[]; error: string | null }>('/api/offboarding/people', { q, site, own: onlyWerkbank ? '1' : undefined }).then((r) => { if (alive) { setRes(r); setActive(0); } }).catch(() => alive && setRes(null));
     }, 250);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [q, open, value.sub]);
+  }, [q, open, value.sub, site, onlyWerkbank]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', close);
@@ -148,15 +149,15 @@ function OffPersonPicker({ id, label, value, onChange, onlyWerkbank, hint, autoF
 type Meta = { person: Pick; last_day: string; successor: Pick; note: string };
 const metaBody = (m: Meta) => ({ person_name: m.person.name.trim(), person_sub: m.person.sub, person_username: m.person.username, last_day: m.last_day,
   successor_sub: m.successor.sub, note: m.note });
-function MetaFields({ m, setM }: { m: Meta; setM: (m: Meta) => void }) {
+function MetaFields({ m, setM, site }: { m: Meta; setM: (m: Meta) => void; site: string }) {
   return (
     <div className="form-grid two">
-      <OffPersonPicker id="off-person" label="Person" required value={m.person} onChange={(p) => setM({ ...m, person: p })} autoFocus
+      <OffPersonPicker id="off-person" label="Person" site={site} required value={m.person} onChange={(p) => setM({ ...m, person: p })} autoFocus
         hint="Mit Konto findet die Werkbank Aufgaben, Doku, Vault-Einträge und den Konto-Status. Ohne Konto nur über den Namen (Lager, Doku)." />
       <div className="field"><label htmlFor="off-day">Letzter Arbeitstag <span className="req">*</span></label>
         <input id="off-day" className="input" type="date" value={m.last_day} onChange={(e) => setM({ ...m, last_day: e.target.value })} /></div>
-      <OffPersonPicker id="off-succ" label="Nachfolge" value={m.successor} onChange={(p) => setM({ ...m, successor: p })} onlyWerkbank
-        hint={m.successor.name.trim() && !m.successor.sub ? 'Bitte eine Person aus der Liste wählen (nur Personen mit Werkbank-Zugang).' : 'Übernimmt auf Knopfdruck Aufgaben und Doku-Verantwortung.'} />
+      <OffPersonPicker id="off-succ" label="Nachfolge" site={site} value={m.successor} onChange={(p) => setM({ ...m, successor: p })} onlyWerkbank
+        hint={m.successor.name.trim() && !m.successor.sub ? 'Bitte eine Person aus der Liste wählen (nur Personen dieser Dienststelle mit Werkbank-Zugang).' : 'Übernimmt auf Knopfdruck Aufgaben und Doku-Verantwortung.'} />
       <div className="field span-2"><label htmlFor="off-note">Notiz</label>
         <textarea id="off-note" className="textarea" rows={3} maxLength={1000} value={m.note} placeholder="z. B. Ticket der Personalmeldung, Besonderheiten" onChange={(e) => setM({ ...m, note: e.target.value })} /></div>
     </div>
@@ -167,12 +168,14 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
   const nav = useNavigate();
   const empty: Meta = { person: preset, last_day: today(), successor: { name: '', sub: null, username: '' }, note: '' };
   const [m, setM] = useState<Meta>(empty);
+  const sites = useSites('offboarding');
+  const [site, setSite] = useState('');
   const { busy, error, save, setError } = useSaver();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (open) { setM({ ...empty, person: preset }); setError(null); } }, [open, preset.name, preset.sub, setError]);
+  useEffect(() => { if (open) { setM({ ...empty, person: preset }); setSite(defaultTarget(sites)); setError(null); } }, [open, preset.name, preset.sub, setError]);
   const submit = async () => {
     let id = '';
-    if (await save(async () => { id = (await api.post<{ id: string }>('/api/offboarding', metaBody(m))).id; }, 'Offboarding gestartet')) nav(`/werkzeuge/offboarding/${id}`);
+    if (await save(async () => { id = (await api.post<{ id: string }>('/api/offboarding', { ...metaBody(m), ...(site ? { site_id: site } : {}) })).id; }, 'Offboarding gestartet')) nav(`/werkzeuge/offboarding/${id}`);
   };
   const succBad = !!m.successor.name.trim() && !m.successor.sub;
   return (
@@ -180,14 +183,15 @@ function NewDialog({ open, onClose, preset }: { open: boolean; onClose: () => vo
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !m.person.name.trim() || !m.last_day || succBad} onClick={() => void submit()}><Icon name="user_x" size={20} /> Starten</button></>}>
       <ErrorBanner error={error} />
-      <MetaFields m={m} setM={setM} />
+      <SiteSelect page="offboarding" id="off-site" value={site} onChange={(id) => { setSite(id); setM({ ...m, successor: { name: '', sub: null, username: '' } }); }} />
+      <MetaFields m={m} setM={setM} site={site} />
       <p className="body-s muted mb-0">Die Schritte kommen aus der Vorlage und lassen sich danach je Person ergänzen.</p>
     </Dialog>
   );
 }
 
 // ---------------------------------------------------------------- Übersicht
-function OffCard({ o }: { o: Offboarding }) {
+function OffCard({ o, showSite }: { o: Offboarding; showSite: boolean }) {
   const days = daysTo(o.last_day);
   return (
     <Link to={`/werkzeuge/offboarding/${o.id}`} className={`onb-card off-card${o.status !== 'active' ? ' closed' : ''}${o.status === 'active' && days <= 0 ? ' due' : ''}`}>
@@ -200,6 +204,7 @@ function OffCard({ o }: { o: Offboarding }) {
         <ProgressRing value={pct(o)} size={58} stroke={6} />
       </div>
       {o.successor_name ? <div className="body-s muted onb-card-meta"><Icon name="arrows_exchange" size={16} /> Nachfolge: {o.successor_name}</div> : null}
+      {showSite ? <div className="body-s muted onb-card-meta"><Icon name="map_pin" size={16} /> {o.site_name}</div> : null}
       {o.phases ? <PhaseBar phases={o.phases} /> : null}
       {o.status === 'active' ? (Object.keys(o.open ?? {}).length
         ? <div className="onb-next"><span className="body-s muted onb-next-label">Noch bei der Person</span><OpenChips open={o.open} max={4} /></div>
@@ -209,10 +214,11 @@ function OffCard({ o }: { o: Offboarding }) {
 }
 
 export function OffboardingList() {
+  const sites = useSites('offboarding');
   const [sp, setSp] = useSearchParams();
   const [status, setStatus] = useState<'active' | 'closed'>('active');
-  const list = useApi(() => api.get<Offboarding[]>('/api/offboarding', { status }), [status]);
-  const canEdit = useCanEdit('offboarding');
+  const list = useApi(() => api.get<Offboarding[]>('/api/offboarding', { status, ...sites.query }), [status, sites.site]);
+  const canEdit = sites.canCreate;
   const [open, setOpen] = useState(sp.get('neu') !== null && canEdit);
   const preset: Pick = { name: sp.get('name') ?? '', sub: sp.get('sub') || null, username: sp.get('neu') ?? '' };
   const items = list.data ?? [];
@@ -232,6 +238,8 @@ export function OffboardingList() {
         {canEdit ? <button className="btn filled" onClick={() => setOpen(true)}><Icon name="user_x" size={20} /> Offboarding starten</button> : null}
       </PageHead>
       <Tabs />
+      <SiteRequired>
+      <SitePicker page="offboarding" />
       {status === 'active' ? (
         <div className="kpi-row onb-kpis">
           <div className="kpi tone-primary"><Icon name="user_x" size={28} /><div><div className="value">{stats.count}</div><div className="label">laufend</div></div></div>
@@ -250,7 +258,8 @@ export function OffboardingList() {
           <p className="muted">Ein Offboarding zeigt, was die Person noch hat, und führt Schritt für Schritt bis zum gesperrten Konto.</p>
         </EmptyState>
       ) : null}
-      <div className="onb-grid">{items.map((o) => <OffCard key={o.id} o={o} />)}</div>
+      <div className="onb-grid">{items.map((o) => <OffCard key={o.id} o={o} showSite={sites.showSite} />)}</div>
+      </SiteRequired>
       <NewDialog open={open} preset={preset} onClose={() => { setOpen(false); if (sp.get('neu') !== null) setSp({}, { replace: true }); }} />
     </>
   );
@@ -278,7 +287,7 @@ const ACCOUNT_TEXT: Record<OffInventory['account']['state'], { label: string; to
 function InventoryView({ o, reload }: { o: Offboarding; reload: () => void }) {
   const inv = o.inventory!;
   const { me } = useAuth();
-  const canEdit = useCanEdit('offboarding');
+  const canEdit = useSites('offboarding').canEdit(o.site_id);
   const [transfer, setTransfer] = useState<('tasks' | 'recurrences' | 'docs')[] | null>(null);
   const [lock, setLock] = useState(false);
   const { busy, error, save } = useSaver();
@@ -431,7 +440,8 @@ export function OffboardingDetail() {
   const [confirmDel, setConfirmDel] = useState(false);
   const { busy, error, save } = useSaver();
   const { me } = useAuth();
-  const canEdit = useCanEdit('offboarding');
+  const sites = useSites('offboarding');
+  const canEdit = sites.canEdit(d.data?.site_id);
   const o = d.data;
   const [meta, setMeta] = useState<Meta | null>(null);
   useEffect(() => {
@@ -458,6 +468,7 @@ export function OffboardingDetail() {
           <h1 className="headline-m mt-0 mb-0">{o.person_name}</h1>
           <div className="row wrap onb-hero-chips">
             <span className={`chip ${active && days <= 0 ? 'tone-warning' : 'tone-neutral'}`}><Icon name="calendar" size={16} /> Letzter Tag {fmtDate(o.last_day)}{active ? ` · ${lastDayText(o.last_day)}` : ''}</span>
+            {sites.sites.length > 1 ? <span className="chip tone-neutral"><Icon name="map_pin" size={16} /> {o.site_name}</span> : null}
             {o.successor_name ? <span className="chip tone-neutral"><Icon name="arrows_exchange" size={16} /> Nachfolge: {o.successor_name}</span> : null}
             {o.person_username ? <span className="chip tone-neutral mono"><Icon name="person" size={16} /> {o.person_username}</span> : null}
             {!active ? <span className={`chip ${o.status === 'done' ? 'tone-success' : 'tone-neutral'}`}>{o.status === 'done' ? `Abgeschlossen ${fmtDate(o.closed_at)}` : 'Abgebrochen'}</span> : null}
@@ -503,7 +514,7 @@ export function OffboardingDetail() {
           <button className="btn filled" disabled={busy || !meta.person.name.trim() || (!!meta.successor.name.trim() && !meta.successor.sub)}
             onClick={() => void save(() => api.put(`/api/offboarding/${o.id}`, metaBody(meta)), 'Gespeichert', () => { setEditing(false); d.reload(); })}>Speichern</button></>}>
         <ErrorBanner error={error} />
-        <MetaFields m={meta} setM={setMeta} />
+        <MetaFields m={meta} setM={setMeta} site={o.site_id} />
       </Dialog>
       <Dialog open={!!closing} title={closing === 'done' ? 'Offboarding abschließen?' : 'Offboarding abbrechen?'} onClose={() => setClosing(null)}
         actions={<><button className="btn text" onClick={() => setClosing(null)}>Zurück</button>
@@ -533,11 +544,14 @@ export function OffboardingDetail() {
 
 // ---------------------------------------------------------------- Vorlage
 export function OffboardingTemplate() {
-  const t = useApi(() => api.get<OffTemplate>('/api/offboarding-template'), []);
+  // Die Vorlage gehört zu genau einer Dienststelle
+  const { cur: cur0 } = useOneSite();
+  const at = `?site=${cur0?.id ?? ''}`;
+  const t = useApi(() => api.get<OffTemplate>('/api/offboarding-template', { site: cur0?.id }), [cur0?.id]);
   const [steps, setSteps] = useState<OffTemplateStep[] | null>(null);
   const [edit, setEdit] = useState<{ i: number; v: OffTemplateStep } | null>(null);
   const { busy, error, save } = useSaver();
-  const canEdit = useCanEdit('offboarding');
+  const canEdit = useCanEdit('offboarding') && !!cur0?.write;
   useEffect(() => { if (t.data) setSteps(t.data.steps.map((s) => ({ ...s }))); }, [t.data]);
   const cur = t.data;
   const dirty = !!(cur && steps && JSON.stringify(cur.steps) !== JSON.stringify(steps));
@@ -547,12 +561,14 @@ export function OffboardingTemplate() {
       <nav className="breadcrumb body-m"><Link to="/werkzeuge">Werkzeuge</Link> / Offboarding</nav>
       <PageHead title="Offboarding" sub="Vorlage – neue Offboardings übernehmen die Schritte beim Anlegen" />
       <Tabs />
+      <SiteRequired>
+      <OneSitePicker />
       <div className="row between wrap">
         {cur?.custom ? <span className="body-s muted">angepasst von {cur.updated_by}, {cur.updated_at ? fmtDateTime(cur.updated_at) : ''}</span> : <span className="body-s muted">Standardvorlage</span>}
         <div className="row">
-          {cur?.custom && canEdit ? <button className="btn text" disabled={busy} onClick={() => void save(() => api.del('/api/offboarding-template'), 'Standardvorlage wiederhergestellt', t.reload)}><Icon name="undo" size={20} /> Standard</button> : null}
+          {cur?.custom && canEdit ? <button className="btn text" disabled={busy} onClick={() => void save(() => api.del(`/api/offboarding-template${at}`), 'Standardvorlage wiederhergestellt', t.reload)}><Icon name="undo" size={20} /> Standard</button> : null}
           {canEdit ? <button className="btn tonal" onClick={() => setEdit({ i: -1, v: { phase: 'after', title: '', description: '', owner: 'it', link: '' } })}><Icon name="add" size={20} /> Schritt</button> : null}
-          {canEdit ? <button className="btn filled" disabled={!dirty || busy} onClick={() => void save(() => api.put('/api/offboarding-template', { steps }), 'Vorlage gespeichert', t.reload)}><Icon name="check" size={20} /> Speichern</button> : null}
+          {canEdit ? <button className="btn filled" disabled={!dirty || busy} onClick={() => void save(() => api.put(`/api/offboarding-template${at}`, { steps }), 'Vorlage gespeichert', t.reload)}><Icon name="check" size={20} /> Speichern</button> : null}
         </div>
       </div>
       <ErrorBanner error={error ?? t.error} />
@@ -584,6 +600,7 @@ export function OffboardingTemplate() {
         </div>
       )}
       {dirty ? <p className="body-s muted">Ungespeicherte Änderungen. Laufende Offboardings bleiben unverändert.</p> : null}
+      </SiteRequired>
       <Dialog open={!!edit} title={edit?.i === -1 ? 'Schritt hinzufügen' : 'Schritt bearbeiten'} onClose={() => setEdit(null)}
         actions={<><button className="btn text" onClick={() => setEdit(null)}>Abbrechen</button>
           <button className="btn filled" disabled={!edit?.v.title.trim()} onClick={() => {
