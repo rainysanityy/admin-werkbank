@@ -109,6 +109,17 @@ export async function siteScope(pool: pg.Pool, req: FastifyRequest): Promise<str
   return [site];
 }
 
+/** Für Einstellungen, die es je Dienststelle genau einmal gibt (Vorlagen, CSV-Ersteller): die mit ?site=<id> gewählte, sonst die erste eigene. */
+export async function oneSite(pool: pg.Pool, req: FastifyRequest): Promise<string> {
+  const { site } = z.object({ site: uuid.optional() }).parse(req.query ?? {});
+  const scope = await siteScope(pool, req);
+  if (site) return site;
+  const u = mustUser(req);
+  const own = (await assignedSites(pool, u)).find((s) => s.active && scope.includes(s.id));
+  if (req.method === 'GET' && !own && scope[0]) return scope[0];
+  return own?.id ?? siteForNew(pool, u, undefined);
+}
+
 /** Dienststelle für etwas Neues oder als neues Ziel für Vorhandenes: eigene und aktive Dienststelle. */
 export const siteForNew = async (db: DbClient, u: Person, wanted: string | undefined): Promise<string> =>
   pickSite(await assignedSites(db, u), wanted);
@@ -118,7 +129,7 @@ export const siteForNew = async (db: DbClient, u: Person, wanted: string | undef
  * sichtbar, aber bei einer Änderung nicht zugeordnet → 403.
  */
 export async function requireSite(pool: pg.Pool, req: FastifyRequest, table: 'hosts' | 'subnets' | 'monitors' | 'maintenance_windows' | 'ssh_sessions' | 'rdp_sessions'
-  | 'tasks' | 'task_projects' | 'task_recurrences', id: string): Promise<string> {
+  | 'tasks' | 'task_projects' | 'task_recurrences' | 'docs' | 'doc_folders' | 'team_links' | 'link_categories' | 'meetings' | 'team_calendar' | 'onboardings' | 'offboardings' | 'whiteboards', id: string): Promise<string> {
   const site = (await pool.query<{ site_id: string }>(`SELECT site_id FROM ${table} WHERE id = $1`, [id])).rows[0]?.site_id;
   const hit = site ? (await visibleSites(pool, mustUser(req))).find((s) => s.id === site) : undefined;
   if (!site || !hit) throw notFound();

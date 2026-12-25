@@ -207,7 +207,7 @@ Jede Aufgabe, jedes Projekt und jede wiederkehrende Aufgabe gehört zu einer **D
 * **Übergeben:** Wer an mehreren Dienststellen eingetragen ist, ändert rechts in der Aufgabe das Feld **Dienststelle**. Kommentare, Checkliste und Verlauf gehen mit; Server, Monitore und Projekt entfallen, die zuständige Person bleibt nur, wenn sie auch dort eingetragen ist.
 * **Spalten des Boards** gelten für alle Dienststellen. Ändern können sie nur Admins der Haupt-Dienststelle.
 * **Umgezogener Server:** Kommt ein Server zu einer anderen Dienststelle, verschwindet er aus den Aufgaben der bisherigen. Nur Aufgaben der Haupt-Dienststelle zeigen ihn weiter.
-* Aus **Besprechungen** übernommene Aufgaben gehören zur Haupt-Dienststelle.
+* Aus **Besprechungen** übernommene Aufgaben gehören zur Dienststelle der Besprechung.
 
 ## Wiederkehrende Aufgaben
 
@@ -999,10 +999,17 @@ Für die Haupt-Dienststelle ist das die Übersicht über alle: je Dienststelle e
 | Patch-Stand, Härtung, Anmeldungen, Honeypot (Admins) | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
 | Aufbewahrung der Aufzeichnungen, Zugriffsprüfung | verwalten | – |
 | Aufgaben, Projekte, wiederkehrende Aufgaben | alle ansehen, ändern nur bei eigener Zuordnung; Spalten des Boards einstellen | nur eigene |
-| Doku, Besprechungen, Nutzer und Rollen | wie bisher | gesperrt, erscheint nicht im Menü |
-| Werkzeuge | alle freigegebenen | *Zertifikat erstellen* und *Firewall-Antrag* |
+| Dokumentation | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Abteilungs-Links | je Dienststelle eine eigene Liste, andere nach Auswahl ansehen | nur eigene |
+| Besprechungen | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Anwesenheit & Vertretung | je Dienststelle eine eigene Übersicht, andere nach Auswahl ansehen | nur eigene |
+| On- und Offboarding | alle ansehen, ändern nur bei eigener Zuordnung | nur eigene |
+| Whiteboard | alle ansehen, zeichnen nur bei eigener Zuordnung | nur eigene |
+| CSV-Ersteller | Adresslisten aller ansehen, feste Felder nur bei eigener Zuordnung | nur eigene |
+| Nutzer, Rollen, Werkzeug-Berechtigungen, Härtung, Zertifikat der Werkbank | verwalten | – |
+| Werkzeuge | alle freigegebenen | alle freigegebenen, mit eigenen Daten |
 
-Bereiche, die noch nicht je Dienststelle getrennt sind, sperrt der Server für alle außerhalb der Haupt-Dienststelle. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
+Was die ganze Werkbank betrifft (Nutzer, Rollen, Härtung, Zugriffsprüfung), sperrt der Server für alle außerhalb der Haupt-Dienststelle. Welche Rolle welche Seite nutzen darf, gilt damit an allen Dienststellen gleich. Die Namen der Dienststellen sehen alle, weil sie als Ziel im Vault-Austausch zur Auswahl stehen.
 
 ![Ansicht einer Dienststelle, die nur die Werkbank nutzt](../screenshots/236-dienststelle-ansicht.png)
 
@@ -1223,6 +1230,15 @@ Die Beschränkung gilt für **alle Unterordner und Dokumente** darin. Ein beschr
 
 Wer kein Admin ist, aber die Dokumentation bearbeiten darf, kann Dokumente und Ordner nur dorthin verschieben, wo höchstens dieselben Gruppen Zugriff haben; so wird nichts aus Versehen für mehr Leute sichtbar. Jede Änderung der Ordnerrechte steht im Protokoll (*doc.folder.access*, vorher/nachher).
 
+## Dokumentation je Dienststelle
+
+Jeder Ordner und jedes Dokument gehört zu einer **Dienststelle**. Alles in einem Ordner gehört zur Dienststelle des Ordners. Die Haupt-Dienststelle sieht alle und wählt oben, welche; ändern kann man nur dort, wo man eingetragen ist. Alle anderen sehen nur ihre eigene Dokumentation.
+
+* **Verantwortlich** können nur Personen sein, die an der Dienststelle des Dokuments eingetragen sind. Ohne Person gehen die Erinnerungen an deren Admins.
+* **Übergeben:** Admins, die an beiden Dienststellen eingetragen sind, ändern unter *Eigenschaften* das Feld **Dienststelle**. Die neue Dienststelle sieht dann auch alle früheren Versionen, die alte das Dokument nicht mehr (außer sie ist die Haupt-Dienststelle).
+* **Ordner** bleiben bei ihrer Dienststelle, verschieben lassen sich nur einzelne Dokumente.
+* Die **mitgelieferte Dokumentation** liegt bei der Haupt-Dienststelle. Andere Dienststellen sehen sie nicht; das Benutzerhandbuch kann man ihnen als PDF geben.
+
 ## Mitgelieferte Dokumentation
 
 Der Ordner **Werkbank-Dokumentation** füllt sich von selbst: Beim Start spielt die Werkbank das **Benutzerhandbuch**, die **Installationsanleitung** und die Konzepte (**Informationssicherheits-**, **Datenschutz-**, **Betriebs-**, **Krypto-** sowie **Rollen- und Berechtigungskonzept**) in der Fassung ein, die zum installierten Stand gehört. Sie tragen den Chip **Mitgeliefert**, sind freigegeben und haben die Einstufung aus ihrem Dokumentkopf (ISK und Kryptokonzept *vertraulich*, die übrigen *intern*).
@@ -1275,7 +1291,7 @@ Unter **Links** gibt es zwei Reiter: **Abteilung** mit den gemeinsamen Links fü
 
 ## Abteilungs-Links
 
-Die Abteilungs-Links sehen **alle** Personen mit Zugang zur Werkbank (Admins, User-Help-Desk, Abteilungsleitung) gleich, auf der Seite *Links* und oben auf der Startseite. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
+Jede Dienststelle hat ihre eigenen Abteilungs-Links mit eigenen Kategorien. **Alle** Personen der Dienststelle (Admins, User-Help-Desk, Abteilungsleitung) sehen sie gleich, auf der Seite *Links* und oben auf der Startseite. Wer zur Haupt-Dienststelle gehört, kann oben auch die Links einer anderen ansehen. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** dieser Dienststelle pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
 
 ![Abteilungs-Links](../screenshots/101-links-abteilung.png)
 
@@ -1327,6 +1343,8 @@ Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Imp
 3. **Postfächer auswählen:** suchen und anhaken.
 4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
 
+**Je Dienststelle:** Adressliste und feste Felder gibt es je Dienststelle einmal. Die Felder sieht nur, wer dort Admin ist, weil ein Kennwort darin stehen kann.
+
 ![CSV-Ersteller](../screenshots/15-csv-ersteller.png)
 
 ## Weitere Werkzeuge
@@ -1364,7 +1382,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 
 ![Whiteboard – Übersicht der Tafeln](../screenshots/66-whiteboard-uebersicht.png)
 
-1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste.
+1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle an der Dienststelle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste. Die Haupt-Dienststelle sieht auch die Tafeln der anderen, zeichnet dort aber nur, wer eingetragen ist.
 2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
 3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
 4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
@@ -1381,7 +1399,7 @@ Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für 
 ![Icons einfügen](../screenshots/94-whiteboard-icons.png)
 
 ::: warning
-Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
+Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle an der Dienststelle mit Whiteboard-Zugriff sichtbar, dazu für die Haupt-Dienststelle. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
 :::
 
 ![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
@@ -1434,6 +1452,8 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
 
+**Je Dienststelle:** Jedes Onboarding gehört zu einer Dienststelle, und jede hat ihre eigenen Vorlagen. Ohne Anpassung gilt die mitgelieferte. Konten legt weiterhin die Haupt-Dienststelle an.
+
 # Offboarding
 
 Unter **Werkzeuge → Offboarding** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*, Standard *Aus*) wird der **Austritt** einer Person abgearbeitet: das Gegenstück zum Onboarding. Ein Offboarding hat zwei Teile:
@@ -1466,13 +1486,15 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 
 ![Abschließen mit offenen Punkten nur mit Begründung](../screenshots/223-offboarding-abschliessen.png)
 
-**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an alle Admins und an die Person, die das Offboarding angelegt hat.
+**Glocke:** 3 Tage vor dem letzten Tag einmal, ab dem letzten Tag wöchentlich, solange Schritte offen sind; an die Admins der Dienststelle und der Haupt-Dienststelle und an die Person, die das Offboarding angelegt hat.
 
 **Vorlage:** Unter *Offboarding → Vorlage* passen Admins und Rollen mit *Offboarding: Bearbeiten* die Schritte an; **Standard** stellt die mitgelieferte Vorlage wieder her. Änderungen wirken nur auf neue Offboardings.
 
 ![Offboarding-Vorlage](../screenshots/225-offboarding-vorlage.png)
 
 **Aufbewahrung:** Abgeschlossene und abgebrochene Offboardings löscht die Werkbank **400 Tage** nach dem Abschluss selbst. Löschen von Hand bleibt Admins vorbehalten.
+
+**Je Dienststelle:** Ein Offboarding gehört zu einer Dienststelle und zeigt nur, was die Person **dort** noch hat; ein Offboarding der Haupt-Dienststelle zeigt alles. Arbeitet jemand an mehreren Dienststellen, startet die Haupt-Dienststelle das Offboarding. Person und Nachfolge wählt man aus den Personen der Dienststelle, nur die Haupt-Dienststelle durchsucht alle Konten. **Konto sperren** erscheint nur für Admins der Haupt-Dienststelle; andere bitten sie darum. Die Vorlage gibt es je Dienststelle.
 
 # Besprechungen
 
@@ -1506,6 +1528,8 @@ Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenh
 
 Die Suche oben findet Titel, Notizen, Punkte und Teilnehmende; die Chips filtern nach Reihe, rechts nach *Entwurf* und *Abgeschlossen*.
 
+**Je Dienststelle:** Jede Besprechung gehört zu einer Dienststelle, ein Folgetermin bleibt bei der seines Vorgängers. Vorgeschlagen werden nur Personen dieser Dienststelle, und übernommene Aufgaben landen auf ihrem Board. Die Haupt-Dienststelle liest alle Besprechungen und ändert nur dort, wo man eingetragen ist. Wurde eine Aufgabe später an eine andere Dienststelle übergeben, steht am Punkt nur *an andere Dienststelle übergeben*.
+
 # Anwesenheit & Vertretung
 
 Unter **Werkzeuge → Anwesenheit & Vertretung** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
@@ -1529,6 +1553,8 @@ Oben drei Karten: **Rufbereitschaft jetzt** (Person, Erreichbarkeit, bis wann, w
 * Ist die **Vertretung in der Zeit selbst abwesend**, wird trotzdem gespeichert, aber ein Hinweis erscheint.
 * **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung.
 * Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht.
+
+**Je Dienststelle:** Die Seite zeigt immer genau eine Dienststelle; wer mehrere sieht, wählt sie oben. Zur Auswahl stehen die Konten dieser Dienststelle, andere Namen lassen sich frei eintragen. Wer an zwei Dienststellen arbeitet, braucht an beiden einen Eintrag. Die Startseite zeigt nur die eigenen Dienststellen.
 
 ![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)
 

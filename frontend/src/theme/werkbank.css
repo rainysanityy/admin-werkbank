@@ -702,6 +702,8 @@ kbd, .st-kbd { font-family: var(--md-ref-typeface-mono); font-size: 11px; paddin
 @media (max-width: 900px) { .docs-layout { grid-template-columns: minmax(0, 1fr); } }
 .doc-tree { padding: 10px; position: sticky; top: 80px; display: flex; flex-direction: column; gap: 4px; }
 .doc-tree ul { list-style: none; margin: 0; padding: 0; }
+.doc-tree .doc-tree-site { display: flex; align-items: center; gap: 4px; padding: 10px 8px 2px; }
+.doc-tree .doc-tree-site + ul { padding-left: 0; border-left: 0; margin-left: 0; }
 .doc-tree ul ul { padding-left: 14px; border-left: 1px solid var(--md-sys-color-outline-variant); margin-left: 16px; }
 .doc-folder { display: flex; align-items: center; border-radius: 12px; }
 .doc-folder.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }

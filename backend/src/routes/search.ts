@@ -75,8 +75,8 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
                   '/werkzeuge/doku/' || d.id AS link
              FROM docs d JOIN doc_versions v ON v.doc_id = d.id AND v.version = d.version
             WHERE (d.title ILIKE $1 OR coalesce(v.content_text, v.content) ILIKE $1 OR v.file_name ILIKE $1 OR array_to_string(d.tags, ' ') ILIKE $1)
-              AND doc_folder_visible(d.folder_id, $2)
-            ORDER BY (d.title ILIKE $1) DESC, d.updated_at DESC LIMIT ${PER_TYPE}`, [like, u.role]);
+              AND doc_folder_visible(d.folder_id, $2) AND d.site_id = ANY($3::uuid[])
+            ORDER BY (d.title ILIKE $1) DESC, d.updated_at DESC LIMIT ${PER_TYPE}`, [like, u.role, sites]);
     }
     if (u.role === 'admin') {
       run(`SELECT 'vault' AS type, v.id::text, v.name AS title, concat_ws(' · ', v.kind, nullif(v.username, ''), h.hostname) AS subtitle, '/vault?id=' || v.id AS link
@@ -85,9 +85,9 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
               AND ${vaultVisible('$2')}
             ORDER BY lower(v.name) LIMIT ${PER_TYPE}`, [like, u.sub]);
     }
-    if (u.main && (!tools || tools.includes('whiteboard'))) {
+    if (!tools || tools.includes('whiteboard')) {
       run(`SELECT 'whiteboard' AS type, id::text, name AS title, 'Whiteboard' AS subtitle, '/werkzeuge/whiteboard?tafel=' || id AS link
-             FROM whiteboards WHERE name ILIKE $1 ORDER BY updated_at DESC LIMIT ${PER_TYPE}`, [like]);
+             FROM whiteboards WHERE site_id = ANY($2::uuid[]) AND name ILIKE $1 ORDER BY updated_at DESC LIMIT ${PER_TYPE}`, [like, sites]);
     }
     run(`SELECT 'link' AS type, id::text, title, url AS subtitle, url AS link FROM user_links WHERE owner_sub = $2 AND (title ILIKE $1 OR url ILIKE $1)
           ORDER BY lower(title) LIMIT ${PER_TYPE}`, [like, u.sub]);

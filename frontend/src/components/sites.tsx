@@ -22,6 +22,28 @@ export function SitePickProvider({ children }: { children: ReactNode }) {
   return <PickCtx.Provider value={value}>{children}</PickCtx.Provider>;
 }
 
+/** Für Seiten, die immer genau eine Dienststelle zeigen (Abteilungs-Links, Anwesenheit, Vorlagen, CSV-Ersteller): die gewählte, sonst die erste eigene */
+export function useOneSite(): { sites: Site[]; cur: Site | undefined; setSite: (id: string) => void } {
+  const ctx = useContext(PickCtx);
+  if (!ctx) throw new Error('SitePickProvider fehlt');
+  const sites = useAuth().me.sites ?? [];
+  return { sites, setSite: ctx.setSite, cur: sites.find((s) => s.id === ctx.picked) ?? sites.find((s) => s.write && s.active) ?? sites[0] };
+}
+
+export function OneSitePicker() {
+  const { sites, cur, setSite } = useOneSite();
+  if (!cur || sites.length < 2) return null;
+  return (
+    <div className="row wrap site-pick">
+      <Icon name="map_pin" size={20} />
+      <select className="select" aria-label="Dienststelle" value={cur.id} onChange={(e) => setSite(e.target.value)}>
+        {sites.map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? '' : ' (inaktiv)'}</option>)}
+      </select>
+      {!cur.write ? <span className="chip tone-neutral"><Icon name="eye" size={16} /> nur ansehen</span> : null}
+    </div>
+  );
+}
+
 export interface SiteCtx {
   sites: Site[]; site: string; setSite: (id: string) => void;
   /** für api.get: { site } oder {} (alle sichtbaren) */
@@ -35,11 +57,12 @@ export interface SiteCtx {
   canCreate: boolean;
 }
 
-export function useSites(page: PageId): SiteCtx {
+/** page = null: Werkzeug ohne Lese-/Schreibstufe (Whiteboard), dort zählt nur die Zuordnung */
+export function useSites(page: PageId | null): SiteCtx {
   const ctx = useContext(PickCtx);
   if (!ctx) throw new Error('SitePickProvider fehlt');
   const { me } = useAuth();
-  const level = pageLevel(me, page) === 'write';
+  const level = page === null || pageLevel(me, page) === 'write';
   const { picked, setSite } = ctx;
   return useMemo(() => {
     const sites = me.sites ?? [];
@@ -59,7 +82,7 @@ export function SiteRequired({ children }: { children: ReactNode }) {
 }
 
 /** Auswahl über dem Inhalt; bei nur einer Dienststelle steht dort ihr Name. */
-export function SitePicker({ page }: { page: PageId }) {
+export function SitePicker({ page }: { page: PageId | null }) {
   const { sites, site, setSite } = useSites(page);
   const cur = sites.find((s) => s.id === (site || (sites.length === 1 ? sites[0]!.id : '')));
   return (
@@ -77,7 +100,7 @@ export function SitePicker({ page }: { page: PageId }) {
 }
 
 /** Dienststelle im Formular. Nur sichtbar, wenn es etwas zu wählen gibt. */
-export function SiteSelect({ page, id, value, onChange }: { page: PageId; id: string; value: string; onChange: (id: string) => void }) {
+export function SiteSelect({ page, id, value, onChange }: { page: PageId | null; id: string; value: string; onChange: (id: string) => void }) {
   const { targets } = useSites(page);
   if (targets.length < 2) return null;
   return (

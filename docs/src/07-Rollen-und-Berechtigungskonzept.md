@@ -1,7 +1,7 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "2.8"
+version: "3.1"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
@@ -73,7 +73,7 @@ Für die Rolle **Extern** gilt dasselbe (Migration 024). Empfehlung: Externen nu
 
 ## Infrastruktur je Rolle
 
-Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleiter oder Extern frei (Migration 063, Standard *Aus*).
+Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleiter oder Extern frei (Migration 065, Standard *Aus*).
 
 * **Wirkung:** Die Werkbank nimmt alle Personen der Rolle in `/Bastion/<name>` auf. Menüpunkt und Zugriff am Bastion hängen an derselben Gruppe, beides stimmt also immer überein.
 * **Nur Haupt-Dienststelle:** Die Freigabe gilt für Personen der Rolle, die der Haupt-Dienststelle zugeordnet sind. Andere Dienststellen bekommen Oberflächen nur mit ausdrücklichem Recht der einzelnen Person.
@@ -85,17 +85,22 @@ Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberfl
 
 ## Dienststellen
 
-Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 061). Genau eine Dienststelle ist die Haupt-Dienststelle.
+Zusätzlich zur Rolle entscheidet die Dienststelle, welche Daten eine Person sieht (*Einstellungen → Dienststellen*, Migrationen 057 bis 064). Genau eine Dienststelle ist die Haupt-Dienststelle.
 
-* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime, Aufgaben, Patch-Stand, Sicherheit, SSH-/RDP-Aufzeichnungen und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
-* **Alle anderen:** sehen nur Lager, Transponder, Server, Netze, Uptime, Wartung, Zertifikats-Ablauf, Aufgaben, Vault und Protokoll der eigenen Dienststelle, Admins dazu SSH, RDP, Patch-Stand und Sicherheit, nichts von der Haupt-Dienststelle.
-* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Aufbewahrung der Aufzeichnungen, Zugriffsprüfung, Zertifikat der Werkbank, Doku, Besprechungen, Nutzer, Rollen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
+* **Haupt-Dienststelle:** sieht die ganze Werkbank im Rahmen ihrer Rolle, auch Lager, Server, Uptime, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, Patch-Stand, Sicherheit, SSH-/RDP-Aufzeichnungen und Protokoll der anderen. Ändern und buchen darf sie dort nur bei eigener Zuordnung. Vault-Einträge anderer Dienststellen sieht sie nicht.
+* **Alle anderen:** sehen nur Lager, Transponder, Server, Netze, Uptime, Wartung, Zertifikats-Ablauf, Aufgaben, Dokumentation, Abteilungs-Links, Besprechungen, Anwesenheit, On- und Offboarding, Whiteboards, CSV-Ersteller, Vault und Protokoll der eigenen Dienststelle, Admins dazu SSH, RDP, Patch-Stand und Sicherheit, nichts von der Haupt-Dienststelle.
+* **Standardmäßig gesperrt:** Das Backend lässt Personen außerhalb der Haupt-Dienststelle nur zu den Schnittstellen in `backend/src/siteGate.ts`. Alles Übrige (Aufbewahrung der Aufzeichnungen, Zugriffsprüfung, Zertifikat der Werkbank, Härtung, Nutzer, Rollen, Werkzeug-Berechtigungen und jede künftige Schnittstelle) beantwortet es mit 403 `site_scope`, unabhängig von Rolle und Freigabe. Fremde Einträge in den offenen Bereichen gibt es für sie nicht (404).
 * **Vault:** nur Admins der Dienststelle, dazu eigene SSH-Schlüssel und RDP-Zugänge. User-Help-Desk, Abteilungsleiter und Externe haben keinen Zugang.
 * **Bestand:** Beim Update gehören alle Daten zum *Hauptstandort* und alle bekannten Personen zu beiden Dienststellen. Die IT-Leitung passt die Zuordnung danach an; erst dann wirkt die Trennung.
 * **Statusseite:** Welche Dienste und Wartungen öffentlich erscheinen, legt nur die Haupt-Dienststelle fest.
 * **Grenze der Trennung bei Uptime:** Die Werkbank prüft alle Monitore von ihrem eigenen Server aus. Wer Monitore anlegen darf, kann damit auch testen, ob ein Ziel einer anderen Dienststelle antwortet, sofern die Firewall es zulässt. Dokumentierte Server und Monitore der anderen sieht er nicht.
 * **SSH und RDP:** Verbinden nur zu Servern der eigenen Dienststelle. Ist die IP-Adresse eines Servers auch bei der Haupt-Dienststelle eingetragen, lehnt das Backend die Verbindung ab (403 `host_ip_shared`).
 * **Aufgaben:** Zuständig werden kann nur, wer an der Dienststelle der Aufgabe eingetragen ist. Server, Monitore und Projekte anderer Dienststellen lehnt das Backend ab; nur Aufgaben der Haupt-Dienststelle dürfen auf Server und Monitore aller verweisen. Wer die Dienststelle verlassen hat, bekommt keine Erinnerungen mehr. Die Spalten des Boards legt die Haupt-Dienststelle fest.
+* **Dokumentation:** Die Beschränkung eines Ordners auf Gruppen gilt zusätzlich zur Dienststelle. Ein Dokument an eine andere Dienststelle übergeben können nur Admins, die an beiden eingetragen sind (protokolliert `doc.update` mit `from_site`); damit gehen auch alle früheren Versionen über. Mitgelieferte Dokumente bleiben bei der Haupt-Dienststelle. Dass ein Dokument und seine Unterordner zur Dienststelle des Ordners gehören, erzwingt die Datenbank.
+* **Besprechungen und Anwesenheit:** Protokolle, Abwesenheiten und Rufbereitschaft anderer Dienststellen sieht nur die Haupt-Dienststelle. Konten lassen sich nur eintragen, wenn sie zur Dienststelle gehören; Gäste stehen als freier Name im Protokoll. Aufgaben aus einer Besprechung bekommen deren Dienststelle.
+* **On- und Offboarding:** Ein Offboarding zeigt nur Geräte, Aufgaben, Dokumente, Vault-Einträge und Termine seiner Dienststelle, das der Haupt-Dienststelle alles. Andere Dienststellen verknüpfen nur Konten, die bei ihnen eingetragen sind; Keycloak durchsuchen und Konten sperren kann nur die Haupt-Dienststelle. Vorlagen gelten je Dienststelle.
+* **CSV-Ersteller:** Adressliste und feste Felder je Dienststelle. Die Felder können ein Sperrkennwort enthalten und sind wie Vault-Einträge nur für Admins der eigenen Dienststelle lesbar, auch nicht für die Haupt-Dienststelle.
+* **Rollen-Freigaben** (Seiten und Werkzeuge) legt die Haupt-Dienststelle für alle Dienststellen gemeinsam fest.
 * **Honeypot-Konten** der Haupt-Dienststelle gelten auf allen Servern. Einen Treffer sehen die Dienststelle des Servers und die Haupt-Dienststelle; dabei wird der Kontoname sichtbar.
 * **Neue Personen** ohne Zuordnung sehen keine Daten. Die Admins der Haupt-Dienststelle werden benachrichtigt.
 * **Zuordnen:** Niemand kann sich selbst zu einer Dienststelle hinzufügen, die schon Admins hat. Entfernen dürfen nur Admins der Dienststelle, den letzten bei vorhandenen Vault-Einträgen niemand. Jede Änderung steht im Protokoll und in der Glocke.
@@ -308,4 +313,7 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 2.5 | Dezember 2026 | Server, Netze, Uptime, Wartungsfenster und Zertifikats-Ablauf je Dienststelle (Migration 059); Statusseite nur Haupt-Dienststelle |
 | 2.6 | Dezember 2026 | SSH, RDP, Patch-Stand, Härtung, Anmeldungen und Honeypot je Dienststelle (Migration 060) |
 | 2.7 | Dezember 2026 | Aufgaben, Projekte und wiederkehrende Aufgaben je Dienststelle (Migration 061) |
-| 2.8 | Dezember 2026 | Infrastruktur je Rolle (Migration 063) |
+| 2.8 | Dezember 2026 | Dokumentation und Abteilungs-Links je Dienststelle (Migration 062) |
+| 2.9 | Dezember 2026 | Besprechungen und Anwesenheit je Dienststelle (Migration 063) |
+| 3.0 | Dezember 2026 | On- und Offboarding, Whiteboards und CSV-Ersteller je Dienststelle (Migration 064) |
+| 3.1 | Dezember 2026 | Infrastruktur je Rolle (Migration 065) |

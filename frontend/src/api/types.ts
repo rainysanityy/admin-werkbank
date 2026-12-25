@@ -364,6 +364,7 @@ export interface DocFolder {
   access_roles?: DocAccessRole[] | null;
   /** wer den Ordner samt übergeordneter Beschränkungen tatsächlich sieht */
   effective_roles?: DocAccessRole[] | null;
+  site_id: string; site_name?: string;
 }
 export interface DocItem {
   id: string; folder_id: string | null; kind: 'page' | 'file'; title: string; classification: DocClass; status: DocStatus; tags: string[];
@@ -376,6 +377,7 @@ export interface DocItem {
   format?: 'markdown' | 'richtext';
   /** Mitgelieferte Doku (Konzepte, Handbuch aus dem Repository); dazu gibt es ein PDF unter /api/docs/:id/pdf */
   system_key?: string | null;
+  site_id: string; site_name?: string;
 }
 export interface DocVersion { version: number; comment: string; created_by: string; created_at: string; file_name: string | null; file_size: number | null; file_sha256: string | null; content_size: number | null }
 export interface DocReview { id: string; version: number; reviewed_by: string; reviewed_at: string; note: string; next_due: string | null }
@@ -409,7 +411,7 @@ export type OnbPhase = 'before' | 'day1' | 'week1' | 'month1';
 export type OnbOwner = 'it' | 'person' | 'mentor' | 'lead';
 export type OnbRole = 'admin' | 'uhd' | 'lead';
 export interface OnbStep { id: string; position: number; phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string; done_at: string | null; done_by: string }
-export interface Onboarding { id: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
+export interface Onboarding { id: string; site_id: string; site_name: string; person_name: string; username: string; role: OnbRole; start_date: string; mentor: string; note: string;
   status: 'active' | 'done' | 'cancelled'; created_by: string; created_at: string; closed_at: string | null; total: number; done: number;
   phases?: { phase: OnbPhase; total: number; done: number }[]; next?: { title: string; owner: OnbOwner } | null; steps?: OnbStep[] }
 export interface OnbTemplateStep { phase: OnbPhase; title: string; description: string; owner: OnbOwner; link: string }
@@ -437,7 +439,7 @@ export interface OffInventory {
   open_total: number;
 }
 export interface Offboarding {
-  id: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
+  id: string; site_id: string; site_name: string; person_name: string; person_sub: string | null; person_username: string; last_day: string; successor_sub: string | null; successor_name: string;
   note: string; status: 'active' | 'done' | 'cancelled'; close_note: string; open_at_close: Record<string, number> | null;
   created_by: string; created_at: string; closed_by: string; closed_at: string | null; version: number; total: number; done: number;
   phases?: { phase: OffPhase; total: number; done: number }[]; open?: Partial<Record<OffInventoryKind | 'steps', number>> | null;
@@ -562,7 +564,7 @@ export interface AccessReviewList { reviews: AccessReviewSummary[]; current: str
 export interface AccessReview {
   id: string; period: string; created_at: string; created_by: string; completed_at: string | null; completed_by: string | null;
   items: ReviewItem[];
-  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[]; /** seit Migration 063 */ infraGrants?: { app: string; role: string }[];
+  sources: { missing: string[]; pageGrants: { page: string; role: string; level: string }[]; toolGrants: { tool: string; role: string }[]; /** seit Migration 065 */ infraGrants?: { app: string; role: string }[];
     groups: { path: string; realmRoles: string[]; members: number }[] };
 }
 
@@ -611,11 +613,14 @@ export interface MeetingParticipant { id?: string; name: string; person_sub: str
 export interface MeetingItem {
   id: string | null; kind: MeetingItemKind; text: string; owner_name: string; owner_sub: string | null; due_date: string | null;
   task_id?: string | null; task_number?: number | null; task_title?: string | null; task_status?: TaskStatus | null; task_column?: string | null; task_assignee?: string | null;
+  /** Aufgabe liegt inzwischen an einer anderen Dienststelle, die diese nicht sieht */
+  task_moved?: boolean;
 }
 export interface MeetingSummary {
   id: string; title: string; series: string; meeting_date: string; start_time: string | null; end_time: string | null; location: string; chair: string; minute_taker: string;
   status: 'draft' | 'final'; finalized_at: string | null; finalized_by: string; version: number; created_by: string; created_at: string; updated_by: string; updated_at: string;
   participants: number; present: number; excused: number; absent: number; decisions: number; tasks: number; tasks_pending: number; tasks_open: number;
+  site_id: string; site_name?: string;
 }
 export interface Meeting extends Omit<MeetingSummary, 'participants'> {
   agenda: string; notes: string; participants: MeetingParticipant[]; items: MeetingItem[]; can_reopen: boolean; can_create_tasks: boolean;
@@ -630,6 +635,6 @@ export type CalKind = 'persoenlich' | 'dienstlich' | 'mobil' | 'rufbereitschaft'
 export interface CalEntry {
   id: string; kind: CalKind; person_name: string; person_sub: string | null; start_date: string; end_date: string;
   deputy_name: string; deputy_sub: string | null; contact: string; note: string; created_by: string; created_at: string; updated_by: string; updated_at: string;
-  warnings?: string[];
+  warnings?: string[]; site_id: string;
 }
 export interface CalPerson { sub: string | null; name: string }

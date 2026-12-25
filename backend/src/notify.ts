@@ -110,14 +110,15 @@ export async function runNoticeJob(db: DbClient, opts: { hardening?: () => Promi
     });
     count++;
   }
-  // Doku-Wiedervorlage: an die verantwortliche Person (Konto), sonst an alle Admins; 7 Tage vorher einmal, ab Fälligkeit wöchentlich
-  const reviews = await db.query<{ id: string; title: string; due: string; days: number; owner_username: string | null }>(DOC_REVIEW_SQL);
+  // Doku-Wiedervorlage: an die verantwortliche Person (Konto), sonst an die Admins der Dienststelle; 7 Tage vorher einmal, ab Fälligkeit wöchentlich
+  const reviews = await db.query<{ id: string; title: string; due: string; days: number; site_id: string; owner_username: string | null }>(DOC_REVIEW_SQL);
   for (const d of reviews.rows) {
     const soon = d.days > 0;
-    await notify(db, { audience: d.owner_username ? `user:${d.owner_username}` : 'admin', kind: 'doc.review', severity: soon ? 'info' : 'warning',
+    const n = { kind: 'doc.review' as const, severity: soon ? 'info' as const : 'warning' as const,
       title: soon ? `Dokument in ${d.days} Tag${d.days === 1 ? '' : 'en'} überprüfen: ${d.title}` : `Dokument überprüfen: ${d.title}`,
       body: soon ? `Nächste Überprüfung am ${d.due.split('-').reverse().join('.')}.` : 'Die Wiedervorlage ist fällig.',
-      link: `/werkzeuge/doku/${d.id}`, dedupeKey: soon ? `doc:review-soon:${d.id}:${d.due}` : `doc:review:${d.id}:${d.due}:${isoWeek(new Date())}` });
+      link: `/werkzeuge/doku/${d.id}`, dedupeKey: soon ? `doc:review-soon:${d.id}:${d.due}` : `doc:review:${d.id}:${d.due}:${isoWeek(new Date())}` };
+    await (d.owner_username ? notify(db, { ...n, audience: `user:${d.owner_username}` }) : notifySite(db, d.site_id, n));
     count++;
   }
   // Lager: an die Leute der Dienststelle (hat sie keine, an die Haupt-Dienststelle)
