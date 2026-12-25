@@ -12,6 +12,7 @@ import { daysUntil, fmtDate, fmtRelative, STATUS_LABEL } from '../util/format';
 import { ACTION_LABEL } from './AuditLog';
 import { LinkTile } from './Links';
 import { DueChip, TASK_STATUS } from './Tasks';
+import { isAway } from '../util/presence';
 import { HOME_ROLE_LABEL as ROLE_LABEL, MOVE_KIND, TEAM_KIND as CAL_KIND } from './homeLabels';
 
 function greeting(): string {
@@ -122,7 +123,8 @@ function MyLinks() {
 }
 
 function TeamToday({ items }: { items: NonNullable<HomeData['team_today']> }) {
-  const away = items.filter((x) => CAL_KIND[x.kind].away);
+  const away = items.filter(isAway);
+  const present = items.filter((x) => x.kind === 'freitext' && !x.away);
   const mobile = items.filter((x) => x.kind === 'mobil');
   const onCall = items.filter((x) => x.kind === 'rufbereitschaft');
   return (
@@ -134,13 +136,14 @@ function TeamToday({ items }: { items: NonNullable<HomeData['team_today']> }) {
         {away.map((x) => (
           <div key={x.id} className="list-item static">
             <Icon name={CAL_KIND[x.kind].icon} />
-            <div><div className="body-m"><strong>{x.person_name}</strong> · {CAL_KIND[x.kind].label}</div>
+            <div><div className="body-m"><strong>{x.person_name}</strong> · {x.label || CAL_KIND[x.kind].label}</div>
               <div className="meta"><span>bis {fmtDate(x.end_date)}</span>{x.deputy_name ? <span>Vertretung: <strong>{x.deputy_name}</strong></span> : <span className="bad">keine Vertretung eingetragen</span>}</div></div>
             <span />
           </div>
         ))}
       </div>
       {mobile.length ? <p className="body-s muted mt-0 mb-0"><Icon name="home_share" size={16} /> Mobil: {mobile.map((x) => x.person_name).join(', ')}</p> : null}
+      {present.length ? <p className="body-s muted mt-0 mb-0"><Icon name="user_check" size={16} /> Anwesend: {present.map((x) => `${x.person_name} (${x.label})`).join(', ')}</p> : null}
     </div>
   );
 }
@@ -275,8 +278,8 @@ function widgets(data: HomeData, nav: (to: string) => void): Widget[] {
             value={(data.certs ?? []).length} label="Zertifikate laufen bald ab" /> : null}
           {data.role === 'lead' && data.team_tasks ? <Tile to="/aufgaben" icon="chart_pie" tone={data.team_tasks.overdue ? 'tone-warning' : 'tone-neutral'}
             value={data.team_tasks.open + data.team_tasks.progress + data.team_tasks.waiting} label={data.team_tasks.overdue ? `offene Aufgaben im Team · ${data.team_tasks.overdue} überfällig` : 'offene Aufgaben im Team'} /> : null}
-          {data.role === 'lead' && data.team_today ? <Tile to="/werkzeuge/anwesenheit" icon="user_off" tone={data.team_today.some((x) => CAL_KIND[x.kind].away && !x.deputy_name) ? 'tone-warning' : 'tone-neutral'}
-            value={data.team_today.filter((x) => CAL_KIND[x.kind].away).length} label="heute abwesend" /> : null}
+          {data.role === 'lead' && data.team_today ? <Tile to="/werkzeuge/anwesenheit" icon="user_off" tone={data.team_today.some((x) => isAway(x) && !x.deputy_name) ? 'tone-warning' : 'tone-neutral'}
+            value={data.team_today.filter(isAway).length} label="heute abwesend" /> : null}
           {data.role === 'lead' && data.doc_reviews ? <Tile to="/werkzeuge/doku" icon="clock_check" tone={data.doc_reviews.some((d) => d.overdue) ? 'tone-error' : data.doc_reviews.length ? 'tone-warning' : 'tone-success'}
             value={data.doc_reviews.length} label="Doku-Überprüfungen (30 Tage)" /> : null}
           {!admin && data.role !== 'lead' && data.tasks ? <Tile to="/aufgaben" icon="list_check" tone={data.tasks.overdue ? 'tone-warning' : 'tone-neutral'} value={data.tasks.mine} label={data.tasks.overdue ? `meine Aufgaben · ${data.tasks.overdue} überfällig` : 'meine offenen Aufgaben'} /> : null}

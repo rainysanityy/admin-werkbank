@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.10"
+version: "1.11"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -316,7 +316,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 * **Kanban-Übernahme:** legt Aufgaben über denselben Weg wie die Seite *Aufgaben* an (gleiche Prüfungen für Zuständige, Projekt und Termine) und verlangt zusätzlich *Aufgaben: Bearbeiten* – die Freigabe *Besprechungen* öffnet keinen Umweg ins Kanban. Zuständig wird nur, wer Aufgaben bearbeiten darf; sonst bleibt die Aufgabe ohne Zuständige.
 * **Integrität:** abgeschlossene Besprechungen sind unveränderlich, bis Admins oder die anlegende Person sie wieder öffnen (`meeting.finalize`, `meeting.reopen` im Protokoll); optimistisches Sperren gegen gleichzeitiges Überschreiben. Konto-Kennungen, die es nicht gibt, werden zu reinen Namen.
 * **Eingaben:** alle Felder mit Längengrenzen und Steuerzeichen-Bereinigung, Darstellung nur als Text (kein HTML), Druckansicht ohne Skripte. Das Protokoll speichert Titel, Datum und Anzahlen, keine Notiztexte.
-* **Anwesenheit:** keine Gesundheitsdaten (nur *persönlich abwesend*, kein Grund), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen.
+* **Anwesenheit:** keine Gesundheitsdaten (*persönlich abwesend* ohne Grund; Hinweis am Eingabefeld der eigenen Kategorie, deren Bezeichnung nicht ins Protokoll geht), Erreichbarkeit nur bei Rufbereitschaft, Löschung 400 Tage nach Ende (täglicher Lauf). Überschneidende Abwesenheiten derselben Person werden abgewiesen.
 
 ## Wiederkehrende Aufgaben, Doku-Prüfdaten, Startseite je Rolle (ab Dezember 2026)
 
@@ -464,3 +464,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.8 | Dezember 2026 | Anwendungskontrolle (fapolicyd), Honeypot mit Alarm, Geheimnisse verschlüsselt mit TPM (systemd-creds) |
 | 1.9 | Dezember 2026 | vCenter-Bastion: Rechte je Oberfläche, Kommunikationsbeziehungen, Restrisiko |
 | 1.10 | Dezember 2026 | Infrastruktur je Rolle (Abgleich mit Keycloak-Gruppen) |
+| 1.11 | Dezember 2026 | Anwesenheit: eigene Kategorie (Bezeichnung nicht im Protokoll) |

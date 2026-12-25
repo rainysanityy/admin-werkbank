@@ -1,5 +1,6 @@
 /** Demo-Modus: Besprechungen und Anwesenheit & Vertretung (nur im Demo-Build geladen) */
 import { ctx, demoAtSite, demoNewSite } from './demoTaskSites';
+import { isAway } from '../util/presence';
 import { demoTasks } from './demoTasks';
 import type { CalEntry, CalKind, Meeting, MeetingItem, MeetingParticipant, MeetingSummary, TaskItem } from './types';
 
@@ -167,7 +168,7 @@ export function demoMeetings(method: string, path: string, query: URLSearchParam
 // ---------------------------------------------------------------- Anwesenheit & Vertretung
 let calSeq = 0;
 const e = (kind: CalKind, person_name: string, from: number, to: number, o: Partial<CalEntry> = {}): CalEntry => ({
-  id: `cal${++calSeq}`, site_id: 'st1', kind, person_name, person_sub: subOf(person_name), start_date: day(from), end_date: day(to),
+  id: `cal${++calSeq}`, site_id: 'st1', kind, label: '', away: false, person_name, person_sub: subOf(person_name), start_date: day(from), end_date: day(to),
   deputy_name: '', deputy_sub: null, contact: '', note: '', created_by: 'Sabine Hoffmann', created_at: ago(60 * 24 * 5), updated_by: 'Sabine Hoffmann', updated_at: ago(60 * 24 * 5), ...o,
 });
 let CAL: CalEntry[] = [
@@ -181,13 +182,14 @@ let CAL: CalEntry[] = [
   e('dienstlich', 'Sabine Hoffmann', -6, -5, { deputy_name: 'Max Beispiel', deputy_sub: 'demo', note: 'Dienstreise Berlin' }),
   e('mobil', 'Lena Weber', 0, 0, { note: 'ab 9 Uhr per Telefon erreichbar' }),
   e('mobil', 'Tim Beispiel', 1, 1),
-  e('persoenlich', 'Jonas Klein', 0, 1),
+  e('freitext', 'Jonas Klein', 0, 1, { label: 'Schulung', away: true, note: 'Brandschutz, ganztägig' }),
+  e('freitext', 'Sabine Hoffmann', 0, 0, { label: 'Inventur', note: 'im Lager zu finden' }),
+  e('freitext', 'Lena Weber', -9, -7, { label: 'Schulung', away: true, deputy_name: 'Jonas Klein' }),
   e('persoenlich', 'Lena Weber', 9, 10, { deputy_name: 'Jonas Klein' }),
   e('rufbereitschaft', 'Tom Muster', -1, 5, { site_id: 'st3', contact: 'Bereitschaftshandy Nord 0170 7654321', created_by: 'Tom Muster' }),
   e('mobil', 'Kim Nord', 0, 0, { site_id: 'st3', created_by: 'Tom Muster' }),
   e('persoenlich', 'Tom Muster', 6, 9, { site_id: 'st3', deputy_name: 'Kim Nord', created_by: 'Tom Muster' }),
 ];
-const AWAY: CalKind[] = ['persoenlich', 'dienstlich'];
 const same = (a: { person_sub: string | null; person_name: string }, b: { person_sub: string | null; person_name: string }) =>
   (!!a.person_sub && a.person_sub === b.person_sub) || a.person_name.toLowerCase() === b.person_name.toLowerCase();
 const dmy = (s: string) => s.split('-').reverse().join('.');
@@ -205,8 +207,10 @@ export function demoTeamCalendar(method: string, path: string, query: URLSearchP
   }
   const save = (id: string | null) => {
     if (b.end_date < b.start_date) err('Das Ende liegt vor dem Beginn.');
-    const away = AWAY.includes(b.kind);
+    if (b.kind === 'freitext' && !b.label?.trim()) err('Bitte eine Bezeichnung für die Kategorie eingeben.');
+    const away = isAway(b);
     const x: CalEntry = { ...(id ? CAL.find((c) => c.id === id)! : e(b.kind, b.person_name, 0, 0)), ...b, id: id ?? `cal${++calSeq}`,
+      label: b.kind === 'freitext' ? b.label.trim() : '', away: b.kind === 'freitext' && b.away,
       person_sub: subOf(b.person_name.trim()), site_id: id ? CAL.find((c) => c.id === id)!.site_id : demoNewSite(b.site_id).site_id,
       deputy_name: away ? b.deputy_name ?? '' : '', deputy_sub: away ? b.deputy_sub ?? null : null, contact: b.kind === 'rufbereitschaft' ? b.contact ?? '' : '',
       updated_by: ME[role] ?? 'Max Beispiel', updated_at: new Date().toISOString() };
@@ -216,7 +220,7 @@ export function demoTeamCalendar(method: string, path: string, query: URLSearchP
     }
     const warnings: string[] = [];
     if (x.deputy_name) {
-      const d = CAL.find((c) => AWAY.includes(c.kind) && c.person_name.toLowerCase() === x.deputy_name.toLowerCase() && c.start_date <= x.end_date && c.end_date >= x.start_date);
+      const d = CAL.find((c) => isAway(c) && c.person_name.toLowerCase() === x.deputy_name.toLowerCase() && c.start_date <= x.end_date && c.end_date >= x.start_date);
       if (d) warnings.push(`Die Vertretung ${x.deputy_name} ist in dieser Zeit selbst abwesend (${dmy(d.start_date)} – ${dmy(d.end_date)}).`);
     }
     CAL = [...CAL.filter((c) => c.id !== id), x];
