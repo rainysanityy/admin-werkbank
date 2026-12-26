@@ -16,7 +16,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { mustUser } from '../auth.js';
-import { HttpError, line, notFound, uuid } from '../util.js';
+import { forbidden, HttpError, line, notFound, uuid } from '../util.js';
 import type { VaultCrypto } from '../vaultCrypto.js';
 import { privateKeyPem } from './shares.js';
 import type { CertRollout } from '../certRollout.js';
@@ -120,6 +120,8 @@ const issueBody = z.object({
 
 export async function integrationRoutes(app: FastifyInstance, opts: { pool: pg.Pool; crypto: VaultCrypto; targets: string[]; rollout?: CertRollout }): Promise<void> {
   const { pool, crypto } = opts;
+  // Nur das Dienstkonto
+  app.addHook('onRequest', async (req) => { if (req.user?.role !== 'integration') throw forbidden(); });
 
   registerSiteSync(app, pool);
 

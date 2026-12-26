@@ -27,6 +27,7 @@ import { transponderRoutes } from './routes/transponders.js';
 import { onboardingRoutes } from './routes/onboarding.js';
 import { offboardingRoutes } from './routes/offboarding.js';
 import { stockPeopleRoutes } from './routes/stockPeople.js';
+import { requirePlainPath } from './plainPath.js';
 import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
 import { kcPerson, userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
@@ -184,6 +185,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     try { await opts.pool.query('SELECT 1'); return { status: 'ok' }; } catch { reply.code(503); return { status: 'unavailable' }; }
   });
 
+  requirePlainPath(app);
   const pageAccess = new PageAccess(opts.pool);
   const toolAccess = new ToolAccess(opts.pool);
   registerAuth(app, opts.pool, opts.auth, pageAccess);
