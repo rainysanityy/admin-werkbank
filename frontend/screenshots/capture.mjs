@@ -2,12 +2,13 @@
 /**
  * Bilder für Handbuch und README aus dem Demo-Modus der Werkbank.
  *
- *   cd frontend && npm run build:demo && npx vite preview --outDir dist-demo --port 5176 &
- *   node screenshots/capture.mjs http://localhost:5176 ../docs/screenshots
- *   ONLY=55,171 node screenshots/capture.mjs …          # nur Bilder, deren Dateiname so beginnt
+ *   cd frontend && npm run build:demo
+ *   npx vite preview --outDir dist-demo --port 5176 &   # läuft im Hintergrund weiter
+ *   node screenshots/capture.mjs http://localhost:5176 /tmp/bilder
+ *   ONLY=24-,168- node screenshots/capture.mjs http://localhost:5176 ../docs/screenshots   # nur Bilder, deren Dateiname so beginnt
  *
  * Braucht Playwright mit Chromium (npm i --no-save playwright && npx playwright install chromium).
- * Alle Bilder zeigen denselben erfundenen Tag (Mittwoch, 16.12.2026, 10:15 Uhr), deutsche
+ * Alle Bilder zeigen denselben erfundenen Tag (Mittwoch, 16.12.2026, 10:12 Uhr), deutsche
  * Datumsfelder und 1440 × 960 Punkte in doppelter Auflösung. Jedes Bild beginnt mit frisch
  * geladener Demo, damit Eingaben eines Bildes das nächste nicht verändern. Der Browser ruft die
  * Demo unter https://werkbank.example.local auf (umgeleitet auf die Adresse oben), damit Bilder
@@ -24,11 +25,11 @@ const ORIGIN = 'https://werkbank.example.local';
 const OUT = process.argv[3] ?? '../docs/screenshots';
 const ONLY = (process.env.ONLY ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const wanted = (name) => !ONLY.length || ONLY.some((p) => name.startsWith(p));
-const NOW = new Date('2026-12-16T10:15:00+01:00');
+const NOW = new Date('2026-12-16T10:12:00+01:00');
 /** Einstellung des Designs, wie die Werkbank sie im Browser ablegt (ThemeProvider) */
 const THEME_KEY = 'srp.theme.v1';
 
-/** Bildliste: name, Pfad, Optionen (as: uhd|lead|extern, flags, dark, mobile, touch, w, h, full), Schritte */
+/** Bildliste: name, Pfad, Optionen (as: uhd|lead|extern, flags, dark, mobile, touch, w, h, full, el: nur dieses Element), Schritte */
 const SHOTS = [];
 function shot(name, path, a, b) {
   const [opts, act] = typeof a === 'function' ? [{}, a] : [a ?? {}, b];
@@ -100,6 +101,7 @@ shot('78-suche', '/', async (p) => { await p.keyboard.press('Control+k'); await 
 shot('38-startseite', '/');
 shot('100-startseite-anpassen', '/', async (p) => { await click(p, 'Startseite anpassen'); });
 shot('211-startseite-abteilungsleitung', '/', { as: 'lead' });
+shot('70-abteilungsleiter-start', '/', { as: 'lead' }); // dasselbe Bild für die README
 shot('212-startseite-uhd', '/', { as: 'uhd' }, async (p) => { await scrollTo(p, 'Ungelesene Benachrichtigungen', 150); });
 shot('41-glocke', '/', async (p) => { await click(p, /Benachrichtigungen, \d+ ungelesen/); });
 
@@ -141,6 +143,7 @@ shot('172-kanban-spalten', '/aufgaben', async (p) => { await click(p, 'Spalten a
 shot('58-aufgabe-anlegen', '/aufgaben', async (p) => {
   await click(p, 'Neue Aufgabe');
   await fill(p, /Was ist zu tun/, 'Firewall-Regel für das DMZ-Netz (VLAN 50) anpassen');
+  await dialog(p).getByLabel('Person hinzufügen').selectOption({ label: 'Lara Muster' });
   await fill(p, /Fällig/, '2026-12-18');
   await choose(p, 'Priorität', 'Hoch');
   await fill(p, 'Beschreibung', 'Port 443 von der DMZ zum Reverse Proxy freigeben, alte Regel 4711 entfernen.');
@@ -192,8 +195,8 @@ shot('79-wartungsfenster', '/uptime/wartung');
 shot('80-wartung-planen', '/uptime/wartung', async (p) => {
   await click(p, 'Wartung planen');
   await p.fill('#w-title', 'Patchday Dezember');
-  await p.fill('#w-start', '2026-12-15T18:00');
-  await p.fill('#w-end', '2026-12-15T20:00');
+  await p.fill('#w-start', '2026-12-16T18:00');
+  await p.fill('#w-end', '2026-12-16T20:00');
   await p.fill('#w-desc', 'Sicherheitsupdates und Neustart. Das Intranet ist kurz nicht erreichbar.');
 });
 shot('49-monitor-oeffentlich', '/monitore/m4', async (p) => { await click(p, 'Bearbeiten'); await scrollTo(p, 'Öffentliche Statusseite', 420); });
@@ -275,7 +278,8 @@ shot('120-server-remotedesktop', '/inventar', async (p) => { await p.getByText('
 // ================================================================ Vault
 const vaultEntry = (p, name) => p.getByRole('button', { name: new RegExp(`^${name}`) }).first().click().then(() => pause(p, 500));
 shot('09-tresor', '/vault');
-shot('25-tresor-code-einrichten', '/vault', { flags: 'einrichten' });
+shot('10-tresor-dunkel', '/vault', { dark: true });
+shot('25-tresor-code-einrichten', '/vault', { flags: 'einrichten' }, async (p) => { await click(p, 'Einrichten', { exact: true, wait: 700 }); });
 shot('24-tresor-gesperrt', '/vault', { flags: 'gesperrt' });
 shot('26-tresor-totp-zugaenge', '/vault', { flags: 'gesperrt' }, async (p) => {
   await p.locator('main input').first().fill('123456');
@@ -285,12 +289,14 @@ shot('26-tresor-totp-zugaenge', '/vault', { flags: 'gesperrt' }, async (p) => {
 shot('168-openbao-einrichten', '/vault', { flags: 'openbao-neu' }, async (p) => {
   await p.getByRole('checkbox').first().check();
   await p.locator('main input[inputmode="numeric"], main input[autocomplete="one-time-code"]').last().fill('123456').catch(() => {});
+  await p.evaluate(() => document.activeElement?.blur());
 });
 shot('169-openbao-schluesselteile', '/vault', { flags: 'openbao-neu' }, async (p) => {
   await p.getByRole('checkbox').first().check();
   await p.locator('main input[inputmode="numeric"], main input[autocomplete="one-time-code"]').last().fill('123456').catch(() => {});
   await click(p, 'OpenBao jetzt einrichten', { wait: 1200 });
   for (const i of [0, 1]) await p.getByRole('checkbox', { name: /übergeben/ }).nth(i).check();
+  await p.getByRole('button', { name: 'Anzeigen', exact: true }).first().click();
 });
 shot('170-openbao-eingerichtet', '/vault', { flags: 'openbao-neu' }, async (p) => {
   await p.getByRole('checkbox').first().check();
@@ -430,6 +436,8 @@ shot('100-transponder-detail', '/lager/transponder', async (p) => { await stockR
 // ================================================================ Werkzeuge und Dokumentation
 shot('14-werkzeuge', '/werkzeuge');
 shot('203-werkzeuge-berechtigungen', '/werkzeuge', { h: 1120 }, async (p) => { await click(p, 'Berechtigungen', { wait: 600 }); });
+// nur das Fenster, für die README
+shot('69-werkzeug-berechtigungen', '/werkzeuge', { h: 1120, el: (p) => dialog(p) }, async (p) => { await click(p, 'Berechtigungen', { wait: 600 }); });
 const DOKU = '/werkzeuge/doku';
 const docFolder = async (p, name) => { await p.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first().click(); await pause(p, 500); };
 const docEdit = async (p) => { await click(p, 'Bearbeiten', { exact: true, wait: 900 }); };
@@ -516,26 +524,26 @@ shot('193-besprechung-aufgaben-im-kanban', `${MEET}/dm13`, async (p) => {
 shot('194-besprechung-protokoll-druck', `${MEET}/dm13`, async (p) => { await p.emulateMedia({ media: 'print' }); await pause(p, 400); });
 const CAL = '/werkzeuge/anwesenheit';
 shot('196-anwesenheit', CAL);
-shot('243-anwesenheit-wiederkehrend', CAL, { h: 1120 }, async (p) => {
+shot('243-anwesenheit-wiederkehrend', CAL, { h: 1160 }, async (p) => {
   await click(p, 'Eintrag', { exact: true });
   await dialog(p).getByRole('radio', { name: 'Mobiles Arbeiten' }).click();
   await p.locator('#tc-person').fill('Max Beispiel');
   await dialog(p).getByRole('button', { name: 'Wöchentlich' }).click();
   await pause(p, 300);
   await dialog(p).getByRole('button', { name: 'Freitag' }).click();
-  await dialog(p).getByRole('button', { name: 'Donnerstag' }).click();
-  await p.locator('#tc-from').fill('2026-12-11');
+  await dialog(p).getByRole('button', { name: 'Mittwoch' }).click(); // der heutige Wochentag ist vorbelegt
+  await p.locator('#tc-from').fill('2026-12-18');
   await p.locator('#tc-note').fill('Homeoffice');
   await pause(p, 300);
 });
-shot('197-anwesenheit-eintrag', CAL, { h: 1120 }, async (p) => {
+shot('197-anwesenheit-eintrag', CAL, { h: 1160 }, async (p) => {
   await click(p, 'Eintrag', { exact: true });
   await dialog(p).getByRole('radio', { name: 'Freitext' }).click();
   await pause(p, 300);
   await p.locator('#tc-label').fill('Schulung');
   await p.locator('#tc-person').fill('Max Beispiel');
-  await p.locator('#tc-from').fill('2026-12-14');
-  await p.locator('#tc-to').fill('2026-12-14');
+  await p.locator('#tc-from').fill('2026-12-21');
+  await p.locator('#tc-to').fill('2026-12-21');
   await p.locator('#tc-deputy').fill('Tim Beispiel');
   await p.locator('#tc-note').fill('Linux-Härtung, ganztägig');
   await pause(p, 300);
@@ -581,11 +589,11 @@ shot('20-zertifikat-auslesen', '/werkzeuge/zertifikat', async (p) => {
 /** Firewall-Antrag mit erfundenen Angaben füllen */
 async function firewallForm(p) {
   const set = async (sel, v) => { await p.locator(sel).fill(v); };
-  await set('#nhs-date', '2026-12-10');
+  await set('#nhs-date', '2026-12-16');
   await set('#nhs-a-name', 'Beispiel'); await set('#nhs-a-first', 'Max'); await set('#nhs-a-phone', '0228 12345-678');
-  await set('#nhs-a-mail', 'max.beispiel@bundeswehr.org'); await set('#nhs-a-sap', '12345678'); await set('#nhs-a-org', 'Zentraler Sanitätsdienst');
-  await set('#nhs-hnr', '1234'); await set('#nhs-site', 'Musterkaserne'); await set('#nhs-fp', 'it-musterkaserne@bundeswehr.org');
-  await set('#nhs-app', 'Max Beispiel'); await set('#nhs-app-fp', 'it-musterkaserne@bundeswehr.org');
+  await set('#nhs-a-mail', 'max.beispiel@example.org'); await set('#nhs-a-sap', '12345678'); await set('#nhs-a-org', 'Zentrale IT');
+  await set('#nhs-hnr', '1234'); await set('#nhs-site', 'Musterkaserne'); await set('#nhs-fp', 'it-musterkaserne@example.org');
+  await set('#nhs-app', 'Max Beispiel'); await set('#nhs-app-fp', 'it-musterkaserne@example.org');
   const rules = [
     ['hinzufügen', '10.20.1.0/24', '> 1024', '10.40.5.10/32', '443', 'TCP', 'https', 'Intranet-Portal'],
     ['hinzufügen', '10.20.1.0/24', '> 1024', '10.40.5.11/32', '636', 'TCP', 'ldaps', 'Verzeichnisdienst'],
@@ -695,7 +703,10 @@ const launchOpts = {
   env: { ...process.env, LANGUAGE: 'de', LANG: 'de_DE.UTF-8', NO_PROXY: noProxy, no_proxy: noProxy },
 };
 // Nur der volle Chromium (neuer Headless-Modus) zeigt Datumsfelder als tt.mm.jjjj
-if (!(await fetch(BASE).then((r) => r.ok, () => false))) { console.error(`Die Demo antwortet nicht unter ${BASE} – läuft „vite preview“?`); process.exit(1); }
+// Die Vorschau braucht nach dem Start einen Moment: bis zu 15 Sekunden warten
+let up = false;
+for (let i = 0; i < 30 && !up; i++) { up = await fetch(BASE).then((r) => r.ok, () => false); if (!up) await new Promise((r) => setTimeout(r, 500)); }
+if (!up) { console.error(`Die Demo antwortet nicht unter ${BASE} – läuft „vite preview“?`); process.exit(1); }
 const browser = await chromium.launch({ channel: 'chromium', ...launchOpts }).catch(() => chromium.launch(launchOpts));
 mkdirSync(OUT, { recursive: true });
 const failed = [];
@@ -734,7 +745,8 @@ for (const s of SHOTS) {
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode(); n; n = w.nextNode()) if (n.data.includes('Demo: ')) n.data = n.data.replace(/\s*Demo: (?:z\. B\.|[^.])*\./g, '');
     });
-    await page.screenshot({ path: join(OUT, `${s.name}.png`), fullPage: !!s.full });
+    const path = join(OUT, `${s.name}.png`);
+    if (s.el) await s.el(page).screenshot({ path }); else await page.screenshot({ path, fullPage: !!s.full });
     console.log(`✓ ${s.name}`);
   } catch (e) {
     failed.push(s.name);
