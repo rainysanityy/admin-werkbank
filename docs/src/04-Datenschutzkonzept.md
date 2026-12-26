@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.6"
+version: "2.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -11,13 +11,19 @@ audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
 
 ## Zweck des Dokuments
 
-Dieses Konzept beschreibt, welche personenbezogenen Daten die Admin-Werkbank (*Werkbank*) zu welchen Zwecken und auf welcher Rechtsgrundlage verarbeitet, wie lange sie gespeichert werden und wie sie geschützt sind. Es ist Grundlage für den Eintrag im **Verzeichnis von Verarbeitungstätigkeiten** (Art. 30 DSGVO, Entwurf im Anhang), die Information der Betroffenen (Art. 13 DSGVO) und die Beteiligung der Personalvertretung.
+Dieses Konzept beschreibt, welche personenbezogenen Daten die Admin-Werkbank (*Werkbank*) zu welchen Zwecken und auf welcher Rechtsgrundlage verarbeitet, wie lange sie gespeichert werden und wie sie geschützt sind. Es ist Grundlage für den Eintrag im **Verzeichnis von Verarbeitungstätigkeiten** (Art. 30 DSGVO, Entwurf im Anhang), für die Information der Betroffenen (Art. 13 DSGVO) und für die Beteiligung der Personalvertretung.
 
 ::: info
-Dieses Konzept ist eine fachlich-technische Vorlage. Die abschließende rechtliche Bewertung erfolgt durch die/den Datenschutzbeauftragte/n.
+Dieses Konzept ist eine fachlich-technische Vorlage. Die abschließende rechtliche Bewertung trifft die/der Datenschutzbeauftragte.
 :::
 
-Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeitet überwiegend technische Daten (Server, IP-Adressen, Zertifikate, Erreichbarkeit). Personenbezug entsteht vor allem durch die Konten der Admins, das Protokoll, Verantwortlichen-Angaben bei Servern, Benutzernamen im Vault und die Adressliste des CSV-Erstellers.
+Die Werkbank ist ein **internes Werkzeug der IT-Abteilung**. Sie verarbeitet überwiegend technische Daten (Server, IP-Adressen, Zertifikate, Erreichbarkeit). Personenbezug entsteht an diesen Stellen:
+
+* Konten und Handlungen der Personen mit Werkbank-Zugang (Protokoll, Sitzungsaufzeichnungen),
+* Anmeldungen an den überwachten Servern,
+* Ausgabe von Geräten und Türtranspondern an Beschäftigte,
+* Organisation im Team (Aufgaben, Besprechungen, Anwesenheit, On- und Offboarding),
+* Angaben zu Dritten in einzelnen Feldern (Verantwortliche an Servern, Benutzernamen im Vault, Adressliste des CSV-Erstellers).
 
 ## Verantwortlichkeit
 
@@ -32,103 +38,233 @@ Die Werkbank ist ein **internes Werkzeug der IT-Administration**. Sie verarbeite
 
 | Grundsatz | Umsetzung |
 |---|---|
-| Rechtmäßigkeit, Transparenz | Rechtsgrundlagen (Kap. 3), Hinweis für Admins (Anhang) |
-| Zweckbindung | Nur für IT-Betrieb und IT-Sicherheit. **Keine Leistungs- oder Verhaltenskontrolle.** |
-| Datenminimierung | Aus dem Token nur Kennung, Anmeldename, Name, E-Mail. Keine Tracking-Cookies. Freitextfelder mit Hinweis. |
+| Rechtmäßigkeit, Transparenz | Rechtsgrundlagen (Kapitel *Rechtsgrundlagen*), Hinweis für Nutzende (Anhang B), sichtbarer Hinweis „Aufzeichnung“ in SSH- und RDP-Sitzungen |
+| Zweckbindung | nur für IT-Betrieb, IT-Sicherheit und die Organisation der IT-Abteilung. **Keine Leistungs- oder Verhaltenskontrolle.** |
+| Datenminimierung | aus dem Token nur Kennung, Anmeldename, Name, E-Mail. Keine Tracking-Cookies. Freitextfelder mit Hinweis. Abwesenheiten ohne Grund |
 | Richtigkeit | Namen kommen bei jeder Anmeldung aktuell aus Keycloak |
-| Speicherbegrenzung | Automatische Löschung von Prüfergebnissen und Protokoll (Kap. 5) |
-| Integrität, Vertraulichkeit | Verschlüsselung, 2FA, Härtung (Kap. 8, Informationssicherheitskonzept) |
+| Speicherbegrenzung | automatische Löschläufe (Kapitel *Speicher- und Löschfristen*) |
+| Integrität, Vertraulichkeit | Verschlüsselung, zweiter Faktor, Härtung (Kapitel *Technische und organisatorische Maßnahmen (Art. 32 DSGVO)*; im Einzelnen Informationssicherheitskonzept, Kapitel *Technische Maßnahmen*) |
 | Rechenschaftspflicht | dieses Konzept, unveränderliches Protokoll |
 
 # Beschreibung der Verarbeitung
 
 ## Zwecke
 
-| Nr. | Zweck |
-|---|---|
-| Z1 | Überwachung der Erreichbarkeit von Servern und Diensten |
-| Z2 | Dokumentation von Netzen, Servern und Zuständigkeiten |
-| Z3 | Sichere Ablage administrativer Zugangsdaten und Zertifikate |
-| Z4 | Erstellung von Import-Dateien für das Card-Management (CSV-Ersteller) |
-| Z5 | Informationssicherheit: Authentisierung, Zugriffskontrolle, Nachvollziehbarkeit von Zugriffen auf Geheimnisse |
+| Nr. | Zweck | Bereiche der Werkbank |
+|---|---|---|
+| Z1 | Erreichbarkeit und Zustand von Servern und Diensten überwachen | Uptime, Patch-Stand, Server-Härtung, Statusseite |
+| Z2 | Netze, Server, Zuständigkeiten und Betriebswissen dokumentieren | Server & IPs, Dokumentation, Links |
+| Z3 | Administrative Zugangsdaten und Zertifikate sicher ablegen und weitergeben | Vault, Bereitstellung, Ausrollen von Zertifikaten |
+| Z4 | Server über den Browser fernwarten und die Eingriffe nachweisen | Remote Access (SSH, RDP) mit Aufzeichnung |
+| Z5 | Betriebsmittel und Zutrittsmittel verwalten | Lager, Übernahmeprotokolle, Türtransponder |
+| Z6 | Arbeit der IT-Abteilung organisieren | Aufgaben, Besprechungen, Anwesenheit & Vertretung, Onboarding, Offboarding, Whiteboard |
+| Z7 | Import-Dateien für das Card-Management erstellen | CSV-Ersteller |
+| Z8 | Informationssicherheit: Anmeldung, Zugriffskontrolle, Nachvollziehbarkeit, Erkennen von Angriffen | Protokoll, Anmeldeereignisse, Honeypot, Zugriffsüberprüfung |
 
 ## Betroffene Personen
 
-* Admins mit Werkbank-Rolle (Nutzende),
-* Beschäftigte, die bei Servern als verantwortlich eingetragen sind,
-* Inhaberinnen und Inhaber von Funktions- oder Personenpostfächern in der Adressliste des CSV-Erstellers,
-* Personen, deren Benutzerkonten oder Zertifikate im Vault abgelegt sind (z. B. S/MIME-Zertifikat mit Name und E-Mail),
-* neue Beschäftigte während ihres Onboardings,
-* ausscheidende Beschäftigte und Externe während ihres Offboardings,
+* Personen mit Werkbank-Zugang: Admins, User-Help-Desk (UHD), Abteilungsleitung und Beschäftigte externer Dienstleister mit der Rolle *Extern*,
+* Personen, die sich an überwachten Servern anmelden (Anmeldeereignisse),
+* Beschäftigte, die bei Servern oder Dokumenten als verantwortlich eingetragen sind,
+* Beschäftigte, Fremdfirmen und Praktikanten, die Geräte oder Türtransponder erhalten,
+* neue Beschäftigte während ihres Onboardings, ausscheidende Beschäftigte und Externe während ihres Offboardings,
 * Teilnehmende von Besprechungen (auch Gäste ohne Konto),
 * Beschäftigte, deren Abwesenheit, Vertretung oder Rufbereitschaft eingetragen ist,
-* Beschäftigte externer Dienstleister mit der Rolle *Extern*.
+* Inhaberinnen und Inhaber von Postfächern in der Adressliste des CSV-Erstellers,
+* Personen, deren Benutzerkonten oder Zertifikate im Vault liegen (z. B. S/MIME-Zertifikat mit Name und E-Mail),
+* Empfangende einer Bereitstellung,
+* Dritte, deren Daten auf einem ferngewarteten Server sichtbar werden (Sitzungsaufzeichnungen).
 
 ## Datenkategorien
 
-| Bereich | Daten | Personenbezug |
-|---|---|---|
-| Anmeldung | Keycloak-Kennung (`sub`), Anmeldename, Name, E-Mail (aus dem Token, nicht dauerhaft gespeichert außer im Protokoll) | Admins |
-| Protokoll | Zeit, Kennung und Name der handelnden Person, Aktion, Objekt, Ergebnis, IP-Adresse des Clients, Request-ID | Admins |
-| Server & IPs | Hostname, IP, MAC, Zweck, Standort, **Verantwortliche** (Freitext), Notizen, geändert von | Verantwortliche, Admins |
-| Vault | Name, **Benutzername**, URL, Beschreibung, Schlagwörter (unverschlüsselt); Zertifikatsbetreff (ggf. Name und E-Mail); geheime Inhalte verschlüsselt | Kontoinhabende, Zertifikatsinhabende |
-| CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer; die festen Felder liegen verschlüsselt wie Vault-Einträge | Postfachinhabende |
-| Vault-Sperre | Keycloak-Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, aktuelle Entsperrung (Sitzung, Ablaufzeit) | Admins |
-| Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
-| Lager | Artikel, Seriennummern, Lagerort (Raum, Regal, Fach); **an wen ausgegeben** (Name/Abteilung als Freitext, optional Keycloak-ID und Anmeldename der Person), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, UHD, Admins |
-| Lager: Personenansicht | keine eigene Speicherung: Zusammenfassung der aktuellen Ausgaben je Person; **Konto-Status** (aktiv, gesperrt, gelöscht) wird bei Anzeige aus Keycloak gelesen und nur 5 Minuten im Arbeitsspeicher gehalten | Beschäftigte mit Geräten |
-| Übernahmeprotokolle (Lager) | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
-| Eigene Startseite, entfernte Meldungen | Anordnung der Karten je Konto; welche Meldungen ein Konto ausgeblendet hat | Admins, UHD, Abteilungsleitung |
-| Uptime | Ziele, Ergebnisse, Antwortzeiten | keiner (technische Daten) |
-| Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, von Admins gepflegte Texte (Einleitung, Hinweis, Kontakt – nur Funktionsadressen, keine Namen); keine Ziele, keine Meldungen; kein Konto, keine Cookies, nur das übliche Proxy-Zugriffsprotokoll | keiner (technische Daten) |
-| Türtransponder | Nummer, Schließprofil, **an wen ausgegeben** (Name und Abteilung als Freitext), Ausgabe- und Rückgabedatum, Ticket, Notiz; Verlauf mit handelnder Person | Beschäftigte, Fremdfirmen, Praktikanten mit Transponder; UHD, Admins |
-| Meine Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz je Konto (Keycloak-Kennung) | Admins, UHD (nur die eigene Person sieht sie) |
-| Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate/Patin, Notiz; je Schritt erledigt von (Name) und Zeitpunkt | neue Beschäftigte, Admins |
-| Offboarding | Name der ausscheidenden Person, optional Konto-Kennung und Anmeldename, letzter Arbeitstag, Nachfolge (Name, Konto-Kennung), Notiz, Abschluss (wer, wann, Begründung, offener Stand als Zahlen); je Schritt erledigt von (Name) und Zeitpunkt. **Was die Person noch hat** (Geräte, Transponder, Aufgaben, Doku, Vault-Einträge, Vertretungen, Konto-Status) wird **nicht** gespeichert, sondern bei jeder Anzeige aus den übrigen Bereichen gelesen; Vault-Namen nur für Admins | ausscheidende Beschäftigte, Nachfolge, Admins |
-| Besprechungen | Titel, Reihe, Datum, Ort, Leitung, Protokollführung, Tagesordnung, Notizen; je teilnehmender Person Name, optional Konto-Kennung, Funktion und **Teilnahme** (anwesend, entschuldigt, fehlt); Beschlüsse und Aufgaben mit verantwortlicher Person und Fälligkeit; angelegt/geändert/abgeschlossen von | Teilnehmende, Verantwortliche, Leitung |
-| Anwesenheit & Vertretung | Name (optional Konto-Kennung), Art (persönlich abwesend **ohne Grund**, dienstlich abwesend, mobiles Arbeiten, Rufbereitschaft, eigene Kategorie mit frei eingegebener Bezeichnung bis 40 Zeichen und Angabe *abwesend* oder *anwesend*), Zeitraum, bei wiederkehrenden Einträgen Wochentage, Abstand, Beginn, optionales Ende und ausgefallene Tage, Vertretung, Erreichbarkeit in der Rufbereitschaft (Freitext, gedacht für ein Funktionsgerät), freiwillige Bemerkung (bis 300 Zeichen, sichtbar für alle mit Freigabe der Seite, nicht auf der Startseite und nicht im Protokoll); geändert von. Die Bezeichnung einer eigenen Kategorie erscheint auch auf der Startseite (nur mit Freigabe der Seite), nicht im Protokoll. *Heute anwesend* wird aus fehlenden Einträgen abgeleitet und nicht gespeichert. **Keine Gesundheitsdaten:** *persönlich abwesend* nennt keinen Grund, Urlaub und Krankheit sind nicht unterscheidbar (Art. 9 DSGVO); die Oberfläche weist auch an der Bemerkung und an der eigenen Kategorie darauf hin | Beschäftigte, Vertretungen |
-| Wiederkehrende Aufgaben | Titel, Beschreibung, Checkliste, Rhythmus, zuständige Person (Konto-Kennung), Bezug zu Server/Monitor/Projekt; angelegt/geändert von | Zuständige |
-| Dokumentation: Verantwortliche und Überprüfungen | verantwortliche Person (Name, optional Konto-Kennung), Prüfintervall und -datum; je Überprüfung wer, wann, Notiz, nächstes Prüfdatum | Verantwortliche, prüfende Personen |
-| Startseite je Rolle | Kartenauswahl und -reihenfolge je Rolle, geändert von (Name), Zeit | Admins |
-| Abteilungs-Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz, geändert von | keiner (nur Funktionsadressen), Admins im Protokoll |
-| Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Freigaben der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Admins, UHD, Empfangende |
-| Nutzerverwaltung | keine eigene Speicherung: Konten (beim Anlegen Vorname, Nachname, Anmeldename, optional E-Mail – direkt in Keycloak), Gruppen, Kennwörter und 2FA bleiben in Keycloak; die Werkbank zeigt sie nur an und ändert sie über die Admin-API. Im Protokoll: wer wessen Zugang, Kennwort, 2FA oder Sperre geändert hat (nie das Kennwort selbst) | Beschäftigte mit Werkbank-Zugang, Admins |
-| Härtungsbericht | Prüfergebnisse des Servers, Hostname, Anzahl fehlgeschlagener SSH-Anmeldungen (ohne Namen oder IPs) | keiner (technische Daten) |
-| OpenBao-Audit-Log | Anfragen des Backends, Werte als HMAC | keiner direkt (technisches Konto) |
+Die Tabellen nennen je Bereich die gespeicherten Daten. Bereiche mit besonderem Schutzbedarf sind im nächsten Kapitel ausführlich beschrieben.
 
-**Cookies und Endgerätezugriff:** Die Werkbank setzt keine eigenen Cookies. Keycloak verwendet technisch notwendige Sitzungscookies. Die Darstellungswahl liegt im `localStorage`. Beides ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG), eine Einwilligung ist nicht nötig. Zugriffstokens liegen nur im Arbeitsspeicher.
+**Konten und Zugriff**
+
+| Bereich | Daten | Betroffene |
+|---|---|---|
+| Anmeldung | Keycloak-Kennung (`sub`), Anmeldename, Name, E-Mail aus dem Token. Dauerhaft gespeichert werden nur Kennung, Anmeldename und Name, und zwar im Protokoll, an eigenen Einträgen und in der Personenliste | Personen mit Zugang |
+| Personenliste | Kennung, Anmeldename, Name, Rolle, Zeitpunkt der letzten Anmeldung (Tabelle `werkbank_people`); Grundlage der Auswahl „Zuständig“ | Personen mit Zugang |
+| Protokoll | Zeit, Kennung und Name der handelnden Person, Aktion, Objekt, Ergebnis, IP-Adresse des Clients, Request-ID | Personen mit Zugang, Empfangende einer Bereitstellung (IP-Adresse) |
+| Nutzerverwaltung | keine eigene Speicherung: Konten, Gruppen, Kennwörter und zweiter Faktor bleiben in Keycloak. Die Werkbank zeigt sie an und ändert sie über die Admin-Schnittstelle. Im Protokoll steht, wer wessen Zugang, Kennwort, zweiten Faktor oder Sperre geändert hat, nie das Kennwort selbst | Beschäftigte mit Konto im Realm |
+| Zuordnung zu Dienststellen | Kennung und Dienststelle, gespeichert aus der Zeit mit eingeschalteter Trennung nach Dienststellen. Sie wirkt heute nur noch im Vault | Admins, weitere Konten |
+| Oberflächen am vCenter-Bastion | Kennung und Oberfläche, soweit das Recht über eine Rolle kam (Tabelle `bastion_role_members`). Die Mitgliedschaft selbst liegt in Keycloak | Konten mit Zugang zu Oberflächen am vCenter-Bastion |
+| Eigene Einstellungen | Anordnung der Startseite, entfernte Meldungen, Reihenfolge und Favoriten der Server, eigene SSH-Schnellbefehle | Personen mit Zugang |
+| Meine Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz je Konto. Nur die eigene Person sieht sie | Personen mit Zugang |
+| Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Bereitstellungen der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Personen mit Zugang |
+| Vault-Sperre | Kennung, Anmeldename, TOTP-Geheimnis (verschlüsselt), Zeitpunkt der Einrichtung, Fehlversuche, laufende Entsperrung (Sitzung, Ablaufzeit) | Admins |
+
+**IT-Betrieb**
+
+| Bereich | Daten | Betroffene |
+|---|---|---|
+| Server & IPs | Hostname, IP, MAC, Zweck, Standort, **Verantwortliche** (Freitext), Notizen, geändert von | Verantwortliche, Bearbeitende |
+| Uptime, Wartungsfenster | Ziele, Ergebnisse, Antwortzeiten; Wartungsfenster mit Titel, Zeitraum, Beschreibung und anlegender Person | Bearbeitende |
+| Öffentliche Statusseite | öffentlicher Name und Gruppe eines Dienstes, Status, Tagesverfügbarkeit, gepflegte Texte (nur Funktionsadressen, keine Namen). Kein Konto, keine Cookies, nur das übliche Zugriffsprotokoll des Proxys | keine |
+| Patch-Stand, Härtungsbericht | Betriebssystem, Pakete, Kernel, Laufzeit, IP der Meldung; Prüfergebnisse der Härtung, Zahl fehlgeschlagener SSH-Anmeldungen ohne Namen oder IPs. Wer einen Agenten eingerichtet hat, steht im Protokoll | keine direkt |
+| Dokumentation | Inhalt der Seiten; je Version ändernde Person und Zeit; Freigabe mit Name und Datum; verantwortliche Person, Prüfintervall und Überprüfungen (wer, wann, Notiz) | Bearbeitende, Verantwortliche |
+| Abteilungs-Links | Titel, Adresse, Kategorie, Notiz, geändert von | Admins im Protokoll |
+
+**Vault und Bereitstellung**
+
+| Bereich | Daten | Betroffene |
+|---|---|---|
+| Vault | unverschlüsselt: Name, **Benutzername**, URL, Beschreibung, Schlagwörter, Zertifikatsbetreff (ggf. Name und E-Mail), anlegende und besitzende Person. Verschlüsselt: alle geheimen Inhalte | Konto- und Zertifikatsinhabende, Admins |
+| Bereitstellung | Empfänger (Freitext), Hinweistext, Dateiname, Zeitpunkte, Zahl der Abrufe und Fehlversuche; im Protokoll die IP-Adresse der abholenden Person | Empfangende, Admins |
+| CSV-Ersteller | **Name und E-Mail-Adresse** der Postfächer. Die festen Felder liegen verschlüsselt wie Vault-Einträge | Postfachinhabende |
+
+**Lager und Zutrittsmittel**
+
+| Bereich | Daten | Betroffene |
+|---|---|---|
+| Lager | Artikel, Seriennummern, Lagerort; **an wen ausgegeben** (Name und Abteilung als Freitext, optional Keycloak-Kennung und Anmeldename), Ticketnummer, Notiz, gebucht von | Beschäftigte mit Geräten, Bearbeitende |
+| Personenansicht im Lager | keine eigene Speicherung: Zusammenfassung der aktuellen Ausgaben je Person. Der **Konto-Status** (aktiv, gesperrt, gelöscht) wird bei der Anzeige aus Keycloak gelesen und 5 Minuten im Arbeitsspeicher gehalten | Beschäftigte mit Geräten |
+| Übernahmeprotokolle | Name, Erklärungstext, **handschriftliche Unterschrift als Bild**, Zeitpunkt, aushändigende Person, Prüfsumme | Beschäftigte, die Geräte übernehmen oder zurückgeben |
+| Türtransponder | Nummer, Art, Schließprofil, **an wen ausgegeben** (Name und Abteilung, optional Keycloak-Kennung), Ausgabe- und Rückgabedatum, Ticket, Notiz; Verlauf mit handelnder Person | Beschäftigte, Fremdfirmen, Praktikanten; Bearbeitende |
+
+**Zusammenarbeit im Team**
+
+| Bereich | Daten | Betroffene |
+|---|---|---|
+| Aufgaben | Zuständige (bis zu 20 je Aufgabe, mit Kennung, Anmeldename und Name) und anlegende Person, Kommentare mit Name und Zeit, Verlauf der Änderungen; wiederkehrende Aufgaben mit Rhythmus und Zuständigen | Personen mit Zugang |
+| Besprechungen | Titel, Reihe, Datum, Ort, Leitung, Protokollführung, Tagesordnung, Notizen; je Person Name, optional Kennung, Funktion und **Teilnahme** (anwesend, entschuldigt, fehlt); Beschlüsse und Aufgaben mit verantwortlicher Person | Teilnehmende, Verantwortliche |
+| Anwesenheit & Vertretung | Name (optional Kennung), Art des Eintrags, Zeitraum oder Wiederholung, Vertretung, Erreichbarkeit in der Rufbereitschaft, freiwillige Bemerkung; geändert von | Beschäftigte, Vertretungen |
+| Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate oder Patin, Notiz; je Schritt erledigt von und Zeitpunkt | neue Beschäftigte, Bearbeitende |
+| Offboarding | Name der ausscheidenden Person, optional Kennung und Anmeldename, letzter Arbeitstag, Nachfolge, Notiz, Abschluss (wer, wann, Begründung, offener Stand als Zahlen); je Schritt erledigt von und Zeitpunkt | Ausscheidende, Nachfolge, Bearbeitende |
+| Whiteboard | Inhalt der Tafeln; je Tafel anlegende und zuletzt ändernde Person mit Zeit; je Element die zuletzt ändernde Person | Personen mit Zugang |
+| Startseite je Rolle | Kartenauswahl und Reihenfolge je Rolle, geändert von, Zeit | Admins |
+
+**Sicherheit und Nachweis**
+
+| Bereich | Daten | Betroffene |
+|---|---|---|
+| SSH- und RDP-Sitzungen | Kennung und Name der Admin-Person, Client-IP, Server, Login-Konto, verwendeter Vault-Eintrag, Beginn, Ende, Datenmenge; verschlüsselte **Aufzeichnung** der Bildschirmausgabe | Admins, Dritte auf dem Zielserver |
+| Anmeldeereignisse | je Ereignis Zeitpunkt, Art (SSH fehlgeschlagen oder erfolgreich, sudo fehlgeschlagen), **Benutzername und Quell-IP** | Personen, die sich an Servern anmelden |
+| Honeypot-Treffer | Zeitpunkt, Server, Art, Konto bzw. ausführendes Programm, Quell-IP; Bewertung mit Notiz, Name und Zeit | Angreifende, Admins |
+| Zugriffsüberprüfung | Momentaufnahme aus Keycloak mit Name, Konto, E-Mail, Gruppen und Rollen; Entscheidung mit Bemerkung, prüfender Person und Zeit | Beschäftigte mit Rechten in Werkbank, Portal oder Keycloak |
+| OpenBao-Audit-Log | Anfragen des Backends an OpenBao, Werte als HMAC | keine direkt (technisches Konto) |
 
 ## Empfänger und Zugriff
 
 | Wer | Zugriff |
 |---|---|
-| Admins mit Rolle `werkbank-admin` | alle Bereiche einschließlich Protokoll |
-| User-Help-Desk mit Rolle `werkbank-uhd` | Lager (Bestand, Geräte, Journal) sowie von Admins freigegebene Seiten (*Einstellungen → Rollen*) und Werkzeuge |
-| Abteilungsleiter mit Rolle `werkbank-abteilungsleiter` | von Admins freigegebene Seiten (z. B. Aufgaben, Uptime lesend) und Werkzeuge (z. B. Whiteboard, CSV-Ersteller ohne Änderung der festen Felder), eigene Links und Benachrichtigungen |
+| Admins | alle Bereiche einschließlich Protokoll; im Vault nur die Einträge der eigenen Dienststellen und die eigenen persönlichen Einträge |
+| User-Help-Desk, Abteilungsleitung, Extern | Startseite, eigene Links, Benachrichtigungen und Suche; darüber hinaus nur die Seiten und Werkzeuge, die Admins für die Rolle freigegeben haben (Rollen- und Berechtigungskonzept). Vorgabe: UHD bearbeitet das Lager, sonst nichts |
 | Beschäftigte im Nutzernetz (ohne Konto) | nur die öffentliche Statusseite |
-| Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen, per Ticket ausbuchen (Person, bei der antragstellenden Person auch deren Keycloak-ID und Anmeldename, und Ticketnummer landen im Journal), zu einem Ticket lesen, was ausgegeben wurde und was die antragstellende Person gerade hat (nur für UHD/Admin im Portal sichtbar), freigegebenes TLS-Zertifikat abholen; für die Terminbuchung beim UHD die Tage, an denen Personen nicht vor Ort sind (Keycloak-ID, ohne Konto der Name), **ohne** Art, Bezeichnung, Vertretung oder Bemerkung. Das Portal speichert sie nicht dauerhaft und zeigt nur, wie viele Personen da sind |
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
-| Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse nur über OpenBao |
-| Externe | keine; keine Übermittlung an Dritte oder in Drittländer |
+| Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen und per Ticket ausbuchen; zu einem Ticket lesen, was ausgegeben wurde und was die antragstellende Person gerade hat; freigegebenes TLS-Zertifikat abholen; Tage mit Fehlzeiten lesen |
+| Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse und Aufzeichnungen nur als Chiffrat |
+| Zentraler Log-Server (falls angebunden) | System-, Audit- und Container-Protokolle des Werkbank-Servers |
+| Dritte | keine Übermittlung an Dritte oder in Drittländer |
 
-Seiten-Freigaben erweitern den Empfängerkreis. Deshalb gilt: Vault, Protokoll (mit IP-Adressen und Handlungen aller Admins) und Einstellungen (Nutzerliste) sind nie freigebbar. Wird *Aufgaben* freigegeben, werden Personen dieser Rolle in der Auswahl „Zuständig“ geführt; Lager-Hinweise der Glocke erhalten alle Rollen mit Lager-Freigabe. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich rezertifiziert.
+**Zum Service-Portal:** Beim Ausbuchen landen Person, Ticketnummer und, bei der antragstellenden Person, deren Keycloak-Kennung und Anmeldename im Lagerjournal. Die Geräteansicht zum Ticket sehen im Portal nur UHD und Admins. Für die Terminbuchung beim UHD liefert die Werkbank nur die Tage, an denen Personen nicht vor Ort sind (Keycloak-Kennung, ohne Konto der Name), **ohne** Art, Bezeichnung, Vertretung oder Bemerkung. Das Portal speichert sie nicht dauerhaft und zeigt nur, wie viele Personen da sind.
 
-## Aufgabenverwaltung (ab Dezember 2026)
+**Zu den Seiten-Freigaben:** Jede Freigabe erweitert den Empfängerkreis. Vault, Protokoll, Einstellungen, Sicherheit und Remote Access sind deshalb nie freigebbar. Die Oberfläche markiert die personenbezogenen Seiten (*Onboarding intern*, *Offboarding*, *Besprechungen*, *Anwesenheit & Vertretung*). Wird *Aufgaben* mit *Bearbeiten* freigegeben, erscheinen Personen dieser Rolle in der Auswahl „Zuständig“. Abwesenheiten zeigt die Seite *Aufgaben* nur Personen, denen auch *Anwesenheit & Vertretung* freigegeben ist. Wird *Lager* freigegeben, umfasst das die Suche in den Keycloak-Konten (Name, Anmeldename, E-Mail) und den Konto-Status. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich geprüft.
 
-* **Zweck:** Organisation der Administrationsarbeit im IT-Team (wer erledigt was bis wann). **Keine** Leistungs- oder Verhaltenskontrolle; Auswertungen je Person (z. B. erledigte Aufgaben pro Kopf) sind nicht vorgesehen und werden nicht angeboten.
-* **Daten:** Name und Anmeldename der zuständigen und der anlegenden Person, Kommentare mit Name und Zeit, Verlauf der Änderungen (wer, wann, welches Feld). Zur Auswahl „Zuständig“ speichert die Werkbank je Konto Anmeldename, Name, Rolle und Zeitpunkt der letzten Anmeldung (`werkbank_people`) – nur Angaben, die ohnehin im Token stehen.
-* **Betroffene:** nur Beschäftigte mit Werkbank-Zugang. Aufgabentexte sollen keine personenbezogenen Daten Dritter enthalten (Hinweis im Benutzerhandbuch); Bezüge zu Anfragen laufen über die Ticketnummer des Service-Portals.
-* **Löschung:** Erledigte Aufgaben bleiben zur Nachvollziehbarkeit bestehen und können von Admins gelöscht werden (Kommentare und Verlauf werden dabei mitgelöscht; die Löschung selbst steht im Protokoll). Einträge in `werkbank_people` von Personen ohne Werkbank-Zugang werden bei der Rezertifizierung entfernt.
+**Zur Rolle Extern:** Externe erhalten nur einzeln freigegebene Seiten. Personenbezogene Seiten sollen für Extern nicht freigegeben werden. Geschieht es doch, ist vorher zu klären, ob ein Vertrag zur Auftragsverarbeitung nötig ist (Kapitel *Auftragsverarbeitung und Dienstleister*).
+
+## Cookies und Endgerätezugriff
+
+Die Werkbank setzt keine eigenen Cookies. Keycloak verwendet technisch notwendige Sitzungscookies. Im `localStorage` des Browsers liegen nur Anzeige-Einstellungen (Design, Zoom, eingeklappte Spalten, zuletzt gewählter Reiter), im Sitzungsspeicher des Tabs der Entwurf des Firewall-Antrags. Zugriffstokens liegen nur im Arbeitsspeicher. All das ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG); eine Einwilligung ist nicht nötig.
+
+# Verarbeitungen mit besonderem Schutzbedarf
+
+Dieses Kapitel beschreibt die Bereiche, in denen Beschäftigtendaten mit Kontrollmöglichkeit entstehen oder Daten Dritter sichtbar werden. Für alle gilt: **keine Leistungs- oder Verhaltenskontrolle**; Auswertungen je Person bietet die Werkbank nicht an.
+
+## Protokoll
+
+* **Zweck:** Nachvollziehbarkeit sicherheitsrelevanter Handlungen, vor allem jedes Anzeigen und Herunterladen von Geheimnissen (Z8).
+* **Daten:** siehe Datenkategorien. Geheimnisse, Kennwörter und Tokens stehen nie im Protokoll. Bei *SSH auf mehreren Servern* steht der ausgeführte Befehl (bis 500 Zeichen) im Eintrag.
+* **Schutz:** nur Admins lesen das Protokoll. Die Datenbank erlaubt der Anwendung nur Anfügen; eine Hashkette macht nachträgliche Änderungen erkennbar.
+* **Löschung:** nach 365 Tagen durch den täglichen Löschlauf, der sich selbst protokolliert.
+
+## SSH- und RDP-Sitzungen mit Aufzeichnung
+
+* **Zweck:** Nachvollziehbarkeit administrativer Eingriffe auf Servern (BSI OPS.1.2.5 Fernwartung) und Aufklärung von Sicherheitsvorfällen (Z4, Z8).
+* **Daten bei SSH:** Sitzungsdaten (siehe Datenkategorien, dazu Grund des Endes) und die **Bildschirmausgabe** der Sitzung. Tastatureingaben werden nicht gesondert gespeichert. Was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht.
+* **Daten bei RDP:** zusätzlich Windows-Konto, Domäne und Fingerabdruck des Server-Zertifikats; aufgezeichnet wird das **Bild** der Sitzung mit Mauszeiger, keine Tastatureingaben.
+* **Daten Dritter:** Die Ausgabe kann personenbezogene Daten Dritter enthalten, bei SSH z. B. Konten oder Logzeilen, bei RDP deutlich mehr (Benutzerkonten im Verzeichnisdienst, Postfächer, Ereignisprotokolle).
+* **Schutz:** Aufzeichnungen sind verschlüsselt (über OpenBao). Abspielen können nur Admins mit entsperrtem Vault; jedes Abspielen wird protokolliert (`ssh.recording.view`, `rdp.recording.view`).
+* **Transparenz:** Der Hinweis „Aufzeichnung“ ist in jeder Sitzung dauerhaft sichtbar (Art. 13 DSGVO).
+* **Abschalten:** Die RDP-Aufzeichnung lässt sich mit `RDP_RECORDING=0` abschalten; dann bleiben nur die Sitzungsdaten.
+* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich eine Speichergrenze, bei der die ältesten zuerst gelöscht werden. Jede Löschung wird protokolliert.
+
+## Anmeldeereignisse der Server
+
+* **Zweck:** Erkennen von Angriffen (Kennwortraten) und von missbräuchlicher Nutzung administrativer Konten (BSI OPS.1.1.5 Protokollierung, DER.1 Detektion; Z8).
+* **Daten:** Der Patch-Agent liest auf den Servern das Journal von sshd und sudo und meldet je Ereignis nur Zeitpunkt, Art, Benutzername und Quell-IP. Keine Kennwörter, keine Befehle, keine Sitzungsinhalte.
+* **Sichtbar** nur für Admins (*Sicherheit → Anmeldungen*).
+* **Hinweis „außerhalb der Arbeitszeit“:** Er dient dem Erkennen fremder Nutzung eines Kontos, nicht der Arbeitszeiterfassung. Eine Auswertung je Person über die Einzelereignisse hinaus findet nicht statt.
+* **Abschalten:** je Server mit `LOGINS=0` in der Konfiguration des Agenten.
+* **Löschung:** nach 180 Tagen, stündlicher Löschlauf.
+
+## Honeypot-Treffer
+
+* **Zweck:** Erkennen eines Angreifers im Netz (Art. 32 DSGVO, BSI DER.1; Z8). Honeypots werden von legitimer Arbeit nicht berührt. Ein Treffer betrifft deshalb fast immer einen Angriff oder das Versehen einer Admin-Person.
+* **Daten:** siehe Datenkategorien. Die Detailansicht stellt die ohnehin gespeicherten Anmeldungen am selben Server und von derselben Adresse aus dem engen Zeitraum um den Treffer dazu und nennt gegebenenfalls eine vermutliche Quell-IP. Zusätzlich gespeichert wird dabei nichts.
+* **Sichtbar** nur für Admins. Sie können die gefilterte Liste als CSV herunterladen.
+* **Löschung:** nach der eingestellten Frist (Vorgabe 365 Tage, einstellbar von 30 Tagen bis 10 Jahren), stündlicher Löschlauf. Eine längere Frist braucht eine Begründung im Verarbeitungsverzeichnis.
+
+## Zugriffsüberprüfung
+
+* **Zweck:** Nachweis der regelmäßigen Rechteprüfung (Art. 32 DSGVO, BSI ORP.4).
+* **Daten:** siehe Datenkategorien. Bemerkungen sachlich halten (z. B. „Wechsel der Abteilung“), keine Gründe aus der Personalakte.
+* **Sichtbar** nur für Admins.
+* **Löschung:** manuell; Überprüfungen sind Nachweise für Revision und ISB.
+
+## Aufgaben
+
+* **Zweck:** Organisation der Arbeit im IT-Team: wer erledigt was bis wann (Z6). Auswertungen je Person, etwa erledigte Aufgaben pro Kopf, bietet die Werkbank nicht an.
+* **Betroffene:** nur Personen mit Werkbank-Zugang. Aufgabentexte sollen keine personenbezogenen Daten Dritter enthalten (Hinweis im Benutzerhandbuch). Bezüge zu Anfragen laufen über die Ticketnummer des Service-Portals.
+* **Löschung:** Erledigte Aufgaben bleiben zur Nachvollziehbarkeit bestehen. Admins können sie löschen; Kommentare und Verlauf werden mitgelöscht, die Löschung selbst steht im Protokoll.
+
+## Anwesenheit & Vertretung
+
+* **Zweck:** Planung von Vertretung und Rufbereitschaft (Z6).
+* **Arten:** *Persönlich abwesend*, *Dienstlich abwesend*, *Mobiles Arbeiten*, *Rufbereitschaft* und eine eigene Kategorie mit frei eingegebener Bezeichnung (bis 40 Zeichen), die als abwesend oder anwesend zählt. Einträge gelten für einen Zeitraum oder wiederholen sich (Wochentage, Abstand, Beginn, optionales Ende, ausgefallene Tage).
+* **Keine Gesundheitsdaten:** *Persönlich abwesend* nennt bewusst keinen Grund. Urlaub und Krankheit sind nicht unterscheidbar (Art. 9 DSGVO). Die Oberfläche weist an der Bemerkung und an der eigenen Kategorie darauf hin, keine Gesundheitsangaben einzutragen.
+* **Bemerkung:** freiwillig, bis 300 Zeichen, sichtbar für alle mit Freigabe der Seite. Sie erscheint nicht auf der Startseite und nicht im Protokoll.
+* **Eigene Kategorie:** Die Bezeichnung erscheint auch auf der Startseite, aber nur mit Freigabe der Seite, und nicht im Protokoll.
+* **Erreichbarkeit in der Rufbereitschaft:** Freitext, gedacht für ein Funktionsgerät, nicht für private Nummern.
+* ***Heute anwesend*** wird aus fehlenden Einträgen abgeleitet und nicht gespeichert.
+* **Anzeige in den Aufgaben:** Die Schaltfläche *Anwesenheit einblenden* legt dieselben Einträge über Board, Liste und Zeitstrahl der Aufgaben und weist darauf hin, wenn Zuständige bis zur Fälligkeit fehlen. Das dient demselben Zweck (Z6) und erweitert den Empfängerkreis nicht: Die Schaltfläche erscheint nur mit der Freigabe *Anwesenheit & Vertretung*, die Schnittstelle prüft dieselbe Freigabe, und gespeichert wird dabei nichts außer der Wahl im Browser der Person. Eine Auswertung je Person entsteht nicht; gezeigt wird nur, was die Seite *Anwesenheit & Vertretung* ohnehin zeigt.
+* **Löschung:** 400 Tage nach Ende des Eintrags (täglicher Löschlauf). Bei laufenden Reihen werden Termine, die länger zurückliegen, nicht mehr angezeigt und ausgefallene Tage gelöscht; gespeichert bleibt die Regel mit ihrem Beginn. Reihen ausgeschiedener Personen nennt das Offboarding.
+
+## Besprechungen
+
+* **Zweck:** Ergebnisprotokolle der Besprechungen im IT-Team (Z6).
+* **Teilnahme:** Die Angabe *anwesend*, *entschuldigt* oder *fehlt* dient dem Protokoll und nicht der Leistungs- oder Verhaltenskontrolle.
+* **Löschung:** manuell durch die anlegende Person oder Admins. Ergebnisprotokolle sind Unterlagen der Organisation (Aufbewahrung nach Aktenplan).
+
+## Onboarding und Offboarding
+
+* **Zweck:** vollständige Einarbeitung neuer Kolleginnen und Kollegen; geordnete Rückgabe von Geräten, Transpondern und Rechten beim Ausscheiden (Z5, Z6).
+* **Offboarding:** Was die Person noch hat (Geräte, Transponder, Aufgaben, Doku, Vault-Einträge, Vertretungen, Konto-Status), wird **nicht** gespeichert, sondern bei jeder Anzeige aus den übrigen Bereichen gelesen. Namen von Vault-Einträgen sehen nur Admins, andere Rollen nur die Anzahl.
+* **Löschung:** Offboardings 400 Tage nach Abschluss oder Abbruch (täglicher Löschlauf). Die Belege selbst liegen im Lagerjournal, im Transponder-Verlauf und im Protokoll. Onboardings werden manuell gelöscht, spätestens ein Jahr nach Abschluss.
+
+## Whiteboard
+
+* **Zweck:** gemeinsames Skizzieren von Netzplänen und Abläufen (Z6).
+* **Anwesenheit auf der Tafel** (Name, Mausposition) liegt nur im Arbeitsspeicher und wird nach 30 Sekunden verworfen. Einzelne Striche werden nicht protokolliert, nur Anlegen, Umbenennen und Löschen von Tafeln.
+* **Hinweis:** Tafeln sollen keine personenbezogenen Daten Dritter und keine Geheimnisse enthalten (Hinweis in Oberfläche und Benutzerhandbuch).
+* **Löschung:** durch die anlegende Person oder Admins; entfernte Elemente werden nach einem Tag endgültig gelöscht.
+
+## Dokumentation
+
+* **Zweck:** Betriebswissen und Nachweise für ISMS und Revision (Z2).
+* **Keine Datei-Uploads:** Dateien lassen sich nicht hochladen; früher abgelegte bleiben bis zum Löschen.
+* **Hinweis in der Oberfläche:** keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten und Ähnliches gehören nicht in die Werkbank.
 
 # Rechtsgrundlagen
 
 | Verarbeitung | Rechtsgrundlage |
 |---|---|
-| Z1–Z3 Betrieb der IT | Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an sicherem, dokumentiertem IT-Betrieb); im öffentlichen Bereich Art. 6 Abs. 1 lit. e DSGVO i. V. m. § 3 BDSG |
-| Z4 CSV-Ersteller | wie die zugrunde liegende Ausgabe von Karten/Zertifikaten (Fachverfahren), i. d. R. Art. 6 Abs. 1 lit. b, c oder e DSGVO |
-| Z5 Sicherheitsprotokollierung | Art. 6 Abs. 1 lit. c i. V. m. Art. 32 DSGVO; Art. 6 Abs. 1 lit. f bzw. e DSGVO |
-| Daten der Admins als Beschäftigte | Art. 88 DSGVO i. V. m. § 26 BDSG bzw. Landesrecht, soweit anwendbar; sonst wie oben |
-| Darstellungswahl im Browser | § 25 Abs. 2 Nr. 2 TDDDG |
+| Z1–Z4 Betrieb der IT | Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an sicherem, dokumentiertem IT-Betrieb); im öffentlichen Bereich Art. 6 Abs. 1 lit. e DSGVO i. V. m. § 3 BDSG |
+| Z5 Betriebs- und Zutrittsmittel | Nachweis über die Übergabe von Betriebsmitteln: Art. 6 Abs. 1 lit. b bzw. c DSGVO i. V. m. § 26 BDSG, Landesrecht oder Dienstvereinbarung |
+| Z6 Organisation der IT-Abteilung | Art. 6 Abs. 1 lit. f bzw. e DSGVO; für Beschäftigtendaten Art. 88 DSGVO i. V. m. § 26 BDSG bzw. Landesrecht, soweit anwendbar |
+| Z7 CSV-Ersteller | wie die zugrunde liegende Ausgabe von Karten und Zertifikaten (Fachverfahren), in der Regel Art. 6 Abs. 1 lit. b, c oder e DSGVO |
+| Z8 Informationssicherheit | Art. 6 Abs. 1 lit. c i. V. m. Art. 32 DSGVO; Art. 6 Abs. 1 lit. f bzw. e DSGVO |
+| Speicher im Browser | § 25 Abs. 2 Nr. 2 TDDDG |
 
 ::: note
 Nach EuGH C-34/21 ist § 26 BDSG als spezifischere Vorschrift nur eingeschränkt tragfähig. Die/der DSB prüft die aktuelle Rechtslage.
@@ -136,150 +272,132 @@ Nach EuGH C-34/21 ist § 26 BDSG als spezifischere Vorschrift nur eingeschränkt
 
 ## Beteiligung der Personalvertretung
 
-Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. wer wann welches Kennwort angezeigt hat). Vor Einführung ist der Personal- bzw. Betriebsrat zu beteiligen (§ 80 Abs. 1 Nr. 21 BPersVG bzw. § 87 Abs. 1 Nr. 6 BetrVG oder Landesrecht). Empfohlene Regelungen:
+Mehrere Funktionen sind objektiv geeignet, Verhalten von Beschäftigten zu überwachen:
 
-* Auswertung des Protokolls nur anlassbezogen (Sicherheitsvorfall, Revision) und nicht zur Leistungskontrolle,
-* personenbezogene Auswertungen nur im Vier-Augen-Prinzip mit ISB und Information der Personalvertretung,
-* Fristen gemäß Kapitel 5.
+* das **Protokoll** (z. B. wer wann welches Kennwort angezeigt hat),
+* die **Aufzeichnungen** der SSH- und RDP-Sitzungen,
+* die **Anmeldeereignisse** der Server mit dem Hinweis „außerhalb der Arbeitszeit“,
+* die **Honeypot-Treffer**,
+* **Anwesenheit & Vertretung** und die **Teilnahme** an Besprechungen.
+
+Vor der Einführung ist deshalb der Personal- bzw. Betriebsrat zu beteiligen (§ 80 Abs. 1 Nr. 21 BPersVG bzw. § 87 Abs. 1 Nr. 6 BetrVG oder Landesrecht). Empfohlene Regelungen:
+
+* Auswertung von Protokoll, Aufzeichnungen und Anmeldeereignissen nur anlassbezogen (Sicherheitsvorfall, Revision) und nicht zur Leistungskontrolle,
+* personenbezogene Auswertungen nur im Vier-Augen-Prinzip mit dem ISB und mit Information der Personalvertretung,
+* Fristen wie im Kapitel *Speicher- und Löschfristen*.
 
 # Datenschutz durch Technikgestaltung (Art. 25 DSGVO)
 
 | Maßnahme | Wirkung |
 |---|---|
-| Kein eigener Kontenspeicher | Identitätsdaten bleiben in Keycloak |
-| Geheimnisse verschlüsselt, Anzeige nur einzeln | Kontodaten Dritter sind auch für Datenbank-Admins nicht lesbar |
-| Freitextfelder mit Hinweis | Admins werden angehalten, keine unnötigen Personendaten zu erfassen |
-| Automatische Löschung | Prüfergebnisse 90 Tage, Benachrichtigungen 90 Tage, Protokoll 365 Tage |
-| Öffentliche Statusseite nur auf Freigabe | erscheint nur, was ein Admin ausdrücklich mit öffentlichem Namen versieht; keine internen Namen, Ziele oder Fehlermeldungen |
+| Kein eigener Kontenspeicher | Identitätsdaten bleiben in Keycloak. Temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
+| Default-Deny je Rolle | Außer Admins sieht jede Rolle nur, was ausdrücklich freigegeben ist. Bereiche mit Kontrollmöglichkeit sind nie freigebbar |
+| Geheimnisse verschlüsselt, Anzeige nur einzeln | Kontodaten Dritter sind auch für die Datenbank-Administration nicht lesbar; jede Anzeige wird protokolliert |
+| Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | verdeckte Eingaben (Kennwörter) werden nicht erfasst; Abspielen nur mit entsperrtem Vault und Protokolleintrag |
+| Abwesenheit ohne Grund | Urlaub und Krankheit sind nicht unterscheidbar |
+| Offboarding ohne Kopie | der Bestand einer Person wird live gelesen und nicht gespeichert |
+| Freitextfelder mit Hinweis | Nutzende werden angehalten, keine unnötigen Personendaten zu erfassen |
+| Automatische Löschung | feste Fristen und Löschläufe für alle Verlaufs- und Ereignisdaten |
+| Öffentliche Statusseite nur auf Freigabe | es erscheint nur, was eine Admin-Person ausdrücklich mit öffentlichem Namen versieht: keine internen Namen, Ziele oder Fehlermeldungen. Angekündigte Wartungsfenster zeigen keine Namen |
 | Persönliche Links strikt getrennt | jede Abfrage ist an die eigene Kennung gebunden; Adressen mit Zugangsdaten werden abgelehnt |
-| Nutzerverwaltung ohne Kopie | Kontodaten werden nicht in die Werkbank übernommen; temporäre Kennwörter werden nur einmal angezeigt und nie gespeichert oder protokolliert |
-| Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole lokal, CSP verbietet Fremdquellen |
-| Kennwort erzeugen (Vault) im Browser | das Kennwort entsteht im Browser und wird nur verschlüsselt im Vault gespeichert |
-| Firewall-Antrag im Browser | Namen, Telefonnummern und Personalnummer im Antrag werden nur im Browser verarbeitet und als Datei heruntergeladen; kein Server-Speicher, Entwurf nur im Sitzungsspeicher des Tabs |
-| SSH-Aufzeichnung nur der Ausgabe, verschlüsselt, befristet | Verdeckte Eingaben (Kennwörter) werden nicht erfasst; Zugriff protokolliert |
-
-## Whiteboard (ab Dezember 2026)
-
-* **Zweck:** gemeinsames Skizzieren (Netzpläne, Abläufe, Besprechungen). Keine Leistungs- oder Verhaltenskontrolle.
-* **Daten:** Inhalt der Tafeln; je Tafel Name der anlegenden und zuletzt ändernden Person mit Zeit; je Element die zuletzt ändernde Person (Anmeldename) und Zeit – nötig, damit Änderungen zusammengeführt werden können. **Anwesenheit** (Name, Mausposition) nur im Arbeitsspeicher, nach 30 Sekunden verworfen, nie gespeichert. Einzelne Striche werden nicht protokolliert, nur Anlegen, Umbenennen und Löschen von Tafeln.
-* **Hinweis:** Tafeln sollen keine personenbezogenen Daten Dritter und keine Geheimnisse enthalten (Hinweis in Oberfläche und Benutzerhandbuch).
-* **Löschung:** Tafeln löscht die anlegende Person oder eine Admin-Person; entfernte Elemente werden nach einem Tag endgültig gelöscht.
-
-## Web-SSH-Sitzungen und Aufzeichnungen (ab Dezember 2026)
-
-* **Zweck:** Nachvollziehbarkeit administrativer Eingriffe auf Servern (BSI OPS.1.2.5, Fernwartung) und Aufklärung von Sicherheitsvorfällen. **Keine** Leistungs- oder Verhaltenskontrolle.
-* **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Login-Benutzer, verwendeter Vault-Eintrag (Name), Beginn, Ende, Grund des Endes, Datenmenge; die **Bildschirmausgabe** der Sitzung (asciicast). Tastatureingaben werden nicht gesondert gespeichert; was der Server anzeigt (Echo), ist in der Ausgabe enthalten, verdeckte Eingaben wie Kennwörter nicht. Die Ausgabe kann personenbezogene Daten Dritter enthalten (z. B. Konten in `/etc/passwd`, Logzeilen).
-* **Schutz:** Aufzeichnung verschlüsselt (OpenBao Transit), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`ssh.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar im Terminal (Transparenz, Art. 13).
-* **Personalvertretung:** Die Aufzeichnung ist zur Verhaltenskontrolle objektiv geeignet; die Regelungen unter *Beteiligung der Personalvertretung* gelten entsprechend (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
-* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`SSH_RECORDING_DAYS`, in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich Speichergrenze (`RECORDING_MAX_MB`, älteste zuerst). Jede Löschung wird protokolliert.
-
-## Web-RDP-Sitzungen und Aufzeichnungen (ab Dezember 2026)
-
-* **Zweck:** wie Web-SSH – Nachvollziehbarkeit administrativer Eingriffe auf Windows-Servern (BSI OPS.1.2.5) und Aufklärung von Sicherheitsvorfällen. **Keine** Leistungs- oder Verhaltenskontrolle.
-* **Daten:** je Sitzung Anmeldekennung und Name der Admin-Person, Client-IP, Server, Windows-Konto und Domäne, verwendeter Vault-Eintrag (Name), Fingerabdruck des Server-Zertifikats, Beginn, Ende, Grund des Endes, Datenmenge; das **Bild** der Sitzung (Bildschirminhalte und Mauszeiger). Tastatureingaben werden nicht gespeichert. Das Bild kann personenbezogene Daten Dritter zeigen (z. B. Benutzerkonten im Active Directory, Postfächer, Ereignisprotokolle) – deutlich mehr als bei SSH.
-* **Schutz:** Aufzeichnung verschlüsselt (eigener Schlüssel je Sitzung, über OpenBao geschützt), Abspielen nur durch Admins mit entsperrtem Vault, jedes Abspielen protokolliert (`rdp.recording.view`). Hinweis „Aufzeichnung“ dauerhaft sichtbar (Art. 13). Mit `RDP_RECORDING=0` abschaltbar; dann bleiben nur die Sitzungsdaten.
-* **Personalvertretung:** wie bei Web-SSH (Auswertung nur anlassbezogen, Vier-Augen-Prinzip).
-* **Löschung:** Aufzeichnungen und Sitzungsdaten nach 180 Tagen (`RDP_RECORDING_DAYS`, in der Oberfläche änderbar), stündlicher Löschlauf; zusätzlich Speichergrenze (`RECORDING_MAX_MB`, älteste zuerst). Jede Löschung wird protokolliert.
-
-## Patch-Stand, Dokumentation, Wartungsfenster (ab Dezember 2026)
-
-* **Patch-Stand:** Server-Daten (Betriebssystem, Pakete, Kernel, Laufzeit, IP der Meldung). Personenbezug nur mittelbar über die verantwortliche Person im Inventar. Wer einen Agenten eingerichtet hat, steht im Protokoll.
-* **Dokumentation:** Inhalt der Seiten (neue Dateien können nicht mehr hochgeladen werden; früher abgelegte bleiben bis zum Löschen); je Version die ändernde Person und Zeit, Freigabe mit Name und Datum, *Verantwortlich* als Freitext. Zweck ist die Nachweisführung (ISMS, Revision). Hinweis in der Oberfläche: keine Kennwörter und keine unnötigen Personendaten ablegen. Personalakten, Gesundheitsdaten o. Ä. gehören nicht in die Werkbank.
-* **Wartungsfenster:** Titel, Zeitraum, Beschreibung und anlegende Person; öffentlich angekündigte Fenster zeigen auf der Statusseite **keine** Namen.
-* **Globale Suche:** keine zusätzliche Speicherung.
-
-## Anmeldeereignisse und Zugriffsüberprüfung (ab Dezember 2026)
-
-* **Anmeldeereignisse** (*Sicherheit → Anmeldungen*): Der Patch-Agent liest auf den Servern das Journal von sshd und sudo und meldet je Ereignis nur **Zeitpunkt, Art (SSH fehlgeschlagen/erfolgreich, sudo fehlgeschlagen), Benutzername und Quell-IP**. Keine Kennwörter, keine Befehle, keine Sitzungsinhalte. Zweck: Erkennen von Angriffen (Kennwortraten) und missbräuchlicher Nutzung von Administratorkonten (BSI OPS.1.1.5 Protokollierung, DER.1 Detektion). Sichtbar nur für Admins. **Keine Leistungs- oder Verhaltenskontrolle:** Der Hinweis „außerhalb der Arbeitszeit“ dient der Erkennung fremder Nutzung eines Kontos, nicht der Arbeitszeiterfassung; eine Auswertung je Person über die Einzelereignisse hinaus findet nicht statt. Vor Inbetriebnahme Personalvertretung beteiligen (wie bei den SSH-Aufzeichnungen). Abschaltbar je Server (`LOGINS=0`).
-* **Zugriffsüberprüfung** (*Sicherheit → Zugriffsprüfung*): Momentaufnahme aus Keycloak mit Name, Konto, E-Mail, Gruppen und Rollen sowie die Entscheidung mit Bemerkung, prüfender Person und Zeitpunkt. Zweck: Nachweis der regelmäßigen Rechteprüfung (Art. 32 DSGVO, ORP.4). Bemerkungen sachlich halten (z. B. „Wechsel der Abteilung“), keine Gründe aus der Personalakte.
-
-## Honeypot-Treffer (ab Dezember 2026)
-
-*Sicherheit → Honeypot* speichert je Treffer **Zeitpunkt, Server, Art (Honeypot-Datei, Honeypot-Konto, Honeypot-Eintrag im Vault), Konto bzw. ausführendes Programm und Quell-IP** sowie die Bewertung (Test, harmlos, Vorfall) mit Notiz, Name und Zeit. Die Detailansicht stellt dazu die ohnehin gespeicherten Anmeldungen am selben Server und von derselben Adresse aus dem engen Zeitraum um den Treffer und nennt gegebenenfalls eine vermutliche Quell-IP; zusätzlich gespeichert wird dabei nichts. Admins können die gefilterte Liste als CSV herunterladen. Zweck: Erkennen eines Angreifers im Netz (Art. 32 DSGVO, BSI DER.1). Honeypots werden von legitimer Arbeit nicht berührt; ein Treffer betrifft deshalb fast immer einen Angriff oder ein Versehen eines Admins. Keine Leistungs- oder Verhaltenskontrolle. Sichtbar nur für Admins, Löschung nach der eingestellten Frist (Standard 365 Tage). Eine längere Frist braucht eine Begründung im Verarbeitungsverzeichnis.
+| Verarbeitung im Browser | Kennwörter für den Vault entstehen im Browser. Der Firewall-Antrag mit Namen, Telefonnummern und Personalnummer wird nur im Browser verarbeitet und als Datei heruntergeladen |
+| Keine Telemetrie, keine externen Ressourcen | Schriftarten und Symbole liegen lokal; die Content-Security-Policy verbietet Fremdquellen |
+| Globale Suche ohne Speicherung | Suchanfragen werden nicht gespeichert; Treffer nur aus freigegebenen Bereichen |
 
 # Speicher- und Löschfristen
 
-| Daten | Frist | Umsetzung |
+## Automatisch gelöscht
+
+| Daten | Frist | Löschlauf |
 |---|---|---|
-| Prüfergebnisse Uptime | 90 Tage (`RETENTION_CHECK_DAYS`) | täglicher Löschlauf |
-| Statuswechsel Uptime | 90 Tage | täglicher Löschlauf |
-| Protokoll | 365 Tage (`RETENTION_AUDIT_DAYS`) | täglicher Löschlauf, selbst protokolliert |
-| Benachrichtigungen und Gelesen-Vermerke | 90 Tage | stündlicher Löschlauf |
-| Meine Links | bis zur Löschung durch die Person; bei Entzug des Zugangs auf Antrag bzw. jährliche Durchsicht | manuell |
-| Vault-Entsperrungen | bis Ablauf (Minuten), danach beim nächsten Entsperren gelöscht | automatisch |
-| TOTP-Einrichtung eines Admins | bis zum Zurücksetzen bzw. Entzug der Rolle | Zurücksetzen in der Oberfläche |
-| Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage); stündlicher Löschlauf | automatisch |
-| Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | täglicher Löschlauf |
-| Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist (Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt); im Journal bis zur Löschung des Systems | Journal ist revisionssicher; bei Austritt Geräte zurücknehmen (Reiter *Personen*, Kachel *Rücknahme klären* zeigt gesperrte/gelöschte Konten mit Geräten); jährliche Durchsicht |
-| Übernahmeprotokolle mit Unterschrift | Nachweis über die Übergabe von Betriebsmitteln (Art. 6 Abs. 1 lit. b/c DSGVO i. V. m. § 26 BDSG bzw. Dienstvereinbarung); unveränderlich gespeichert, solange das Gerät im Bestand ist, danach Löschung im Rahmen der jährlichen Durchsicht | Unterschrift wird nur als Bild gespeichert (keine biometrischen Schreibdaten wie Druck/Geschwindigkeit), Zugriff nur mit Lager-Freigabe, Abruf protokolliert |
-| Türtransponder: aktuelle Ausgabe | solange der Transponder ausgegeben ist; bei Rückgabe wird die Person am Transponder entfernt | automatisch bei *Zurücknehmen* |
-| Türtransponder: Verlauf | 1095 Tage (`TRANSPONDER_HISTORY_DAYS`, mind. 365) – Nachweis, wer wann Zutritt hatte (Aufklärung von Vorfällen, Rückforderung) | täglicher Löschlauf |
-| Anwesenheit & Vertretung | 400 Tage nach Ende des Eintrags (Urlaubs- und Vertretungsplanung über den Jahreswechsel, Nachweis der Rufbereitschaft). Laufende Reihen: Termine, die länger als 400 Tage zurückliegen, werden nicht mehr angezeigt, ausgefallene Tage dann gelöscht; gespeichert bleibt die Regel mit ihrem Beginn. Reihen ausgeschiedener Personen nennt das Offboarding | täglicher Löschlauf |
-| Besprechungen | bis zur Löschung durch die anlegende Person oder Admins; Ergebnisprotokolle sind Unterlagen der Organisation (Aufbewahrung nach Aktenplan); jährliche Durchsicht, Teilnahme-Angaben nicht zur Leistungs- oder Verhaltenskontrolle | manuell |
-| Wiederkehrende Aufgaben | bis zur Löschung der Regel; angelegte Aufgaben wie alle Aufgaben | manuell; jährliche Durchsicht |
-| Dokumentation: Überprüfungen | solange die Seite besteht (Nachweis der Aktualität), mit der Seite gelöscht | automatisch mit der Seite |
-| Offboarding | 400 Tage nach Abschluss oder Abbruch (Nachweis der Rückgabe und Kontosperre über den Jahreswechsel; die Belege selbst liegen im Lagerjournal, Transponder-Verlauf und Protokoll); laufende bis zum Abschluss | täglicher Löschlauf |
-| Onboarding | bis 1 Jahr nach Abschluss; danach löschen (jährliche Durchsicht unter *Onboarding intern → Abgeschlossen*) | manuell |
-| Gelöschte Konten | sofort in Keycloak und in den Werkbank-Daten der Person; Protokoll, Aufgabenverlauf und Lagerjournal bleiben bis zu ihren Fristen (Nachweis) | automatisch beim Löschen |
-| Server, Netze, Vault, Adressliste | bis zur Löschung durch Admins (Lebenszyklus des Systems bzw. Postfachs) | manuell; jährliche Durchsicht |
-| Whiteboard-Tafeln | bis zur Löschung durch die anlegende Person oder Admins; jährliche Durchsicht | manuell |
-| Whiteboard: entfernte Elemente | 1 Tag | täglicher Löschlauf |
-| Whiteboard: Anwesenheit (Name, Mauszeiger) | 30 Sekunden, nur im Arbeitsspeicher | automatisch |
-| Web-SSH: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`, änderbar) bzw. früher bei Speichergrenze | stündlicher Löschlauf |
-| Web-RDP: Sitzungsdaten und verschlüsselte Aufzeichnungen | 180 Tage (`RDP_RECORDING_DAYS`, änderbar) bzw. früher bei Speichergrenze | stündlicher Löschlauf |
-| Patch-Stand je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | automatisch |
-| Härtungsbericht je Server | jeweils nur der letzte Bericht; mit dem Server-Eintrag gelöscht | automatisch |
-| Anmeldeereignisse (Konto, Quell-IP, Zeit) | 180 Tage (`LOGIN_EVENTS_DAYS`) | stündlicher Löschlauf; mit dem Server-Eintrag gelöscht |
-| Zentraler Log-Server: System-, Audit- und Container-Protokolle aller angebundenen Server (Konten, IP-Adressen, Befehle über sudo) | 180 Tage (`LOG_RETENTION_DAYS`, mind. 7); Zugriff nur für Admins mit SSH-Zugang zum Log-Server, jede Suche wird protokolliert | stündlicher Löschlauf (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
-| Honeypot-Treffer (Server, Konto/Programm, Quell-IP, Zeit, Bewertung mit Notiz) | 365 Tage (einstellbar, 30 Tage bis 10 Jahre) | stündlicher Löschlauf |
-| Zugriffsüberprüfungen | bis zur Löschung des Systems (Nachweis für Revision und ISB); jährliche Durchsicht, ältere als 3 Jahre auf Antrag des ISB löschen | manuell (Datenbank) |
-| Dokumentation (alle Versionen) | bis zur Löschung durch Admins; Überprüfungsdatum je Dokument, jährliche Durchsicht | manuell |
-| Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
-| Backups | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
-| OpenBao-Audit-Log | 365 Tage | Rotation durch Betrieb (Betriebskonzept) |
-| Container-Logs | im Journal des Dienstkontos | Rotation durch journald (`SystemMaxUse`) |
+| Prüfergebnisse Uptime | 90 Tage (`RETENTION_CHECK_DAYS`) | täglich |
+| Statuswechsel Uptime | mindestens 365 Tage (der größere Wert aus `RETENTION_CHECK_DAYS` und 365) | täglich |
+| Protokoll | 365 Tage (`RETENTION_AUDIT_DAYS`) | täglich, selbst protokolliert |
+| Benachrichtigungen und Gelesen-Vermerke | 90 Tage | stündlich |
+| Vault-Entsperrungen | bis Ablauf (Minuten) | beim nächsten Entsperren |
+| Bereitstellung: verschlüsselte Datei | bis zum letzten Abruf, Widerruf oder Ablauf (höchstens 7 Tage) | stündlich |
+| Bereitstellung: Metadaten (Empfänger, Zeiten) | 365 Tage | stündlich |
+| SSH- und RDP-Sitzungen mit Aufzeichnungen | 180 Tage (`SSH_RECORDING_DAYS`, `RDP_RECORDING_DAYS`; in der Oberfläche änderbar) oder früher bei erreichter Speichergrenze | stündlich |
+| Anmeldeereignisse | 180 Tage (`LOGIN_EVENTS_DAYS`); mit dem Server-Eintrag | stündlich |
+| Honeypot-Treffer | 365 Tage (einstellbar, 30 Tage bis 10 Jahre) | stündlich |
+| Türtransponder: aktuelle Ausgabe | solange der Transponder ausgegeben ist | bei *Zurücknehmen* |
+| Türtransponder: Verlauf | 1095 Tage (`TRANSPONDER_HISTORY_DAYS`, mindestens 365): Nachweis, wer wann Zutritt hatte | täglich |
+| Anwesenheit & Vertretung | 400 Tage nach Ende des Eintrags | täglich |
+| Offboarding | 400 Tage nach Abschluss oder Abbruch | täglich |
+| Whiteboard: entfernte Elemente | 1 Tag | täglich |
+| Whiteboard: Anwesenheit auf der Tafel | 30 Sekunden, nur im Arbeitsspeicher | laufend |
+| Patch-Stand und Härtungsbericht je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | bei neuer Meldung |
+| Dokumentation: Überprüfungen | solange die Seite besteht | mit der Seite |
+| Gelöschte Konten | sofort in Keycloak und in den persönlichen Daten der Werkbank (Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge, Zuordnungen, Personenliste); aus offenen Aufgaben wird die Person ausgetragen, erledigte Aufgaben behalten den Namen | beim Löschen |
+| Backups (Einzelserver) | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
+| Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff nur für Admins mit SSH-Zugang zum Log-Server; jede Suche wird protokolliert | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
+
+Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines Kontos bis zu ihren Fristen bestehen (Nachweis).
+
+## Manuell gelöscht
+
+| Daten | Aufbewahrung | Wer löscht |
+|---|---|---|
+| Server, Netze, Vault-Einträge, Adressliste | Lebenszyklus des Systems bzw. Postfachs | Admins; jährliche Durchsicht |
+| Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist. Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt. Im **Lagerjournal** bleibt die Buchung bis zur Löschung des Systems (revisionssicher) | bei Austritt Geräte zurücknehmen; der Reiter *Personen* zeigt gesperrte und gelöschte Konten mit Geräten |
+| Übernahmeprotokolle mit Unterschrift | unveränderlich, solange das Gerät im Bestand ist; danach Löschung bei der jährlichen Durchsicht. Gespeichert wird nur das Bild der Unterschrift, keine biometrischen Schreibdaten wie Druck oder Geschwindigkeit | Betrieb (Datenbank; die Anwendung kann sie nur anlegen und lesen); Zugriff nur mit Freigabe *Lager* |
+| Aufgaben, wiederkehrende Aufgaben | bis zur Löschung; erledigte Aufgaben bleiben zur Nachvollziehbarkeit | Admins; jährliche Durchsicht |
+| Besprechungen | nach Aktenplan | anlegende Person oder Admins; jährliche Durchsicht |
+| Onboarding | bis ein Jahr nach Abschluss | Admins (*Onboarding intern → Abgeschlossen*) |
+| Dokumentation (alle Versionen) | bis zur Löschung der Seite | Admins; Überprüfungsdatum je Dokument |
+| Whiteboard-Tafeln | bis zur Löschung | anlegende Person oder Admins; jährliche Durchsicht |
+| Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten) | jährliche Durchsicht |
+| Zugriffsüberprüfungen | Nachweis für Revision und ISB; ältere als 3 Jahre auf Antrag des ISB löschen | Betrieb (Datenbank) |
+| Meine Links, eigene Einstellungen | bis zur Löschung durch die Person oder mit dem Konto | die Person selbst; bei Entzug des Zugangs auf Antrag |
+| Vault-TOTP einer Admin-Person | bis zum Zurücksetzen oder Löschen des Kontos | Admins (*TOTP-Zugänge*) |
+| Personenliste | mit dem Konto gelöscht; Einträge von Personen ohne Zugang werden bei der halbjährlichen Prüfung entfernt | Betrieb (Datenbank) |
+| OpenBao-Audit-Log | 365 Tage | Betrieb (Betriebskonzept); kein automatischer Löschlauf |
+| Container-Protokolle | im Journal des Dienstkontos | Rotation durch journald |
 
 # Betroffenenrechte
 
 | Recht | Umsetzung |
 |---|---|
-| Auskunft (Art. 15) | Protokoll nach Name filtern, Server nach Verantwortlichen durchsuchen, Adressliste durchsuchen; Export durch Admins |
-| Berichtigung (Art. 16) | Namen aus Keycloak; übrige Daten in der Oberfläche änderbar |
-| Löschung (Art. 17) | Einträge in der Oberfläche löschbar; Konten unter *Einstellungen → Nutzer* endgültig löschbar (mit Werkbank-Daten der Person: Links und Link-Kategorien, Gelesen-Vermerke, Vault-TOTP, Auswahlliste; offene Aufgaben werden frei); Protokoll nach Frist (Ausnahme Art. 17 Abs. 3 lit. b/e) |
-| Einschränkung, Widerspruch | Prüfung im Einzelfall durch DSB |
+| Auskunft (Art. 15) | Protokoll nach Name filtern und exportieren; Server nach Verantwortlichen, Lager und Transponder nach Person, Adressliste und Anwesenheit durchsuchen. Anmeldeereignisse lassen sich nach Benutzer filtern; Sitzungen stehen mit Name unter *Sicherheit* |
+| Berichtigung (Art. 16) | Namen kommen aus Keycloak; übrige Daten sind in der Oberfläche änderbar. Lagerjournal, Verlauf und Protokoll sind unveränderlich |
+| Löschung (Art. 17) | Einträge sind in der Oberfläche löschbar. Konten lassen sich unter *Einstellungen → Nutzer* endgültig löschen, zusammen mit den persönlichen Daten der Person in der Werkbank. Protokoll und Nachweise erst nach Frist (Art. 17 Abs. 3 lit. b und e) |
+| Einschränkung, Widerspruch | Prüfung im Einzelfall durch die/den DSB |
 
 # Auftragsverarbeitung und Dienstleister
 
-Die Werkbank wird vollständig im eigenen Rechenzentrum betrieben. Es gibt keine Auftragsverarbeitung und keine Cloud-Dienste. Container-Images und Pakete werden beim Bau aus öffentlichen Quellen geladen. Dabei werden keine personenbezogenen Daten übertragen.
+Die Werkbank wird vollständig im eigenen Rechenzentrum betrieben. Es gibt keine Cloud-Dienste und keine Auftragsverarbeitung durch den Betrieb der Werkbank. Container-Images und Pakete werden beim Bau aus öffentlichen Quellen geladen; dabei werden keine personenbezogenen Daten übertragen.
+
+Erhalten Beschäftigte eines externen Dienstleisters über die Rolle *Extern* Zugriff auf Seiten mit personenbezogenen Daten, ist vorher mit der/dem DSB zu klären, ob ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) nötig ist. Dasselbe gilt für Fernwartung durch Dritte.
 
 # Technische und organisatorische Maßnahmen (Art. 32 DSGVO)
 
 | Ziel | Maßnahmen |
 |---|---|
-| Vertraulichkeit | 2FA-Pflicht, Rolle `werkbank-admin`, Admin-Netz, TLS, Verschlüsselung über OpenBao, LUKS, verschlüsselte Backups |
-| Integrität | unveränderliches Protokoll mit Hash-Kette, Eingabevalidierung, AIDE |
-| Verfügbarkeit | tägliches Backup, Wiederherstellungsverfahren, Healthchecks |
-| Belastbarkeit | Ressourcenlimits, Ratenbegrenzung |
-| Wiederherstellbarkeit | Backup-Skript, Restore-Skript, Shamir-Schlüsselteile |
-| Überprüfung | jährliche Prüfung dieses Konzepts und des ISK, Rezertifizierung der Rollen |
+| Vertraulichkeit | zweiter Faktor für alle Konten, Rollen mit Default-Deny, Zugriff nur aus dem Admin-Netz, TLS, Verschlüsselung der Geheimnisse und Aufzeichnungen über OpenBao, verschlüsselte Backups. Datenträgerverschlüsselung (LUKS) wird empfohlen und ist nur bei der Installation des Betriebssystems einrichtbar |
+| Integrität | unveränderliches Protokoll mit Hashkette, Eingabevalidierung, Integritätsprüfung des Servers (AIDE) |
+| Verfügbarkeit | Einzelserver: tägliches verschlüsseltes Backup. Bastion-Cluster: zwei Knoten mit automatischer Übernahme und Sicherung der virtuellen Maschinen |
+| Belastbarkeit | Ressourcenlimits je Container, Ratenbegrenzung |
+| Wiederherstellbarkeit | Backup- und Restore-Skript bzw. Rücksicherung der virtuellen Maschinen; Shamir-Schlüsselteile für OpenBao |
+| Überprüfung | jährliche Prüfung dieses Konzepts und des Informationssicherheitskonzepts; quartalsweise Zugriffsüberprüfung, halbjährliche Prüfung der Rollen |
 
-Details: Informationssicherheitskonzept und Kryptokonzept.
+Details stehen im Informationssicherheitskonzept und im Kryptokonzept.
 
 # Datenschutz-Folgenabschätzung (Schwellwertanalyse)
 
-| Kriterium (Art. 35 DSGVO, DSK-Liste) | Erfüllt? |
+| Kriterium (Art. 35 DSGVO, Liste der Aufsichtsbehörden) | Einschätzung |
 |---|---|
-| Systematische umfangreiche Überwachung | nein (Protokoll nur zu Sicherheitszwecken, kleiner Personenkreis) |
-| Besondere Kategorien (Art. 9) | nein |
+| Systematische umfangreiche Überwachung | nicht umfangreich: betroffen ist der kleine Kreis der Personen mit Werkbank-Zugang und der Konten, die sich an Servern anmelden. Systematisch sind aber Protokoll, Sitzungsaufzeichnungen und Anmeldeereignisse |
+| Besondere Kategorien (Art. 9) | nein; Abwesenheiten bewusst ohne Grund. Sitzungsaufzeichnungen können solche Daten zufällig zeigen, wenn sie auf dem Zielserver liegen |
 | Bewertung, Scoring, Profiling | nein |
 | Neue Technologien mit hohem Risiko | nein |
-| Beschäftigtendaten mit Kontrollmöglichkeit | eingeschränkt (Protokoll), abgefedert durch Regelungen in Kap. 3 |
+| Beschäftigtendaten mit Kontrollmöglichkeit | ja, im genannten kleinen Kreis: Protokoll, Aufzeichnungen der SSH- und RDP-Sitzungen, Anmeldeereignisse, Anwesenheit, Teilnahme an Besprechungen. Abgefedert durch Zweckbindung, Zugriff nur für Admins, Fristen und die Regelungen mit der Personalvertretung |
+| Daten Dritter in Aufzeichnungen | möglich, vor allem bei RDP. Abgefedert durch Verschlüsselung, protokolliertes Abspielen und die Frist von 180 Tagen |
 
-**Ergebnis:** Eine DSFA ist voraussichtlich nicht erforderlich. Die Entscheidung trifft die/der DSB und dokumentiert sie.
+**Ergebnis:** Die Kontrollmöglichkeit gegenüber Beschäftigten ist gegeben, der Personenkreis ist klein. Ob eine Datenschutz-Folgenabschätzung erforderlich ist, entscheidet die/der DSB und dokumentiert die Entscheidung. Aus fachlicher Sicht sollten dabei vor allem die Sitzungsaufzeichnungen und die Anmeldeereignisse betrachtet werden, weil sie über das reine Protokoll hinausgehen.
 
 # Verletzungen des Schutzes personenbezogener Daten
 
-Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromittiertes Admin-Konto) sofort an ISB und DSB melden. Die/der DSB prüft die Meldepflicht nach Art. 33 DSGVO (72 Stunden) und die Benachrichtigung nach Art. 34. Technische Sofortmaßnahmen stehen im Informationssicherheitskonzept (Playbooks).
+Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromittiertes Admin-Konto, fremder Zugriff auf Aufzeichnungen) geht sofort an ISB und DSB. Die/der DSB prüft die Meldepflicht nach Art. 33 DSGVO (72 Stunden) und die Benachrichtigung nach Art. 34. Die technischen Sofortmaßnahmen stehen im Informationssicherheitskonzept (Kapitel *Sicherheitsvorfälle*).
 
 # Anhang
 
@@ -287,48 +405,46 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 
 | Feld | Inhalt |
 |---|---|
-| Bezeichnung | Admin-Werkbank (IT-Betriebswerkzeug) |
-| Verantwortlicher, DSB | *[siehe Kap. 1]* |
-| Zwecke | Z1–Z5 (Kap. 2) |
-| Rechtsgrundlagen | Kap. 3 |
-| Betroffene | Admins, Server-Verantwortliche, Postfachinhabende, Kontoinhabende |
-| Datenkategorien | Kap. 2 |
-| Empfänger | nur Admins mit Werkbank-Rolle |
+| Bezeichnung | Admin-Werkbank (Werkzeug der IT-Abteilung) |
+| Verantwortlicher, DSB | siehe *Verantwortlichkeit* |
+| Zwecke | Z1–Z8 (*Zwecke*) |
+| Rechtsgrundlagen | siehe *Rechtsgrundlagen* |
+| Betroffene | Personen mit Werkbank-Zugang; Personen, die sich an Servern anmelden; Beschäftigte mit Geräten oder Transpondern; neue und ausscheidende Beschäftigte; Teilnehmende von Besprechungen; Beschäftigte mit Einträgen zu Anwesenheit und Vertretung; Server-Verantwortliche; Postfach-, Konto- und Zertifikatsinhabende |
+| Datenkategorien | siehe *Datenkategorien* |
+| Empfänger | Admins; UHD, Abteilungsleitung und Extern nur für freigegebene Seiten; Service-Portal (Lager, Fehlzeiten ohne Grund); Empfangende einer Bereitstellung |
 | Drittlandübermittlung | keine |
-| Löschfristen | Kap. 5 |
-| TOM | Kap. 8, Informationssicherheitskonzept |
+| Löschfristen | siehe *Speicher- und Löschfristen* |
+| Technische und organisatorische Maßnahmen | siehe Kapitel *Technische und organisatorische Maßnahmen (Art. 32 DSGVO)* und Informationssicherheitskonzept |
 
-## B. Hinweis für Admins (Art. 13 DSGVO)
+## B. Hinweis für Nutzende (Art. 13 DSGVO)
 
-> Bei der Nutzung der Admin-Werkbank werden Ihre Anmeldekennung, Ihr Name und Ihre IP-Adresse zusammen mit Ihren Aktionen protokolliert, insbesondere jedes Anzeigen und Herunterladen von Geheimnissen. Zweck ist die Sicherheit der IT-Infrastruktur (Art. 32 DSGVO). Das Protokoll wird nur anlassbezogen ausgewertet, nicht zur Leistungskontrolle, und nach 365 Tagen gelöscht. Auskunft erteilt die/der Datenschutzbeauftragte *[Kontakt]*.
+> Bei der Nutzung der Admin-Werkbank werden Ihre Anmeldekennung, Ihr Name und Ihre IP-Adresse zusammen mit Ihren Aktionen protokolliert, insbesondere jedes Anzeigen und Herunterladen von Geheimnissen. SSH- und Remotedesktop-Sitzungen, die Sie über die Werkbank öffnen, werden aufgezeichnet (Bildschirmausgabe, keine verdeckten Eingaben). Anmeldungen an den überwachten Servern werden mit Benutzername und Quell-Adresse erfasst. Zweck ist die Sicherheit der IT-Infrastruktur (Art. 32 DSGVO). Die Daten werden nur anlassbezogen ausgewertet, nicht zur Leistungs- oder Verhaltenskontrolle. Das Protokoll wird nach 365 Tagen gelöscht, Aufzeichnungen und Anmeldeereignisse nach 180 Tagen. Auskunft erteilt die/der Datenschutzbeauftragte *[Kontakt]*.
 
 ## C. Änderungshistorie
 
 | Version | Datum | Änderung |
 |---|---|---|
 | 0.1 | Dezember 2026 | Erstfassung zu Werkbank 0.1.0 |
-| 0.2 | Dezember 2026 | Bereitstellung, Lager/UHD, Statusseite, Meine Links, Benachrichtigungen, Nutzerverwaltung, Härtungsbericht, Kopplung |
+| 0.2 | Dezember 2026 | Bereitstellung, Lager und UHD, Statusseite, Meine Links, Benachrichtigungen, Nutzerverwaltung, Härtungsbericht, Kopplung |
 | 0.3 | Dezember 2026 | Aufgabenverwaltung (Zweck, Daten, keine Leistungskontrolle, Löschung) |
 | 0.4 | Dezember 2026 | Nutzer anlegen, Protokoll als Hashkette (Export für die Revision) |
 | 0.5 | Dezember 2026 | Rolle Abteilungsleiter (Empfänger), Whiteboard (Zweck, Daten, Löschung) |
 | 0.6 | Dezember 2026 | Seiten-Freigaben je Rolle (Empfängerkreis, nicht freigebbare Bereiche) |
-| 0.7 | Dezember 2026 | Web-SSH-Aufzeichnungen (Zweck, Daten, 180 Tage, Personalvertretung), Patch-Stand, Dokumentation, Wartungsfenster, Suche, Datei-Konverter |
-| 0.8 | Dezember 2026 | Türtransponder (Zweck: Nachweis der Zutrittsmittel, Daten, 3 Jahre Verlauf), Abteilungs-Links |
-| 0.9 | Dezember 2026 | Konten löschen (Art. 17), Onboarding (Zweck, Daten, Löschung), Rolle Extern (Empfängerkreis) |
+| 0.7 | Dezember 2026 | Web-SSH-Aufzeichnungen (Zweck, Daten, 180 Tage, Personalvertretung), Patch-Stand, Dokumentation, Wartungsfenster, Suche |
+| 0.8 | Dezember 2026 | Türtransponder (Nachweis der Zutrittsmittel, 3 Jahre Verlauf), Abteilungs-Links |
+| 0.9 | Dezember 2026 | Konten löschen (Art. 17), Onboarding, Rolle Extern (Empfängerkreis) |
 | 1.0 | Dezember 2026 | Web-RDP-Aufzeichnungen (Zweck, Daten, 180 Tage, abschaltbar) |
-| 1.1 | Dezember 2026 | Anmeldeereignisse der Server (Zweck, Daten, 180 Tage, keine Verhaltenskontrolle), Zugriffsüberprüfung |
+| 1.1 | Dezember 2026 | Anmeldeereignisse der Server (180 Tage, keine Verhaltenskontrolle), Zugriffsüberprüfung |
 | 1.2 | Dezember 2026 | Keine Datei-Uploads in der Dokumentation, Datei-Konverter entfernt |
 | 1.3 | Dezember 2026 | Lager: Ausgabe mit Keycloak-Konto verknüpft, Personen- und Ticketansicht, Konto-Status, Abruf durch das Portal |
-| 1.4 | Dezember 2026 | Besprechungen (Teilnahme je Person) und Anwesenheit & Vertretung (ohne Gesundheitsdaten, Löschung nach 400 Tagen) |
-| 1.5 | Dezember 2026 | Wiederkehrende Aufgaben, Verantwortliche und Überprüfungen der Doku, Startseite je Rolle; *Heute im Team* auf der Startseite nur mit Freigabe *Anwesenheit* |
-| 1.6 | Dezember 2026 | Offboarding: Daten (Inventar wird nicht gespeichert, nur live gelesen), Betroffene, Löschung 400 Tage nach Abschluss |
+| 1.4 | Dezember 2026 | Besprechungen (Teilnahme je Person), Anwesenheit & Vertretung (ohne Gesundheitsdaten, Löschung nach 400 Tagen) |
+| 1.5 | Dezember 2026 | Wiederkehrende Aufgaben, Verantwortliche und Überprüfungen der Doku, Startseite je Rolle |
+| 1.6 | Dezember 2026 | Offboarding (Bestand wird nicht gespeichert, Löschung 400 Tage nach Abschluss) |
 | 1.7 | Dezember 2026 | Container-Protokolle im Journal (Podman) |
 | 1.8 | Dezember 2026 | Honeypot-Treffer (Zweck, Daten, 365 Tage, nur Admins) |
-| 1.9 | Dezember 2026 | Übergaben zwischen Dienststellen: Metadaten 365 Tage |
-| 2.0 | Dezember 2026 | Zugriff auf Lager und Protokoll nur je Dienststelle, Zuordnung von Personen zu Dienststellen |
-| 2.1 | Dezember 2026 | Anwesenheit: Bemerkung (Sichtbarkeit, keine Gesundheitsangaben), *Heute anwesend* nur abgeleitet |
-| 2.2 | Dezember 2026 | Anwesenheit: eigene Kategorie mit frei eingegebener Bezeichnung (Hinweis auf Gesundheitsangaben, nicht im Protokoll) |
-| 2.3 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Wochentage, Abstand, Ende, ausgefallene Tage; Anzeige höchstens 400 Tage zurück) |
-| 2.4 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt; bis dahin gespeicherte Zuordnungen bleiben unbenutzt erhalten |
+| 1.9–2.0 | Dezember 2026 | Trennung nach Dienststellen: Zuordnung von Personen, Zugriff je Dienststelle |
+| 2.1–2.3 | Dezember 2026 | Anwesenheit: Bemerkung, eigene Kategorie mit freier Bezeichnung, wiederkehrende Einträge |
+| 2.4 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt |
 | 2.5 | Dezember 2026 | Fehlzeiten für die Terminbuchung im Service-Portal (nur Tage, ohne Art oder Grund) |
 | 2.6 | Dezember 2026 | Honeypot: Bewertung mit Notiz, Umfeld aus vorhandenen Anmeldedaten, CSV, einstellbare Aufbewahrung |
+| 2.7 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Zwecke auf Z1–Z8 erweitert, Datenkategorien nach Bereichen gegliedert, eigenes Kapitel für Verarbeitungen mit besonderem Schutzbedarf, Empfänger um Abteilungsleitung und Extern berichtigt, Statuswechsel der Uptime mindestens 365 Tage (statt 90), Zuordnung zu Dienststellen als Datenkategorie (wirkt im Vault weiter), Schwellwertanalyse um Aufzeichnungen und Anmeldeereignisse ergänzt und Ergebnis offen formuliert, Hinweis nach Art. 13 um Aufzeichnungen und Anmeldeereignisse ergänzt, Hinweis zur Auftragsverarbeitung bei der Rolle Extern. Aufgaben mit mehreren Zuständigen und Anzeige der Anwesenheit in den Aufgaben (nur mit Freigabe der Seite *Anwesenheit & Vertretung*) |
