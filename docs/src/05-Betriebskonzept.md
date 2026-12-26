@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.4"
+version: "2.5"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -19,7 +19,7 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | Tolerierbare Ausfallzeit | 24 Stunden (Notfallumschlag als Rückfall) |
 | Wiederherstellungsziel (RPO) | 24 Stunden (tägliches App-Backup oder tägliche VM-Sicherung) |
 | Wiederanlaufzeit (RTO) | 4 Stunden bei vorhandenem Server, 1 Arbeitstag bei Neuaufbau |
-| Nutzende | Admins mit Rolle `werkbank-admin` (erwartet unter 30) |
+| Nutzende | Personen mit einer Werkbank-Rolle: Admins, UHD, Abteilungsleitung, Externe (erwartet unter 30) |
 | Wartungsfenster | nach Absprache, Ankündigung an die Admins |
 
 ## Verantwortlichkeiten (RACI)
@@ -88,160 +88,6 @@ Dieses Betriebskonzept beschreibt den laufenden Betrieb der Admin-Werkbank: Komp
 | `~werkbank/.local/share/containers/storage/volumes/` | Volumes (Datenbank, OpenBao) |
 | `~werkbank/.config/containers/systemd/werkbank/` | systemd-Units der Container (Quadlet, von `quadlet-ctl` aus `docker-compose.yml` erzeugt, nicht von Hand ändern) |
 
-# Laufender Betrieb
-
-## Routinetätigkeiten
-
-| Intervall | Tätigkeit |
-|---|---|
-| täglich (automatisch) | Backup 02:15, Aufbewahrungslauf, Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Alarm in der Glocke bei Abweichung), Sicherheitsupdates, AIDE-Prüfung (zusätzlich nach jedem Paketupdate; Änderungen aus signierten Paketen gleicht `aide-abgleich` per `rpm -V` selbst ab, alles andere bleibt Warnung in der Härtung) |
-| wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
-| monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
-| vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
-| stündlich (automatisch) | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung, Prüfdatum der Doku), fällige **wiederkehrende Aufgaben** anlegen (*Aufgaben → Wiederkehrend*), Löschung alter Benachrichtigungen |
-| täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
-| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
-| täglich (automatisch) | Löschung von SSH-/RDP-Sitzungen und -Aufzeichnungen nach Frist (Standard 180 Tage, *Sicherheit → SSH-Sitzungen → Aufbewahrung*) und oberhalb der Speichergrenze (Standard 20 GB, älteste zuerst; läuft stündlich), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
-| wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
-| bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
-| bei Austritt / Auftragsende | **Offboarding** starten (*Werkzeuge → Offboarding*, Nachfolge eintragen), Aufgaben und Doku übertragen, Konto am letzten Tag sperren; danach Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen (*Lager → Personen* → Person → *Zurücknehmen …*, eine Unterschrift für alles) |
-| monatlich | *Lager → Personen → Rücknahme klären*: Personen mit gesperrtem oder gelöschtem Konto, die noch Geräte haben; *ohne Konto*: Altbestand mit dem passenden Konto verknüpfen |
-| täglich (automatisch) | Löschung abgeschlossener oder abgebrochener Offboardings 400 Tage nach dem Abschluss |
-| wöchentlich | *Werkzeuge → Offboarding*: laufende Austritte mit erreichtem letzten Tag abschließen (Glocke erinnert wöchentlich) |
-| jährlich | abgeschlossene Onboardings älter als ein Jahr löschen; Besprechungen nach Aktenplan durchsehen (alte Entwürfe abschließen oder löschen) |
-| täglich (automatisch) | Löschung von Einträgen unter *Anwesenheit & Vertretung* 400 Tage nach ihrem Ende |
-| monatlich | *Dokumentation → Überprüfung in 30 Tagen*: fällige Seiten prüfen und *Überprüfung bestätigen*; Seiten ohne Verantwortliche nachtragen |
-| jährlich | *Aufgaben → Wiederkehrend*: Regeln noch nötig, Zuständige aktuell? Viele *übersprungen* deuten auf zu knappen Rhythmus oder liegengebliebene Aufgaben |
-| wöchentlich | *Anwesenheit*: Rufbereitschaft der nächsten Wochen besetzt? Vertretungen für geplante Abwesenheiten eingetragen? |
-| jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
-| täglich | *Sicherheit → Anmeldungen*: Hinweise der Glocke zu Häufungen, sudo-Fehlern und Anmeldungen außerhalb der Arbeitszeit klären (bekannte Ursache? sonst Störung nach Runbook) |
-| wöchentlich | *Sicherheit → Server-Härtung*: Server mit Abweichungen oder veraltetem Bericht klären |
-| quartalsweise | *Sicherheit → Zugriffsprüfung*: Überprüfung anlegen, je Person entscheiden, abschließen, PDF unterschreiben lassen und ablegen; Entzüge umsetzen (Glocke erinnert) |
-| wöchentlich | *Inventar → Patch-Stand*: Server mit *meldet nicht* (älter als `PATCH_STALE_HOURS`) oder offenen Sicherheitsupdates älter als `PATCH_SECURITY_DAYS` klären |
-| monatlich | *Doku*: Seiten mit überschrittenem Prüfdatum überarbeiten oder neu freigeben; Wartungsfenster für Patch-Tage vorab eintragen |
-| jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
-
-Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
-
-## Whiteboard
-
-Zusammenarbeit läuft über normale HTTPS-Anfragen (Long-Polling, je offene Tafel eine wartende Anfrage bis 25 s); Proxy und Firewall brauchen keine Änderung. Anwesenheit liegt nur im Speicher des Backends und ist nach einem Neustart weg – Inhalte nicht. Entfernte Elemente löscht der tägliche Aufbewahrungslauf nach einem Tag. Grenzen: 5000 Elemente je Tafel. Einmal im Jahr nicht mehr benötigte Tafeln löschen.
-
-## Wartungsfenster
-
-Während eines aktiven Fensters laufen die Prüfungen der betroffenen Monitore weiter, lösen aber keine Benachrichtigung aus und zählen nicht in die Verfügbarkeit; der Status heißt *Wartung*. Fenster mit *öffentlich* erscheinen vorab auf der Statusseite. Fenster rechtzeitig eintragen (Patch-Tage, Neustarts nach `harden.sh`) und nach Ende kontrollieren, ob alle Monitore wieder grün sind.
-
-## Patch-Stand und Agent
-
-Der Agent (`werkbank-patch-agent.sh` für dnf/apt/zypper, `werkbank-patch-agent.ps1` für Windows) **liest nur** den Update-Stand und meldet ihn stündlich; er installiert nichts. Token je Server unter *Inventar → Server → Patch-Stand*; das Token liegt beim Agent nur für root bzw. SYSTEM/Administratoren lesbar. Bei Austausch eines Servers das alte Token **widerrufen**. Läuft ein Agent nicht mehr: unter Linux `systemctl status werkbank-patch-agent.timer`, unter Windows die Aufgabe *Werkbank Patch-Agent* in der Aufgabenplanung prüfen; manueller Test mit `--dry-run` bzw. `-DryRun`.
-
-Ab Agent 1.1 meldet der Linux-Agent zusätzlich Härtungsbericht und Anmeldeereignisse (*Sicherheit*). Fehlen auf einem Server die Anmeldungen: `sudo werkbank-patch-agent --dry-run | tail` zeigt, ob das Journal lesbar ist; der Merker liegt in `/var/lib/werkbank-agent/journal.cursor` (löschen = beim nächsten Lauf die letzten 24 Stunden erneut, doppelte werden verworfen).
-
-## Web-RDP
-
-Web-RDP ist nur aktiv, wenn `secrets/werkbank_rdpgw_token` gefüllt ist (legt `init-secrets.sh` an; leere Datei = aus). Leerlauf-Abbruch nach `RDP_IDLE_MINUTES`, spätestens nach `RDP_MAX_HOURS`, höchstens `RDP_MAX_SESSIONS` gleichzeitig, je Person 3. RDP-Zertifikate werden je Server gepinnt. Windows erneuert sein selbst signiertes RDP-Zertifikat regelmäßig – dann fragt die Werkbank erneut und meldet die Bestätigung allen Admins. Dauerhaft ruhiger wird es mit RDP-Zertifikaten aus der internen PKI (GPO *Vorlage für Serverauthentifizierungszertifikat*), die übernimmt die Werkbank automatisch. Gepinntes Zertifikat zurücksetzen: Verbinden-Dialog → *Zurücksetzen*.
-
-Updates von `guacd`: neue Version nur mit einem Werkbank-Release (feste Version in `docker-compose.yml`, `GUACD_IMAGE` zum Übersteuern). Bei Störung: `docker compose logs guacd rdpgw`, `docker compose up -d --force-recreate guacd rdpgw`. Speicher: Aufzeichnungen liegen in der Datenbank (`rdp_recordings`), Größe je Sitzung in der Sitzungsliste; das Backup wächst entsprechend.
-
-## Web-SSH
-
-Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gateway trennt Sitzungen nach `SSH_IDLE_MINUTES` Leerlauf und spätestens nach `SSH_MAX_HOURS`; höchstens `SSH_MAX_SESSIONS` gleichzeitig. Host-Schlüssel werden beim ersten Verbinden bestätigt (TOFU) und danach fest geprüft. Nach einer geplanten Neuinstallation eines Servers den gespeicherten Host-Schlüssel unter *Inventar → Server → SSH* zurücksetzen – bei einem **unerwarteten** Wechsel nicht zurücksetzen, sondern wie einen Sicherheitsvorfall behandeln. Aufzeichnungen sind verschlüsselt (Transit) und nur für Admins abspielbar; jeder Abruf wird protokolliert. Bei Störung des Gateways: `docker compose logs sshgw`, `docker compose restart sshgw`.
-
-## Dokumentation
-
-Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), damit im normalen Backup. Dateien und Bilder lassen sich nicht hochladen; Zeichnungen vom Whiteboard liegen in der Seite selbst. Eine Seite darf dadurch bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`). Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
-
-## Zentrale Protokollierung
-
-Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) eingerichtet (Anleitung, Betrieb und Restrisiken: README im Repo `logserver`). Jeder Server wird mit `werkbank-log-client.sh` angebunden (Zertifikatsantrag → `logserver-ctl client-signieren NAME IP` auf dem Log-Server → Block zurück einfügen; SSH-Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*). Bei der Werkbank zusätzlich `LOG_SERVER=<log-server>` in `/root/werkbank-install.conf`. rsyslog puffert bei Ausfall bis zu 1 GB und sendet nach.
-
-* **Täglich/laufend (automatisch):** Timer `logserver-wartung` versiegelt die Vortage, löscht nach `LOG_RETENTION_DAYS` (Standard 180 Tage) und warnt bei voller Platte (ab 80 %) und bei Servern, die seit 24 h nichts gesendet haben.
-* **Wöchentlich (automatisch):** Vollprüfung der Siegelkette (`logserver-pruefung`). *Sicherheit* zeigt das Ergebnis.
-* **Monatlich:** `sudo logserver-ctl clients` – alle Server angebunden? Zertifikate laufen in 2 Jahren ab (Warnung 30 Tage vorher).
-* **Abweichung in der Siegelkette:** Sicherheitsvorfall – Log-Server nicht neu starten, Befund sichern, ISB informieren (README, Abschnitt Betrieb).
-
-## Härtung: neue Prüfungen
-
-**Heap-Härtung (hardened_malloc):** Nach Updates prüfen, ob *Sicherheit → Server-Härtung* in der Spalte *Heap-Härtung* „aktiv“ zeigt. „teilweise“ heißt meist, dass ein Dienst nach dem Einrichten noch nicht neu gestartet wurde (`sudo systemctl restart <dienst>`) oder ein Container-Image noch das alte ist (Update der Anwendung). Bricht ein Dienst mit `hardened_malloc`-Meldung im Journal ab, ist das ein erkannter Speicherfehler: als Sicherheitsvorfall behandeln (Version des Dienstes, Journal sichern), nicht einfach abschalten. Ausnahme nur begründet: `HARDENED_MALLOC_OHNE="<dienst>" sudo ./hardened-malloc.sh`. Neue Version der Quelle kommt mit dem Repository; `install.sh --update` baut dann neu.
-
-**Anwendungskontrolle (fapolicyd):** Startet im Beobachtungsmodus. Wöchentlich bis zum Scharfschalten *Sicherheit → Server-Härtung* ansehen (Zeile *Anwendungskontrolle*, WARN mit den häufigsten Dateien) oder den Schnellbefehl *Anwendungskontrolle: Bericht* auf allen Servern ausführen. Leer über 7 Tage → `sudo anwendungskontrolle erzwingen` (Schnellbefehl *Anwendungskontrolle scharf schalten*). Nach dem Scharfschalten: Startet ein eigenes Werkzeug nicht („Operation not permitted“), zuerst `sudo anwendungskontrolle bericht 1`, dann bewusst vertrauen (`sudo anwendungskontrolle vertrauen /pfad`) – nicht einfach abschalten. Im Notfall `sudo anwendungskontrolle beobachten`.
-
-**Honeypot:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Honeypot-Alarm* im Infosicherheitskonzept). Honeypot-Datei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Liest ein Backup, Virenscanner oder Schwachstellen-Scan sie regelmäßig, dafür eine enge Ausnahme unter *Sicherheit → Honeypot → Einstellungen* anlegen (Programm und Server bzw. Quell-IP). Ob die Datei auf jedem Server aktiv ist, zeigt *Honeypot → Server*; nach Neuinstallationen und Agent-Updates dort nachsehen. Neue Honeypot-Konten/-Einträge unter *Sicherheit → Honeypot*; Honeypot-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
-
-**Geheimnisse mit TPM:** `sudo geheimnisse status` zeigt Stand und Zeit der letzten Verschlüsselung. Startet die Anwendung nach einem Neustart nicht und `systemctl status geheimnisse@werkbank` meldet einen Entschlüsselungsfehler (TPM getauscht, VM ohne vTPM wiederhergestellt): `sudo geheimnisse notfall werkbank /var/lib/geheimnisse/werkbank/notfall.tar.age <age-Schlüssel>` – dafür den offline verwahrten age-Schlüssel holen (wie bei der Wiederherstellung einer Sicherung).
-
-Nach dem ersten Lauf von `harden.sh` mit den Bootparametern zeigt die Härtung *Neustart nötig*, bis der Server neu gestartet ist (Wartungsfenster). Neue Abweichungen bei *Container*, *TLS*, *offene Ports* oder *Backup* (älter als 26 h oder fehlgeschlagen) sind wie Störungen zu behandeln. Die Keycloak-Prüfungen brauchen das Recht `view-realm` des Clients `werkbank-admin-api`; ohne es erscheinen sie als *nicht prüfbar*. Änderungen am Realm sprechen Admins mit dem Betrieb des Service-Portals ab (gemeinsamer Realm).
-
-## Aufgaben
-
-Der stündliche Hinweis-Job meldet fällige (morgen, heute) und überfällige Aufgaben in der Glocke; überfällige höchstens einmal pro Woche. Kommentare und Verlauf wachsen nur mit der Nutzung und werden mit der Aufgabe gelöscht. Erledigte Aufgaben einmal im Quartal durchsehen und nicht mehr benötigte löschen.
-
-## Wichtige Befehle
-
-Das Dienstkonto `werkbank` hat keine Anmelde-Shell (Härtung). Befehle für die Container laufen deshalb über `sudo werkbank-ctl …`; das Werkzeug wechselt in `/srv/werkbank/app` und setzt die Umgebung von rootless Podman. Ohne Befehl öffnet es eine Shell als `werkbank`.
-
-```bash
-sudo werkbank-ctl status                         # Zustand
-sudo werkbank-ctl logs -f --tail=100 backend # Logs
-sudo werkbank-ctl quadlet-ctl restart backend            # Neustart einzelner Dienst
-sudo werkbank-ctl ./scripts/openbao-unseal.sh               # Vault entsperren
-sudo werkbank-ctl ./scripts/backup.sh                       # Backup sofort
-sudo werkbank-ctl quadlet-ctl exec openbao bao status    # OpenBao-Zustand
-systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
-sudo systemctl start werkbank-security-report.service       # Härtungsbericht sofort neu
-```
-
-In den folgenden Abschnitten steht `docker compose …` und `./scripts/…` kurz für `sudo werkbank-ctl docker compose …` bzw. `sudo werkbank-ctl ./scripts/…`. Auf AlmaLinux mit Podman übersetzt `werkbank-ctl` die Befehle `ps`, `logs`, `up`, `restart`, `stop`, `start`, `down` und `exec` automatisch in `quadlet-ctl` (systemd-Benutzerdienste `werkbank-<dienst>.service`); kurz geht es mit `sudo werkbank-ctl status|logs|restart`.
-
-## Monitoring und Logging
-
-* Die Werkbank überwacht sich selbst: Monitor „Werkbank“ auf `https://WERKBANK_HOSTNAME/healthz` und Monitor „Werkbank-Zertifikat“ (Art *Zertifikat*, Port 443).
-* Zusätzlich empfiehlt sich eine Überwachung von außen (z. B. durch das Monitoring des Portals), damit ein Ausfall des Werkbank-Servers auffällt.
-* `docker compose ps` zeigt `openbao` als `unhealthy`, solange OpenBao versiegelt ist.
-* Logs: `journalctl` für den Host, `docker compose logs` (bzw. `sudo werkbank-ctl logs <dienst>`, liegt im Journal des Kontos `werkbank`) für die Container, `werkbank-backup` im Journal für das Backup.
-
-## OpenBao entsperren
-
-Nach **jedem** Neustart von Server oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Vault und CSV-Export sind gesperrt.
-
-**Über die Oberfläche (Normalfall):** Drei Schlüsselverwahrende mit Rolle Admin melden sich an (mit zweitem Faktor), öffnen **Vault** und geben dort je ihren Teil ein. Fortschritt und Namen sind für alle sichtbar; ein Konto kann je Vorgang nur einen Teil geben (`VAULT_UNSEAL_DISTINCT=1`). Danach Umschläge neu versiegeln und im Betriebsbuch vermerken. Das Protokoll enthält `vault.unseal.share` je Teil und `vault.unseal` beim Abschluss.
-
-**Auf dem Server (immer möglich, z. B. wenn Keycloak nicht läuft oder `VAULT_WEB_UNSEAL=0`):**
-
-1. Linux-Admin meldet sich per SSH an und informiert drei Schlüsselverwahrende.
-2. Jede Person öffnet ihren Umschlag und gibt ihren Teil verdeckt ein:
-   ```bash
-   sudo werkbank-ctl ./scripts/openbao-unseal.sh
-   ```
-   Die Eingabe kann nacheinander am selben Terminal oder in getrennten Sitzungen erfolgen.
-3. Nach dem dritten Teil meldet das Skript „OpenBao ist entsperrt“.
-4. Umschläge neu versiegeln und Entsperrung im Betriebsbuch vermerken (Datum, Personen, Anlass).
-
-`./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe). Oberfläche und Skript arbeiten auf demselben Vorgang: Teile aus beiden Wegen zählen zusammen.
-
-Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL_DISTINCT=0` gesetzt werden. Das hebt das Vier-Augen-Prinzip auf und erscheint in der Härtungsübersicht als Warnung.
-
-## OpenBao versiegeln
-
-**Wann:** Verdacht auf kompromittiertes Admin-Konto oder Server, Verlust eines Schlüsselteils mit Verdacht auf Missbrauch, vor Arbeiten an OpenBao oder auf Anweisung der IT-Sicherheit.
-
-**Über die Oberfläche:** Admin öffnet **Vault → Versiegeln**, trägt den Grund ein und bestätigt mit dem eigenen Vault-Code. Protokoll `vault.seal` (Grund, Zahl laufender SSH-/RDP-Sitzungen), Glocke an alle Admins. Danach wie unter *OpenBao entsperren* drei Verwahrende zusammenrufen, sobald die Ursache geklärt ist. Im Betriebsbuch: wer, wann, Grund, wann wieder entsperrt.
-
-**Voraussetzung (einmalig):** Die AppRole der Werkbank braucht die Policy `werkbank-seal`. Weil das Root-Token widerrufen ist, geht das nur mit drei Verwahrenden. Normalfall: im Dialog **Vault → Versiegeln** geben drei Admins ihre Teile ein (*Einrichten beginnen*), sofort wirksam. Auf dem Server:
-
-```bash
-sudo werkbank-ctl ./scripts/openbao-seal-recht.sh            # einrichten (3 Teile, Root-Token wird sofort widerrufen)
-sudo werkbank-ctl quadlet-ctl restart backend             # sofort wirksam (sonst nach spätestens 1 h)
-sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --pruefen  # Stand anzeigen (ohne Teile)
-sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --entfernen # Recht wieder entziehen (3 Teile)
-```
-
-`install.sh --update` zeigt am Ende, ob das Recht eingerichtet ist. **Auf dem Server** (ohne Oberfläche) bleibt `bao operator seal` mit einem Quorum-Token möglich.
-
-## Nutzerverwaltung: Secret erneuern
-
-Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Keycloak unter *Clients → werkbank-admin-api → Credentials* neu erzeugen, danach `sudo /srv/werkbank/app/install/keycloak-setup.sh` (Nutzerverwaltung mit *J* bestätigen; schreibt die Datei neu) und `docker compose up -d backend`. Bis zum Neustart zeigt *Einstellungen → Nutzer* einen Fehler; die übrige Werkbank ist nicht betroffen.
-
 ## Kapazität und Performance
 
 | Größe | Richtwert |
@@ -296,6 +142,171 @@ Mit den Standardwerten (20 GB Aufzeichnungen, 30 Tage lokale Sicherung) läuft e
 
 Alle Server: AlmaLinux 10, CPU mindestens x86-64-v3 (vSphere-EVC „Haswell“ oder neuer). **Woher die Werte stammen:** Container-Limits, Aufbewahrungsfristen und Speichergrenzen stehen im Code, der Rest ist Herstellerangabe oder Schätzung. Auf Produktivservern ist noch nichts gemessen; nach dem Pilotbetrieb mit `podman stats --no-stream`, `free -h` und `df -h` abgleichen.
 
+# Laufender Betrieb
+
+## Wichtige Befehle
+
+Das Dienstkonto `werkbank` hat keine Anmelde-Shell (Härtung). Befehle für die Container laufen deshalb über `sudo werkbank-ctl …`; das Werkzeug wechselt in `/srv/werkbank/app` und setzt die Umgebung von rootless Podman. Ohne Befehl öffnet es eine Shell als `werkbank`.
+
+```bash
+sudo werkbank-ctl status                         # Zustand
+sudo werkbank-ctl logs -f --tail=100 backend # Logs
+sudo werkbank-ctl quadlet-ctl restart backend            # Neustart einzelner Dienst
+sudo werkbank-ctl ./scripts/openbao-unseal.sh               # Vault entsperren
+sudo werkbank-ctl ./scripts/backup.sh                       # Backup sofort
+sudo werkbank-ctl quadlet-ctl exec openbao bao status    # OpenBao-Zustand
+systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
+sudo systemctl start werkbank-security-report.service       # Härtungsbericht sofort neu
+```
+
+In den folgenden Abschnitten steht `./scripts/…` kurz für `sudo werkbank-ctl ./scripts/…`. Die Container sind systemd-Benutzerdienste des Kontos `werkbank` (`werkbank-<dienst>.service`), einen Docker-Dienst gibt es auf dem Server nicht. `quadlet-ctl up <dienst>` startet gestoppte Dienste und solche mit geänderter Einstellung oder neuem Image; `quadlet-ctl up --force <dienst>` startet in jedem Fall neu. Befehle aus älteren Anleitungen (`docker compose ps|logs|up|restart|stop|start|down|exec`) übersetzt `werkbank-ctl` weiterhin.
+
+## Routinetätigkeiten
+
+### Automatische Läufe
+
+Diese Läufe brauchen keinen Eingriff. Schlägt einer fehl, erscheint ein Hinweis in der Glocke oder unter *Einstellungen → Härtung*.
+
+| Intervall | Tätigkeit |
+|---|---|
+| stündlich | Härtungsbericht, Hinweise für die Glocke (Zertifikate, Lager, Härtung, Prüfdatum der Doku), fällige **wiederkehrende Aufgaben** anlegen (*Aufgaben → Wiederkehrend*), Löschung alter Benachrichtigungen |
+| täglich | Backup 02:15, Aufbewahrungslauf, Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Alarm in der Glocke bei Abweichung), Sicherheitsupdates, AIDE-Prüfung (zusätzlich nach jedem Paketupdate; Änderungen aus signierten Paketen gleicht `aide-abgleich` per `rpm -V` selbst ab, alles andere bleibt Warnung in der Härtung) |
+| täglich | Löschung von SSH-/RDP-Sitzungen und -Aufzeichnungen nach Frist (Standard 180 Tage, *Sicherheit → SSH-Sitzungen → Aufbewahrung*) und oberhalb der Speichergrenze (Standard 20 GB, älteste zuerst; läuft stündlich), des Transponder-Verlaufs nach `TRANSPONDER_HISTORY_DAYS` (Standard 1095 Tage), Ende abgelaufener Wartungsfenster |
+| täglich | Löschung von Einträgen unter *Anwesenheit & Vertretung* 400 Tage nach ihrem Ende |
+| täglich | Löschung abgeschlossener oder abgebrochener Offboardings 400 Tage nach dem Abschluss |
+
+### Aufgaben des Betriebs
+
+| Intervall | Tätigkeit |
+|---|---|
+| täglich | Startseite und Glocke ansehen; Abweichungen unter *Einstellungen → Härtung* bearbeiten (*nicht umgesetzte* Maßnahmen sind akzeptiert und keine Störung) |
+| täglich | *Sicherheit → Anmeldungen*: Hinweise der Glocke zu Häufungen, sudo-Fehlern und Anmeldungen außerhalb der Arbeitszeit klären (bekannte Ursache? sonst Störung nach Runbook) |
+| wöchentlich | Backup-Log und Uptime der Werkbank selbst prüfen |
+| wöchentlich | *Sicherheit → Server-Härtung*: Server mit Abweichungen oder veraltetem Bericht klären |
+| wöchentlich | *Sicherheit → Patch-Stand*: Server mit *meldet nicht* (älter als `PATCH_STALE_HOURS`) oder offenen Sicherheitsupdates älter als `PATCH_SECURITY_DAYS` klären |
+| wöchentlich | *Lager → Transponder → Handlungsbedarf*: überfällige Rückgaben nachhalten, verlorene Transponder im Schließsystem sperren und *Gesperrt bestätigen* |
+| wöchentlich | *Werkzeuge → Offboarding*: laufende Austritte mit erreichtem letzten Tag abschließen (Glocke erinnert wöchentlich) |
+| wöchentlich | *Anwesenheit*: Rufbereitschaft der nächsten Wochen besetzt? Vertretungen für geplante Abwesenheiten eingetragen? |
+| monatlich | Container-Updates prüfen (Kapitel Wartung), `npm audit` in der CI ansehen |
+| monatlich | *Dokumentation → Überprüfung in 30 Tagen*: fällige Seiten prüfen und *Überprüfung bestätigen*; Seiten ohne Verantwortliche nachtragen |
+| monatlich | *Werkzeuge → Dokumentation*: Seiten mit überschrittenem Prüfdatum überarbeiten oder neu freigeben. *Uptime → Wartungsfenster*: Fenster für Patch-Tage vorab eintragen |
+| monatlich | *Lager → Personen → Rücknahme klären*: Personen mit gesperrtem oder gelöschtem Konto, die noch Geräte haben; *ohne Konto*: Altbestand mit dem passenden Konto verknüpfen |
+| vierteljährlich | Probe-Wiederherstellung auf Testsystem; Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
+| vierteljährlich | *Sicherheit → Zugriffsprüfung*: Überprüfung anlegen, je Person entscheiden, abschließen, PDF unterschreiben lassen und ablegen; Entzüge umsetzen (Glocke erinnert) |
+| halbjährlich | Rezertifizierung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (*Einstellungen → Nutzer*) sowie der Seiten- und Werkzeug-Freigaben (*Einstellungen → Rollen*); Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen, Liste der öffentlichen Dienste (*Einstellungen → Statusseite*) |
+| jährlich | Kontrolle der Schlüsselteile (Umschläge unversehrt), Konzepte überprüfen, OpenBao-Audit-Log archivieren |
+| jährlich | *Aufgaben → Wiederkehrend*: Regeln noch nötig, Zuständige aktuell? Viele *übersprungen* deuten auf zu knappen Rhythmus oder liegengebliebene Aufgaben |
+| jährlich | abgeschlossene Onboardings älter als ein Jahr löschen; Besprechungen nach Aktenplan durchsehen (alte Entwürfe abschließen oder löschen) |
+| jährlich | Transponder-Liste als CSV an die Abteilungsleitungen zur Prüfung der Zutrittsberechtigungen; Abteilungs-Links auf tote oder veraltete Adressen durchsehen |
+| bei Eintritt | Konto anlegen und direkt das **Onboarding intern** der Rolle starten; Pate/Patin eintragen |
+| bei Austritt / Auftragsende | **Offboarding** starten (*Werkzeuge → Offboarding*, Nachfolge eintragen), Aufgaben und Doku übertragen, Konto am letzten Tag sperren; danach Zugang entziehen bzw. Konto löschen (wirkt auch im Service-Portal), Geräte und Transponder zurücknehmen (*Lager → Personen* → Person → *Zurücknehmen …*, eine Unterschrift für alles) |
+
+## Monitoring und Logging
+
+* Die Werkbank überwacht sich selbst: Monitor „Werkbank“ auf `https://WERKBANK_HOSTNAME/healthz` und Monitor „Werkbank-Zertifikat“ (Art *Zertifikat*, Port 443).
+* Zusätzlich empfiehlt sich eine Überwachung von außen (z. B. durch das Monitoring des Portals), damit ein Ausfall des Werkbank-Servers auffällt.
+* `sudo werkbank-ctl status` zeigt `openbao` als `unhealthy`, solange OpenBao versiegelt ist.
+* Logs: `journalctl` für den Host, `sudo werkbank-ctl logs <dienst>` für die Container (Journal des Kontos `werkbank`), `werkbank-backup` im Journal für das Backup.
+
+## Zentrale Protokollierung
+
+Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) eingerichtet (Anleitung, Betrieb und Restrisiken: README im Repo `logserver`). Jeder Server wird mit `werkbank-log-client.sh` angebunden (Zertifikatsantrag → `logserver-ctl client-signieren NAME IP` auf dem Log-Server → Block zurück einfügen; SSH-Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*). Bei der Werkbank zusätzlich `LOG_SERVER=<log-server>` in `/root/werkbank-install.conf`. rsyslog puffert bei Ausfall bis zu 1 GB und sendet nach.
+
+* **Täglich/laufend (automatisch):** Timer `logserver-wartung` versiegelt die Vortage, löscht nach `LOG_RETENTION_DAYS` (Standard 180 Tage) und warnt bei voller Platte (ab 80 %) und bei Servern, die seit 24 h nichts gesendet haben.
+* **Wöchentlich (automatisch):** Vollprüfung der Siegelkette (`logserver-pruefung`). *Sicherheit* zeigt das Ergebnis.
+* **Monatlich:** `sudo logserver-ctl clients` – alle Server angebunden? Zertifikate laufen in 2 Jahren ab (Warnung 30 Tage vorher).
+* **Abweichung in der Siegelkette:** Sicherheitsvorfall – Log-Server nicht neu starten, Befund sichern, ISB informieren (README, Abschnitt Betrieb).
+
+## OpenBao entsperren
+
+Nach **jedem** Neustart von Server oder OpenBao-Container ist OpenBao versiegelt. Die Werkbank läuft weiter, nur Vault und CSV-Export sind gesperrt.
+
+**Über die Oberfläche (Normalfall):** Drei Schlüsselverwahrende mit Rolle Admin melden sich an (mit zweitem Faktor), öffnen **Vault** und geben dort je ihren Teil ein. Fortschritt und Namen sind für alle sichtbar; ein Konto kann je Vorgang nur einen Teil geben (`VAULT_UNSEAL_DISTINCT=1`). Danach Umschläge neu versiegeln und im Betriebsbuch vermerken. Das Protokoll enthält `vault.unseal.share` je Teil und `vault.unseal` beim Abschluss.
+
+**Auf dem Server (immer möglich, z. B. wenn Keycloak nicht läuft oder `VAULT_WEB_UNSEAL=0`):**
+
+1. Linux-Admin meldet sich per SSH an und informiert drei Schlüsselverwahrende.
+2. Jede Person öffnet ihren Umschlag und gibt ihren Teil verdeckt ein:
+   ```bash
+   sudo werkbank-ctl ./scripts/openbao-unseal.sh
+   ```
+   Die Eingabe kann nacheinander am selben Terminal oder in getrennten Sitzungen erfolgen.
+3. Nach dem dritten Teil meldet das Skript „OpenBao ist entsperrt“.
+4. Umschläge neu versiegeln und Entsperrung im Betriebsbuch vermerken (Datum, Personen, Anlass).
+
+`./scripts/openbao-unseal.sh --reset` verwirft eine angefangene Entsperrung (z. B. nach einer Falscheingabe). Oberfläche und Skript arbeiten auf demselben Vorgang: Teile aus beiden Wegen zählen zusammen.
+
+Verwahrt in einer kleinen Umgebung eine Person mehrere Teile, kann `VAULT_UNSEAL_DISTINCT=0` gesetzt werden. Das hebt das Vier-Augen-Prinzip auf und erscheint in der Härtungsübersicht als Warnung.
+
+## OpenBao versiegeln
+
+**Wann:** Verdacht auf kompromittiertes Admin-Konto oder Server, Verlust eines Schlüsselteils mit Verdacht auf Missbrauch, vor Arbeiten an OpenBao oder auf Anweisung der IT-Sicherheit.
+
+**Über die Oberfläche:** Admin öffnet **Vault → Versiegeln**, trägt den Grund ein und bestätigt mit dem eigenen Vault-Code. Protokoll `vault.seal` (Grund, Zahl laufender SSH-/RDP-Sitzungen), Glocke an alle Admins. Danach wie unter *OpenBao entsperren* drei Verwahrende zusammenrufen, sobald die Ursache geklärt ist. Im Betriebsbuch: wer, wann, Grund, wann wieder entsperrt.
+
+**Voraussetzung (einmalig):** Die AppRole der Werkbank braucht die Policy `werkbank-seal`. Weil das Root-Token widerrufen ist, geht das nur mit drei Verwahrenden. Normalfall: im Dialog **Vault → Versiegeln** geben drei Admins ihre Teile ein (*Einrichten beginnen*), sofort wirksam. Auf dem Server:
+
+```bash
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh            # einrichten (3 Teile, Root-Token wird sofort widerrufen)
+sudo werkbank-ctl quadlet-ctl restart backend             # sofort wirksam (sonst nach spätestens 1 h)
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --pruefen  # Stand anzeigen (ohne Teile)
+sudo werkbank-ctl ./scripts/openbao-seal-recht.sh --entfernen # Recht wieder entziehen (3 Teile)
+```
+
+`install.sh --update` zeigt am Ende, ob das Recht eingerichtet ist. **Auf dem Server** (ohne Oberfläche) bleibt `bao operator seal` mit einem Quorum-Token möglich.
+
+# Betrieb der einzelnen Bereiche
+
+Hinweise zum Betrieb einzelner Bereiche, in der Reihenfolge der Navigation der Werkbank.
+
+## Aufgaben
+
+Der stündliche Hinweis-Job meldet fällige (morgen, heute) und überfällige Aufgaben in der Glocke; überfällige höchstens einmal pro Woche. Kommentare und Verlauf wachsen nur mit der Nutzung und werden mit der Aufgabe gelöscht. Erledigte Aufgaben einmal im Quartal durchsehen und nicht mehr benötigte löschen.
+
+## Uptime: Wartungsfenster
+
+Während eines aktiven Fensters laufen die Prüfungen der betroffenen Monitore weiter, lösen aber keine Benachrichtigung aus und zählen nicht in die Verfügbarkeit; der Status heißt *Wartung*. Fenster mit *öffentlich* erscheinen vorab auf der Statusseite. Fenster rechtzeitig eintragen (Patch-Tage, Neustarts nach `harden.sh`) und nach Ende kontrollieren, ob alle Monitore wieder grün sind.
+
+## Remote Access: Web-SSH
+
+Web-SSH ist nur aktiv, wenn `secrets/werkbank_sshgw_token` gefüllt ist. Das Gateway trennt Sitzungen nach `SSH_IDLE_MINUTES` Leerlauf und spätestens nach `SSH_MAX_HOURS`; höchstens `SSH_MAX_SESSIONS` gleichzeitig. Host-Schlüssel werden beim ersten Verbinden bestätigt (TOFU) und danach fest geprüft. Nach einer geplanten Neuinstallation eines Servers den gespeicherten Host-Schlüssel im Verbinden-Dialog unter *Remote Access → SSH* zurücksetzen (*Zurücksetzen (nach Neuinstallation)*) – bei einem **unerwarteten** Wechsel nicht zurücksetzen, sondern wie einen Sicherheitsvorfall behandeln. Aufzeichnungen sind verschlüsselt (Transit) und nur für Admins abspielbar; jeder Abruf wird protokolliert. Bei Störung des Gateways: `sudo werkbank-ctl logs sshgw`, `sudo werkbank-ctl restart sshgw`.
+
+## Remote Access: Web-RDP
+
+Web-RDP ist nur aktiv, wenn `secrets/werkbank_rdpgw_token` gefüllt ist (legt `init-secrets.sh` an; leere Datei = aus). Leerlauf-Abbruch nach `RDP_IDLE_MINUTES`, spätestens nach `RDP_MAX_HOURS`, höchstens `RDP_MAX_SESSIONS` gleichzeitig, je Person 3. RDP-Zertifikate werden je Server gepinnt. Windows erneuert sein selbst signiertes RDP-Zertifikat regelmäßig – dann fragt die Werkbank erneut und meldet die Bestätigung allen Admins. Dauerhaft ruhiger wird es mit RDP-Zertifikaten aus der internen PKI (GPO *Vorlage für Serverauthentifizierungszertifikat*), die übernimmt die Werkbank automatisch. Gepinntes Zertifikat zurücksetzen: Verbinden-Dialog → *Zurücksetzen*.
+
+Updates von `guacd`: neue Version nur mit einem Werkbank-Release (feste Version in `docker-compose.yml`, `GUACD_IMAGE` zum Übersteuern). Bei Störung: `sudo werkbank-ctl logs guacd rdpgw`, `sudo werkbank-ctl quadlet-ctl up --force guacd rdpgw`. Speicher: Aufzeichnungen liegen in der Datenbank (`rdp_recordings`), Größe je Sitzung in der Sitzungsliste; das Backup wächst entsprechend.
+
+## Vault: Bereitstellungen
+
+Bereitstellungen: abgelaufene verschlüsselte Dateien löscht das Backend stündlich; die Liste je Zertifikat zeigt den Stand. Im Verdachtsfall (Link an falsche Person) die Bereitstellung **zurückziehen** und das Protokoll auf `share.open` prüfen.
+
+## Sicherheit: Patch-Stand und Agent
+
+Der Agent (`werkbank-patch-agent.sh` für dnf/apt/zypper, `werkbank-patch-agent.ps1` für Windows) **liest nur** den Update-Stand und meldet ihn stündlich; er installiert nichts. Token je Server unter *Sicherheit → Patch-Stand* (Server öffnen → *Agent einrichten* bzw. *Token erneuern*); das Token liegt beim Agent nur für root bzw. SYSTEM/Administratoren lesbar. Bei Austausch eines Servers das alte Token **widerrufen**. Läuft ein Agent nicht mehr: unter Linux `systemctl status werkbank-patch-agent.timer`, unter Windows die Aufgabe *Werkbank Patch-Agent* in der Aufgabenplanung prüfen; manueller Test mit `--dry-run` bzw. `-DryRun`.
+
+Ab Agent 1.1 meldet der Linux-Agent zusätzlich Härtungsbericht und Anmeldeereignisse (*Sicherheit*). Fehlen auf einem Server die Anmeldungen: `sudo werkbank-patch-agent --dry-run | tail` zeigt, ob das Journal lesbar ist; der Merker liegt in `/var/lib/werkbank-agent/journal.cursor` (löschen = beim nächsten Lauf die letzten 24 Stunden erneut, doppelte werden verworfen).
+
+## Sicherheit: Härtung, Anwendungskontrolle, Honeypot und Geheimnisse
+
+**Heap-Härtung (hardened_malloc):** Nach Updates prüfen, ob *Sicherheit → Server-Härtung* in der Spalte *Heap-Härtung* „aktiv“ zeigt. „teilweise“ heißt meist, dass ein Dienst nach dem Einrichten noch nicht neu gestartet wurde (`sudo systemctl restart <dienst>`) oder ein Container-Image noch das alte ist (Update der Anwendung). Bricht ein Dienst mit `hardened_malloc`-Meldung im Journal ab, ist das ein erkannter Speicherfehler: als Sicherheitsvorfall behandeln (Version des Dienstes, Journal sichern), nicht einfach abschalten. Ausnahme nur begründet: `HARDENED_MALLOC_OHNE="<dienst>" sudo ./hardened-malloc.sh`. Neue Version der Quelle kommt mit dem Repository; `install.sh --update` baut dann neu.
+
+**Anwendungskontrolle (fapolicyd):** Startet im Beobachtungsmodus. Wöchentlich bis zum Scharfschalten *Sicherheit → Server-Härtung* ansehen (Zeile *Anwendungskontrolle*, WARN mit den häufigsten Dateien) oder den Schnellbefehl *Anwendungskontrolle: Bericht* auf allen Servern ausführen. Leer über 7 Tage → `sudo anwendungskontrolle erzwingen` (Schnellbefehl *Anwendungskontrolle scharf schalten*). Nach dem Scharfschalten: Startet ein eigenes Werkzeug nicht („Operation not permitted“), zuerst `sudo anwendungskontrolle bericht 1`, dann bewusst vertrauen (`sudo anwendungskontrolle vertrauen /pfad`) – nicht einfach abschalten. Im Notfall `sudo anwendungskontrolle beobachten`.
+
+**Honeypot:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Honeypot-Alarm* im Infosicherheitskonzept). Honeypot-Datei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Liest ein Backup, Virenscanner oder Schwachstellen-Scan sie regelmäßig, dafür eine enge Ausnahme unter *Sicherheit → Honeypot → Einstellungen* anlegen (Programm und Server bzw. Quell-IP). Ob die Datei auf jedem Server aktiv ist, zeigt *Honeypot → Server*; nach Neuinstallationen und Agent-Updates dort nachsehen. Neue Honeypot-Konten/-Einträge unter *Sicherheit → Honeypot*; Honeypot-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
+
+**Geheimnisse mit TPM:** `sudo geheimnisse status` zeigt Stand und Zeit der letzten Verschlüsselung. Startet die Anwendung nach einem Neustart nicht und `systemctl status geheimnisse@werkbank` meldet einen Entschlüsselungsfehler (TPM getauscht, VM ohne vTPM wiederhergestellt): `sudo geheimnisse notfall werkbank /var/lib/geheimnisse/werkbank/notfall.tar.age <age-Schlüssel>` – dafür den offline verwahrten age-Schlüssel holen (wie bei der Wiederherstellung einer Sicherung).
+
+Nach dem ersten Lauf von `harden.sh` mit den Bootparametern zeigt die Härtung *Neustart nötig*, bis der Server neu gestartet ist (Wartungsfenster). Neue Abweichungen bei *Container*, *TLS*, *offene Ports* oder *Backup* (älter als 26 h oder fehlgeschlagen) sind wie Störungen zu behandeln. Die Keycloak-Prüfungen brauchen das Recht `view-realm` des Clients `werkbank-admin-api`; ohne es erscheinen sie als *nicht prüfbar*. Änderungen am Realm sprechen Admins mit dem Betrieb des Service-Portals ab (gemeinsamer Realm).
+
+## Werkzeuge: Dokumentation
+
+Die Doku-Seiten liegen versioniert in der Datenbank (jede Speicherung erzeugt eine Version), damit im normalen Backup. Dateien und Bilder lassen sich nicht hochladen; Zeichnungen vom Whiteboard liegen in der Seite selbst. Eine Seite darf dadurch bis 10 MB groß werden (eigener Proxy-Pfad mit `client_max_body_size 11m`). Für Notfälle die wichtigsten Seiten (Notfallhandbuch, Wiederanlauf) zusätzlich **ausgedruckt oder als PDF außerhalb der Werkbank** aufbewahren – bei einem Totalausfall ist die Werkbank selbst nicht erreichbar.
+
+## Werkzeuge: Whiteboard
+
+Zusammenarbeit läuft über normale HTTPS-Anfragen (Long-Polling, je offene Tafel eine wartende Anfrage bis 25 s); Proxy und Firewall brauchen keine Änderung. Anwesenheit liegt nur im Speicher des Backends und ist nach einem Neustart weg – Inhalte nicht. Entfernte Elemente löscht der tägliche Aufbewahrungslauf nach einem Tag. Grenzen: 5000 Elemente je Tafel. Einmal im Jahr nicht mehr benötigte Tafeln löschen.
+
 # Datensicherung und Wiederherstellung
 
 ## Backup
@@ -328,7 +339,7 @@ und den Timer abschalten: `sudo systemctl disable --now werkbank-backup.timer`. 
 Bedingungen und Grenzen:
 
 * Die VM-Sicherung muss alle Platten der VM umfassen (Datenbank, OpenBao und Schlüssel liegen in den Podman-Volumes unter `/home/werkbank/.local/share/containers`).
-* Eine VM-Sicherung im laufenden Betrieb ist **absturzkonsistent**: PostgreSQL und OpenBao (Raft) starten danach wie nach einem Stromausfall und stellen sich selbst wieder her. Sicherer ist ein Snapshot mit Gastagent (Quiescing, z. B. VMware Tools); ein Probe-Restore in ein isoliertes Netz gehört in die Abnahme (Anhang, Punkt 7).
+* Eine VM-Sicherung im laufenden Betrieb ist **absturzkonsistent**: PostgreSQL und OpenBao (Raft) starten danach wie nach einem Stromausfall und stellen sich selbst wieder her. Sicherer ist ein Snapshot mit Gastagent (Quiescing, z. B. VMware Tools); ein Probe-Restore in ein isoliertes Netz gehört in die Abnahme (Anhang A, Punkt 8).
 * Einzelne Daten (z. B. ein versehentlich gelöschter Vault-Eintrag) lassen sich nur durch Zurückspielen der ganzen VM bzw. durch einen Restore in eine Kopie zurückholen. Wer das braucht, lässt zusätzlich `BACKUP_MODE=app` mit age-Schlüssel laufen.
 * Nach dem Zurückspielen ist OpenBao versiegelt: **drei Schlüsselteile** sind weiterhin nötig.
 
@@ -353,17 +364,17 @@ Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lok
 | Lage | Vorgehen |
 |---|---|
 | Nur Datenbank beschädigt | `restore.sh`, OpenBao bleibt, Einträge sind sofort lesbar |
-| OpenBao-Volume beschädigt | `docker compose down openbao`, Volume `werkbank_bao_data` löschen, `docker compose up -d openbao`, `restore.sh` |
-| Server verloren | Neuaufbau nach Installationsanleitung Schritte 1–7 (ohne Schritt 8), dann `restore.sh`, dann entsperren mit alten Teilen |
+| OpenBao-Volume beschädigt | `sudo werkbank-ctl quadlet-ctl stop openbao`, Volume `werkbank_bao_data` löschen (den Podman-Namen nennt `sudo werkbank-ctl quadlet-ctl volume werkbank_bao_data`, gelöscht wird als Konto `werkbank` mit `podman volume rm`), `sudo werkbank-ctl quadlet-ctl up openbao`, `restore.sh` |
+| Server verloren | Neuaufbau nach Installationsanleitung, Schritte 1 bis 5 (ohne Schritt 6 *OpenBao einrichten*), dann `restore.sh`, dann entsperren mit alten Teilen |
 | Rücksprung bei intaktem OpenBao (z. B. Schlüssel versehentlich gelöscht) | nicht möglich: Der Transit-Schlüssel ist gegen Löschen gesperrt. Andernfalls Volume löschen wie oben |
 
 ## Wiederanlauf nach Totalausfall
 
-1. Neuen Server nach Installationsanleitung bis Schritt 7 aufsetzen.
+1. Neuen Server nach Installationsanleitung bis Schritt 5 aufsetzen (Schritt 6 *OpenBao einrichten* entfällt, die Schlüssel kommen aus der Sicherung).
 2. `config.tar.gz.age` entschlüsseln und `.env` sowie Konfiguration übernehmen.
 3. `restore.sh` ausführen.
 4. Drei Verwahrende entsperren OpenBao.
-5. Abnahme nach Installationsanleitung Schritt 10.
+5. Abnahme nach Installationsanleitung, Schritt 9 (*Abnahme*); danach Schritt 7 (*Backup einrichten*) prüfen.
 6. Prüfen, ob ein Rekey nötig ist (falls Schlüsselteile während des Vorfalls offengelegt wurden).
 
 # Wartung und Updates
@@ -374,8 +385,8 @@ Das Skript prüft die Prüfsummen, spielt die Datenbank zurück und legt die lok
 |---|---|---|
 | Sicherheitsupdates des Betriebssystems (AlmaLinux) | automatisch (dnf-automatic), Neustart nach Ankündigung | Neustart: Vault danach entsperren |
 | Werkbank-Version | `git pull`, Build, Start (siehe unten) | ca. 1 Minute |
-| PostgreSQL-Minor (17.x) | Image neu ziehen, `docker compose up -d db` | ca. 30 Sekunden |
-| OpenBao-Version | Versionshinweise lesen, Backup, `OPENBAO_IMAGE` in `.env` anpassen, `docker compose up -d openbao`, **entsperren** | bis zur Entsperrung |
+| PostgreSQL-Minor (17.x) | Image neu bauen (`sudo werkbank-ctl quadlet-ctl build --pull db`), `sudo werkbank-ctl quadlet-ctl up db` | ca. 30 Sekunden |
+| OpenBao-Version | Versionshinweise lesen, Backup, `OPENBAO_IMAGE` in `.env` anpassen, `sudo werkbank-ctl quadlet-ctl pull`, `sudo werkbank-ctl quadlet-ctl up openbao`, **entsperren** | bis zur Entsperrung |
 | PostgreSQL-Major | eigenes Verfahren mit Dump/Restore, Testsystem | geplant |
 
 ## Standard-Deployment
@@ -398,18 +409,21 @@ Ohne GitHub-Zugang: Paket aus `scripts/make-release.sh` kopieren, `sha256sum -c`
 
 ## Zertifikate und Secrets
 
-Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` getauscht (Prüfung vor dem Aktivieren, Übernahme durch den Proxy ohne Unterbrechung, Protokolleintrag `admin.tls.install`). Übernimmt der Proxy es nicht: `docker compose logs proxy | grep tls:` – bei Fehlern bleibt das bisherige Zertifikat aktiv. Rückfall: *Server-Zertifikat wiederherstellen* oder Volume leeren (`docker compose exec backend sh -c 'rm -f /tls/meta.json /tls/tls.*'`, danach `docker compose restart proxy`). Das Volume `werkbank_tls` gehört ins Backup.
-
+Das TLS-Zertifikat der Werkbank wird im Regelfall unter *Einstellungen → Zertifikat* als `.p12`/`.pfx` getauscht (Prüfung vor dem Aktivieren, Übernahme durch den Proxy ohne Unterbrechung, Protokolleintrag `admin.tls.install`). Übernimmt der Proxy es nicht: `sudo werkbank-ctl logs proxy | grep tls:` – bei Fehlern bleibt das bisherige Zertifikat aktiv. Rückfall: *Server-Zertifikat wiederherstellen* oder Volume leeren (`sudo werkbank-ctl quadlet-ctl exec backend sh -c 'rm -f /tls/meta.json /tls/tls.*'`, danach `sudo werkbank-ctl restart proxy`). Das Volume `werkbank_tls` gehört ins Backup.
 
 | Objekt | Gültigkeit | Erneuerung |
 |---|---|---|
-| TLS-Zertifikat der Werkbank | nach PKI | neues Zertifikat nach `proxy/certs/`, `docker compose restart proxy` |
-| OpenBao-TLS und -CA | 825 Tage / 10 Jahre | `secrets/openbao/ca.*` und `tls.*` löschen, `init-secrets.sh` (erzeugt CA und Zertifikat neu), `docker compose up -d --force-recreate openbao backend`, entsperren |
+| TLS-Zertifikat der Werkbank | nach PKI | unter *Einstellungen → Zertifikat* (siehe oben); ohne Oberfläche: neues Zertifikat nach `proxy/certs/`, `sudo werkbank-ctl restart proxy` |
+| OpenBao-TLS und -CA | 825 Tage / 10 Jahre | `secrets/openbao/ca.*` und `tls.*` löschen, `init-secrets.sh` (erzeugt CA und Zertifikat neu), `sudo werkbank-ctl quadlet-ctl up --force openbao backend`, entsperren |
 | AppRole-`secret_id` | unbegrenzt | bei Verdacht: mit Quorum-Token neu erzeugen (Kryptokonzept) |
-| Gateway-Token `werkbank_sshgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `docker compose up -d --force-recreate backend sshgw` |
+| Gateway-Token `werkbank_sshgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `sudo werkbank-ctl restart backend sshgw` |
 | Gateway-Token `werkbank_rdpgw_token` | unbegrenzt | jährlich oder bei Verdacht: Datei mit `openssl rand -hex 32` neu füllen, `sudo werkbank-ctl restart backend rdpgw` |
 | Agent-Token je Server | bis Widerruf | bei Verdacht oder Serveraustausch: unter *Patch-Stand* widerrufen und neu ausstellen |
 | Datenbankkennwörter | – | bei Verdacht: `ALTER ROLE … PASSWORD`, Datei in `secrets/` anpassen, Neustart |
+
+### Secret der Nutzerverwaltung erneuern
+
+Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Keycloak unter *Clients → werkbank-admin-api → Credentials* neu erzeugen, danach `sudo /srv/werkbank/app/install/keycloak-setup.sh` (Nutzerverwaltung mit *J* bestätigen; schreibt die Datei neu) und `sudo werkbank-ctl restart backend`. Bis zum Neustart zeigt *Einstellungen → Nutzer* einen Fehler; die übrige Werkbank ist nicht betroffen.
 
 ## Bastion-Cluster (zwei Knoten)
 
@@ -440,32 +454,32 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 
 | Symptom | Ursache | Abhilfe |
 |---|---|---|
-| „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `docker compose logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, Keycloak des Portals prüfen |
+| „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `sudo werkbank-ctl logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, Keycloak des Portals prüfen |
 | Hinweis „Anmeldung gerade nicht erreichbar“ unten auf der Seite | Keycloak antwortet nicht (Neustart, Netz) | Seite offen lassen: Eingaben sowie SSH- und RDP-Sitzungen bleiben erhalten, die Werkbank versucht es alle 3 bis 30 Sekunden erneut. Abgemeldet wird nur, wenn Keycloak die Sitzung ablehnt. Hält es an: Keycloak des Portals prüfen |
 | „Änderungen sind noch nicht gespeichert“ im Whiteboard | Verbindung oder Backend gestört | Seite offen lassen, gesendet wird automatisch; Backend prüfen (`werkbank-ctl status`) |
 | „Zweiter Faktor erforderlich“ trotz Einmalcode | AMR-Mapper fehlt oder Ablauf setzt keinen AMR-Wert | `keycloak-client.mjs` erneut ausführen, Token prüfen (README) |
-| Vault „versiegelt“ | Neustart | Abschnitt „OpenBao entsperren“ |
-| Vault „nicht erreichbar“ | OpenBao-Container gestoppt oder TLS-Fehler | `docker compose ps openbao`, `docker compose logs openbao` |
-| „Anmeldung der Werkbank an OpenBao fehlgeschlagen“ | `role_id`/`secret_id` falsch oder leer | Dateien in `secrets/openbao/` prüfen, Backend neu erzeugen (`--force-recreate`) |
-| Alle Ping-Monitore rot | `ping_group_range` nicht gesetzt | `docker compose up -d --force-recreate backend` |
+| Vault „versiegelt“ | Neustart | Abschnitt *OpenBao entsperren* |
+| Vault „nicht erreichbar“ | OpenBao-Container gestoppt oder TLS-Fehler | `sudo werkbank-ctl status`, `sudo werkbank-ctl logs openbao` |
+| „Anmeldung der Werkbank an OpenBao fehlgeschlagen“ | `role_id`/`secret_id` falsch oder leer | Dateien in `secrets/openbao/` prüfen, Backend neu starten (`sudo werkbank-ctl restart backend`) |
+| Alle Ping-Monitore rot | `ping_group_range` nicht gesetzt | `sudo werkbank-ctl quadlet-ctl up --force backend` |
 | Monitor rot, Dienst läuft | Firewall vom Werkbank-Server zum Ziel | Meldung in den Details, Freigabe beantragen |
 | Transponder verloren gemeldet | Person hat Transponder verloren | **Sofort** im Schließsystem sperren, in der Werkbank *Verlust melden* und *Gesperrt bestätigen*; neuen Transponder ausgeben. Bei Generalschlüsseln ISB informieren (Sicherheitsvorfall) |
 | Admin hat Telefon/Authenticator verloren | Vault-TOTP nicht verfügbar | Eine andere Person: Vault → TOTP-Zugänge → Zurücksetzen. Die betroffene Person richtet beim nächsten Öffnen neu ein |
 | „Zu viele Fehlversuche“ | 5 falsche Codes | 15 Minuten warten; bei Verdacht Protokoll prüfen (`vault.unlock`, denied) |
 | Alle haben ihr Vault-TOTP verloren | keine Person kann zurücksetzen | Datenbank: `DELETE FROM werkbank.vault_totp;` als `postgres` (im Betriebsbuch vermerken, ISB informieren) |
 | Admin hat Telefon verloren, kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Vault-TOTP zurücksetzen |
-| *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | Installationsanleitung Schritt 6 (`WERKBANK_USER_ADMIN=1`), Backend neu starten |
+| *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | Installationsanleitung, Schritt 5 *Keycloak einrichten* (`sudo /srv/werkbank/app/install/keycloak-setup.sh`, Nutzerverwaltung mit *J* bestätigen), Backend neu starten |
 | *Einstellungen → Nutzer*: Fehler 502 | Secret abgelaufen/erneuert oder Keycloak nicht erreichbar | Secret erneuern (siehe oben), Erreichbarkeit von Keycloak aus dem Netz `probe` prüfen |
 | Spalte für vCenter oder Menüpunkt *Infrastruktur* fehlt | `BASTION_URL` leer, vCenter-Bastion nicht erreichbar oder Zertifikat nicht vertraut | `.env` prüfen; vom Werkbank-Server `curl https://<bastion>/apps.json` (Zeitüberschreitung: Werkbank-IP am Bastion nicht freigegeben, im Cluster beide Knoten nötig, `install.sh config`; TLS-Fehler: `CA_BUNDLE`). Neuer Versuch nach höchstens einer Minute |
 | Häkchen für eine Oberfläche: „Gruppe /Bastion fehlt in Keycloak“ | Keycloak-Einrichtung des Bastions fehlt | am vCenter-Bastion `sudo /opt/vcenter-bastion/install.sh keycloak` |
 | Infrastruktur je Rolle: Hinweis „Keycloak hat noch nicht alle … übernommen“ | Keycloak nicht erreichbar oder Client-Recht `manage-users` fehlt | Abgleich läuft alle fünf Minuten; Log `infrastructure role sync` prüfen. Entzug eilig: Person in Keycloak aus `/Bastion/<name>` entfernen und Sitzungen beenden, vorher die Freigabe in der Werkbank abschalten (sonst trägt der Abgleich sie wieder ein) |
 | Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
-| Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `docker compose up -d proxy` |
+| Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `sudo werkbank-ctl quadlet-ctl up proxy` |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
-| Patch-Agent: HTTP 403 | `AGENT_ALLOW_CIDR` eingeschränkt und Server-IP nicht darin, oder `PATCH_STRICT_IP=1` und IP weicht vom Inventar ab | `.env` anpassen und `docker compose up -d proxy`, IP im Inventar korrigieren |
+| Patch-Agent: HTTP 403 | `AGENT_ALLOW_CIDR` eingeschränkt und Server-IP nicht darin, oder `PATCH_STRICT_IP=1` und die IP weicht von der unter *Server & IPs* hinterlegten ab | `.env` anpassen und `sudo werkbank-ctl quadlet-ctl up proxy`, IP unter *Server & IPs* korrigieren |
 | Patch-Agent: HTTP 401 | Token widerrufen, falsch kopiert oder anderer Server | neues Token ausstellen, Agent mit `--install-timer` bzw. `-Install` neu einrichten |
-| Server zeigt *meldet nicht* | Timer/Aufgabe gestoppt, Server aus, Proxy nicht erreichbar | Abschnitt „Patch-Stand und Agent“ |
-| Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `docker compose up -d --force-recreate backend sshgw` |
+| Server zeigt *meldet nicht* | Timer/Aufgabe gestoppt, Server aus, Proxy nicht erreichbar | Abschnitt *Sicherheit: Patch-Stand und Agent* |
+| Web-SSH: „nicht eingerichtet“ | Gateway-Token leer | `init-secrets.sh` (füllt das Token), `sudo werkbank-ctl restart backend sshgw` |
 | Web-SSH: „Host-Schlüssel geändert“ | Neuinstallation – oder Angriff | Vor dem Zurücksetzen mit der zuständigen Person klären; ungeklärt: ISB, Priorität 1 |
 | Web-SSH: Aufzeichnung lässt sich nicht abspielen | Vault versiegelt | OpenBao entsperren |
 | Web-RDP: „nicht eingerichtet“ | Gateway-Token leer | Datei `secrets/werkbank_rdpgw_token` löschen, `init-secrets.sh`, `sudo werkbank-ctl restart backend rdpgw` |
@@ -488,7 +502,7 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 6 | Root-Token widerrufen (`openbao-init.sh` Ausgabe) | |
 | 7 | Backup eingerichtet, Probelauf erfolgreich, Übertragung auf Fremdsystem | |
 | 8 | Probe-Wiederherstellung auf Testsystem | |
-| 9 | Abnahmetests (Installationsanleitung Schritt 10) | |
+| 9 | Abnahmetests (Installationsanleitung, Schritt 9 *Abnahme*) | |
 | 10 | Datenschutzkonzept von DSB, ISK von ISB freigegeben | |
 | 11 | Personalvertretung beteiligt | |
 | 12 | Notfallumschlag mit Kern-Zugangsdaten angelegt | |
@@ -499,7 +513,7 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 |---|---|---|---|
 | | | | |
 
-## C. Änderungshistorie
+# Änderungshistorie
 
 | Version | Datum | Änderung |
 |---|---|---|
@@ -527,3 +541,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 2.2 | Dezember 2026 | Runbook Infrastruktur je Rolle |
 | 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |
 | 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
+| 2.5 | Dezember 2026 | Überarbeitung: Routinen nach Intervall sortiert und in automatische Läufe und Aufgaben des Betriebs getrennt; Betrieb der einzelnen Bereiche als eigenes Kapitel; Befehle durchgehend mit `werkbank-ctl` statt `docker compose`; Menüpfade und Verweise auf die Installationsanleitung berichtigt |
