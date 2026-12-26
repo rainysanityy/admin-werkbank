@@ -42,7 +42,7 @@ export function Config({ data, onChanged, onAdd }: { data: HoneytokenData; onCha
             {bell('bell_ssh_user', 'Honeypot-Konto', 'Anmeldeversuch an einem Server')}
             {bell('bell_file', 'Honeypot-Datei', 'Zugriff auf die Datei unter /root')}
             {bell('bell_vault', 'Honeypot im Vault', 'Eintrag angezeigt, geladen oder benutzt')}
-            <p className="body-s muted mt-0 mb-0">Ausgeschaltet stehen Treffer weiter hier, im Protokoll und im Journal. Eine <strong>erfolgreiche</strong> Anmeldung mit einem Honeypot-Konto meldet die Glocke immer.</p>
+            <p className="body-s muted mt-0 mb-0">Ausgeschaltet stehen Treffer weiter hier, im Protokoll und im Journal. Eine <strong>erfolgreiche</strong> Anmeldung mit einem Honeypot-Konto meldet die Glocke immer, außer der Honeypot ist pausiert.</p>
           </div>
           <div className="stack">
             <h3 className="title-s mt-0 mb-0">Häufigkeit</h3>
