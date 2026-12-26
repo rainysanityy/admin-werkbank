@@ -184,7 +184,7 @@ Prüfung: In der Werkbank unter **Vault** steht „Geheime Daten werden über Op
 Auf einem **Offline-Rechner** ein age-Schlüsselpaar erzeugen:
 
 ```bash
-age-keygen -o werkbank-backup.key      # privater Schlüssel: offline, Vault
+age-keygen -o werkbank-backup.key      # privater Schlüssel: offline im Tresorschrank, nicht auf dem Server
 ```
 
 Den öffentlichen Schlüssel (`age1…`) in `/srv/werkbank/app/.env` als `BACKUP_AGE_RECIPIENT` eintragen (`sudo vi /srv/werkbank/app/.env`), falls nicht schon in der Konfiguration. Dann:
@@ -408,7 +408,7 @@ Statt eines einzelnen Servers kann die Werkbank auf **zwei Knoten** laufen, die 
 
 1. In `/root/werkbank-install.conf` den Abschnitt *Bastion-Cluster* ausfüllen (`HA_ROLLE=knoten1`, `HA_KNOTEN1_IP`, `HA_KNOTEN2_IP`, `HA_ZEUGE_IP`, `HA_VIP`) und `install/werkbank-install.sh` wie gewohnt ausführen.
 2. `sudo werkbank-ha paket zeuge` → auf den Zeugen kopieren → dort `sudo ./ha/werkbank-ha.sh /root/werkbank-ha.conf --paket …`. Danach legt Patroni die Datenbank an und die Werkbank startet.
-3. Optional Umzug der bisherigen Werkbank: dort `sudo ./ha/umzug-export.sh`, auf knoten1 `sudo werkbank-ha umzug-import DATEI`, dann OpenBao entsperren. Datenbank, Tresor (mit den bisherigen Schlüsselteilen), Schlüssel, Tokens und Zertifikat ziehen mit um.
+3. Optional Umzug der bisherigen Werkbank: dort `sudo ./ha/umzug-export.sh`, auf knoten1 `sudo werkbank-ha umzug-import DATEI`, dann OpenBao entsperren. Datenbank, Vault (OpenBao mit den bisherigen Schlüsselteilen), Schlüssel, Tokens und Zertifikat ziehen mit um.
 4. `sudo werkbank-ha paket knoten2` → auf knoten2 dieselbe Konfiguration mit `HA_ROLLE=knoten2` und `HA_PAKET=…`, Installation ausführen, OpenBao entsperren.
 5. DNS-Name der Werkbank auf `HA_VIP` umstellen. Prüfen: `sudo werkbank-ha status` auf beiden Knoten.
 

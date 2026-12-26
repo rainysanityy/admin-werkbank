@@ -6,9 +6,10 @@ Pipeline: Markdown --pandoc--> HTML (M3-Druck-CSS) --Chromium (Playwright)--> PD
   * Deckblatt separat (ohne Kopf-/Fußzeile)
   * Inhaltsverzeichnis mit Seitenzahlen (2 Durchläufe)
   * PDF-Lesezeichen (Outline) und Metadaten via pypdf
+  * Screenshots werden für das PDF verkleinert (Pillow; PDF_IMG_MAX_WIDTH, PDF_IMG_QUALITY)
 
-Voraussetzungen: pandoc >= 3, Python 3.11+, playwright (+ Chromium oder Google Chrome), pypdf, pdfplumber
-  pip install playwright pypdf pdfplumber && playwright install chromium
+Voraussetzungen: pandoc >= 3, Python 3.11+, playwright (+ Chromium oder Google Chrome), pypdf, pdfplumber, pillow
+  pip install playwright pypdf pdfplumber pillow && playwright install chromium
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import html
 import logging
 import math
 import configparser
+import os
 import re
 import shutil
 import subprocess
@@ -140,6 +142,42 @@ def find_heading_pages(pdf_path: Path, ids: list[str]) -> dict[str, int]:
     return result
 
 
+IMG_MAX_WIDTH = int(os.environ.get("PDF_IMG_MAX_WIDTH", "1600"))
+IMG_QUALITY = int(os.environ.get("PDF_IMG_QUALITY", "85"))
+
+
+def shrink_images(md: str, tmp: Path) -> str:
+    """Screenshots für das PDF auf IMG_MAX_WIDTH Pixel Breite verkleinern und als JPEG einbetten.
+
+    Die Aufnahmen liegen in doppelter Auflösung im Repository; unverkleinert wird das Handbuch
+    rund 70 MB groß. Ohne Pillow oder mit PDF_IMG_MAX_WIDTH=0 bleiben die Originale.
+    """
+    if IMG_MAX_WIDTH <= 0:
+        return md
+    try:
+        from PIL import Image
+    except ImportError:
+        print("   (Pillow fehlt: Bilder werden unverkleinert eingebettet)")
+        return md
+    out_dir = tmp / "bilder"
+    out_dir.mkdir()
+
+    def repl(mo: re.Match[str]) -> str:
+        src = (SRC / mo.group(2)).resolve()
+        if not src.is_file():
+            return mo.group(0)
+        dst = out_dir / (src.stem + ".jpg")
+        if not dst.exists():
+            with Image.open(src) as im:
+                im = im.convert("RGB")
+                if im.width > IMG_MAX_WIDTH:
+                    im = im.resize((IMG_MAX_WIDTH, round(im.height * IMG_MAX_WIDTH / im.width)), Image.LANCZOS)
+                im.save(dst, quality=IMG_QUALITY, subsampling=0)
+        return f"{mo.group(1)}{dst.as_posix()}{mo.group(3)}"
+
+    return re.sub(r"(!\[[^\]]*\]\()([^)\s]+\.png)(\))", repl, md)
+
+
 def build(md_path: Path, browser) -> Path:
     md = md_path.read_text(encoding="utf-8")
     name = re.sub(r"^\d+-", "", md_path.stem)
@@ -157,7 +195,9 @@ def build(md_path: Path, browser) -> Path:
                 "-V", f"cover_cls={html.escape(m.get('classification', 'Intern'))}", "-V", f"cover_rows={cover_rows(m)}",
                 "-o", str(tmp / "cover.html")])
         # ---- Inhalt ---------------------------------------------------------
-        pandoc([str(md_path), "--from=markdown+fenced_divs+pipe_tables+implicit_figures",
+        body_md = tmp / md_path.name
+        body_md.write_text(shrink_images(md, tmp), encoding="utf-8")
+        pandoc([str(body_md), "--from=markdown+fenced_divs+pipe_tables+implicit_figures",
                 f"--template={ASSETS / 'body.html'}", f"--css={ASSETS / 'pdf.css'}", "--number-sections",
                 "--toc", "--toc-depth=2", f"--resource-path={SRC}", "--embed-resources", "--standalone",
                 "-o", str(tmp / "body.html")])

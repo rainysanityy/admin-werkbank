@@ -88,9 +88,9 @@ Für die Rolle **Extern** gelten dieselben Stufen. Empfehlung: Externen nur die 
 
 Die Trennung der Werkbank nach Dienststellen ist zurückgestellt und ausgeschaltet (`SITES_ENABLED`, Vorgabe aus). Im Vault wirkt eine früher gespeicherte Zuordnung trotzdem weiter: Sind Admins in der Datenbank verschiedenen Dienststellen zugeordnet, sehen und nutzen sie nur die Vault-Einträge ihrer Dienststelle, auch in Suche, Zertifikats-Ablauf, Glocke und Honeypot-Liste. Admins ohne Zuordnung gehören zur Haupt-Dienststelle. Verliert eine Dienststelle ihre letzte Admin-Person, fallen ihre Einträge an die Haupt-Dienststelle. Das Protokoll sehen Admins der Haupt-Dienststelle vollständig, einschließlich der Namen aller Einträge; für die übrigen fehlen fremde Vault-Vorgänge, der Export ist für sie gesperrt. In einer neu installierten Werkbank gibt es keine Zuordnungen, dort sehen alle Admins alle Einträge.
 
-## Infrastruktur je Rolle
+## Bastion je Rolle
 
-Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleiter oder Extern frei (Vorgabe *Aus*).
+Unter *Einstellungen → Rollen → Bastion* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleiter oder Extern frei (Vorgabe *Aus*).
 
 * **Wirkung:** Die Werkbank nimmt alle Personen der Rolle in `/Bastion/<name>` auf. Menüpunkt und Zugriff am Bastion hängen an derselben Gruppe, beides stimmt also immer überein.
 * **Herkunft:** `bastion_role_members` hält fest, was über eine Rolle kam. Abschalten, Rollenwechsel und *Kein Zugang* entziehen genau das; einzeln vergebene Rechte bleiben (außer bei *Kein Zugang*).
@@ -374,4 +374,4 @@ Fällt Keycloak aus, ist die Werkbank nicht nutzbar. Für diesen Fall liegen die
 | 3.5 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt (Schalter `SITES_ENABLED`, Vorgabe aus): Es gilt wieder allein die Rolle |
 | 3.6 | Dezember 2026 | Vault: Sind Admins verschiedenen Standorten zugeordnet, sehen sie nur die Einträge ihres Standorts |
 | 3.7 | Dezember 2026 | Dienstkonto des Service-Portals liest Tage mit Fehlzeiten (ohne Art oder Grund) |
-| 3.8 | Dezember 2026 | Überarbeitung: Rollen und Positivliste auf dem Stand des Codes (Extern, Suche, eigenes Onboarding), Vorgaben je Rolle auch für Extern, nicht freigebbare Bereiche mit Begründung, Berechtigungsmatrix nach Bereichen neu geordnet (Aufgaben, Uptime und Server & IPs sind über Freigaben erreichbar; Zuständige in Aufgaben; Abteilungs-Links nie für Externe) |
+| 3.8 | Dezember 2026 | Überarbeitung: Rollen und Positivliste auf dem Stand des Codes (Extern, Suche, eigenes Onboarding), Vorgaben je Rolle auch für Extern, nicht freigebbare Bereiche mit Begründung, Berechtigungsmatrix nach Bereichen neu geordnet (Aufgaben, Uptime und Server & IPs sind über Freigaben erreichbar; Zuständige in Aufgaben; Abteilungs-Links nie für Externe); Abschnitt *Bastion je Rolle* nach dem umbenannten Menüpunkt |

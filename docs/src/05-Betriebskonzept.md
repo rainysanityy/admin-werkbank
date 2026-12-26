@@ -434,7 +434,7 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 | Zustand prüfen | `sudo werkbank-ha status` – Mehrheit (etcd), Leader/Kopie, Werkbank, OpenBao, Lage der gemeinsamen Adresse |
 | Updates / Neustart eines Knotens | `sudo werkbank-ha wartung-start`, Update/Neustart, `sudo werkbank-ha entsperren`, `sudo werkbank-ha wartung-ende` – der Partner bedient solange |
 | Neue Werkbank-Version | zuerst auf der Kopie `--update`, dann `sudo werkbank-ha umschalten`, dann auf dem anderen Knoten `--update` |
-| Nach jedem Neustart | OpenBao auf diesem Knoten entsperren (3 von 5 Teilen) – sonst kann er den Tresor nicht übernehmen |
+| Nach jedem Neustart | OpenBao auf diesem Knoten entsperren (3 von 5 Teilen) – sonst kann er den Vault nicht übernehmen |
 | Ausfall des Zeugen | kein Eingriff nötig (2 von 3 Stimmen); Zeugen zeitnah wiederherstellen, sonst steht die Werkbank beim nächsten Knotenausfall |
 
 Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni-TTL 30 s, Start der Container, VRRP). Datenverlust: keiner, solange die Kopie synchron war (`synchronous_mode`); war der Partner schon vorher weg, schreibt der Leader allein weiter.
@@ -470,9 +470,9 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | Admin hat Telefon verloren, kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Vault-TOTP zurücksetzen |
 | *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | Installationsanleitung, Schritt 5 *Keycloak einrichten* (`sudo /srv/werkbank/app/install/keycloak-setup.sh`, Nutzerverwaltung mit *J* bestätigen), Backend neu starten |
 | *Einstellungen → Nutzer*: Fehler 502 | Secret abgelaufen/erneuert oder Keycloak nicht erreichbar | Secret erneuern (siehe oben), Erreichbarkeit von Keycloak aus dem Netz `probe` prüfen |
-| Spalte für vCenter oder Menüpunkt *Infrastruktur* fehlt | `BASTION_URL` leer, vCenter-Bastion nicht erreichbar oder Zertifikat nicht vertraut | `.env` prüfen; vom Werkbank-Server `curl https://<bastion>/apps.json` (Zeitüberschreitung: Werkbank-IP am Bastion nicht freigegeben, im Cluster beide Knoten nötig, `install.sh config`; TLS-Fehler: `CA_BUNDLE`). Neuer Versuch nach höchstens einer Minute |
+| Spalte für vCenter oder Menüpunkt *Bastion* fehlt | `BASTION_URL` leer, vCenter-Bastion nicht erreichbar oder Zertifikat nicht vertraut | `.env` prüfen; vom Werkbank-Server `curl https://<bastion>/apps.json` (Zeitüberschreitung: Werkbank-IP am Bastion nicht freigegeben, im Cluster beide Knoten nötig, `install.sh config`; TLS-Fehler: `CA_BUNDLE`). Neuer Versuch nach höchstens einer Minute |
 | Häkchen für eine Oberfläche: „Gruppe /Bastion fehlt in Keycloak“ | Keycloak-Einrichtung des Bastions fehlt | am vCenter-Bastion `sudo /opt/vcenter-bastion/install.sh keycloak` |
-| Infrastruktur je Rolle: Hinweis „Keycloak hat noch nicht alle … übernommen“ | Keycloak nicht erreichbar oder Client-Recht `manage-users` fehlt | Abgleich läuft alle fünf Minuten; Log `infrastructure role sync` prüfen. Entzug eilig: Person in Keycloak aus `/Bastion/<name>` entfernen und Sitzungen beenden, vorher die Freigabe in der Werkbank abschalten (sonst trägt der Abgleich sie wieder ein) |
+| *Einstellungen → Rollen*, Abschnitt *Bastion*: Hinweis „Keycloak hat noch nicht alle … übernommen“ | Keycloak nicht erreichbar oder Client-Recht `manage-users` fehlt | Abgleich läuft alle fünf Minuten; Log `infrastructure role sync` prüfen. Entzug eilig: Person in Keycloak aus `/Bastion/<name>` entfernen und Sitzungen beenden, vorher die Freigabe in der Werkbank abschalten (sonst trägt der Abgleich sie wieder ein) |
 | Härtung: „kein Bericht“ oder „veraltet“ | Timer nicht eingerichtet, `SECURITY_REPORT_DIR` fehlt oder SELinux-Label falsch | `sudo fedora-hardening/scripts/install-security-report.sh`, `.env` prüfen, `ls -Z /var/lib/werkbank-security` (Typ `container_ro_file_t`) |
 | Statusseite liefert 403 | Client nicht in `STATUS_ALLOW_CIDR` | `.env` anpassen, `sudo werkbank-ctl quadlet-ctl up proxy` |
 | Backup meldet `partial` | OpenBao versiegelt beim Backup | entsperren, `./scripts/backup.sh` erneut |
@@ -541,4 +541,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 2.2 | Dezember 2026 | Runbook Infrastruktur je Rolle |
 | 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |
 | 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
-| 2.5 | Dezember 2026 | Überarbeitung: Routinen nach Intervall sortiert und in automatische Läufe und Aufgaben des Betriebs getrennt; Betrieb der einzelnen Bereiche als eigenes Kapitel; Befehle durchgehend mit `werkbank-ctl` statt `docker compose`; Menüpfade und Verweise auf die Installationsanleitung berichtigt |
+| 2.5 | Dezember 2026 | Überarbeitung: Routinen nach Intervall sortiert und in automatische Läufe und Aufgaben des Betriebs getrennt; Betrieb der einzelnen Bereiche als eigenes Kapitel; Befehle durchgehend mit `werkbank-ctl` statt `docker compose`; Menüpfade (unter anderem *Bastion*) und Verweise auf die Installationsanleitung berichtigt |

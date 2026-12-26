@@ -1,34 +1,55 @@
 ---
 title: "Benutzerhandbuch"
-subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.7"
+subtitle: "Admin-Werkbank – Bedienung für alle Rollen"
+version: "1.8"
 date: "Dezember 2026"
 classification: "Intern"
-audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
+audience: "Alle Personen mit Zugang zur Werkbank: Admins, User-Help-Desk, Abteilungsleiter und Externe"
 ---
 
 # Einleitung
 
-Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche Aufgaben, die bisher in Skripten, Tabellen und Notizen verteilt waren:
+Die **Admin-Werkbank** ist das Werkzeug der IT-Administration für alltägliche Aufgaben, die bisher in Skripten, Tabellen und Notizen verteilt waren. Die Bereiche stehen links in der Seitenleiste:
 
 * **Start:** das Wichtigste auf einen Blick, dazu die **Glocke** für Benachrichtigungen.
+* **Aufgaben:** Kanban-Board des Teams mit Projekten, Zeitstrahl und wiederkehrenden Aufgaben.
 * **Uptime:** Erreichbarkeit von Servern und Diensten automatisch prüfen, auf Wunsch mit öffentlicher **Statusseite** für alle Beschäftigten.
 * **Server & IPs:** Netze und Server mit festen IP-Adressen dokumentieren.
+* **Remote Access:** per SSH und RDP im Browser auf Server verbinden.
 * **Vault:** Kennwörter, TLS- und E-Mail-Zertifikate (S/MIME), SSH-Schlüssel und vertrauliche Notizen verschlüsselt ablegen.
-* **Remote Access:** per SSH und RDP im Browser auf Server verbinden (nur Admins).
-* **Infrastruktur:** vCenter, ISP, ISP Plus und Proxy im Management-Netz öffnen, sofern freigegeben.
-* **Lager:** Laptops, Monitore und Zubehör ein- und ausbuchen (auch für den User-Help-Desk).
-* **Links:** persönliche Linksammlung statt Browser-Favoriten.
-* **Sicherheit:** Härtung aller Server, auffällige Anmeldungen (SSH, sudo) und die Zugriffsüberprüfung je Quartal.
-* **Einstellungen:** Nutzerverwaltung (Zugang, Kennwort, 2FA) und Härtungsstand des Servers.
-* **Werkzeuge:** CSV-Ersteller, gemeinsames **Whiteboard**, Zertifikats-Decoder und Firewall-Antrag, dazu für die Leitungsebene **Besprechungen** (Protokolle mit Anwesenheitsliste, Aufgaben direkt ins Kanban) und **Anwesenheit & Vertretung** (wer ist da, wer vertritt wen, Rufbereitschaft). Welche Rolle welches Werkzeug nutzt, legen Admins fest.
-* **Protokoll:** nachvollziehen, wer wann was getan hat.
+* **Bastion:** vCenter, ISP, ISP Plus und Proxy im Management-Netz öffnen, sofern freigegeben.
+* **Sicherheit:** Härtung und Patch-Stand aller Server, auffällige Anmeldungen (SSH, sudo), die vierteljährliche Zugriffsprüfung, Honeypots und die aufgezeichneten SSH- und RDP-Sitzungen.
+* **Lager:** Laptops, Monitore, Zubehör und Türtransponder ein- und ausbuchen.
+* **Werkzeuge:** Dokumentation, Onboarding und Offboarding, Besprechungen, Anwesenheit & Vertretung, dazu CSV-Ersteller, gemeinsames **Whiteboard**, Zertifikat auslesen und Firewall-Antrag.
+* **Links:** gemeinsame Links der Abteilung und eine persönliche Linksammlung statt Browser-Favoriten.
+* **Einstellungen:** Nutzer und Rollen, das **Protokoll** (wer hat wann was getan), Härtungsstand des Werkbank-Servers, Statusseite und TLS-Zertifikat.
 
-Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten mit der Rolle `werkbank-admin` freigeschaltet.
+Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server und nur für Konten freigeschaltet, denen eine Admin-Person einen Zugang gegeben hat.
 
 ::: tip
-**Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Links (am Handy unten) zwischen Start, Uptime, Server & IPs, Vault, Lager, Werkzeuge, Links, Protokoll und Einstellungen wechseln. Neues meldet die Glocke oben rechts. Alles, was Geheimnisse berührt, wird protokolliert.
+**Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Links (am Handy unten) zwischen den Bereichen wechseln; es erscheinen nur die Bereiche, die für die eigene Rolle freigegeben sind. Neues meldet die Glocke oben rechts. Alles, was Geheimnisse berührt, wird protokolliert.
 :::
+
+## Rollen
+
+Was jemand sieht, hängt von der Rolle ab. Den Zugang vergeben Admins unter *Einstellungen → Nutzer*, die Freigaben je Rolle unter *Einstellungen → Rollen* und *Werkzeuge → Berechtigungen*.
+
+| Rolle | Sieht |
+|---|---|
+| **Admin** | alle Bereiche |
+| **User-Help-Desk** | Start, Links, Glocke und die freigegebenen Seiten und Werkzeuge. Nach der Installation ist das Lager zum Bearbeiten freigegeben. |
+| **Abteilungsleiter** | Start, Links, Glocke und die freigegebenen Seiten und Werkzeuge, zum Beispiel Aufgaben, Besprechungen und Anwesenheit & Vertretung |
+| **Extern** | Start, eigene Links, Glocke und genau die Seiten und Werkzeuge, die für Externe freigegeben sind. Die Links der Abteilung sehen Externe nicht. |
+
+Vault, Remote Access, Sicherheit und Einstellungen samt Protokoll bleiben Admins vorbehalten und lassen sich nicht freigeben, auch nicht direkt über die Schnittstelle. Wer statt des Vaults nur den Ablauf der Zertifikate sehen soll, bekommt den Menüpunkt **Zertifikate** freigegeben.
+
+![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
+
+Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen, Ändern und Löschen, und oben steht *Nur lesend freigegeben*.
+
+![Abteilungsleiter: Uptime nur lesend](../screenshots/75-abteilungsleiter-uptime-lesen.png)
+
+![Werkzeuge für Abteilungsleiter](../screenshots/71-abteilungsleiter-werkzeuge.png)
 
 ## Begriffe
 
@@ -49,11 +70,11 @@ Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber 
 2. Die Anmeldeseite des Service-Portals erscheint. Mit dem gewohnten Konto anmelden.
 3. Den **Einmalcode** aus der Authenticator-App eingeben.
 
-Die Werkbank prüft danach selbst, ob das Konto die Rolle `werkbank-admin` hat und ob mit zweitem Faktor angemeldet wurde.
+Die Werkbank prüft danach selbst, ob das Konto eine Werkbank-Rolle hat und ob mit zweitem Faktor angemeldet wurde.
 
 | Meldung | Bedeutung und Abhilfe |
 |---|---|
-| **Kein Zugriff auf die Werkbank** | Dem Konto fehlt die Rolle. Freischaltung über die Gruppe `Werkbank-Admins` in Keycloak beantragen. |
+| **Kein Zugriff auf die Werkbank** | Dem Konto fehlt eine Werkbank-Rolle. Den Zugang vergibt eine Admin-Person unter *Einstellungen → Nutzer*. |
 | **Zweiter Faktor erforderlich** | Anmeldung ohne Einmalcode. **Neu anmelden** wählen. Ist noch keine Authenticator-App eingerichtet, **Zweiten Faktor einrichten** wählen und danach neu anmelden. |
 | **Anmeldung nicht möglich** | Keycloak oder Werkbank nicht erreichbar. Später erneut versuchen, sonst Betrieb informieren. |
 
@@ -96,7 +117,8 @@ Jede Rolle startet mit einer eigenen Übersicht. Welche Karten erscheinen, häng
 
 * **Abteilungsleitung:** Kacheln *Offene Aufgaben*, *Überfällig*, *Heute nicht da* und *Dienste online*, dazu **Heute im Team** (Rufbereitschaft, wer abwesend ist und wer vertritt, wer mobil arbeitet), **Aufgaben im Team** (Balken nach Status, laufende Projekte mit Fortschritt, offene Aufgaben je Person, wiederkehrende Aufgaben der nächsten 14 Tage), **Besprechungen** (nächste Termine, offene Aufgaben aus Protokollen) und **Doku überprüfen** (Seiten, deren Prüfdatum in 7 Tagen fällig oder überschritten ist).
 * **User-Help-Desk:** Benachrichtigungen, **Lager knapp**, **Letzte Lagerbuchungen** (Geräte im Lager, ausgegeben, letzte Buchungen mit Person und Ticket), *Heute im Team*, Werkzeuge und Links.
-* **Admins** und **Externe** behalten ihre bisherige Startseite; Admins sehen zusätzlich *Doku überprüfen*.
+* **Admins** sehen die oben beschriebene Übersicht und zusätzlich *Doku überprüfen*.
+* **Externe** sehen Benachrichtigungen, Karten zu den freigegebenen Seiten und Werkzeugen und die eigenen Links.
 
 ![Startseite der Abteilungsleitung](../screenshots/211-startseite-abteilungsleitung.png)
 
@@ -110,12 +132,14 @@ Die **Glocke** oben rechts zeigt die Zahl der ungelesenen Meldungen, wie im Serv
 
 ![Glocke](../screenshots/41-glocke.png)
 
+Die wichtigsten Meldungen und ihre Empfänger; weitere stehen in den Kapiteln der jeweiligen Bereiche.
+
 | Meldung | Wer sieht sie |
 |---|---|
 | Ausfall, Warnung, wieder erreichbar (Monitor) | Admins |
 | Zertifikat läuft in 30, 14 bzw. 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins |
-| Lager knapp oder leer | Admins und UHD |
-| Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und UHD |
+| Lager knapp oder leer | Admins und Rollen mit Freigabe *Lager* |
+| Lager reicht laut Prognose nur noch ≤ 14 Tage (einmal pro Woche) | Admins und Rollen mit Freigabe *Lager* |
 | Abweichungen bei der Server-Härtung | Admins |
 | Freigabe abgeholt oder nach falschen PINs gesperrt | die Person, die bereitgestellt hat |
 
@@ -123,7 +147,7 @@ Meldungen werden nach 90 Tagen gelöscht.
 
 # Aufgaben
 
-Nur für Admins. Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Projekte, Phasen oder Formulare, sondern ein **Kanban-Board** mit Spalten, die das Team selbst festlegt. Jede Spalte gehört zu einem von **vier Status**.
+Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Phasen und keine Formulare, sondern ein **Kanban-Board** mit Spalten, die das Team selbst festlegt, dazu Projekte mit Zeitstrahl. Die Seite sehen Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen* (*Aufgaben*: Lesen oder Bearbeiten). Zuständig sein kann, wer Aufgaben bearbeiten darf und sich schon einmal an der Werkbank angemeldet hat. Jede Spalte gehört zu einem von **vier Status**.
 
 ![Aufgaben-Board](../screenshots/55-aufgaben-board.png)
 
@@ -178,7 +202,7 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ![Kanban mit Bahnen nach Projekt](../screenshots/179-kanban-bahnen-projekt.png)
 
-![Zeitstrahl im Darkmode](../screenshots/180-zeitstrahl-dunkel.png)
+![Zeitstrahl im dunklen Modus](../screenshots/180-zeitstrahl-dunkel.png)
 
 ## Spalten anpassen (nur Admins)
 
@@ -235,8 +259,8 @@ In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** �
 
 Die Glocke meldet sich, wenn
 
-* dir jemand eine Aufgabe **zuweist**,
-* jemand eine Aufgabe **kommentiert**, für die du zuständig bist oder die du angelegt hast,
+* jemand der eigenen Person eine Aufgabe **zuweist**,
+* jemand eine Aufgabe **kommentiert**, für die man zuständig ist oder die man angelegt hat,
 * eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei allen Admins.
 
 Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben nach Fälligkeit und die Zahl der offenen, überfälligen und noch nicht verteilten Aufgaben im Team.
@@ -255,7 +279,7 @@ In den **Monitor-Details**, im **Server-Dialog** und im **Steckbrief** steht der
 
 **Bahnen nach Server:** Eine Karte steht in der Bahn ihres **ersten** Servers. Wer sie in die Bahn eines anderen Servers zieht, macht diesen zum ersten; die übrigen bleiben. *Ohne Server* entfernt alle Server der Aufgabe.
 
-![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
+![Aufgaben im dunklen Modus](../screenshots/56-aufgaben-board-dunkel.png)
 
 Auf dem Handy und bei vielen Spalten liegen die Spalten nebeneinander und werden seitlich gewischt.
 
@@ -361,7 +385,7 @@ Ein Klick auf einen Server in der Liste öffnet seinen **Steckbrief**: alles zu 
 
 ![Server-Steckbrief](../screenshots/125-server-steckbrief.png)
 
-**Stammdaten** öffnet den bisherigen Dialog zum Bearbeiten, Admins starten von hier aus **SSH-Terminal** bzw. **Remotedesktop**. Die globale Suche (Strg+K) führt bei Servern direkt zum Steckbrief.
+**Stammdaten** öffnet den Dialog zum Bearbeiten, Admins starten von hier aus **SSH-Terminal** bzw. **Remotedesktop**. Die globale Suche (Strg+K) führt bei Servern direkt zum Steckbrief.
 
 ![Steckbrief mit überfälligen Sicherheitsupdates](../screenshots/126-steckbrief-patch-faellig.png)
 
@@ -377,51 +401,11 @@ Die Detailseite eines Netzes zeigt alle Server darin, die Belegung und die **nä
 
 ![Netz-Detail mit freien Adressen](../screenshots/08-netz-detail.png)
 
-## Patch-Stand
+# Remote Access (nur Admins)
 
-Unter *Sicherheit → Patch-Stand* steht für jeden Server, wie aktuell er ist. (Bis Dezember 2026 lag der Patch-Stand unter *Server & IPs*; alte Links leiten weiter.) Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
+Unter **Remote Access** verbinden sich Admins direkt aus dem Browser mit Servern: per **SSH** mit Linux-Servern, per **RDP** (Remotedesktop) mit Windows-Servern. Schlüssel und Zugangsdaten bleiben im Vault, jede Sitzung wird aufgezeichnet. Der Menüpunkt öffnet die zuletzt genutzte Seite; oben wechseln die Reiter zwischen *SSH* und *RDP*, auf der SSH-Seite führen Knöpfe zu *Mehrere Server* und *Schnellbefehle*. Der Bereich lässt sich für andere Rollen nicht freigeben. Die Listen aller Sitzungen und die Aufzeichnungen stehen unter *Sicherheit*.
 
-* offene Updates und davon **Sicherheitsupdates** (mit Paketliste: installierte und verfügbare Version),
-* ob ein **Neustart nötig** ist (z. B. neuer Kernel installiert, aber alter läuft),
-* laufender und installierter Kernel, Laufzeit, letzte Aktualisierung.
-
-Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* und *Aktuell*; der Filter *Handlungsbedarf* zeigt nur Server mit offenen Sicherheitsupdates, Neustartbedarf oder ohne Meldung. Ein Klick öffnet die Details mit allen offenen Paketen.
-
-![Patch-Stand](../screenshots/139-sicherheit-patch-stand.png)
-
-**Ausführliche Details (ab Agent 1.3).** Der Dialog eines Servers zeigt zusätzlich:
-
-| Angabe | Woher (Linux / Windows) |
-|---|---|
-| **Hinweis** je Paket (z. B. `ALSA-2026:1234`, `RHSA-2026:1234`, `FEDORA-2026-…`) und **Schweregrad** *Kritisch / Wichtig / Mittel / Niedrig* | `dnf updateinfo` bzw. `dnf advisory` / MSRC-Schweregrad |
-| **CVEs**, die das Update behebt (Zähler oben, je Paket die ersten zwei, alle beim Überfahren) | `dnf … --with-cve` / Windows Update |
-| **Quelle** je Paket (Repository bzw. Update-Kategorie, Windows: Titel des Updates) | dnf, apt, zypper / Windows Update |
-| **Grund für den Neustart** (neuer Kernel, seit dem Start aktualisierte Kernbibliotheken, verlangende Pakete) | `needs-restarting -r`, `/var/run/reboot-required.pkgs` / Registry |
-| **Dienste neu starten**: laufen noch mit alten Bibliotheken, ein Neustart des Dienstes genügt | `needs-restarting -s`, `needrestart`, `zypper ps` |
-| **Automatische Updates** (z. B. *dnf5-automatic, security, installiert*, *unattended-upgrades*, WSUS-Richtlinie) | Timer bzw. Konfiguration / Richtlinie |
-| **Installierte Kernel**, **Paketquellen**, **Update-Verlauf** (Pakete je Tag, letzte 10 Tage mit Änderungen) | RPM-Datenbank, `dpkg.log` / Update-Verlauf |
-
-Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis, CVE) und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Ältere Agenten melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
-
-![Patch-Stand – Details eines Servers](../screenshots/143-patch-stand-details.png)
-
-![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
-
-**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Bequemer im SSH-Terminal mit dem Schnellbefehl *Patch-Agent installieren* (siehe *Schnellbefehle*), dann nur das Token einfügen. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
-
-![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
-
-**Per SSH einrichten (Linux, Admins):** Statt die Befehle abzutippen, im Patch-Dialog **Per SSH einrichten** wählen. Der Knopf steht da, solange der Server noch kein Token hat (nach **Token widerrufen** wieder); direkt nach **Token erneuern** gibt es ihn im Token-Kasten. Die Werkbank erzeugt das Token, öffnet den SSH-Verbindungsdialog für diesen Server und schlägt nach dem Verbinden die Einrichtung vor: zuerst *Werkbank-Zertifikat vertrauen* (nimmt die CA-Kette des Werkbank-Zertifikats auf, Prüfsumme wird automatisch verglichen; solange die Werkbank noch ihr vorläufiges selbstsigniertes Zertifikat nutzt, stattdessen dieses), dann *Patch-Agent installieren*. Nach **Einrichten** laufen die Befehle in der Sitzung; fragt `sudo` nach dem Kennwort, dieses im Terminal eingeben. Das Token tippt die Werkbank selbst ein, sobald der Server unsichtbar danach fragt – es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung und bleibt nur bis zu 15 Minuten im geöffneten Browser-Tab. Ist der Vault gesperrt, geht es nach dem Entsperren automatisch weiter.
-
-![Per SSH einrichten](../screenshots/153-patch-per-ssh-einrichten.png)
-
-![Einrichtung im Terminal bestätigen](../screenshots/154-ssh-agent-einrichten-dialog.png)
-
-![Agent eingerichtet](../screenshots/155-ssh-agent-eingerichtet.png)
-
-Meldungen werden standardmäßig nur von der **im Inventar hinterlegten IP-Adresse** angenommen. Die Glocke meldet Sicherheitsupdates, die länger als 7 Tage offen sind, nötige Neustarts und Server, die seit 48 Stunden nicht gemeldet haben (Werte einstellbar, siehe Installationsanleitung).
-
-## SSH-Terminal (nur Admins)
+## SSH-Terminal
 
 Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, ohne lokalen SSH-Client und ohne den privaten Schlüssel auf den eigenen Rechner zu holen.
 
@@ -444,7 +428,7 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt sich an, Kopieren mit Markieren). **Trennen** beendet die Sitzung. Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank automatisch.
 
 ::: warning
-Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, Standard 180 Tage, siehe *Aufbewahrung*). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, Standard 180 Tage, siehe *Sicherheit*, Abschnitt *Aufbewahrung der Aufzeichnungen*). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
 
 ### Schnellbefehle
@@ -453,7 +437,7 @@ Häufige Befehle liegen als **Schnellbefehle** bereit. Im Terminal öffnet **Sch
 
 ![Schnellbefehle im Terminal](../screenshots/148-ssh-schnellbefehle-seitenleiste.png)
 
-**Vorab verwalten, ohne Verbindung:** *SSH → Schnellbefehle* (oder das Zahnrad in der Seitenleiste, öffnet einen neuen Tab, die Sitzung bleibt offen). Dort:
+**Vorab verwalten, ohne Verbindung:** *Remote Access → SSH → Schnellbefehle* (oder das Zahnrad in der Seitenleiste, öffnet einen neuen Tab, die Sitzung bleibt offen). Dort:
 
 * **Neuer Schnellbefehl**: Name, Kategorie, Beschreibung, **Gilt für** (*Alle Server* oder *Nur* ein bestimmter Server), ein oder mehrere Schritte (verbunden mit `&&` = bei Fehler stoppen oder `;` = immer weiter), *vor dem Ausführen nachfragen*, *nur einfügen*.
 * **Sortieren** mit den Pfeilen (innerhalb der Kategorie), **Umbenennen** benennt eine Kategorie für alle ihre Befehle um, ★ heftet an.
@@ -461,7 +445,7 @@ Häufige Befehle liegen als **Schnellbefehle** bereit. Im Terminal öffnet **Sch
 
 Schnellbefehle gehören der eigenen Person; andere Admins sehen sie nicht.
 
-![SSH → Schnellbefehle](../screenshots/145-ssh-schnellbefehle-verwalten.png)
+![Schnellbefehle verwalten](../screenshots/145-ssh-schnellbefehle-verwalten.png)
 
 **Platzhalter:** `{{Name}}` in einem Befehl wird vor dem Ausführen abgefragt (z. B. `journalctl -u {{Dienst}} -n 50`). `{{WERKBANK_URL}}`, `{{WERKBANK_HOST}}`, `{{WERKBANK_NAME}}` und `{{WERKBANK_SHA256}}` (Fingerabdruck des aktiven Werkbank-Zertifikats) setzt die Werkbank selbst ein. Platzhalter beginnen mit einem Großbuchstaben; Go-Vorlagen von Docker/Podman wie `{{.Names}}` bleiben unverändert.
 
@@ -498,9 +482,9 @@ Steht ein Server unter *Sicherheit* als „ohne Bericht“, einmal *Härtungspr�
 
 ![Werkbank-Zertifikat vertrauen](../screenshots/151-ssh-zertifikat-vertrauen.png)
 
-## SSH auf mehreren Servern (nur Admins)
+## SSH auf mehreren Servern
 
-Unter *SSH → Mehrere Server* läuft ein Befehl auf **bis zu 10 Servern gleichzeitig**, die Ausgaben stehen nebeneinander. Typisch: `df -h`, `systemctl --failed`, `dnf check-update`.
+Unter *Remote Access → SSH → Mehrere Server* läuft ein Befehl auf **bis zu 10 Servern gleichzeitig**, die Ausgaben stehen nebeneinander. Typisch: `df -h`, `systemctl --failed`, `dnf check-update`.
 
 1. Vault entsperren (die SSH-Schlüssel liegen im Vault).
 2. **Server wählen**: Kacheln anklicken (mindestens 2, höchstens 10). Die Suche filtert nach Name, IP, System und Schlagwort.
@@ -522,44 +506,17 @@ Jeder Server bekommt eine **eigene, normale SSH-Sitzung**: gleicher Schlüssel a
 
 ![Riskanter Befehl](../screenshots/132-ssh-mehrere-riskant.png)
 
-## SSH-Sitzungen und Aufzeichnungen
-
-*Sicherheit → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
-
-![SSH-Sitzungen](../screenshots/140-sicherheit-ssh-sitzungen.png)
-
-### Aufbewahrung
-
-Damit der Speicher nicht vollläuft, löscht die Werkbank alte Sitzungen samt Aufzeichnung **stündlich automatisch**. Der Kasten **Aufbewahrung** über den Listen *SSH-Sitzungen* und *RDP-Sitzungen* zeigt Anzahl, Größe und älteste Aufzeichnung sowie die Belegung aller Aufzeichnungen (SSH und RDP zusammen).
-
-![Aufbewahrung der Aufzeichnungen](../screenshots/160-aufzeichnungen-aufbewahrung.png)
-
-**Ändern** stellt ein:
-
-* **Aufbewahrung in Tagen**, getrennt für SSH und RDP (Standard 180). Ältere Sitzungen werden gelöscht.
-* **Speichergrenze** aller Aufzeichnungen in GB (Standard 20 GB, 0 = keine). Liegt die Summe darüber, löscht die Werkbank die **ältesten beendeten Sitzungen zuerst**, bis sie wieder darunter liegt. Laufende Sitzungen bleiben immer.
-
-**Jetzt aufräumen** führt den Löschlauf sofort aus. **Standard aus der Installation** setzt die Werte aus `.env` zurück. Jede Löschung und jede Änderung steht im **Protokoll** (`recording.purge`, `recording.retention.update`). Die Glocke meldet, wenn die Grenze erreicht wurde und Aufzeichnungen deshalb gelöscht wurden, und warnt ab 90 % Belegung.
-
-![Aufbewahrung ändern](../screenshots/161-aufzeichnungen-aufbewahrung-dialog.png)
-
-::: note
-Gelöschte Aufzeichnungen geben ihren Platz in der Datenbank frei; PostgreSQL nutzt ihn für neue Daten wieder, die Datei auf der Platte schrumpft dabei aber nicht von selbst.
-:::
-
-![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
-
-## Remotedesktop – RDP (nur Admins)
+## Remotedesktop (RDP)
 
 Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen – ohne `mstsc`, ohne Kennwort zum Abtippen und ohne dass das Kennwort den Browser erreicht.
 
-1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als eigener **RDP-Zugang** (Kennwort-Eintrag, (Benutzer z. B. `ZSAN\adm-name` oder `Administrator`, Kennwort; optional dem Server zugeordnet).
+1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als eigener **RDP-Zugang** (Kennwort-Eintrag mit Benutzer, z. B. `ZSAN\adm-name` oder `Administrator`, und Kennwort; optional dem Server zugeordnet).
 2. Links im Menü **Remote Access** und den Reiter **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
 3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
 4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
 
 ::: warning
-Ein Kennwort, das einmal für RDP genutzt wurde, wird zum **eigenen RDP-Zugang**: nur man selbst sieht und nutzt ihn, und das Kennwort ist im Vault **nicht mehr anzeigbar** (siehe *Vault → RDP-Zugänge*). Der Dialog weist beim ersten Verbinden darauf hin. Zur Auswahl stehen nur eigene Einträge.
+Ein Kennwort, das einmal für RDP genutzt wurde, wird zum **eigenen RDP-Zugang**: nur man selbst sieht und nutzt ihn, und das Kennwort ist im Vault **nicht mehr anzeigbar** (siehe *Vault*, Abschnitt *Eintrag anlegen*). Der Dialog weist beim ersten Verbinden darauf hin. Zur Auswahl stehen nur eigene Einträge.
 :::
 
 ![Remote Access, Reiter RDP: Windows-Server wählen](../screenshots/113-rdp-start.png)
@@ -586,16 +543,8 @@ In der Sitzung:
 Hat sich das Zertifikat geändert, zeigt der Dialog alt und neu nebeneinander. Windows erneuert sein selbst signiertes RDP-Zertifikat von sich aus (etwa alle 6–12 Monate); dann den neuen Fingerabdruck auf dem Server prüfen und bestätigen. Alle Admins erhalten dazu eine Meldung in der Glocke. Ist der Wechsel nicht erklärbar, **nicht** bestätigen und den IT-Sicherheitsbeauftragten informieren.
 
 ::: warning
-Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, Standard 180 Tage, siehe *Aufbewahrung*). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
+Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, Standard 180 Tage, siehe *Sicherheit*, Abschnitt *Aufbewahrung der Aufzeichnungen*). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
-
-## RDP-Sitzungen und Aufzeichnungen
-
-*Sicherheit → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
-
-![RDP-Sitzungen](../screenshots/141-sicherheit-rdp-sitzungen.png)
-
-![RDP-Aufzeichnung abspielen](../screenshots/119-rdp-aufzeichnung.png)
 
 ![Server-Dialog mit Remotedesktop](../screenshots/120-server-remotedesktop.png)
 
@@ -731,7 +680,7 @@ Erscheint im Dialog *Die Werkbank darf OpenBao noch nicht versiegeln*, fehlt in 
 | **SSH** | privater Schlüssel (OpenSSH oder PEM; RSA, ECDSA, Ed25519), optional Passphrase | Name, Benutzer, Server; über *Öffentlichen Schlüssel anzeigen* öffentlicher Schlüssel und SHA-256-Fingerabdruck |
 | **Notiz** | Freitext (z. B. Wiederanlaufreihenfolge) | Name, Schlagwörter |
 
-**SSH-Schlüssel gehören der Person, die sie hochgeladen hat.** Nur sie kann sie im SSH-Terminal auswählen und nutzen. Andere Admins sehen den Eintrag (Name, Server, wem er gehört, öffentlicher Schlüssel) und können ihn löschen, aber nicht nutzen. Wird das Konto der Person gelöscht, löscht die Werkbank ihre SSH-Schlüssel mit. Schlüssel aus der Zeit vor dieser Regel werden über den Anmeldenamen zugeordnet; lässt sich niemand zuordnen, ist der Schlüssel für niemanden nutzbar und muss neu hochgeladen werden.
+**SSH-Schlüssel gehören der Person, die sie hochgeladen hat.** Nur sie kann sie im SSH-Terminal auswählen und nutzen. Andere Admins sehen den Eintrag (Name, Server, wem er gehört, öffentlicher Schlüssel) und können ihn löschen, aber nicht nutzen. Wird das Konto der Person gelöscht, löscht die Werkbank ihre SSH-Schlüssel mit.
 
 **Private SSH-Schlüssel sind nach dem Speichern nicht mehr abrufbar**, auch nicht für Admins und auch nicht über die Schnittstelle. Nur das SSH-Terminal nutzt sie intern. *Anzeigen* liefert bei SSH-Einträgen den öffentlichen Schlüssel (zum Eintragen in `authorized_keys`) und den Fingerabdruck. Wer den privaten Schlüssel woanders braucht, muss ihn dort aus der Originalquelle einspielen oder einen neuen Schlüssel erzeugen. Beim Speichern prüft die Werkbank, ob der Schlüssel lesbar ist (bei PEM mit Passphrase muss sie stimmen).
 
@@ -853,25 +802,25 @@ Die empfangende Person öffnet den Link, gibt die PIN ein und bekommt die Datei.
 
 Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *Abgelaufen*, *Zurückgezogen*, *Gesperrt*). **Zurückziehen** macht einen offenen Link sofort unbrauchbar. Nach fünf falschen PINs ist die Bereitstellung gesperrt. Dann eine neue anlegen.
 
-# Infrastruktur
+# Bastion
 
-Unter **Infrastruktur** liegen die Verwaltungsoberflächen des Management-Netzes als Kacheln, zum Beispiel vCenter, ISP, ISP Plus und Proxy. Der Menüpunkt erscheint nur, wenn für Ihr Konto mindestens eine Oberfläche freigegeben ist, und zeigt nur die freigegebenen.
+Unter **Bastion** liegen die Verwaltungsoberflächen des Management-Netzes als Kacheln, zum Beispiel vCenter, ISP, ISP Plus und Proxy. Der Menüpunkt erscheint nur, wenn für Ihr Konto mindestens eine Oberfläche freigegeben ist, und zeigt nur die freigegebenen.
 
-![Infrastruktur](../screenshots/234-infrastruktur.png)
+![Bastion](../screenshots/234-infrastruktur.png)
 
 1. Kachel anklicken. Die Oberfläche öffnet sich in einem **neuen Tab**.
 2. Am vCenter-Bastion mit Kennwort und zweitem Faktor anmelden.
 3. Danach in der Oberfläche selbst wie gewohnt anmelden.
 
-Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins je Person unter *Einstellungen → Nutzer* oder je Rolle unter *Einstellungen → Rollen*.
+Schneller geht es über die Suche (**Strg+K**): *vcenter*, *isp* oder *squid* eingeben und mit Enter öffnen. Freigaben vergeben Admins je Person unter *Einstellungen → Nutzer* oder je Rolle unter *Einstellungen → Rollen* (Abschnitt *Bastion*).
 
 # Sicherheit (nur Admins)
 
-Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten: den Härtungsstand jedes Servers, den **Patch-Stand**, auffällige Anmeldungen, die Zugriffsüberprüfung je Quartal und die aufgezeichneten **SSH- und RDP-Sitzungen**. Er ist nur für Admins und lässt sich unter *Einstellungen → Rollen* nicht freigeben. Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
+Der Menüpunkt **Sicherheit** bündelt die Nachweise über alle Server und Konten. Die Reiter: **Server-Härtung**, **Patch-Stand**, **Anmeldungen**, **Zugriffsprüfung**, **Honeypot**, **SSH-Sitzungen** und **RDP-Sitzungen**. Er ist nur für Admins und lässt sich unter *Einstellungen → Rollen* nicht freigeben. Oben rechts führt **Zertifikats-Ablauf** zur Ablaufübersicht.
 
-## Server-Härtung aller Server
+## Server-Härtung
 
-Der **Patch-Agent ab Version 1.1** schickt bei jedem stündlichen Lauf zusätzlich den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Ab **Version 1.2** melden auch Server ohne `harden.sh` (z. B. Ubuntu): Der Agent führt dort die **Härtungsprüfung** `werkbank-security-check` aus (nur lesend, angelehnt an SYS.1.3 und TR-02102-4: SSH-Vorgaben und -Algorithmen, Paketfilter, Netz-Kernelparameter, automatische Updates, Neustart, auditd, Journal, Konten und sudo, SELinux/AppArmor, Kernel-Schutz, `/tmp`, Zeit, Plattenplatz, Fehlanmeldungen). Eingerichtet wird sie mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, mit *Patch-Agent neu laden* oder automatisch bei *Patch-Agent installieren*. Gibt es einen Bericht von `harden.sh`, hat dieser Vorrang. Server ohne beides stehen als *ohne Bericht*.
+Unter *Sicherheit → Server-Härtung* steht der Härtungsstand aller Server. Der **Patch-Agent** schickt bei jedem stündlichen Lauf den Bericht der BSI-Härtung mit (`security-report.sh`, wie ihn `harden.sh` auf Werkbank- und Portal-Server einrichtet). Die Übersicht zeigt je Server das Ergebnis in Prozent, die Zahl der Abweichungen, Hinweise und bewusst nicht umgesetzten Maßnahmen, das Alter des Berichts und die Anmeldungen der letzten 24 Stunden. Auch Server ohne `harden.sh` (z. B. Ubuntu) melden: Der Agent führt dort die **Härtungsprüfung** `werkbank-security-check` aus (nur lesend, angelehnt an SYS.1.3 und TR-02102-4: SSH-Vorgaben und -Algorithmen, Paketfilter, Netz-Kernelparameter, automatische Updates, Neustart, auditd, Journal, Konten und sudo, SELinux/AppArmor, Kernel-Schutz, `/tmp`, Zeit, Plattenplatz, Fehlanmeldungen). Eingerichtet wird sie mit dem Schnellbefehl *Härtungsprüfung laden, ausführen und melden*, mit *Patch-Agent neu laden* oder automatisch bei *Patch-Agent installieren*. Gibt es einen Bericht von `harden.sh`, hat dieser Vorrang. Server ohne beides stehen als *ohne Bericht*.
 
 ::: note
 Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit `harden.sh` ist auf Werkbank- und Portal-Server zugeschnitten (rootless Podman, eigene Firewall-Zone, Portweiterleitung) und wird deshalb nicht per Schnellbefehl auf beliebige Server verteilt.
@@ -892,8 +841,52 @@ Die Härtungsprüfung **ändert nichts** am Server. Das eigentliche Härten mit 
 ![Härtung – aufgeklappte Prüfung mit Bezug, Warum und Behebung](../screenshots/144-haertung-pruefung-details.png)
 
 ::: tip
-Den Agenten auf 1.1 bringen: auf dem Server den Einrichtungsbefehl aus *Sicherheit → Patch-Stand → Agent einrichten* erneut ausführen oder das Skript neu laden (siehe Installationsanleitung). Das Token bleibt gültig.
+Meldet ein Server Patch-Stand, aber keine Härtung, ist sein Agent veraltet: auf dem Server den Einrichtungsbefehl aus *Sicherheit → Patch-Stand → Agent einrichten* erneut ausführen oder den Schnellbefehl *Patch-Agent neu laden* nutzen (siehe Installationsanleitung, Abschnitt *Agent aktualisieren*). Das Token bleibt gültig.
 :::
+
+## Patch-Stand
+
+Unter *Sicherheit → Patch-Stand* steht für jeden Server, wie aktuell er ist. Die Daten liefert ein kleiner **Patch-Agent** auf dem Server (Linux: dnf, apt, zypper; Windows: Windows Update), der stündlich meldet:
+
+* offene Updates und davon **Sicherheitsupdates** (mit Paketliste: installierte und verfügbare Version),
+* ob ein **Neustart nötig** ist (z. B. neuer Kernel installiert, aber alter läuft),
+* laufender und installierter Kernel, Laufzeit, letzte Aktualisierung.
+
+Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* und *Aktuell*; der Filter *Handlungsbedarf* zeigt nur Server mit offenen Sicherheitsupdates, Neustartbedarf oder ohne Meldung. Ein Klick öffnet die Details mit allen offenen Paketen.
+
+![Patch-Stand](../screenshots/139-sicherheit-patch-stand.png)
+
+**Ausführliche Details.** Der Dialog eines Servers zeigt zusätzlich:
+
+| Angabe | Woher (Linux / Windows) |
+|---|---|
+| **Hinweis** je Paket (z. B. `ALSA-2026:1234`, `RHSA-2026:1234`, `FEDORA-2026-…`) und **Schweregrad** *Kritisch / Wichtig / Mittel / Niedrig* | `dnf updateinfo` bzw. `dnf advisory` / MSRC-Schweregrad |
+| **CVEs**, die das Update behebt (Zähler oben, je Paket die ersten zwei, alle beim Überfahren) | `dnf … --with-cve` / Windows Update |
+| **Quelle** je Paket (Repository bzw. Update-Kategorie, Windows: Titel des Updates) | dnf, apt, zypper / Windows Update |
+| **Grund für den Neustart** (neuer Kernel, seit dem Start aktualisierte Kernbibliotheken, verlangende Pakete) | `needs-restarting -r`, `/var/run/reboot-required.pkgs` / Registry |
+| **Dienste neu starten**: laufen noch mit alten Bibliotheken, ein Neustart des Dienstes genügt | `needs-restarting -s`, `needrestart`, `zypper ps` |
+| **Automatische Updates** (z. B. *dnf5-automatic, security, installiert*, *unattended-upgrades*, WSUS-Richtlinie) | Timer bzw. Konfiguration / Richtlinie |
+| **Installierte Kernel**, **Paketquellen**, **Update-Verlauf** (Pakete je Tag, letzte 10 Tage mit Änderungen) | RPM-Datenbank, `dpkg.log` / Update-Verlauf |
+
+Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis, CVE) und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Ältere Agenten melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
+
+![Patch-Stand – Details eines Servers](../screenshots/143-patch-stand-details.png)
+
+![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
+
+**Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Bequemer im SSH-Terminal mit dem Schnellbefehl *Patch-Agent installieren* (siehe *Remote Access*, Abschnitt *Schnellbefehle*), dann nur das Token einfügen. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
+
+![Agent einrichten](../screenshots/84-patch-agent-einrichten.png)
+
+**Per SSH einrichten (Linux, Admins):** Statt die Befehle abzutippen, im Patch-Dialog **Per SSH einrichten** wählen. Der Knopf steht da, solange der Server noch kein Token hat (nach **Token widerrufen** wieder); direkt nach **Token erneuern** gibt es ihn im Token-Kasten. Die Werkbank erzeugt das Token, öffnet den SSH-Verbindungsdialog für diesen Server und schlägt nach dem Verbinden die Einrichtung vor: zuerst *Werkbank-Zertifikat vertrauen* (nimmt die CA-Kette des Werkbank-Zertifikats auf, Prüfsumme wird automatisch verglichen; solange die Werkbank noch ihr vorläufiges selbstsigniertes Zertifikat nutzt, stattdessen dieses), dann *Patch-Agent installieren*. Nach **Einrichten** laufen die Befehle in der Sitzung; fragt `sudo` nach dem Kennwort, dieses im Terminal eingeben. Das Token tippt die Werkbank selbst ein, sobald der Server unsichtbar danach fragt – es steht nicht im Befehl, nicht in der Shell-History und nicht in der Aufzeichnung und bleibt nur bis zu 15 Minuten im geöffneten Browser-Tab. Ist der Vault gesperrt, geht es nach dem Entsperren automatisch weiter.
+
+![Per SSH einrichten](../screenshots/153-patch-per-ssh-einrichten.png)
+
+![Einrichtung im Terminal bestätigen](../screenshots/154-ssh-agent-einrichten-dialog.png)
+
+![Agent eingerichtet](../screenshots/155-ssh-agent-eingerichtet.png)
+
+Für eine Meldung genügt das Token des Servers. Mit `PATCH_STRICT_IP=1` nimmt die Werkbank Meldungen zusätzlich nur von der IP-Adresse an, die unter *Server & IPs* für den Server hinterlegt ist. Die Glocke meldet Sicherheitsupdates, die länger als 7 Tage offen sind, nötige Neustarts und Server, die seit 48 Stunden nicht gemeldet haben (Werte einstellbar, siehe Installationsanleitung).
 
 ## Anmeldungen
 
@@ -916,6 +909,23 @@ Die **Glocke** meldet
 ![Hinweis in der Glocke](../screenshots/137-glocke-anmeldungen.png)
 
 Schwellen, Arbeitszeit und Aufbewahrung (Standard 180 Tage) stellt der Betrieb in der `.env` ein (siehe Installationsanleitung).
+
+## Zugriffsprüfung
+
+Einmal im Vierteljahr wird geprüft, ob alle Personen ihre Zugänge noch brauchen. Ist für das laufende Quartal noch keine Überprüfung angelegt, erinnert die Glocke daran.
+
+1. *Sicherheit → Zugriffsprüfung* → **Überprüfung starten**. Die Werkbank liest aus Keycloak, wer in welcher Gruppe ist und welche Rolle hat: **Werkbank** (Gruppen und Rollen `werkbank-…`), **Bastion** (Oberflächen am vCenter-Bastion, Gruppen `/Bastion/…`), **Service-Portal** (übrige Gruppen und Rollen im gemeinsamen Realm) und **Keycloak** selbst (Adminrechte wie `realm-admin`, `manage-users`). Je Person steht eine Zeile mit allen Zugängen.
+2. Je Person **bleibt** oder **entziehen** ankreuzen, bei *entziehen* den Grund als Bemerkung eintragen. Gespeichert wird sofort, mit Name und Zeitpunkt. Der Filter *Offen* zeigt, was noch fehlt.
+3. **Abschließen**, sobald alle entschieden sind. Danach ist die Liste nicht mehr änderbar.
+4. **PDF / Drucken** erzeugt den Nachweis mit Ankreuzfeldern, Bemerkungen, den Rechten der Werkbank-Rollen (Seiten und Werkzeuge) und Unterschriftszeilen für Prüfer und Leitung.
+
+![Zugriffsprüfung](../screenshots/136-zugriffspruefung.png)
+
+Die Werkbank **ändert dabei nichts selbst**. Entzüge setzen die Admins um: Werkbank-Zugänge und Oberflächen am vCenter-Bastion unter *Einstellungen → Nutzer*, Portal-Rollen im Portal bzw. in Keycloak. Die Liste ist eine Momentaufnahme beim Anlegen; jede Entscheidung steht im Protokoll (`access_review.*`).
+
+::: note
+Die Überprüfung braucht die Nutzerverwaltung (Keycloak-Client `werkbank-admin-api`). Fehlt dem Client ein Recht, z. B. zum Lesen der Keycloak-Adminrollen, steht das als Hinweis über der Liste und im PDF.
+:::
 
 ## Honeypot
 
@@ -962,26 +972,44 @@ Eine **erfolgreiche** Anmeldung mit einem Honeypot-Konto löst immer einen Alarm
 
 ![Einstellungen und Ausnahmen](../screenshots/246-honeypot-einstellungen.png)
 
-## Zugriffsüberprüfung (quartalsweise)
+## SSH-Sitzungen und Aufzeichnungen
 
-Einmal im Quartal wird geprüft, ob alle Personen ihre Zugänge noch brauchen. Ist für das laufende Quartal noch keine Überprüfung angelegt, erinnert die Glocke daran.
+*Sicherheit → SSH-Sitzungen* listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×); dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
 
-1. *Sicherheit → Zugriffsprüfung* → **Überprüfung starten**. Die Werkbank liest aus Keycloak, wer in welcher Gruppe ist und welche Rolle hat: **Werkbank** (Gruppen und Rollen `werkbank-…`), **Bastion** (Oberflächen am vCenter-Bastion, Gruppen `/Bastion/…`), **Service-Portal** (übrige Gruppen und Rollen im gemeinsamen Realm) und **Keycloak** selbst (Adminrechte wie `realm-admin`, `manage-users`). Je Person steht eine Zeile mit allen Zugängen.
-2. Je Person **bleibt** oder **entziehen** ankreuzen, bei *entziehen* den Grund als Bemerkung eintragen. Gespeichert wird sofort, mit Name und Zeitpunkt. Der Filter *Offen* zeigt, was noch fehlt.
-3. **Abschließen**, sobald alle entschieden sind. Danach ist die Liste nicht mehr änderbar.
-4. **PDF / Drucken** erzeugt den Nachweis mit Ankreuzfeldern, Bemerkungen, den Rechten der Werkbank-Rollen (Seiten und Werkzeuge) und Unterschriftszeilen für Prüfer und Leitung.
+![SSH-Sitzungen](../screenshots/140-sicherheit-ssh-sitzungen.png)
 
-![Zugriffsüberprüfung](../screenshots/136-zugriffspruefung.png)
+![Aufzeichnung abspielen](../screenshots/89-ssh-aufzeichnung.png)
 
-Die Werkbank **ändert dabei nichts selbst**. Entzüge setzt ihr um: Werkbank-Zugänge und Oberflächen am vCenter-Bastion unter *Einstellungen → Nutzer*, Portal-Rollen im Portal bzw. in Keycloak. Die Liste ist eine Momentaufnahme beim Anlegen; jede Entscheidung steht im Protokoll (`access_review.*`).
+## RDP-Sitzungen und Aufzeichnungen
+
+*Sicherheit → RDP-Sitzungen* listet alle RDP-Sitzungen: wer, wann, auf welchem Server, mit welchem Konto und welchem Vault-Eintrag, Dauer, Größe der Aufzeichnung und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video; ein Klick in den Fortschrittsbalken springt an die Stelle. Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
+
+![RDP-Sitzungen](../screenshots/141-sicherheit-rdp-sitzungen.png)
+
+![RDP-Aufzeichnung abspielen](../screenshots/119-rdp-aufzeichnung.png)
+
+## Aufbewahrung der Aufzeichnungen
+
+Damit der Speicher nicht vollläuft, löscht die Werkbank alte Sitzungen samt Aufzeichnung **stündlich automatisch**. Der Kasten **Aufbewahrung** über den Listen *SSH-Sitzungen* und *RDP-Sitzungen* zeigt Anzahl, Größe und älteste Aufzeichnung sowie die Belegung aller Aufzeichnungen (SSH und RDP zusammen).
+
+![Aufbewahrung der Aufzeichnungen](../screenshots/160-aufzeichnungen-aufbewahrung.png)
+
+**Ändern** stellt ein:
+
+* **Aufbewahrung in Tagen**, getrennt für SSH und RDP (Standard 180). Ältere Sitzungen werden gelöscht.
+* **Speichergrenze** aller Aufzeichnungen in GB (Standard 20 GB, 0 = keine). Liegt die Summe darüber, löscht die Werkbank die **ältesten beendeten Sitzungen zuerst**, bis sie wieder darunter liegt. Laufende Sitzungen bleiben immer.
+
+**Jetzt aufräumen** führt den Löschlauf sofort aus. **Standard aus der Installation** setzt die Werte aus `.env` zurück. Jede Löschung und jede Änderung steht im **Protokoll** (`recording.purge`, `recording.retention.update`). Die Glocke meldet, wenn die Grenze erreicht wurde und Aufzeichnungen deshalb gelöscht wurden, und warnt ab 90 % Belegung.
+
+![Aufbewahrung ändern](../screenshots/161-aufzeichnungen-aufbewahrung-dialog.png)
 
 ::: note
-Die Überprüfung braucht die Nutzerverwaltung (Keycloak-Client `werkbank-admin-api`). Fehlt dem Client ein Recht, z. B. zum Lesen der Keycloak-Adminrollen, steht das als Hinweis über der Liste und im PDF.
+Gelöschte Aufzeichnungen geben ihren Platz in der Datenbank frei; PostgreSQL nutzt ihn für neue Daten wieder, die Datei auf der Platte schrumpft dabei aber nicht von selbst.
 :::
 
 # Lager
 
-Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headsets und Zubehör sowie die ausgegebenen Türtransponder. Es ist für Admins und für die Rolle **User-Help-Desk (UHD)** freigegeben. Der UHD sieht nur das Lager.
+Das Lager führt Laptops, Monitore, Dockingstationen, Tastaturen, Mäuse, Headsets und Zubehör sowie die ausgegebenen Türtransponder. Admins sehen es immer; nach der Installation ist es außerdem für den **User-Help-Desk (UHD)** zum Bearbeiten freigegeben. Andere Rollen bekommen es unter *Einstellungen → Rollen* (*Lager*: Lesen oder Bearbeiten).
 
 ![Lager – Bestand](../screenshots/31-lager-bestand.png)
 
@@ -1062,7 +1090,7 @@ Ein Klick öffnet die Person: was sie gerade hat (Gerät, seit wann, Ticket), Tr
 
 ![Sammelrücknahme mit einer Unterschrift](../screenshots/185-lager-sammelruecknahme.png)
 
-**Mit Konto verknüpfen:** Geräte, die vor dieser Funktion oder ohne Konto ausgegeben wurden, stehen nur unter dem Namen. Findet die Werkbank in Keycloak ein passendes Konto, schlägt sie es vor. *Verknüpfen* hängt alles, was unter diesem Namen gerade ausgegeben ist (Geräte und Transponder), an das Konto. Status und Ticket bleiben, im Journal steht eine *Korrektur* („Person mit Konto verknüpft“), im Transponder-Verlauf *Mit Konto verknüpft*. Frühere Buchungen unter dem Namen erscheinen danach weiter im Verlauf der Person.
+**Mit Konto verknüpfen:** Geräte, die ohne Konto ausgegeben wurden, stehen nur unter dem Namen. Findet die Werkbank in Keycloak ein passendes Konto, schlägt sie es vor. *Verknüpfen* hängt alles, was unter diesem Namen gerade ausgegeben ist (Geräte und Transponder), an das Konto. Status und Ticket bleiben, im Journal steht eine *Korrektur* („Person mit Konto verknüpft“), im Transponder-Verlauf *Mit Konto verknüpft*. Frühere Buchungen unter dem Namen erscheinen danach weiter im Verlauf der Person.
 
 ![Altbestand mit Konto verknüpfen](../screenshots/186-lager-person-verknuepfen.png)
 
@@ -1108,17 +1136,23 @@ Ein Klick auf eine Zeile öffnet den Transponder mit seinem **Verlauf** (wer, wa
 Die Werkbank ersetzt nicht die Schließanlagen-Software: Sie dokumentiert nur, wer welchen Transponder hat. Berechtigungen werden weiterhin im Schließsystem gesetzt und entzogen.
 :::
 
-## Ansicht für den User-Help-Desk
+# Werkzeuge
 
-Mitglieder der Gruppe `/Werkbank-UHD` sehen nach der Anmeldung eine eigene Startseite (Lagerstand, knappe Artikel, Benachrichtigungen, eigene Links), das Lager und ihre Links, dazu weitere Seiten, wenn sie unter *Einstellungen → Rollen* freigegeben sind. Vault, Protokoll und Einstellungen sind für sie gesperrt, auch direkt über die Schnittstelle. Werkzeuge sehen sie nur, wenn eine Admin-Person sie für den UHD freigegeben hat (Abschnitt „Berechtigungen je Rolle“).
+Unter **Werkzeuge** liegen die Helfer als Kacheln: zuerst die Werkzeuge mit eigener Seite (Dokumentation, Onboarding intern, Offboarding, Besprechungen, Anwesenheit & Vertretung), dann CSV-Ersteller, Whiteboard, Zertifikat auslesen und Firewall-Antrag. Admins sehen alle; andere Rollen nur, was für sie freigegeben ist.
 
-![UHD-Ansicht](../screenshots/36-uhd-ansicht.png)
+![Werkzeuge](../screenshots/14-werkzeuge.png)
 
-![Startseite für den UHD](../screenshots/40-startseite-uhd.png)
+## Berechtigungen je Rolle
 
-# Dokumentation
+Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll. Werkzeuge mit eigener Seite (**Dokumentation**, **Onboarding intern**, **Offboarding**, **Besprechungen**, **Anwesenheit & Vertretung**) stehen darunter mit *Aus*, *Lesen* oder *Bearbeiten*; das ist dieselbe Freigabe wie unter *Einstellungen → Rollen*.
 
-Unter **Werkzeuge → Dokumentation** liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
+![Werkzeug-Berechtigungen](../screenshots/203-werkzeuge-berechtigungen.png)
+
+Die festen Felder des CSV-Erstellers ändern nur Admins; andere Rollen sehen sie maskiert und erzeugen nur Dateien.
+
+## Dokumentation
+
+Unter **Werkzeuge → Dokumentation** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*) liegt die Dokumentation der IT: Konzepte (z. B. Informationssicherheitskonzept), Betriebs- und Notfallhandbücher, Verträge und Nachweise. Links stehen die **Ordner** (auch Unterordner), rechts die Dokumente mit Status, Einstufung und Schlagwörtern. Die Suche durchsucht Titel, Text, Schlagwörter und Dateinamen.
 
 ::: note
 **Keine Datei-Uploads.** Damit keine infizierten Dateien in die Werkbank gelangen, lassen sich in der Werkbank keine Dateien hochladen: weder in der Dokumentation (Datei ablegen, Bilder) noch in den Werkzeugen. Inhalte entstehen nur im Editor, Skizzen über *Zeichnen*. Einzige Ausnahme sind Zertifikate (.p12/.pfx) im Vault und unter *Einstellungen → Zertifikat*; sie werden nur geprüft und verschlüsselt abgelegt, nie ausgeführt oder im Browser geöffnet.
@@ -1129,6 +1163,43 @@ Unter **Werkzeuge → Dokumentation** liegt die Dokumentation der IT: Konzepte (
 **Seiten** werden direkt in der Werkbank mit einem **Texteditor wie Word** geschrieben. **Neue Seite** bietet Vorlagen mit fertiger Gliederung: *Serverdokumentation* (Steckbrief, Dienste, Netz, Zugänge, Datensicherung, Wartung, Wiederanlauf; mit Server-Auswahl werden Name, IP, Betriebssystem und Rolle vorausgefüllt), *Betriebshandbuch* (Aufgaben, Abläufe, Überwachung, Datensicherung, Ansprechpartner), *Störungsbericht* (Zeitleiste, Auswirkung, Ursache, Maßnahmen, Lehren), *Informationssicherheitskonzept* (BSI-Standard 200-2), *Notfallhandbuch* (BSI 200-4) oder leer.
 
 ![Vorlagen für neue Seiten](../screenshots/207-doku-vorlagen.png)
+
+![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
+
+### Seiten schreiben
+
+**Bearbeiten** öffnet den Editor. Er sieht aus wie eine Seite in Word, was Sie sehen, wird auch so gespeichert. Die Leiste oben bietet:
+
+* **Formatvorlage**: *Standard*, *Überschrift 1–4*, *Hinweis / Zitat*, *Befehl / Code*. Die Überschriften bilden das Inhaltsverzeichnis.
+* **Fett** (Strg+B), **Kursiv** (Strg+I), **Unterstrichen** (Strg+U), durchgestrichen, Code im Text, **Schriftfarbe** und **Texthervorhebung** (feste Farbpalette), *Formatierung entfernen*.
+* **Ausrichtung**: links, zentriert, rechts, Blocksatz (Strg+Umschalt+L/E/R/J).
+* **Aufzählung**, **Nummerierung**, **Checkliste**, Einzug mit Tab bzw. Umschalt+Tab.
+* **Link** (Strg+K), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
+* Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
+
+![Editor wie Word](../screenshots/92-doku-editor.png)
+
+![Tabelle bearbeiten](../screenshots/98-doku-tabelle.png)
+
+Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Bilder und Dateien** lassen sich weder über einen Knopf noch durch Ziehen oder aus der Zwischenablage einfügen (Schutz vor Schadsoftware); eingefügte Bilder aus Word oder Webseiten werden entfernt. Für Skizzen gibt es **Zeichnen** (siehe unten). Bilder in älteren Seiten bleiben erhalten. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (Freitext; vorgeschlagen werden *offen*, *intern*, *vertraulich* und alle schon verwendeten Einstufungen, z. B. „nur Admins“), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
+
+![Einstufung als Freitext](../screenshots/163-doku-einstufung-freitext.png)
+
+**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite (Größe *Klein* bis *Volle Breite*). Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
+
+![Zeichnen in der Doku](../screenshots/104-doku-zeichnen.png)
+
+::: warning
+Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten stehen im Protokoll, sobald die Einstufung etwas anderes als *offen* oder *intern* ist (z. B. *vertraulich*). Verschlusssachen gehören weiterhin nicht in die Werkbank.
+:::
+
+### Versionen, Freigabe und Überprüfung
+
+**Versionen und Freigabe:** Jede Änderung am Inhalt ist eine neue Version; alte Versionen lassen sich ansehen bzw. herunterladen. **Version N freigeben** markiert genau diese Version als freigegeben (mit Name und Datum). Wird eine freigegebene Seite danach geändert, ist die neue Version wieder **Entwurf**. Überholte Dokumente werden **als veraltet markiert** statt gelöscht. Ist das Datum *Nächste Überprüfung* erreicht, meldet die Glocke das Dokument; oben in der Liste steht die Zahl der fälligen Dokumente.
+
+![Seite mit Inhaltsverzeichnis](../screenshots/91-doku-seite.png)
+
+**Drucken / PDF** druckt eine Seite ohne Navigation; **Word** lädt die Seite als Word-Datei (.doc) herunter, die sich in Word oder LibreOffice weiterbearbeiten lässt (ältere Markdown-Seiten bis zur ersten Änderung als **Markdown**). Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
 
 **Verantwortlich und Prüfdatum:** Jede Seite hat eine **verantwortliche Person** (Auswahl aus den Konten oder freier Name) und ein **Prüfintervall** (z. B. alle 6 oder 12 Monate, oder keins). Vorlagen schlagen ein Intervall vor (Serverdoku, Betriebshandbuch, ISK jährlich, Notfallhandbuch halbjährlich). Rechts in der Seite stehen Verantwortliche, nächstes Prüfdatum, *Zuletzt geprüft* und die Liste der **Überprüfungen**.
 
@@ -1144,9 +1215,7 @@ Die Liste hat die Filter **Überprüfung in 30 Tagen** und **Ich bin verantwortl
 
 Früher abgelegte **Dateien** (PDF, Office usw.) bleiben in der Liste: Sie lassen sich weiter herunterladen (immer als Download, nie im Browser geöffnet), in den Eigenschaften umbenennen und von Admins löschen. Eine neue Version oder neue Dateien lassen sich nicht mehr hochladen; den Inhalt bei Bedarf als Seite neu anlegen.
 
-![Neue Seite mit Vorlage](../screenshots/93-doku-neue-seite.png)
-
-## Ordner für bestimmte Gruppen
+### Ordner für bestimmte Gruppen
 
 Admins können einzelne Ordner auf bestimmte Gruppen beschränken: Ordner anklicken, dann das **Schild** neben dem Ordner (*Wer darf den Ordner sehen?*). Zur Wahl stehen **Alle mit Zugriff auf die Dokumentation** oder **Nur bestimmte Gruppen** mit *User-Help-Desk*, *Abteilungsleitung* und *Extern*; ohne Haken sieht den Ordner nur, wer Admin ist. Admins sehen immer alles.
 
@@ -1158,7 +1227,7 @@ Die Beschränkung gilt für **alle Unterordner und Dokumente** darin. Ein beschr
 
 Wer kein Admin ist, aber die Dokumentation bearbeiten darf, kann Dokumente und Ordner nur dorthin verschieben, wo höchstens dieselben Gruppen Zugriff haben; so wird nichts aus Versehen für mehr Leute sichtbar. Jede Änderung der Ordnerrechte steht im Protokoll (*doc.folder.access*, vorher/nachher).
 
-## Mitgelieferte Dokumentation
+### Mitgelieferte Dokumentation
 
 Der Ordner **Werkbank-Dokumentation** füllt sich von selbst: Beim Start spielt die Werkbank das **Benutzerhandbuch**, die **Installationsanleitung** und die Konzepte (**Informationssicherheits-**, **Datenschutz-**, **Betriebs-**, **Krypto-** sowie **Rollen- und Berechtigungskonzept**) in der Fassung ein, die zum installierten Stand gehört. Sie tragen den Chip **Mitgeliefert**, sind freigegeben und haben die Einstufung aus ihrem Dokumentkopf (ISK und Kryptokonzept *vertraulich*, die übrigen *intern*).
 
@@ -1172,184 +1241,7 @@ Bringt ein Update eine geänderte Fassung, entsteht automatisch eine **neue Vers
 Eigene Änderungen an einem mitgelieferten Dokument sind möglich, werden aber mit der nächsten geänderten Fassung als neue Version überschrieben. Dauerhafte Änderungen gehören in `docs/src` im Repository. Ein gelöschtes mitgeliefertes Dokument wird beim nächsten Start wieder angelegt; in einen anderen Ordner verschoben bleibt es dort.
 :::
 
-
-**Schreiben:** **Bearbeiten** öffnet den Editor. Er sieht aus wie eine Seite in Word, was Sie sehen, wird auch so gespeichert. Die Leiste oben bietet:
-
-* **Formatvorlage**: *Standard*, *Überschrift 1–4*, *Hinweis / Zitat*, *Befehl / Code*. Die Überschriften bilden das Inhaltsverzeichnis.
-* **Fett** (Strg+B), **Kursiv** (Strg+I), **Unterstrichen** (Strg+U), durchgestrichen, Code im Text, **Schriftfarbe** und **Texthervorhebung** (feste Farbpalette), *Formatierung entfernen*.
-* **Ausrichtung**: links, zentriert, rechts, Blocksatz (Strg+Umschalt+L/E/R/J).
-* **Aufzählung**, **Nummerierung**, **Checkliste**, Einzug mit Tab bzw. Umschalt+Tab.
-* **Link** (Strg+K), **Tabelle** (Größe im Raster wählen; in einer Tabelle: Zeilen/Spalten einfügen und löschen, Kopfzeile, Zellen verbinden) und **Trennlinie**.
-* Rückgängig/Wiederholen (Strg+Z / Strg+Y). Unten stehen Wörter und Zeichen.
-
-Text aus Word, Outlook oder Webseiten kann mit Formatierung eingefügt werden; was der Editor nicht kennt (z. B. Schriftarten), fällt weg. **Bilder und Dateien** lassen sich weder über einen Knopf noch durch Ziehen oder aus der Zwischenablage einfügen (Schutz vor Schadsoftware); eingefügte Bilder aus Word oder Webseiten werden entfernt. Für Skizzen gibt es **Zeichnen** (siehe unten). Bilder in älteren Seiten bleiben erhalten. **Strg+S** speichert. Ältere Seiten, die noch in Markdown geschrieben waren, öffnet der Editor automatisch formatiert und speichert sie ab dann als formatierten Text. **Eigenschaften** (eigener Knopf neben *Bearbeiten*, ohne den Text zu öffnen): Titel, Ordner, Einstufung (Freitext; vorgeschlagen werden *offen*, *intern*, *vertraulich* und alle schon verwendeten Einstufungen, z. B. „nur Admins“), Verantwortlich, nächste Überprüfung und Schlagwörter. Die Einstufung steht auch rechts neben dem Dokument. Eine kurze Änderungsnotiz erscheint in den Versionen.
-
-![Einstufung als Freitext](../screenshots/163-doku-einstufung-freitext.png)
-
-**Zeichnen und Whiteboard:** Der Stift in der Leiste öffnet eine **Zeichenfläche** mit den Werkzeugen des Whiteboards (Stift, Linie, Pfeil, Rechteck, Ellipse, Text, Radierer, Farben, Strichstärke, Rückgängig) – mit Maus, Finger oder Stift. **Vom Whiteboard übernehmen** holt eine Tafel als Kopie in die Zeichenfläche, wo sie ergänzt werden kann (die Tafel selbst bleibt unverändert). **Einfügen** setzt die Zeichnung als Bild in die Seite (Größe *Klein* bis *Volle Breite*). Ist eine Zeichnung im Text markiert, heißt der Knopf **Zeichnung bearbeiten** und öffnet sie wieder zum Weiterzeichnen.
-
-![Zeichnen in der Doku](../screenshots/104-doku-zeichnen.png)
-
-![Editor wie Word](../screenshots/92-doku-editor.png)
-
-![Tabelle bearbeiten](../screenshots/98-doku-tabelle.png)
-
-**Versionen und Freigabe:** Jede Änderung am Inhalt ist eine neue Version; alte Versionen lassen sich ansehen bzw. herunterladen. **Version N freigeben** markiert genau diese Version als freigegeben (mit Name und Datum). Wird eine freigegebene Seite danach geändert, ist die neue Version wieder **Entwurf**. Überholte Dokumente werden **als veraltet markiert** statt gelöscht. Ist das Datum *Nächste Überprüfung* erreicht, meldet die Glocke das Dokument; oben in der Liste steht die Zahl der fälligen Dokumente.
-
-![Seite mit Inhaltsverzeichnis](../screenshots/91-doku-seite.png)
-
-**Drucken / PDF** druckt eine Seite ohne Navigation; **Word** lädt die Seite als Word-Datei (.doc) herunter, die sich in Word oder LibreOffice weiterbearbeiten lässt (ältere Markdown-Seiten bis zur ersten Änderung als **Markdown**). Löschen dürfen nur Admins. Wer die Dokumentation sieht oder bearbeitet, legen Admins unter *Einstellungen → Rollen* fest (Seite *Dokumentation*).
-
-::: warning
-Keine Kennwörter in Dokumente schreiben – dafür ist der Vault da. Dokumente liegen nicht verschlüsselt wie der Vault in der Datenbank. Abrufe von Dokumenten stehen im Protokoll, sobald die Einstufung etwas anderes als *offen* oder *intern* ist (z. B. *vertraulich*). Verschlusssachen gehören weiterhin nicht in die Werkbank.
-:::
-
-# Links
-
-Unter **Links** gibt es zwei Reiter: **Abteilung** mit den gemeinsamen Links für alle und **Meine Links** mit den persönlichen.
-
-## Abteilungs-Links
-
-Die Abteilungs-Links sehen **alle** Personen mit Zugang zur Werkbank (Admins, User-Help-Desk, Abteilungsleitung) gleich, auf der Seite *Links* und oben auf der Startseite. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
-
-![Abteilungs-Links](../screenshots/101-links-abteilung.png)
-
-## Meine Links
-
-Unter **Meine Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberflächen von Firewall, Switches und Hypervisor, Wiki, Herstellerportale. So braucht es keine Browser-Favoriten, und die Sammlung ist an jedem Rechner gleich.
-
-![Meine Links](../screenshots/42-meine-links.png)
-
-* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Kategorie (z. B. *Netzwerk* oder *Abteilung → Admins*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
-* Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
-* Die Links unter *Meine Links* sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
-
-![Link anlegen](../screenshots/43-link-anlegen.png)
-
-## Kategorien, Unterkategorien und Farben
-
-Links lassen sich in **Kategorien** und eine Ebene **Unterkategorien** ordnen, z. B. *Abteilung* mit den Unterkategorien *Admins* und *UHD*. Das gilt für *Meine Links* (eigene Kategorien, nur für das eigene Konto) und für die *Abteilungs-Links* (gemeinsame Kategorien, nur Admins ändern sie; jede Änderung steht im Protokoll).
-
-![Abteilungs-Links mit Unterkategorien (dunkel)](../screenshots/115-links-abteilung-dunkel.png)
-
-* **Kategorien** (Knopf oben rechts) zeigt alle Kategorien als Baum: Pfeile ändern die Reihenfolge, das Ordner-Symbol legt eine Unterkategorie an, der Stift öffnet Name, Farbe und Ebene. *Kategorie anlegen* legt eine neue oberste Kategorie an.
-* Am Kopf jeder Kategorie: **Link hier hinzufügen** (Kategorie ist vorgewählt), **Unterkategorie anlegen** und **Farbe/Name** (Paletten-Symbol).
-* **Farbe**: *Auto* wählt wie bisher einen Farbton aus dem Namen; dazu sechs Farbtöne des Designs, die sich hell/dunkel anpassen, elf feste Farben und *Eigene* mit freiem Farbwähler. Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie. Die Farbe gilt für Überschrift, Symbol und Rahmen der Kacheln, auch auf der Startseite.
-* **Liegt in** verschiebt eine Kategorie unter eine andere oder zurück auf die oberste Ebene. Eine Kategorie mit eigenen Unterkategorien bleibt oben (nur zwei Ebenen).
-* Im Link-Fenster legt **Neue Kategorie …** direkt eine Kategorie an und wählt sie für den Link aus.
-* **Löschen** einer Kategorie löscht keine Links: Links einer Unterkategorie wandern in die Oberkategorie, Links einer obersten Kategorie (samt ihrer Unterkategorien) nach *Ohne Kategorie*.
-
-![Kategorie bearbeiten: Farbe wählen](../screenshots/113-link-kategorie-farbe.png)
-
-![Kategorien sortieren](../screenshots/114-link-kategorien.png)
-
-Beim Update auf diese Version werden die bisherigen Gruppen automatisch zu Kategorien (Farbe *Auto*, also wie vorher); kein Link geht verloren.
-
-::: warning
-Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Vault.
-:::
-
-# Werkzeuge
-
-![Werkzeuge](../screenshots/14-werkzeuge.png)
-
-## CSV-Ersteller
-
-Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Import-Datei für das Card-Management-Tool.
-
-1. **Feste Felder** (einmalig): die Werte, die hinter jeder E-Mail-Adresse stehen, z. B. Profil, Laufzeit und Sperrkennwort. Sie werden in der Werkbank gespeichert, nicht im Programmcode.
-2. **Adressliste importieren:** den Inhalt der bisherigen CSV-Datei mit den Spalten `Name` und `Email` (Semikolon-getrennt) als Text einfügen (Datei z. B. im Editor öffnen, alles markieren, kopieren). Eine Datei kann nicht gewählt werden. *Ergänzen* fügt neue Adressen hinzu und aktualisiert vorhandene, *Komplette Liste ersetzen* tauscht die Liste aus.
-3. **Postfächer auswählen:** suchen und anhaken.
-4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
-
-![CSV-Ersteller](../screenshots/15-csv-ersteller.png)
-
-## Weitere Werkzeuge
-
-| Werkzeug | Zweck |
-|---|---|
-| **Zertifikat auslesen** | PEM-Zertifikat oder Kette einfügen: Betreff, Aussteller, SAN, Laufzeit, SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt. |
-| **Firewall-Antrag** | Regelwerksantrag für das Sicherheits-Gateway (ZSAN) per Formular ausfüllen, Download als Original-Excelvorlage (siehe unten). |
-
-![Zertifikat auslesen](../screenshots/20-zertifikat-auslesen.png)
-
-Ein zufälliges Kennwort für einen neuen Vault-Eintrag erzeugt der Knopf *Erzeugen* neben dem Kennwortfeld im Vault-Formular (24 Zeichen, nur im Browser).
-
-## Firewall-Antrag (nH-Secure)
-
-Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Heruntergeladen wird **die Original-Vorlage**: alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser; der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
-
-| Abschnitt | Was eintragen |
-|---|---|
-| **Deckblatt** | Datum, Genehmiger der Stufe I (Name, Vorname, Telefon, E-Mail, SAP-Personalnummer 8-stellig, OrgBereich), HNR und Liegenschaft, Strukturreform ja/nein, Ansprechpartner vor Ort (Haken *wie Genehmiger* übernimmt dessen Angaben), Funktionspostfach, Bemerkung. Die Beispielwerte der Vorlage (*Bernd Beispiel* …) werden überschrieben. |
-| **Standard-Dienste** | Nur bei Änderungen: je Dienst *wird benötigt / wird nicht mehr benötigt* bzw. *ist vorhanden / ist nicht (mehr) vorhanden*, dazu nH-Secure-Kontext/VLAN und – wo nicht BWI zuständig ist – der Standort der Server. Dann ist die *Beschreibung der Änderung* Pflicht. |
-| **Weitere Freischaltungen** | Antragsteller (leer = angemeldete Person), Funktionspostfach (leer = wie Deckblatt), Regeln mit Aktion, Source, Source-Port (Vorgabe `> 1024`), Destination, Port, Protokoll (TCP/UDP/ICMP/IPSec oder anderes), Anwendung, Laufzeit (*1 Jahr* oder Datum, höchstens 1 Jahr) und Bemerkung. **Aus Excel einfügen** übernimmt kopierte Zeilen (Tabulator oder Semikolon). Mehr als 26 Regeln: die Zeilen werden so eingefügt, wie es die Vorlage verlangt. |
-| **Deny-Regeln** | Hosts/Netze, die ihren Sicherheitskontext nicht verlassen dürfen; Ziel Kontext, Host/Netz, `WANBw` oder `any`. |
-| **Freigabe IT-Sicherheit** | Ja / nein / keine Angaben, bei *Ja* Datum, Telefon, Name und Dienststelle des ISB. |
-
-Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt.
-
-![Firewall-Antrag: Deckblatt](../screenshots/111-firewall-antrag.png)
-
-![Firewall-Antrag: Freischaltungen](../screenshots/112-firewall-antrag-regeln.png)
-
-## Whiteboard
-
-Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für Netzpläne, Abläufe, Störungsanalysen oder Besprechungen.
-
-![Whiteboard – Übersicht der Tafeln](../screenshots/66-whiteboard-uebersicht.png)
-
-1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste.
-2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
-3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
-4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
-5. **Icons einfügen**: Werkzeug *Icon einfügen* (Taste I) öffnet die Auswahl mit denselben Symbolen wie in der Werkbank, sortiert nach *Server & Netz*, *Geräte*, *Systeme*, *Sicherheit*, *Personen*, *Markierungen* und *Dateien* und mit Suche. Icon wählen, auf die Tafel tippen. Farbe und Strichstärke gelten wie beim Zeichnen; bei ausgewähltem Icon ändern **S/M/L** die Größe. Ideal für Netzpläne.
-6. **Export** als SVG oder PNG, z. B. für die Doku oder ein Ticket.
-7. **Dunkle Tafel** (Mond-Symbol): dunkler Hintergrund, helle Zeichnung. Farben werden nur in der Anzeige umgerechnet; die anderen sehen die Tafel weiter in ihrer eigenen Einstellung. Der Export nutzt die gewählte Ansicht. Standard ist das Farbschema der Werkbank.
-
-![Whiteboard mit Netzplan](../screenshots/67-whiteboard.png)
-
-Änderungen der anderen erscheinen nach etwa einer Sekunde, ihre Mauszeiger mit Namen ebenfalls. Oben rechts steht, wer gerade auf der Tafel ist. Der Name der Tafel lässt sich oben direkt ändern.
-
-![Notizzettel schreiben](../screenshots/68-whiteboard-zeichnen.png)
-
-![Icons einfügen](../screenshots/94-whiteboard-icons.png)
-
-::: warning
-Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
-:::
-
-![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
-
-**Tablet:** Mit einem Finger zeichnen, mit **zwei Fingern** verschieben und zoomen. **Doppeltipp** auf einen Text oder Notizzettel bearbeitet ihn (Auswahlwerkzeug). Knöpfe sind groß genug für die Fingerbedienung.
-
-![Whiteboard am Tablet](../screenshots/77-tablet-whiteboard.png)
-
-![Whiteboard am Handy](../screenshots/72-mobil-whiteboard.png){width=40%}
-
-## Berechtigungen je Rolle
-
-Admins legen unter *Werkzeuge → Berechtigungen* fest, welche Werkzeuge der **User-Help-Desk**, die **Abteilungsleiter** und **Externe** nutzen dürfen. Ohne Haken sieht die Rolle das Werkzeug nicht (Admins haben immer alle). Die Änderung gilt nach spätestens 15 Sekunden und steht im Protokoll. Werkzeuge mit eigener Seite (**Dokumentation**, **Onboarding intern**, **Offboarding**, **Besprechungen**, **Anwesenheit & Vertretung**) stehen darunter mit *Aus*, *Lesen* oder *Bearbeiten*; das ist dieselbe Freigabe wie unter *Einstellungen → Rollen*.
-
-![Werkzeug-Berechtigungen](../screenshots/203-werkzeuge-berechtigungen.png)
-
-![Werkzeug-Berechtigungen](../screenshots/69-werkzeug-berechtigungen.png)
-
-Die festen Felder des CSV-Erstellers ändern nur Admins; andere Rollen sehen sie maskiert und erzeugen nur Dateien.
-
-## Ansicht für Abteilungsleiter
-
-Mitglieder der Gruppe `/Werkbank-Abteilungsleiter` sehen eine eigene Startseite mit ihren freigegebenen Werkzeugen, Benachrichtigungen und eigenen Links, außerdem den Werkzeugkasten und die Seiten, die unter *Einstellungen → Rollen* freigegeben sind. Vault, Protokoll und Einstellungen sind für sie immer gesperrt – auch direkt über die Schnittstelle.
-
-Ist eine Seite nur **lesend** freigegeben, fehlen dort alle Knöpfe zum Anlegen, Ändern und Löschen, und oben steht *Nur lesend freigegeben*.
-
-![Abteilungsleiter: Uptime nur lesend](../screenshots/75-abteilungsleiter-uptime-lesen.png)
-
-![Startseite für Abteilungsleiter](../screenshots/70-abteilungsleiter-start.png)
-
-![Werkzeuge für Abteilungsleiter](../screenshots/71-abteilungsleiter-werkzeuge.png)
-
-# Onboarding intern
+## Onboarding intern
 
 Unter **Werkzeuge → Onboarding intern** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*) laufen die Einarbeitungen neuer Kolleginnen und Kollegen als **Ablauf zum Abhaken**: für **Admins**, den **User-Help-Desk** und die **Abteilungsleitung** je eine eigene Vorlage. Die Schritte sind in vier Phasen gegliedert: *Vor dem ersten Tag*, *Erster Tag*, *Erste Woche*, *Erster Monat*. Jeder Schritt sagt, **wer** zuständig ist (*IT*, *Neue Person*, *Pate/Patin*, *Führungskraft*) und führt bei Bedarf mit **Öffnen** direkt auf die passende Seite der Werkbank (z. B. Transponder ausgeben).
 
@@ -1369,7 +1261,7 @@ Die Übersicht zeigt je Person den Fortschritt als Ring, den Stand je Phase und 
 
 ![Onboarding-Vorlagen](../screenshots/108-onboarding-vorlagen.png)
 
-# Offboarding
+## Offboarding
 
 Unter **Werkzeuge → Offboarding** (Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen*, Standard *Aus*) wird der **Austritt** einer Person abgearbeitet: das Gegenstück zum Onboarding. Ein Offboarding hat zwei Teile:
 
@@ -1409,9 +1301,9 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 
 **Aufbewahrung:** Abgeschlossene und abgebrochene Offboardings löscht die Werkbank **400 Tage** nach dem Abschluss selbst. Löschen von Hand bleibt Admins vorbehalten.
 
-# Besprechungen
+## Besprechungen
 
-Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe; Die Kachel erscheint unter *Werkzeuge*, sobald die Rolle die Seite hat; Admins geben sie unter *Werkzeuge → Berechtigungen* oder *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten).
+Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenheitsliste**, Tagesordnung, **Beschlüsse**, **Aufgaben** und **Informationen**, dazu freie Notizen. Aufgaben gehen per Knopf **direkt ins Kanban** (Seite *Aufgaben*). Gedacht für die Abteilungsleitung und wiederkehrende Runden wie den Jour fixe. Die Kachel erscheint unter *Werkzeuge*, sobald die Rolle die Seite hat; Admins geben sie unter *Werkzeuge → Berechtigungen* oder *Einstellungen → Rollen* frei (*Besprechungen*: Lesen oder Bearbeiten).
 
 ![Werkzeuge der Abteilungsleitung: Besprechungen und Anwesenheit als Kacheln](../screenshots/199-werkzeuge-abteilungsleitung.png)
 
@@ -1441,7 +1333,7 @@ Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenh
 
 Die Suche oben findet Titel, Notizen, Punkte und Teilnehmende; die Chips filtern nach Reihe, rechts nach *Entwurf* und *Abgeschlossen*.
 
-# Anwesenheit & Vertretung
+## Anwesenheit & Vertretung
 
 Unter **Werkzeuge → Anwesenheit & Vertretung** steht, **wer da ist, wer wen vertritt und wer Rufbereitschaft hat**. Freigabe unter *Einstellungen → Rollen* (*Anwesenheit & Vertretung*: Lesen oder Bearbeiten).
 
@@ -1485,7 +1377,121 @@ Ausgefallene oder einzeln geänderte Tage stehen im selben Fenster unter *Ab die
 * **Heute anwesend** richtet sich nur nach den Einträgen: Feiertage kennt die Werkbank nicht, am Wochenende steht ein Hinweis dabei.
 * Einträge werden **400 Tage nach ihrem Ende** automatisch gelöscht. Bei laufenden Reihen verschwinden Termine, die länger als 400 Tage zurückliegen.
 
-![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)
+![Anwesenheit im dunklen Modus](../screenshots/198-anwesenheit-dunkel.png)
+
+## CSV-Ersteller
+
+Der CSV-Ersteller ersetzt das bisherige PowerShell-Skript zur Erstellung der Import-Datei für das Card-Management-Tool.
+
+1. **Feste Felder** (einmalig): die Werte, die hinter jeder E-Mail-Adresse stehen, z. B. Profil, Laufzeit und Sperrkennwort. Sie werden in der Werkbank gespeichert, nicht im Programmcode.
+2. **Adressliste importieren:** den Inhalt der bisherigen CSV-Datei mit den Spalten `Name` und `Email` (Semikolon-getrennt) als Text einfügen (Datei z. B. im Editor öffnen, alles markieren, kopieren). Eine Datei kann nicht gewählt werden. *Ergänzen* fügt neue Adressen hinzu und aktualisiert vorhandene, *Komplette Liste ersetzen* tauscht die Liste aus.
+3. **Postfächer auswählen:** suchen und anhaken.
+4. **CSV erstellen:** Die Datei `JJJJMMTT-HHMMSS.csv` wird heruntergeladen. Jede Zeile hat das Format `email;Feld1;Feld2;…`, kodiert in UTF-8 ohne BOM, mit Windows-Zeilenenden.
+
+![CSV-Ersteller](../screenshots/15-csv-ersteller.png)
+
+## Whiteboard
+
+Eine digitale Tafel, an der mehrere Personen **gleichzeitig** arbeiten – für Netzpläne, Abläufe, Störungsanalysen oder Besprechungen.
+
+![Whiteboard – Übersicht der Tafeln](../screenshots/66-whiteboard-uebersicht.png)
+
+1. *Werkzeuge → Whiteboard* öffnen, **Neues Whiteboard** wählen und einen Namen vergeben. Alle mit Zugriff auf das Whiteboard sehen die Tafel in der Liste.
+2. Werkzeug in der Leiste wählen: **Auswählen/Verschieben**, **Hand** (Ansicht verschieben), **Stift**, **Linie**, **Pfeil**, **Rechteck**, **Ellipse**, **Text**, **Notizzettel** und **Radierer**. Farbe und Strichstärke darunter.
+3. Text und Notizzettel: an die gewünschte Stelle klicken und schreiben; Klick daneben beendet die Eingabe. Doppelklick auf einen vorhandenen Text ändert ihn.
+4. Mit dem Mausrad zoomen, mit der Hand-Taste oder gedrückter Leertaste die Ansicht verschieben. **Rückgängig/Wiederholen** wirkt auf die eigenen Schritte.
+5. **Icons einfügen**: Werkzeug *Icon einfügen* (Taste I) öffnet die Auswahl mit denselben Symbolen wie in der Werkbank, sortiert nach *Server & Netz*, *Geräte*, *Systeme*, *Sicherheit*, *Personen*, *Markierungen* und *Dateien* und mit Suche. Icon wählen, auf die Tafel tippen. Farbe und Strichstärke gelten wie beim Zeichnen; bei ausgewähltem Icon ändern **S/M/L** die Größe. Ideal für Netzpläne.
+6. **Export** als SVG oder PNG, z. B. für die Doku oder ein Ticket.
+7. **Dunkle Tafel** (Mond-Symbol): dunkler Hintergrund, helle Zeichnung. Farben werden nur in der Anzeige umgerechnet; die anderen sehen die Tafel weiter in ihrer eigenen Einstellung. Der Export nutzt die gewählte Ansicht. Standard ist das Farbschema der Werkbank.
+
+![Whiteboard mit Netzplan](../screenshots/67-whiteboard.png)
+
+Änderungen der anderen erscheinen nach etwa einer Sekunde, ihre Mauszeiger mit Namen ebenfalls. Oben rechts steht, wer gerade auf der Tafel ist. Der Name der Tafel lässt sich oben direkt ändern.
+
+![Notizzettel schreiben](../screenshots/68-whiteboard-zeichnen.png)
+
+![Icons einfügen](../screenshots/94-whiteboard-icons.png)
+
+::: warning
+Keine Kennwörter oder personenbezogenen Daten auf die Tafel schreiben – Inhalte sind nicht verschlüsselt wie der Vault und für alle mit Whiteboard-Zugriff sichtbar. Löschen darf eine Tafel nur, wer sie angelegt hat, oder eine Admin-Person; Anlegen, Umbenennen und Löschen stehen im Protokoll, einzelne Striche nicht.
+:::
+
+![Whiteboard dunkel](../screenshots/76-whiteboard-dunkel.png)
+
+**Tablet:** Mit einem Finger zeichnen, mit **zwei Fingern** verschieben und zoomen. **Doppeltipp** auf einen Text oder Notizzettel bearbeitet ihn (Auswahlwerkzeug). Knöpfe sind groß genug für die Fingerbedienung.
+
+![Whiteboard am Tablet](../screenshots/77-tablet-whiteboard.png)
+
+![Whiteboard am Handy](../screenshots/72-mobil-whiteboard.png){width=40%}
+
+## Zertifikat auslesen
+
+PEM-Zertifikat oder Kette einfügen; das Werkzeug zeigt Betreff, Aussteller, SAN, Laufzeit und SHA-256-Fingerabdruck. Private Schlüssel werden abgelehnt.
+
+![Zertifikat auslesen](../screenshots/20-zertifikat-auslesen.png)
+
+Ein zufälliges Kennwort für einen neuen Vault-Eintrag erzeugt der Knopf *Erzeugen* neben dem Kennwortfeld im Vault-Formular (24 Zeichen, nur im Browser).
+
+## Firewall-Antrag (nH-Secure)
+
+Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Heruntergeladen wird **die Original-Vorlage**: alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser; der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
+
+| Abschnitt | Was eintragen |
+|---|---|
+| **Deckblatt** | Datum, Genehmiger der Stufe I (Name, Vorname, Telefon, E-Mail, SAP-Personalnummer 8-stellig, OrgBereich), HNR und Liegenschaft, Strukturreform ja/nein, Ansprechpartner vor Ort (Haken *wie Genehmiger* übernimmt dessen Angaben), Funktionspostfach, Bemerkung. Die Beispielwerte der Vorlage (*Bernd Beispiel* …) werden überschrieben. |
+| **Standard-Dienste** | Nur bei Änderungen: je Dienst *wird benötigt / wird nicht mehr benötigt* bzw. *ist vorhanden / ist nicht (mehr) vorhanden*, dazu nH-Secure-Kontext/VLAN und – wo nicht BWI zuständig ist – der Standort der Server. Dann ist die *Beschreibung der Änderung* Pflicht. |
+| **Weitere Freischaltungen** | Antragsteller (leer = angemeldete Person), Funktionspostfach (leer = wie Deckblatt), Regeln mit Aktion, Source, Source-Port (Vorgabe `> 1024`), Destination, Port, Protokoll (TCP/UDP/ICMP/IPSec oder anderes), Anwendung, Laufzeit (*1 Jahr* oder Datum, höchstens 1 Jahr) und Bemerkung. **Aus Excel einfügen** übernimmt kopierte Zeilen (Tabulator oder Semikolon). Mehr als 26 Regeln: die Zeilen werden so eingefügt, wie es die Vorlage verlangt. |
+| **Deny-Regeln** | Hosts/Netze, die ihren Sicherheitskontext nicht verlassen dürfen; Ziel Kontext, Host/Netz, `WANBw` oder `any`. |
+| **Freigabe IT-Sicherheit** | Ja / nein / keine Angaben, bei *Ja* Datum, Telefon, Name und Dienststelle des ISB. |
+
+Die Werkbank prüft Pflichtfelder (*) und Adressen: IPv4 **immer mit Maske** (z. B. `10.1.17.4/32`), die Netzadresse muss zur Maske passen. Fehlt etwas, kommt vor dem Download ein Hinweis; *Trotzdem herunterladen* geht, z. B. wenn der ISB die Freigabe selbst einträgt.
+
+![Firewall-Antrag: Deckblatt](../screenshots/111-firewall-antrag.png)
+
+![Firewall-Antrag: Freischaltungen](../screenshots/112-firewall-antrag-regeln.png)
+
+# Links
+
+Unter **Links** gibt es zwei Reiter: **Abteilung** mit den gemeinsamen Links für alle und **Meine Links** mit den persönlichen.
+
+## Abteilungs-Links
+
+Die Abteilungs-Links sehen Admins, User-Help-Desk und Abteilungsleitung gleich (Externe sehen sie nicht), auf der Seite *Links* und oben auf der Startseite. Typisch: Microsoft-365-Admin, Firewall, vCenter, Backup-Konsole, Ticketsystem, Herstellerportale. Nur **Admins** pflegen sie (anlegen, ändern, löschen); jede Änderung steht im Protokoll. Für alle anderen ist die Liste nur lesbar.
+
+![Abteilungs-Links](../screenshots/101-links-abteilung.png)
+
+## Meine Links
+
+Unter **Meine Links** legt jede Person ihre häufig genutzten Seiten ab: Admin-Oberflächen von Firewall, Switches und Hypervisor, Wiki, Herstellerportale. So braucht es keine Browser-Favoriten, und die Sammlung ist an jedem Rechner gleich.
+
+![Meine Links](../screenshots/42-meine-links.png)
+
+* **Link hinzufügen**: Titel, Adresse (`http://` oder `https://`), Kategorie (z. B. *Netzwerk* oder *Abteilung → Admins*), eine Notiz und ein **Symbol** aus den Symbolen der Werkbank (Suche auf Englisch, z. B. *server*, *mail*, *lock*). Ohne Symbol zeigt die Kachel den Anfangsbuchstaben. Das gilt genauso für Abteilungs-Links.
+* Links öffnen sich in einem neuen Tab. Zum Bearbeiten oder Löschen auf den Stift an der Kachel klicken.
+* Die Links unter *Meine Links* sind **persönlich**: Niemand sonst sieht sie, auch keine Admins über die Oberfläche.
+
+![Link anlegen](../screenshots/43-link-anlegen.png)
+
+## Kategorien, Unterkategorien und Farben
+
+Links lassen sich in **Kategorien** und eine Ebene **Unterkategorien** ordnen, z. B. *Abteilung* mit den Unterkategorien *Admins* und *UHD*. Das gilt für *Meine Links* (eigene Kategorien, nur für das eigene Konto) und für die *Abteilungs-Links* (gemeinsame Kategorien, nur Admins ändern sie; jede Änderung steht im Protokoll).
+
+![Abteilungs-Links mit Unterkategorien (dunkel)](../screenshots/115-links-abteilung-dunkel.png)
+
+* **Kategorien** (Knopf oben rechts) zeigt alle Kategorien als Baum: Pfeile ändern die Reihenfolge, das Ordner-Symbol legt eine Unterkategorie an, der Stift öffnet Name, Farbe und Ebene. *Kategorie anlegen* legt eine neue oberste Kategorie an.
+* Am Kopf jeder Kategorie: **Link hier hinzufügen** (Kategorie ist vorgewählt), **Unterkategorie anlegen** und **Farbe/Name** (Paletten-Symbol).
+* **Farbe**: *Auto* wählt einen Farbton aus dem Namen; dazu sechs Farbtöne des Designs, die sich hell/dunkel anpassen, elf feste Farben und *Eigene* mit freiem Farbwähler. Unterkategorien ohne eigene Farbe übernehmen die Farbe der Oberkategorie. Die Farbe gilt für Überschrift, Symbol und Rahmen der Kacheln, auch auf der Startseite.
+* **Liegt in** verschiebt eine Kategorie unter eine andere oder zurück auf die oberste Ebene. Eine Kategorie mit eigenen Unterkategorien bleibt oben (nur zwei Ebenen).
+* Im Link-Fenster legt **Neue Kategorie …** direkt eine Kategorie an und wählt sie für den Link aus.
+* **Löschen** einer Kategorie löscht keine Links: Links einer Unterkategorie wandern in die Oberkategorie, Links einer obersten Kategorie (samt ihrer Unterkategorien) nach *Ohne Kategorie*.
+
+![Kategorie bearbeiten: Farbe wählen](../screenshots/113-link-kategorie-farbe.png)
+
+![Kategorien sortieren](../screenshots/114-link-kategorien.png)
+
+::: warning
+Keine Zugangsdaten in Adresse oder Notiz speichern. Adressen mit Benutzername/Kennwort (`https://user:pw@…`) lehnt die Werkbank ab; Kennwörter gehören in den Vault.
+:::
 
 # Einstellungen
 
@@ -1511,19 +1517,19 @@ Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hie
 
 ### Oberflächen am vCenter-Bastion
 
-Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier je Person fest, für ganze Rollen unter *Einstellungen → Rollen* (Abschnitt *Infrastruktur je Rolle*):
+Das vCenter und weitere Weboberflächen des Management-Netzes (z. B. IBM Storage Protect, Proxy) sind nur über den **vCenter-Bastion** erreichbar. Wer hineindarf, legen Admins hier je Person fest, für ganze Rollen unter *Einstellungen → Rollen* (Abschnitt *Bastion*):
 
 1. *Einstellungen → Nutzer*, in der Zeile der Person die Spalte der Oberfläche anhaken und bestätigen. Die Person braucht einen Werkbank-Zugang; am eigenen Konto geht es nicht, das übernimmt eine andere Admin-Person.
-2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) unter **Infrastruktur** im Menü. Ein Klick auf die Kachel öffnet sie in einem **neuen Tab**.
+2. Die Person sieht die Oberfläche spätestens nach einer Minute (Seite neu laden) unter **Bastion** im Menü. Ein Klick auf die Kachel öffnet sie in einem **neuen Tab**.
 3. Am Bastion meldet sie sich mit Kennwort und zweitem Faktor an, danach im vCenter selbst wie gewohnt.
 
 Steht unter einem Häkchen *über Rolle*, kommt die Oberfläche über die Rolle der Person und lässt sich nur dort abschalten.
 
-Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt *Infrastruktur* oder die Kachel oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
+Häkchen entfernen entzieht genau diese Oberfläche und beendet die Sitzungen. *Kein Zugang* zur Werkbank entzieht alle Oberflächen. Fehlt der Menüpunkt *Bastion* oder die Kachel oder erscheint „Kein Zugang zu dieser Oberfläche“, fehlt das Häkchen.
 
 ### Nutzer anlegen
 
-**Nutzer anlegen** öffnet einen Dialog für Vorname, Nachname, Anmeldename (wird aus dem Namen vorgeschlagen, z. B. `jana.koehler`), optional E-Mail und den **Werkbank-Zugang**. Standard ist *Kein Zugang*: Das Konto kann sich dann im Service-Portal anmelden, sieht in der Werkbank aber nichts. Mit *Admin* oder *User-Help-Desk* muss die Person bei der ersten Anmeldung zusätzlich die Authenticator-App einrichten.
+**Nutzer anlegen** öffnet einen Dialog für Vorname, Nachname, Anmeldename (wird aus dem Namen vorgeschlagen, z. B. `jana.koehler`), optional E-Mail und den **Werkbank-Zugang**. Standard ist *Kein Zugang*: Das Konto kann sich dann im Service-Portal anmelden, sieht in der Werkbank aber nichts. Mit jedem Werkbank-Zugang muss die Person bei der ersten Anmeldung zusätzlich die Authenticator-App einrichten.
 
 ![Nutzer anlegen](../screenshots/63-nutzer-anlegen.png)
 
@@ -1546,7 +1552,7 @@ Nur vorübergehend abwesend (Elternzeit, Krankheit)? Dann **sperren** statt lös
 
 ### Selbst registrierte Konten
 
-Die Selbstregistrierung gehört dem Service-Portal und bleibt dort an. Solche Konten haben in der Werkbank **keine Rechte**, bis eine Admin-Person ihnen hier *User-Help-Desk* oder *Admin* gibt. Der grüne Hinweis oben in der Nutzerliste bestätigt das laufend: Er prüft, dass weder Standardrollen noch Standardgruppen des Realms Werkbank-Zugang geben. Ist er rot, `WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs` erneut ausführen; das Skript nimmt Werkbank-Rollen und -Gruppen aus den Standards heraus.
+Die Selbstregistrierung gehört dem Service-Portal und bleibt dort an. Solche Konten haben in der Werkbank **keine Rechte**, bis eine Admin-Person ihnen hier einen Zugang gibt. Der grüne Hinweis oben in der Nutzerliste bestätigt das laufend: Er prüft, dass weder Standardrollen noch Standardgruppen des Realms Werkbank-Zugang geben. Ist er rot, auf dem Server `WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs` erneut ausführen (Installationsanleitung, Schritt 5); das Skript nimmt Werkbank-Rollen und -Gruppen aus den Standards heraus.
 
 ![Temporäres Kennwort](../screenshots/45-nutzer-kennwort.png)
 
@@ -1560,21 +1566,23 @@ Hier legen Admins fest, welche Seiten der **User-Help-Desk**, die **Abteilungsle
 
 ![Rollenverwaltung](../screenshots/74-rollen.png)
 
-Vault, Protokoll, Einstellungen, **Sicherheit**, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; Aufgaben löschen und die öffentlichen Felder der Statusseite ändern können nur Admins.
+Freigeben lassen sich **Aufgaben**, **Uptime**, **Server & IPs**, **Lager**, **Dokumentation**, **Zertifikats-Ablauf** (nur *Lesen*), **Onboarding intern**, **Besprechungen**, **Anwesenheit & Vertretung** und **Offboarding**. Nach der Installation ist nur das Lager für den User-Help-Desk freigegeben, alles andere steht auf *Aus*.
 
-Freigeben lassen sich außerdem **Zertifikats-Ablauf** (nur *Lesen*) und **Onboarding intern**. Standard ist *Aus*. *Onboarding intern* trägt einen orangefarbenen Hinweis, weil dort Namen und Notizen neuer Kolleginnen und Kollegen stehen.
+Vault, Protokoll, Einstellungen, **Sicherheit**, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; einzelne Handgriffe bleiben Admins vorbehalten, zum Beispiel Aufgaben und Projekte löschen, die Spalten des Boards ändern, Token für den Patch-Agenten ausstellen, Dokumente löschen und die öffentlichen Felder der Statusseite ändern.
 
-![Neue freigebbare Seiten](../screenshots/138-rollen-sicherheit-onboarding.png)
+*Onboarding intern* trägt einen orangefarbenen Hinweis, weil dort Namen und Notizen neuer Kolleginnen und Kollegen stehen.
 
-* **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
+![Freigebbare Seiten und gesperrte Bereiche](../screenshots/138-rollen-sicherheit-onboarding.png)
+
+* **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Honeypot, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
 * **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.
 * **Onboarding intern: Bearbeiten** erlaubt starten, abhaken und Vorlagen pflegen, Löschen bleibt Admins.
 
-### Infrastruktur je Rolle
+### Bastion je Rolle
 
-Im Abschnitt **Infrastruktur** lassen sich vCenter, ISP, ISP Plus, Proxy und weitere Oberflächen am vCenter-Bastion für User-Help-Desk, Abteilungsleiter und Externe freigeben.
+Im Abschnitt **Bastion** lassen sich vCenter, ISP, ISP Plus, Proxy und weitere Oberflächen am vCenter-Bastion für User-Help-Desk, Abteilungsleiter und Externe freigeben.
 
-![Infrastruktur je Rolle freigeben](../screenshots/235-rollen-infrastruktur.png)
+![Bastion je Rolle freigeben](../screenshots/235-rollen-infrastruktur.png)
 
 * Mit **Speichern** bekommen alle Personen der Rolle den Zugang, auch wer später dazukommt (spätestens nach fünf Minuten). Fehlt der zweite Faktor, wird er bei der nächsten Anmeldung verlangt.
 * **Abschalten** entzieht den Zugang und beendet die Sitzungen. Wer die Oberfläche zusätzlich einzeln bekommen hat, behält sie.
@@ -1585,11 +1593,11 @@ Im Abschnitt **Infrastruktur** lassen sich vCenter, ISP, ISP Plus, Proxy und wei
 
 ### Rolle Extern
 
-Für **Dienstleister und Partner** (z. B. die Firma, die das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Seiten und Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* freigegeben sind, z. B. *Server & IPs* nur lesen für den Netzwerkdienstleister. Die **Abteilungs-Links**, Vault, Protokoll und Einstellungen sehen sie nie.
+Für **Dienstleister und Partner** (z. B. das Unternehmen, das das Netzwerk betreut) gibt es die Rolle **Extern** (Gruppe `/Werkbank-Extern`). Externe sehen nur die Startseite, ihre eigenen Links, die Glocke und **genau die Seiten und Werkzeuge**, die unter *Einstellungen → Rollen* in der Spalte *Extern* freigegeben sind, z. B. *Server & IPs* nur lesen für den Netzwerkdienstleister. Die **Abteilungs-Links**, Vault, Protokoll und Einstellungen sehen sie nie.
 
 ![Startseite für Externe](../screenshots/104-extern-start.png)
 
-Externe Zugänge möglichst befristen: nach Ende des Auftrags den Zugang entziehen oder das Konto löschen; bei der halbjährlichen Rezertifizierung die Gruppe `/Werkbank-Extern` besonders prüfen.
+Externe Zugänge möglichst befristen: nach Ende des Auftrags den Zugang entziehen oder das Konto löschen; bei der vierteljährlichen Zugriffsprüfung (*Sicherheit → Zugriffsprüfung*) die Gruppe `/Werkbank-Extern` besonders prüfen.
 
 ### Startseite je Rolle
 
@@ -1601,9 +1609,40 @@ Der Abschnitt **Startseite je Rolle** zeigt für Admin, User-Help-Desk, Abteilun
 
 ![Vorgabe einer Rolle gestalten](../screenshots/214-startseite-rolle-gestalten.png)
 
+## Protokoll
+
+Das Protokoll unter **Einstellungen → Protokoll** zeigt jede Änderung und jeden Zugriff auf Geheimnisse: Zeit, Person, Aktion, Objekt und Ergebnis. Auch abgewiesene Zugriffe (fehlende Rolle, fehlender zweiter Faktor) stehen darin. Über den Filter lässt sich nach Bereich eingrenzen.
+
+![Protokoll](../screenshots/21-protokoll.png)
+
+Einträge können weder geändert noch gelöscht werden. Nach der Aufbewahrungsfrist (Standard 365 Tage) werden sie automatisch entfernt.
+
+### Hashkette prüfen
+
+Jeder Eintrag trägt den SHA-256-Hash seines Vorgängers; die Spalte **Hash** zeigt den Anfang, der Tooltip den ganzen Hash und den Vorgänger. **Kette prüfen** rechnet alle Einträge nach und meldet:
+
+| Meldung | Bedeutung |
+|---|---|
+| geändert | Inhalt eines Eintrags passt nicht mehr zu seinem Hash |
+| Lücke | ein Eintrag fehlt (gelöscht), ohne dass die Aufbewahrung ihn entfernt hat |
+| eingeschoben | zwei Einträge verweisen auf denselben Vorgänger |
+| Checkpoint | ein signierter Zwischenstand passt nicht mehr (z. B. Ende abgeschnitten oder Kette komplett neu berechnet) |
+
+![Hashkette geprüft](../screenshots/65-protokoll-hashkette.png)
+
+Ist die Kette intakt, setzt die Werkbank einen **signierten Checkpoint** (HMAC mit einem Schlüssel außerhalb der Datenbank). Dieselbe Prüfung läuft täglich automatisch; bei Abweichungen kommt eine rote Meldung in die Glocke aller Admins.
+
+**Exportieren** lädt das Protokoll als JSON-Lines-Datei. Damit kann z. B. die Revision die Kette **ohne Zugang zur Werkbank** prüfen:
+
+```bash
+node scripts/verify-audit.mjs werkbank-protokoll-2026-12-14-10-32-00.jsonl --key secrets/werkbank_audit_key
+```
+
+Ohne `--key` prüft das Skript die Hashkette, mit Schlüssel zusätzlich die Signaturen der Checkpoints. Exit-Code 0 = intakt.
+
 ## Härtung
 
-Zeigt, wie gut der Server gehärtet ist: oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Vault-TOTP, OpenBao, Kopplung, Statusseite). Neu sind der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter, die **Heap-Härtung** (GrapheneOS hardened_malloc je Dienst und in den Containern, oben als eigener Kasten mit allen Diensten) sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
+Zeigt, wie gut der Server der Werkbank selbst gehärtet ist (alle anderen Server stehen unter *Sicherheit → Server-Härtung*): oben der Anteil erfüllter Prüfungen, Abweichungen, Hinweise und **nicht umgesetzte** Maßnahmen, darunter alle Prüfungen nach Bereichen (System, SSH, Netz, Konten, Protokollierung, Updates & Integrität, Container, Betrieb) und die Prüfungen der Anwendungskonfiguration (2FA-Pflicht, Vault-TOTP, OpenBao, Kopplung, Statusseite). Dazu kommen der Bereich *Dateien* (weltweit beschreibbare und herrenlose Dateien, SUID), Kernel-Bootparameter, Container-Laufzeit, TLS-Prüfung, offene Ports, Backup-Alter, die **Heap-Härtung** (GrapheneOS hardened_malloc je Dienst und in den Containern, oben als eigener Kasten mit allen Diensten) sowie Live-Prüfungen der Keycloak-Anmeldung (Brute-Force-Schutz, HTTPS, Kennwortlänge, Token- und Sitzungsdauer, Ereignisprotokoll) und des Protokoll-Checkpoints.
 
 ![Härtung](../screenshots/47-haertung.png)
 
@@ -1648,37 +1687,6 @@ Hier wird das **TLS-Zertifikat der Werkbank** ausgetauscht – ohne Anmeldung am
 
 **Server-Zertifikat wiederherstellen** entfernt das hochgeladene Zertifikat; dann gilt wieder `proxy/certs/tls.crt` vom Server. Hochladen und Entfernen stehen im Protokoll (ohne Passwort und Schlüssel).
 
-# Protokoll
-
-Das Protokoll liegt unter **Einstellungen → Protokoll** (die alte Adresse `/protokoll` leitet dorthin um). Es zeigt jede Änderung und jeden Zugriff auf Geheimnisse: Zeit, Person, Aktion, Objekt und Ergebnis. Auch abgewiesene Zugriffe (fehlende Rolle, fehlender zweiter Faktor) stehen darin. Über den Filter lässt sich nach Bereich eingrenzen.
-
-![Protokoll](../screenshots/21-protokoll.png)
-
-Einträge können weder geändert noch gelöscht werden. Nach der Aufbewahrungsfrist (Standard 365 Tage) werden sie automatisch entfernt.
-
-## Hashkette prüfen
-
-Jeder Eintrag trägt den SHA-256-Hash seines Vorgängers; die Spalte **Hash** zeigt den Anfang, der Tooltip den ganzen Hash und den Vorgänger. **Kette prüfen** rechnet alle Einträge nach und meldet:
-
-| Meldung | Bedeutung |
-|---|---|
-| geändert | Inhalt eines Eintrags passt nicht mehr zu seinem Hash |
-| Lücke | ein Eintrag fehlt (gelöscht), ohne dass die Aufbewahrung ihn entfernt hat |
-| eingeschoben | zwei Einträge verweisen auf denselben Vorgänger |
-| Checkpoint | ein signierter Zwischenstand passt nicht mehr (z. B. Ende abgeschnitten oder Kette komplett neu berechnet) |
-
-![Hashkette geprüft](../screenshots/65-protokoll-hashkette.png)
-
-Ist die Kette intakt, setzt die Werkbank einen **signierten Checkpoint** (HMAC mit einem Schlüssel außerhalb der Datenbank). Dieselbe Prüfung läuft täglich automatisch; bei Abweichungen kommt eine rote Meldung in die Glocke aller Admins.
-
-**Exportieren** lädt das Protokoll als JSON-Lines-Datei. Damit kann z. B. die Revision die Kette **ohne Zugang zur Werkbank** prüfen:
-
-```bash
-node scripts/verify-audit.mjs werkbank-protokoll-2026-12-14-10-32-00.jsonl --key secrets/werkbank_audit_key
-```
-
-Ohne `--key` prüft das Skript die Hashkette, mit Schlüssel zusätzlich die Signaturen der Checkpoints. Exit-Code 0 = intakt.
-
 # Mobil
 
 Die Werkbank funktioniert auch auf dem Smartphone. Die Navigation liegt dann unten.
@@ -1690,10 +1698,10 @@ Die Navigation lässt sich am Handy seitlich wischen, wenn nicht alle Bereiche n
 # Häufige Fragen
 
 **Eine Kollegin hat ihr Handy verloren und kommt nicht mehr rein.**
-*Einstellungen → Nutzer*, beim Konto **Zweiten Faktor zurücksetzen**. Bei der nächsten Anmeldung richtet sie die App neu ein. Das geht nur durch eine andere Admin-Person, nicht am eigenen Konto.
+Eine Admin-Person wählt unter *Einstellungen → Nutzer* beim Konto **Zweiten Faktor zurücksetzen**. Bei der nächsten Anmeldung richtet die Kollegin die App neu ein. Am eigenen Konto geht das nicht; dafür braucht es eine andere Admin-Person.
 
 **Die Härtung zeigt „Noch kein Bericht vom Server“.**
-Der Timer ist noch nicht eingerichtet (Installationsanleitung, Schritt 2) oder `SECURITY_REPORT_DIR` fehlt in der `.env`.
+Der Timer ist noch nicht eingerichtet (Installationsanleitung, Anhang A.2 „Host härten“) oder `SECURITY_REPORT_DIR` fehlt in der `.env`.
 
 **Warum ist ein Monitor rot, obwohl der Dienst läuft?**
 Meist fehlt eine Firewall-Freigabe vom Werkbank-Server zum Ziel, oder das Zertifikat ist nicht vertrauenswürdig. Die Meldung in den Details nennt den Grund.
@@ -1711,13 +1719,13 @@ Im KeePass-Eintrag die Sequenz `{TOTP}{ENTER}` (KeePass 2: `{TIMEOTP}{ENTER}`) u
 Beschreibung sofort ändern und das Kennwort am Zielsystem wechseln, denn die Beschreibung ist unverschlüsselt in Datenbank und Backups.
 
 **Kann ich Einträge mit Kolleginnen und Kollegen teilen?**
-Alle Konten mit der Werkbank-Rolle sehen alle Einträge. Feinere Freigaben sind in der Roadmap.
+Den Vault sehen nur Admins, und alle Admins sehen dieselben Einträge. Zwei Ausnahmen: SSH-Schlüssel kann nur nutzen, wer sie hochgeladen hat (andere Admins sehen den Eintrag), und eigene RDP-Zugänge sieht und nutzt nur die Person selbst.
 
 **Eine Kollegin sieht das Whiteboard (oder ein anderes Werkzeug) nicht.**
 Für ihre Rolle ist das Werkzeug nicht freigegeben. Admin: *Werkzeuge → Berechtigungen* den Haken setzen.
 
 **Ein Server meldet seinen Patch-Stand nicht.**
-Auf dem Server `werkbank-patch-agent` von Hand starten (Windows: `C:\ProgramData\WerkbankAgent\werkbank-patch-agent.ps1`); die Meldung nennt den Grund. Häufig: Token widerrufen (401), Meldung von einer anderen IP als im Inventar (403) oder Firewall/`AGENT_ALLOW_CIDR`.
+Auf dem Server `werkbank-patch-agent` von Hand starten (Windows: `C:\ProgramData\WerkbankAgent\werkbank-patch-agent.ps1`); die Meldung nennt den Grund. Häufig: Token widerrufen (401), Firewall oder `AGENT_ALLOW_CIDR`; mit `PATCH_STRICT_IP=1` auch eine Meldung von einer anderen IP-Adresse, als unter *Server & IPs* hinterlegt ist (403).
 
 **Das SSH-Terminal sagt „Vault gesperrt“.**
 Erst im Vault mit dem TOTP-Code entsperren; die Entsperrung gilt 10 Minuten, eine laufende Sitzung bleibt danach bestehen.

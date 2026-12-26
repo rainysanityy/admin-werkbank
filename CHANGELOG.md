@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Dokumentation
+- **Alle Dokumente überarbeitet.** Handbuch, Installationsanleitung und Konzepte folgen den Bereichen der Werkbank in der Reihenfolge der Seitenleiste statt der Reihenfolge, in der Funktionen dazukamen. Das Handbuch richtet sich an alle Rollen: neue Kapitel *Remote Access* und *Bastion*; Patch-Stand und Sitzungen stehen unter *Sicherheit*, Dokumentation, Onboarding, Offboarding, Besprechungen und Anwesenheit unter *Werkzeuge*, das Protokoll unter *Einstellungen*. Die Installationsanleitung führt ohne Unterbrechung bis zur Abnahme (Schritt 9), danach folgen die weiteren Funktionen. Berechtigungsmatrix und Übersicht der Kryptoverfahren nach Bereichen neu aufgebaut und gegen den Code geprüft, Risikotabelle bereinigt, Befehle einheitlich als `sudo werkbank-ctl …`. Datenschutzkonzept auf eine Dienststelle des Bundes ausgerichtet; die Aufbewahrungsfristen für Lagerausgaben und Log-Server sind als offen markiert. README und Roadmap gestrafft. BH 1.8, IA 1.5, ISK 1.15, DSK 2.7, BK 2.5, Krypto 1.4, Rollen 3.8.
 - **Serverausstattung neu hergeleitet:** Werkbank 4 vCPU, 8 GB RAM, 40 GB System- und 100 GB Datenplatte (vorher 2 vCPU, 4 GB, 40 GB); ohne Web-RDP 2 vCPU, 4 GB, 60 GB. Das Betriebskonzept nennt jetzt die Größen aller Server und rechnet vor, wie viel Platz SSH-/RDP-Aufzeichnungen in den täglichen Sicherungen belegen. IA 1.4, BK 2.3.
 
 ### Zurückgestellt

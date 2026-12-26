@@ -1,239 +1,151 @@
 # Admin-Werkbank
 
-Werkzeugkasten für Linux-Admins im gleichen Design wie das IT-Service-Request-Portal:
-Aufgabenverwaltung für das Admin-Team (Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste, Projekte auf dem Zeitstrahl), Uptime-Überwachung, Server- und IP-Dokumentation, Vault für Kennwörter und Zertifikate,
-kleine Admin-Werkzeuge (u. a. CSV-Ersteller, Firewall-Antrag und ein gemeinsames Whiteboard), ein Lager mit Türtransponder-Übersicht für den User-Help-Desk und ein unveränderliches Protokoll.
-Neu: **SSH-Terminal und Remotedesktop (RDP) im Browser** (Schlüssel bzw. Kennwort aus dem Vault, Zertifikat geprüft, Aufzeichnung), **Patch-Stand je Server** (Agent für Linux und Windows), **Wartungsfenster**, **Dokumentation** (Markdown, Versionen, Freigabe) und eine **globale Suche** (Strg+K).
-Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönliche Links, Nutzerverwaltung
-(Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
-Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
-Service-Portal (Lager im Ticket, Zertifikate automatisch ausrollen) ist vorbereitet und standardmäßig aus.
-Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles), `werkbank-uhd` (Lager), `werkbank-extern` (einzelne Werkzeuge) oder
-`werkbank-abteilungsleiter`; welche Werkzeuge UHD und Abteilungsleiter nutzen, legen Admins je Rolle fest.
+Werkzeugkasten für das Admin-Team im gleichen Design wie das IT-Service-Request-Portal: Aufgaben (Kanban, Projekte, Zeitstrahl), Uptime-Überwachung mit öffentlicher Statusseite, Server- und IP-Dokumentation, SSH und Remotedesktop im Browser, ein Vault für Kennwörter, Zertifikate und SSH-Schlüssel, Sicherheitsnachweise über alle Server (Härtung, Patch-Stand, Anmeldungen, Zugriffsprüfung, Honeypot), ein Lager mit Türtranspondern, Dokumentation, Onboarding und Offboarding, Besprechungen, Anwesenheit und ein unveränderliches Protokoll.
 
-**Status:** 0.1.0 (MVP, in Aufbau)
+Angemeldet wird über den Keycloak des Portals, immer mit zweitem Faktor. Es gibt vier Rollen: **Admin** (alles), **User-Help-Desk**, **Abteilungsleiter** und **Extern**. Was die drei anderen Rollen sehen, legen Admins je Seite (*Aus*, *Lesen*, *Bearbeiten*) und je Werkzeug fest. Vault, Remote Access, Sicherheit, Protokoll und Einstellungen bleiben Admins vorbehalten. Eine Kopplung mit dem Service-Portal (Lager im Ticket, Zertifikate automatisch ausrollen, Fehlzeiten für die Terminbuchung) ist vorbereitet und standardmäßig aus.
+
+**Status:** 0.1.0 (MVP, im Aufbau)
 
 [![CI](https://github.com/rainysanityy/admin-werkbank/actions/workflows/ci.yml/badge.svg)](https://github.com/rainysanityy/admin-werkbank/actions/workflows/ci.yml)
 
 ## Ausprobieren ohne Installation
 
-`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Der Knopf *Ansicht* unten rechts wechselt zwischen Beispielkonten (Administration, Administration Außenstelle Nord, User-Help-Desk, Abteilungsleitung, Extern); direkt beim Öffnen geht das mit `admin-werkbank-demo.html?uhd`, `?lead`, `?extern` oder `?nord`. Weitere Ansichten: die öffentliche Statusseite `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code; versiegelter Vault nach Neustart: `?versiegelt`). Eingaben gehen beim Neuladen verloren.
+`admin-werkbank-demo.html` herunterladen und per Doppelklick im Browser öffnen. Die Datei enthält die komplette Oberfläche mit Beispieldaten und braucht weder Server noch Internet. Der Knopf *Ansicht* unten rechts wechselt zwischen Beispielkonten (Administration, User-Help-Desk, Abteilungsleitung, Extern); direkt beim Öffnen geht das mit `admin-werkbank-demo.html?uhd`, `?lead` oder `?extern`. Die öffentliche Statusseite steht unter `admin-werkbank-demo.html#/status`. Die zusätzliche TOTP-Sperre des Vaults ist in der Demo ausgeschaltet (zum Ansehen: `admin-werkbank-demo.html?gesperrt`, dann entsperrt jeder 6-stellige Code; versiegelter Vault nach Neustart: `?versiegelt`). Eingaben gehen beim Neuladen verloren.
 
 Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit ([Actions](https://github.com/rainysanityy/admin-werkbank/actions)) oder wird selbst gebaut: `cd frontend && npm ci && npm run build:standalone`.
-
-## Screenshots
-
-Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/125-server-steckbrief.png" alt="Server-Steckbrief"><br><sub><b>Server-Steckbrief</b> – Uptime, Patch-Stand, Doku, Aufgaben, Sitzungen, Wartung und Zertifikate auf einer Seite</sub></td>
-    <td width="50%"><img src="docs/screenshots/131-ssh-mehrere-ausgaben.png" alt="SSH auf mehreren Servern"><br><sub><b>SSH auf mehreren Servern</b> – ein Befehl, Ausgaben nebeneinander, jede Sitzung aufgezeichnet</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/127-zertifikats-ablauf.png" alt="Zertifikats-Ablauf"><br><sub><b>Zertifikats-Ablauf</b> – Vault, TLS-Prüfungen und RDP, Glocke 30/14/7 Tage vorher</sub></td>
-    <td width="50%"><img src="docs/screenshots/128-vault-hygiene.png" alt="Vault-Hygiene"><br><sub><b>Vault-Hygiene</b> – alte und mehrfach verwendete Kennwörter, ohne sie anzuzeigen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/116-rdp-sitzung.png" alt="Remotedesktop"><br><sub><b>Remotedesktop im Browser</b> – Windows-Server, Kennwort aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
-    <td width="50%"><img src="docs/screenshots/114-rdp-zertifikat.png" alt="RDP-Zertifikat"><br><sub><b>RDP-Zertifikat prüfen</b> – Fingerabdruck einmal bestätigen, danach fest</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
-    <td width="50%"><img src="docs/screenshots/139-sicherheit-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand je Server</b> (unter Sicherheit) – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/92-doku-editor.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Texteditor wie Word, Versionen und Freigabe</sub></td>
-    <td width="50%"><img src="docs/screenshots/79-wartungsfenster.png" alt="Wartungsfenster"><br><sub><b>Wartungsfenster</b> – keine Alarme, optional auf der Statusseite</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/78-suche.png" alt="Suche"><br><sub><b>Globale Suche</b> – Strg+K über Server, Monitore, Aufgaben, Doku</sub></td>
-    <td width="50%"><img src="docs/screenshots/111-firewall-antrag.png" alt="Firewall-Antrag"><br><sub><b>Firewall-Antrag</b> – nH-Secure-Regelwerksantrag als Original-Excelvorlage</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/94-whiteboard-icons.png" alt="Whiteboard-Icons"><br><sub><b>Whiteboard mit Icons</b> – Server, Netz, Firewall für Skizzen</sub></td>
-    <td width="50%"><img src="docs/screenshots/97-ssh-start.png" alt="SSH"><br><sub><b>SSH</b> – eigener Menüpunkt: Server wählen und verbinden</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/111-firewall-antrag.png" alt="Firewall-Antrag"><br><sub><b>Firewall-Antrag</b> – Formular statt Excel, Download als Original-Vorlage</sub></td>
-    <td width="50%"><img src="docs/screenshots/112-firewall-antrag-regeln.png" alt="Firewall-Antrag: Regeln"><br><sub><b>Freischaltungen</b> – Regeln mit Prüfung, aus Excel einfügen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/105-onboarding.png" alt="Onboarding"><br><sub><b>Onboarding</b> – Abläufe je Rolle mit Fortschritt</sub></td>
-    <td width="50%"><img src="docs/screenshots/106-onboarding-detail.png" alt="Onboarding-Detail"><br><sub><b>Onboarding einer Person</b> – Phasen zum Abhaken, Zuständigkeit je Schritt</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/107-onboarding-startseite.png" alt="Mein Onboarding"><br><sub><b>Mein Onboarding</b> – die neue Person hakt eigene Schritte ab</sub></td>
-    <td width="50%"><img src="docs/screenshots/102-konto-loeschen.png" alt="Konto löschen"><br><sub><b>Konto löschen</b> – mit Bestätigung, eigene Daten werden aufgeräumt</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/218-offboarding.png" alt="Offboarding"><br><sub><b>Offboarding</b> – laufende Austritte mit dem, was noch offen ist</sub></td>
-    <td width="50%"><img src="docs/screenshots/219-offboarding-detail.png" alt="Offboarding einer Person"><br><sub><b>Offboarding einer Person</b> – was sie noch hat, Übergabe an die Nachfolge, Checkliste</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/191-besprechung-anwesenheitsliste.png" alt="Besprechung"><br><sub><b>Besprechungen</b> – Anwesenheitsliste, Beschlüsse, Aufgaben direkt ins Kanban</sub></td>
-    <td width="50%"><img src="docs/screenshots/196-anwesenheit.png" alt="Anwesenheit"><br><sub><b>Anwesenheit &amp; Vertretung</b> – wer ist da, wer vertritt, Rufbereitschaft</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/99-transponder.png" alt="Türtransponder"><br><sub><b>Türtransponder</b> – wer hat welchen, Rückgabe, Verlust sperren</sub></td>
-    <td width="50%"><img src="docs/screenshots/101-links-abteilung.png" alt="Abteilungs-Links"><br><sub><b>Abteilungs-Links</b> – Kategorien mit Unterkategorien (z. B. Admins, UHD)</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/113-link-kategorie-farbe.png" alt="Kategoriefarbe wählen"><br><sub><b>Link-Kategorien</b> – Farbe frei wählbar, Unterkategorien erben sie</sub></td>
-    <td width="50%"><img src="docs/screenshots/114-link-kategorien.png" alt="Kategorien sortieren"><br><sub><b>Kategorien verwalten</b> – sortieren, verschachteln, umbenennen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/138-rollen-sicherheit-onboarding.png" alt="Rollen"><br><sub><b>Rollenverwaltung</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten (auch Sicherheit, Zertifikats-Ablauf, Onboarding)</sub></td>
-    <td width="50%"><img src="docs/screenshots/75-abteilungsleiter-uptime-lesen.png" alt="Nur lesen"><br><sub><b>Nur lesend freigegeben</b> – Abteilungsleiter sieht Uptime ohne Bearbeiten</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/76-whiteboard-dunkel.png" alt="Whiteboard dunkel"><br><sub><b>Whiteboard dunkel</b> – dunkler Hintergrund, helle Zeichnung</sub></td>
-    <td width="50%"><img src="docs/screenshots/77-tablet-whiteboard.png" alt="Whiteboard Tablet"><br><sub><b>Whiteboard am Tablet</b> – zwei Finger zoomen, Doppeltipp bearbeitet</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Kanban-Board mit eigenen Spalten, WIP-Limit, Bahnen, Drag & Drop</sub></td>
-    <td width="50%"><img src="docs/screenshots/57-aufgabe-detail.png" alt="Aufgabe"><br><sub><b>Aufgabe</b> – Checkliste, Kommentare, Verlauf, Bezug zu Server/Monitor</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/174-zeitstrahl-monat.png" alt="Zeitstrahl"><br><sub><b>Zeitstrahl</b> – Projekte und Aufgaben auf einer Zeitlinie planen, Balken ziehen</sub></td>
-    <td width="50%"><img src="docs/screenshots/62-zertifikat-hochladen.png" alt="Zertifikat hochladen"><br><sub><b>TLS-Zertifikat hochladen</b> – .p12 prüfen und ohne Unterbrechung aktivieren</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/67-whiteboard.png" alt="Whiteboard"><br><sub><b>Whiteboard</b> – gemeinsam zeichnen, Notizen, Pfeile, Export als SVG/PNG</sub></td>
-    <td width="50%"><img src="docs/screenshots/69-werkzeug-berechtigungen.png" alt="Berechtigungen"><br><sub><b>Werkzeug-Berechtigungen</b> – je Rolle festlegen (Default-Deny)</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/73-haertung-nicht-umgesetzt.png" alt="Nicht umgesetzt"><br><sub><b>Härtung: nicht umgesetzt</b> – jede bewusst ausgelassene BSI-Maßnahme mit Grund und Kompensation</sub></td>
-    <td width="50%"><img src="docs/screenshots/70-abteilungsleiter-start.png" alt="Abteilungsleiter"><br><sub><b>Abteilungsleiter</b> – eigene Startseite mit freigegebenen Werkzeugen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/65-protokoll-hashkette.png" alt="Hashkette"><br><sub><b>Protokoll mit Hashkette</b> – nachrechnen, signierte Checkpoints, Export für die Revision</sub></td>
-    <td width="50%"><img src="docs/screenshots/63-nutzer-anlegen.png" alt="Nutzer anlegen"><br><sub><b>Nutzer anlegen</b> – ohne Zugang als Standard, temporäres Kennwort</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/38-startseite.png" alt="Startseite"><br><sub><b>Startseite</b> – Störungen, Zertifikate, Lager, Härtung auf einen Blick</sub></td>
-    <td width="50%"><img src="docs/screenshots/41-glocke.png" alt="Glocke"><br><sub><b>Glocke</b> – Benachrichtigungen wie im Service-Portal</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/44-nutzerverwaltung.png" alt="Nutzerverwaltung"><br><sub><b>Nutzerverwaltung</b> – Zugang, Kennwort, 2FA, Sperre</sub></td>
-    <td width="50%"><img src="docs/screenshots/47-haertung.png" alt="Härtung"><br><sub><b>Härtung</b> – stündlicher Bericht vom Server (BSI), über 80 Prüfungen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/42-meine-links.png" alt="Meine Links"><br><sub><b>Meine Links</b> – statt Browser-Favoriten</sub></td>
-    <td width="50%"><img src="docs/screenshots/50-statusseite.png" alt="Statusseite"><br><sub><b>Öffentliche Statusseite</b> – nur freigegebene Dienste, ohne Ziele</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/48-statusseite-verwaltung.png" alt="Statusseite gestalten"><br><sub><b>Statusseite gestalten</b> – Texte, Hinweis-Banner, Reihenfolge mit Live-Vorschau</sub></td>
-    <td width="50%"><img src="docs/screenshots/54-statusseite-vorschau-handy.png" alt="Vorschau Handy"><br><sub><b>Vorschau in Handy-Breite</b> – Darkmode</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/01-uptime-hell.png" alt="Uptime"><br><sub><b>Uptime</b> – Übersicht mit Herzschlag-Leisten</sub></td>
-    <td width="50%"><img src="docs/screenshots/02-uptime-dunkel.png" alt="Uptime"><br><sub><b>Uptime</b> – Darkmode</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/03-monitor-detail.png" alt="Monitor-Details"><br><sub><b>Monitor-Details</b> – Verfügbarkeit, Antwortzeit, Statuswechsel</sub></td>
-    <td width="50%"><img src="docs/screenshots/04-monitor-anlegen.png" alt="Monitor anlegen"><br><sub><b>Monitor anlegen</b> – HTTP(S), TCP, Ping, Zertifikat</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/05-server-liste.png" alt="Server & IPs"><br><sub><b>Server & IPs</b> – Server mit fester IP</sub></td>
-    <td width="50%"><img src="docs/screenshots/06-server-anlegen.png" alt="Server anlegen"><br><sub><b>Server anlegen</b> – IP eindeutig, MAC, Umgebung</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/07-netze.png" alt="Netze"><br><sub><b>Netze</b> – je VLAN alle Server im Netz</sub></td>
-    <td width="50%"><img src="docs/screenshots/08-netz-detail.png" alt="Netz-Detail"><br><sub><b>Netz-Detail</b> – freie Adressen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/24-tresor-gesperrt.png" alt="Vault gesperrt"><br><sub><b>Vault gesperrt</b> – Entsperren mit eigenem TOTP-Code</sub></td>
-    <td width="50%"><img src="docs/screenshots/25-tresor-code-einrichten.png" alt="Vault-Code einrichten"><br><sub><b>Vault-Code einrichten</b> – einmalig per QR-Code</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/109-vault-versiegelt.png" alt="Vault versiegelt"><br><sub><b>Vault versiegelt</b> – nach Neustart mit Schlüsselteilen mehrerer Admins entsperren</sub></td>
-    <td width="50%"><img src="docs/screenshots/110-vault-entsperren-teil.png" alt="Entsperren"><br><sub><b>Fortschritt 2 von 3</b> – jede Person gibt ihren eigenen Teil ein</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Vault"><br><sub><b>Vault</b> – OpenBao-Verschlüsselung, Ablaufwarnungen</sub></td>
-    <td width="50%"><img src="docs/screenshots/10-tresor-dunkel.png" alt="Vault"><br><sub><b>Vault</b> – Darkmode</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/11-tresor-neuer-eintrag.png" alt="Neuer Vault-Eintrag"><br><sub><b>Neuer Vault-Eintrag</b> – Kennwort, TLS, S/MIME, SSH, Notiz</sub></td>
-    <td width="50%"><img src="docs/screenshots/12-tresor-kennwort.png" alt="Kennwort anzeigen"><br><sub><b>Kennwort anzeigen</b> – wird protokolliert</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/13-tresor-zertifikat.png" alt="Zertifikat im Vault"><br><sub><b>Zertifikat im Vault</b> – Laufzeit, Fingerabdruck, Download</sub></td>
-    <td width="50%"><img src="docs/screenshots/28-bereitstellen-link-pin.png" alt="Bereitstellen"><br><sub><b>Bereitstellen</b> – Einmal-Link + PIN für Personen ohne Konto</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/29-abholseite.png" alt="Abholseite"><br><sub><b>Abholseite</b> – Entschlüsselung erst im Browser</sub></td>
-    <td width="50%"><img src="docs/screenshots/31-lager-bestand.png" alt="Lager"><br><sub><b>Lager</b> – Bestand, Mindestbestand, Nachbestellen</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/32-lager-geraete.png" alt="Geräte"><br><sub><b>Geräte</b> – Seriennummer, bei wem oder wo (Raum, Regal, Fach)</sub></td>
-    <td width="50%"><img src="docs/screenshots/33-lager-geraet.png" alt="Gerät"><br><sub><b>Gerät</b> – Ausgeben, Zurücknehmen, Reparatur, Verlauf</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/35-lager-journal.png" alt="Journal"><br><sub><b>Lagerjournal</b> – jede Buchung, unveränderlich</sub></td>
-    <td width="50%"><img src="docs/screenshots/36-uhd-ansicht.png" alt="UHD"><br><sub><b>User-Help-Desk</b> – sieht nur Start, Lager und Links</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/14-werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b> – Übersicht</sub></td>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/15-csv-ersteller.png" alt="CSV-Ersteller"><br><sub><b>CSV-Ersteller</b> – ersetzt das PowerShell-Skript</sub></td>
-    <td width="50%"><img src="docs/screenshots/20-zertifikat-auslesen.png" alt="Zertifikat auslesen"><br><sub><b>Zertifikat auslesen</b></sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/21-protokoll.png" alt="Protokoll"><br><sub><b>Protokoll</b> – unveränderlich, hash-verkettet</sub></td>
-    <td width="50%"><img src="docs/screenshots/26-tresor-totp-zugaenge.png" alt="TOTP-Zugänge"><br><sub><b>TOTP-Zugänge</b> – Zurücksetzen nur durch andere Admins</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/52-mobil-startseite.png" alt="Startseite mobil" width="260"><br><sub><b>Mobil</b> – Startseite</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/23-mobil-tresor.png" alt="Vault mobil" width="260"><br><sub><b>Mobil</b> – Vault im Darkmode</sub></td>
-  </tr>
-</table>
 
 ## Dokumentation
 
 | Dokument | Inhalt |
 |---|---|
-| [Benutzerhandbuch](docs/pdf/Benutzerhandbuch.pdf) | Bedienung aller Bereiche mit Screenshots |
-| [Installationsanleitung](docs/pdf/Installationsanleitung.pdf) | Erstinstallation Schritt für Schritt, Abnahme |
+| [Benutzerhandbuch](docs/pdf/Benutzerhandbuch.pdf) | Bedienung aller Bereiche mit Screenshots, für alle Rollen |
+| [Installationsanleitung](docs/pdf/Installationsanleitung.pdf) | Erstinstallation Schritt für Schritt, Abnahme, weitere Funktionen einrichten |
 | [Informationssicherheitskonzept](docs/pdf/Infosicherheitskonzept.pdf) | Schutzbedarf, Risikoanalyse, Maßnahmen (BSI 200-2/200-3, NIST) |
-| [Datenschutzkonzept](docs/pdf/Datenschutzkonzept.pdf) | DSGVO, Löschfristen, VVT-Entwurf |
-| [Betriebskonzept](docs/pdf/Betriebskonzept.pdf) | Betrieb, Entsperren, Backup/Restore, Runbooks |
+| [Datenschutzkonzept](docs/pdf/Datenschutzkonzept.pdf) | DSGVO, Löschfristen, Entwurf für das Verzeichnis der Verarbeitungstätigkeiten |
+| [Betriebskonzept](docs/pdf/Betriebskonzept.pdf) | Betrieb, Entsperren, Backup/Restore, Kapazität, Runbooks |
 | [Kryptokonzept](docs/pdf/Kryptokonzept.pdf) | Verfahren, OpenBao, Verwahrung der Schlüsselteile (BSI CON.1) |
-| [Rollen- und Berechtigungskonzept](docs/pdf/Rollen-und-Berechtigungskonzept.pdf) | Rollen, Vergabe, Rezertifizierung (BSI ORP.4) |
+| [Rollen- und Berechtigungskonzept](docs/pdf/Rollen-und-Berechtigungskonzept.pdf) | Rollen, Berechtigungsmatrix, Vergabe, Zugriffsprüfung (BSI ORP.4) |
 
-Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber). Deckblatt, Einstufung, Version, Status, Verantwortliche, Freigabe und Verteiler stehen zentral in [`docs/eigenschaften.conf`](docs/eigenschaften.conf) – dort anpassen, nicht in den Markdown-Dateien.
+Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber, pillow). Deckblatt, Einstufung, Status, Verantwortliche, Freigabe und Verteiler stehen zentral in [`docs/eigenschaften.conf`](docs/eigenschaften.conf); die Version steht im Kopf der jeweiligen Markdown-Datei. Die Werkbank spielt dieselben Dokumente beim Start in ihre eigene Dokumentation ein (Ordner *Werkbank-Dokumentation*).
 
 ## Funktionen
 
 | Bereich | Inhalt |
 |---|---|
-| **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
-| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). **Server-Steckbrief**: alles zu einem Server auf einer Seite (Uptime, Patch-Stand, Doku, Aufgaben, Sitzungen, Wartung, Zertifikate). |
-| **Zertifikats-Ablauf** | Alle Zertifikate aus Vault, TLS-Prüfungen und RDP nach Ablaufdatum; Glocke 30, 14 und 7 Tage vorher. |
-| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. **Mehrere Server**: ein (Schnell-)Befehl auf bis zu 10 Servern gleichzeitig, Ausgaben nebeneinander, riskante Befehle nur mit Bestätigung. |
-| **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
-| **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Zeichnungen, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Druck. **Keine Datei-Uploads** (Schutz vor Schadsoftware). |
-| **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |
-| **Links** | **Abteilungs-Links** für alle (nur Admins pflegen, protokolliert) und persönliche **Meine Links**, beide auch auf der Startseite. |
-| **Onboarding** | Einarbeitung je Rolle (Admin, UHD, Abteilungsleitung) als Ablauf zum Abhaken in vier Phasen, Fortschrittsring, Zuständigkeit je Schritt, Sprung auf die passende Seite; die neue Person sieht ihr Onboarding auf der Startseite und hakt eigene Schritte ab; Vorlagen anpassbar. |
-| **Offboarding** | Austritt als Checkliste in drei Phasen; zeigt live, was die Person noch hat (Geräte, Transponder, Aufgaben, Doku, Vault, Vertretungen, Konto), überträgt Aufgaben und Doku an die Nachfolge, sperrt das Konto; Abschluss mit offenen Punkten nur mit Begründung. |
-| **Besprechungen** | Protokoll je Termin mit **Anwesenheitsliste** (anwesend, entschuldigt, fehlt), Tagesordnung, Beschlüssen, Aufgaben und Informationen; Aufgaben per Knopf **ins Kanban** (Zuständige, Fälligkeit, Projekt) mit Live-Stand; Reihen und **Folgetermin** mit offenen Aufgaben; Abschließen, Drucken/PDF. Für die Leitungsebene freigebbar. |
-| **Anwesenheit & Vertretung** | Wer ist heute da, wer vertritt wen, wer hat **Rufbereitschaft** (mit Erreichbarkeit); Monatsübersicht je Person, Liste mit Arbeitstagen; persönlich abwesend (ohne Grund), dienstlich abwesend, mobiles Arbeiten; Hinweis, wenn die Vertretung selbst fehlt; Löschung nach 400 Tagen. |
-| **Rollen** (Ergänzung) | Rolle **Extern** für Dienstleister: nur einzeln freigegebene Werkzeuge, keine Seiten, keine Abteilungs-Links. **Konten löschen** mit Bestätigung; Protokoll unter *Einstellungen*. |
+| **Start und Glocke** | Startseite mit dem Wichtigsten, je Rolle eine eigene Vorgabe, von jeder Person anpassbar. Benachrichtigungen in der Glocke, auf Wunsch als Desktop-Hinweis. |
+| **Aufgaben** | Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste, Projekte auf dem Zeitstrahl, wiederkehrende Aufgaben, Bezug zu Servern, Monitoren und Tickets. |
+| **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse, Fehlerschwelle gegen Flattern. **Wartungsfenster** ohne Alarm und ohne Einfluss auf die Verfügbarkeit. Öffentliche **Statusseite** mit Live-Vorschau. |
+| **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester, eindeutiger IP, MAC, Umgebung, Zweck. CSV-Export. **Server-Steckbrief**: alles zu einem Server auf einer Seite. |
+| **Remote Access** | **SSH-Terminal** im Browser über einen eigenen Gateway-Container: Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, Schnellbefehle, ein Befehl auf bis zu 10 Servern gleichzeitig. **Remotedesktop (RDP)** für Windows-Server: Zugangsdaten aus dem Vault, Zertifikat geprüft, Anmeldung auf Netzwerkebene. Jede Sitzung wird verschlüsselt aufgezeichnet. Nur Admins. |
+| **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder übergangsweise lokal mit AES-256-GCM. Zusätzlich mit eigenem TOTP-Code zu entsperren (10 Minuten). **Vault-Hygiene** erkennt alte und mehrfach verwendete Kennwörter, ohne sie anzuzeigen. **Zertifikats-Ablauf** über Vault, TLS-Prüfungen und RDP. Zertifikate **automatisch ausrollen** (Werkbank, Service-Portal) und per Einmal-Link mit PIN an Personen ohne Konto **bereitstellen**. Nur Admins. |
+| **Bastion** | Verwaltungsoberflächen des Management-Netzes (vCenter, ISP, Proxy …) hinter dem eigenständigen vCenter-Bastion, je Person oder Rolle freigegeben (optional, `BASTION_URL`). |
+| **Sicherheit** | **Server-Härtung** aller Server (Bericht über den Patch-Agenten, Nachweis als PDF), **Patch-Stand** je Server (Agent für Linux und Windows, nur lesend), **Anmeldungen** (fehlgeschlagenes SSH und sudo, Anmeldungen außerhalb der Arbeitszeit), vierteljährliche **Zugriffsprüfung** über Werkbank, Bastion, Portal und Keycloak, **Honeypot** (Lockkonten, Lockeinträge im Vault, Lockdatei auf den Servern), Listen und Aufzeichnungen aller **SSH- und RDP-Sitzungen**. Nur Admins. |
+| **Lager** | Artikel mit Mindestbestand, Geräte mit Seriennummer und Lagerort, Ausgabe und Rücknahme mit digitaler Unterschrift, Übersicht je Person und Ticket, Prognose, unveränderliches Journal. **Türtransponder** mit Schließprofil, Rückgabefrist und Verlustmeldung. |
+| **Werkzeuge** | **Dokumentation** (Texteditor wie Word, Vorlagen, Versionen, Freigabe, Prüfdatum, Ordner je Gruppe; keine Datei-Uploads), **Onboarding** und **Offboarding** als Abläufe zum Abhaken, **Besprechungen** (Anwesenheitsliste, Beschlüsse, Aufgaben direkt ins Kanban), **Anwesenheit & Vertretung** (wer ist da, wer vertritt, Rufbereitschaft), **CSV-Ersteller**, **Whiteboard** für mehrere Personen gleichzeitig, **Zertifikat auslesen**, **Firewall-Antrag** (Formular, Download als Original-Excelvorlage). |
+| **Links** | Links der Abteilung (nur Admins pflegen sie) und persönliche Links, beide mit Kategorien und auf der Startseite. |
+| **Einstellungen** | **Nutzer** (Zugang, Kennwort, zweiter Faktor, Sperre, Löschen), **Rollen** (Seiten, Werkzeuge, Bastion und Startseite je Rolle; das Backend prüft jede Anfrage, Default-Deny), **Protokoll** (nur anfügbar, per Hash verkettet, signierte Checkpoints, durch Trigger gegen Ändern und Löschen geschützt), **Härtung** des Werkbank-Servers, **Statusseite**, **TLS-Zertifikat** der Werkbank. Nur Admins. |
 | **Suche** | Strg+K / ⌘K: Seiten, Werkzeuge, Server, Monitore, Aufgaben, Doku, Lager – je Rolle gefiltert. |
-| **Vault** | Kennwörter, TLS- und S/MIME-Zertifikate (PKCS#12 oder PEM), SSH-Schlüssel, Notizen. Verschlüsselt über **OpenBao** (Transit) oder lokal mit AES-256-GCM. **Zusätzlich mit eigenem TOTP-Code zu entsperren** (10 Minuten je Sitzung). Ablaufwarnungen. **Vault-Hygiene**: alte (180 Tage) und mehrfach verwendete Kennwörter per HMAC erkennen, ohne sie anzuzeigen. Jedes Anzeigen und Herunterladen steht im Protokoll. |
-| **Werkzeuge** | CSV-Ersteller, **Whiteboard** (mehrere Personen gleichzeitig, Notizen, Formen, Pfeile, Export), Zertifikats-Decoder, **Firewall-Antrag** (Regelwerksantrag Sicherheits-Gateway per Formular, Download als Original-Excelvorlage). Whiteboard mit Icons aus dem Symbolsatz. Freigabe je Rolle (UHD, Abteilungsleiter) unter *Werkzeuge → Berechtigungen*. Whiteboard mit dunkler Tafel und Tablet-Gesten. |
-| **Rollen** | *Einstellungen → Rollen*: Seiten (Aufgaben, Uptime, Server & IPs, Lager, Dokumentation) je Rolle *Aus*, *Lesen* oder *Bearbeiten*; Vault, Protokoll und Einstellungen bleiben Admins vorbehalten. Backend prüft jede Anfrage (Default-Deny). |
-| **Protokoll** | Append-only, verkettet per Hash, durch Trigger gegen Ändern und Löschen geschützt. |
+
+## Screenshots
+
+Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`). Das Benutzerhandbuch zeigt alle Bereiche im Einzelnen.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/38-startseite.png" alt="Startseite"><br><sub><b>Startseite</b> – Störungen, Zertifikate, Lager und Härtung auf einen Blick, je Rolle eine eigene Vorgabe</sub></td>
+    <td width="50%"><img src="docs/screenshots/41-glocke.png" alt="Glocke"><br><sub><b>Glocke</b> – Benachrichtigungen wie im Service-Portal</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/55-aufgaben-board.png" alt="Aufgaben"><br><sub><b>Aufgaben</b> – Kanban-Board mit eigenen Spalten, WIP-Limit, Bahnen, Drag & Drop</sub></td>
+    <td width="50%"><img src="docs/screenshots/174-zeitstrahl-monat.png" alt="Zeitstrahl"><br><sub><b>Zeitstrahl</b> – Projekte und Aufgaben auf einer Zeitlinie planen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/01-uptime-hell.png" alt="Uptime"><br><sub><b>Uptime</b> – Übersicht mit Herzschlag-Leisten</sub></td>
+    <td width="50%"><img src="docs/screenshots/79-wartungsfenster.png" alt="Wartungsfenster"><br><sub><b>Wartungsfenster</b> – keine Alarme, optional auf der Statusseite</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/50-statusseite.png" alt="Öffentliche Statusseite"><br><sub><b>Öffentliche Statusseite</b> – nur freigegebene Dienste, ohne Ziele</sub></td>
+    <td width="50%"><img src="docs/screenshots/125-server-steckbrief.png" alt="Server-Steckbrief"><br><sub><b>Server-Steckbrief</b> – Uptime, Patch-Stand, Doku, Aufgaben, Sitzungen, Wartung und Zertifikate auf einer Seite</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/05-server-liste.png" alt="Server &amp; IPs"><br><sub><b>Server &amp; IPs</b> – Server mit fester IP</sub></td>
+    <td width="50%"><img src="docs/screenshots/08-netz-detail.png" alt="Netz-Detail"><br><sub><b>Netz-Detail</b> – Belegung und freie Adressen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/86-ssh-terminal.png" alt="SSH-Terminal im Browser"><br><sub><b>SSH-Terminal im Browser</b> – Schlüssel aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
+    <td width="50%"><img src="docs/screenshots/131-ssh-mehrere-ausgaben.png" alt="SSH auf mehreren Servern"><br><sub><b>SSH auf mehreren Servern</b> – ein Befehl, Ausgaben nebeneinander</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/116-rdp-sitzung.png" alt="Remotedesktop im Browser"><br><sub><b>Remotedesktop im Browser</b> – Windows-Server, Kennwort aus dem Vault, Sitzung wird aufgezeichnet</sub></td>
+    <td width="50%"><img src="docs/screenshots/114-rdp-zertifikat.png" alt="RDP-Zertifikat prüfen"><br><sub><b>RDP-Zertifikat prüfen</b> – Fingerabdruck einmal bestätigen, danach fest</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/09-tresor.png" alt="Vault"><br><sub><b>Vault</b> – Verschlüsselung über OpenBao, Ablaufwarnungen</sub></td>
+    <td width="50%"><img src="docs/screenshots/128-vault-hygiene.png" alt="Vault-Hygiene"><br><sub><b>Vault-Hygiene</b> – alte und mehrfach verwendete Kennwörter, ohne sie anzuzeigen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/127-zertifikats-ablauf.png" alt="Zertifikats-Ablauf"><br><sub><b>Zertifikats-Ablauf</b> – Vault, TLS-Prüfungen und RDP, Glocke 30/14/7 Tage vorher</sub></td>
+    <td width="50%"><img src="docs/screenshots/28-bereitstellen-link-pin.png" alt="Bereitstellen"><br><sub><b>Bereitstellen</b> – Einmal-Link und PIN für Personen ohne Konto</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/133-sicherheit-haertung-alle.png" alt="Server-Härtung"><br><sub><b>Server-Härtung</b> – Härtungsstand aller Server mit Bericht als PDF</sub></td>
+    <td width="50%"><img src="docs/screenshots/139-sicherheit-patch-stand.png" alt="Patch-Stand"><br><sub><b>Patch-Stand</b> – offene Updates, Sicherheitsupdates, Neustart nötig</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/135-sicherheit-anmeldungen.png" alt="Anmeldungen"><br><sub><b>Anmeldungen</b> – fehlgeschlagene SSH- und sudo-Anmeldungen, Anmeldungen außerhalb der Arbeitszeit</sub></td>
+    <td width="50%"><img src="docs/screenshots/244-honeypot-treffer.png" alt="Honeypot"><br><sub><b>Honeypot</b> – Treffer mit Verlauf, Bewertung und Ausnahmen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/136-zugriffspruefung.png" alt="Zugriffsprüfung"><br><sub><b>Zugriffsprüfung</b> – vierteljährlich je Person bestätigen oder entziehen, Nachweis als PDF</sub></td>
+    <td width="50%"><img src="docs/screenshots/31-lager-bestand.png" alt="Lager"><br><sub><b>Lager</b> – Bestand, Mindestbestand, Nachbestellen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/183-lager-personen.png" alt="Lager: Personen"><br><sub><b>Lager: Personen</b> – wer gerade was hat, Sammelrücknahme mit Unterschrift</sub></td>
+    <td width="50%"><img src="docs/screenshots/99-transponder.png" alt="Türtransponder"><br><sub><b>Türtransponder</b> – wer hat welchen, Rückgabe, Verlust sperren</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/90-doku.png" alt="Dokumentation"><br><sub><b>Dokumentation</b> – Ordner, Status, Einstufung, Prüfdatum</sub></td>
+    <td width="50%"><img src="docs/screenshots/92-doku-editor.png" alt="Editor"><br><sub><b>Editor</b> – Texteditor wie Word, Versionen und Freigabe</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/105-onboarding.png" alt="Onboarding"><br><sub><b>Onboarding</b> – Abläufe je Rolle mit Fortschritt</sub></td>
+    <td width="50%"><img src="docs/screenshots/219-offboarding-detail.png" alt="Offboarding"><br><sub><b>Offboarding</b> – was die Person noch hat, Übergabe an die Nachfolge, Checkliste</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/191-besprechung-anwesenheitsliste.png" alt="Besprechungen"><br><sub><b>Besprechungen</b> – Anwesenheitsliste, Beschlüsse, Aufgaben direkt ins Kanban</sub></td>
+    <td width="50%"><img src="docs/screenshots/196-anwesenheit.png" alt="Anwesenheit &amp; Vertretung"><br><sub><b>Anwesenheit &amp; Vertretung</b> – wer ist da, wer vertritt, Rufbereitschaft</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/67-whiteboard.png" alt="Whiteboard"><br><sub><b>Whiteboard</b> – gemeinsam zeichnen, Notizen, Icons, Export als SVG/PNG</sub></td>
+    <td width="50%"><img src="docs/screenshots/111-firewall-antrag.png" alt="Firewall-Antrag"><br><sub><b>Firewall-Antrag</b> – Formular statt Excel, Download als Original-Vorlage</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/101-links-abteilung.png" alt="Links"><br><sub><b>Links</b> – Links der Abteilung und persönliche Links, mit Kategorien</sub></td>
+    <td width="50%"><img src="docs/screenshots/44-nutzerverwaltung.png" alt="Nutzer"><br><sub><b>Nutzer</b> – Zugang, Kennwort, zweiter Faktor, Sperre</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/138-rollen-sicherheit-onboarding.png" alt="Rollen"><br><sub><b>Rollen</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
+    <td width="50%"><img src="docs/screenshots/65-protokoll-hashkette.png" alt="Protokoll"><br><sub><b>Protokoll</b> – hash-verkettet, signierte Checkpoints, Export für die Revision</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/47-haertung.png" alt="Härtung"><br><sub><b>Härtung</b> – stündlicher Bericht vom Server der Werkbank (BSI)</sub></td>
+    <td width="50%"><img src="docs/screenshots/62-zertifikat-hochladen.png" alt="TLS-Zertifikat"><br><sub><b>TLS-Zertifikat</b> – .p12 prüfen und ohne Unterbrechung aktivieren</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/52-mobil-startseite.png" alt="Startseite am Smartphone" width="260"><br><sub><b>Am Smartphone</b> – Startseite</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/23-mobil-tresor.png" alt="Vault am Smartphone" width="260"><br><sub><b>Am Smartphone</b> – Vault im dunklen Modus</sub></td>
+  </tr>
+</table>
 
 ## Aufbau
 
 ```
 Browser ─TLS─> proxy (nginx) ──> frontend (statisch)
-                     └──────────> backend (Fastify) ──> db (PostgreSQL 17)
-                                     ├──> openbao (Transit)        Netz "vault", intern
-                                     └──> überwachte Server, Keycloak des Portals   Netz "probe"
+                  ├─────────────> backend (Fastify) ──> db (PostgreSQL 17)
+                  │                  ├──> openbao (Transit)                        Netz "vault", intern
+                  │                  └──> überwachte Server, Keycloak des Portals  Netz "probe"
+                  ├─────────────> sshgw ──> Linux-Server (SSH)                     Netz "ssh"
+                  └─────────────> rdpgw ──> guacd ──> Windows-Server (RDP)         Netz "rdp"
 ```
 
 Alle Container laufen rootless, ohne Root-Rechte im Container, mit read-only Dateisystem, `cap_drop: ALL`,
@@ -248,18 +160,19 @@ Für ein frisch installiertes AlmaLinux 10 (Minimal; Fedora 41+ übergangsweise)
 sudo dnf -y install git
 git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git
 cd admin-werkbank && sudo ./install.sh                    # fragt Hostname, Portal, Admins, Netze ab und installiert
-sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden
+sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden (oder in der Oberfläche unter Vault)
 sudo werkbank-ctl restart backend
 sudo systemctl reboot
 # Update:  git pull && sudo ./install.sh --update
 ```
 
-`install.sh` fragt die Angaben ab (mit Vorschlägen) und startet `install/werkbank-install.sh`. Das übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit von Docker Hub, Quay, npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Podman, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Keycloak richtet es am Ende auf Wunsch gleich mit ein. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
+`install.sh` fragt die Angaben ab (mit Vorschlägen) und startet `install/werkbank-install.sh`. Das übernimmt den Proxy aus `/etc/dnf/dnf.conf`, prüft die Erreichbarkeit der Registrys (Docker Hub, Quay), von npm und Keycloak, härtet den Host ([`fedora-hardening/`](fedora-hardening/README.md)), installiert rootless Podman, kopiert die Anwendung nach `/srv/werkbank/app`, schreibt `.env`, erzeugt Secrets und Zertifikat, baut und startet. Es ist wiederholbar; Keycloak richtet es am Ende auf Wunsch gleich mit ein. `werkbank-ctl` führt Befehle als Dienstkonto `werkbank` aus (das Konto hat keine Anmelde-Shell).
 
 ## Anmeldung und zweiter Faktor
 
 Die Werkbank nutzt den Keycloak des Portals (Realm `itportal`, Client `werkbank-frontend`, Audience `werkbank-api`).
-Das Backend prüft jedes Token selbst: Aussteller, Audience, Client, Signatur, Rolle `werkbank-admin`
+Das Backend prüft jedes Token selbst: Aussteller, Audience, Client, Signatur, eine der Werkbank-Rollen
+(`werkbank-admin`, `werkbank-uhd`, `werkbank-abteilungsleiter`, `werkbank-extern`)
 und, solange `REQUIRE_MFA=1` gesetzt ist (Standard), einen zweiten Faktor im Claim `amr` (`otp`, WebAuthn `hwk`/`swk`).
 Fehlt der zweite Faktor, zeigt die Oberfläche „Zweiter Faktor erforderlich“ mit den Knöpfen „Neu anmelden“ und „Zweiten Faktor einrichten“.
 
@@ -285,10 +198,10 @@ Je Eintrag wird ein eigener Schlüssel abgeleitet (Kontext = Eintrags-ID), damit
 
 **Nach jedem Neustart** (Host oder Container) ist OpenBao versiegelt. Die Werkbank läuft weiter, nur der Vault
 zeigt „Vault versiegelt“ und sperrt Anzeigen und Anlegen. Entsperren: jede berechtigte Person gibt ihren Teil ein,
-gemeinsam oder nacheinander:
+gemeinsam oder nacheinander, direkt auf der Vault-Seite oder auf dem Server:
 
 ```bash
-./scripts/openbao-unseal.sh
+sudo werkbank-ctl ./scripts/openbao-unseal.sh
 ```
 
 Solange OpenBao nicht eingerichtet ist, verschlüsselt die Werkbank lokal mit `secrets/werkbank_vault_keys`
@@ -301,12 +214,7 @@ Solange OpenBao nicht eingerichtet ist, verschlüsselt die Werkbank lokal mit `s
 `scripts/backup.sh` sichert Datenbank, OpenBao-Snapshot, lokale Vault-Schlüsseldatei und Konfiguration,
 verschlüsselt mit [age](https://age-encryption.org) an `BACKUP_AGE_RECIPIENT`. Der private age-Schlüssel und
 die OpenBao-Schlüsselteile gehören **nicht** auf den Server. Täglicher Lauf über `werkbank-backup.timer` (fedora-hardening).
-
-## CSV-Ersteller
-
-Web-Version des PowerShell-Skripts: Adressliste (CSV mit Spalten `Name;Email`) importieren, Postfächer auswählen,
-Datei `JJJJMMTT-HHMMSS.csv` mit Zeilen `email;Feld1;Feld2;…` herunterladen (UTF-8 ohne BOM, CRLF).
-Die festen Felder werden in der Oberfläche eingestellt und stehen nie im Code oder im Repository.
+Wird der ganze Server über die Virtualisierung gesichert, lässt sich das eigene Backup mit `BACKUP_MODE=vm` abschalten (Betriebskonzept).
 
 ## Entwicklung
 

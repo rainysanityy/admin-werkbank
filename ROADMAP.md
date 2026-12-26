@@ -1,8 +1,12 @@
 # Roadmap
 
-## Nach dem MVP
-- ~~SSH-Terminal im Browser~~ – umgesetzt (Gateway `sshgw`, Schlüssel aus dem Tresor, Aufzeichnung). Offen: kurzlebige SSH-Zertifikate aus OpenBao (SSH-Engine) statt fester Schlüssel.
-- ~~Wartungsfenster~~ und ~~Patch-Stand je Server~~ – umgesetzt. Offen: Updates gezielt aus der Werkbank anstoßen.
+Offene Vorhaben, ohne Termin:
+
+- Kurzlebige SSH-Zertifikate aus OpenBao (SSH-Engine) statt fester Schlüssel im Vault.
+- Updates gezielt aus der Werkbank anstoßen (bisher zeigt sie nur den Patch-Stand).
 - Benachrichtigungen bei Ausfall zusätzlich per E-Mail oder Matrix/Teams-Webhook (in der Werkbank gibt es die Glocke).
-- Weitere Rollen innerhalb der Werkbank (z. B. nur lesen), Freigabe einzelner Tresor-Einträge an Gruppen. (UHD-Rolle für das Lager gibt es seit 0.2.)
+- Einzelne Vault-Einträge für Gruppen freigeben.
 - Weitere Werkzeuge nach Bedarf (DNS-Abfrage, Port-Prüfung, Base64/JWT-Decoder).
+- Trennung nach Dienststellen: gebaut, aber abgeschaltet; Wiedereinschalten ist in [`docs/dienststellen-zurueckgestellt.md`](docs/dienststellen-zurueckgestellt.md) beschrieben.
+
+Umgesetztes steht im [Änderungsprotokoll](CHANGELOG.md).
