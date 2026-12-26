@@ -1,7 +1,7 @@
 # Mitgelieferte CA-Zertifikate
 
 `bw-pki-pca3.pem` – öffentliche CA-Kette der PKI der Bundeswehr (PCA3), mit der das
-Keycloak des Service-Portals (`servicerequest.sanakbw.zsan`) signiert ist:
+Zertifikat des Keycloak am Service-Portal ausgestellt ist:
 
 | Zertifikat | Aussteller | gültig bis | SHA-256-Fingerabdruck |
 |---|---|---|---|

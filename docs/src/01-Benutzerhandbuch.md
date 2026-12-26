@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Admins, User-Help-Desk, Abteilungsleitung und Externe"
-version: "1.9"
+version: "1.10"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Alle Personen mit Werkbank-Rolle"
@@ -974,7 +974,7 @@ Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* 
 | **Automatische Updates** (z. B. *dnf5-automatic, security, installiert*, *unattended-upgrades*, WSUS-Richtlinie) | Timer bzw. Konfiguration / Richtlinie |
 | **Installierte Kernel**, **Paketquellen**, **Update-Verlauf** (Pakete je Tag, letzte 10 Tage mit Änderungen) | RPM-Datenbank, `dpkg.log` / Update-Verlauf |
 
-Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis, CVE) und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Agenten vor Version 1.3 melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
+Die Pakete sind nach Schweregrad sortiert und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Bei mehr als zwölf Paketen erscheint über der Liste ein Suchfeld (Paket, Quelle, Hinweis, CVE). Agenten vor Version 1.3 melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
 
 ![Patch-Stand: Details eines Servers](../screenshots/143-patch-stand-details.png)
 
@@ -1904,3 +1904,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 | bis 1.7 | Dezember 2026 | Laufend ergänzt mit jeder neuen Funktion, zuletzt um Honeypot, wiederkehrende Einträge und eigene Kategorien in *Anwesenheit & Vertretung* sowie die Oberflächen am vCenter-Bastion |
 | 1.8 | Dezember 2026 | Gesamtüberarbeitung gegen den Stand der Anwendung. Kapitel folgen jetzt dem Menü: *Remote Access* ist ein eigenes Kapitel, Patch-Stand und Sitzungen stehen unter *Sicherheit*, das Protokoll unter *Einstellungen*. Neu: Abschnitt *Wer sieht was?* für alle vier Rollen, vollständige Liste der Meldungen in der Glocke, Tabelle der Seiten-Freigaben, mehrere Zuständige und *Anwesenheit einblenden* bei den Aufgaben. Alle Bilder neu aufgenommen, sie zeigen Beispieldaten. Menüpunkt *Bastion* statt *Infrastruktur*. Berichtigt: Startseite je Rolle, Annahme der Agent-Meldungen, mitgelieferte Schnellbefehle, Sichtbarkeit der Vault-Einträge, Befehle auf dem Server |
 | 1.9 | Dezember 2026 | Abruf eines Übernahmeprotokolls steht im Protokoll; Bilder mit AlmaLinux statt Fedora, *Vault* statt *Tresor* und der schmaleren Nutzertabelle |
+| 1.10 | Dezember 2026 | Patch-Stand: Das Suchfeld über der Paketliste erscheint erst bei mehr als zwölf Paketen. Zehn Bilder zu Vault, OpenBao und Abholseite neu aufgenommen, ohne die Sätze, die nur die Demo zeigt |

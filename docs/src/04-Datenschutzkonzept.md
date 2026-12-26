@@ -1,10 +1,10 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.8"
+version: "2.9"
 date: "Dezember 2026"
 classification: "Intern"
-audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
+audience: "Datenschutzbeauftragte/r, IT-Leitung, Personalvertretung"
 ---
 
 # Einleitung
@@ -13,8 +13,10 @@ audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
 
 Dieses Konzept beschreibt, welche personenbezogenen Daten die Admin-Werkbank (*Werkbank*) zu welchen Zwecken und auf welcher Rechtsgrundlage verarbeitet, wie lange sie gespeichert werden und wie sie geschützt sind. Es ist Grundlage für den Eintrag im **Verzeichnis von Verarbeitungstätigkeiten** (Art. 30 DSGVO, Entwurf im Anhang), für die Information der Betroffenen (Art. 13 DSGVO) und für die Beteiligung der Personalvertretung.
 
+Das Konzept geht davon aus, dass eine **öffentliche Stelle des Bundes** die Werkbank betreibt (Bundesbehörde oder Dienststelle der Bundeswehr). Rechtsgrundlagen, Beteiligungsrechte und Aufsicht sind darauf zugeschnitten.
+
 ::: info
-Dieses Konzept ist eine fachlich-technische Vorlage. Die abschließende rechtliche Bewertung trifft die/der Datenschutzbeauftragte.
+Dieses Konzept ist eine fachlich-technische Vorlage. Die abschließende rechtliche Bewertung trifft die/der Datenschutzbeauftragte. Zwei Fristen sind noch nicht festgelegt und im Kapitel *Speicher- und Löschfristen* mit *[Frist mit DSB festlegen]* gekennzeichnet.
 :::
 
 Die Werkbank ist ein **internes Werkzeug der IT-Abteilung**. Sie verarbeitet überwiegend technische Daten (Server, IP-Adressen, Zertifikate, Erreichbarkeit). Personenbezug entsteht an diesen Stellen:
@@ -29,7 +31,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Abteilung**. Sie verarbeitet üb
 
 | Rolle | Angabe |
 |---|---|
-| Verantwortlicher (Art. 4 Nr. 7 DSGVO) | *[Organisation, Anschrift, Vertretung]* |
+| Verantwortlicher (Art. 4 Nr. 7 DSGVO) | *[Dienststelle, Anschrift, Leitung]* |
 | Datenschutzbeauftragte/r | *[Name, Kontakt]* |
 | Fachlich verantwortlich | *[Leitung IT-Betrieb]* |
 | Technisch verantwortlich | *[Linux-Administration]* |
@@ -259,15 +261,17 @@ Dieses Kapitel beschreibt die Bereiche, in denen Beschäftigtendaten mit Kontrol
 
 | Verarbeitung | Rechtsgrundlage |
 |---|---|
-| Z1–Z4 Betrieb der IT | Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an sicherem, dokumentiertem IT-Betrieb); im öffentlichen Bereich Art. 6 Abs. 1 lit. e DSGVO i. V. m. § 3 BDSG |
-| Z5 Betriebs- und Zutrittsmittel | Nachweis über die Übergabe von Betriebsmitteln: Art. 6 Abs. 1 lit. b bzw. c DSGVO i. V. m. § 26 BDSG, Landesrecht oder Dienstvereinbarung |
-| Z6 Organisation der IT-Abteilung | Art. 6 Abs. 1 lit. f bzw. e DSGVO; für Beschäftigtendaten Art. 88 DSGVO i. V. m. § 26 BDSG bzw. Landesrecht, soweit anwendbar |
-| Z7 CSV-Ersteller | wie die zugrunde liegende Ausgabe von Karten und Zertifikaten (Fachverfahren), in der Regel Art. 6 Abs. 1 lit. b, c oder e DSGVO |
-| Z8 Informationssicherheit | Art. 6 Abs. 1 lit. c i. V. m. Art. 32 DSGVO; Art. 6 Abs. 1 lit. f bzw. e DSGVO |
+| Z1–Z4 Betrieb der IT | Art. 6 Abs. 1 lit. e, Abs. 3 DSGVO i. V. m. § 3 BDSG: Ein sicherer, dokumentierter IT-Betrieb ist erforderlich, damit die Dienststelle ihre Aufgaben erfüllen kann |
+| Z5 Betriebs- und Zutrittsmittel | Art. 6 Abs. 1 lit. e, Abs. 3 DSGVO i. V. m. § 3 BDSG (Nachweis über die Übergabe von Betriebs- und Zutrittsmitteln als Teil eines geordneten Dienstbetriebs); Art. 6 Abs. 1 lit. c DSGVO, soweit eine Rechtsvorschrift den Nachweis verlangt; gegebenenfalls Dienstvereinbarung |
+| Z6 Organisation der IT-Abteilung | Art. 6 Abs. 1 lit. e, Abs. 3 DSGVO i. V. m. § 3 BDSG, auch für die Daten der Beschäftigten (siehe Hinweis) |
+| Z7 CSV-Ersteller | wie die zugrunde liegende Ausgabe von Karten und Zertifikaten (Fachverfahren), in der Regel Art. 6 Abs. 1 lit. c oder e DSGVO i. V. m. § 3 BDSG |
+| Z8 Informationssicherheit | Art. 6 Abs. 1 lit. c i. V. m. Art. 32 DSGVO; Art. 6 Abs. 1 lit. e DSGVO i. V. m. § 3 BDSG |
 | Speicher im Browser | § 25 Abs. 2 Nr. 2 TDDDG |
 
+Auf ein berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO) können sich Behörden bei der Erfüllung ihrer Aufgaben nicht stützen. Auf eine Einwilligung (lit. a) oder einen Vertrag (lit. b) stützt sich die Verarbeitung nicht.
+
 ::: note
-Nach EuGH C-34/21 ist § 26 BDSG als spezifischere Vorschrift nur eingeschränkt tragfähig. Die/der DSB prüft die aktuelle Rechtslage.
+Nach dem Urteil des EuGH vom 30.03.2023 (C-34/21) ist § 26 Abs. 1 BDSG als spezifischere Vorschrift im Sinne von Art. 88 DSGVO nur eingeschränkt tragfähig. Dieses Konzept stützt sich deshalb unmittelbar auf Art. 6 DSGVO und § 3 BDSG. Die/der DSB prüft die aktuelle Rechtslage.
 :::
 
 ## Beteiligung der Personalvertretung
@@ -280,7 +284,7 @@ Mehrere Funktionen sind objektiv geeignet, Verhalten von Beschäftigten zu über
 * die **Honeypot-Treffer**,
 * **Anwesenheit & Vertretung** und die **Teilnahme** an Besprechungen.
 
-Vor der Einführung ist deshalb der Personal- bzw. Betriebsrat zu beteiligen (§ 80 Abs. 1 Nr. 21 BPersVG bzw. § 87 Abs. 1 Nr. 6 BetrVG oder Landesrecht). Empfohlene Regelungen:
+Vor der Einführung ist deshalb die Personalvertretung zu beteiligen: Der Personalrat bestimmt nach § 80 Abs. 1 Nr. 21 BPersVG mit, für Soldatinnen und Soldaten die Vertrauensperson nach § 25 Abs. 3 Nr. 4 SBG. Empfohlene Regelungen für eine Dienstvereinbarung:
 
 * Auswertung von Protokoll, Aufzeichnungen und Anmeldeereignissen nur anlassbezogen (Sicherheitsvorfall, Revision) und nicht zur Leistungskontrolle,
 * personenbezogene Auswertungen nur im Vier-Augen-Prinzip mit dem ISB und mit Information der Personalvertretung,
@@ -331,16 +335,20 @@ Vor der Einführung ist deshalb der Personal- bzw. Betriebsrat zu beteiligen (§
 | Gelöschte Konten | sofort in Keycloak und in den persönlichen Daten der Werkbank (Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge, Zuordnungen, Personenliste); aus offenen Aufgaben wird die Person ausgetragen, erledigte Aufgaben behalten den Namen | beim Löschen |
 | Backups (Einzelserver) | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | OpenBao-Audit-Log | 365 Tage (`RETENTION_AUDIT_DAYS`) | tägliche Rotation (`werkbank-bao-audit.timer`) |
-| Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff nur für Admins mit SSH-Zugang zum Log-Server; jede Suche wird protokolliert | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
+| Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | *[Frist mit DSB festlegen]*; technisch voreingestellt sind 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff nur für Admins mit SSH-Zugang zum Log-Server; jede Suche wird protokolliert | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
 
 Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines Kontos bis zu ihren Fristen bestehen (Nachweis).
+
+::: note
+**Zwei Fristen sind offen** und mit *[Frist mit DSB festlegen]* gekennzeichnet: die Aufbewahrung der Protokolle auf dem zentralen Log-Server und die der Lagerausgaben im Lagerjournal (Tabelle *Manuell gelöscht*). Die/der DSB legt beide fest. Bis dahin gilt, was die Software tut: Der Log-Server löscht nach den voreingestellten 180 Tagen, das Lagerjournal löscht nichts.
+:::
 
 ## Manuell gelöscht
 
 | Daten | Aufbewahrung | Wer löscht |
 |---|---|---|
 | Server, Netze, Vault-Einträge, Adressliste | Lebenszyklus des Systems bzw. Postfachs | Admins; jährliche Durchsicht |
-| Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist. Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt. Im **Lagerjournal** bleibt die Buchung bis zur Löschung des Systems (revisionssicher) | bei Austritt Geräte zurücknehmen; der Reiter *Personen* zeigt gesperrte und gelöschte Konten mit Geräten |
+| Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist. Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt. Im **Lagerjournal** bleibt die Buchung revisionssicher stehen; eine Frist ist nicht eingebaut *[Frist mit DSB festlegen]* | bei Austritt Geräte zurücknehmen; der Reiter *Personen* zeigt gesperrte und gelöschte Konten mit Geräten |
 | Übernahmeprotokolle mit Unterschrift | unveränderlich, solange das Gerät im Bestand ist; danach Löschung bei der jährlichen Durchsicht. Gespeichert wird nur das Bild der Unterschrift, keine biometrischen Schreibdaten wie Druck oder Geschwindigkeit | Betrieb (Datenbank; die Anwendung kann sie nur anlegen und lesen); Zugriff nur mit Freigabe *Lager*, jeder Abruf steht im Protokoll |
 | Aufgaben, wiederkehrende Aufgaben | bis zur Löschung; erledigte Aufgaben bleiben zur Nachvollziehbarkeit | Admins; jährliche Durchsicht |
 | Besprechungen | nach Aktenplan | anlegende Person oder Admins; jährliche Durchsicht |
@@ -361,7 +369,11 @@ Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines
 | Auskunft (Art. 15) | Protokoll nach Name filtern und exportieren; Server nach Verantwortlichen, Lager und Transponder nach Person, Adressliste und Anwesenheit durchsuchen. Anmeldeereignisse lassen sich nach Benutzer filtern; Sitzungen stehen mit Name unter *Sicherheit* |
 | Berichtigung (Art. 16) | Namen kommen aus Keycloak; übrige Daten sind in der Oberfläche änderbar. Lagerjournal, Verlauf und Protokoll sind unveränderlich |
 | Löschung (Art. 17) | Einträge sind in der Oberfläche löschbar. Konten lassen sich unter *Einstellungen → Nutzer* endgültig löschen, zusammen mit den persönlichen Daten der Person in der Werkbank. Protokoll und Nachweise erst nach Frist (Art. 17 Abs. 3 lit. b und e) |
-| Einschränkung, Widerspruch | Prüfung im Einzelfall durch die/den DSB |
+| Einschränkung (Art. 18) | Prüfung im Einzelfall durch die/den DSB |
+| Widerspruch (Art. 21) | gegen die auf Art. 6 Abs. 1 lit. e gestützten Verarbeitungen aus Gründen, die sich aus der besonderen Situation der Person ergeben; Prüfung im Einzelfall durch die/den DSB |
+| Beschwerde (Art. 77) | bei der oder dem Bundesbeauftragten für den Datenschutz und die Informationsfreiheit (BfDI) |
+
+Ein Recht auf **Datenübertragbarkeit** (Art. 20 DSGVO) besteht nicht, weil die Verarbeitung weder auf einer Einwilligung noch auf einem Vertrag beruht. Einschränkungen der Rechte können sich aus den §§ 34 bis 36 BDSG ergeben.
 
 # Auftragsverarbeitung und Dienstleister
 
@@ -397,7 +409,7 @@ Details stehen im Informationssicherheitskonzept und im Kryptokonzept.
 
 # Verletzungen des Schutzes personenbezogener Daten
 
-Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromittiertes Admin-Konto, fremder Zugriff auf Aufzeichnungen) geht sofort an ISB und DSB. Die/der DSB prüft die Meldepflicht nach Art. 33 DSGVO (72 Stunden) und die Benachrichtigung nach Art. 34. Die technischen Sofortmaßnahmen stehen im Informationssicherheitskonzept (Kapitel *Sicherheitsvorfälle*).
+Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromittiertes Admin-Konto, fremder Zugriff auf Aufzeichnungen) geht sofort an ISB und DSB. Die/der DSB prüft die Meldepflicht gegenüber der oder dem BfDI nach Art. 33 DSGVO (72 Stunden) und die Benachrichtigung der Betroffenen nach Art. 34. Die technischen Sofortmaßnahmen stehen im Informationssicherheitskonzept (Kapitel *Sicherheitsvorfälle*).
 
 # Anhang
 
@@ -418,7 +430,7 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 
 ## B. Hinweis für Nutzende (Art. 13 DSGVO)
 
-> Bei der Nutzung der Admin-Werkbank werden Ihre Anmeldekennung, Ihr Name und Ihre IP-Adresse zusammen mit Ihren Aktionen protokolliert, insbesondere jedes Anzeigen und Herunterladen von Geheimnissen. SSH- und Remotedesktop-Sitzungen, die Sie über die Werkbank öffnen, werden aufgezeichnet (Bildschirmausgabe, keine verdeckten Eingaben). Anmeldungen an den überwachten Servern werden mit Benutzername und Quell-Adresse erfasst. Zweck ist die Sicherheit der IT-Infrastruktur (Art. 32 DSGVO). Die Daten werden nur anlassbezogen ausgewertet, nicht zur Leistungs- oder Verhaltenskontrolle. Das Protokoll wird nach 365 Tagen gelöscht, Aufzeichnungen und Anmeldeereignisse nach 180 Tagen. Auskunft erteilt die/der Datenschutzbeauftragte *[Kontakt]*.
+> Bei der Nutzung der Admin-Werkbank werden Ihre Anmeldekennung, Ihr Name und Ihre IP-Adresse zusammen mit Ihren Aktionen protokolliert, insbesondere jedes Anzeigen und Herunterladen von Geheimnissen. SSH- und Remotedesktop-Sitzungen, die Sie über die Werkbank öffnen, werden aufgezeichnet (Bildschirmausgabe, keine verdeckten Eingaben). Anmeldungen an den überwachten Servern werden mit Benutzername und Quell-Adresse erfasst. Zweck ist die Sicherheit der IT-Infrastruktur. Rechtsgrundlage ist Art. 6 Abs. 1 lit. c und e DSGVO in Verbindung mit Art. 32 DSGVO und § 3 BDSG. Die Daten werden nur anlassbezogen ausgewertet, nicht zur Leistungs- oder Verhaltenskontrolle. Das Protokoll wird nach 365 Tagen gelöscht, Aufzeichnungen und Anmeldeereignisse nach 180 Tagen. Auskunft erteilt die/der Datenschutzbeauftragte *[Kontakt]*. Sie können sich außerdem bei der oder dem Bundesbeauftragten für den Datenschutz und die Informationsfreiheit beschweren.
 
 ## C. Änderungshistorie
 
@@ -449,3 +461,4 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 | 2.6 | Dezember 2026 | Honeypot: Bewertung mit Notiz, Umfeld aus vorhandenen Anmeldedaten, CSV, einstellbare Aufbewahrung |
 | 2.7 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Zwecke auf Z1–Z8 erweitert, Datenkategorien nach Bereichen gegliedert, eigenes Kapitel für Verarbeitungen mit besonderem Schutzbedarf, Empfänger um Abteilungsleitung und Extern berichtigt, Statuswechsel der Uptime mindestens 365 Tage (statt 90), Zuordnung zu Dienststellen als Datenkategorie (wirkt im Vault weiter), Schwellwertanalyse um Aufzeichnungen und Anmeldeereignisse ergänzt und Ergebnis offen formuliert, Hinweis nach Art. 13 um Aufzeichnungen und Anmeldeereignisse ergänzt, Hinweis zur Auftragsverarbeitung bei der Rolle Extern. Aufgaben mit mehreren Zuständigen und Anzeige der Anwesenheit in den Aufgaben (nur mit Freigabe der Seite *Anwesenheit & Vertretung*) |
 | 2.8 | Dezember 2026 | OpenBao-Audit-Log wird automatisch nach Frist gelöscht; Abruf von Übernahmeprotokollen mit Unterschrift steht im Protokoll |
+| 2.9 | Dezember 2026 | Auf eine öffentliche Stelle des Bundes zugeschnitten: Rechtsgrundlagen (Art. 6 Abs. 1 lit. e DSGVO mit § 3 BDSG statt berechtigtem Interesse und § 26 BDSG), Beteiligung von Personalrat (BPersVG) und Vertrauensperson (SBG) statt Betriebsrat, BfDI als Aufsicht, Widerspruch und Beschwerde bei den Betroffenenrechten, kein Recht auf Datenübertragbarkeit. Die Fristen für den zentralen Log-Server und für die Lagerausgaben im Lagerjournal sind als offen gekennzeichnet |
