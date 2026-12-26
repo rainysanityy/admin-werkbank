@@ -67,8 +67,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben je Dienststelle', () => {
   afterAll(async () => { await app?.close(); await pool?.end(); });
 
   it('zeigt und ändert Aufgaben nur an der eigenen Dienststelle', async () => {
-    const mine = await make('anna', '/api/tasks', { title: `Router tauschen ${tag}`, labels: [`etikett-${tag}`], assignee_sub: sub('anna') });
-    const main = await make('gina', '/api/tasks', { title: `Geheim Haupt ${tag}`, site_id: H, assignee_sub: sub('hugo') });
+    const mine = await make('anna', '/api/tasks', { title: `Router tauschen ${tag}`, labels: [`etikett-${tag}`], assignee_subs: [sub('anna')] });
+    const main = await make('gina', '/api/tasks', { title: `Geheim Haupt ${tag}`, site_id: H, assignee_subs: [sub('hugo')] });
     expect(mine).toMatchObject({ site_id: A, site_name: `A ${tag}` });
     expect(await ids('anna', '/api/tasks')).toEqual([mine.id]);
     expect(await ids('ben', '/api/tasks')).toEqual([]);
@@ -109,14 +109,14 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben je Dienststelle', () => {
     await closed([['PUT', `/api/tasks/projects/${pA.id}`, { name: 'x' }], ['POST', `/api/tasks/projects/${pA.id}/shift`, { days: 1 }], ['DELETE', `/api/tasks/projects/${pA.id}`]]);
     const people = (await call('anna', 'GET', '/api/tasks/people')).body as { name: string; sites: string[] }[];
     expect(people.filter((p) => p.name.endsWith(tag)).map((p) => [p.name.split(' ')[0], p.sites])).toEqual([['anna', [A]], ['gina', [A]]]);
-    for (const [body, error] of [[{ assignee_sub: sub('hugo') }, 'task_assignee'], [{ project_id: pB.id }, 'task_project'], [{ host_ids: [hH] }, 'task_host']] as const) {
+    for (const [body, error] of [[{ assignee_subs: [sub('hugo')] }, 'task_assignee'], [{ project_id: pB.id }, 'task_project'], [{ host_ids: [hH] }, 'task_host']] as const) {
       expect((await call('anna', 'POST', '/api/tasks', { title: 'x', ...body })).body.error).toBe(error);
     }
     // Umhängen an eine andere Dienststelle: alles muss dort passen
     const t = await make('gina', '/api/tasks', { title: `Wechsel ${tag}`, site_id: H, host_ids: [hH] });
     const put = (b: object) => call('gina', 'PUT', `/api/tasks/${t.id}`, { title: `Wechsel ${tag}`, version: 1, site_id: A, ...b });
     expect((await put({ host_ids: [hH] })).body.error).toBe('task_host');
-    expect(await put({ host_ids: [hA], assignee_sub: sub('anna'), project_id: pA.id })).toMatchObject({ status: 200, body: { site_id: A, project_name: `Umzug ${tag}` } });
+    expect(await put({ host_ids: [hA], assignee_subs: [sub('anna')], project_id: pA.id })).toMatchObject({ status: 200, body: { site_id: A, project_name: `Umzug ${tag}` } });
     expect((await call('anna', 'GET', `/api/tasks/${t.id}`)).body).toMatchObject({ hosts: [{ id: hA }] });
     // Zieht der Server um, verschwindet er aus der Aufgabe, statt seinen Namen zu zeigen
     await pool.query('UPDATE hosts SET site_id = $2 WHERE id = $1', [hA, H]);
@@ -126,21 +126,21 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben je Dienststelle', () => {
   });
 
   it('legt wiederkehrende Aufgaben an der Dienststelle der Regel an', async () => {
-    const r = await make('anna', '/api/tasks/recurrences', { title: `Prüfen ${tag}`, freq: 'daily', assignee_sub: sub('anna') });
+    const r = await make('anna', '/api/tasks/recurrences', { title: `Prüfen ${tag}`, freq: 'daily', assignee_subs: [sub('anna')] });
     expect(await ids('anna', '/api/tasks/recurrences')).toEqual([r.id]);
     expect(await ids('ben', '/api/tasks/recurrences')).toEqual([]);
     await closed([['PUT', `/api/tasks/recurrences/${r.id}`, { title: 'x', freq: 'daily', version: 1 }], ['POST', `/api/tasks/recurrences/${r.id}/run`, {}], ['DELETE', `/api/tasks/recurrences/${r.id}`]]);
     await runRecurrences(pool, new PageAccess(pool));
     const made = ((await call('anna', 'GET', '/api/tasks')).body as Row[]).find((t) => t.recurrence_id === r.id);
-    expect(made).toMatchObject({ site_id: A, assignee_sub: sub('anna'), recurrence_title: `Prüfen ${tag}` });
+    expect(made).toMatchObject({ site_id: A, assignees: [{ sub: sub('anna') }], recurrence_title: `Prüfen ${tag}` });
   });
 
   it('erinnert nur Personen, die die Aufgabe noch sehen dürfen', async () => {
     const day = (await pool.query("SELECT to_char(current_date, 'YYYY-MM-DD') AS d")).rows[0].d;
-    const t = await make('gina', '/api/tasks', { title: `Gewechselt ${tag}`, site_id: H, assignee_sub: sub('gina'), due_date: day });
+    const t = await make('gina', '/api/tasks', { title: `Gewechselt ${tag}`, site_id: H, assignee_subs: [sub('gina')], due_date: day });
     await make('anna', '/api/tasks', { title: `Niemand ${tag}`, due_date: day });
     // Zuständig ist jetzt Ben, der nicht (mehr) zur Haupt-Dienststelle gehört
-    await pool.query('UPDATE tasks SET assignee_sub = $2, assignee_username = $3, assignee_name = $3 WHERE id = $1', [t.id, sub('ben'), `ben-${tag}`]);
+    await pool.query('UPDATE task_assignees SET sub = $2, username = $3, name = $3 WHERE task_id = $1', [t.id, sub('ben'), `ben-${tag}`]);
     await taskDueNotices(pool);
     const has = async (who: string, x: string) => (await bell(who)).some((n) => n.includes(`${x} ${tag}`));
     expect([await has('ben', 'Gewechselt'), await has('hugo', 'Gewechselt'), await has('anna', 'Gewechselt')]).toEqual([false, true, false]);

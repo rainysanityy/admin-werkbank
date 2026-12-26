@@ -21,7 +21,7 @@ import type { DbClient } from '../db.js';
 import { withTx } from '../db.js';
 import type { PageAccess } from '../pageAccess.js';
 import { conflict, HttpError, likeEscape, line, notFound, text, uuid } from '../util.js';
-import { createTaskTx, TASK_PRIORITY } from './tasks.js';
+import { assigneeNamesSql, assigneeSubs, createTaskTx, TASK_PRIORITY } from './tasks.js';
 import { mayLink, siteHidden } from '../sitesSwitch.js';
 
 export const ATTENDANCE = ['open', 'present', 'excused', 'absent'] as const;
@@ -68,7 +68,8 @@ const lists = {
 const createBody = header.extend({ ...lists, follow_up_of: uuid.nullable().default(null), site_id: uuid.optional() });
 const updateBody = header.extend({ ...lists, version: z.number().int().min(1) });
 const toTaskBody = z.object({
-  assignee_sub: sub.nullable().optional(),
+  /** ohne Angabe die verantwortliche Person aus dem Protokoll; leer = niemand */
+  assignee_subs: assigneeSubs.optional(),
   project_id: uuid.nullable().default(null),
   priority: z.enum(TASK_PRIORITY).default('normal'),
 });
@@ -109,7 +110,7 @@ const listSql = (viewer: string) => `SELECT m.id, m.site_id, s.name AS site_name
     (SELECT count(*)::int FROM meeting_items i JOIN tasks t ON ${ownTask(viewer)} WHERE i.meeting_id = m.id AND t.status <> 'done') AS tasks_open
   FROM meetings m JOIN sites s ON s.id = m.site_id`;
 const itemsSql = (viewer: string) => `SELECT i.id, i.position, i.kind, i.text, i.owner_name, i.owner_sub, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.task_id,
-    t.number AS task_number, t.title AS task_title, t.status AS task_status, col.name AS task_column, t.assignee_name AS task_assignee,
+    t.number AS task_number, t.title AS task_title, t.status AS task_status, col.name AS task_column, CASE WHEN t.id IS NOT NULL THEN ${assigneeNamesSql('t')} END AS task_assignee,
     (i.task_id IS NOT NULL AND t.id IS NULL) AS task_moved
   FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id LEFT JOIN tasks t ON ${ownTask(viewer)} LEFT JOIN task_columns col ON col.id = t.column_id
   WHERE i.meeting_id = $1 ORDER BY i.position`;
@@ -332,33 +333,33 @@ export async function meetingRoutes(app: FastifyInstance, opts: { pool: pg.Pool;
         if (x.kind !== 'task') throw new HttpError(400, 'Nur Punkte der Art „Aufgabe“ lassen sich übernehmen.', 'meeting_item_kind');
         if (x.task_id) throw new HttpError(409, 'Dieser Punkt ist schon als Aufgabe im Kanban.', 'meeting_item_linked');
       }
-      const out: { item: string; id: string; number: number; assignee_sub: string | null }[] = [];
+      const out: { item: string; id: string; number: number; assigned: boolean }[] = [];
       for (const x of items.filter((y) => y.kind === 'task' && !y.task_id)) {
         const description = [`Aus der Besprechung „${m.title}“ vom ${deDate(m.meeting_date)}${m.series ? ` (${m.series})` : ''}.`,
           x.owner_name ? `Verantwortlich laut Protokoll: ${x.owner_name}` : '', '', x.text].filter((s, i) => s || i === 2).join('\n');
         const input = { title: taskTitle(x.text), description, priority: b.priority, due_date: x.due_date, project_id: b.project_id, labels: ['Besprechung'] };
         // Zuständig: ausdrücklich gewählt, sonst die verantwortliche Person aus dem Protokoll, wenn sie Aufgaben übernehmen kann
         let t;
-        if (b.assignee_sub !== undefined) t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: b.assignee_sub }, site);
+        if (b.assignee_subs) t = await createTaskTx(c, opts.pages, u, { ...input, assignee_subs: b.assignee_subs }, site);
         else {
           await c.query('SAVEPOINT meeting_task');
           try {
-            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: x.owner_sub }, site);
+            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_subs: x.owner_sub ? [x.owner_sub] : [] }, site);
             await c.query('RELEASE SAVEPOINT meeting_task');
           } catch (e) {
             if (!(e instanceof HttpError) || e.code !== 'task_assignee') throw e;
             await c.query('ROLLBACK TO SAVEPOINT meeting_task');
-            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_sub: null }, site);
+            t = await createTaskTx(c, opts.pages, u, { ...input, assignee_subs: [] }, site);
           }
         }
         await c.query('UPDATE meeting_items SET task_id = $2 WHERE id = $1', [x.id, t.id]);
-        out.push({ item: x.id, id: t.id, number: t.number, assignee_sub: t.assignee_sub });
+        out.push({ item: x.id, id: t.id, number: t.number, assigned: t.assignees.length > 0 });
       }
       return { m, out };
     });
     for (const t of created.out) {
       await writeAudit(pool, req, { action: 'task.create', entityType: 'task', entityId: t.id,
-        details: { number: t.number, from_meeting: id, assignee: t.assignee_sub ? 'gesetzt' : 'keine' } });
+        details: { number: t.number, from_meeting: id, assignee: t.assigned ? 'gesetzt' : 'keine' } });
     }
     if (created.out.length) {
       await writeAudit(pool, req, { action: 'meeting.tasks', entityType: 'meeting', entityId: id,

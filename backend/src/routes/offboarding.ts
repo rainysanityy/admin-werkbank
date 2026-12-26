@@ -21,7 +21,7 @@ import type { PageAccess, PageId } from '../pageAccess.js';
 import { requireAdmin } from '../toolAccess.js';
 import { HttpError, line, notFound, text, uuid } from '../util.js';
 import { assignedSites, oneSite, personAtSite, personSees, requireSite, siteForNew, siteScope, viewLimited } from '../sites.js';
-import { taskPerson } from './tasks.js';
+import { assigneesOf, isAssigned, laneAssignees, peopleNames, setAssignees, taskPeople } from './tasks.js';
 import { mayLink, sameSite, siteHidden, SITES_ON } from '../sitesSwitch.js';
 
 /** Abgeschlossene Offboardings so viele Tage nach dem Abschluss löschen (personenbezogen) */
@@ -104,9 +104,9 @@ export async function inventoryOf(db: DbClient, o: { site_id: string; person_nam
        WHERE site_id = ANY($3::uuid[]) AND status IN ('issued','lost') AND holder <> '' AND (holder_sub = $1 OR (holder_sub IS NULL AND lower(btrim(holder)) = ANY($2::text[])))
        ORDER BY lower(number) LIMIT 200`, [sub, names, sites]),
     sub ? db.query(`SELECT id, number, title, status, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM tasks
-       WHERE site_id = ANY($2::uuid[]) AND status <> 'done' AND assignee_sub = $1 ORDER BY due_date NULLS LAST, number LIMIT 200`, [sub, sites]) : null,
+       WHERE site_id = ANY($2::uuid[]) AND status <> 'done' AND ${isAssigned('tasks', '$1')} ORDER BY due_date NULLS LAST, number LIMIT 200`, [sub, sites]) : null,
     sub ? db.query(`SELECT id, title, to_char(next_due, 'YYYY-MM-DD') AS next_due FROM task_recurrences
-       WHERE site_id = ANY($2::uuid[]) AND active AND assignee_sub = $1 ORDER BY next_due LIMIT 200`, [sub, sites]) : null,
+       WHERE site_id = ANY($2::uuid[]) AND active AND $1 = ANY(assignee_subs) ORDER BY next_due LIMIT 200`, [sub, sites]) : null,
     db.query(`SELECT d.id, d.title, to_char(d.review_due, 'YYYY-MM-DD') AS review_due FROM docs d
        WHERE (d.owner_sub = $1 OR (d.owner_sub IS NULL AND d.owner <> '' AND lower(btrim(d.owner)) = ANY($2::text[])))
          AND doc_folder_visible(d.folder_id, $3) AND d.site_id = ANY($4::uuid[]) ORDER BY lower(d.title) LIMIT 200`, [sub, names, role, sites]),
@@ -385,8 +385,7 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
       if (!o.successor_sub) throw new HttpError(400, 'Bitte zuerst eine Nachfolge eintragen.', 'offboarding_successor');
       if ((what.has('tasks') || what.has('recurrences')) && !o.person_sub) throw new HttpError(400, 'Aufgaben hängen an Konten: bitte das Konto der Person eintragen.', 'offboarding_account');
       if (what.has('tasks') || what.has('recurrences')) {
-        const p = await taskPerson(c, pages, o.successor_sub, null);
-        to = { sub: p.sub!, username: p.username, name: p.name };
+        to = (await taskPeople(c, pages, [o.successor_sub], null))[0]!;
       } else {
         const p = (await c.query<{ sub: string; username: string; name: string }>('SELECT sub, username, name FROM werkbank_people WHERE sub = $1', [o.successor_sub])).rows[0];
         if (!p) throw new HttpError(400, 'Die Nachfolge hat (noch) keinen Werkbank-Zugang.', 'offboarding_successor');
@@ -398,18 +397,23 @@ export async function offboardingRoutes(app: FastifyInstance, opts: { pool: pg.P
       const mine = (await assignedSites(c, u)).map((s) => s.id).filter((s) => all || s === own);
       const sites = (await c.query<{ id: string }>(`SELECT s.id FROM sites s JOIN werkbank_people p ON p.sub = $1 WHERE s.id = ANY($2::uuid[]) AND ${personAtSite('s.id')}`, [o.successor_sub, mine])).rows.map((s) => s.id);
       if (what.has('tasks')) {
-        const t = await c.query<{ id: string; old_name: string }>(
-          `UPDATE tasks t SET assignee_sub = $2, assignee_username = $3, assignee_name = $4, version = t.version + 1, updated_by = $5, updated_at = now()
-             FROM (SELECT id, assignee_name AS old_name FROM tasks WHERE status <> 'done' AND assignee_sub = $1 AND site_id = ANY($6::uuid[]) FOR UPDATE) x
-            WHERE t.id = x.id RETURNING t.id, x.old_name`, [o.person_sub, to.sub, to.username, to.name, u.name, sites]);
+        const t = await c.query<{ id: string }>(
+          `UPDATE tasks t SET version = t.version + 1, updated_by = $2, updated_at = now()
+            WHERE t.status <> 'done' AND ${isAssigned('t', '$1')} AND t.site_id = ANY($3::uuid[]) RETURNING t.id`, [o.person_sub, u.name, sites]);
+        // Die Nachfolge tritt an die Stelle der Person, weitere Zuständige bleiben
         for (const r of t.rows) {
+          const before = await assigneesOf(c, r.id);
+          const subs = laneAssignees(before.map((p) => p.sub), to.sub, o.person_sub!);
+          const after = subs.map((s) => before.find((p) => p.sub === s) ?? to);
+          await setAssignees(c, r.id, after);
           await c.query(`INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,'assignee',$3,$4)`,
-            [r.id, u.name, r.old_name.slice(0, 300), to.name.slice(0, 300)]);
+            [r.id, u.name, peopleNames(before).slice(0, 300), peopleNames(after).slice(0, 300)]);
         }
         out.tasks = t.rowCount ?? 0;
       }
       if (what.has('recurrences')) {
-        const r = await c.query(`UPDATE task_recurrences SET assignee_sub = $2, version = version + 1, updated_by = $3, updated_at = now() WHERE active AND assignee_sub = $1 AND site_id = ANY($4::uuid[])`,
+        const r = await c.query(`UPDATE task_recurrences SET assignee_subs = CASE WHEN $2 = ANY(assignee_subs) AND $1 <> $2 THEN array_remove(assignee_subs, $1) ELSE array_replace(assignee_subs, $1, $2) END,
+             version = version + 1, updated_by = $3, updated_at = now() WHERE active AND $1 = ANY(assignee_subs) AND site_id = ANY($4::uuid[])`,
           [o.person_sub, to.sub, u.name, sites]);
         out.recurrences = r.rowCount ?? 0;
       }

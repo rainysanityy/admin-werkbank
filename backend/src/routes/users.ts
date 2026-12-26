@@ -306,11 +306,15 @@ export async function userRoutes(app: FastifyInstance, opts: { pool: pg.Pool; kc
               k AS (DELETE FROM vault_items WHERE (kind = 'ssh' OR rdp_only) AND owner_sub = $1 RETURNING 1),
               sn AS (DELETE FROM ssh_snippets WHERE owner_sub = $1 RETURNING 1),
               sb AS (DELETE FROM ssh_snippet_builtins_seen WHERE owner_sub = $1 RETURNING 1),
-              t AS (UPDATE tasks SET assignee_sub = NULL, assignee_username = '', assignee_name = '', version = version + 1, updated_by = $2, updated_at = now()
-                    WHERE assignee_sub = $1 AND status <> 'done' RETURNING id),
-              a AS (INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) SELECT id, $2, 'assignee', left($3, 300), '' FROM t RETURNING 1)
+              ta AS (DELETE FROM task_assignees x USING tasks y WHERE y.id = x.task_id AND x.sub = $1 AND y.status <> 'done' RETURNING x.task_id),
+              t AS (UPDATE tasks SET version = version + 1, updated_by = $2, updated_at = now() WHERE id IN (SELECT task_id FROM ta) RETURNING id),
+              -- alle Teile sehen noch den Stand vor dem Löschen: vorher mit, nachher ohne die Person
+              a AS (INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value)
+                    SELECT t.id, $2, 'assignee', left(string_agg(x.name, ', ' ORDER BY x.position), 300),
+                           left(coalesce(string_agg(x.name, ', ' ORDER BY x.position) FILTER (WHERE x.sub <> $1), ''), 300)
+                      FROM t JOIN task_assignees x ON x.task_id = t.id GROUP BY t.id RETURNING 1)
          SELECT (SELECT count(*) FROM l) AS links, (SELECT count(*) FROM t) AS tasks, (SELECT count(*) FROM o) AS totp, (SELECT count(*) FROM k) AS ssh_keys`,
-        [id, me.name, name]);
+        [id, me.name]);
       cleanup = { links: Number(rows[0]?.links ?? 0), tasks: Number(rows[0]?.tasks ?? 0), totp: Number(rows[0]?.totp ?? 0), sshKeys: Number(rows[0]?.ssh_keys ?? 0) };
     } catch (err) {
       req.log.warn({ err: (err as Error).name }, 'user delete cleanup failed');

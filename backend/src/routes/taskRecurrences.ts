@@ -18,7 +18,7 @@ import type { PageAccess } from '../pageAccess.js';
 import { describe as describeRule, FREQS, firstDue, nextAfter, plan, upcoming, type Rule } from '../recurrence.js';
 import { HttpError, conflict, forbidden, line, notFound, text, uuid } from '../util.js';
 import { requireSite, siteForNew, siteScope } from '../sites.js';
-import { createTaskTx, linkSql, MAX_LINKS, normalizeLabels, TASK_PRIORITY, keepHidden, taskLinks, taskPerson, taskProjectName, uniqueIds } from './tasks.js';
+import { allowedPeople, assigneeSubs, createTaskTx, linkSql, MAX_LINKS, normalizeLabels, TASK_PRIORITY, keepHidden, taskLinks, taskPeople, taskProjectName, uniqueIds } from './tasks.js';
 import { mayLink, sameSite } from '../sitesSwitch.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
@@ -29,7 +29,7 @@ const body = z.object({
   title: line(1, 200),
   description: text(0, 10_000).default(''),
   priority: z.enum(TASK_PRIORITY).default('normal'),
-  assignee_sub: z.string().min(1).max(100).nullable().default(null),
+  assignee_subs: assigneeSubs.default([]),
   host_ids: z.array(uuid).max(MAX_LINKS).default([]),
   monitor_ids: z.array(uuid).max(MAX_LINKS).default([]),
   project_id: uuid.nullable().default(null),
@@ -73,16 +73,18 @@ export function checkRule(b: Pick<Body, 'freq' | 'every' | 'weekday' | 'month_da
 const ruleOf = (row: Rule) => ({ freq: row.freq, every: row.every, weekday: row.weekday, month_day: row.month_day, month_week: row.month_week, month: row.month });
 const sameRule = (a: Rule, b: Rule) => JSON.stringify(ruleOf(a)) === JSON.stringify(ruleOf(b));
 
-const listSql = (viewer: string) => `SELECT r.id, r.title, r.description, r.priority, r.assignee_sub, p.name AS assignee_name, r.site_id, st.name AS site_name,${linkSql('r', viewer)},
+const listSql = (viewer: string) => `SELECT r.id, r.title, r.description, r.priority, r.assignee_subs,
+    COALESCE((SELECT json_agg(json_build_object('sub', x.sub, 'name', p.name) ORDER BY x.n) FROM unnest(r.assignee_subs) WITH ORDINALITY x(sub, n)
+                JOIN werkbank_people p ON p.sub = x.sub), '[]') AS assignees, r.site_id, st.name AS site_name,${linkSql('r', viewer)},
     r.project_id, pr.name AS project_name, pr.color AS project_color, r.labels, r.checklist,
     r.freq, r.every, r.weekday, r.month_day, r.month_week, r.month, r.lead_days, r.skip_if_open, r.active,
     to_char(r.next_due, 'YYYY-MM-DD') AS next_due, to_char(r.next_due - r.lead_days, 'YYYY-MM-DD') AS next_create,
     r.last_task_id, t.number AS last_task_number, t.status AS last_task_status, r.last_run_at, r.created_count, r.skipped_count,
     to_char(r.last_skipped_due, 'YYYY-MM-DD') AS last_skipped_due, r.version, r.created_by_sub, r.created_by, r.created_at, r.updated_by, r.updated_at
-  FROM task_recurrences r JOIN sites st ON st.id = r.site_id LEFT JOIN werkbank_people p ON p.sub = r.assignee_sub
+  FROM task_recurrences r JOIN sites st ON st.id = r.site_id
   LEFT JOIN task_projects pr ON pr.id = r.project_id LEFT JOIN tasks t ON t.id = r.last_task_id AND ${sameSite('t.site_id', 'r.site_id')}`;
 
-type Row = Rule & { id: string; site_id: string; title: string; description: string; priority: string; assignee_sub: string | null; host_ids: string[]; monitor_ids: string[];
+type Row = Rule & { id: string; site_id: string; title: string; description: string; priority: string; assignee_subs: string[]; host_ids: string[]; monitor_ids: string[];
   project_id: string | null; labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active?: boolean; next_due: string; last_task_id: string | null;
   created_by_sub: string; created_by: string };
 const withPreview = <T extends Row>(r: T) => ({ ...r, rule_text: describeRule(r), upcoming: upcoming(r, r.next_due, 4) });
@@ -90,13 +92,12 @@ const withPreview = <T extends Row>(r: T) => ({ ...r, rule_text: describeRule(r)
 /** Absender der angelegten Aufgaben (Verlauf: „Wiederkehrend“) */
 const SYSTEM: AuthUser = { sub: 'system:wiederkehrend', username: 'werkbank', name: 'Wiederkehrend', email: null, sid: '', role: 'admin', main: true };
 
-/** Eine Aufgabe aus der Regel anlegen (in der laufenden Transaktion); Zuständige ohne Recht mehr → ohne Zuständige */
+/** Eine Aufgabe aus der Regel anlegen (in der laufenden Transaktion); wer Aufgaben nicht mehr übernehmen darf, entfällt */
 async function createFromRule(c: DbClient, pages: PageAccess, r: Row, due: string): Promise<{ id: string; number: number }> {
-  let assignee = r.assignee_sub;
-  let note = '';
-  if (assignee) {
-    try { await taskPerson(c, pages, assignee, r.site_id); } catch { assignee = null; note = '\n\n(Die hinterlegte zuständige Person darf keine Aufgaben mehr übernehmen.)'; }
-  }
+  const allowed = await allowedPeople(c, pages, r.assignee_subs, r.site_id);
+  const assignees = r.assignee_subs.filter((s) => allowed.some((p) => p.sub === s));
+  const note = assignees.length === r.assignee_subs.length ? ''
+    : `\n\n(${r.assignee_subs.length === 1 ? 'Die hinterlegte zuständige Person darf' : 'Nicht alle hinterlegten Zuständigen dürfen'} ${r.assignee_subs.length === 1 ? 'keine Aufgaben mehr' : 'noch Aufgaben'} übernehmen.)`;
   // Gelöschte Server/Monitore entfernt schon ein Trigger; zur Sicherheit nur noch vorhandene übernehmen
   const [host, mon, proj] = await Promise.all([
     r.host_ids.length ? c.query<{ id: string }>(`SELECT id FROM hosts WHERE id = ANY($1::uuid[]) AND ${mayLink('$2::uuid', 'site_id')}`, [r.host_ids, r.site_id]) : null,
@@ -105,7 +106,7 @@ async function createFromRule(c: DbClient, pages: PageAccess, r: Row, due: strin
   ]);
   const t = await createTaskTx(c, pages, SYSTEM, {
     title: r.title, description: `${r.description}${note}`.slice(0, 10_000), status: 'open', priority: r.priority as Body['priority'],
-    assignee_sub: assignee, due_date: due, host_ids: r.host_ids.filter((id) => host?.rows.some((x) => x.id === id)),
+    assignee_subs: assignees, due_date: due, host_ids: r.host_ids.filter((id) => host?.rows.some((x) => x.id === id)),
     monitor_ids: r.monitor_ids.filter((id) => mon?.rows.some((x) => x.id === id)),
     project_id: proj?.rowCount ? r.project_id : null, labels: r.labels, checklist: r.checklist,
   }, r.site_id);
@@ -122,7 +123,7 @@ export async function runRecurrences(pool: pg.Pool, pages: PageAccess, today?: s
   const out = { created: 0, skipped: 0 };
   for (let i = 0; i < 500; i++) {
     const done = await withTx(pool, async (c) => {
-      const { rows } = await c.query<Row>(`SELECT id, site_id, title, description, priority, assignee_sub, host_ids, monitor_ids, project_id, labels, checklist,
+      const { rows } = await c.query<Row>(`SELECT id, site_id, title, description, priority, assignee_subs, host_ids, monitor_ids, project_id, labels, checklist,
           freq, every, weekday, month_day, month_week, month, lead_days, skip_if_open, to_char(next_due, 'YYYY-MM-DD') AS next_due, last_task_id, created_by_sub, created_by
         FROM task_recurrences WHERE active AND next_due - lead_days <= $1::date ORDER BY next_due LIMIT 1 FOR UPDATE SKIP LOCKED`, [day]);
       const r = rows[0];
@@ -162,7 +163,7 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
   };
   /** Verknüpfungen prüfen wie bei Aufgaben */
   const checkLinks = async (b: Body, site: string, sub: string, before: { host_ids: string[]; monitor_ids: string[] } | null) => {
-    await taskPerson(pool, opts.pages, b.assignee_sub, site);
+    await taskPeople(pool, opts.pages, b.assignee_subs, site);
     b.host_ids = await keepHidden(pool, sub, 'hosts', before?.host_ids ?? [], uniqueIds(b.host_ids));
     b.monitor_ids = await keepHidden(pool, sub, 'monitors', before?.monitor_ids ?? [], uniqueIds(b.monitor_ids));
     await taskLinks(pool, b.host_ids, b.monitor_ids, site);
@@ -180,10 +181,10 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     await checkLinks(b, site, u.sub, null);
     const next = firstDue(rule, b.start_from ?? await today());
     const { rows } = await pool.query<{ id: string }>(
-      `INSERT INTO task_recurrences (title, description, priority, assignee_sub, host_ids, monitor_ids, project_id, labels, checklist, freq, every, weekday,
+      `INSERT INTO task_recurrences (title, description, priority, assignee_subs, host_ids, monitor_ids, project_id, labels, checklist, freq, every, weekday,
          month_day, month_week, month, lead_days, skip_if_open, active, next_due, created_by_sub, created_by, updated_by, site_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22) RETURNING id`,
-      [b.title, b.description, b.priority, b.assignee_sub, b.host_ids, b.monitor_ids, b.project_id, normalizeLabels(b.labels), b.checklist,
+      [b.title, b.description, b.priority, b.assignee_subs, b.host_ids, b.monitor_ids, b.project_id, normalizeLabels(b.labels), b.checklist,
         rule.freq, rule.every, rule.weekday, rule.month_day, rule.month_week, rule.month, b.lead_days, b.skip_if_open, b.active, next, u.sub, u.name, site]);
     const id = rows[0]!.id;
     await writeAudit(pool, req, { action: 'task.recurrence.create', entityType: 'task_recurrence', entityId: id, details: { title: b.title, rule: describeRule(rule), next_due: next } });
@@ -205,10 +206,10 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     const recompute = !sameRule(cur, rule) || b.start_from !== null || (b.active && !cur.active);
     const next = recompute ? firstDue(rule, b.start_from ?? await today()) : cur.next_due;
     const r = await pool.query(
-      `UPDATE task_recurrences SET title=$2, description=$3, priority=$4, assignee_sub=$5, host_ids=$6, monitor_ids=$7, project_id=$8, labels=$9, checklist=$10,
+      `UPDATE task_recurrences SET title=$2, description=$3, priority=$4, assignee_subs=$5, host_ids=$6, monitor_ids=$7, project_id=$8, labels=$9, checklist=$10,
          freq=$11, every=$12, weekday=$13, month_day=$14, month_week=$15, month=$16, lead_days=$17, skip_if_open=$18, active=$19, next_due=$20,
          version = version + 1, updated_by=$21, updated_at=now(), site_id=$23 WHERE id=$1 AND version=$22`,
-      [id, b.title, b.description, b.priority, b.assignee_sub, b.host_ids, b.monitor_ids, b.project_id, normalizeLabels(b.labels), b.checklist,
+      [id, b.title, b.description, b.priority, b.assignee_subs, b.host_ids, b.monitor_ids, b.project_id, normalizeLabels(b.labels), b.checklist,
         rule.freq, rule.every, rule.weekday, rule.month_day, rule.month_week, rule.month, b.lead_days, b.skip_if_open, b.active, next, u.name, b.version, site]);
     if (!r.rowCount) throw conflict();
     await writeAudit(pool, req, { action: 'task.recurrence.update', entityType: 'task_recurrence', entityId: id,
@@ -221,7 +222,7 @@ export async function taskRecurrenceRoutes(app: FastifyInstance, opts: { pool: p
     const id = idOf(req);
     await requireSite(pool, req, 'task_recurrences', id);
     const t = await withTx(pool, async (c) => {
-      const { rows } = await c.query<Row>(`SELECT id, site_id, title, description, priority, assignee_sub, host_ids, monitor_ids, project_id, labels, checklist,
+      const { rows } = await c.query<Row>(`SELECT id, site_id, title, description, priority, assignee_subs, host_ids, monitor_ids, project_id, labels, checklist,
           freq, every, weekday, month_day, month_week, month, lead_days, skip_if_open, to_char(next_due, 'YYYY-MM-DD') AS next_due, last_task_id, created_by_sub, created_by
         FROM task_recurrences WHERE id = $1 FOR UPDATE`, [id]);
       const r = rows[0];

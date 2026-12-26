@@ -80,7 +80,7 @@ const taskOf = (id: string | null | undefined): TaskItem | null => {
 };
 const withTask = (i: MeetingItem): MeetingItem => {
   const t = taskOf(i.task_id);
-  return { ...i, task_id: t ? i.task_id : null, task_number: t?.number ?? null, task_title: t?.title ?? null, task_status: t?.status ?? null, task_column: null, task_assignee: t?.assignee_name ?? null };
+  return { ...i, task_id: t ? i.task_id : null, task_number: t?.number ?? null, task_title: t?.title ?? null, task_status: t?.status ?? null, task_column: null, task_assignee: t?.assignees.map((p) => p.name).join(', ') ?? null };
 };
 const summary = (m: Stored): MeetingSummary => {
   const items = m.items.map(withTask);
@@ -100,9 +100,9 @@ const err = (msg: string) => { throw new Error(msg); };
 function toTasks(m: Stored, only: string | null, b: Record<string, unknown>) {
   const created: { item: string; task_id: string; number: number }[] = [];
   for (const i of m.items.filter((x) => x.kind === 'task' && !x.task_id && (!only || x.id === only))) {
-    const assignee = b['assignee_sub'] !== undefined ? b['assignee_sub'] : TASK_PEOPLE.some((x) => x.sub === i.owner_sub) ? i.owner_sub : null;
+    const assignees = b['assignee_subs'] ?? (TASK_PEOPLE.some((x) => x.sub === i.owner_sub) ? [i.owner_sub] : []);
     const t = demoTasks('POST', '/api/tasks', new URLSearchParams(), {
-      title: i.text.split('\n')[0]!.slice(0, 200), priority: b['priority'] ?? 'normal', due_date: i.due_date, project_id: b['project_id'] ?? null, site_id: m.site_id, labels: ['Besprechung'], assignee_sub: assignee,
+      title: i.text.split('\n')[0]!.slice(0, 200), priority: b['priority'] ?? 'normal', due_date: i.due_date, project_id: b['project_id'] ?? null, site_id: m.site_id, labels: ['Besprechung'], assignee_subs: assignees,
       description: `Aus der Besprechung „${m.title}“ vom ${m.meeting_date.split('-').reverse().join('.')}.\n\n${i.text}`,
     }) as TaskItem;
     i.task_id = t.id;
