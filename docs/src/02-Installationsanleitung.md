@@ -120,7 +120,7 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 7. **TLS-Zertifikat:** eingespielt (Schlüssel und Name werden geprüft) oder vorläufig selbstsigniert.
 8. **Bauen und starten:** `quadlet-ctl build --pull` und `quadlet-ctl pull` (Images mit Podman), `quadlet-ctl units` (erzeugt aus `docker-compose.yml` die systemd-Units) und `quadlet-ctl up`. Das Skript wartet, bis alle Dienste `healthy` sind. `openbao` bleibt bis Schritt 6 dieser Anleitung absichtlich `unhealthy`.
 
-Hat die VM ein TPM 2.0 (vTPM) und ist der age-Schlüssel fürs Backup gesetzt, legt die Installation die Secret-Dateien am Ende verschlüsselt ab (Kapitel *Anwendungskontrolle, Honeypot und Geheimnisse mit TPM*).
+Hat die VM ein TPM 2.0 (vTPM) und ist der age-Schlüssel fürs Backup gesetzt, legt die Installation die Secret-Dateien am Ende verschlüsselt ab (Kapitel *Optional – Anwendungskontrolle, Honeypot und Geheimnisse mit TPM*).
 
 Am Ende zeigt das Skript die offenen Schritte. Bricht es ab, steht die Ursache in der letzten Zeile. Die Protokolle liegen unter `/var/log/werkbank-install.log`, `/var/log/werkbank-hardening.log` und `/var/log/werkbank-build.log`. Nach der Korrektur `sudo ./install.sh` erneut starten: Die Härtung läuft nur einmal, alles andere ist wiederholbar und überschreibt keine Secrets.
 
@@ -754,8 +754,8 @@ Es gibt zwei Dateien:
 |---|---|
 | `INTEGRATION_ENABLED`, `INTEGRATION_CLIENT_ID` | Kopplung mit dem Service-Portal an oder aus (Vorgabe `0`); Client des Portals, Vorgabe `servicerequest-werkbank`. Setzt `portal-kopplung.sh` |
 | `CERT_DEPLOY_TARGETS` | Ziele, auf die Zertifikate aus dem Vault ausgerollt werden dürfen, Vorgabe `portal`. Die Werkbank selbst ist immer Ziel |
-| `CERT_AUTO_ROLLOUT`, `CERT_PORTAL_PUSH`, `CERT_PORTAL_URL`, `CERT_VERIFY_SECONDS` | siehe *Kopplung mit dem Service-Portal* |
-| `BASTION_URL`, `BASTION_GROUP` | Adresse des vCenter-Bastion (leer = aus) und Elterngruppe in Keycloak (Vorgabe `/Bastion`); siehe *vCenter-Bastion anbinden* |
+| `CERT_AUTO_ROLLOUT`, `CERT_PORTAL_PUSH`, `CERT_PORTAL_URL`, `CERT_VERIFY_SECONDS` | siehe *Optional – Kopplung mit dem Service-Portal* |
+| `BASTION_URL`, `BASTION_GROUP` | Adresse des vCenter-Bastion (leer = aus) und Elterngruppe in Keycloak (Vorgabe `/Bastion`); siehe *Optional – vCenter-Bastion anbinden* |
 
 **Agenten und Anmeldeereignisse**
 

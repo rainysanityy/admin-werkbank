@@ -137,7 +137,7 @@ Jede Rolle startet mit einer eigenen Übersicht. Welche Karten erscheinen, häng
 
 ![Startseite des User-Help-Desks](../screenshots/212-startseite-uhd.png)
 
-Admins können die Vorgabe jeder Rolle unter **Einstellungen → Rollen → Startseite je Rolle** anpassen. Jede Person kann ihre Startseite danach weiter selbst anpassen; **Standard** führt zur Vorgabe der Rolle zurück.
+Admins können die Vorgabe jeder Rolle unter *Einstellungen → Rollen* im Abschnitt *Startseite je Rolle* anpassen (siehe *Startseite je Rolle*). Jede Person kann ihre Startseite danach weiter selbst anpassen; **Standard** führt zur Vorgabe der Rolle zurück.
 
 ## Glocke (Benachrichtigungen)
 
@@ -413,7 +413,7 @@ Unter `https://<werkbank>/status` gibt es eine **Statusseite ohne Anmeldung** f�
 
 ![Öffentliche Statusseite](../screenshots/50-statusseite.png)
 
-Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CIDR`). Texte, Hinweis-Banner, Reihenfolge und Anzeige stellen Admins unter *Einstellungen → Statusseite* ein (siehe *Einstellungen*, Abschnitt *Statusseite*).
+Welche Netze die Statusseite erreichen, legt der Betrieb fest (`STATUS_ALLOW_CIDR`). Texte, Hinweis-Banner, Reihenfolge und Anzeige stellen Admins unter *Einstellungen → Statusseite* ein (siehe *Statusseite* im Kapitel *Einstellungen*).
 
 # Server & IPs
 
@@ -1753,7 +1753,7 @@ Der Reiter **Protokoll** zeigt jede Änderung und jeden Zugriff auf Geheimnisse:
 
 Einträge können weder geändert noch gelöscht werden. Nach der Aufbewahrungsfrist (Vorgabe 365 Tage) entfernt die Werkbank sie von selbst.
 
-Sind Admins verschiedenen Dienststellen zugeordnet (siehe *Vault*), sehen nur die Admins der Haupt-Dienststelle das vollständige Protokoll und dürfen es exportieren. Für die übrigen fehlen fremde Vault-Vorgänge.
+Sind Admins verschiedenen Dienststellen zugeordnet (siehe *Vault und Dienststellen* im Kapitel *Vault*), sehen nur die Admins der Haupt-Dienststelle das vollständige Protokoll und dürfen es exportieren. Für die übrigen fehlen fremde Vault-Vorgänge.
 
 ### Hashkette prüfen
 

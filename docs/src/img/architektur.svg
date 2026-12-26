@@ -1,60 +1,89 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" font-family="Inter, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 570" font-family="Inter, sans-serif" font-size="13">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#49454F"/></marker>
-    <style>.box{fill:#F3EDF7;stroke:#79747E;stroke-width:1.2}.hl{fill:#EADDFF;stroke:#6750A4;stroke-width:1.6}.sec{fill:#FFD8E4;stroke:#7D5260;stroke-width:1.4}.ext{fill:#fff;stroke:#79747E;stroke-dasharray:5 4}.t{fill:#1D1B20;font-weight:600}.s{fill:#49454F;font-size:11.5px}.n{fill:#6750A4;font-size:11px;font-weight:600;letter-spacing:1px}.l{stroke:#49454F;stroke-width:1.3;fill:none;marker-end:url(#a)}</style>
+    <style>.box{fill:#F3EDF7;stroke:#79747E;stroke-width:1.2}.hl{fill:#EADDFF;stroke:#6750A4;stroke-width:1.6}.sec{fill:#FFD8E4;stroke:#7D5260;stroke-width:1.4}.ext{fill:#fff;stroke:#79747E;stroke-dasharray:5 4}.t{fill:#1D1B20;font-weight:600}.s{fill:#49454F;font-size:11.5px}.n{fill:#6750A4;font-size:11px;font-weight:600;letter-spacing:1px}.l{stroke:#49454F;stroke-width:1.3;fill:none;marker-end:url(#a)}.d{stroke-dasharray:4 3}</style>
   </defs>
-  <rect x="160" y="20" width="720" height="430" rx="22" fill="#FEF7FF" stroke="#CAC4D0"/>
-  <text x="180" y="44" class="n">FEDORA SERVER · ROOTLESS DOCKER · SELINUX ENFORCING · FIREWALLD</text>
 
-  <rect x="10" y="190" width="120" height="70" rx="14" class="ext"/>
-  <text x="70" y="220" text-anchor="middle" class="t">Browser</text>
-  <text x="70" y="238" text-anchor="middle" class="s">Admin (2FA)</text>
+  <!-- Werkbank-Server -->
+  <rect x="160" y="20" width="720" height="392" rx="22" fill="#FEF7FF" stroke="#CAC4D0"/>
+  <text x="180" y="44" class="n">ALMALINUX 10 · ROOTLESS PODMAN (QUADLET) · SELINUX ENFORCING · FIREWALLD</text>
 
-  <rect x="190" y="185" width="140" height="80" rx="14" class="hl"/>
-  <text x="260" y="215" text-anchor="middle" class="t">proxy (nginx)</text>
-  <text x="260" y="233" text-anchor="middle" class="s">TLS 1.2/1.3, CSP</text>
-  <text x="260" y="249" text-anchor="middle" class="s">ALLOW_CIDR</text>
+  <rect x="10" y="150" width="120" height="76" rx="14" class="ext"/>
+  <text x="70" y="182" text-anchor="middle" class="t">Browser</text>
+  <text x="70" y="200" text-anchor="middle" class="s">Admin-Netz, 2FA</text>
 
-  <rect x="390" y="80" width="150" height="64" rx="14" class="box"/>
-  <text x="465" y="108" text-anchor="middle" class="t">frontend</text>
-  <text x="465" y="126" text-anchor="middle" class="s">React, statisch</text>
+  <rect x="185" y="146" width="140" height="238" rx="14" class="hl"/>
+  <text x="255" y="252" text-anchor="middle" class="t">proxy (nginx)</text>
+  <text x="255" y="270" text-anchor="middle" class="s">TLS 1.2/1.3, CSP</text>
+  <text x="255" y="286" text-anchor="middle" class="s">ALLOW_CIDR</text>
 
-  <rect x="390" y="190" width="150" height="80" rx="14" class="hl"/>
-  <text x="465" y="218" text-anchor="middle" class="t">backend</text>
-  <text x="465" y="236" text-anchor="middle" class="s">Fastify, Token-Prüfung</text>
-  <text x="465" y="252" text-anchor="middle" class="s">Uptime-Scheduler</text>
+  <rect x="385" y="62" width="150" height="56" rx="14" class="box"/>
+  <text x="460" y="86" text-anchor="middle" class="t">frontend</text>
+  <text x="460" y="104" text-anchor="middle" class="s">React, statisch</text>
 
-  <rect x="600" y="80" width="150" height="64" rx="14" class="box"/>
-  <text x="675" y="108" text-anchor="middle" class="t">db</text>
-  <text x="675" y="126" text-anchor="middle" class="s">PostgreSQL 17</text>
+  <rect x="385" y="146" width="150" height="84" rx="14" class="hl"/>
+  <text x="460" y="174" text-anchor="middle" class="t">backend</text>
+  <text x="460" y="192" text-anchor="middle" class="s">Fastify, Token-Prüfung</text>
+  <text x="460" y="208" text-anchor="middle" class="s">zeitgesteuerte Läufe</text>
 
-  <rect x="600" y="190" width="150" height="80" rx="14" class="sec"/>
-  <text x="675" y="218" text-anchor="middle" class="t">openbao</text>
-  <text x="675" y="236" text-anchor="middle" class="s">Transit, Shamir 3/5</text>
-  <text x="675" y="252" text-anchor="middle" class="s">TLS 1.3, Audit-Log</text>
+  <rect x="385" y="258" width="150" height="56" rx="14" class="box"/>
+  <text x="460" y="282" text-anchor="middle" class="t">rdpgw</text>
+  <text x="460" y="300" text-anchor="middle" class="s">RDP-Gateway</text>
 
-  <rect x="390" y="330" width="150" height="70" rx="14" class="ext"/>
-  <text x="465" y="360" text-anchor="middle" class="t">Keycloak</text>
-  <text x="465" y="378" text-anchor="middle" class="s">des Service-Portals</text>
+  <rect x="385" y="328" width="150" height="56" rx="14" class="box"/>
+  <text x="460" y="352" text-anchor="middle" class="t">sshgw</text>
+  <text x="460" y="370" text-anchor="middle" class="s">SSH-Gateway</text>
 
-  <rect x="600" y="330" width="150" height="70" rx="14" class="ext"/>
-  <text x="675" y="360" text-anchor="middle" class="t">überwachte Server</text>
-  <text x="675" y="378" text-anchor="middle" class="s">Ping, TCP, HTTP, TLS</text>
+  <rect x="620" y="62" width="150" height="56" rx="14" class="box"/>
+  <text x="695" y="86" text-anchor="middle" class="t">db</text>
+  <text x="695" y="104" text-anchor="middle" class="s">PostgreSQL 17</text>
 
-  <path d="M130,225 L188,225" class="l"/>
-  <path d="M330,210 L388,120" class="l"/>
-  <path d="M330,228 L388,228" class="l"/>
-  <path d="M540,210 L598,120" class="l"/>
-  <path d="M540,230 L598,230" class="l"/>
-  <path d="M470,270 L470,328" class="l"/>
-  <path d="M520,270 L620,328" class="l"/>
-  <path d="M110,260 C200,420 330,380 388,365" class="l" stroke-dasharray="4 3"/>
+  <rect x="620" y="146" width="150" height="78" rx="14" class="sec"/>
+  <text x="695" y="172" text-anchor="middle" class="t">openbao</text>
+  <text x="695" y="190" text-anchor="middle" class="s">Transit, Shamir 3 von 5</text>
+  <text x="695" y="206" text-anchor="middle" class="s">TLS 1.3, Audit-Log</text>
 
-  <text x="345" y="212" class="s">app</text>
-  <text x="552" y="150" class="s">data</text>
-  <text x="556" y="222" class="s">vault</text>
-  <text x="560" y="305" class="s">probe</text>
-  <text x="150" y="395" class="s">OIDC-Anmeldung (PKCE)</text>
-  <text x="780" y="113" class="s">intern</text>
-  <text x="780" y="233" class="s">intern</text>
+  <rect x="620" y="258" width="150" height="56" rx="14" class="box"/>
+  <text x="695" y="282" text-anchor="middle" class="t">guacd</text>
+  <text x="695" y="300" text-anchor="middle" class="s">Apache Guacamole</text>
+
+  <!-- Außerhalb des Servers -->
+  <rect x="185" y="462" width="555" height="72" rx="14" class="ext"/>
+  <text x="462" y="492" text-anchor="middle" class="t">Server im Bestand</text>
+  <text x="462" y="512" text-anchor="middle" class="s">Linux per SSH · Windows per RDP (TLS, NLA) · Uptime-Prüfungen · Agenten</text>
+
+  <rect x="760" y="462" width="130" height="72" rx="14" class="ext"/>
+  <text x="825" y="492" text-anchor="middle" class="t">Keycloak</text>
+  <text x="825" y="512" text-anchor="middle" class="s">Rollen, 2FA</text>
+
+  <!-- Verbindungen im Server -->
+  <path d="M130,188 L183,188" class="l"/>
+  <path d="M325,160 L383,98" class="l"/>
+  <path d="M325,188 L383,188" class="l"/>
+  <path d="M325,286 L383,286" class="l"/>
+  <path d="M325,356 L383,356" class="l"/>
+  <path d="M535,165 L618,98" class="l"/>
+  <path d="M535,188 L618,188" class="l"/>
+  <path d="M535,286 L618,286" class="l"/>
+
+  <!-- nach außen -->
+  <path d="M535,214 L575,214 L575,241 L850,241 L850,460" class="l"/>
+  <path d="M850,436 L715,436 L715,460" class="l"/>
+  <path d="M460,384 L460,460" class="l"/>
+  <path d="M695,314 L695,460" class="l"/>
+  <path d="M255,462 L255,386" class="l d"/>
+  <path d="M70,226 L70,552 L825,552 L825,536" class="l d"/>
+
+  <text x="338" y="124" class="s">app</text>
+  <text x="560" y="124" class="s">data</text>
+  <text x="560" y="182" class="s">vault</text>
+  <text x="560" y="280" class="s">rdpint</text>
+  <text x="792" y="235" class="s">probe</text>
+  <text x="468" y="432" class="s">ssh</text>
+  <text x="703" y="428" class="s">rdp</text>
+  <text x="263" y="432" class="s">Meldungen der Agenten</text>
+  <text x="80" y="340" class="s">Anmeldung</text>
+  <text x="80" y="356" class="s">(OIDC, PKCE)</text>
+  <text x="790" y="94" class="s">intern</text>
+  <text x="790" y="190" class="s">intern</text>
 </svg>

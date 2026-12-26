@@ -43,7 +43,7 @@ Die Werkbank ist ein **internes Werkzeug der IT-Abteilung**. Sie verarbeitet üb
 | Datenminimierung | aus dem Token nur Kennung, Anmeldename, Name, E-Mail. Keine Tracking-Cookies. Freitextfelder mit Hinweis. Abwesenheiten ohne Grund |
 | Richtigkeit | Namen kommen bei jeder Anmeldung aktuell aus Keycloak |
 | Speicherbegrenzung | automatische Löschläufe (Kapitel *Speicher- und Löschfristen*) |
-| Integrität, Vertraulichkeit | Verschlüsselung, zweiter Faktor, Härtung (Kapitel *Technische und organisatorische Maßnahmen*, Informationssicherheitskonzept) |
+| Integrität, Vertraulichkeit | Verschlüsselung, zweiter Faktor, Härtung (Kapitel *Technische und organisatorische Maßnahmen (Art. 32 DSGVO)*; im Einzelnen Informationssicherheitskonzept, Kapitel *Technische Maßnahmen*) |
 | Rechenschaftspflicht | dieses Konzept, unveränderliches Protokoll |
 
 # Beschreibung der Verarbeitung
@@ -414,7 +414,7 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 | Empfänger | Admins; UHD, Abteilungsleitung und Extern nur für freigegebene Seiten; Service-Portal (Lager, Fehlzeiten ohne Grund); Empfangende einer Bereitstellung |
 | Drittlandübermittlung | keine |
 | Löschfristen | siehe *Speicher- und Löschfristen* |
-| Technische und organisatorische Maßnahmen | siehe *Technische und organisatorische Maßnahmen*, Informationssicherheitskonzept |
+| Technische und organisatorische Maßnahmen | siehe Kapitel *Technische und organisatorische Maßnahmen (Art. 32 DSGVO)* und Informationssicherheitskonzept |
 
 ## B. Hinweis für Nutzende (Art. 13 DSGVO)
 
