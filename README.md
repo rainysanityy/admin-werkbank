@@ -202,7 +202,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
 | [Kryptokonzept](docs/pdf/Kryptokonzept.pdf) | Verfahren, OpenBao, Verwahrung der Schlüsselteile (BSI CON.1) |
 | [Rollen- und Berechtigungskonzept](docs/pdf/Rollen-und-Berechtigungskonzept.pdf) | Rollen, Vergabe, Rezertifizierung (BSI ORP.4) |
 
-Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber, pillow). Der Bau bettet die Screenshots mit 1600 Pixeln Breite ein, damit das Benutzerhandbuch bei rund 40 MB bleibt (`PDF_IMG_MAX_WIDTH=0` nimmt die Originale). Deckblatt, Einstufung, Version, Status, Verantwortliche, Freigabe und Verteiler stehen zentral in [`docs/eigenschaften.conf`](docs/eigenschaften.conf) – dort anpassen, nicht in den Markdown-Dateien.
+Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber, pillow). Der Bau bettet die Screenshots mit 1600 Pixeln Breite ein, damit das Benutzerhandbuch bei rund 42 MB bleibt (`PDF_IMG_MAX_WIDTH=0` nimmt die Originale). Deckblatt, Einstufung, Version, Status, Verantwortliche, Freigabe und Verteiler stehen zentral in [`docs/eigenschaften.conf`](docs/eigenschaften.conf) – dort anpassen, nicht in den Markdown-Dateien.
 
 Screenshots neu aufnehmen: [`frontend/screenshots/capture.mjs`](frontend/screenshots/capture.mjs) nimmt alle Bilder aus dem Demo-Modus auf, mit festem Beispieltag, deutschen Datumsfeldern und ohne die Sätze, die nur die Demo zeigt. Es braucht Playwright mit Chromium (siehe Kopf der Datei).
 
