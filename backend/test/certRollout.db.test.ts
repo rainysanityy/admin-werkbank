@@ -1,5 +1,5 @@
 /**
- * Zertifikate aus dem Tresor selbst ausrollen (Werkbank + Service-Portal per Push) gegen PostgreSQL.
+ * Zertifikate aus dem Vault selbst ausrollen (Werkbank + Service-Portal per Push) gegen PostgreSQL.
  * Handshake und Portal sind nachgebildet: Die Werkbank „liefert“ aus, was in der Ablage steht; das Portal übernimmt,
  * was gepusht wird (oder in einem Testfall nicht). Läuft nur mit TEST_DB_HOST.
  */
@@ -23,7 +23,7 @@ const ORIGIN = 'https://portal.firma.de';
 const TLS_DIR = mkdtempSync(join(tmpdir(), 'wb-tls-'));
 const fixture = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url)).toString('base64');
 
-describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
+describe.skipIf(!HOST)('Zertifikate aus dem Vault ausrollen', () => {
   let app: FastifyInstance;
   let pool: pg.Pool;
   let key: KeyLike;
@@ -96,7 +96,7 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
   });
   afterAll(async () => { await pool?.query('DELETE FROM cert_deployments'); await app?.close(); await pool?.end(); });
 
-  it('neues Zertifikat im Tresor → automatisch auf Werkbank und Portal, geprüft, Glocke, kein Schlüssel im Protokoll', async () => {
+  it('neues Zertifikat im Vault → automatisch auf Werkbank und Portal, geprüft, Glocke, kein Schlüssel im Protokoll', async () => {
     const t = await call('GET', '/api/vault/deploy-targets');
     expect(t.body.targets.map((x: { name: string; mode: string }) => `${x.name}:${x.mode}`)).toEqual(['werkbank:push', 'portal:push']);
 
@@ -125,7 +125,7 @@ describe.skipIf(!HOST)('Zertifikate aus dem Tresor ausrollen', () => {
     expect(audit.rows.map((r) => r.d).join()).not.toContain('PRIVATE KEY');
     expect(audit.rows.map((r) => r.d).join()).not.toContain('Geheim123');
 
-    // Übersicht ohne Tresor-Entsperrung, nur Admins
+    // Übersicht ohne Vault-Entsperrung, nur Admins
     expect((await call('GET', '/api/admin/cert-rollouts', undefined, ['werkbank-uhd'])).status).toBe(403);
     const o = await call('GET', '/api/admin/cert-rollouts');
     expect(o.body.targets.find((x: { name: string }) => x.name === 'portal').assignment.vault_item_id).toBe(v.body.id);

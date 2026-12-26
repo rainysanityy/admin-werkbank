@@ -305,7 +305,7 @@ export class BaoClient {
 
   /**
    * Ersteinrichtung über die Oberfläche (wie scripts/openbao-init.sh): Shamir-Teilung, Entsperren,
-   * Transit-Schlüssel, Policies (Tresor + Versiegeln), AppRoles, Root-Token widerrufen.
+   * Transit-Schlüssel, Policies (Vault + Versiegeln), AppRoles, Root-Token widerrufen.
    * Die Schlüsselteile werden NUR zurückgegeben (einmalige Anzeige), nirgends gespeichert.
    * Scheitert ein Schritt nach der Initialisierung, kommen die Teile trotzdem zurück (sonst wäre der Vault verloren);
    * abschließen lässt sich die Einrichtung dann mit drei Teilen über „Einrichtung abschließen“.

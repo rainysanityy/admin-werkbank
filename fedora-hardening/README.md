@@ -51,7 +51,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Backup | systemd-Timer 02:15, age-verschlüsselt, Rotation | CON.3 | CP-9, SC-28 |
 | Sitzungen | inaktive Shells nach 15 min abmelden (`TMOUT`, `SHELL_TIMEOUT`), Strg+Alt+Entf gesperrt, Anmeldehinweis auch lokal (`/etc/issue`) | SYS.1.1 | AC-8, AC-12 |
 | cron/at & Dateirechte | `cron.allow`/`at.allow` nur root, `crontab`/cron-Verzeichnisse, `sshd_config`, `grub.cfg` nur root, `/etc/shadow` 0000 | SYS.1.3 | AC-6, CM-6 |
-| Bootparameter | `slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 randomize_kstack_offset=on vsyscall=none debugfs=off lockdown=integrity` u. a. per `grubby` (`BOOT_ARGS` überschreibbar), Neustart nötig; nicht unter WSL | SYS.1.3 | SI-16, CM-6 |
+| Bootparameter | `slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 randomize_kstack_offset=on vsyscall=none debugfs=off` u. a. per `grubby` (`BOOT_ARGS` in `harden.sh`), Neustart nötig; nicht unter WSL | SYS.1.3 | SI-16, CM-6 |
 | Kernel (erweitert) | `vm.mmap_min_addr=65536`, `kernel.io_uring_disabled=2`, `arp_ignore/arp_announce`, `vm.unprivileged_userfaultfd=0` | SYS.1.3 | SC-39 |
 | Pakete | `gpgcheck`, `localpkg_gpgcheck`, `repo_gpgcheck` je Repo erzwungen | OPS.1.1.3 | SI-7, CM-14 |
 | Konten (erweitert) | `su` nur für `wheel` (pam_wheel), Kennwort-Historie 5, System-Konten mit `nologin`, `/home/*` ohne Rechte für andere, `debug-shell` maskiert | ORP.4, SYS.1.3 | AC-6, IA-5 |

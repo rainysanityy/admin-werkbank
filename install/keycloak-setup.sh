@@ -9,7 +9,7 @@
 #  Ohne Argument gilt CA_FILE aus /root/werkbank-install.conf.
 #
 #  Voraussetzungen:
-#    - install/werkbank-install.sh ist gelaufen (.env, rootless Docker)
+#    - install/werkbank-install.sh ist gelaufen (.env, rootless Podman)
 #    - der Portal-Proxy lässt /auth/realms/master und /auth/admin von dieser IP zu
 #      (ADMIN_ALLOW_CIDR im Portal; Standard "all")
 #    - ein Master-Admin-Konto des Portal-Keycloaks

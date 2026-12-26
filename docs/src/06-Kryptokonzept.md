@@ -1,7 +1,7 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "1.4"
+version: "1.5"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
@@ -77,7 +77,7 @@ Die Spalte *Bewertung* bezieht sich auf BSI TR-02102. *Empfohlen* heißt: Das Ve
 |---|---|---|---|
 | Hashkette des Protokolls | SHA-256 über eine kanonische Form (Länge und Wert je Feld) | – | empfohlen |
 | Checkpoints des Protokolls | HMAC-SHA256 | `secrets/werkbank_audit_key` (256 Bit, außerhalb der Datenbank) | empfohlen |
-| Backups der Anwendung | age: X25519 und ChaCha20-Poly1305 | age-Schlüsselpaar, privater Schlüssel offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
+| Backups der Anwendung, einschließlich des TLS-Zertifikats mit privatem Schlüssel | age: X25519 und ChaCha20-Poly1305 | age-Schlüsselpaar, privater Schlüssel offline | geeignet (nicht in TR-02102 gelistet, Stand der Technik) |
 | Siegelkette des Log-Servers | SHA-256 je versiegelter Tagesdatei, verkettet (Vorgänger-Hash, Zeit, Aktion, Pfad, Prüfsumme) | – | empfohlen |
 
 ## Bewusst ohne eigene Verschlüsselung
@@ -99,7 +99,7 @@ Werkbank-Backend                         OpenBao
 
 * Der Transit-Schlüssel ist **nicht exportierbar**, eine Klartext-Sicherung ist abgeschaltet, Löschen ist gesperrt.
 * Durch die Ableitung je Eintrag lässt sich ein Chiffrat nicht unbemerkt einem anderen Eintrag unterschieben.
-* Jede Ver- und Entschlüsselung steht im Audit-Log von OpenBao.
+* Jede Ver- und Entschlüsselung steht im Audit-Log von OpenBao. Es wird täglich rotiert und 365 Tage aufbewahrt.
 * Ist OpenBao versiegelt, gibt es für neue Einträge keinen Rückfall auf die lokale Schlüsseldatei (fail secure).
 
 Die Trennung des Vaults nach Dienststellen (Rollen- und Berechtigungskonzept) ist eine Zugriffsregel der Anwendung. Sie verwendet keinen eigenen Schlüssel je Dienststelle.
@@ -303,3 +303,4 @@ Schlüssel und Kennwörter entstehen aus dem Zufallsgenerator des Kernels (`/dev
 | 1.2 | Dezember 2026 | Austausch von Vault-Einträgen zwischen Dienststellen |
 | 1.3 | Dezember 2026 | Austausch zwischen Dienststellen zurückgestellt und ausgeschaltet; übernommene Einträge sind gewöhnliche Vault-Einträge |
 | 1.4 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Übersicht nach Themen gegliedert, Kapitel *Bastion-Cluster* neu (Cluster-CA, etcd, PostgreSQL, OpenBao-Speicher, Zertifikats-Spiegel, Sicherung über die VM), Schlüsselstärke beim Zertifikats-Upload berichtigt (RSA unter 2048 Bit abgelehnt, unter 3072 Bit Warnung; P-521 zugelassen), Container-Netz `app` statt `api`, LUKS einheitlich mit den übrigen Dokumenten |
+| 1.5 | Dezember 2026 | Privater Schlüssel des TLS-Zertifikats ist im verschlüsselten App-Backup enthalten; Rotation des OpenBao-Audit-Logs |

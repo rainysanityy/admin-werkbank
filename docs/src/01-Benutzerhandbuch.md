@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Admins, User-Help-Desk, Abteilungsleitung und Externe"
-version: "1.8"
+version: "1.9"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Alle Personen mit Werkbank-Rolle"
@@ -1145,7 +1145,7 @@ Mit dem **Mindestbestand** markiert die Werkbank Artikel zum Nachbestellen. Ein 
 
 Bei jeder **Ausgabe** (und bei der **Rücknahme** eines Geräts) kann die Person direkt am Bildschirm, Tablet oder mit dem Stift **unterschreiben**. Der Schalter *Digital unterschreiben lassen* ist bei Ausgaben schon an. Die Werkbank zeigt die Erklärung („Ich, …, bestätige, … erhalten zu haben …“) mit Gerät, Seriennummer und Vorgang. Darunter wird unterschrieben, **Neu** löscht die Unterschrift.
 
-Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer ausgehändigt hat. Der Eintrag ist **unveränderlich** und trägt eine **Prüfsumme (SHA-256)** über Erklärung und Unterschrift. Im **Journal** steht dann *Unterschrieben*. Ein Klick zeigt das **Übernahmeprotokoll** mit Prüfergebnis, **Drucken / PDF** erzeugt den Nachweis zum Ablegen. *Nur mit Unterschrift* filtert das Journal.
+Gespeichert werden Name, Erklärungstext, Unterschrift (Bild), Zeitpunkt und wer ausgehändigt hat. Der Eintrag ist **unveränderlich** und trägt eine **Prüfsumme (SHA-256)** über Erklärung und Unterschrift. Im **Journal** steht dann *Unterschrieben*. Ein Klick zeigt das **Übernahmeprotokoll** mit Prüfergebnis, **Drucken / PDF** erzeugt den Nachweis zum Ablegen. Wer ein Übernahmeprotokoll öffnet, steht mit Zeitpunkt im Protokoll der Werkbank. *Nur mit Unterschrift* filtert das Journal.
 
 ![Ausgabe mit Unterschrift](../screenshots/101-lager-unterschrift.png)
 
@@ -1903,3 +1903,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 |---|---|---|
 | bis 1.7 | Dezember 2026 | Laufend ergänzt mit jeder neuen Funktion, zuletzt um Honeypot, wiederkehrende Einträge und eigene Kategorien in *Anwesenheit & Vertretung* sowie die Oberflächen am vCenter-Bastion |
 | 1.8 | Dezember 2026 | Gesamtüberarbeitung gegen den Stand der Anwendung. Kapitel folgen jetzt dem Menü: *Remote Access* ist ein eigenes Kapitel, Patch-Stand und Sitzungen stehen unter *Sicherheit*, das Protokoll unter *Einstellungen*. Neu: Abschnitt *Wer sieht was?* für alle vier Rollen, vollständige Liste der Meldungen in der Glocke, Tabelle der Seiten-Freigaben, mehrere Zuständige und *Anwesenheit einblenden* bei den Aufgaben. Alle Bilder neu aufgenommen, sie zeigen Beispieldaten. Menüpunkt *Bastion* statt *Infrastruktur*. Berichtigt: Startseite je Rolle, Annahme der Agent-Meldungen, mitgelieferte Schnellbefehle, Sichtbarkeit der Vault-Einträge, Befehle auf dem Server |
+| 1.9 | Dezember 2026 | Abruf eines Übernahmeprotokolls steht im Protokoll; Bilder mit AlmaLinux statt Fedora, *Vault* statt *Tresor* und der schmaleren Nutzertabelle |

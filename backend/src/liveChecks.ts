@@ -11,7 +11,7 @@ const K = 'Anmeldung (Keycloak)';
 const A = 'Anwendung';
 
 export function keycloakChecks(r: Record<string, unknown> | null, defaults: { defaultRoles: string[]; defaultGroups: string[] } | null, wbRoles: string[]): HardeningCheck[] {
-  if (!r) return [{ section: K, title: 'Realm-Einstellungen', status: 'info', detail: 'nicht prüfbar – Client werkbank-admin-api braucht view-realm (keycloak-client.mjs erneut ausführen)' }];
+  if (!r) return [{ section: K, title: 'Realm-Einstellungen', status: 'info', detail: 'nicht prüfbar – Client werkbank-admin-api braucht view-realm (install/keycloak-setup.sh erneut ausführen)' }];
   const out: HardeningCheck[] = [];
   const num = (v: unknown) => (typeof v === 'number' ? v : Number(v ?? NaN));
   out.push(r['bruteForceProtected'] === true

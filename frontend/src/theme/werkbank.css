@@ -223,7 +223,18 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 /* Einstellungen */
 .select-compact { min-width: 170px; max-width: 320px; padding-top: 6px; padding-bottom: 6px; }
 .row-muted td { color: var(--md-sys-color-on-surface-variant); background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, transparent); }
-.users-table td.actions { white-space: nowrap; text-align: right; }
+/* Nutzer: passt mit den Bastion-Spalten auch auf 1280 Pixel; darunter bleiben die Knöpfe rechts stehen */
+.users-table td.actions { white-space: nowrap; text-align: right; position: sticky; right: 0; background: var(--users-row, var(--md-sys-color-surface-container-low)); }
+:root[data-look='prism'] .users-table { --users-row: var(--prism-card); }
+.users-table .row-muted td.actions { background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--users-row, var(--md-sys-color-surface-container-low))); }
+.users-table .icon-btn { width: 36px; height: 36px; }
+@media (max-width: 1600px) {
+  table.users-table th, table.users-table td { padding-left: 9px; padding-right: 9px; }
+  table.users-table th:first-child, table.users-table td:first-child { padding-left: 16px; }
+  .users-table .select-compact { min-width: 136px; }
+  .users-table .chip.status { white-space: normal; height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; border-radius: 14px; line-height: 1.25; }
+  .users-table td:first-child { overflow-wrap: anywhere; min-width: 170px; }
+}
 .secret-row .secret { flex: 1; font-size: 18px; }
 .hard-section { margin-bottom: 12px; }
 .hard-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -1281,7 +1292,7 @@ tr[aria-current='true'] td { background: var(--md-sys-color-surface-container); 
 .patch-history .ph-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--md-sys-color-primary); }
 .patch-pkgs td { vertical-align: top; }
 .patch-cves { display: block; color: var(--md-sys-color-on-surface-variant); }
-/* Zertifikate ausrollen (Einstellungen → Zertifikat, Tresor-Eintrag) */
+/* Zertifikate ausrollen (Einstellungen → Zertifikat, Vault-Eintrag) */
 .rollout-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .rollout-target .banner { margin: 0; }
 .deploy-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 4px 0; }

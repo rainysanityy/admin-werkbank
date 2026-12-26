@@ -284,6 +284,7 @@ function NewDeviceDialog({ article, onClose, onSaved }: { article: StockArticle 
 
 function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null; onClose: () => void; onSaved: () => void }) {
   const sites = useSites('lager');
+  const sitesOn = useSitesOn();
   const canEdit = !!device && sites.canEdit(device.site_id);
   const [moving, setMoving] = useState(false);
   const navigate = useNavigate();
@@ -342,7 +343,7 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
       </>}>
       <div className="row wrap"><span className={`chip status ${st.tone}`}>{st.label}</span>
         <span className="chip tone-secondary"><Icon name={CATEGORY[device.category].icon} size={16} /> {CATEGORY[device.category].label}</span>
-        <span className="chip tone-neutral"><Icon name="map_pin" size={16} /> {device.site_name}</span></div>
+        {sitesOn ? <span className="chip tone-neutral"><Icon name="map_pin" size={16} /> {device.site_name}</span> : null}</div>
       {moving ? <RelocateDialog what={`${deviceTitle(device)} · ${device.serial_no}`} url={`/api/stock/devices/${device.id}/relocate`} from={{ id: device.site_id, name: device.site_name }}
         onClose={() => setMoving(false)} onSaved={() => { setMoving(false); onSaved(); }} /> : null}
       <ErrorBanner error={error} />

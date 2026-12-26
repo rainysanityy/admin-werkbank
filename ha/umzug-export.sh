@@ -10,7 +10,7 @@
 #  /root/werkbank-umzug-<datum>.tar mit:
 #    werkbank.dump  Datenbank (pg_dump -Fc)
 #    bao-raft.tar   OpenBao-Daten (Raft) – OpenBao wird dafür kurz angehalten; Schlüsselteile bleiben gültig
-#    secrets.tar    Tresor-, Protokoll-Schlüssel, Gateway-Tokens, Keycloak-Dienstkonto, OpenBao-Zugang
+#    secrets.tar    Vault-, Protokoll-Schlüssel, Gateway-Tokens, Keycloak-Dienstkonto, OpenBao-Zugang
 #    tls.tar        hochgeladenes Zertifikat (Einstellungen → Zertifikat), falls vorhanden
 #
 #  Die Datei enthält ALLE Schlüssel der Werkbank: nur per scp direkt auf knoten1 kopieren, danach hier

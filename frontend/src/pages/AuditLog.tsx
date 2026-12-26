@@ -29,7 +29,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'task.comment': 'Aufgabe kommentiert', 'task.checklist.add': 'Checkliste ergänzt', 'task.checklist.update': 'Checkliste abgehakt', 'task.checklist.delete': 'Checklistenpunkt entfernt',
   'stock.article.create': 'Lagerartikel angelegt', 'stock.article.update': 'Lagerartikel geändert', 'stock.article.delete': 'Lagerartikel gelöscht',
   'stock.device.create': 'Gerät erfasst', 'stock.device.update': 'Gerät geändert', 'stock.integration.out': 'Ausgabe per Ticket (Portal)',
-  'stock.book.in': 'Lager: Eingang', 'stock.book.out': 'Lager: Ausgabe', 'stock.book.correct': 'Lager: Korrektur',
+  'stock.handover.view': 'Übernahmeprotokoll angesehen', 'stock.book.in': 'Lager: Eingang', 'stock.book.out': 'Lager: Ausgabe', 'stock.book.correct': 'Lager: Korrektur',
   'stock.device.out': 'Gerät ausgegeben', 'stock.device.return': 'Gerät zurückgenommen', 'stock.device.repair': 'Gerät in Reparatur', 'stock.device.retire': 'Gerät ausgesondert',
   'cert.deploy.assign': 'Zertifikat zum Ausrollen gewählt', 'cert.deploy.unassign': 'Ausrollen beendet', 'cert.deploy.fetch': 'Zertifikat abgeholt (Portal)',
   'vault.lock': 'Vault gesperrt', 'vault.totp.reset': 'Vault-TOTP zurückgesetzt',

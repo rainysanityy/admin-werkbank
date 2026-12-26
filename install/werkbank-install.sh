@@ -534,6 +534,15 @@ qc ps | sed 's/^/   /'
 done_mark app
 ok "Werkbank läuft: https://${WERKBANK_HOSTNAME}"
 
+# Audit-Log von OpenBao täglich rotieren (scripts/openbao-audit-rotieren.sh); auch bei --update
+sed "s/@WB_UID@/$(id -u "$WB_USER")/g" "${SRC}/install/systemd/werkbank-bao-audit.service" > /etc/systemd/system/werkbank-bao-audit.service
+install -m 0644 "${SRC}/install/systemd/werkbank-bao-audit.timer" /etc/systemd/system/werkbank-bao-audit.timer
+chmod 0644 /etc/systemd/system/werkbank-bao-audit.service
+restorecon -F /etc/systemd/system/werkbank-bao-audit.service /etc/systemd/system/werkbank-bao-audit.timer 2>/dev/null || true
+systemctl daemon-reload
+systemctl enable --now werkbank-bao-audit.timer >/dev/null 2>&1 && ok "Audit-Log von OpenBao wird täglich rotiert (00:20)" \
+  || warn "werkbank-bao-audit.timer ließ sich nicht einschalten – das Audit-Log von OpenBao wächst unbegrenzt"
+
 # -----------------------------------------------------------------------------
 # Geheimnisse (secrets/) verschlüsselt ablegen: systemd-creds mit TPM, im Betrieb nur im Arbeitsspeicher
 # (fedora-hardening/scripts/geheimnisse.sh). auto = nur mit TPM und BACKUP_AGE_RECIPIENT (Notfallkopie).

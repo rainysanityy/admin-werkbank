@@ -11,6 +11,8 @@
 #      Dann wird ein Hilfs-Init gemacht, der Snapshot eingespielt, und OpenBao ist danach
 #      mit den ALTEN Schlüsselteilen versiegelt → scripts/openbao-unseal.sh.
 #      Ist OpenBao noch intakt (nur die Datenbank war kaputt), bleibt es unangetastet.
+#   4. TLS-Zertifikat der Werkbank: nur wenn es noch gilt und zum Hostnamen passt. Ein vorhandenes
+#      Zertifikat bleibt; ersetzt wird nur ein fehlendes oder selbstsigniertes.
 #
 # ACHTUNG: überschreibt die Werkbank-Datenbank. Wartungsfenster ankündigen.
 # =============================================================================
@@ -71,6 +73,42 @@ if [[ -f "${SRC}/openbao.snap.age" ]]; then
   fi
 fi
 
+# Zertifikat aus dem Backup verwenden? Nur gültig und passend zum Hostnamen
+tls_passt() { # Datei
+  local crt; crt="$(age -d -i "$KEY" "$1" | tar -xOf - tls.crt)" || return 1
+  openssl x509 -noout -checkend 0 <<<"$crt" >/dev/null 2>&1 \
+    && openssl x509 -noout -checkhost "${WERKBANK_HOSTNAME:-}" <<<"$crt" 2>/dev/null | grep 'does match' >/dev/null
+}
+selbstsigniert() { [[ "$(openssl x509 -in "$1" -noout -subject_hash 2>/dev/null)" == "$(openssl x509 -in "$1" -noout -issuer_hash 2>/dev/null)" ]]; }
+if [[ -f "${SRC}/tls-server.tar.age" ]]; then
+  echo "→ TLS-Zertifikat (proxy/certs)"
+  if [[ -s proxy/certs/tls.crt ]] && ! selbstsigniert proxy/certs/tls.crt; then
+    echo "• vorhandenes Zertifikat bleibt"
+  elif tls_passt "${SRC}/tls-server.tar.age"; then
+    mkdir -p proxy/certs
+    rm -f proxy/certs/tls.crt proxy/certs/tls.key
+    age -d -i "$KEY" "${SRC}/tls-server.tar.age" | tar -C proxy/certs -xf - tls.key tls.crt
+    chmod 0444 proxy/certs/tls.crt proxy/certs/tls.key
+  else
+    echo "• Zertifikat aus dem Backup ist abgelaufen oder passt nicht zu ${WERKBANK_HOSTNAME:-?} – nicht eingespielt"
+  fi
+fi
+
 "$QC" migrate
 "$QC" up
+
+if [[ -f "${SRC}/tls-hochgeladen.tar.age" ]]; then
+  echo "→ TLS-Zertifikat (hochgeladen)"
+  for _ in $(seq 1 30); do "$QC" exec backend true 2>/dev/null && break; sleep 2; done
+  if ! "$QC" exec backend true 2>/dev/null; then
+    echo "✗ Backend läuft nicht – Zertifikat unter Einstellungen → Zertifikat neu hochladen"
+  elif "$QC" exec backend test -s /tls/meta.json; then
+    echo "• vorhandenes Zertifikat bleibt"
+  elif tls_passt "${SRC}/tls-hochgeladen.tar.age"; then
+    # Der Proxy übernimmt es innerhalb von 15 Sekunden (proxy/entrypoint/35-tls.sh)
+    age -d -i "$KEY" "${SRC}/tls-hochgeladen.tar.age" | "$QC" exec backend tar -C /tls -xf -
+  else
+    echo "• Zertifikat aus dem Backup ist abgelaufen oder passt nicht zu ${WERKBANK_HOSTNAME:-?} – nicht eingespielt"
+  fi
+fi
 echo "✓ Wiederherstellung abgeschlossen – Funktionstest gemäß Betriebskonzept (Abnahme) durchführen"

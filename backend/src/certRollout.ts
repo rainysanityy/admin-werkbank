@@ -1,10 +1,10 @@
 /**
- * Zertifikate aus dem Tresor selbst ausrollen (Push durch die Werkbank).
+ * Zertifikate aus dem Vault selbst ausrollen (Push durch die Werkbank).
  *
- * Ablauf je Ziel: Tresor-Eintrag entschlüsseln (nur im Backend) → als TLS-Serverzertifikat für den Hostnamen des Ziels
+ * Ablauf je Ziel: Vault-Eintrag entschlüsseln (nur im Backend) → als TLS-Serverzertifikat für den Hostnamen des Ziels
  * prüfen → ausliefern → per TLS-Handshake prüfen, dass das Ziel das neue Zertifikat zeigt → Protokoll + Glocke.
  * Kommt das neue Zertifikat nicht an, wird automatisch zurückgerollt (Werkbank: vorheriger Stand der Ablage,
- * Portal: vorheriges Zertifikat aus dem Tresor, falls bekannt).
+ * Portal: vorheriges Zertifikat aus dem Vault, falls bekannt).
  *
  * Ziele:
  *  - „werkbank“: die Werkbank selbst (Volume „tls“, wie Einstellungen → Zertifikat; der Proxy lädt neu)
@@ -50,7 +50,7 @@ export interface CertRolloutOptions {
   portal: { url: string; token: () => Promise<string> } | null;
   /** Ziele aus CERT_DEPLOY_TARGETS (Abholung; „portal“ wird mit portal zum Push-Ziel) */
   pullTargets: string[];
-  /** Neues Zertifikat im Tresor automatisch zuweisen und ausrollen, wenn es zum Hostnamen eines Ziels passt */
+  /** Neues Zertifikat im Vault automatisch zuweisen und ausrollen, wenn es zum Hostnamen eines Ziels passt */
   auto: boolean;
   /** Wie lange auf das neue Zertifikat am Ziel gewartet wird */
   verifySeconds: number;
@@ -129,17 +129,17 @@ export class CertRollout {
   private async loadItem(id: string): Promise<ItemRow> {
     const { rows } = await this.o.pool.query<ItemRow>(
       `SELECT id, name, kind, secret_fields, cert_sha256, cert_not_after, enc_key_id, enc_iv, enc_tag, enc_data FROM vault_items WHERE id = $1`, [id]);
-    if (!rows[0]) throw new HttpError(404, 'Tresor-Eintrag nicht gefunden', 'not_found');
+    if (!rows[0]) throw new HttpError(404, 'Vault-Eintrag nicht gefunden', 'not_found');
     return rows[0];
   }
 
-  /** Zertifikat und Schlüssel aus dem Tresor (nur im Arbeitsspeicher). */
+  /** Zertifikat und Schlüssel aus dem Vault (nur im Arbeitsspeicher). */
   private async material(item: ItemRow): Promise<{ certs: X509Certificate[]; keyPem: string }> {
     if (item.kind !== 'tls') throw new HttpError(400, 'Nur TLS-Zertifikate lassen sich ausrollen', 'deploy_kind');
     const secret = await this.o.crypto.unseal(item.id, { keyId: item.enc_key_id, iv: item.enc_iv, tag: item.enc_tag, data: item.enc_data });
     const keyPem = privateKeyPem(secret);
     const certs = (secret['certPem'] ?? '').match(CERT_RE)?.map((p) => new X509Certificate(p)) ?? [];
-    if (!keyPem || !certs.length) throw new HttpError(409, 'Zertifikat oder privater Schlüssel fehlt im Tresor-Eintrag', 'deploy_incomplete');
+    if (!keyPem || !certs.length) throw new HttpError(409, 'Zertifikat oder privater Schlüssel fehlt im Vault-Eintrag', 'deploy_incomplete');
     return { certs, keyPem };
   }
 
@@ -211,14 +211,14 @@ export class CertRollout {
     return this.start(target, rows[0].vault_item_id, 'retry', by);
   }
 
-  /** Zurückrollen: das Zertifikat vor dem letzten erfolgreichen Ausrollen (muss noch im Tresor sein). */
+  /** Zurückrollen: das Zertifikat vor dem letzten erfolgreichen Ausrollen (muss noch im Vault sein). */
   async rollback(target: string, by: string, allowed: (itemId: string) => Promise<boolean>): Promise<{ id: string; done: Promise<void>; name: string }> {
     await this.target(target);
     const { rows } = await this.o.pool.query<{ prev_vault_item_id: string | null; name: string | null }>(
       `SELECT r.prev_vault_item_id, v.name FROM cert_rollouts r LEFT JOIN vault_items v ON v.id = r.prev_vault_item_id
         WHERE r.target = $1 AND r.status = 'ok' ORDER BY r.started_at DESC LIMIT 1`, [target]);
     const p = rows[0];
-    if (!p?.prev_vault_item_id || !p.name) throw new HttpError(409, 'Kein vorheriges Zertifikat im Tresor – Zurückrollen ist nicht möglich', 'deploy_no_previous');
+    if (!p?.prev_vault_item_id || !p.name) throw new HttpError(409, 'Kein vorheriges Zertifikat im Vault – Zurückrollen ist nicht möglich', 'deploy_no_previous');
     if (!(await allowed(p.prev_vault_item_id))) throw new HttpError(403, 'Das vorherige Zertifikat gehört einer anderen Dienststelle. Zurückrollen können nur deren Admins.', 'deploy_site');
     await this.assign(target, p.prev_vault_item_id, by);
     return { ...this.start(target, p.prev_vault_item_id, 'rollback', by), name: p.name };
@@ -268,7 +268,7 @@ export class CertRollout {
 
       if (targetName === 'werkbank') {
         const snap = await snapshotTls(this.o.self.dir);
-        await installTlsFiles(this.o.self.dir, { keyPem: result.keyPem, certPem: result.certPem, info: result.info }, `Tresor: ${item.name} (${by})`);
+        await installTlsFiles(this.o.self.dir, { keyPem: result.keyPem, certPem: result.certPem, info: result.info }, `Vault: ${item.name} (${by})`);
         const seen = await this.verify(target, fp);
         if (seen.ok) return await finish('ok', `Wird ausgeliefert (geprüft per TLS-Handshake, gültig bis ${new Date(result.info.validTo).toLocaleDateString('de-DE')}).`);
         await restoreTls(this.o.self.dir, snap);
@@ -283,7 +283,7 @@ export class CertRollout {
       if (push.status === 'rejected') return await finish('failed', `Portal hat abgelehnt: ${push.message}`);
       const seen = await this.verify(target, fp);
       if (seen.ok) return await finish('ok', `Portal liefert es aus (geprüft per TLS-Handshake, gültig bis ${new Date(result.info.validTo).toLocaleDateString('de-DE')}).`);
-      // Zurück auf das vorherige Zertifikat aus dem Tresor (falls bekannt)
+      // Zurück auf das vorherige Zertifikat aus dem Vault (falls bekannt)
       if (prev?.vault_item_id && kind !== 'rollback') {
         try {
           const back = this.check(await this.material(await this.loadItem(prev.vault_item_id)), target.hostname!);

@@ -80,7 +80,7 @@ sudo werkbank-ha umzug-import /tmp/werkbank-umzug-….tar   # auf knoten1
 sudo werkbank-ha entsperren                        # OpenBao mit den bisherigen Schlüsselteilen (3 von 5)
 ```
 
-Übernommen werden Datenbank, Tresor-Schlüssel, OpenBao (Daten und Schlüsselteile bleiben gleich), Protokoll-Schlüssel,
+Übernommen werden Datenbank, Vault-Schlüssel, OpenBao (Daten und Schlüsselteile bleiben gleich), Protokoll-Schlüssel,
 Gateway-Tokens, Keycloak-Dienstkonto und das hochgeladene Zertifikat. Danach den DNS-Namen auf `HA_VIP` umstellen.
 Ohne Umzug: OpenBao auf der Vault-Seite einrichten wie bei einer neuen Werkbank.
 

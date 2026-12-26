@@ -82,15 +82,15 @@ const SUBNETS: Subnet[] = [
 const HOSTS: HostItem[] = [
   { id: 'h7', hostname: 'sw-core01', ip: '10.20.0.2', mac: '00:1a:2b:3c:4d:01', kind: 'network', environment: 'prod', os: 'Switch-OS 17.9', purpose: 'Core-Switch Serverraum', location: 'RZ 1, Rack A1', responsible: 'Team Netz', tags: ['netzwerk'], notes: '' },
   { id: 'h8', hostname: 'fw01', ip: '10.20.0.254', mac: null, kind: 'appliance', environment: 'prod', os: 'Firewall-Appliance', purpose: 'Perimeter-Firewall', location: 'RZ 1, Rack A1', responsible: 'Team Netz', tags: ['firewall'], notes: '' },
-  { id: 'h1', hostname: 'srv-portal01', ip: '10.20.30.11', mac: '52:54:00:aa:10:11', kind: 'vm', environment: 'prod', os: 'AlmaLinux 10.3', purpose: 'Service-Portal, Keycloak, nginx (Docker rootless)', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: ['docker', 'bsi-gehärtet'], notes: '' },
+  { id: 'h1', hostname: 'srv-portal01', ip: '10.20.30.11', mac: '52:54:00:aa:10:11', kind: 'vm', environment: 'prod', os: 'AlmaLinux 10.3', purpose: 'Service-Portal, Keycloak, nginx (Podman rootless)', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: ['docker', 'bsi-gehärtet'], notes: '' },
   { id: 'h9', hostname: 'srv-werkbank01', ip: '10.20.30.12', mac: '52:54:00:aa:10:12', kind: 'vm', environment: 'prod', os: 'AlmaLinux 10.3', purpose: 'Admin-Werkbank', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: ['docker', 'bsi-gehärtet'], notes: '' },
   { id: 'h2', hostname: 'srv-file01', ip: '10.20.30.20', mac: '52:54:00:aa:10:20', kind: 'server', environment: 'prod', os: 'Windows Server 2025', purpose: 'Dateiablage Abteilungen', location: 'RZ 1, Rack B4', responsible: 'A. Muster', tags: ['smb'], notes: '' },
   { id: 'h3', hostname: 'dc01', ip: '10.20.30.5', mac: '52:54:00:aa:10:05', kind: 'vm', environment: 'prod', os: 'Windows Server 2025', purpose: 'Domänencontroller, DNS', location: 'RZ 1, Cluster 1', responsible: 'A. Muster', tags: ['ad', 'dns'], notes: '' },
   { id: 'h10', hostname: 'dc02', ip: '10.20.30.6', mac: '52:54:00:aa:10:06', kind: 'vm', environment: 'prod', os: 'Windows Server 2025', purpose: 'Domänencontroller, DNS', location: 'RZ 2, Cluster 2', responsible: 'A. Muster', tags: ['ad', 'dns'], notes: '' },
   { id: 'h6', hostname: 'srv-db01', ip: '10.20.30.30', mac: '52:54:00:aa:10:30', kind: 'vm', environment: 'prod', os: 'Rocky Linux 10', purpose: 'PostgreSQL für Fachanwendungen', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: ['datenbank'], notes: '' },
-  { id: 'h5', hostname: 'srv-backup01', ip: '10.20.30.40', mac: '3c:ec:ef:00:00:40', kind: 'server', environment: 'prod', os: 'Fedora Server 43', purpose: 'Backup (Borg), Offsite-Sync', location: 'RZ 2, Rack C2', responsible: 'M. Beispiel', tags: ['backup'], notes: '' },
+  { id: 'h5', hostname: 'srv-backup01', ip: '10.20.30.40', mac: '3c:ec:ef:00:00:40', kind: 'server', environment: 'prod', os: 'AlmaLinux 10.3', purpose: 'Backup (Borg), Offsite-Sync', location: 'RZ 2, Rack C2', responsible: 'M. Beispiel', tags: ['backup'], notes: '' },
   { id: 'h4', hostname: 'srv-web02', ip: '10.20.30.51', mac: '52:54:00:aa:10:51', kind: 'vm', environment: 'prod', os: 'Debian 13', purpose: 'Intranet', location: 'RZ 1, Cluster 1', responsible: 'B. Test', tags: ['web'], notes: '' },
-  { id: 'h11', hostname: 'srv-test01', ip: '10.20.30.200', mac: null, kind: 'vm', environment: 'test', os: 'Fedora Server 43', purpose: 'Testumgebung Updates', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: [], notes: '' },
+  { id: 'h11', hostname: 'srv-test01', ip: '10.20.30.200', mac: null, kind: 'vm', environment: 'test', os: 'AlmaLinux 10.3', purpose: 'Testumgebung Updates', location: 'RZ 1, Cluster 1', responsible: 'M. Beispiel', tags: [], notes: '' },
   { id: 'h12', hostname: 'prn-2og-01', ip: '10.20.40.21', mac: '00:80:77:12:34:56', kind: 'printer', environment: 'prod', os: '', purpose: 'Multifunktionsdrucker 2. OG', location: 'Gebäude A, 2. OG', responsible: 'UHD', tags: [], notes: '' },
   { id: 'h21', hostname: 'nst-file01', ip: '10.30.0.20', mac: null, kind: 'server', environment: 'prod', os: 'Windows Server 2025', purpose: 'Dateiablage Nebenstandort', location: 'Gebäude C, Rack 1', responsible: 'A. Muster', tags: [], notes: '', site_id: 'st2' },
   { id: 'h22', hostname: 'nst-print01', ip: '10.30.0.31', mac: null, kind: 'vm', environment: 'prod', os: 'Windows Server 2025', purpose: 'Druckserver', location: 'Gebäude C, Rack 1', responsible: 'A. Muster', tags: [], notes: '', site_id: 'st2' },
@@ -732,7 +732,7 @@ const HOST_CHECKS: HardeningCheck[] = [
   H('Schutz vor Schadprogrammen & Angriffen', 'USBGuard (USB-Geräte freigeben)', 'skip', 'Nicht eingerichtet: Server ohne wechselnde USB-Geräte, USB-Massenspeicher per Kernelmodul gesperrt; USBGuard würde im Notfall die Konsolen-Tastatur blockieren.'),
   H('Schutz vor Schadprogrammen & Angriffen', 'Anwendungskontrolle (fapolicyd)', 'warn', 'Beobachtungsmodus, keine möglichen Sperren in 7 Tagen – jetzt scharf schalten: sudo anwendungskontrolle erzwingen'),
   H('Schutz vor Schadprogrammen & Angriffen', 'Honeypot-Datei mit Alarm', 'pass', '/root/zugang-sicherung-alt.txt, jeder Lesezugriff wird gemeldet'),
-  H('Schutz vor Schadprogrammen & Angriffen', 'IPv6 deaktiviert', 'skip', 'IPv6 bleibt an (Fedora-Standard, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet.'),
+  H('Schutz vor Schadprogrammen & Angriffen', 'IPv6 deaktiviert', 'skip', 'IPv6 bleibt an (Standard der Distribution, localhost-Dienste der Container brauchen ::1). firewalld filtert IPv6 genauso (Zone DROP), Router-Advertisements und Redirects sind abgeschaltet.'),
   H('Container', 'Kein Docker-Dienst (rootful)', 'pass', ''),
   H('Container', 'Kein rootful Podman-Socket', 'pass', ''),
   H('Container', 'cgroup-Delegation für Rootless', 'pass', ''),
@@ -779,7 +779,7 @@ const APP_CHECKS: HardeningCheck[] = [
   H('Anwendung', 'hardened_malloc: Werkbank-Backend', 'pass', 'Heap-Härtung im Backend-Prozess aktiv (LD_PRELOAD aus dem Image)'),
   H('Anwendung', 'Container-Basis: Prozesse ohne Root, Dateisystem nur lesend', 'pass', 'read_only, cap_drop ALL, no-new-privileges, eigene Nutzer-IDs (docker-compose.yml)'),
   H('Anwendung', 'Web Application Firewall (WAF)', 'skip', 'Nicht umgesetzt: kleine, nur intern erreichbare Anwendung. Kompensation: strikte Eingabeprüfung (zod) an jeder Schnittstelle, CSP ohne Inline-Skripte, Rate-Limits in nginx und Backend, Default-Deny-Rollenprüfung. Bei Veröffentlichung ins Internet WAF vorschalten.'),
-  H('Anwendung', 'Signaturprüfung der Container-Images', 'skip', 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Docker; Kompensation: feste Versionen, Update nur bewusst per Release.'),
+  H('Anwendung', 'Signaturprüfung der Container-Images', 'skip', 'Nicht umgesetzt: Eigene Images werden lokal aus dem Repository gebaut; Basis- und Fremd-Images (Node, nginx, PostgreSQL, OpenBao) kommen mit fester Version aus den offiziellen Quellen. Docker Hub/Quay bieten dafür keine einheitliche Signaturprüfung für rootless Podman; Kompensation: feste Versionen, Update nur bewusst per Release.'),
   H('Anwendung', 'Nutzerverwaltung (Keycloak-Admin-API)', 'pass', 'Client werkbank-admin-api mit minimalen Rechten'), H('Anwendung', 'Kopplung mit dem Service-Portal', 'info', 'aus'),
   H('Anwendung', 'Öffentliche Statusseite', 'info', 'an – nur Monitore mit öffentlichem Namen, ohne Ziele und Meldungen'),
   H('Anmeldung (Keycloak)', 'Schutz gegen Kennwortraten', 'pass', 'Sperre nach 5 Fehlversuchen'), H('Anmeldung (Keycloak)', 'HTTPS erzwungen', 'pass', 'sslRequired=external'),
@@ -1037,7 +1037,7 @@ function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'writ
 }
 let demoLastQuery = '';
 
-/* Zertifikate aus dem Tresor ausrollen (Demo) */
+/* Zertifikate aus dem Vault ausrollen (Demo) */
 type DemoRollout = { id: string; target: string; vault_item_id: string | null; item_name: string; sha256: string; prev_sha256: string | null; kind: string; status: string;
   message: string; started_by: string; started_at: string; finished_at: string | null; can_rollback: boolean };
 const SHA_WB = '5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8:5A:A7:65:6C:19:0B:D2:44:8E:F1:37:C6:0A:9D:52:E8';

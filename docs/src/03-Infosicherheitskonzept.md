@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.15"
+version: "1.16"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -292,10 +292,10 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 
 | Quelle | Inhalt | Aufbewahrung |
 |---|---|---|
-| Protokoll der Werkbank | Anlegen, Ändern, Löschen; Anzeigen von Geheimnissen; Exporte; abgewiesene Zugriffe; Vault-Sperre mit Fehlversuchen; Entsperren und Versiegeln; Rechteänderungen | 365 Tage (`RETENTION_AUDIT_DAYS`) |
+| Protokoll der Werkbank | Anlegen, Ändern, Löschen; Anzeigen von Geheimnissen und von Übernahmeprotokollen mit Unterschrift; Exporte; abgewiesene Zugriffe; Vault-Sperre mit Fehlversuchen; Entsperren und Versiegeln; Rechteänderungen | 365 Tage (`RETENTION_AUDIT_DAYS`) |
 | Sitzungen und Aufzeichnungen | SSH- und RDP-Sitzungen mit verschlüsselter Aufzeichnung | 180 Tage, in der Oberfläche änderbar |
 | Anmeldeereignisse, Honeypot-Treffer | je Server | 180 Tage bzw. 365 Tage (einstellbar) |
-| OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`; Archivierung durch den Betrieb |
+| OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`; tägliche Rotation, 365 Tage (`RETENTION_AUDIT_DAYS`) |
 | Container-Logs | strukturierte JSON-Logs ohne Token | Journal des Dienstkontos; Weiterleitung an den Log-Server, wenn angebunden |
 | auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
 
@@ -541,3 +541,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.13 | Dezember 2026 | Vault: Trennung nach Dienststellen bei gespeicherten Zuordnungen |
 | 1.14 | Dezember 2026 | Honeypot: Bewertung, Pausen, Ausnahmen, einstellbare Aufbewahrung |
 | 1.15 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Maßnahmen nach Themen neu gegliedert (statt Abschnitten je Ausbaustufe); Strukturanalyse um Bastion-Cluster, Kopplung, Zertifikats-Push und Log-Server ergänzt; Risikotabelle bereinigt (doppelte Nummer R12 aufgelöst, R13 auf alle Rollen ohne Admin-Rechte erweitert, R20–R23 neu); berichtigt: Zugang mit vier Rollen statt nur Admin, 15 statt 5 SSH-Sitzungen je Person, Agenten melden in der Vorgabe aus allen Netzen und ohne IP-Abgleich, kein Kernel-Lockdown in den Startparametern, LUKS nur wenn bei der Installation eingerichtet; Versiegeln im Cluster; Kapitel *Sicherheitsvorfälle* um Playbooks ergänzt |
+| 1.16 | Dezember 2026 | Abruf von Übernahmeprotokollen steht im Protokoll; OpenBao-Audit-Log wird täglich rotiert und nach Frist gelöscht |

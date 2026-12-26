@@ -91,7 +91,7 @@ export function registerDeployAdminRoutes(app: FastifyInstance, pool: pg.Pool, r
   });
 }
 
-/** Übersicht für Einstellungen → Zertifikat (nur Admins, ohne Geheimnisse; Tresor muss dafür nicht entsperrt sein). */
+/** Übersicht für Einstellungen → Zertifikat (nur Admins, ohne Geheimnisse; Vault muss dafür nicht entsperrt sein). */
 export function registerRolloutOverview(app: FastifyInstance, pool: pg.Pool, rollout: CertRollout): void {
   app.get('/api/admin/cert-rollouts', async (req) => {
     if (mustUser(req).role !== 'admin') throw new HttpError(403, 'Nur für Admins', 'admin_only');
