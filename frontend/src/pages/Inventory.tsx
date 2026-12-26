@@ -81,7 +81,7 @@ export function HostForm({ open, host, presetIp, presetSite, onClose, onSaved, o
           <select id="h-env" className="select" value={h.environment} onChange={(e) => set('environment', e.target.value)}>
             {Object.entries(ENV_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div className="field"><label htmlFor="h-os">Betriebssystem</label>
-          <input id="h-os" className="input" value={h.os} onChange={(e) => set('os', e.target.value)} placeholder="Fedora Server 43" /></div>
+          <input id="h-os" className="input" value={h.os} onChange={(e) => set('os', e.target.value)} placeholder="AlmaLinux 10" /></div>
         <div className="field"><label htmlFor="h-loc">Ort / Rack</label>
           <input id="h-loc" className="input" value={h.location} onChange={(e) => set('location', e.target.value)} placeholder="RZ 1, Rack B4" /></div>
         <div className="field"><label htmlFor="h-resp">Verantwortlich</label>

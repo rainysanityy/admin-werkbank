@@ -4,6 +4,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Behoben (Befunde aus der Dokumentenprüfung)
+- **App-Backup enthält das TLS-Zertifikat** der Werkbank mit Schlüssel (aus der Installation und das hochgeladene). `restore.sh` spielt es zurück, wenn es noch gilt und zum Namen passt; ein vorhandenes bleibt.
+- **Bastion-Cluster:** Die Einrichtung setzt `BACKUP_MODE=vm`, der nächtliche Backup-Lauf scheitert dort nicht mehr. Bestehende Cluster: einmal `sudo ./install.sh --update`.
+- **Audit-Log von OpenBao wird rotiert:** täglich 00:20 (`werkbank-bao-audit.timer`, `scripts/openbao-audit-rotieren.sh`), ohne Neustart, gelöscht nach `RETENTION_AUDIT_DAYS`. Kommt mit dem nächsten `--update`.
+- **Übernahmeprotokoll mit Unterschrift:** Jeder Abruf steht im Protokoll (`stock.handover.view`), ohne den Namen der Person.
+- **`PORTAL_URL`** aus der `.env` kommt jetzt im Backend an.
+- **Oberfläche:** kein Standort-Chip am Gerät bei ausgeschalteten Dienststellen; durchgehend *Vault* statt *Tresor*; die Nutzertabelle passt ab 1280 Pixel, darunter bleiben die Knöpfe rechts stehen; der Hinweis zur Nutzerverwaltung nennt `install/keycloak-setup.sh`.
+- **Texte:** README der Härtung ohne `lockdown=integrity` (setzt `harden.sh` nicht), README und Roadmap berichtigt, Beispieldaten mit AlmaLinux statt Fedora.
+- Dokumente: BHB 1.9, IA 1.6, ISK 1.16, DSK 2.8, BK 2.6, KK 1.5.
+
 ### Dokumentation
 - **Serverausstattung neu hergeleitet:** Werkbank 4 vCPU, 8 GB RAM, 40 GB System- und 100 GB Datenplatte (vorher 2 vCPU, 4 GB, 40 GB); ohne Web-RDP 2 vCPU, 4 GB, 60 GB. Das Betriebskonzept nennt jetzt die Größen aller Server und rechnet vor, wie viel Platz SSH-/RDP-Aufzeichnungen in den täglichen Sicherungen belegen. IA 1.4, BK 2.3.
 - **Alle sieben Dokumente gegen den Stand der Anwendung überarbeitet** (Benutzerhandbuch 1.8, Installationsanleitung 1.5, Informationssicherheitskonzept 1.15, Datenschutzkonzept 2.7, Betriebskonzept 2.5, Kryptokonzept 1.4, Rollen- und Berechtigungskonzept 3.8): durchgehend AlmaLinux 10 und Podman, eine Werkbank ohne Dienststellen, Menüpunkt *Bastion*. Das Benutzerhandbuch folgt jetzt dem Menü (eigene Kapitel *Remote Access*, *Bastion* und *Sicherheit*, Protokoll unter *Einstellungen*) und beschreibt, was jede Rolle sieht. Betriebskonzept und Installationsanleitung nennen für den Bastion-Cluster die Sicherung der virtuellen Maschinen statt des App-Backups. Widersprüche zwischen den Dokumenten sind bereinigt (Fristen, Rollen, Befehle auf dem Server), Verweise nennen Abschnittstitel statt Nummern. Architekturbild neu gezeichnet (mit SSH- und RDP-Gateway), Bildschirmfotos neu aufgenommen.

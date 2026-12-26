@@ -52,7 +52,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`).
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/94-whiteboard-icons.png" alt="Whiteboard-Icons"><br><sub><b>Whiteboard mit Icons</b> – Server, Netz, Firewall für Skizzen</sub></td>
-    <td width="50%"><img src="docs/screenshots/97-ssh-start.png" alt="SSH"><br><sub><b>SSH</b> – eigener Menüpunkt: Server wählen und verbinden</sub></td>
+    <td width="50%"><img src="docs/screenshots/97-ssh-start.png" alt="SSH"><br><sub><b>Remote Access → SSH</b> – Server wählen und verbinden</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/111-firewall-antrag.png" alt="Firewall-Antrag"><br><sub><b>Firewall-Antrag</b> – Formular statt Excel, Download als Original-Vorlage</sub></td>
@@ -211,7 +211,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse. Fehlerschwelle gegen Flattern. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester IP (eindeutig), MAC, Umgebung, Zweck. CSV-Export (Excel). **Patch-Stand** je Server über einen nur lesenden Agenten (dnf/apt/zypper, Windows Update). **Server-Steckbrief**: alles zu einem Server auf einer Seite (Uptime, Patch-Stand, Doku, Aufgaben, Sitzungen, Wartung, Zertifikate). |
 | **Zertifikats-Ablauf** | Alle Zertifikate aus Vault, TLS-Prüfungen und RDP nach Ablaufdatum; Glocke 30, 14 und 7 Tage vorher. |
-| **Web-SSH** | Eigener Menüpunkt *SSH* für Admins (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. **Mehrere Server**: ein (Schnell-)Befehl auf bis zu 10 Servern gleichzeitig, Ausgaben nebeneinander, riskante Befehle nur mit Bestätigung. |
+| **Web-SSH** | Menüpunkt *Remote Access* für Admins, Reiter *SSH* (Server suchen, zuletzt verbunden), Terminal im Browser über eigenen Gateway-Container, Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, verschlüsselte Aufzeichnung, nur Admins. **Mehrere Server**: ein (Schnell-)Befehl auf bis zu 10 Servern gleichzeitig, Ausgaben nebeneinander, riskante Befehle nur mit Bestätigung. |
 | **Wartungsfenster** | Monitore zeitweise ohne Alarm und ohne Einfluss auf die Verfügbarkeit, optional vorab auf der Statusseite. |
 | **Dokumentation** | Seiten mit **Texteditor wie Word** (Formatvorlagen, Farben, Tabellen, Zeichnungen, Checklisten, Export als .doc) in Ordnern, Vorlagen (z. B. ISK, Betriebs- und Notfallhandbuch), Versionen, Status Entwurf/Freigegeben, Prüfdatum, Druck. **Keine Datei-Uploads** (Schutz vor Schadsoftware). |
 | **Türtransponder** | Unter *Lager → Transponder*: Transponder, Karten und Schlüssel mit Schließprofil; Ausgabe an Person/Abteilung mit Ticket und optionaler Rückgabefrist, Zurücknehmen, Verlust melden mit Erinnerung bis zur bestätigten Sperre, unveränderlicher Verlauf, CSV für die jährliche Prüfung. |

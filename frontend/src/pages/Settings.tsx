@@ -177,8 +177,8 @@ function RegistrationInfo() {
   const r = useApi(() => api.get<RegistrationCheck>('/api/admin/users/registration'), []);
   if (!r.data) return null;
   const d = r.data;
-  if (!d.checked) return <div className="banner tone-neutral"><Icon name="info" />Standardrollen des Realms nicht prüfbar (Recht view-realm fehlt). Neue Konten werden beim Anlegen geprüft; <code>keycloak-client.mjs</code> entfernt Werkbank-Rollen aus den Standardrollen.</div>;
-  if (d.leaks.length) return <div className="banner tone-error" role="alert"><Icon name="warning" />Achtung: Neue Konten bekommen automatisch Werkbank-Zugang ({d.leaks.join(', ')}). Bitte <code>WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs</code> erneut ausführen.</div>;
+  if (!d.checked) return <div className="banner tone-neutral"><Icon name="info" />Standardrollen des Realms nicht prüfbar (Recht view-realm fehlt). Neue Konten werden beim Anlegen geprüft; <code>install/keycloak-setup.sh</code> entfernt Werkbank-Rollen aus den Standardrollen.</div>;
+  if (d.leaks.length) return <div className="banner tone-error" role="alert"><Icon name="warning" />Achtung: Neue Konten bekommen automatisch Werkbank-Zugang ({d.leaks.join(', ')}). Bitte auf dem Server <code>sudo /srv/werkbank/app/install/keycloak-setup.sh</code> erneut ausführen.</div>;
   return (
     <div className="banner tone-success"><Icon name="shield_check" />
       <span>Neue Konten haben keinen Werkbank-Zugang, bis Sie ihn hier vergeben.{d.registrationAllowed ? ' Die Selbstregistrierung im Service-Portal ist an – solche Konten erscheinen bei der Suche mit „Kein Zugang“.' : ' Selbstregistrierung ist aus.'}</span>
@@ -208,7 +208,7 @@ function Users() {
   if (status.data && !status.data.enabled) {
     return (
       <EmptyState icon="users_group" title="Nutzerverwaltung ist noch nicht eingerichtet">
-        <p className="muted">Dafür braucht die Werkbank einen eigenen Keycloak-Client mit minimalen Rechten. Einrichten mit <code>WERKBANK_USER_ADMIN=1 node scripts/keycloak-client.mjs</code> – siehe Installationsanleitung, Abschnitt „Nutzerverwaltung“. Wer zu welcher Dienststelle gehört, legen Sie bis dahin unter <Link to="/einstellungen/standorte">Dienststellen</Link> fest.</p>
+        <p className="muted">Dafür braucht die Werkbank einen eigenen Keycloak-Client mit minimalen Rechten. Einrichten auf dem Server mit <code>sudo /srv/werkbank/app/install/keycloak-setup.sh</code> und die Frage zur Nutzerverwaltung mit <strong>J</strong> bestätigen. Wer zu welcher Dienststelle gehört, legen Sie bis dahin unter <Link to="/einstellungen/standorte">Dienststellen</Link> fest.</p>
       </EmptyState>
     );
   }

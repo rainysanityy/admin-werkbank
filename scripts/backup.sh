@@ -4,6 +4,7 @@
 #  - pg_dump der Werkbank-Datenbank (Custom-Format)
 #  - OpenBao: Raft-Snapshot (zusätzlich durch OpenBao selbst verschlüsselt)
 #  - lokale Vault-Schlüsseldatei (für Einträge aus der Zeit vor OpenBao)
+#  - TLS-Zertifikat der Werkbank mit Schlüssel (proxy/certs und das über die Oberfläche hochgeladene)
 #  - Konfiguration ohne Klartext-Passwörter
 #  Alles wird mit age an BACKUP_AGE_RECIPIENT verschlüsselt (privater Schlüssel offline),
 #  SHA-256-Prüfsummen, Rotation nach BACKUP_RETENTION_DAYS.
@@ -79,6 +80,20 @@ fi
 echo "→ Sichere lokale Vault-Schlüsseldatei"
 enc "${DEST}/werkbank_vault_keys.age" < secrets/werkbank_vault_keys
 [[ -s secrets/werkbank_audit_key ]] && enc "${DEST}/werkbank_audit_key.age" < secrets/werkbank_audit_key
+
+echo "→ Sichere TLS-Zertifikat der Werkbank"
+if [[ -s proxy/certs/tls.crt && -s proxy/certs/tls.key ]]; then
+  tar -C proxy/certs -cf - tls.key tls.crt | enc "${DEST}/tls-server.tar.age"
+fi
+# Über die Oberfläche hochgeladen oder aus dem Vault ausgerollt: liegt im Volume werkbank_tls (hat Vorrang).
+# meta.json steht zuletzt im Archiv: an ihr erkennt der Proxy beim Zurückspielen, dass alles da ist.
+if ! "$QC" exec backend true 2>/dev/null; then
+  echo "  ✗ Backend läuft nicht – hochgeladenes Zertifikat nicht gesichert"; status=partial
+elif "$QC" exec backend test -s /tls/meta.json; then
+  if ! "$QC" exec backend tar -C /tls -cf - tls.key tls.crt meta.json | enc "${DEST}/tls-hochgeladen.tar.age"; then
+    echo "  ✗ Hochgeladenes Zertifikat konnte nicht gelesen werden"; rm -f "${DEST}/tls-hochgeladen.tar.age"; status=partial
+  fi
+fi
 
 echo "→ Sichere Konfiguration (ohne Passwörter)"
 tar -C . -czf - docker-compose.yml .env openbao/config.hcl proxy/templates proxy/nginx.conf config secrets/openbao/ca.crt \

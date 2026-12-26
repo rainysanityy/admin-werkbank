@@ -76,7 +76,7 @@ export interface BuildOptions {
   portalUrl?: string | null;
   /** Ticketsystem einer Dienststelle im Service-Portal anlegen und ändern (null = nur im Portal) */
   portalSites?: PortalSites | null;
-  /** Zertifikate aus dem Tresor selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
+  /** Zertifikate aus dem Vault selbst ausrollen (Werkbank selbst, Service-Portal per Push) */
   certRollout?: Partial<Pick<CertRolloutOptions, 'portal' | 'auto' | 'verifySeconds' | 'probe' | 'fetchImpl'>>;
   /** Härtungsübersicht: Pfad zum Host-Bericht und Prüfungen der App-Konfiguration */
   hardening?: { reportFile: string; appChecks: HardeningCheck[] };

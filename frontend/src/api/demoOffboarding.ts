@@ -39,7 +39,7 @@ const OFF: DemoOff[] = [
     transponders: [{ id: 't1', number: 'T-0142', kind: 'transponder', status: 'issued', since: ago(600) }],
     tasks: [
       { id: 'task-1', number: 118, title: 'Firewall-Regeln Außenstelle Nord prüfen', status: 'progress', due_date: day(3) },
-      { id: 'task-2', number: 131, title: 'Backup-Server auf Fedora 45 heben', status: 'open', due_date: day(12) },
+      { id: 'task-2', number: 131, title: 'Backup-Server auf AlmaLinux 10.3 heben', status: 'open', due_date: day(12) },
       { id: 'task-3', number: 140, title: 'Zertifikat mail.firma.de erneuern', status: 'waiting', due_date: null },
     ],
     recurrences: [{ id: 'rec-1', title: 'Monatliche Rücksicherung testen', next_due: day(9) }],

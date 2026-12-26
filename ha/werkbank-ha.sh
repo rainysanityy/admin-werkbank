@@ -12,7 +12,7 @@
 #    - Der Wächter (werkbank-ha waechter) startet die Werkbank-Container nur auf dem Leader und stoppt sie
 #      auf der Kopie. keepalived legt die gemeinsame Adresse (HA_VIP) auf den Knoten, dessen Werkbank antwortet.
 #    - OpenBao läuft auf beiden Knoten (Speicher: dieselbe Datenbank, aktiv/bereit). Nach einem Neustart muss
-#      OpenBao auf JEDEM Knoten entsperrt werden (3 von 5 Teilen), sonst kann dieser Knoten den Tresor nicht übernehmen.
+#      OpenBao auf JEDEM Knoten entsperrt werden (3 von 5 Teilen), sonst kann dieser Knoten den Vault nicht übernehmen.
 #
 #  Aufruf (normalerweise durch install/werkbank-install.sh, wenn HA_ROLLE gesetzt ist):
 #    sudo ./ha/werkbank-ha.sh /root/werkbank-install.conf [--paket DATEI]
@@ -116,7 +116,7 @@ paket_entpacken() {
   if [[ "$HA_ROLLE" == knoten2 && -d "${tmp}/app" ]]; then
     id "$WB_USER" &>/dev/null || die "Dienstkonto ${WB_USER} fehlt – zuerst install/werkbank-install.sh (Härtung)"
     install -d -m 0750 -o "$WB_USER" -g "$WB_USER" "$APP_DIR"
-    # Secrets (Datenbank, Tresor-Schlüssel, Protokoll-Schlüssel, Tokens, OpenBao), Zertifikat der Werkbank
+    # Secrets (Datenbank, Vault-Schlüssel, Protokoll-Schlüssel, Tokens, OpenBao), Zertifikat der Werkbank
     ( cd "${tmp}/app" && tar -cf - . ) | tar -C "$APP_DIR" --no-same-owner -xf -
     chown -R "$WB_USER:$WB_USER" "${APP_DIR}/secrets" "${APP_DIR}/proxy" 2>/dev/null || true
     chmod 0700 "${APP_DIR}/secrets" "${APP_DIR}/secrets/openbao" 2>/dev/null || true
@@ -547,6 +547,9 @@ set_env() { local tmp; tmp="$(mktemp)"
 set_env COMPOSE_FILE docker-compose.yml:docker-compose.ha.yml
 set_env HA_EIGENE_IP "$MY_IP"
 set_env HA_ROLLE "$HA_ROLLE"
+# Kein App-Backup im Cluster (kein Container "db", OpenBao ohne Raft): gesichert werden die VMs beider Knoten
+set_env BACKUP_MODE vm
+grep -qE '^BACKUP_MODE_REASON=.+' "$ENVF" || set_env BACKUP_MODE_REASON '"Bastion-Cluster: Die VMs beider Knoten werden täglich gesichert"'
 chown "$WB_USER:$WB_USER" "$ENVF"; chmod 0600 "$ENVF"
 restorecon -RF "$SEC" 2>/dev/null || true
 ok "OpenBao: Speicher PostgreSQL (aktiv/bereit), Werkbank: docker-compose.ha.yml, Datenbank über host.containers.internal (${MY_IP})"
