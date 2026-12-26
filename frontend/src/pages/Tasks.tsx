@@ -1,14 +1,18 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { HostItem, MonitorListItem, TaskActivity, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskLink, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
+import type { CalEntry, HostItem, MonitorListItem, TaskActivity, TaskAssignee, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskLink, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { MAX_LINKS, MultiPick, PeoplePicker } from '../components/MultiPick';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { defaultTarget, SitePicker, SiteSelect, useSites } from '../components/sites';
+import { addDays } from '../util/recurrence';
+import type { Absence } from '../util/taskPresence';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
 import { ProjectChip, ProjectDialog, Timeline } from './TaskTimeline';
 import { Recurrences } from './TaskRecurrences';
+import { AbsenceHints, cardAbsences, loadPresence, PresenceStrip, todayIso, usePresenceSwitch } from './TaskPresence';
 
 /* ---------------------------------------------------------------- Stammdaten */
 export const TASK_STATUS: Record<TaskStatus, { label: string; tone: string; icon: string }> = {
@@ -47,6 +51,20 @@ export function DueChip({ due, status }: { due: string | null; status: TaskStatu
 function Avatar({ name, small }: { name: string; small?: boolean }) {
   if (!name) return <span className={`task-avatar unassigned ${small ? 'small' : ''}`} title="Noch niemand zuständig" role="img" aria-label="Noch niemand zuständig"><Icon name="person" size={small ? 14 : 16} /></span>;
   return <span className={`task-avatar ${small ? 'small' : ''}`} title={name} role="img" aria-label={`Zuständig: ${name}`}>{initials(name)}</span>;
+}
+const namesOf = (l: TaskAssignee[]) => l.map((p) => p.name).join(', ');
+/** Zuständige einer Aufgabe: bis zu drei Kürzel, sonst zwei und „+n“; wer fehlt, ist markiert */
+function Avatars({ people, absent = [] }: { people: TaskAssignee[]; absent?: Absence[] }) {
+  if (people.length < 2 && !absent.length) return <Avatar name={people[0]?.name ?? ''} small />;
+  const shown = people.length > 3 ? people.slice(0, 2) : people;
+  const today = todayIso();
+  const gone = (sub: string) => absent.some((a) => a.person.sub === sub && a.entry.start_date <= today);
+  return (
+    <span className="task-avatars" title={namesOf(people)} role="img" aria-label={`Zuständig: ${namesOf(people)}`}>
+      {shown.map((p) => <span key={p.sub} className={`task-avatar small ${gone(p.sub) ? 'away' : ''}`}>{initials(p.name)}</span>)}
+      {people.length > shown.length ? <span className="task-avatar small more">+{people.length - shown.length}</span> : null}
+    </span>
+  );
 }
 function PrioMark({ p }: { p: TaskPriority }) {
   if (p === 'normal') return null;
@@ -126,45 +144,12 @@ export function LabelInput({ value, onChange, suggestions }: { value: string[]; 
 }
 
 /* ---------------------------------------------------------------- Felder (Anlegen und Seitenleiste) */
-export function PersonSelect({ id, value, people, onChange, me }: { id: string; value: string | null; people: TaskPerson[]; onChange: (v: string | null) => void; me: string }) {
-  return (
-    <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-      <option value="">– niemand –</option>
-      {people.map((p) => <option key={p.sub} value={p.sub}>{p.name}{p.sub === me ? ' (ich)' : ''}</option>)}
-    </select>
-  );
-}
-/** Höchstens so viele Server bzw. Monitore je Aufgabe (wie im Backend) */
-export const MAX_LINKS = 20;
-/** Mehrfachauswahl als Chips: gewählte mit ×, darunter eine Auswahl „+ hinzufügen“ mit den übrigen */
-function MultiPick({ id, value, options, icon, what, onChange, disabled, known }: {
-  id: string; value: string[]; options: { id: string; label: string; hint?: string }[]; icon: string; what: [string, string];
-  onChange: (v: string[]) => void; disabled?: boolean; known?: TaskLink[];
-}) {
-  const name = (x: string) => options.find((o) => o.id === x)?.label ?? known?.find((k) => k.id === x)?.name ?? what[0];
-  const rest = options.filter((o) => !value.includes(o.id)).sort((a, b) => a.label.localeCompare(b.label, 'de'));
-  return (
-    <div className="label-input multi-pick">
-      {value.map((x) => (
-        <span key={x} className="tag task-ref"><Icon name={icon} size={12} /> {name(x)}
-          {disabled ? null : <button type="button" className="tag-x" aria-label={`${what[0]} ${name(x)} entfernen`} onClick={() => onChange(value.filter((y) => y !== x))}><Icon name="close" size={12} /></button>}
-        </span>
-      ))}
-      {value.length < MAX_LINKS && rest.length && !disabled ? (
-        <select id={id} className="multi-add" value="" aria-label={`${what[0]} hinzufügen`} onChange={(e) => { if (e.target.value) onChange([...value, e.target.value]); }}>
-          <option value="">{value.length ? `+ weiterer ${what[0]}` : `+ ${what[0]} hinzufügen`}</option>
-          {rest.map((o) => <option key={o.id} value={o.id}>{o.label}{o.hint ? ` · ${o.hint}` : ''}</option>)}
-        </select>
-      ) : !value.length ? <span className="muted body-s">{`kein ${what[0]}`}</span> : null}
-    </div>
-  );
-}
 export function HostsPicker({ id, value, hosts, onChange, disabled, known }: { id: string; value: string[]; hosts: HostItem[]; onChange: (v: string[]) => void; disabled?: boolean; known?: TaskLink[] }) {
-  return <MultiPick id={id} value={value} options={hosts.map((h) => ({ id: h.id, label: h.hostname, hint: h.ip }))} icon="server" what={['Server', 'Server']}
+  return <MultiPick id={id} value={value} options={hosts.map((h) => ({ id: h.id, label: h.hostname, hint: h.ip }))} icon="server" what="Server"
     onChange={onChange} disabled={disabled} known={known} />;
 }
 export function MonitorsPicker({ id, value, monitors, onChange, disabled, known }: { id: string; value: string[]; monitors: MonitorListItem[]; onChange: (v: string[]) => void; disabled?: boolean; known?: TaskLink[] }) {
-  return <MultiPick id={id} value={value} options={monitors.map((m) => ({ id: m.id, label: m.name }))} icon="activity" what={['Monitor', 'Monitore']}
+  return <MultiPick id={id} value={value} options={monitors.map((m) => ({ id: m.id, label: m.name }))} icon="activity" what="Monitor"
     onChange={onChange} disabled={disabled} known={known} />;
 }
 /** Server- und Monitor-Schildchen auf Karten: die ersten zwei, dann „+n“ */
@@ -176,7 +161,7 @@ function LinkTags({ list, icon }: { list: TaskLink[]; icon: string }) {
 }
 
 /* ---------------------------------------------------------------- Anlegen */
-const EMPTY: TaskInput = { title: '', description: '', status: 'open', priority: 'normal', assignee_sub: null, due_date: null, host_ids: [], monitor_ids: [], labels: [], ticket: '', project_id: null, start_date: null };
+const EMPTY: TaskInput = { title: '', description: '', status: 'open', priority: 'normal', assignee_subs: [], due_date: null, host_ids: [], monitor_ids: [], labels: [], ticket: '', project_id: null, start_date: null };
 
 function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<TaskInput> | null; meta: Meta | null; onClose: () => void; onSaved: (t: TaskItem) => void }) {
   const { me } = useAuth();
@@ -191,7 +176,7 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
   const local = metaAt(meta, t.site_id);
   // Andere Dienststelle: Bezüge der bisherigen passen dort nicht
   const setSite = (id: string) => setT((x) => ({ ...x, site_id: id, host_ids: [], monitor_ids: [], project_id: null,
-    assignee_sub: meta?.people.some((p) => p.sub === x.assignee_sub && p.sites.includes(id)) ? x.assignee_sub : null }));
+    assignee_subs: x.assignee_subs.filter((s) => meta?.people.some((p) => p.sub === s && p.sites.includes(id))) }));
   const submit = () => save(async () => {
     const items = checklist.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30);
     const created = await api.post<TaskItem>('/api/tasks', { ...t, checklist: items });
@@ -209,7 +194,7 @@ function NewTaskDialog({ preset, meta, onClose, onSaved }: { preset: Partial<Tas
       <SiteSelect page="aufgaben" id="t-site" value={t.site_id ?? ''} onChange={setSite} />
       <div className="form-grid two">
         <div className="field"><label htmlFor="t-assignee">Zuständig</label>
-          <PersonSelect id="t-assignee" value={t.assignee_sub} people={local.people} me={me.sub} onChange={(v) => set('assignee_sub', v)} /></div>
+          <PeoplePicker id="t-assignee" value={t.assignee_subs} people={local.people} me={me.sub} known={meta?.people} onChange={(v) => set('assignee_subs', v)} /></div>
         <div className="field"><label htmlFor="t-project">Projekt</label>
           <ProjectSelect id="t-project" value={t.project_id ?? null} projects={local.projects} onChange={(v) => set('project_id', v)} /></div>
         <div className="field"><label htmlFor="t-start">Start</label>
@@ -277,7 +262,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
   if (!id) return null;
 
   const input = (x: TaskDetail): TaskInput & { version: number } => ({
-    title: x.title, description: x.description, status: x.status, priority: x.priority, assignee_sub: x.assignee_sub, due_date: x.due_date,
+    title: x.title, description: x.description, status: x.status, priority: x.priority, assignee_subs: x.assignees.map((p) => p.sub), due_date: x.due_date,
     host_ids: x.host_ids, monitor_ids: x.monitor_ids, labels: x.labels, ticket: x.ticket, column_id: x.column_id, project_id: x.project_id, start_date: x.start_date, version: x.version,
   });
   const update = (patch: Partial<TaskInput>, msg = 'Gespeichert') => t && save(async () => {
@@ -287,10 +272,10 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
   const changeSite = (id: string) => {
     const to = ctx.targets.find((s) => s.id === id);
     if (!t || !to || id === t.site_id) return;
-    const stays = meta?.people.some((p) => p.sub === t.assignee_sub && p.sites.includes(id));
-    const lost = [t.hosts.length ? 'Server' : '', t.monitors.length ? 'Monitore' : '', t.project_id ? 'Projekt' : '', t.assignee_sub && !stays ? 'Zuständigkeit' : ''].filter(Boolean);
+    const stay = t.assignees.filter((a) => meta?.people.some((p) => p.sub === a.sub && p.sites.includes(id)));
+    const lost = [t.hosts.length ? 'Server' : '', t.monitors.length ? 'Monitore' : '', t.project_id ? 'Projekt' : '', stay.length < t.assignees.length ? 'Zuständigkeit' : ''].filter(Boolean);
     if (!window.confirm(`Aufgabe #${t.number} mit Kommentaren und Verlauf an „${to.name}“ übergeben?${lost.length ? ` Nicht übernommen: ${lost.join(', ')}.` : ''}`)) return;
-    void update({ site_id: id, host_ids: [], monitor_ids: [], project_id: null, assignee_sub: stays ? t.assignee_sub : null }, `Übergeben an ${to.name}`);
+    void update({ site_id: id, host_ids: [], monitor_ids: [], project_id: null, assignee_subs: stay.map((a) => a.sub) }, `Übergeben an ${to.name}`);
   };
   const sendComment = () => t && comment.trim() && save(async () => {
     await api.post(`/api/tasks/${t.id}/comments`, { body: comment });
@@ -415,8 +400,10 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
                 : <select id="s-status" className="select" value={t.status} disabled={busy} onChange={(e) => void update({ status: e.target.value as TaskStatus }, 'Status geändert')}>
                   {STATUS_ORDER.map((s) => <option key={s} value={s}>{TASK_STATUS[s].label}</option>)}</select>}</div>
             <div className="field"><label htmlFor="s-assignee">Zuständig</label>
-              <PersonSelect id="s-assignee" value={t.assignee_sub} people={local.people} me={me.sub} onChange={(v) => void update({ assignee_sub: v }, v ? 'Zugewiesen' : 'Zuständigkeit entfernt')} />
-              {canEdit && t.assignee_sub !== me.sub && local.people.some((p) => p.sub === me.sub) ? <button className="btn text small task-take" onClick={() => void update({ assignee_sub: me.sub }, 'Du bist jetzt zuständig')}>Ich übernehme</button> : null}</div>
+              <PeoplePicker id="s-assignee" value={t.assignees.map((a) => a.sub)} people={local.people} me={me.sub} known={t.assignees} disabled={busy || !canEdit}
+                onChange={(v) => void update({ assignee_subs: v }, v.length > t.assignees.length ? 'Zugewiesen' : 'Zuständigkeit entfernt')} />
+              {canEdit && !t.assignees.some((a) => a.sub === me.sub) && t.assignees.length < MAX_LINKS && local.people.some((p) => p.sub === me.sub)
+                ? <button className="btn text small task-take" disabled={busy} onClick={() => void update({ assignee_subs: [...t.assignees.map((a) => a.sub), me.sub] }, 'Du bist jetzt zuständig')}>{t.assignees.length ? 'Mich auch eintragen' : 'Ich übernehme'}</button> : null}</div>
             <div className="field"><label htmlFor="s-prio">Priorität</label>
               <select id="s-prio" className="select" value={t.priority} disabled={busy} onChange={(e) => void update({ priority: e.target.value as TaskPriority })}>
                 {(['urgent', 'high', 'normal', 'low'] as TaskPriority[]).map((p) => <option key={p} value={p}>{TASK_PRIORITY[p].label}</option>)}</select></div>
@@ -455,8 +442,8 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
 }
 
 /* ---------------------------------------------------------------- Karte */
-function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dropBefore }: {
-  t: TaskItem; onOpen: () => void; dragging: boolean; dropBefore: boolean;
+function TaskCard({ t, absent, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dropBefore }: {
+  t: TaskItem; absent: Absence[]; onOpen: () => void; dragging: boolean; dropBefore: boolean;
   onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: React.DragEvent<HTMLElement>) => void;
 }) {
   const ctx = useSites('aufgaben');
@@ -481,8 +468,9 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
           {t.checklist_total ? <span className={`task-count ${t.checklist_done === t.checklist_total ? 'all' : ''}`} title="Checkliste"><Icon name="list_check" size={14} /> {t.checklist_done}/{t.checklist_total}</span> : null}
           {t.comments ? <span className="task-count" title="Kommentare"><Icon name="chat" size={14} /> {t.comments}</span> : null}
           <span className="grow" />
-          <Avatar name={t.assignee_name} small />
+          <Avatars people={t.assignees} absent={absent} />
         </div>
+        <AbsenceHints list={absent} />
       </button>
     </article>
   );
@@ -492,7 +480,7 @@ function TaskCard({ t, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dro
 export type LaneMode = 'none' | 'assignee' | 'priority' | 'host' | 'project';
 const LANE_LABEL: Record<LaneMode, string> = { none: 'Keine Bahnen', project: 'Bahnen nach Projekt', assignee: 'Bahnen nach Zuständigen', priority: 'Bahnen nach Priorität', host: 'Bahnen nach Server' };
 /** Was das Ablegen in einer Bahn an der Aufgabe setzt */
-type LanePatch = { assignee_sub?: string | null; priority?: TaskPriority; host_id?: string | null; project_id?: string | null };
+type LanePatch = { assignee_sub?: string | null; assignee_from?: string; priority?: TaskPriority; host_id?: string | null; project_id?: string | null };
 interface Lane { key: string; label: string; site?: string; icon: string; patch: LanePatch; match: (t: TaskItem) => boolean }
 
 /** Bahnen (Swimlanes) für die gewählte Gruppierung – leere Bahnen nur, wo sie als Ablageziel sinnvoll sind */
@@ -509,16 +497,17 @@ export function buildLanes(mode: LaneMode, tasks: TaskItem[], people: TaskPerson
       key: p, label: TASK_PRIORITY[p].label, icon: p === 'low' ? 'arrow_down' : p === 'normal' ? 'flag' : 'arrow_up', patch: { priority: p }, match: (t) => t.priority === p }));
   }
   if (mode === 'assignee') {
-    const subs = new Set(tasks.map((t) => t.assignee_sub).filter((x): x is string => !!x));
+    // Eine Aufgabe mit mehreren Zuständigen steht in der Bahn jeder Person
+    const assigned = new Map(tasks.flatMap((t) => t.assignees.map((a) => [a.sub, a] as const)));
+    const subs = new Set(assigned.keys());
     subs.add(meSub);
     const known = people.filter((p) => subs.has(p.sub));
     // Zuständige, die (noch) nicht in der Personenliste stehen, trotzdem zeigen
-    const extra = [...subs].filter((s) => !known.some((p) => p.sub === s)).map((s) => tasks.find((t) => t.assignee_sub === s))
-      .filter((t): t is TaskItem => !!t).map((t) => ({ sub: t.assignee_sub!, username: t.assignee_username, name: t.assignee_name }));
+    const extra = [...assigned.values()].filter((a) => !known.some((p) => p.sub === a.sub));
     const list = [...known, ...extra].sort((a, b) => (a.sub === meSub ? -1 : b.sub === meSub ? 1 : a.name.localeCompare(b.name, 'de')));
     return [
-      ...list.map((p): Lane => ({ key: p.sub, label: p.sub === meSub ? `${p.name} (ich)` : p.name, icon: 'person', patch: { assignee_sub: p.sub }, match: (t) => t.assignee_sub === p.sub })),
-      { key: '-', label: 'Ohne Zuständige', icon: 'user_x', patch: { assignee_sub: null }, match: (t) => !t.assignee_sub },
+      ...list.map((p): Lane => ({ key: p.sub, label: p.sub === meSub ? `${p.name} (ich)` : p.name, icon: 'person', patch: { assignee_sub: p.sub }, match: (t) => t.assignees.some((a) => a.sub === p.sub) })),
+      { key: '-', label: 'Ohne Zuständige', icon: 'user_x', patch: { assignee_sub: null }, match: (t) => !t.assignees.length },
     ];
   }
   const ids = [...new Set(tasks.map((t) => t.host_id).filter((x): x is string => !!x))];
@@ -542,7 +531,8 @@ function QuickAdd({ column, patch, laneLabel, laneSite, onAdded }: { column: Tas
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const { busy, error, save } = useSaver();
-  const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, column_id: column.id, ...patch, site_id: site }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
+  const submit = () => title.trim() && save(async () => { await api.post('/api/tasks', { title, column_id: column.id, priority: patch.priority, project_id: patch.project_id,
+    assignee_subs: patch.assignee_sub ? [patch.assignee_sub] : [], host_ids: patch.host_id ? [patch.host_id] : [], site_id: site }); setTitle(''); onAdded(); }, 'Aufgabe angelegt');
   if (laneSite ? !ctx.canEdit(laneSite) : !ctx.canCreate) return null;
   if (!open) return <button className="btn text small task-quick" onClick={() => setOpen(true)} aria-label={`Aufgabe in „${column.name}“${laneLabel ? ` für ${laneLabel}` : ''} anlegen`}><Icon name="add" size={18} /> Aufgabe</button>;
   return (
@@ -571,23 +561,26 @@ function useCollapsed() {
   return [set, toggle] as const;
 }
 
-function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
+function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload }: {
+  entries: CalEntry[] | null;
   tasks: TaskItem[]; all: TaskItem[]; columns: TaskColumn[]; lanes: Lane[];
   onOpen: (id: string) => void; onMoved: (list: TaskItem[]) => void; onReload: () => void;
 }) {
   const snack = useSnackbar();
-  const [drag, setDrag] = useState<string | null>(null);
+  /** gezogene Karte und die Bahn, aus der sie kommt (bei mehreren Zuständigen steht sie in mehreren) */
+  const [drag, setDrag] = useState<{ id: string; lane: string } | null>(null);
   const [drop, setDrop] = useState<{ col: string; lane: string; before: string | null } | null>(null);
   const [collapsed, toggleCollapsed] = useCollapsed();
   const [foldedLanes, setFoldedLanes] = useState<Set<string>>(new Set());
   const withLanes = lanes.length > 1 || lanes[0]!.key !== '';
   const totals = useMemo(() => Object.fromEntries(columns.map((c) => [c.id, all.filter((t) => t.column_id === c.id).length])), [all, columns]);
 
-  const doMove = async (id: string, col: TaskColumn, lane: Lane, before: string | null) => {
+  const doMove = async (id: string, fromLane: string | null, col: TaskColumn, lane: Lane, before: string | null) => {
     if (before === id) return;
     const moving = tasks.find((t) => t.id === id);
     if (!moving) return;
-    const patch: LanePatch = lane.match(moving) ? {} : lane.patch;
+    const from = 'assignee_sub' in lane.patch && fromLane !== lane.key ? moving.assignees.find((a) => a.sub === fromLane)?.sub : undefined;
+    const patch: LanePatch = from ? { ...lane.patch, assignee_from: from } : lane.match(moving) ? {} : lane.patch;
     if (moving.column_id === col.id && !Object.keys(patch).length) {
       // gleiche Stelle? (vor sich selbst oder vor dem direkten Nachfolger)
       const inCol = tasks.filter((t) => t.column_id === col.id);
@@ -599,7 +592,12 @@ function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
     const moved: TaskItem = {
       ...moving, column_id: col.id, status: col.status, done_at: col.status === 'done' ? moving.done_at ?? new Date().toISOString() : null,
       ...(patch.priority ? { priority: patch.priority } : {}),
-      ...(person ? { assignee_sub: patch.assignee_sub ?? null, assignee_name: patch.assignee_sub ? person.label.replace(/ \(ich\)$/, '') : '' } : {}),
+      ...(person ? (() => {
+        if (!patch.assignee_sub) return { assignees: [] };
+        const to = { sub: patch.assignee_sub, name: person.label.replace(/ \(ich\)$/, '') };
+        const list = from ? moving.assignees.map((a) => (a.sub === from ? to : a)) : [...moving.assignees, to];
+        return { assignees: list.filter((a, i) => list.findIndex((b) => b.sub === a.sub) === i) };
+      })() : {}),
       ...('host_id' in patch ? (() => {
         const hid = patch.host_id ?? null;
         const hosts = hid ? [{ id: hid, name: lane.label }, ...moving.hosts.filter((h) => h.id !== hid)] : [];
@@ -681,8 +679,8 @@ function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
                   }}
                   onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}
                   onDrop={(e) => {
-                    e.preventDefault(); const id = drag ?? e.dataTransfer.getData('text/plain'); const tgt = drop; setDrag(null); setDrop(null);
-                    if (id && tgt) void doMove(id, c, lane, tgt.before);
+                    e.preventDefault(); const id = drag?.id ?? e.dataTransfer.getData('text/plain'); const from = drag?.lane ?? null; const tgt = drop; setDrag(null); setDrop(null);
+                    if (id && tgt) void doMove(id, from, c, lane, tgt.before);
                   }}>
                   {isCollapsed ? (
                     <button type="button" className="kanban-collapsed" onClick={() => toggleCollapsed(c.id)} title={`„${c.name}“ aufklappen`} aria-label={`Spalte „${c.name}“ aufklappen (${list.length} Karten)`}>
@@ -693,9 +691,9 @@ function Board({ tasks, all, columns, lanes, onOpen, onMoved, onReload }: {
                     <>
                       <div className="task-col-body">
                         {list.map((t, i) => (
-                          <TaskCard key={t.id} t={t} onOpen={() => onOpen(t.id)} dragging={drag === t.id}
-                            dropBefore={!!drag && target && drop?.before === t.id && drag !== t.id}
-                            onDragStart={() => setDrag(t.id)} onDragEnd={() => { setDrag(null); setDrop(null); }} onDragOver={overCard(c.id, lane.key, list, i)} />
+                          <TaskCard key={t.id} t={t} absent={cardAbsences(t, entries)} onOpen={() => onOpen(t.id)} dragging={drag?.id === t.id && drag.lane === lane.key}
+                            dropBefore={!!drag && target && drop?.before === t.id && drag.id !== t.id}
+                            onDragStart={() => setDrag({ id: t.id, lane: lane.key })} onDragEnd={() => { setDrag(null); setDrop(null); }} onDragOver={overCard(c.id, lane.key, list, i)} />
                         ))}
                         {drag && target && drop?.before === null ? <div className="task-drop-end" aria-hidden="true" /> : null}
                         {!list.length && !drag && !withLanes ? <p className="body-s muted task-col-empty">{c.status === 'done' ? 'Erledigtes der letzten 14 Tage erscheint hier.' : 'Keine Aufgaben'}</p> : null}
@@ -787,7 +785,7 @@ function ColumnsDialog({ open, columns, tasks, onClose, onSaved }: { open: boole
 
 /* ---------------------------------------------------------------- Liste */
 type SortKey = 'due' | 'priority' | 'updated' | 'number';
-function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: TaskColumn[]; onOpen: (id: string) => void }) {
+function TaskList({ tasks, columns, entries, onOpen }: { entries: CalEntry[] | null; tasks: TaskItem[]; columns: TaskColumn[]; onOpen: (id: string) => void }) {
   const { showSite } = useSites('aufgaben');
   const [sort, setSort] = useState<SortKey>('due');
   const list = useMemo(() => [...tasks].sort((a, b) => {
@@ -817,7 +815,8 @@ function TaskList({ tasks, columns, onOpen }: { tasks: TaskItem[]; columns: Task
                     {t.comments ? <span className="task-count"><Icon name="chat" size={14} /> {t.comments}</span> : null}</div></td>
                 <td><span className={`chip status ${TASK_STATUS[t.status].tone}`}>{columns.find((c) => c.id === t.column_id)?.name ?? TASK_STATUS[t.status].label}</span></td>
                 <td>{t.priority === 'normal' ? <span className="muted">Normal</span> : <PrioMark p={t.priority} />}</td>
-                <td><span className="row nowrap"><Avatar name={t.assignee_name} small /> {t.assignee_name || <span className="muted">niemand</span>}</span></td>
+                <td><span className="row nowrap"><Avatars people={t.assignees} absent={cardAbsences(t, entries)} /> <span>{namesOf(t.assignees) || <span className="muted">niemand</span>}</span></span>
+                  <AbsenceHints list={cardAbsences(t, entries)} /></td>
                 <td>{t.due_date ? <DueChip due={t.due_date} status={t.status} /> : <span className="muted">–</span>}</td>
                 <td className="body-s">{t.project_name ? <div><ProjectChip name={t.project_name} color={t.project_color} /></div> : null}
                   {t.hosts.map((h) => <div key={h.id} className="row nowrap"><Icon name="server" size={14} /> {h.name}</div>)}
@@ -876,24 +875,29 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
     return () => window.clearInterval(t);
   }, [reload, openId, preset]);
 
+  const presence = usePresenceSwitch();
+  const overlay = presence.on && (view === 'board' || view === 'list');
+  const cal = useApi(() => (overlay ? loadPresence(todayIso(), addDays(todayIso(), 180), query) : Promise.resolve(null)), [overlay, site]);
+  const entries = overlay ? cal.data : null;
   const all = data ?? [];
   const active = all.filter((t) => t.status !== 'done');
+  const isMine = (t: TaskItem) => t.assignees.some((a) => a.sub === me.sub);
   const counts = {
     open: active.length,
-    mine: active.filter((t) => t.assignee_sub === me.sub).length,
+    mine: active.filter((t) => isMine(t)).length,
     overdue: active.filter((t) => (dueDays(t.due_date) ?? 0) < 0).length,
-    none: active.filter((t) => !t.assignee_sub).length,
+    none: active.filter((t) => !t.assignees.length).length,
   };
   const list = useMemo(() => {
     const n = q.trim().toLowerCase().replace(/^#/, '');
     return all.filter((t) =>
-      (!quick || (quick === 'mine' ? t.assignee_sub === me.sub : quick === 'none' ? !t.assignee_sub : (dueDays(t.due_date) ?? 0) < 0 && t.status !== 'done'))
-      && (!assignee || (assignee === '-' ? !t.assignee_sub : t.assignee_sub === assignee))
+      (!quick || (quick === 'mine' ? isMine(t) : quick === 'none' ? !t.assignees.length : (dueDays(t.due_date) ?? 0) < 0 && t.status !== 'done'))
+      && (!assignee || (assignee === '-' ? !t.assignees.length : t.assignees.some((a) => a.sub === assignee)))
       && (!prio || t.priority === prio)
       && (!label || t.labels.some((l) => l.toLowerCase() === label.toLowerCase()))
       && (!hostFilter || t.host_ids.includes(hostFilter)) && (!monitorFilter || t.monitor_ids.includes(monitorFilter))
       && (!projectFilter || (projectFilter === '-' ? !t.project_id : t.project_id === projectFilter))
-      && (!n || String(t.number) === n || [t.title, t.ticket, t.assignee_name, ...t.hosts.map((h) => h.name), ...t.monitors.map((m) => m.name), ...t.labels].some((v) => v.toLowerCase().includes(n))));
+      && (!n || String(t.number) === n || [t.title, t.ticket, ...t.assignees.map((a) => a.name), ...t.hosts.map((h) => h.name), ...t.monitors.map((m) => m.name), ...t.labels].some((v) => v.toLowerCase().includes(n))));
   }, [all, q, quick, assignee, prio, label, hostFilter, monitorFilter, projectFilter, me.sub]);
 
   const setOpen = (id: string | null) => {
@@ -907,7 +911,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
   const projectName = (p: TaskProject) => (showSite ? `${p.name} · ${p.site_name}` : p.name);
   const presetFor = (): Partial<TaskInput> => {
     const at = hostFilter ? meta.data?.hosts.find((h) => h.id === hostFilter)?.site_id : monitorFilter ? meta.data?.monitors.find((m) => m.id === monitorFilter)?.site_id : undefined;
-    return { assignee_sub: me.sub, host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [], ...(at ? { site_id: at } : {}) };
+    return { assignee_subs: [me.sub], host_ids: hostFilter ? [hostFilter] : [], monitor_ids: monitorFilter ? [monitorFilter] : [], ...(at ? { site_id: at } : {}) };
   };
   const refName = hostFilter ? meta.data?.hosts.find((h) => h.id === hostFilter)?.hostname : monitorFilter ? meta.data?.monitors.find((m) => m.id === monitorFilter)?.name : null;
   const filtered = !!(q || quick || assignee || prio || label || hostFilter || monitorFilter || projectFilter);
@@ -959,31 +963,33 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
           <select className="select" value={lane} aria-label="Bahnen (Swimlanes)" onChange={(e) => { const v = e.target.value as LaneMode; setLane(v); localStorage.setItem(LANE_KEY, v); }}>
             {(Object.keys(LANE_LABEL) as LaneMode[]).map((k) => <option key={k} value={k}>{LANE_LABEL[k]}</option>)}</select>
         ) : null}
+        {presence.allowed ? <button className="btn tonal" onClick={presence.toggle}><Icon name="calendar_user" size={20} /> {presence.on ? 'Anwesenheit ausblenden' : 'Anwesenheit einblenden'}</button> : null}
         {view === 'board' && me.role === 'admin' && me.main ? <button className="btn tonal" onClick={() => setColsOpen(true)}><Icon name="columns" size={20} /> Spalten anpassen</button> : null}
       </div>
       {hostFilter || monitorFilter ? (
         <div className="row wrap"><button className="chip filter" aria-pressed onClick={clearRef}><Icon name="close" size={16} /> {hostFilter ? 'Server' : 'Monitor'}: {refName ?? '…'}</button></div>
       ) : null}
-      <ErrorBanner error={error} />
+      <ErrorBanner error={error ?? (overlay ? cal.error : null)} />
+      {entries ? <PresenceStrip entries={entries} /> : null}
       {loading && !data ? <ListSkeleton /> : null}
       {data && !all.length && view !== 'timeline' ? (
         <EmptyState icon="list_check" title="Noch keine Aufgaben">
           <p className="body-m muted">Lege die erste Aufgabe an – z. B. „Zertifikat erneuern“ oder „Patchday vorbereiten“.</p>
-          {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_sub: me.sub })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
+          {canEdit ? <button className="btn filled" onClick={() => setPreset({ assignee_subs: [me.sub] })}><Icon name="add" size={20} /> Neue Aufgabe</button> : null}
         </EmptyState>
       ) : null}
       {data && view === 'timeline' && meta.data ? (
-        <Timeline tasks={list} projects={projectFilter && projectFilter !== '-' ? local.projects.filter((p) => p.id === projectFilter) : projectFilter === '-' ? [] : local.projects}
+        <Timeline showPresence={presence.on} tasks={list} projects={projectFilter && projectFilter !== '-' ? local.projects.filter((p) => p.id === projectFilter) : projectFilter === '-' ? [] : local.projects}
           onOpenTask={setOpen} onReload={() => { reload(); meta.reload(); }} onEditProject={(p) => setProjectEdit({ p })} />
       ) : null}
       {data && all.length && view !== 'timeline' && (view === 'list' || meta.data) ? (view === 'board'
-        ? <Board tasks={list} all={all} columns={meta.data!.columns} lanes={buildLanes(lane, list, local.people, me.sub, local.hosts, local.projects.map((p) => ({ ...p, name: projectName(p) })))}
+        ? <Board tasks={list} all={all} entries={entries} columns={meta.data!.columns} lanes={buildLanes(lane, list, local.people, me.sub, local.hosts, local.projects.map((p) => ({ ...p, name: projectName(p) })))}
           onOpen={setOpen} onReload={reload} onMoved={(next) => {
           // nur die gefilterten Karten wurden umsortiert – die übrigen bleiben erhalten
           const ids = new Set(next.map((t) => t.id));
           setData([...next, ...all.filter((t) => !ids.has(t.id))]);
         }} />
-        : list.length ? <TaskList tasks={list} columns={meta.data?.columns ?? []} onOpen={setOpen} /> : <EmptyState icon="search" title="Keine Treffer" />) : null}
+        : list.length ? <TaskList entries={entries} tasks={list} columns={meta.data?.columns ?? []} onOpen={setOpen} /> : <EmptyState icon="search" title="Keine Treffer" />) : null}
       {data && all.length && filtered && view === 'board' ? <p className="body-s muted">Gefiltert: {list.length} von {all.length} Aufgaben.</p> : null}
       </>}
       <NewTaskDialog preset={preset} meta={meta.data} onClose={() => setPreset(null)}

@@ -79,11 +79,11 @@ describe('Rollenverwaltung: Seiten', () => {
 });
 
 describe('Aufgaben', () => {
-  const base: TaskRow = { title: 'A', description: 'x', status: 'open', priority: 'normal', assignee_sub: null, assignee_name: '', due_date: null,
+  const base: TaskRow = { title: 'A', description: 'x', status: 'open', priority: 'normal', assignees: [], due_date: null,
     host_ids: [], monitor_ids: [], labels: [], ticket: '' };
   it('Verlauf nur für geänderte Felder, Beschreibung ohne Inhalt', () => {
     expect(diffTask(base, { ...base })).toEqual([]);
-    const d = diffTask(base, { ...base, status: 'done', description: 'geheim', assignee_sub: 's1', assignee_name: 'Ben' });
+    const d = diffTask(base, { ...base, status: 'done', description: 'geheim', assignees: [{ sub: 's1', name: 'Ben' }] });
     expect(d).toEqual([
       { field: 'description', old_value: '', new_value: '' },
       { field: 'status', old_value: 'Offen', new_value: 'Erledigt' },
@@ -100,6 +100,11 @@ describe('Aufgaben', () => {
     ]);
     expect(diffTask(b, { ...b, host_ids: ['h2', 'h1'], hosts: [...b.hosts].reverse() })[0]!.new_value).toBe('web02, web01');
     expect(uniqueIds(['A', 'a', 'b'])).toEqual(['a', 'b']);
+  });
+  it('Mehrere Zuständige: Verlauf mit allen Namen, die Reihenfolge zählt nicht', () => {
+    const [ben, eva] = [{ sub: 's1', name: 'Ben' }, { sub: 's2', name: 'Eva' }];
+    expect(diffTask({ ...base, assignees: [ben!] }, { ...base, assignees: [ben!, eva!] })).toEqual([{ field: 'assignee', old_value: 'Ben', new_value: 'Ben, Eva' }]);
+    expect(diffTask({ ...base, assignees: [ben!, eva!] }, { ...base, assignees: [eva!, ben!] })).toEqual([]);
   });
   it('Sortierwerte und Fälligkeitsstufen', () => {
     expect(sortBetween(null, null)).toBe(1024);

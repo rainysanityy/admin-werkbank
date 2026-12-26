@@ -34,14 +34,16 @@ export const PRIORITY_LABEL: Record<TaskPriority, string> = { low: 'Niedrig', no
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT').refine((s) => !Number.isNaN(Date.parse(s)), 'Ungültiges Datum');
 const label = line(1, 30).refine((s) => !/[,;]/.test(s), 'Schlagworte ohne Komma oder Semikolon');
 
-/** Höchstens so viele Server bzw. Monitore je Aufgabe */
+/** Höchstens so viele Server, Monitore bzw. Zuständige je Aufgabe */
 export const MAX_LINKS = 20;
+/** Zuständige (sub), Reihenfolge wie gewählt, ohne Doppelte */
+export const assigneeSubs = z.array(z.string().min(1).max(100)).max(MAX_LINKS).transform((l) => [...new Set(l)]);
 const taskBody = z.object({
   title: line(1, 200),
   description: text(0, 10_000).default(''),
   status: z.enum(TASK_STATUS).default('open'),
   priority: z.enum(TASK_PRIORITY).default('normal'),
-  assignee_sub: z.string().min(1).max(100).nullable().default(null),
+  assignee_subs: assigneeSubs.default([]),
   due_date: isoDate.nullable().default(null),
   host_ids: z.array(uuid).max(MAX_LINKS).default([]),
   monitor_ids: z.array(uuid).max(MAX_LINKS).default([]),
@@ -56,13 +58,16 @@ const taskBody = z.object({
   site_id: uuid.optional(),
 });
 const createBody = taskBody.extend({ checklist: z.array(line(1, 300)).max(30).default([]) });
-const updateBody = taskBody.extend({ version: z.number().int().min(1) });
+/** Fehlt assignee_subs beim Bearbeiten (z. B. noch offene ältere Oberfläche), bleiben die Zuständigen */
+const updateBody = taskBody.extend({ assignee_subs: assigneeSubs.optional(), version: z.number().int().min(1) });
 /** Verschieben auf dem Board: Ziel-Spalte (oder nur Status = erste Spalte des Status), optional die Bahn (Zuständig, Priorität, Server) */
 const moveBody = z.object({
   column_id: uuid.optional(),
   status: z.enum(TASK_STATUS).optional(),
   before: uuid.nullable().default(null),
+  /** Bahn der Person: ersetzt assignee_from (Bahn, aus der die Karte kommt), sonst kommt sie dazu; null = niemand mehr zuständig */
   assignee_sub: z.string().min(1).max(100).nullable().optional(),
+  assignee_from: z.string().min(1).max(100).optional(),
   priority: z.enum(TASK_PRIORITY).optional(),
   host_id: uuid.nullable().optional(),
   project_id: uuid.nullable().optional(),
@@ -123,11 +128,15 @@ const listQuery = z.object({
   done: z.enum(['recent', 'all', 'none']).default('recent'),
 });
 
-export type TaskRow = z.infer<typeof taskBody> & { assignee_name: string };
+export type Assignee = { sub: string; username: string; name: string };
+export type TaskRow = Omit<z.infer<typeof taskBody>, 'assignee_subs'> & { assignees: { sub: string; name: string }[] };
 type Named = { id: string; name: string }[];
 /** Für den Verlauf: Namen der verknüpften Server/Monitore */
 type TaskNames = { hosts?: Named; monitors?: Named; project_name?: string | null; site_name?: string };
 const joinNames = (l: Named | undefined) => (l ?? []).map((x) => x.name).join(', ');
+export const peopleNames = (l: { name: string }[]) => l.map((x) => x.name).join(', ');
+/** Dieselben Personen, gleich in welcher Reihenfolge */
+const samePeople = (a: { sub: string }[], b: { sub: string }[]) => a.length === b.length && a.every((x) => b.some((y) => y.sub === x.sub));
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Doppelte entfernen, Reihenfolge behalten */
@@ -155,7 +164,7 @@ export function diffTask(
   if (before.description !== after.description) out.push({ field: 'description', old_value: '', new_value: '' });
   add('status', STATUS_LABEL[before.status], STATUS_LABEL[after.status]);
   add('priority', PRIORITY_LABEL[before.priority], PRIORITY_LABEL[after.priority]);
-  if ((before.assignee_sub ?? '') !== (after.assignee_sub ?? '')) out.push({ field: 'assignee', old_value: short(before.assignee_name), new_value: short(after.assignee_name) });
+  if (!samePeople(before.assignees, after.assignees)) out.push({ field: 'assignee', old_value: short(peopleNames(before.assignees)), new_value: short(peopleNames(after.assignees)) });
   add('start_date', before.start_date ?? '', after.start_date ?? '');
   add('due_date', before.due_date ?? '', after.due_date ?? '');
   if ((before.project_id ?? '') !== (after.project_id ?? '')) out.push({ field: 'project', old_value: short(before.project_name ?? ''), new_value: short(after.project_name ?? '') });
@@ -165,6 +174,13 @@ export function diffTask(
   add('ticket', before.ticket, after.ticket);
   add('site', before.site_name ?? '', after.site_name ?? '');
   return out;
+}
+
+/** Zuständige nach dem Ablegen in der Bahn einer Person: sie ersetzt die Person, aus deren Bahn die Karte kommt, die übrigen bleiben */
+export function laneAssignees(before: string[], to: string | null, from?: string): string[] {
+  if (to === null) return [];
+  const out = from && before.includes(from) ? before.map((s) => (s === from ? to : s)) : [...before, to];
+  return [...new Set(out)];
 }
 
 /** Sortierwert zwischen zwei Nachbarn (Board-Spalte); null = Rand */
@@ -194,8 +210,16 @@ export const linkSql = (row: string, viewer: string) => `
     COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY x.n)
                 FROM unnest(${row}.monitor_ids) WITH ORDINALITY x(id, n) JOIN monitors m ON m.id = x.id AND ${linkOk(row, 'm', viewer)}), '[]') AS monitors`;
 
+/** SQL: ist die Person (sub) für die Aufgabe zuständig? */
+export const isAssigned = (task: string, sub: string) => `EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = ${task}.id AND ta.sub = ${sub})`;
+/** SQL: hat die Aufgabe keine Zuständigen? */
+export const noAssignee = (task: string) => `NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = ${task}.id)`;
+/** SQL: Namen der Zuständigen als Text („Anna, Ben“), ohne Zuständige leer */
+export const assigneeNamesSql = (task: string) => `COALESCE((SELECT string_agg(ta.name, ', ' ORDER BY ta.position) FROM task_assignees ta WHERE ta.task_id = ${task}.id), '')`;
+
 /** viewer = Platzhalter mit der sub der lesenden Person; NULL = ungefiltert, nur für die interne Bearbeitung */
-const listSql = (viewer: string) => `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority, t.assignee_sub, t.assignee_username, t.assignee_name,
+const listSql = (viewer: string) => `SELECT t.id, t.number, t.title, t.status, t.column_id, t.priority,
+    COALESCE((SELECT json_agg(json_build_object('sub', ta.sub, 'name', ta.name) ORDER BY ta.position) FROM task_assignees ta WHERE ta.task_id = t.id), '[]') AS assignees,
     to_char(t.due_date, 'YYYY-MM-DD') AS due_date, to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
     t.project_id, pr.name AS project_name, pr.color AS project_color, t.site_id, st.name AS site_name,
     ${linkSql('t', viewer)},
@@ -226,13 +250,28 @@ const columnName = async (db: DbClient, id: string) => (await db.query<{ name: s
 
 /** Rollen, die Aufgaben bearbeiten dürfen (Admin immer, sonst laut Rollenverwaltung) */
 const editorRolesOf = async (pages: PageAccess) => ['admin', ...(await pages.rolesWith('aufgaben', 'write'))];
-/** Zuständige: nur Personen der Dienststelle, deren Rolle Aufgaben bearbeiten darf und die sich schon angemeldet haben */
-export async function taskPerson(db: DbClient, pages: PageAccess, sub: string | null, site: string | null) {
-  if (!sub) return { sub: null, username: '', name: '' };
-  const { rows } = await db.query<{ sub: string; username: string; name: string }>(
-    `SELECT p.sub, p.username, p.name FROM werkbank_people p WHERE p.sub = $1 AND p.role = ANY($2) AND ($3::uuid IS NULL OR ${personAtSite('$3::uuid')})`, [sub, await editorRolesOf(pages), site]);
-  if (!rows[0]) throw new HttpError(400, `Diese Person kann hier keine Aufgaben übernehmen (${SITES_ON ? 'nicht bei dieser Dienststelle eingetragen, oder die' : 'die'} Rolle darf Aufgaben nicht bearbeiten).`, 'task_assignee');
-  return rows[0];
+/** Wer davon Aufgaben übernehmen kann: Personen der Dienststelle, deren Rolle Aufgaben bearbeiten darf und die sich schon angemeldet haben */
+export async function allowedPeople(db: DbClient, pages: PageAccess, subs: string[], site: string | null): Promise<Assignee[]> {
+  if (!subs.length) return [];
+  return (await db.query<Assignee>(
+    `SELECT p.sub, p.username, p.name FROM werkbank_people p WHERE p.sub = ANY($1) AND p.role = ANY($2) AND ($3::uuid IS NULL OR ${personAtSite('$3::uuid')})`, [subs, await editorRolesOf(pages), site])).rows;
+}
+/** Zuständige prüfen und in der gewählten Reihenfolge liefern; wer schon zuständig war (keep), wird nicht erneut geprüft */
+export async function taskPeople(db: DbClient, pages: PageAccess, subs: string[], site: string | null, keep: Assignee[] = []): Promise<Assignee[]> {
+  const found = await allowedPeople(db, pages, subs, site);
+  const missing = subs.filter((s) => !keep.some((k) => k.sub === s) && !found.some((p) => p.sub === s));
+  if (missing.length) throw new HttpError(400, `${subs.length > 1 ? 'Eine der Personen' : 'Diese Person'} kann hier keine Aufgaben übernehmen (${SITES_ON ? 'nicht bei dieser Dienststelle eingetragen, oder die' : 'die'} Rolle darf Aufgaben nicht bearbeiten).`, 'task_assignee');
+  return subs.map((s) => keep.find((k) => k.sub === s) ?? found.find((p) => p.sub === s)!);
+}
+/** Zuständige einer Aufgabe in ihrer Reihenfolge */
+export const assigneesOf = async (db: DbClient, task: string): Promise<Assignee[]> =>
+  (await db.query<Assignee>('SELECT sub, username, name FROM task_assignees WHERE task_id = $1 ORDER BY position', [task])).rows;
+export async function setAssignees(db: DbClient, task: string, people: Assignee[]): Promise<void> {
+  await db.query('DELETE FROM task_assignees WHERE task_id = $1', [task]);
+  if (!people.length) return;
+  await db.query(`INSERT INTO task_assignees (task_id, sub, username, name, position)
+    SELECT $1, x.sub, x.username, x.name, x.n FROM unnest($2::text[], $3::text[], $4::text[]) WITH ORDINALITY x(sub, username, name, n)`,
+  [task, people.map((p) => p.sub), people.map((p) => p.username), people.map((p) => p.name)]);
 }
 /** Server und Monitore prüfen (es muss jeden geben, bei der Dienststelle der Aufgabe; die Haupt-Dienststelle darf auf alle verweisen) und ihre Namen in der gewählten Reihenfolge liefern */
 export async function taskLinks(db: DbClient, hostIds: string[], monitorIds: string[], site: string): Promise<{ hosts: Named; monitors: Named }> {
@@ -267,10 +306,10 @@ export async function taskProjectName(db: DbClient, id: string | null, site: str
   if (!rows[0]) throw new HttpError(400, 'Das Projekt gibt es hier nicht (mehr).', 'task_project');
   return rows[0].name;
 }
-async function taskAssignedNotice(db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; assignee_username: string; assignee_sub: string | null; due_date: string | null }) {
-  if (!t.assignee_sub || t.assignee_sub === u.sub) return;
-  await notify(db, {
-    audience: `user:${t.assignee_username}`, kind: 'task.assigned', severity: 'info',
+/** Glocke für neu Zuständige; wer sich selbst einträgt, bekommt keinen Hinweis */
+async function taskAssignedNotice(db: DbClient, u: AuthUser, t: { id: string; number: number; title: string; due_date: string | null }, added: Assignee[]) {
+  for (const p of added.filter((x) => x.sub !== u.sub)) await notify(db, {
+    audience: `user:${p.username}`, kind: 'task.assigned', severity: 'info',
     title: `Neue Aufgabe für dich: #${t.number} ${t.title}`,
     body: `Zugewiesen von ${u.name}${t.due_date ? ` · fällig ${t.due_date.split('-').reverse().join('.')}` : ''}`,
     link: link(t.id),
@@ -282,13 +321,13 @@ export type NewTask = z.input<typeof createBody>;
  * Legt eine Aufgabe in einer laufenden Transaktion an (Aufgaben-Seite und Übernahme aus einer Besprechung).
  * Prüft Dienststelle, Zuständige, Server, Monitor, Projekt und Termine; schreibt Verlauf und Glocke, aber nicht das Protokoll.
  */
-export async function createTaskTx(c: DbClient, pages: PageAccess, u: AuthUser, input: NewTask, fixedSite?: string): Promise<{ id: string; number: number; status: TaskStatus; priority: TaskPriority; title: string; assignee_sub: string | null }> {
+export async function createTaskTx(c: DbClient, pages: PageAccess, u: AuthUser, input: NewTask, fixedSite?: string): Promise<{ id: string; number: number; status: TaskStatus; priority: TaskPriority; title: string; assignees: Assignee[] }> {
   const b = createBody.parse(input);
   const site = fixedSite ?? await siteForNew(c, u, b.site_id);
   const labels = normalizeLabels(b.labels);
   b.host_ids = await keepHidden(c, u.sub, 'hosts', [], uniqueIds(b.host_ids));
   b.monitor_ids = await keepHidden(c, u.sub, 'monitors', [], uniqueIds(b.monitor_ids));
-  const p = await taskPerson(c, pages, b.assignee_sub, site);
+  const people = await taskPeople(c, pages, b.assignee_subs, site);
   await taskLinks(c, b.host_ids, b.monitor_ids, site);
   await taskProjectName(c, b.project_id ?? null, site);
   checkDates(b.start_date, b.due_date);
@@ -296,19 +335,20 @@ export async function createTaskTx(c: DbClient, pages: PageAccess, u: AuthUser, 
   b.status = col.status;
   const { rows: s } = await c.query<{ min: number | null }>('SELECT min(sort_order) AS min FROM tasks WHERE column_id = $1', [col.id]);
   const { rows } = await c.query<{ id: string; number: number }>(
-    `INSERT INTO tasks (title, description, status, column_id, priority, assignee_sub, assignee_username, assignee_name, due_date, host_ids, monitor_ids,
+    `INSERT INTO tasks (title, description, status, column_id, priority, due_date, host_ids, monitor_ids,
        labels, ticket, sort_order, created_by_sub, created_by, updated_by, done_at, project_id, start_date, site_id)
-     VALUES ($1,$2,$3,$17,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$18,$19,$20) RETURNING id, number`,
-    [b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_ids, b.monitor_ids,
+     VALUES ($1,$2,$3,$14,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13,$15,$16,$17) RETURNING id, number`,
+    [b.title, b.description, b.status, b.priority, b.due_date, b.host_ids, b.monitor_ids,
       labels, b.ticket, sortBetween(null, s[0]?.min ?? null), u.sub, u.name, b.status === 'done' ? new Date() : null, col.id,
       b.project_id ?? null, b.start_date ?? null, site]);
   const t = rows[0]!;
+  await setAssignees(c, t.id, people);
   for (const [i, item] of b.checklist.entries()) {
     await c.query('INSERT INTO task_checklist (task_id, text, sort_order) VALUES ($1,$2,$3)', [t.id, item, i]);
   }
   await c.query("INSERT INTO task_activity (task_id, actor_name, field, new_value) VALUES ($1,$2,'created',$3)", [t.id, u.name, col.name]);
-  await taskAssignedNotice(c, u, { ...t, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
-  return { ...t, status: b.status, priority: b.priority, title: b.title, assignee_sub: p.sub };
+  await taskAssignedNotice(c, u, { ...t, title: b.title, due_date: b.due_date }, people);
+  return { ...t, status: b.status, priority: b.priority, title: b.title, assignees: people };
 }
 
 export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pages: PageAccess }): Promise<void> {
@@ -316,7 +356,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
   const idParam = (req: FastifyRequest) => uuid.parse((req.params as { id: string }).id);
 
   const editorRoles = () => editorRolesOf(opts.pages);
-  const person = (db: DbClient, sub: string | null, site: string) => taskPerson(db, opts.pages, sub, site);
+  const added = (now: Assignee[], before: Assignee[]) => now.filter((p) => !before.some((x) => x.sub === p.sub));
   const projectName = taskProjectName;
   const assignedNotice = taskAssignedNotice;
 
@@ -329,9 +369,9 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const viewer = arg(u.sub);
     if (q.status) where.push(`t.status = ${arg(q.status)}`);
     if (q.priority) where.push(`t.priority = ${arg(q.priority)}`);
-    if (q.assignee === 'me') where.push(`t.assignee_sub = ${arg(u.sub)}`);
-    else if (q.assignee === 'none') where.push('t.assignee_sub IS NULL');
-    else if (q.assignee) where.push(`t.assignee_sub = ${arg(q.assignee)}`);
+    if (q.assignee === 'me') where.push(isAssigned('t', arg(u.sub)));
+    else if (q.assignee === 'none') where.push(noAssignee('t'));
+    else if (q.assignee) where.push(isAssigned('t', arg(q.assignee)));
     if (q.label) where.push(`lower(${arg(q.label)}) = ANY (SELECT lower(x) FROM unnest(t.labels) x)`);
     if (q.host) where.push(`t.host_ids @> ARRAY[${arg(q.host)}::uuid]`);
     if (q.project) where.push(q.project === 'none' ? 't.project_id IS NULL' : `t.project_id = ${arg(q.project)}`);
@@ -341,7 +381,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     if (q.q) {
       const n = q.q.replace(/^#/, '');
       const like = arg(`%${likeEscape(q.q)}%`);
-      where.push(`(t.title ILIKE ${like} OR t.ticket ILIKE ${like} OR t.assignee_name ILIKE ${like}
+      where.push(`(t.title ILIKE ${like} OR t.ticket ILIKE ${like} OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.name ILIKE ${like})
         OR EXISTS (SELECT 1 FROM hosts h WHERE h.id = ANY(t.host_ids) AND ${linkOk('t', 'h', viewer)} AND h.hostname ILIKE ${like})
         OR array_to_string(t.labels, ' ') ILIKE ${like}${/^\d{1,9}$/.test(n) ? ` OR t.number = ${arg(Number(n))}` : ''})`);
     }
@@ -515,7 +555,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const u = mustUser(req);
     const created = await withTx(pool, (c) => createTaskTx(c, opts.pages, u, req.body as NewTask));
     await writeAudit(pool, req, { action: 'task.create', entityType: 'task', entityId: created.id,
-      details: { number: created.number, title: created.title, status: created.status, priority: created.priority, assignee: created.assignee_sub ? 'gesetzt' : 'keine' } });
+      details: { number: created.number, title: created.title, status: created.status, priority: created.priority, assignee: created.assignees.length ? 'gesetzt' : 'keine' } });
     reply.code(201);
     return (await pool.query(`${listSql('$2')} WHERE t.id = $1`, [created.id, u.sub])).rows[0];
   });
@@ -528,7 +568,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const labels = normalizeLabels(b.labels);
     const changes = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${detailSql('NULL')} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const old = rows[0] as (TaskRow & TaskNames & { number: number; version: number; column_id: string; project_name: string | null; assignee_username: string; site_id: string; site_name: string }) | undefined;
+      const old = rows[0] as (TaskRow & TaskNames & { number: number; version: number; column_id: string; project_name: string | null; site_id: string; site_name: string }) | undefined;
       if (!old) throw notFound();
       // Andere Dienststelle: Zuständige, Projekt, Server und Monitore müssen dort passen (alles wird neu geprüft)
       const site = b.site_id && b.site_id !== old.site_id ? await siteForNew(c, u, b.site_id) : old.site_id;
@@ -542,14 +582,14 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
         : b.status !== old.status ? await resolveColumn(c, null, b.status) : null;
       if (col) b.status = col.status;
       const columnChanged = !!col && col.id !== old.column_id;
-      const p = !siteChanged && (b.assignee_sub ?? null) === (old.assignee_sub ?? null)
-        ? { sub: old.assignee_sub, username: old.assignee_username, name: old.assignee_name } : await person(c, b.assignee_sub, site);
+      const before = await assigneesOf(c, id);
+      const people = await taskPeople(c, opts.pages, b.assignee_subs ?? before.map((x) => x.sub), site, siteChanged ? [] : before);
       b.host_ids = await keepHidden(c, u.sub, 'hosts', siteChanged ? [] : old.host_ids, uniqueIds(b.host_ids));
       b.monitor_ids = await keepHidden(c, u.sub, 'monitors', siteChanged ? [] : old.monitor_ids, uniqueIds(b.monitor_ids));
       const n = await taskLinks(c, b.host_ids, b.monitor_ids, site);
       const project_name = !siteChanged && (b.project_id ?? null) === (old.project_id ?? null) ? old.project_name : await projectName(c, b.project_id ?? null, site);
       const site_name = siteChanged ? (await assignedSites(c, u)).find((x) => x.id === site)?.name ?? '' : old.site_name;
-      const next = { ...b, labels, site_name, assignee_sub: p.sub, assignee_name: p.name, ...n, project_name };
+      const next = { ...b, labels, site_name, assignees: people, ...n, project_name };
       const diff = diffTask(old, next);
       // Spaltenwechsel ohne Statuswechsel (z. B. „Review“ → „In Arbeit“) eigens im Verlauf
       if (columnChanged && old.status === b.status) diff.push({ field: 'column', old_value: short(await columnName(c, old.column_id)), new_value: short(col!.name) });
@@ -560,19 +600,18 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
         sort = sortBetween(null, s[0]?.min ?? null);
       }
       await c.query(
-        `UPDATE tasks SET title=$2, description=$3, status=$4, priority=$5, assignee_sub=$6, assignee_username=$7, assignee_name=$8, due_date=$9,
-           host_ids=$10, monitor_ids=$11, labels=$12, ticket=$13, sort_order=COALESCE($14, sort_order), updated_by=$15, updated_at=now(), version=version+1,
-           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END, column_id = COALESCE($16, column_id),
-           project_id=$17, start_date=$18, site_id=$19
+        `UPDATE tasks SET title=$2, description=$3, status=$4, priority=$5, due_date=$6,
+           host_ids=$7, monitor_ids=$8, labels=$9, ticket=$10, sort_order=COALESCE($11, sort_order), updated_by=$12, updated_at=now(), version=version+1,
+           done_at = CASE WHEN $4 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END, column_id = COALESCE($13, column_id),
+           project_id=$14, start_date=$15, site_id=$16
          WHERE id=$1`,
-        [id, b.title, b.description, b.status, b.priority, p.sub, p.username, p.name, b.due_date, b.host_ids, b.monitor_ids, labels, b.ticket, sort, u.name, col?.id ?? null,
+        [id, b.title, b.description, b.status, b.priority, b.due_date, b.host_ids, b.monitor_ids, labels, b.ticket, sort, u.name, col?.id ?? null,
           b.project_id ?? null, b.start_date ?? null, site]);
+      if (diff.some((d) => d.field === 'assignee')) await setAssignees(c, id, people);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }
-      if ((old.assignee_sub ?? null) !== p.sub) {
-        await assignedNotice(c, u, { id, number: old.number, title: b.title, assignee_sub: p.sub, assignee_username: p.username, due_date: b.due_date });
-      }
+      await assignedNotice(c, u, { id, number: old.number, title: b.title, due_date: b.due_date }, added(people, before));
       return { diff, number: old.number };
     });
     if (changes.diff.length) {
@@ -592,7 +631,7 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     if (b.before === id) throw new HttpError(400, 'Ungültige Position', 'task_position');
     const res = await withTx(pool, async (c) => {
       const { rows } = await c.query(`${detailSql('NULL')} WHERE t.id = $1 FOR UPDATE OF t`, [id]);
-      const t = rows[0] as (TaskRow & TaskNames & { number: number; title: string; column_id: string; assignee_username: string; host_id: string | null; project_name: string | null }) | undefined;
+      const t = rows[0] as (TaskRow & TaskNames & { number: number; title: string; column_id: string; host_id: string | null; project_name: string | null }) | undefined;
       if (!t) throw notFound();
       const col = await resolveColumn(c, b.column_id ?? (b.status === t.status ? t.column_id : null), b.status ?? t.status);
       let prev: number | null = null;
@@ -617,8 +656,9 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
         sort = br[0]!.sort_order - 512;
       }
       // Bahn gewechselt: Zuständige, Priorität oder Server mitsetzen
-      const p = b.assignee_sub !== undefined && (b.assignee_sub ?? null) !== (t.assignee_sub ?? null)
-        ? await person(c, b.assignee_sub, site) : { sub: t.assignee_sub, username: t.assignee_username, name: t.assignee_name };
+      const before = await assigneesOf(c, id);
+      const people = b.assignee_sub === undefined ? before
+        : await taskPeople(c, opts.pages, laneAssignees(before.map((x) => x.sub), b.assignee_sub, b.assignee_from), site, before);
       // Bahn „Server“: der gewählte Server wird zum ersten, die übrigen bleiben; „ohne Server“ entfernt alle
       const first = (await c.query<{ id: string }>(`SELECT h.id FROM unnest($1::uuid[]) WITH ORDINALITY x(id, n) JOIN hosts h ON h.id = x.id WHERE NOT ${siteHidden('$2', 'h.site_id')} ORDER BY x.n LIMIT 1`, [t.host_ids, u.sub])).rows[0]?.id ?? null;
       const hostIds = b.host_id === undefined || (b.host_id ?? null) === first ? t.host_ids
@@ -626,21 +666,20 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
       const n = sameIds(hostIds, t.host_ids) ? { hosts: t.hosts } : { hosts: (await taskLinks(c, hostIds, [], site)).hosts };
       const projectId = b.project_id !== undefined ? b.project_id : t.project_id ?? null;
       const project_name = projectId !== (t.project_id ?? null) ? await projectName(c, projectId, site) : t.project_name;
-      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignee_sub: p.sub, assignee_name: p.name, host_ids: hostIds, hosts: n.hosts,
+      const after = { ...t, status: col.status, priority: b.priority ?? t.priority, assignees: people, host_ids: hostIds, hosts: n.hosts,
         project_id: projectId, project_name };
       const diff = diffTask(t, after);
       if (col.id !== t.column_id && col.status === t.status) diff.push({ field: 'column', old_value: short(await columnName(c, t.column_id)), new_value: short(col.name) });
       await c.query(
-        `UPDATE tasks SET status = $2, column_id = $3, sort_order = $4, priority = $5, assignee_sub = $6, assignee_username = $7, assignee_name = $8, host_ids = $9,
-           updated_by = $10, updated_at = now(), version = version + 1, project_id = $11,
+        `UPDATE tasks SET status = $2, column_id = $3, sort_order = $4, priority = $5, host_ids = $6,
+           updated_by = $7, updated_at = now(), version = version + 1, project_id = $8,
            done_at = CASE WHEN $2 = 'done' THEN COALESCE(done_at, now()) ELSE NULL END WHERE id = $1`,
-        [id, col.status, col.id, sort, after.priority, p.sub, p.username, p.name, hostIds, u.name, projectId]);
+        [id, col.status, col.id, sort, after.priority, hostIds, u.name, projectId]);
+      if (diff.some((d) => d.field === 'assignee')) await setAssignees(c, id, people);
       for (const d of diff) {
         await c.query('INSERT INTO task_activity (task_id, actor_name, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5)', [id, u.name, d.field, d.old_value, d.new_value]);
       }
-      if ((t.assignee_sub ?? null) !== p.sub) {
-        await assignedNotice(c, u, { id, number: t.number, title: t.title, assignee_sub: p.sub, assignee_username: p.username, due_date: t.due_date });
-      }
+      await assignedNotice(c, u, { id, number: t.number, title: t.title, due_date: t.due_date }, added(people, before));
       return { from: t.status, to: col.status, column: col.name, number: t.number, fields: diff.map((d) => d.field) };
     });
     if (res.fields.length) {
@@ -696,15 +735,15 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
     const site = await requireSite(pool, req, 'tasks', id);
     const b = z.object({ body: text(1, 5000) }).parse(req.body);
     const t = await withTx(pool, async (c) => {
-      const { rows } = await c.query<{ number: number; title: string; assignee_sub: string | null; assignee_username: string; created_by_sub: string }>(
-        'SELECT number, title, assignee_sub, assignee_username, created_by_sub FROM tasks WHERE id = $1', [id]);
+      const { rows } = await c.query<{ number: number; title: string; created_by_sub: string }>(
+        'SELECT number, title, created_by_sub FROM tasks WHERE id = $1', [id]);
       const task = rows[0];
       if (!task) throw notFound();
       await c.query('INSERT INTO task_comments (task_id, author_sub, author_name, body) VALUES ($1,$2,$3,$4)', [id, u.sub, u.name, b.body]);
       await c.query('UPDATE tasks SET updated_at = now(), updated_by = $2 WHERE id = $1', [id, u.name]);
-      // Zuständige Person und Ersteller benachrichtigen (nicht sich selbst)
+      // Zuständige und Ersteller benachrichtigen (nicht sich selbst)
       const targets = new Map<string, string>();
-      if (task.assignee_sub && task.assignee_sub !== u.sub) targets.set(task.assignee_sub, task.assignee_username);
+      for (const p of await assigneesOf(c, id)) if (p.sub !== u.sub) targets.set(p.sub, p.username);
       if (task.created_by_sub !== u.sub && !targets.has(task.created_by_sub)) {
         const { rows: cr } = await c.query<{ username: string }>('SELECT username FROM werkbank_people WHERE sub = $1 AND role = ANY($2)', [task.created_by_sub, await editorRoles()]);
         if (cr[0]) targets.set(task.created_by_sub, cr[0].username);
@@ -779,11 +818,12 @@ export async function taskRoutes(app: FastifyInstance, opts: { pool: pg.Pool; pa
   });
 }
 
-/** Stündlicher Hinweis-Job: fällige und überfällige Aufgaben an die zuständige Person (ohne Zuständige oder wenn sie die Dienststelle verlassen hat: an deren Admins). */
+/** Stündlicher Hinweis-Job: fällige und überfällige Aufgaben an alle Zuständigen (ohne Zuständige oder wenn sie alle die Dienststelle verlassen haben: an deren Admins). */
 export async function taskDueNotices(db: DbClient): Promise<number> {
-  const { rows } = await db.query<{ id: string; number: number; title: string; assignee_username: string; site_id: string; sees: boolean; due: string; days: number }>(
-    `SELECT id, number, title, assignee_username, site_id,
-            EXISTS (SELECT 1 FROM werkbank_people p WHERE p.sub = assignee_sub AND ${personAtSite('tasks.site_id', true)}) AS sees, to_char(due_date, 'YYYY-MM-DD') AS due, (due_date - current_date)::int AS days
+  const { rows } = await db.query<{ id: string; number: number; title: string; site_id: string; assigned: boolean; people: { sub: string; username: string }[]; due: string; days: number }>(
+    `SELECT id, number, title, site_id, NOT ${noAssignee('tasks')} AS assigned,
+            COALESCE((SELECT json_agg(json_build_object('sub', a.sub, 'username', a.username) ORDER BY a.position) FROM task_assignees a JOIN werkbank_people p ON p.sub = a.sub
+                       WHERE a.task_id = tasks.id AND ${personAtSite('tasks.site_id', true)}), '[]') AS people, to_char(due_date, 'YYYY-MM-DD') AS due, (due_date - current_date)::int AS days
        FROM tasks WHERE status <> 'done' AND due_date IS NOT NULL AND due_date <= current_date + 1`);
   let count = 0;
   for (const t of rows) {
@@ -791,16 +831,17 @@ export async function taskDueNotices(db: DbClient): Promise<number> {
     if (!step) continue;
     // überfällig: höchstens einmal pro Woche erinnern
     const key = step === 'overdue' ? `overdue:${Math.floor(-t.days / 7)}` : step;
+    const dedupeKey = `task:${t.id}:${t.due}:${key}`;
     const note: Parameters<typeof notifySite>[2] = {
       kind: 'task.due',
       severity: step === 'overdue' ? 'error' : step === 'today' ? 'warning' : 'info',
       title: step === 'overdue' ? `Überfällig seit ${-t.days} Tag${t.days === -1 ? '' : 'en'}: #${t.number} ${t.title}`
         : step === 'today' ? `Heute fällig: #${t.number} ${t.title}` : `Morgen fällig: #${t.number} ${t.title}`,
-      body: t.sees ? '' : t.assignee_username ? 'Die zuständige Person gehört nicht mehr zur Dienststelle' : 'Noch niemand zuständig',
-      link: link(t.id), dedupeKey: `task:${t.id}:${t.due}:${key}`,
+      body: t.people.length ? '' : t.assigned ? 'Von den Zuständigen gehört niemand mehr zur Dienststelle' : 'Noch niemand zuständig',
+      link: link(t.id), dedupeKey,
     };
-    if (t.sees) await notify(db, { ...note, audience: `user:${t.assignee_username}` });
-    else await notifySite(db, t.site_id, note);
+    for (const p of t.people) await notify(db, { ...note, audience: `user:${p.username}`, dedupeKey: `${dedupeKey}:${p.sub}` });
+    if (!t.people.length) await notifySite(db, t.site_id, note);
     count++;
   }
   return count;
@@ -809,13 +850,13 @@ export async function taskDueNotices(db: DbClient): Promise<number> {
 /** Für die Startseite: eigene offene Aufgaben und Zähler */
 export async function homeTasks(db: DbClient, sub: string, sites: string[]) {
   const [mine, counts] = await Promise.all([
-    db.query(`${listSql('$1')} WHERE t.assignee_sub = $1 AND t.site_id = ANY($2::uuid[]) AND t.status <> 'done'
+    db.query(`${listSql('$1')} WHERE ${isAssigned('t', '$1')} AND t.site_id = ANY($2::uuid[]) AND t.status <> 'done'
       ORDER BY t.due_date NULLS LAST, CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.number LIMIT 6`, [sub, sites]),
     db.query<{ open: number; mine: number; overdue: number; unassigned: number }>(
       `SELECT count(*) FILTER (WHERE status <> 'done')::int AS open,
-              count(*) FILTER (WHERE status <> 'done' AND assignee_sub = $1)::int AS mine,
+              count(*) FILTER (WHERE status <> 'done' AND ${isAssigned('tasks', '$1')})::int AS mine,
               count(*) FILTER (WHERE status <> 'done' AND due_date < current_date)::int AS overdue,
-              count(*) FILTER (WHERE status <> 'done' AND assignee_sub IS NULL)::int AS unassigned
+              count(*) FILTER (WHERE status <> 'done' AND ${noAssignee('tasks')})::int AS unassigned
          FROM tasks WHERE site_id = ANY($2::uuid[])`, [sub, sites]),
   ]);
   return { items: mine.rows, ...counts.rows[0]! };

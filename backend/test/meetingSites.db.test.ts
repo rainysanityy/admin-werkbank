@@ -86,7 +86,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Besprechungen und Anwesenheit je D
     // Aufgabe entsteht an derselben Dienststelle; nach der Übergabe zeigt die Besprechung sie nicht mehr
     const made = (await call('anna', 'POST', `${u}/tasks`, {})).body;
     const task = made.created[0].task_id as string;
-    expect((await call('anna', 'GET', `/api/tasks/${task}`)).body).toMatchObject({ site_id: A, assignee_sub: sub('anna') });
+    expect((await call('anna', 'GET', `/api/tasks/${task}`)).body).toMatchObject({ site_id: A, assignees: [{ sub: sub('anna') }] });
     expect(made.meeting.items[0]).toMatchObject({ task_id: task, task_status: 'open', task_moved: false });
     await pool.query('UPDATE tasks SET site_id = $2, title = $3 WHERE id = $1', [task, H, `Verlegt ${tag}`]);
     const after = (await call('anna', 'GET', u)).body;

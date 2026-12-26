@@ -16,6 +16,7 @@ import { notFound, uuid } from '../util.js';
 import { CERT_SQL, certLink, certVisible } from './certs.js';
 import { HOST_SELECT } from './inventory.js';
 import { sameSite } from '../sitesSwitch.js';
+import { assigneeNamesSql } from './tasks.js';
 
 export interface HostProfileOptions { pool: pg.Pool; pages: PageAccess; securityDays: number; staleHours: number }
 
@@ -58,7 +59,7 @@ export async function hostProfileRoutes(app: FastifyInstance, opts: HostProfileO
       [id, opts.securityDays, opts.staleHours])).rows[0] ?? null;
 
     const tasks = pages.aufgaben ? (await pool.query(
-      `SELECT id, number, title, status, priority, assignee_name, due_date FROM tasks WHERE host_ids @> ARRAY[$1::uuid] AND status <> 'done' AND site_id = ANY($2::uuid[])
+      `SELECT id, number, title, status, priority, ${assigneeNamesSql('tasks')} AS assignee_names, due_date FROM tasks WHERE host_ids @> ARRAY[$1::uuid] AND status <> 'done' AND site_id = ANY($2::uuid[])
         ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, due_date NULLS LAST, number LIMIT 20`, [id, (await visibleSites(pool, u)).map((s) => s.id)])).rows : null;
 
     // Doku: Seiten mit dem Hostnamen oder der IP als Schlagwort oder im Titel
