@@ -135,7 +135,7 @@ Die Dienste heißen wie in der Tabelle *Komponenten*. Sie laufen als systemd-Ben
 | stündlich | Härtungsbericht; Hinweise für die Glocke (Zertifikate, Lager, Härtung, Prüfdatum der Doku, fällige Aufgaben, Offboardings); fällige **wiederkehrende Aufgaben** anlegen; Löschläufe für Benachrichtigungen, abgelaufene Bereitstellungen, SSH- und RDP-Aufzeichnungen (Frist und Speichergrenze), Anmeldeereignisse und Honeypot-Treffer |
 | täglich | Backup um 02:15 (Einzelserver); Aufbewahrungslauf (Prüfergebnisse, Protokoll, Whiteboard, Anwesenheit, Offboardings, Transponder-Verlauf); Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Hinweis in der Glocke bei Abweichung); Sicherheitsupdates des Betriebssystems; AIDE-Prüfung um 04:30 |
 | nach jedem Paketupdate | AIDE-Abgleich: Änderungen aus signierten Paketen gleicht `aide-abgleich` per `rpm -V` selbst ab; alles andere bleibt eine Warnung in der Härtung |
-| alle 5 Minuten | Abgleich der Infrastruktur-Freigaben je Rolle mit Keycloak (nur mit `BASTION_URL`) |
+| alle 5 Minuten | Abgleich der Bastion-Freigaben je Rolle mit Keycloak (nur mit `BASTION_URL`) |
 
 **Täglich und wöchentlich**
 
@@ -161,7 +161,7 @@ Die Dienste heißen wie in der Tabelle *Komponenten*. Sie laufen als systemd-Ben
 | vierteljährlich | Protokoll exportieren und mit `scripts/verify-audit.mjs --key` außerhalb des Servers prüfen (Revision) |
 | vierteljährlich | *Sicherheit → Zugriffsprüfung*: Überprüfung anlegen, je Person entscheiden, abschließen, PDF unterschreiben lassen und ablegen; Entzüge umsetzen |
 | vierteljährlich | Erledigte Aufgaben durchsehen und nicht mehr benötigte löschen |
-| halbjährlich | Prüfung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` sowie der Seiten-, Werkzeug- und Infrastruktur-Freigaben (*Einstellungen → Rollen*) |
+| halbjährlich | Prüfung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` sowie der Seiten-, Werkzeug- und Bastion-Freigaben (*Einstellungen → Rollen*) |
 | halbjährlich | Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen; Liste der öffentlichen Dienste prüfen (*Einstellungen → Statusseite*) |
 | jährlich | Schlüsselteile kontrollieren (Umschläge unversehrt); Konzepte überprüfen; OpenBao-Audit-Log archivieren und Einträge älter als 365 Tage löschen |
 | jährlich | Secret des Clients `werkbank-admin-api` und Gateway-Token erneuern (Abschnitt *Zertifikate und Secrets*) |
@@ -614,9 +614,9 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 |---|---|---|
 | „Änderungen sind noch nicht gespeichert“ im Whiteboard | Verbindung oder Backend gestört | Seite offen lassen, gesendet wird automatisch; Backend prüfen (`sudo werkbank-ctl status`) |
 | Transponder verloren gemeldet | Person hat den Transponder verloren | **Sofort** im Schließsystem sperren, in der Werkbank *Verlust melden* und *Gesperrt bestätigen*; neuen Transponder ausgeben. Bei Generalschlüsseln ISB informieren (Sicherheitsvorfall) |
-| Spalte für vCenter oder Menüpunkt *Infrastruktur* fehlt | `BASTION_URL` leer, vCenter-Bastion nicht erreichbar oder Zertifikat nicht vertraut | `.env` prüfen; vom Werkbank-Server `curl https://<bastion>/apps.json`. Zeitüberschreitung: IP der Werkbank am Bastion nicht freigegeben (im Cluster beide Knoten). TLS-Fehler: `CA_BUNDLE`. Neuer Versuch nach höchstens einer Minute |
+| Spalte für vCenter oder Menüpunkt *Bastion* fehlt | `BASTION_URL` leer, vCenter-Bastion nicht erreichbar oder Zertifikat nicht vertraut | `.env` prüfen; vom Werkbank-Server `curl https://<bastion>/apps.json`. Zeitüberschreitung: IP der Werkbank am Bastion nicht freigegeben (im Cluster beide Knoten). TLS-Fehler: `CA_BUNDLE`. Neuer Versuch nach höchstens einer Minute |
 | Häkchen für eine Oberfläche: „Gruppe /Bastion fehlt in Keycloak“ | Keycloak-Einrichtung des Bastions fehlt | am vCenter-Bastion `sudo /opt/vcenter-bastion/install.sh keycloak` |
-| Infrastruktur je Rolle: „Keycloak hat noch nicht alle … übernommen“ | Keycloak nicht erreichbar, oder dem Client fehlt `manage-users` | Der Abgleich läuft alle fünf Minuten; Protokoll des Backends auf `infrastructure role sync` prüfen. Eiliger Entzug: zuerst die Freigabe in der Werkbank abschalten, dann die Person in Keycloak aus `/Bastion/<name>` entfernen und ihre Sitzungen beenden |
+| Bastion je Rolle: „Keycloak hat noch nicht alle Bastion-Rechte übernommen“ | Keycloak nicht erreichbar, oder dem Client fehlt `manage-users` | Der Abgleich läuft alle fünf Minuten; Protokoll des Backends auf `infrastructure role sync` prüfen. Eiliger Entzug: zuerst die Freigabe in der Werkbank abschalten, dann die Person in Keycloak aus `/Bastion/<name>` entfernen und ihre Sitzungen beenden |
 
 # Anhang
 
@@ -671,4 +671,4 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 | 2.1–2.2 | Dezember 2026 | vCenter-Bastion: Runbooks zu Anbindung, Gruppen und Infrastruktur je Rolle |
 | 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |
 | 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
-| 2.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: alle Befehle auf Podman und `werkbank-ctl` umgestellt (statt `docker compose`), Routinen nach Intervall geordnet, Sicherung im Bastion-Cluster über die VM (das App-Backup funktioniert dort nicht), Inhalt des App-Backups berichtigt (TLS-Zertifikat ist nicht enthalten), Wiederanlauf ohne veraltete Schrittnummern, Menüpfade auf *Sicherheit* und *Remote Access* berichtigt, Backup-Warnung ab 30 Stunden, Umschaltzeit im Cluster als noch zu messen gekennzeichnet |
+| 2.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: alle Befehle auf Podman und `werkbank-ctl` umgestellt (statt `docker compose`), Routinen nach Intervall geordnet, Sicherung im Bastion-Cluster über die VM (das App-Backup funktioniert dort nicht), Inhalt des App-Backups berichtigt (TLS-Zertifikat ist nicht enthalten), Wiederanlauf ohne veraltete Schrittnummern, Menüpfade auf *Sicherheit* und *Remote Access* berichtigt, Backup-Warnung ab 30 Stunden, Umschaltzeit im Cluster als noch zu messen gekennzeichnet. Menüpunkt *Bastion* statt *Infrastruktur* |

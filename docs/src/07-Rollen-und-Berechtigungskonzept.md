@@ -39,7 +39,7 @@ Die Namen der Realm-Rollen lassen sich in der `.env` ändern (`WERKBANK_ROLE`, `
 | Empfangende einer Bereitstellung | Einmal-Link und PIN; Netze aus `SHARE_ALLOW_CIDR` | genau eine bereitgestellte Datei, zeitlich und in der Zahl der Abrufe begrenzt |
 | Service-Portal (Kopplung) | Dienstkonto `servicerequest-werkbank` mit Rolle `werkbank-integration`; nur wenn `INTEGRATION_ENABLED=1`; nur von `INTEGRATION_ALLOW_CIDR` | nur `/api/integration/`: Lagerstand lesen, per Ticket ausbuchen, zu einem Ticket und zur antragstellenden Person die ausgegebenen Geräte lesen, Tage mit Fehlzeiten ohne Art oder Grund lesen, freigegebenes Zertifikat abholen |
 | Patch-Agenten der Server | Token je Server; Netze aus `AGENT_ALLOW_CIDR` | nur melden (`/api/agent/patch-report`, `/api/agent/security-report`): Patch-Stand, Härtungsbericht, Anmeldeereignisse, Honeypot-Zugriffe. Kein lesender Zugriff auf Daten der Werkbank; nur die Agent-Skripte und das CA-Zertifikat sind ohne Token abrufbar |
-| Oberflächen am vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt ist | kein Recht in der Werkbank selbst: Der Menüpunkt *Infrastruktur* zeigt nur die freigegebenen Oberflächen. Den Zugriff prüft der Bastion je Oberfläche (Gruppe, Kennwort und TOTP bei jeder Anmeldung) |
+| Oberflächen am vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) | je Oberfläche eine Gruppe `/Bastion/<name>`; die Elterngruppe `/Bastion` trägt die Realm-Rolle `bastion-zugang`. Nur wenn `BASTION_URL` gesetzt ist | kein Recht in der Werkbank selbst: Der Menüpunkt *Bastion* zeigt nur die freigegebenen Oberflächen. Den Zugriff prüft der Bastion je Oberfläche (Gruppe, Kennwort und TOTP bei jeder Anmeldung) |
 
 ## Wie das Backend prüft
 
@@ -101,12 +101,13 @@ Diese Bereiche erscheinen in der Rollenverwaltung nur zur Information, mit dem G
 
 **Besonderheiten einzelner Seiten:**
 
-* **Aufgaben:** „Zuständig“ kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat und sich schon einmal an der Werkbank angemeldet hat.
+* **Aufgaben:** „Zuständig“ kann nur werden, wer Admin ist oder eine Rolle mit *Aufgaben: Bearbeiten* hat und sich schon einmal an der Werkbank angemeldet hat. Eine Aufgabe kann bis zu 20 Zuständige haben; die Regel gilt für jede einzelne Person.
+* **Anwesenheit in den Aufgaben:** Die Schaltfläche *Anwesenheit einblenden* auf der Seite *Aufgaben* zeigt Einträge aus *Anwesenheit & Vertretung*. Sie erscheint nur mit der Freigabe *Anwesenheit & Vertretung* (Lesen genügt), und die Schnittstelle `/api/team-calendar` prüft dieselbe Freigabe. Die Freigabe *Aufgaben* allein zeigt also keine Abwesenheiten.
 * **Server & IPs:** Den Patch-Stand eines einzelnen Servers zeigt der Steckbrief. Die Übersicht *Sicherheit → Patch-Stand* sehen nur Admins. Im Steckbrief erscheinen Uptime, Aufgaben und Doku nur mit der jeweiligen Freigabe, Sitzungen und Zertifikate nie.
 * **Lager:** Die Freigabe umfasst die Suche in den Keycloak-Konten bei der Ausgabe (Name, Anmeldename, E-Mail aller Konten des Realms) und den Konto-Status je Person. Lager-Hinweise der Glocke gehen an Admins und alle Rollen mit Lager-Freigabe.
 * **Zertifikats-Ablauf:** enthält keine Geheimnisse (Name, Aussteller, Server, Ablaufdatum) und kann nur gelesen werden.
 * **Onboarding intern:** enthält Namen, Startdatum und Notizen neuer Kolleginnen und Kollegen. Die eigenen Schritte im eigenen Onboarding kann jede Rolle abhaken, auch ohne Freigabe.
-* **Offboarding:** Wer es lesen darf, sieht Geräte, Transponder, Aufgaben, Doku-Titel (nur aus sichtbaren Ordnern), Vertretungen und den Konto-Status der Person, **Vault-Einträge nur als Anzahl**. Übertragen an die Nachfolge braucht zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*. Die Nachfolge muss ein Konto mit Werkbank-Zugang sein.
+* **Offboarding:** Wer es lesen darf, sieht Geräte, Transponder, Aufgaben, Doku-Titel (nur aus sichtbaren Ordnern), Vertretungen und den Konto-Status der Person, **Vault-Einträge nur als Anzahl**. Übertragen an die Nachfolge braucht zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*. Die Nachfolge muss ein Konto mit Werkbank-Zugang sein. Bei Aufgaben mit mehreren Zuständigen ersetzt sie nur die ausscheidende Person.
 * **Besprechungen:** Aufgaben ins Kanban übernehmen kann nur, wer zusätzlich *Aufgaben: Bearbeiten* hat.
 * **Suche:** liefert je Rolle nur Treffer aus freigegebenen Seiten. Vault-Einträge findet sie nur für Admins, Geheimnisse nie.
 * **Glocke:** Hinweise zu Härtung, Anmeldungen, Honeypot, Zertifikaten und die Erinnerung an die Zugriffsprüfung gehen nur an Admins.
@@ -125,9 +126,9 @@ Unter *Werkzeuge → Berechtigungen* (und gleichlautend unter *Einstellungen →
 
 Werkzeuge mit eigener Seite (Dokumentation, Onboarding intern, Offboarding, Besprechungen, Anwesenheit & Vertretung) sind Seiten-Freigaben und stehen in der Tabelle oben.
 
-## Infrastruktur je Rolle
+## Bastion je Rolle
 
-Unter *Einstellungen → Rollen → Infrastruktur* gibt eine Admin-Person Oberflächen am vCenter-Bastion für UHD, Abteilungsleitung oder Extern frei (Vorgabe *Aus*). Einzelne Personen bekommen Oberflächen unter *Einstellungen → Nutzer*.
+Unter *Einstellungen → Rollen* gibt eine Admin-Person im Abschnitt *Bastion* Oberflächen am vCenter-Bastion für UHD, Abteilungsleitung oder Extern frei (Vorgabe *Aus*). Einzelne Personen bekommen Oberflächen unter *Einstellungen → Nutzer*.
 
 * **Wirkung:** Die Werkbank nimmt alle Personen der Rolle in `/Bastion/<name>` auf. Menüpunkt und Zugriff am Bastion hängen an derselben Gruppe und stimmen deshalb immer überein.
 * **Herkunft:** Die Tabelle `bastion_role_members` hält fest, was über eine Rolle kam. Abschalten, Rollenwechsel und *Kein Zugang* entziehen genau das; einzeln vergebene Rechte bleiben (außer bei *Kein Zugang*).
@@ -198,6 +199,7 @@ Die Spalte **Andere Rollen** gilt für UHD, Abteilungsleitung und Extern gleiche
 | Aufgaben und Projekte ansehen | ✓ | mit *Aufgaben: Lesen* | Datenbank (technisch) | – |
 | Aufgaben anlegen, ändern, kommentieren, verschieben, übernehmen, zuweisen; Projekte anlegen und ändern | ✓ | mit *Aufgaben: Bearbeiten* | – | – |
 | Aufgabe oder Projekt löschen, Spalten anpassen | ✓ (protokolliert) | – | – | – |
+| Anwesenheit über Board, Liste und Zeitstrahl einblenden | ✓ | mit *Aufgaben: Lesen* **und** *Anwesenheit & Vertretung: Lesen* | – | – |
 | Kommentare und Verlauf ändern oder löschen | – (nur anfügen) | – | – | – |
 | Wiederkehrende Aufgaben ansehen | ✓ | mit *Aufgaben: Lesen* | – | – |
 | Wiederkehrende Aufgaben anlegen, ändern, pausieren, jetzt anlegen | ✓ (protokolliert `task.recurrence.*`) | mit *Aufgaben: Bearbeiten* | – | – |
@@ -312,7 +314,7 @@ Die Spalte **Andere Rollen** gilt für UHD, Abteilungsleitung und Extern gleiche
 2. Freigabe durch die IT-Leitung.
 3. Konto bei Bedarf unter *Einstellungen → Nutzer → Nutzer anlegen* erzeugen (Vorgabe *Kein Zugang*). Das temporäre Kennwort persönlich oder telefonisch übergeben.
 4. Zugang unter *Einstellungen → Nutzer* durch eine Admin-Person setzen. Das trägt das Konto in `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` bzw. `/Werkbank-Extern` ein. Hat das Konto noch keine Authenticator-App, erzwingt Keycloak die Einrichtung bei der nächsten Anmeldung. Ohne Nutzerverwaltung in der Werkbank: Gruppe in Keycloak setzen.
-5. Oberflächen am vCenter-Bastion nur, soweit benötigt und gesondert beantragt: unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken, für ganze Rollen unter *Einstellungen → Rollen → Infrastruktur*. Nur für Konten mit Werkbank-Zugang. Protokoll `user.bastion_grant` mit dem Namen der Oberfläche.
+5. Oberflächen am vCenter-Bastion nur, soweit benötigt und gesondert beantragt: unter *Einstellungen → Nutzer* je Oberfläche die eigene Spalte anhaken, für ganze Rollen unter *Einstellungen → Rollen* im Abschnitt *Bastion*. Nur für Konten mit Werkbank-Zugang. Protokoll `user.bastion_grant` mit dem Namen der Oberfläche.
 6. Einweisung (Benutzerhandbuch, Hinweis zur Protokollierung und Aufzeichnung). Dafür das **Onboarding intern** der Rolle starten; es enthält Verpflichtung, zweiten Faktor, Einweisung und Rückmeldung als Schritte.
 7. Admins richten am selben Tag ihr Vault-TOTP ein (Benutzerhandbuch, *Vault entsperren*).
 
@@ -329,7 +331,7 @@ Neue Konten haben **keinen** Werkbank-Zugang, gleich ob sie in der Werkbank ange
 * **Austritt oder Auftragsende:** unter *Werkzeuge → Offboarding* ein Offboarding starten. Es zeigt, was die Person noch hat (Geräte, Transponder, Aufgaben, Doku, Vault-Einträge, Vertretungen), überträgt Aufgaben und Doku an die Nachfolge und sperrt das Konto.
 * **Zugang entziehen:** bei Wechsel der Aufgabe oder am letzten Arbeitstag unter *Einstellungen → Nutzer* den Zugang auf *Kein Zugang* setzen. Das beendet die Sitzungen sofort und entzieht alle Oberflächen des Bastions (Gruppen `/Bastion/<name>`). Eine offene Sitzung am vCenter-Bastion endet bei der nächsten Erneuerung, laut Einstellung des Bastions nach höchstens 4 Minuten.
 * **Nur einzelne Oberflächen des Bastions entziehen:** deren Spalte abwählen (Protokoll `user.bastion_revoke`; die Sitzungen werden beendet, andere Oberflächen bleiben).
-* **Konto löschen** wirkt auch im Service-Portal (gemeinsames Keycloak). Bei nur vorübergehender Abwesenheit sperren statt löschen. Mit dem Konto löscht die Werkbank die persönlichen Daten der Person: Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge. Offene Aufgaben werden frei.
+* **Konto löschen** wirkt auch im Service-Portal (gemeinsames Keycloak). Bei nur vorübergehender Abwesenheit sperren statt löschen. Mit dem Konto löscht die Werkbank die persönlichen Daten der Person: Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge. Aus offenen Aufgaben wird die Person ausgetragen; weitere Zuständige bleiben.
 * **Geheimnisse:** prüfen, welche Geheimnisse die Person angezeigt hat (Protokoll, Filter `vault`), und kritische Zugangsdaten am Zielsystem ändern.
 * **Vault-TOTP** der Person unter *TOTP-Zugänge* zurücksetzen, wenn das Konto bestehen bleibt.
 * **Schlüsselverwahrende:** War die Person schlüsselverwahrend, ist ein Rekey nötig (Kryptokonzept).
@@ -353,7 +355,7 @@ Neue Konten haben **keinen** Werkbank-Zugang, gleich ob sie in der Werkbank ange
 **Halbjährliche Prüfung durch die IT-Leitung:**
 
 * Mitglieder von `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` (bei Externen: Läuft der Auftrag noch?),
-* Seiten-, Werkzeug- und Infrastruktur-Freigaben je Rolle,
+* Seiten-, Werkzeug- und Bastion-Freigaben je Rolle,
 * die Auswahlliste „Zuständig“ der Aufgaben (Tabelle `werkbank_people`),
 * die Liste der TOTP-Zugänge zum Vault (keine fremden oder verwaisten Einträge),
 * die Liste der Schlüsselverwahrenden.
@@ -399,4 +401,4 @@ Fällt Keycloak länger aus, ist die Werkbank nicht nutzbar. Für diesen Fall li
 | 3.5 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt (Schalter `SITES_ENABLED`, Vorgabe aus): Es gilt wieder allein die Rolle |
 | 3.6 | Dezember 2026 | Vault: Sind Admins verschiedenen Dienststellen zugeordnet, sehen sie nur die Einträge ihrer Dienststelle |
 | 3.7 | Dezember 2026 | Dienstkonto des Service-Portals liest Tage mit Fehlzeiten (ohne Art oder Grund) |
-| 3.8 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Rollentabelle berichtigt (Rangfolge mit Extern, Vorgaben je Rolle, Positivliste vollständig), Spalte *Extern* bei den Seiten, Berechtigungsmatrix nach Bereichen gegliedert und mit den Seiten-Freigaben in Einklang gebracht, Client `werkbank-admin-api` mit `view-realm`, Patch-Agenten als Zugang ohne Rolle, Verhalten bei Keycloak-Ausfall, Verweise auf Dokumentversionen und Migrationen aus dem Regeltext entfernt |
+| 3.8 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Rollentabelle berichtigt (Rangfolge mit Extern, Vorgaben je Rolle, Positivliste vollständig), Spalte *Extern* bei den Seiten, Berechtigungsmatrix nach Bereichen gegliedert und mit den Seiten-Freigaben in Einklang gebracht, Client `werkbank-admin-api` mit `view-realm`, Patch-Agenten als Zugang ohne Rolle, Verhalten bei Keycloak-Ausfall, Verweise auf Dokumentversionen und Migrationen aus dem Regeltext entfernt. Menüpunkt *Bastion* statt *Infrastruktur*. Aufgaben mit mehreren Zuständigen; *Anwesenheit einblenden* nur mit der Freigabe *Anwesenheit & Vertretung* |

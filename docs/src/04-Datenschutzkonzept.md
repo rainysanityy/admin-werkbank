@@ -88,7 +88,7 @@ Die Tabellen nennen je Bereich die gespeicherten Daten. Bereiche mit besonderem 
 | Protokoll | Zeit, Kennung und Name der handelnden Person, Aktion, Objekt, Ergebnis, IP-Adresse des Clients, Request-ID | Personen mit Zugang, Empfangende einer Bereitstellung (IP-Adresse) |
 | Nutzerverwaltung | keine eigene Speicherung: Konten, Gruppen, Kennwörter und zweiter Faktor bleiben in Keycloak. Die Werkbank zeigt sie an und ändert sie über die Admin-Schnittstelle. Im Protokoll steht, wer wessen Zugang, Kennwort, zweiten Faktor oder Sperre geändert hat, nie das Kennwort selbst | Beschäftigte mit Konto im Realm |
 | Zuordnung zu Dienststellen | Kennung und Dienststelle, gespeichert aus der Zeit mit eingeschalteter Trennung nach Dienststellen. Sie wirkt heute nur noch im Vault | Admins, weitere Konten |
-| Oberflächen am vCenter-Bastion | Kennung und Oberfläche, soweit das Recht über eine Rolle kam (Tabelle `bastion_role_members`). Die Mitgliedschaft selbst liegt in Keycloak | Konten mit Infrastruktur-Zugang |
+| Oberflächen am vCenter-Bastion | Kennung und Oberfläche, soweit das Recht über eine Rolle kam (Tabelle `bastion_role_members`). Die Mitgliedschaft selbst liegt in Keycloak | Konten mit Zugang zu Oberflächen am vCenter-Bastion |
 | Eigene Einstellungen | Anordnung der Startseite, entfernte Meldungen, Reihenfolge und Favoriten der Server, eigene SSH-Schnellbefehle | Personen mit Zugang |
 | Meine Links | Titel, Adresse, Kategorie (Name, Farbe), Notiz je Konto. Nur die eigene Person sieht sie | Personen mit Zugang |
 | Benachrichtigungen | Titel und Text der Meldung (z. B. Monitor-, Artikel- oder Zertifikatsname; bei Bereitstellungen der Empfänger-Freitext), Ziel-Gruppe bzw. Anmeldename, gelesen von (Kennung, Zeit) | Personen mit Zugang |
@@ -126,7 +126,7 @@ Die Tabellen nennen je Bereich die gespeicherten Daten. Bereiche mit besonderem 
 
 | Bereich | Daten | Betroffene |
 |---|---|---|
-| Aufgaben | zuständige und anlegende Person, Kommentare mit Name und Zeit, Verlauf der Änderungen; wiederkehrende Aufgaben mit Rhythmus und zuständiger Person | Personen mit Zugang |
+| Aufgaben | Zuständige (bis zu 20 je Aufgabe, mit Kennung, Anmeldename und Name) und anlegende Person, Kommentare mit Name und Zeit, Verlauf der Änderungen; wiederkehrende Aufgaben mit Rhythmus und Zuständigen | Personen mit Zugang |
 | Besprechungen | Titel, Reihe, Datum, Ort, Leitung, Protokollführung, Tagesordnung, Notizen; je Person Name, optional Kennung, Funktion und **Teilnahme** (anwesend, entschuldigt, fehlt); Beschlüsse und Aufgaben mit verantwortlicher Person | Teilnehmende, Verantwortliche |
 | Anwesenheit & Vertretung | Name (optional Kennung), Art des Eintrags, Zeitraum oder Wiederholung, Vertretung, Erreichbarkeit in der Rufbereitschaft, freiwillige Bemerkung; geändert von | Beschäftigte, Vertretungen |
 | Onboarding | Name der neuen Person, optional Anmeldename, Rolle, erster Arbeitstag, Pate oder Patin, Notiz; je Schritt erledigt von und Zeitpunkt | neue Beschäftigte, Bearbeitende |
@@ -159,7 +159,7 @@ Die Tabellen nennen je Bereich die gespeicherten Daten. Bereiche mit besonderem 
 
 **Zum Service-Portal:** Beim Ausbuchen landen Person, Ticketnummer und, bei der antragstellenden Person, deren Keycloak-Kennung und Anmeldename im Lagerjournal. Die Geräteansicht zum Ticket sehen im Portal nur UHD und Admins. Für die Terminbuchung beim UHD liefert die Werkbank nur die Tage, an denen Personen nicht vor Ort sind (Keycloak-Kennung, ohne Konto der Name), **ohne** Art, Bezeichnung, Vertretung oder Bemerkung. Das Portal speichert sie nicht dauerhaft und zeigt nur, wie viele Personen da sind.
 
-**Zu den Seiten-Freigaben:** Jede Freigabe erweitert den Empfängerkreis. Vault, Protokoll, Einstellungen, Sicherheit und Remote Access sind deshalb nie freigebbar. Die Oberfläche markiert die personenbezogenen Seiten (*Onboarding intern*, *Offboarding*, *Besprechungen*, *Anwesenheit & Vertretung*). Wird *Aufgaben* mit *Bearbeiten* freigegeben, erscheinen Personen dieser Rolle in der Auswahl „Zuständig“. Wird *Lager* freigegeben, umfasst das die Suche in den Keycloak-Konten (Name, Anmeldename, E-Mail) und den Konto-Status. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich geprüft.
+**Zu den Seiten-Freigaben:** Jede Freigabe erweitert den Empfängerkreis. Vault, Protokoll, Einstellungen, Sicherheit und Remote Access sind deshalb nie freigebbar. Die Oberfläche markiert die personenbezogenen Seiten (*Onboarding intern*, *Offboarding*, *Besprechungen*, *Anwesenheit & Vertretung*). Wird *Aufgaben* mit *Bearbeiten* freigegeben, erscheinen Personen dieser Rolle in der Auswahl „Zuständig“. Abwesenheiten zeigt die Seite *Aufgaben* nur Personen, denen auch *Anwesenheit & Vertretung* freigegeben ist. Wird *Lager* freigegeben, umfasst das die Suche in den Keycloak-Konten (Name, Anmeldename, E-Mail) und den Konto-Status. Jede Änderung der Freigaben steht im Protokoll und wird halbjährlich geprüft.
 
 **Zur Rolle Extern:** Externe erhalten nur einzeln freigegebene Seiten. Personenbezogene Seiten sollen für Extern nicht freigegeben werden. Geschieht es doch, ist vorher zu klären, ob ein Vertrag zur Auftragsverarbeitung nötig ist (Kapitel *Auftragsverarbeitung und Dienstleister*).
 
@@ -227,6 +227,7 @@ Dieses Kapitel beschreibt die Bereiche, in denen Beschäftigtendaten mit Kontrol
 * **Eigene Kategorie:** Die Bezeichnung erscheint auch auf der Startseite, aber nur mit Freigabe der Seite, und nicht im Protokoll.
 * **Erreichbarkeit in der Rufbereitschaft:** Freitext, gedacht für ein Funktionsgerät, nicht für private Nummern.
 * ***Heute anwesend*** wird aus fehlenden Einträgen abgeleitet und nicht gespeichert.
+* **Anzeige in den Aufgaben:** Die Schaltfläche *Anwesenheit einblenden* legt dieselben Einträge über Board, Liste und Zeitstrahl der Aufgaben und weist darauf hin, wenn Zuständige bis zur Fälligkeit fehlen. Das dient demselben Zweck (Z6) und erweitert den Empfängerkreis nicht: Die Schaltfläche erscheint nur mit der Freigabe *Anwesenheit & Vertretung*, die Schnittstelle prüft dieselbe Freigabe, und gespeichert wird dabei nichts außer der Wahl im Browser der Person. Eine Auswertung je Person entsteht nicht; gezeigt wird nur, was die Seite *Anwesenheit & Vertretung* ohnehin zeigt.
 * **Löschung:** 400 Tage nach Ende des Eintrags (täglicher Löschlauf). Bei laufenden Reihen werden Termine, die länger zurückliegen, nicht mehr angezeigt und ausgefallene Tage gelöscht; gespeichert bleibt die Regel mit ihrem Beginn. Reihen ausgeschiedener Personen nennt das Offboarding.
 
 ## Besprechungen
@@ -327,7 +328,7 @@ Vor der Einführung ist deshalb der Personal- bzw. Betriebsrat zu beteiligen (§
 | Whiteboard: Anwesenheit auf der Tafel | 30 Sekunden, nur im Arbeitsspeicher | laufend |
 | Patch-Stand und Härtungsbericht je Server | jeweils nur die letzte Meldung; mit dem Server-Eintrag gelöscht | bei neuer Meldung |
 | Dokumentation: Überprüfungen | solange die Seite besteht | mit der Seite |
-| Gelöschte Konten | sofort in Keycloak und in den persönlichen Daten der Werkbank (Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge, Zuordnungen, Personenliste); offene Aufgaben werden frei | beim Löschen |
+| Gelöschte Konten | sofort in Keycloak und in den persönlichen Daten der Werkbank (Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge, Zuordnungen, Personenliste); aus offenen Aufgaben wird die Person ausgetragen, erledigte Aufgaben behalten den Namen | beim Löschen |
 | Backups (Einzelserver) | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff nur für Admins mit SSH-Zugang zum Log-Server; jede Suche wird protokolliert | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
 
@@ -446,4 +447,4 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 | 2.4 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt |
 | 2.5 | Dezember 2026 | Fehlzeiten für die Terminbuchung im Service-Portal (nur Tage, ohne Art oder Grund) |
 | 2.6 | Dezember 2026 | Honeypot: Bewertung mit Notiz, Umfeld aus vorhandenen Anmeldedaten, CSV, einstellbare Aufbewahrung |
-| 2.7 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Zwecke auf Z1–Z8 erweitert, Datenkategorien nach Bereichen gegliedert, eigenes Kapitel für Verarbeitungen mit besonderem Schutzbedarf, Empfänger um Abteilungsleitung und Extern berichtigt, Statuswechsel der Uptime mindestens 365 Tage (statt 90), Zuordnung zu Dienststellen als Datenkategorie (wirkt im Vault weiter), Schwellwertanalyse um Aufzeichnungen und Anmeldeereignisse ergänzt und Ergebnis offen formuliert, Hinweis nach Art. 13 um Aufzeichnungen und Anmeldeereignisse ergänzt, Hinweis zur Auftragsverarbeitung bei der Rolle Extern |
+| 2.7 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Zwecke auf Z1–Z8 erweitert, Datenkategorien nach Bereichen gegliedert, eigenes Kapitel für Verarbeitungen mit besonderem Schutzbedarf, Empfänger um Abteilungsleitung und Extern berichtigt, Statuswechsel der Uptime mindestens 365 Tage (statt 90), Zuordnung zu Dienststellen als Datenkategorie (wirkt im Vault weiter), Schwellwertanalyse um Aufzeichnungen und Anmeldeereignisse ergänzt und Ergebnis offen formuliert, Hinweis nach Art. 13 um Aufzeichnungen und Anmeldeereignisse ergänzt, Hinweis zur Auftragsverarbeitung bei der Rolle Extern. Aufgaben mit mehreren Zuständigen und Anzeige der Anwesenheit in den Aufgaben (nur mit Freigabe der Seite *Anwesenheit & Vertretung*) |

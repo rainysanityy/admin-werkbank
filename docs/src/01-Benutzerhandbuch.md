@@ -157,7 +157,7 @@ Entfernen gilt nur für das eigene Konto; andere Empfänger sehen die Meldung we
 | Zertifikat läuft in 30, 14 oder 7 Tagen ab oder ist abgelaufen (Vault, TLS-Prüfungen, RDP-Zertifikate) | Admins |
 | Zertifikat ausgerollt, Ausrollen fehlgeschlagen oder vom Ziel abgeholt | Admins |
 | Vault versiegelt oder wieder entsperrt; OpenBao eingerichtet | Admins |
-| Aufgabe zugewiesen oder kommentiert; morgen fällig, heute fällig, überfällig | die zuständige Person; ohne Zuständige die Admins |
+| Aufgabe zugewiesen oder kommentiert; morgen fällig, heute fällig, überfällig | alle Zuständigen der Aufgabe (Zuweisung: nur neu eingetragene; Kommentar: auch wer die Aufgabe angelegt hat); ohne Zuständige die Admins |
 | Dokument überprüfen (7 Tage vorher, ab Fälligkeit wöchentlich) | die verantwortliche Person; ohne Verantwortliche die Admins |
 | Lager knapp oder leer; Lager reicht laut Prognose nur noch 14 Tage oder weniger (einmal pro Woche) | Admins und Rollen mit Freigabe für das Lager |
 | Transponder verloren oder Rückgabe überfällig | Admins und Rollen mit Freigabe für das Lager |
@@ -197,16 +197,66 @@ Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Sta
 * **Kanban-Board:** Karten mit der Maus in eine andere Spalte oder an eine andere Stelle ziehen. Auf dem Handy oder per Tastatur in der Aufgabe die **Spalte** wählen. Unter jeder Spalte legt **+ Aufgabe** schnell eine Karte nur mit Titel an (Enter speichert).
 * **WIP-Limit:** Im Spaltenkopf steht die Zahl der Karten, bei einem Limit z. B. *3 / max. 2*. Ist das Limit erreicht, färbt sich die Zahl gelb; darüber wird die Spalte rot. Verschieben bleibt trotzdem möglich: Das Limit ist ein Hinweis, keine Sperre. Bei aktiven Filtern zeigt der Kopf *gezeigt/gesamt*.
 * **Spalten einklappen:** Der Pfeil im Spaltenkopf klappt eine Spalte zu einem schmalen Streifen ein (z. B. *Erledigt*). Die Einstellung merkt sich der Browser.
-* **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Projekt**, **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, die neue Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
+* **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Projekt**, **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, eine neu eingetragene Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
+* **Bahnen nach Zuständigen:** Eine Aufgabe mit mehreren Zuständigen steht in der Bahn **jeder** dieser Personen. Wer die Karte aus der Bahn einer Person in die Bahn einer anderen zieht, tauscht nur diese eine Person aus; die übrigen Zuständigen bleiben. Die Bahn *Ohne Zuständige* entfernt alle.
 * **Liste:** alle Aufgaben als Tabelle, sortierbar nach Fälligkeit, Priorität, letzter Änderung oder Nummer.
 * Die farbigen Kacheln oben filtern mit einem Klick: *mir zugewiesen*, *überfällig*, *ohne Zuständige*. Dazu Suche (Titel, `#Nummer`, Server, Ticket, Schlagwort) und Filter für Zuständige, Priorität und Schlagwort.
-* Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die zuständige Person.
+* Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die Zuständigen als Kürzel: bis zu drei, bei mehr die ersten zwei und „+n“. Die Namen stehen beim Darüberfahren, die Liste nennt alle.
 
 ![Bahnen nach Zuständigen](../screenshots/171-kanban-bahnen.png)
 
 ![WIP-Limit überschritten, Spalte „Erledigt“ eingeklappt](../screenshots/173-kanban-wip-eingeklappt.png)
 
 ![Aufgaben als Liste](../screenshots/59-aufgaben-liste.png)
+
+![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
+
+Auf dem Handy und bei vielen Spalten liegen die Spalten nebeneinander und werden seitlich gewischt.
+
+![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png)
+
+## Aufgabe anlegen
+
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Unter **Zuständig** lassen sich weitere Personen eintragen (siehe *Mehrere Zuständige*). Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitore, Schlagworte, Ticket* der Bezug zu **einem oder mehreren Servern und Monitoren** (je bis zu 20, z. B. alle Server eines Patchdays), Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+
+![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
+
+## In der Aufgabe arbeiten
+
+Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Spalte, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** trägt die eigene Person als zuständig ein; hat die Aufgabe schon Zuständige, heißt die Schaltfläche **Mich auch eintragen**. **Erledigt** schließt die Aufgabe ab (erste Spalte mit Status *Erledigt*). **Löschen** steht nur Admins offen.
+
+![Aufgabe mit Checkliste, Kommentaren und Verlauf](../screenshots/57-aufgabe-detail.png)
+
+* **Titel und Beschreibung** über den Stift bearbeiten. Adressen mit `https://` werden zu Links.
+* **Checkliste:** Schritte abhaken, ergänzen oder entfernen; daneben steht, wer abgehakt hat.
+* **Kommentare:** für Zwischenstände und Absprachen (Strg+Enter sendet). Kommentare lassen sich nicht ändern oder löschen. So bleibt nachvollziehbar, wer was wann geschrieben hat.
+* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Spalte, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
+
+::: warning
+In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse**. Dafür ist der Vault da. Im Kommentar auf den Vault-Eintrag verweisen.
+:::
+
+## Mehrere Zuständige
+
+Eine Aufgabe kann **bis zu 20 Zuständige** haben, zum Beispiel die beiden Personen, die einen Patchday gemeinsam fahren. Das gilt auch für wiederkehrende Aufgaben und für Aufgaben, die aus einer Besprechung entstehen.
+
+* Im Formular und rechts in der Aufgabe stehen die gewählten Personen unter **Zuständig** als Schildchen. **+ Person hinzufügen** bzw. **+ weitere Person** trägt jemanden ein, **×** nimmt eine Person heraus. Ohne Zuständige steht dort *niemand*.
+* Zur Auswahl stehen alle, deren Rolle Aufgaben bearbeiten darf (Admins und Rollen mit der Freigabe *Aufgaben* auf *Bearbeiten*) und die sich schon einmal an der Werkbank angemeldet haben.
+* Die Kachel *mir zugewiesen*, der Filter nach Zuständigen und die Suche finden eine Aufgabe über jede ihrer Personen. Auf der Startseite steht sie bei allen Zuständigen unter *Meine Aufgaben*.
+* Der Verlauf nennt bei jeder Änderung alle Namen vorher und nachher.
+* Scheidet jemand aus, tritt die Nachfolge im Offboarding nur an die Stelle dieser Person; die übrigen Zuständigen bleiben (siehe *Offboarding*). Wird ein Konto gelöscht, entfällt die Person aus ihren offenen Aufgaben. Erledigte Aufgaben behalten ihre Namen.
+
+## Aufgaben an Servern und Monitoren
+
+Eine Aufgabe kann **mehrere Server und mehrere Monitore** haben. Im Formular und rechts in der Aufgabe stehen die gewählten als Schildchen; **+ Server hinzufügen** bzw. **+ weiterer Server** nimmt einen dazu, **×** entfernt ihn. Unter der Auswahl führt je Server ein Link zu *Alle Aufgaben zu …*, je Monitor zu seinen Details. Auf den Karten stehen die ersten zwei, dahinter „+n“ (Name beim Darüberfahren); die Liste zeigt alle. Der Verlauf hält jede Änderung mit allen Namen fest.
+
+![Aufgabe mit mehreren Servern und Monitoren](../screenshots/216-aufgabe-mehrere-server.png)
+
+![Mehrere Server beim Anlegen](../screenshots/217-aufgabe-anlegen-mehrere-server.png)
+
+In den **Monitor-Details**, im **Server-Dialog** und im **Steckbrief** steht der Kasten *Offene Aufgaben* mit allen offenen Aufgaben, die diesen Server bzw. Monitor enthalten. Eine Aufgabe für drei Server erscheint also bei allen dreien. Filter und Suche finden sie über jeden ihrer Server. **+ Aufgabe** legt direkt eine neue an, mit dem Bezug schon ausgefüllt. Wird ein Server oder Monitor gelöscht, bleibt die Aufgabe erhalten, nur dieser Eintrag entfällt.
+
+**Bahnen nach Server:** Eine Karte steht in der Bahn ihres **ersten** Servers. Wer sie in die Bahn eines anderen Servers zieht, macht diesen zum ersten; die übrigen bleiben. *Ohne Server* entfernt alle Server der Aufgabe.
 
 ## Zeitstrahl: Projekte planen
 
@@ -236,22 +286,14 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ![Zeitstrahl im Darkmode](../screenshots/180-zeitstrahl-dunkel.png)
 
-## Spalten anpassen (nur Admins)
+## Anwesenheit einblenden
 
-**Spalten anpassen** über dem Board öffnet die Spaltenliste. Je Spalte: **Name**, **Status** und **WIP-Limit** (leer = kein Limit); mit den Pfeilen die Reihenfolge ändern, mit **Spalte hinzufügen** weitere anlegen (höchstens 12).
+Wer Arbeit verteilt, will wissen, ob die Zuständigen überhaupt da sind. Die Schaltfläche **Anwesenheit einblenden** oben auf der Seite legt die Einträge aus *Anwesenheit & Vertretung* über die Aufgaben. Sie erscheint nur für Personen, denen die Seite *Anwesenheit & Vertretung* freigegeben ist (Admins immer). Der Browser merkt sich die Wahl; **Anwesenheit ausblenden** schaltet die Anzeige wieder ab.
 
-* Jeder Status braucht mindestens eine Spalte. Die letzte Spalte eines Status lässt sich deshalb nicht entfernen.
-* Wird eine Spalte entfernt, wandern ihre Karten in die erste verbleibende Spalte mit demselben Status. Der Dialog sagt vorher, wie viele Karten wohin gehen.
-* Bekommt eine Spalte einen anderen Status, ziehen ihre Karten mit (z. B. werden sie erledigt).
-* Jede Änderung steht im Protokoll (`task.columns`).
-
-![Spalten anpassen](../screenshots/172-kanban-spalten.png)
-
-## Aufgabe anlegen
-
-**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitore, Schlagworte, Ticket* der Bezug zu **einem oder mehreren Servern und Monitoren** (je bis zu 20, z. B. alle Server eines Patchdays), Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
-
-![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
+* **Board und Liste:** Über den Aufgaben steht die Leiste *Anwesenheit*. Sie nennt, wer heute und in den nächsten 14 Tagen abwesend ist, dazu wer heute mobil arbeitet oder Rufbereitschaft hat. An jeder offenen Aufgabe steht ein Hinweis, wenn eine zuständige Person bis zur Fälligkeit fehlt, z. B. *bis 28.12. abwesend*. Ohne Fälligkeit schaut die Werkbank 14 Tage voraus. Das Kürzel einer Person, die heute fehlt, ist schraffiert.
+* **Zeitstrahl:** Die Gruppe *Anwesenheit* zeigt je Person eine Zeile mit ihren Einträgen; die Zuständigen der gezeigten Aufgaben stehen oben. Auf den Balken der Aufgaben sind die Tage schraffiert, an denen Zuständige fehlen: blass, wenn ein Teil fehlt, kräftig, wenn alle fehlen. Die Legende über dem Zeitstrahl erklärt Farben und Schraffur.
+* Es zählen nur Abwesenheiten. Mobiles Arbeiten und Rufbereitschaft lösen an der Aufgabe keinen Hinweis aus.
+* Beim Darüberfahren stehen dieselben Angaben wie auf der Seite *Anwesenheit & Vertretung* (Art, Zeitraum, Vertretung, Erreichbarkeit, Bemerkung). Ein Klick auf *Anwesenheit* öffnet diese Seite. Eingetragen und geändert wird nur dort.
 
 ## Wiederkehrende Aufgaben
 
@@ -264,7 +306,7 @@ Regelmäßige Arbeiten wie die monatliche Zertifikatsprüfung, den Restore-Test 
 * **Rhythmus:** täglich, wöchentlich (Wochentag), monatlich (fester Tag, *letzter Tag* oder z. B. *2. Dienstag*), vierteljährlich oder jährlich, jeweils *alle 1–12*. Die Vorschau zeigt die nächsten Termine.
 * **Anlegen … Tage vorher:** die Karte erscheint so viele Tage vor der Fälligkeit (0–60), Fälligkeit ist der Termin.
 * **Überspringen, solange die letzte offen ist:** ist die vorige Aufgabe noch nicht erledigt, entsteht keine zweite; die Regel zählt den Termin als übersprungen.
-* Dazu wie bei jeder Aufgabe: Zuständige, Priorität, Projekt, ein oder mehrere Server und Monitore, Schlagworte, Beschreibung und Checkliste.
+* Dazu wie bei jeder Aufgabe: eine oder mehrere Zuständige, Priorität, Projekt, ein oder mehrere Server und Monitore, Schlagworte, Beschreibung und Checkliste. Darf eine hinterlegte Person später keine Aufgaben mehr übernehmen (Rolle oder Freigabe entzogen), legt die Werkbank die Aufgabe ohne sie an und vermerkt das in der Beschreibung.
 
 ![Regel anlegen](../screenshots/205-wiederkehrend-dialog.png)
 
@@ -277,50 +319,28 @@ Die Werkbank prüft stündlich, ob Aufgaben fällig sind. Liegt sie länger stil
 
 ![Karten aus wiederkehrenden Aufgaben](../screenshots/206-aufgaben-wiederkehrend-karte.png)
 
-## In der Aufgabe arbeiten
-
-Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Spalte, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt die eigene Person als zuständig, **Erledigt** schließt die Aufgabe ab (erste Spalte mit Status *Erledigt*). **Löschen** steht nur Admins offen.
-
-![Aufgabe mit Checkliste, Kommentaren und Verlauf](../screenshots/57-aufgabe-detail.png)
-
-* **Titel und Beschreibung** über den Stift bearbeiten. Adressen mit `https://` werden zu Links.
-* **Checkliste:** Schritte abhaken, ergänzen oder entfernen; daneben steht, wer abgehakt hat.
-* **Kommentare:** für Zwischenstände und Absprachen (Strg+Enter sendet). Kommentare lassen sich nicht ändern oder löschen. So bleibt nachvollziehbar, wer was wann geschrieben hat.
-* **Änderungen zeigen** blendet den Verlauf ein: wer Status, Spalte, Zuständigkeit, Fälligkeit usw. von was auf was geändert hat. Von der Beschreibung wird nur „geändert“ vermerkt, nicht der Inhalt.
-
-::: warning
-In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse**. Dafür ist der Vault da. Im Kommentar auf den Vault-Eintrag verweisen.
-:::
-
 ## Benachrichtigungen und Startseite
 
 Die Glocke meldet sich, wenn
 
-* jemand Ihnen eine Aufgabe **zuweist**,
+* jemand Sie in einer Aufgabe als zuständig **einträgt** (wer schon eingetragen war, bekommt keinen zweiten Hinweis, wer sich selbst einträgt, auch nicht),
 * jemand eine Aufgabe **kommentiert**, für die Sie zuständig sind oder die Sie angelegt haben,
-* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei allen Admins.
+* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Der Hinweis geht an alle Zuständigen; Aufgaben ohne Zuständige melden sich bei allen Admins.
 
 Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben nach Fälligkeit und die Zahl der offenen, überfälligen und noch nicht verteilten Aufgaben im Team.
 
 ![Meine Aufgaben auf der Startseite](../screenshots/60-startseite-aufgaben.png)
 
-## Aufgaben an Servern und Monitoren
+## Spalten anpassen (nur Admins)
 
-Eine Aufgabe kann **mehrere Server und mehrere Monitore** haben. Im Formular und rechts in der Aufgabe stehen die gewählten als Schildchen; **+ Server hinzufügen** bzw. **+ weiterer Server** nimmt einen dazu, **×** entfernt ihn. Unter der Auswahl führt je Server ein Link zu *Alle Aufgaben zu …*, je Monitor zu seinen Details. Auf den Karten stehen die ersten zwei, dahinter „+n“ (Name beim Darüberfahren); die Liste zeigt alle. Der Verlauf hält jede Änderung mit allen Namen fest.
+**Spalten anpassen** über dem Board öffnet die Spaltenliste. Je Spalte: **Name**, **Status** und **WIP-Limit** (leer = kein Limit); mit den Pfeilen die Reihenfolge ändern, mit **Spalte hinzufügen** weitere anlegen (höchstens 12).
 
-![Aufgabe mit mehreren Servern und Monitoren](../screenshots/216-aufgabe-mehrere-server.png)
+* Jeder Status braucht mindestens eine Spalte. Die letzte Spalte eines Status lässt sich deshalb nicht entfernen.
+* Wird eine Spalte entfernt, wandern ihre Karten in die erste verbleibende Spalte mit demselben Status. Der Dialog sagt vorher, wie viele Karten wohin gehen.
+* Bekommt eine Spalte einen anderen Status, ziehen ihre Karten mit (z. B. werden sie erledigt).
+* Jede Änderung steht im Protokoll (`task.columns`).
 
-![Mehrere Server beim Anlegen](../screenshots/217-aufgabe-anlegen-mehrere-server.png)
-
-In den **Monitor-Details**, im **Server-Dialog** und im **Steckbrief** steht der Kasten *Offene Aufgaben* mit allen offenen Aufgaben, die diesen Server bzw. Monitor enthalten. Eine Aufgabe für drei Server erscheint also bei allen dreien. Filter und Suche finden sie über jeden ihrer Server. **+ Aufgabe** legt direkt eine neue an, mit dem Bezug schon ausgefüllt. Wird ein Server oder Monitor gelöscht, bleibt die Aufgabe erhalten, nur dieser Eintrag entfällt.
-
-**Bahnen nach Server:** Eine Karte steht in der Bahn ihres **ersten** Servers. Wer sie in die Bahn eines anderen Servers zieht, macht diesen zum ersten; die übrigen bleiben. *Ohne Server* entfernt alle Server der Aufgabe.
-
-![Aufgaben im Darkmode](../screenshots/56-aufgaben-board-dunkel.png)
-
-Auf dem Handy und bei vielen Spalten liegen die Spalten nebeneinander und werden seitlich gewischt.
-
-![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png)
+![Spalten anpassen](../screenshots/172-kanban-spalten.png)
 
 # Uptime
 
@@ -1453,7 +1473,7 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 **In der Detailansicht:**
 
 * **Im Lager zurücknehmen** öffnet *Lager → Personen* mit der Person. Dort geht die **Sammelrücknahme** mit einer Unterschrift.
-* **An … übertragen** (bei Aufgaben und Dokumenten) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Verantwortung für die Dokumente an die Nachfolge. Die Nachfolge bekommt einen Hinweis in der **Glocke**, und der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
+* **An … übertragen** (bei Aufgaben und Dokumenten) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Verantwortung für die Dokumente an die Nachfolge. Hat eine Aufgabe mehrere Zuständige, tritt die Nachfolge nur an die Stelle der ausscheidenden Person; die übrigen bleiben. Die Nachfolge bekommt einen Hinweis in der **Glocke**, und der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
 * **Konto sperren** (nur Admins) sperrt das Keycloak-Konto und beendet alle Sitzungen, für Werkbank und Service-Portal. Entsperren geht unter *Einstellungen → Nutzer*.
 * Vault-Einträge löschen Admins im **Vault**. Andere Rollen sehen nur die Anzahl, keine Namen.
 
@@ -1489,7 +1509,7 @@ Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenh
 
 **Ergebnisse:** mit **+ Beschluss**, **+ Aufgabe** und **+ Information** Punkte anlegen, Reihenfolge mit den Pfeilen ändern. Beschlüsse und Aufgaben haben eine **verantwortliche Person**, Aufgaben zusätzlich eine **Fälligkeit**. **Speichern** (oder Strg+S) sichert alles. Ungespeicherte Änderungen zeigt ein Hinweis unten rechts.
 
-**Ins Kanban:** Wer Aufgaben bearbeiten darf (Admins oder *Aufgaben: Bearbeiten*), übernimmt eine Aufgabe mit **Ins Kanban** oder alle auf einmal mit **… ins Kanban** oben. Im Dialog: Zuständig (*wie im Protokoll*, *niemand* oder eine Person), Priorität und optional ein Projekt. Die Aufgabe landet in der ersten Spalte *Offen*, mit Schlagwort *Besprechung*, Fälligkeit und einem Hinweis auf die Besprechung in der Beschreibung. Danach zeigt der Punkt Nummer, Spalte und Zuständige der Karte und führt per Klick dorthin.
+**Ins Kanban:** Wer Aufgaben bearbeiten darf (Admins oder *Aufgaben: Bearbeiten*), übernimmt eine Aufgabe mit **Ins Kanban** oder alle auf einmal mit **… ins Kanban** oben. Im Dialog: Zuständig (*wie im Protokoll* oder *selbst auswählen*, dann eine oder mehrere Personen; ohne Auswahl bleibt die Aufgabe ohne Zuständige), Priorität und optional ein Projekt. Die Aufgabe landet in der ersten Spalte *Offen*, mit Schlagwort *Besprechung*, Fälligkeit und einem Hinweis auf die Besprechung in der Beschreibung. Danach zeigt der Punkt Nummer, Spalte und Zuständige der Karte und führt per Klick dorthin.
 
 ![Aufgaben ins Kanban übernehmen](../screenshots/192-besprechung-ins-kanban.png)
 
@@ -1553,6 +1573,7 @@ Ausgefallene oder einzeln geänderte Tage stehen im selben Fenster unter *Ab die
 * **Keine Gründe:** *Persönlich abwesend* nennt bewusst keinen Grund (auch nicht Urlaub oder Krankheit). Gesundheitsangaben gehören nicht in die Werkbank, auch nicht in die Bemerkung oder die Bezeichnung einer eigenen Kategorie.
 * **Heute anwesend** richtet sich nur nach den Einträgen: Feiertage kennt die Werkbank nicht, am Wochenende steht ein Hinweis dabei.
 * Einträge löscht die Werkbank **400 Tage nach ihrem Ende** von selbst. Bei laufenden Reihen verschwinden Termine, die länger als 400 Tage zurückliegen.
+* **In den Aufgaben:** Auf der Seite *Aufgaben* legt **Anwesenheit einblenden** die Einträge über Board, Liste und Zeitstrahl (siehe *Anwesenheit einblenden*). Die Schaltfläche sehen nur Personen, denen diese Seite hier freigegeben ist.
 
 ![Anwesenheit im Darkmode](../screenshots/198-anwesenheit-dunkel.png)
 
@@ -1653,7 +1674,7 @@ Der Papierkorb in der Zeile löscht ein Konto **endgültig** in Keycloak. Weil s
 
 * Löschen geht nur für Konten **mit Werkbank-Zugang** und für Konten, die **in der Werkbank angelegt** wurden. Reine Portal-Konten verwaltet das Service-Portal.
 * Das **eigene Konto** und der **letzte Admin** lassen sich nicht löschen.
-* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Vault-TOTP und der Eintrag in der Auswahl „Zuständig“. Ihre **offenen Aufgaben** werden frei (ohne Zuständige), der Verlauf der Aufgabe vermerkt das.
+* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Vault-TOTP und der Eintrag in der Auswahl „Zuständig“. Aus ihren **offenen Aufgaben** wird die Person ausgetragen; weitere Zuständige bleiben, sonst ist die Aufgabe danach ohne Zuständige. Der Verlauf der Aufgabe vermerkt das.
 * **Bleiben** als Nachweis: Protokoll, Aufgabenverlauf und Kommentare, Lagerjournal, Transponder-Verlauf.
 
 Nur vorübergehend abwesend (Elternzeit, Krankheit)? Dann **sperren** statt löschen.

@@ -451,7 +451,7 @@ Der vCenter-Bastion ist ein **eigener Server** (Repository `vcenter-bastion`) un
 2. `sudo werkbank-ctl quadlet-ctl up`. Im Bastion-Cluster die `.env` auf beiden Knoten ändern.
 3. Der Werkbank-Server muss den Bastion per HTTPS (443) erreichen und dessen Zertifikat vertrauen (`CA_BUNDLE`). `install.sh` am Bastion gibt dafür die IP hinter dem Namen der Werkbank frei. Im Bastion-Cluster der Werkbank dort bei *Netze der Admin-PCs* zusätzlich die IPs **beider Knoten** angeben: Ausgehend nutzt jeder Knoten seine eigene Adresse, nicht die gemeinsame.
 
-Danach liest die Werkbank die Oberflächen aus `BASTION_URL/apps.json`. Unter *Einstellungen → Nutzer* erscheint je Oberfläche eine Spalte; sie vergibt und entzieht die Keycloak-Gruppe `/Bastion/<name>`. Unter *Einstellungen → Rollen → Bastion* lassen sich Oberflächen für ganze Rollen freigeben. Im Menü zeigt **Bastion** jedem Konto nur die freigegebenen Oberflächen. Gruppen, Rolle und Anmelde-Flow legt `install.sh` im Repository `vcenter-bastion` an; die Nutzerverwaltung der Werkbank braucht dafür keine weiteren Rechte.
+Danach liest die Werkbank die Oberflächen aus `BASTION_URL/apps.json`. Unter *Einstellungen → Nutzer* erscheint je Oberfläche eine Spalte; sie vergibt und entzieht die Keycloak-Gruppe `/Bastion/<name>`. Unter *Einstellungen → Rollen* im Abschnitt *Bastion* lassen sich Oberflächen für ganze Rollen freigeben. Im Menü zeigt **Bastion** jedem Konto nur die freigegebenen Oberflächen. Gruppen, Rolle und Anmelde-Flow legt `install.sh` im Repository `vcenter-bastion` an; die Nutzerverwaltung der Werkbank braucht dafür keine weiteren Rechte.
 
 # Optional – Zentraler Log-Server
 
