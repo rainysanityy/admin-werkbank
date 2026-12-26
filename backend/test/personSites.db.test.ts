@@ -91,8 +91,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: On- und Offboarding, Whiteboard un
 
   it('trennt das Offboarding: fremde Personen, Aufgaben und Konten bleiben verborgen', async () => {
     const off = (extra = {}) => ({ person_name: `gina ${tag}`, person_sub: sub('gina'), person_username: `gina-${tag}`, last_day: '2027-01-31', ...extra });
-    await make('gina', '/api/tasks', { title: `Aufgabe A ${tag}`, assignee_sub: sub('gina'), site_id: A });
-    await make('gina', '/api/tasks', { title: `Aufgabe H ${tag}`, assignee_sub: sub('gina'), site_id: H });
+    await make('gina', '/api/tasks', { title: `Aufgabe A ${tag}`, assignee_subs: [sub('gina')], site_id: A });
+    await make('gina', '/api/tasks', { title: `Aufgabe H ${tag}`, assignee_subs: [sub('gina')], site_id: H });
     const mine = await make('anna', '/api/offboarding', off());
     const main = await make('hugo', '/api/offboarding', off());
     expect((await call('anna', 'POST', '/api/offboarding', off())).status).toBe(409);

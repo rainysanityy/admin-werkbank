@@ -241,7 +241,7 @@ export default function HostProfile() {
                     <Link key={t.id} to={`/aufgaben?id=${t.id}`} className="list-item">
                       <Icon name={TASK_STATUS[t.status].icon} />
                       <div><div className="body-m"><strong>#{t.number}</strong> {t.title}</div>
-                        <div className="meta"><span>{TASK_STATUS[t.status].label}</span><span>{t.assignee_name || 'niemand zuständig'}</span></div></div>
+                        <div className="meta"><span>{TASK_STATUS[t.status].label}</span><span>{t.assignee_names || 'niemand zuständig'}</span></div></div>
                       <DueChip due={t.due_date} status={t.status} />
                     </Link>
                   ))}

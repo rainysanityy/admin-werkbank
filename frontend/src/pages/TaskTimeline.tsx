@@ -8,8 +8,10 @@ import type { ProjectColor, TaskItem, TaskProject, TaskProjectInput } from '../a
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { defaultTarget, SiteSelect, useSites } from '../components/sites';
-import { Dialog, ErrorBanner, ReadOnlyNote, Segmented, useSaver, useSnackbar } from '../components/ui';
-import { fmtDate } from '../util/format';
+import { Dialog, ErrorBanner, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
+import { fmtDate, initials } from '../util/format';
+import { absencesIn, awayRuns } from '../util/taskPresence';
+import { calTitle, loadPresence, PresenceLegend, PresenceRows } from './TaskPresence';
 
 /* ---------------------------------------------------------------- Datum als Tageszahl (UTC, ohne Zeitzonen-Sprünge) */
 const DAY = 86_400_000;
@@ -122,7 +124,8 @@ type Row =
 const ZOOM_KEY = 'wb.tasks.zoom';
 const LABEL_W = 320;
 
-export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject }: {
+export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject, showPresence }: {
+  /** Anwesenheit über die Aufgaben legen */ showPresence: boolean;
   tasks: TaskItem[]; projects: TaskProject[]; onOpenTask: (id: string) => void; onReload: () => void; onEditProject: (p: TaskProject | null) => void;
 }) {
   const ctx = useSites('aufgaben');
@@ -162,6 +165,8 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
     if (zoom === 'quarter') { const d = new Date(lo * DAY); lo = Math.round(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / DAY); }
     return { lo, hi, days: hi - lo + 1 };
   }, [groups, today, zoom]);
+  const presence = useApi(() => (showPresence ? loadPresence(toIso(range.lo), toIso(range.hi), ctx.query) : Promise.resolve([])), [showPresence, range.lo, range.hi, ctx.site]);
+  const entries = showPresence ? presence.data ?? [] : [];
   const x = (day: number) => (day - range.lo) * px;
   const width = range.days * px;
 
@@ -322,6 +327,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
         {canEdit ? <button className="btn filled" onClick={() => onEditProject(null)}><Icon name="add" size={20} /> Neues Projekt</button> : null}
       </div>
       {canEdit ? <p className="body-s muted tl-hint">Balken ziehen verschiebt, an den Rändern ziehen ändert Start oder Ende. Ein Projektbalken nimmt seine offenen Aufgaben mit. Tastatur: Alt+←/→ (mit Umschalt: Ende).</p> : null}
+      {showPresence ? <><ErrorBanner error={presence.error} />{presence.data ? <PresenceLegend entries={entries} /> : null}</> : null}
       <div className="tl-scroll" ref={scroller} role="region" aria-label="Zeitstrahl der Projekte und Aufgaben" tabIndex={0}>
         <div className="tl-grid" style={{ width: width + LABEL_W }}>
           {/* Kopf */}
@@ -339,6 +345,7 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
             {head.top.slice(1).map((m) => <span key={m.from} className="tl-month-line" style={{ left: x(m.from) }} />)}
             <span className="tl-today" style={{ left: x(today) + px / 2 }} />
           </div>
+          {showPresence && presence.data ? <PresenceRows entries={entries} first={tasks.flatMap((t) => t.assignees.map((a) => a.name))} range={range} px={px} width={width} day={toDay} /> : null}
           {rows.map((row) => {
             if (row.kind === 'project') {
               const p = row.project;
@@ -375,22 +382,30 @@ export function Timeline({ tasks, projects, onOpenTask, onReload, onEditProject 
             const t = row.task;
             const span = taskSpan(t);
             const place = !span && ctx.canEdit(t.site_id);
+            const who = t.assignees.map((a) => a.name).join(', ');
+            // Abwesenheiten der Zuständigen im Zeitraum der Aufgabe (beim Ziehen mit dem neuen Zeitraum)
+            const at = span ? live('task', t.id, span.from, span.to, span.milestone) : null;
+            const absent = at && t.status !== 'done' ? absencesIn(t.assignees, entries, toIso(at.from), toIso(at.to)) : [];
             const overdue = t.status !== 'done' && !!t.due_date && toDay(t.due_date) < today;
             return (
               <div key={`t-${t.id}`} className={`tl-row tl-task pc-${row.color ?? 'slate'}`}>
                 <div className="tl-label">
                   <span className={`tl-status s-${t.status}`} title={STATUS_LABEL[t.status]} aria-hidden="true" />
                   <button type="button" className="tl-name" onClick={() => onOpenTask(t.id)} title={t.title}><span className="task-no">#{t.number}</span> {t.title}</button>
-                  {t.assignee_name ? <span className="tl-who" title={`Zuständig: ${t.assignee_name}`}>{t.assignee_name.split(' ').map((s) => s[0]).join('').slice(0, 2)}</span> : null}
+                  {who ? <span className="tl-whos" title={`Zuständig: ${who}`} role="img" aria-label={`Zuständig: ${who}`}>
+                    {t.assignees.slice(0, t.assignees.length > 3 ? 2 : 3).map((a) => <span key={a.sub} className={`tl-who ${absent.some((b) => b.person.sub === a.sub) ? 'away' : ''}`}>{initials(a.name)}</span>)}
+                    {t.assignees.length > 3 ? <span className="tl-who">+{t.assignees.length - 2}</span> : null}</span> : null}
                 </div>
                 <div className={`tl-track ${place ? 'placeable' : ''}`} style={{ width }} onClick={!span ? (e) => void placeUndated(t, e) : undefined}
                   title={place ? 'Klicken, um die Aufgabe ab diesem Tag einzuplanen' : undefined}>
                   {span ? bar('task', t.id, span, span.milestone,
                     `tl-task-bar ${t.status === 'done' ? 'done' : ''} ${overdue ? 'overdue' : ''} prio-${t.priority}`,
                     span.milestone ? `#${t.number} ${t.title}` : `#${t.number} ${t.title}`,
-                    `#${t.number} ${t.title}\n${span.milestone ? `fällig ${fmtDate(t.due_date)}` : `${fmtDate(toIso(span.from))} – ${fmtDate(toIso(span.to))}`}${t.assignee_name ? `\n${t.assignee_name}` : ''}`,
-                    `Aufgabe #${t.number} ${t.title}, ${span.milestone ? `fällig ${fmtDate(t.due_date)}` : `${fmtDate(toIso(span.from))} bis ${fmtDate(toIso(span.to))}`}`)
+                    `#${t.number} ${t.title}\n${span.milestone ? `fällig ${fmtDate(t.due_date)}` : `${fmtDate(toIso(span.from))} – ${fmtDate(toIso(span.to))}`}${who ? `\n${who}` : ''}${absent.map((a) => `\n${calTitle(a.entry)}`).join('')}`,
+                    `Aufgabe #${t.number} ${t.title}, ${span.milestone ? `fällig ${fmtDate(t.due_date)}` : `${fmtDate(toIso(span.from))} bis ${fmtDate(toIso(span.to))}`}${absent.length ? `, abwesend: ${[...new Set(absent.map((a) => a.person.name))].join(', ')}` : ''}`)
                     : <span className="tl-empty body-s muted" style={{ left: x(today) + 8 }}>{place ? 'ohne Termin – in die Zeile klicken zum Einplanen' : 'ohne Termin'}</span>}
+                  {at && absent.length ? awayRuns(t.assignees, entries, toIso(at.from), toIso(at.to)).map((r) => (
+                    <span key={r.from} className={`tl-away ${r.all ? 'all' : 'some'}`} style={{ left: x(toDay(r.from)), width: (toDay(r.to) - toDay(r.from) + 1) * px }} aria-hidden="true" />)) : null}
                 </div>
               </div>
             );

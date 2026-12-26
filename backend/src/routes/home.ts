@@ -10,7 +10,7 @@ import { forbidden } from '../util.js';
 import { SITE_PAGES, sitePages, SITE_TOOLS } from '../siteGate.js';
 import { audiencesFor, LOW_STOCK_SQL } from '../notify.js';
 import { assignedSites, auditFilter, siteAudiences, stockAudiences, vaultNotices, vaultVisible, visibleSites } from '../sites.js';
-import { homeTasks } from './tasks.js';
+import { homeTasks, noAssignee } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import type { PageAccess } from '../pageAccess.js';
 import { readHardeningReport, summarize, type HardeningCheck } from './hardening.js';
@@ -62,14 +62,14 @@ async function teamTasks(pool: pg.Pool, sites: string[]) {
       `SELECT count(*) FILTER (WHERE status = 'open')::int AS open, count(*) FILTER (WHERE status = 'progress')::int AS progress,
               count(*) FILTER (WHERE status = 'waiting')::int AS waiting, count(*) FILTER (WHERE status = 'done' AND done_at > now() - interval '7 days')::int AS done_week,
               count(*) FILTER (WHERE status <> 'done' AND due_date < current_date)::int AS overdue,
-              count(*) FILTER (WHERE status <> 'done' AND assignee_sub IS NULL)::int AS unassigned FROM tasks WHERE site_id = ANY($1::uuid[])`, [sites]),
+              count(*) FILTER (WHERE status <> 'done' AND ${noAssignee('tasks')})::int AS unassigned FROM tasks WHERE site_id = ANY($1::uuid[])`, [sites]),
     pool.query(`SELECT p.id, p.name, p.color, to_char(p.end_date, 'YYYY-MM-DD') AS end_date,
                        count(t.id) FILTER (WHERE t.status <> 'done')::int AS open, count(t.id) FILTER (WHERE t.status = 'done')::int AS done
                   FROM task_projects p LEFT JOIN tasks t ON t.project_id = p.id WHERE NOT p.archived AND p.site_id = ANY($1::uuid[])
                  GROUP BY p.id ORDER BY p.end_date NULLS LAST, lower(p.name) LIMIT 6`, [sites]),
-    pool.query(`SELECT coalesce(nullif(assignee_name, ''), 'Ohne Zuständige') AS name, count(*)::int AS open,
-                       count(*) FILTER (WHERE due_date < current_date)::int AS overdue
-                  FROM tasks WHERE status <> 'done' AND site_id = ANY($1::uuid[]) GROUP BY 1 ORDER BY 2 DESC LIMIT 8`, [sites]),
+    pool.query(`SELECT coalesce(nullif(a.name, ''), 'Ohne Zuständige') AS name, count(*)::int AS open,
+                       count(*) FILTER (WHERE t.due_date < current_date)::int AS overdue
+                  FROM tasks t LEFT JOIN task_assignees a ON a.task_id = t.id WHERE t.status <> 'done' AND t.site_id = ANY($1::uuid[]) GROUP BY 1 ORDER BY 2 DESC LIMIT 8`, [sites]),
     pool.query(`SELECT id, title, to_char(next_due, 'YYYY-MM-DD') AS next_due FROM task_recurrences
                  WHERE active AND next_due <= current_date + 14 AND site_id = ANY($1::uuid[]) ORDER BY next_due LIMIT 5`, [sites]),
   ]);

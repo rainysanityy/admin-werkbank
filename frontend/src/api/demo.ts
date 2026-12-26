@@ -835,7 +835,7 @@ function demoProfile(id: string) {
     status_since: m.status_since, last_checked_at: m.last_checked_at, last_latency_ms: m.last_latency_ms, last_message: m.last_message, cert_expires_at: m.cert_expires_at,
     enabled: m.enabled, uptime_7d: m.status === 'down' ? '99.12' : m.uptime_24h, uptime_30d: m.status === 'down' ? '99.64' : m.uptime_24h }));
   const tasks = (demoTasks('GET', '/api/tasks', new URLSearchParams({ host: id, done: 'none' }), null) as TaskItem[] | undefined ?? [])
-    .map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee_name: t.assignee_name, due_date: t.due_date }));
+    .map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee_names: t.assignees.map((p) => p.name).join(', '), due_date: t.due_date }));
   return {
     host: h, monitors: pages.uptime ? monitors : null, maintenance: pages.uptime ? parts.maintenance : null, patch: parts.patch,
     tasks: pages.aufgaben ? tasks : null, docs: pages.doku ? parts.docs : null, certs: admin ? demoCerts().filter((c) => c.host_id === id) : null,
@@ -1017,12 +1017,12 @@ function demoHomeExtras(role: string, p: Partial<Record<DemoPage, 'read' | 'writ
     const all = demoTasks('GET', '/api/tasks', new URLSearchParams({ done: 'all' }), undefined) as TaskItem[];
     const act = all.filter((t) => t.status !== 'done');
     const byPerson = new Map<string, { name: string; open: number; overdue: number }>();
-    for (const t of act) { const k = t.assignee_name || 'Ohne Zuständige'; const e = byPerson.get(k) ?? { name: k, open: 0, overdue: 0 }; e.open++; if (t.due_date && t.due_date < iso) e.overdue++; byPerson.set(k, e); }
+    for (const t of act) for (const k of t.assignees.length ? t.assignees.map((p) => p.name) : ['Ohne Zuständige']) { const e = byPerson.get(k) ?? { name: k, open: 0, overdue: 0 }; e.open++; if (t.due_date && t.due_date < iso) e.overdue++; byPerson.set(k, e); }
     const projects = (demoTasks('GET', '/api/tasks/projects', new URLSearchParams(), undefined) as { id: string; name: string; color: string; end_date: string | null; tasks_total: number; tasks_done: number }[])
       .map((x) => ({ id: x.id, name: x.name, color: x.color, end_date: x.end_date, open: x.tasks_total - x.tasks_done, done: x.tasks_done })).slice(0, 6);
     return { open: act.filter((t) => t.status === 'open').length, progress: act.filter((t) => t.status === 'progress').length, waiting: act.filter((t) => t.status === 'waiting').length,
       done_week: all.filter((t) => t.status === 'done' && t.done_at && Date.parse(t.done_at) > Date.now() - 7 * 86_400_000).length,
-      overdue: act.filter((t) => t.due_date && t.due_date < iso).length, unassigned: act.filter((t) => !t.assignee_sub).length,
+      overdue: act.filter((t) => t.due_date && t.due_date < iso).length, unassigned: act.filter((t) => !t.assignees.length).length,
       projects, people: [...byPerson.values()].sort((a, b) => b.open - a.open).slice(0, 8), recurring: demoRecurringSoon() };
   })() : undefined;
   const doc_reviews = admin || p.doku ? (() => {

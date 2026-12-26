@@ -14,6 +14,8 @@ export const DEMO_PEOPLE: TaskPerson[] = [
   { sub: 'p4', username: 'tmuster', name: 'Tom Muster', sites: ['st3'] },
 ];
 const P = Object.fromEntries(DEMO_PEOPLE.map((p) => [p.sub, p]));
+export const demoAssignees = (subs: string[]) => [...new Set(subs)].flatMap((s) => (P[s] ? [{ sub: s, name: P[s]!.name }] : []));
+const names = (l: { name: string }[]) => l.map((p) => p.name).join(', ');
 const HOSTS: Record<string, string> = { h1: 'srv-portal01', h4: 'srv-web02', h5: 'srv-backup01', h6: 'srv-db01', h9: 'srv-werkbank01', h3: 'dc01', h7: 'sw-core01', h31: 'nord-app01', h32: 'nord-file01' };
 const MONS: Record<string, string> = { m3: 'Intranet', m6: 'Backup-Server SSH', m5: 'Domänencontroller LDAPS', m1: 'Service-Portal', m2: 'Keycloak Anmeldung', m7: 'Datenbank PostgreSQL', m31: 'Fachanwendung Leitstelle', m32: 'Dateiablage' };
 /** Felder für mehrere Server/Monitore (erster Server = Bahn) */
@@ -53,18 +55,18 @@ interface Seed {
   site?: string;
   proj?: string; start?: number;
   col?: string;
-  title: string; status: TaskStatus; priority?: TaskPriority; who?: string; due?: number | null; host?: string | string[]; mon?: string | string[]; labels?: string[]; ticket?: string;
+  title: string; status: TaskStatus; priority?: TaskPriority; who?: string | string[]; due?: number | null; host?: string | string[]; mon?: string | string[]; labels?: string[]; ticket?: string;
   desc?: string; check?: [string, boolean][]; comments?: [string, string, number][]; created?: number; by?: string; doneAgo?: number;
 }
 const SEEDS: Seed[] = [
-  { proj: 'pj-backup', start: -1, title: 'Backup-Server: SSH antwortet nicht – Ursache klären', status: 'progress', priority: 'urgent', who: 'demo', due: 0, host: 'h5', mon: 'm6', labels: ['Backup', 'Störung'],
+  { proj: 'pj-backup', start: -1, title: 'Backup-Server: SSH antwortet nicht – Ursache klären', status: 'progress', priority: 'urgent', who: ['demo', 'u2'], due: 0, host: 'h5', mon: 'm6', labels: ['Backup', 'Störung'],
     desc: 'Seit heute früh meldet die Uptime „Zeitüberschreitung (Port 22)“. Borg-Jobs der Nacht prüfen, ggf. iDRAC-Konsole nutzen.\nRunbook: https://wiki.example.local/backup/runbook',
     check: [['iDRAC-Konsole prüfen', true], ['Borg-Log der Nacht lesen', true], ['sshd neu starten bzw. Ursache beheben', false], ['Offsite-Sync nachholen', false]],
     comments: [['Lara Muster', 'Platte 3 meldet SMART-Fehler, Ersatz ist bestellt (SR-2026-0198).', 50], ['Max Beispiel', 'sshd hing nach dem Kernel-Update, Reboot ist für 12 Uhr angekündigt.', 12]], created: 70, by: 'Lara Muster' },
   { proj: 'pj-certs', start: 1, title: 'Zertifikat intranet.example.local erneuern', status: 'open', priority: 'high', who: 'u3', due: 6, host: 'h4', mon: 'm3', labels: ['Zertifikat'], ticket: 'SR-2026-0187',
     desc: 'Läuft in 9 Tagen ab. CSR mit SAN intranet.example.local und intranet erzeugen, bei der Issuing CA 02 einreichen, danach im Vault ablegen.',
     check: [['CSR erzeugen', false], ['Bei der CA einreichen', false], ['Im Vault ablegen und ausrollen', false]], created: 60 * 20, by: 'Max Beispiel' },
-  { proj: 'pj-patch', start: -2, title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: 'u2', due: 3, host: ['h6', 'h1', 'h9'], mon: ['m7', 'm1', 'm2'], labels: ['Patchday'],
+  { proj: 'pj-patch', start: -2, title: 'Patchday Dezember: Linux-Server', status: 'open', priority: 'normal', who: ['u2', 'u3', 'demo'], due: 3, host: ['h6', 'h1', 'h9'], mon: ['m7', 'm1', 'm2'], labels: ['Patchday'],
     desc: 'Reihenfolge: Test → Fachanwendungen → Portal/Werkbank. Wartungsfenster auf der Statusseite ankündigen.',
     check: [['srv-test01', true], ['srv-db01', false], ['srv-portal01', false], ['srv-werkbank01', false], ['Statusseite: Wartungshinweis', false]], created: 60 * 48, by: 'Lara Muster',
     comments: [['Tim Beispiel', 'Test lief sauber durch, keine Auffälligkeiten.', 60 * 3]] },
@@ -79,10 +81,10 @@ const SEEDS: Seed[] = [
     check: [['Liste von der Personalabteilung', true], ['Konten sperren', true], ['Zertifikate widerrufen', false]], created: 60 * 24 * 3, by: 'Lara Muster' },
   { proj: 'pj-backup', start: -10, due: -8, title: 'Werkbank: Härtungsabweichung „Sicherheitsupdates“ beheben', status: 'done', priority: 'high', who: 'demo', host: 'h9', labels: ['BSI'], created: 60 * 24 * 2, by: 'Max Beispiel', doneAgo: 60 * 20 },
   { proj: 'pj-keycloak', title: 'Testinstanz Keycloak 26.5 aufsetzen', status: 'open', priority: 'normal', who: 'u3', start: 15, due: 19, host: 'h1', labels: ['Update'], created: 60 * 24, by: 'Max Beispiel' },
-  { proj: 'pj-keycloak', title: 'Keycloak 26.5: Produktion umstellen', status: 'open', priority: 'high', who: 'demo', due: 24, labels: ['Update', 'Portal'], created: 60 * 24, by: 'Max Beispiel' },
+  { proj: 'pj-keycloak', title: 'Keycloak 26.5: Produktion umstellen', status: 'open', priority: 'high', who: ['demo', 'u3'], due: 24, labels: ['Update', 'Portal'], created: 60 * 24, by: 'Max Beispiel' },
   { proj: 'pj-patch', title: 'Patchday: Fachanwendungen (Welle 2)', status: 'open', priority: 'normal', who: 'u2', start: 4, due: 7, labels: ['Patchday'], created: 60 * 30, by: 'Lara Muster' },
   { proj: 'pj-certs', title: 'S/MIME-Zertifikate der Funktionspostfächer', status: 'open', priority: 'low', who: 'u3', start: 9, due: 18, labels: ['Zertifikat'], created: 60 * 50, by: 'Tim Beispiel' },
-  { proj: 'pj-backup', title: 'Offsite-Kopie auf zweites Rechenzentrum', status: 'waiting', priority: 'normal', who: 'u2', start: 6, due: 20, labels: ['Backup'], created: 60 * 70, by: 'Lara Muster' },
+  { proj: 'pj-backup', title: 'Offsite-Kopie auf zweites Rechenzentrum', status: 'waiting', priority: 'normal', who: ['u2', 'demo'], start: 6, due: 20, labels: ['Backup'], created: 60 * 70, by: 'Lara Muster' },
   { title: 'Monitor für den neuen Mailserver anlegen', status: 'done', priority: 'low', who: 'u3', labels: ['Uptime'], created: 60 * 24 * 5, by: 'Tim Beispiel', doneAgo: 60 * 24 * 2 },
   { site: 'st2', title: 'Netzwerkdrucker im Nebenstandort erneuern', status: 'open', priority: 'normal', who: 'u2', due: 5, labels: ['Drucker'], created: 60 * 26, by: 'Lara Muster' },
   { site: 'st3', proj: 'pj-nord', start: -2, title: 'Dateiablage auf neues Gehäuse umziehen', status: 'progress', priority: 'high', who: 'p4', due: 4, host: 'h32', mon: 'm32', labels: ['Umzug'],
@@ -94,16 +96,17 @@ const SEEDS: Seed[] = [
 let seq = 0;
 let TASKS: (TaskItem & { description: string; checklist: TaskChecklistItem[]; commentList: TaskComment[]; activity: TaskActivity[] })[] = SEEDS.map((s, i) => {
   const id = `t${i + 1}`;
-  const who = s.who ? P[s.who]! : null;
+  const assignees = demoAssignees(s.who ? [s.who].flat() : []);
+  const who = assignees[0];
   const checklist = (s.check ?? []).map(([text, done], k) => ({ id: `${id}c${k}`, text, done, done_by: done ? (who?.name ?? 'Max Beispiel') : '', sort_order: k }));
   const commentList = (s.comments ?? []).map(([author_name, body, min], k) => ({ id: `${id}k${k}`, author_name, body, created_at: ago(min) }));
   const activity: TaskActivity[] = [{ id: `${id}a0`, actor_name: s.by ?? 'Max Beispiel', field: 'created', old_value: '', new_value: 'Offen', created_at: ago(s.created ?? 600) }];
-  if (who) activity.push({ id: `${id}a1`, actor_name: s.by ?? 'Max Beispiel', field: 'assignee', old_value: '', new_value: who.name, created_at: ago((s.created ?? 600) - 1) });
+  if (who) activity.push({ id: `${id}a1`, actor_name: s.by ?? 'Max Beispiel', field: 'assignee', old_value: '', new_value: names(assignees), created_at: ago((s.created ?? 600) - 1) });
   if (s.status !== 'open') activity.push({ id: `${id}a2`, actor_name: who?.name ?? 'Max Beispiel', field: 'status', old_value: 'Offen', new_value: ({ progress: 'In Arbeit', waiting: 'Wartet', done: 'Erledigt', open: 'Offen' })[s.status], created_at: ago(s.doneAgo ?? Math.max(5, (s.created ?? 600) / 2)) });
   return {
     ...demoNewSite(s.site ?? 'st1'), id, number: 101 + i, title: s.title, status: s.status, column_id: s.col ?? firstCol(s.status).id, project_id: s.proj ?? null, project_name: pjOf(s.proj)?.name ?? null, project_color: pjOf(s.proj)?.color ?? null,
     start_date: s.start === undefined ? null : day(s.start), priority: s.priority ?? 'normal',
-    assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: s.due === undefined || s.due === null ? null : day(s.due),
+    assignees, due_date: s.due === undefined || s.due === null ? null : day(s.due),
     ...demoLinks(s.host ? [s.host].flat() : [], s.mon ? [s.mon].flat() : []),
     labels: s.labels ?? [], ticket: s.ticket ?? '', sort_order: (i + 1) * 1024, version: 1,
     created_by: s.by ?? 'Max Beispiel', created_at: ago(s.created ?? 600), updated_by: s.by ?? 'Max Beispiel', updated_at: ago(Math.min(s.created ?? 600, (s.comments?.at(-1)?.[2] ?? 99999), s.doneAgo ?? 99999)),
@@ -128,6 +131,12 @@ function detail(t: (typeof TASKS)[number]): TaskDetail {
 const touch = (t: (typeof TASKS)[number]) => { t.updated_at = new Date().toISOString(); t.updated_by = ctx.name; t.version++; };
 const log = (t: (typeof TASKS)[number], field: string, old_value: string, new_value: string) =>
   t.activity.push({ id: `${t.id}a${t.activity.length + 10}`, actor_name: ctx.name, field, old_value, new_value, created_at: new Date().toISOString() });
+
+const assign = (t: (typeof TASKS)[number], subs: string[]) => {
+  const next = demoAssignees(subs);
+  if (next.length !== t.assignees.length || next.some((p) => !t.assignees.some((a) => a.sub === p.sub))) log(t, 'assignee', names(t.assignees), names(next));
+  t.assignees = next;
+};
 
 export function demoTasks(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -188,14 +197,13 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
   }
   if (path === '/api/tasks' && method === 'POST') {
     seq++;
-    const who = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null;
     const col = b['column_id'] ? COLS.find((c) => c.id === b['column_id'])! : firstCol((b['status'] as TaskStatus) ?? 'open');
     const status = col.status;
     const t = {
       ...demoNewSite(b['site_id']), id: `t${seq}`, number: 100 + seq, title: String(b['title']).trim(), status, column_id: col.id,
       project_id: pjOf(b['project_id'] as string)?.id ?? null, project_name: pjOf(b['project_id'] as string)?.name ?? null, project_color: pjOf(b['project_id'] as string)?.color ?? null,
       start_date: (b['start_date'] as string) ?? null, priority: (b['priority'] as TaskPriority) ?? 'normal',
-      assignee_sub: who?.sub ?? null, assignee_username: who?.username ?? '', assignee_name: who?.name ?? '', due_date: (b['due_date'] as string) ?? null,
+      assignees: demoAssignees(arr(b['assignee_subs'])), due_date: (b['due_date'] as string) ?? null,
       ...demoLinks(arr(b['host_ids']), arr(b['monitor_ids'])),
       labels: (b['labels'] as string[]) ?? [], ticket: (b['ticket'] as string) ?? '', sort_order: Math.min(0, ...TASKS.filter((x) => x.column_id === col.id).map((x) => x.sort_order)) - 1024, version: 1,
       created_by: ctx.name, created_at: new Date().toISOString(), updated_by: ctx.name, updated_at: new Date().toISOString(), done_at: status === 'done' ? new Date().toISOString() : null,
@@ -217,7 +225,7 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     if (col) { b['status'] = col.status; if (col.status === t.status) log(t, 'column', COLS.find((c) => c.id === t.column_id)?.name ?? '', col.name); t.column_id = col.id; }
     if (b['status'] !== t.status) log(t, 'status', STATUS_DE[t.status], STATUS_DE[b['status'] as TaskStatus]);
     if (b['priority'] !== t.priority) log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]);
-    if ((b['assignee_sub'] ?? null) !== t.assignee_sub) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
+    if (b['assignee_subs']) assign(t, arr(b['assignee_subs']));
     if ((b['due_date'] ?? null) !== t.due_date) log(t, 'due_date', t.due_date ?? '', (b['due_date'] as string) ?? '');
     if (b['description'] !== t.description) log(t, 'description', '', '');
     if (b['title'] !== t.title) log(t, 'title', t.title, String(b['title']));
@@ -251,7 +259,11 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
     t.sort_order = i < 0 ? (col.at(-1)?.sort_order ?? 0) + 1024 : ((col[i - 1]?.sort_order ?? col[i]!.sort_order - 2048) + col[i]!.sort_order) / 2;
     if (status !== t.status) t.done_at = status === 'done' ? new Date().toISOString() : null;
     t.status = status; t.column_id = target.id;
-    if ('assignee_sub' in b) { const p = b['assignee_sub'] ? P[String(b['assignee_sub'])] : null; log(t, 'assignee', t.assignee_name, p?.name ?? ''); t.assignee_sub = p?.sub ?? null; t.assignee_name = p?.name ?? ''; t.assignee_username = p?.username ?? ''; }
+    if ('assignee_sub' in b) {
+      const to = b['assignee_sub'] as string | null; const from = b['assignee_from'] as string | undefined;
+      const cur = t.assignees.map((p) => p.sub);
+      assign(t, !to ? [] : from && cur.includes(from) ? cur.map((x) => (x === from ? to : x)) : [...cur, to]);
+    }
     if (b['priority']) { log(t, 'priority', PRIO_DE[t.priority], PRIO_DE[b['priority'] as TaskPriority]); t.priority = b['priority'] as TaskPriority; }
     if ('project_id' in b) { const np = pjOf(b['project_id'] as string); log(t, 'project', t.project_name ?? '', np?.name ?? ''); Object.assign(t, { project_id: np?.id ?? null, project_name: np?.name ?? null, project_color: np?.color ?? null }); }
     if ('host_id' in b) {
@@ -271,8 +283,8 @@ export function demoTasks(method: string, path: string, query: URLSearchParams, 
 
 export function demoHomeTasks() {
   const active = demoAtSite(TASKS).filter((t) => t.status !== 'done');
-  const mine = active.filter((t) => t.assignee_sub === ctx.sub)
+  const mine = active.filter((t) => t.assignees.some((p) => p.sub === ctx.sub))
     .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'));
   return { items: mine.slice(0, 6).map(item), open: active.length, mine: mine.length,
-    overdue: active.filter((t) => t.due_date && t.due_date < day(0)).length, unassigned: active.filter((t) => !t.assignee_sub).length };
+    overdue: active.filter((t) => t.due_date && t.due_date < day(0)).length, unassigned: active.filter((t) => !t.assignees.length).length };
 }

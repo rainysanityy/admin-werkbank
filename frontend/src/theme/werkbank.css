@@ -388,6 +388,25 @@ table.data td.actions { text-align: right; white-space: nowrap; }
   background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
 .task-avatar.small { width: 26px; height: 26px; font-size: 11px; }
 .task-avatar.unassigned { background: transparent; border: 1.5px dashed var(--md-sys-color-outline); color: var(--md-sys-color-outline); }
+.task-avatars { display: inline-flex; flex: none; }
+.task-avatars .task-avatar { box-shadow: 0 0 0 2px var(--md-sys-color-surface); }
+.task-avatars .task-avatar + .task-avatar { margin-left: 2px; }
+.task-avatar.more { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+.task-avatar.away, .tl-who.away { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--md-sys-color-error) 30%, var(--md-sys-color-surface)) 0 3px, color-mix(in srgb, var(--md-sys-color-error) 14%, var(--md-sys-color-surface)) 3px 6px); color: var(--md-sys-color-on-surface); }
+/* Anwesenheit über den Aufgaben */
+.task-absences { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.task-absence { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 8px; font-size: 12px; line-height: 1.35;
+  background: color-mix(in srgb, var(--md-sys-color-error) 12%, transparent); color: var(--md-sys-color-on-surface); }
+.task-absence svg { flex: none; color: var(--md-sys-color-error); }
+.task-table .task-absences { margin-top: 4px; }
+.task-presence { display: flex; align-items: flex-start; gap: 8px 14px; margin-top: 8px; padding: 10px 14px; border-radius: var(--md-sys-shape-corner-large); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-low); }
+.task-presence-title { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 600; line-height: 28px; color: inherit; text-decoration: none; }
+.task-presence-title:hover { text-decoration: underline; }
+.task-presence > .body-s { line-height: 28px; }
+.task-presence ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.task-presence li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline-variant); font-size: 13px; line-height: 20px; }
+.task-presence li.now { background: color-mix(in srgb, var(--tk) 16%, transparent); border-color: color-mix(in srgb, var(--tk) 45%, transparent); }
+.task-presence .tc-swatch { border-radius: 50%; }
 .task-quick { align-self: flex-start; }
 .task-quick-form .textarea { min-height: 60px; }
 .task-table .task-row-meta { margin-top: 4px; }
@@ -1340,6 +1359,22 @@ details.ca-trust[open] > summary { margin-bottom: 8px; }
 .tl-status.s-progress { background: var(--md-sys-color-primary); } .tl-status.s-waiting { background: var(--md-ext-color-warning); } .tl-status.s-done { background: var(--md-ext-color-success); }
 .tl-who { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700;
   background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.tl-whos { display: inline-flex; flex: none; }
+.tl-whos .tl-who + .tl-who { margin-left: -5px; }
+.tl-whos .tl-who { box-shadow: 0 0 0 2px var(--md-sys-color-surface); }
+.tl-name.static { cursor: default; text-decoration: none; }
+a.tl-name { text-decoration: none; }
+.tl-pres { position: absolute; top: 9px; bottom: 9px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--tk) 35%, transparent); color: var(--md-sys-color-on-surface); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.tl-pres.away { background: var(--tk); color: var(--tk-on); }
+.tl-pres > span { overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.tl-pres.tc-k-rufbereitschaft { top: auto; bottom: 2px; height: 4px; border-radius: 2px; background: var(--tk); }
+/* Tage, an denen Zuständige fehlen, schraffiert über dem Balken der Aufgabe */
+.tl-away { --aw: 45%; position: absolute; top: 4px; bottom: 4px; z-index: 2; pointer-events: none; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--md-sys-color-error) var(--aw), transparent);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--md-sys-color-error) var(--aw), transparent) 0 3px, transparent 3px 9px); }
+.tl-away.all { --aw: 90%; }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--md-sys-color-on-surface-variant); }
+.tl-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.tl-legend i.tl-away { position: static; width: 26px; height: 16px; }
 .tl-bar { position: absolute; top: 8px; bottom: 8px; display: flex; align-items: stretch; border-radius: 8px; --pb: color-mix(in srgb, var(--pc) 66%, #000); background: var(--pb); color: #fff; box-shadow: var(--md-sys-elevation-1); }
 .tl-bar.dragging { opacity: .85; box-shadow: var(--md-sys-elevation-3); z-index: 4; }
 .tl-bar-btn { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 600; text-align: left; padding: 0 6px; cursor: grab; touch-action: none;

@@ -68,7 +68,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wiederkehrend, Doku-Prüfung, Star
     await setLead({ aufgaben: 'write' });
     const pages = new PageAccess(pool);
     const rule = {
-      title: `Zertifikate prüfen ${tag}`, description: 'Ablaufdaten ansehen', priority: 'high', assignee_sub: `sub-admin-${tag}`,
+      title: `Zertifikate prüfen ${tag}`, description: 'Ablaufdaten ansehen', priority: 'high', assignee_subs: [`sub-admin-${tag}`],
       labels: ['Zertifikate'], checklist: ['Zertifikats-Ablauf ansehen', 'Verlängerungen beantragen'],
       freq: 'monthly', month_day: 1, lead_days: 3, start_from: '2027-01-01',
     };
@@ -76,18 +76,18 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Wiederkehrend, Doku-Prüfung, Star
     const created = await call('lead', 'POST', '/api/tasks/recurrences', rule);
     expect(created.status).toBe(201);
     const r = created.body;
-    expect(r).toMatchObject({ next_due: '2027-01-01', next_create: '2026-12-29', rule_text: 'Monatlich am 1.', assignee_name: `Name admin-${tag}` });
+    expect(r).toMatchObject({ next_due: '2027-01-01', next_create: '2026-12-29', rule_text: 'Monatlich am 1.', assignees: [{ sub: `sub-admin-${tag}`, name: `Name admin-${tag}` }] });
     expect(r.upcoming).toEqual(['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01']);
 
-    const tasksOf = async () => (await pool.query<{ id: string; number: number; due: string; status: string; assignee_sub: string; priority: string; labels: string[] }>(
-      `SELECT id, number, to_char(due_date, 'YYYY-MM-DD') AS due, status, assignee_sub, priority, labels FROM tasks WHERE recurrence_id = $1 ORDER BY number`, [r.id])).rows;
+    const tasksOf = async () => (await pool.query<{ id: string; number: number; due: string; status: string; assignees: string[]; priority: string; labels: string[] }>(
+      `SELECT id, number, to_char(due_date, 'YYYY-MM-DD') AS due, status, ARRAY(SELECT sub FROM task_assignees a WHERE a.task_id = tasks.id ORDER BY a.position) AS assignees, priority, labels FROM tasks WHERE recurrence_id = $1 ORDER BY number`, [r.id])).rows;
     await runRecurrences(pool, pages, '2026-12-28');
     expect(await tasksOf()).toHaveLength(0);
     await runRecurrences(pool, pages, '2026-12-29');
     await runRecurrences(pool, pages, '2026-12-29'); // zweiter Lauf (z. B. anderer Bastion-Knoten): nichts doppelt
     let ts = await tasksOf();
     expect(ts).toHaveLength(1);
-    expect(ts[0]).toMatchObject({ due: '2027-01-01', status: 'open', assignee_sub: `sub-admin-${tag}`, priority: 'high', labels: ['Zertifikate'] });
+    expect(ts[0]).toMatchObject({ due: '2027-01-01', status: 'open', assignees: [`sub-admin-${tag}`], priority: 'high', labels: ['Zertifikate'] });
     const detail = (await call('admin', 'GET', `/api/tasks/${ts[0]!.id}`)).body;
     expect(detail.checklist.map((c: { text: string }) => c.text)).toEqual(rule.checklist);
     expect(detail.recurrence_title).toBe(rule.title);
