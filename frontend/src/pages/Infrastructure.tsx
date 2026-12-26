@@ -1,5 +1,5 @@
 /**
- * Infrastruktur: Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) als Kacheln.
+ * Bastion: Oberflächen hinter dem vCenter-Bastion (vCenter, ISP, ISP Plus, Proxy …) als Kacheln.
  * Zeigt nur, was dem Konto freigegeben ist; den Zugriff prüft der Bastion selbst (Kennwort + TOTP, Gruppe je Oberfläche).
  */
 import { useAuth } from '../auth/AuthProvider';
@@ -18,7 +18,7 @@ export default function Infrastructure() {
   const apps = me.bastion?.apps ?? [];
   return (
     <>
-      <PageHead title="Infrastruktur" sub="Verwaltungsoberflächen im Management-Netz. Sie öffnen sich in einem neuen Tab, angemeldet wird dort mit Kennwort und zweitem Faktor." />
+      <PageHead title="Bastion" sub="Verwaltungsoberflächen im Management-Netz. Sie öffnen sich in einem neuen Tab, angemeldet wird dort mit Kennwort und zweitem Faktor." />
       {apps.length ? (
         <div className="grid cols-3">
           {apps.map((a) => (

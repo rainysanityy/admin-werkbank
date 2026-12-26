@@ -27,7 +27,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'RDP (Remotedesktop)', link: '/rdp', icon: 'desktop', admin: true, words: 'remote access windows remotedesktop fernzugriff mstsc' },
   { title: 'RDP-Sitzungen', link: '/sicherheit/rdp-sitzungen', icon: 'desktop', admin: true, words: 'aufzeichnung remotedesktop' },
   { title: 'Vault', link: '/vault', icon: 'lock', admin: true, words: 'passwörter zertifikate schlüssel' },
-  { title: 'Infrastruktur', link: '/infrastruktur', icon: 'server2', bastion: true, words: 'bastion management verwaltungsoberflächen' },
+  { title: 'Bastion', link: '/infrastruktur', icon: 'server2', bastion: true, words: 'infrastruktur management verwaltungsoberflächen' },
   { title: 'Sicherheit: Härtung aller Server', link: '/sicherheit', icon: 'shield_check', admin: true, words: 'bsi härtung server bericht pdf' },
   { title: 'Sicherheit: Anmeldungen', link: '/sicherheit/anmeldungen', icon: 'fingerprint', admin: true, words: 'ssh sudo fehlversuche login brute force' },
   { title: 'Zugriffsüberprüfung', link: '/sicherheit/zugriffe', icon: 'user_check', admin: true, words: 'rezertifizierung rollen quartal rechte' },
@@ -108,7 +108,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
     // Freigegebene Oberflächen am vCenter-Bastion: öffnen direkt in einem neuen Tab
     const infra = (me.bastion?.apps ?? [])
       .filter((a) => needle && `${a.title} ${a.name} ${infraWords(a.name)}`.toLowerCase().includes(needle))
-      .map((a) => ({ key: `b:${a.name}`, title: a.title, subtitle: 'öffnet in neuem Tab', icon: infraIcon(a.name), link: a.url, group: 'Infrastruktur' }));
+      .map((a) => ({ key: `b:${a.name}`, title: a.title, subtitle: 'öffnet in neuem Tab', icon: infraIcon(a.name), link: a.url, group: 'Bastion' }));
     const data = hits.map((h) => ({ key: `${h.type}:${h.id}`, title: h.title, subtitle: h.subtitle, icon: TYPE[h.type]?.icon ?? 'search', link: h.link, group: TYPE[h.type]?.label ?? h.type }));
     return [...pages, ...infra, ...tools, ...data];
   }, [q, hits, me]);

@@ -266,7 +266,7 @@ function Users() {
         </div>
       ) : null}
       <ErrorBanner error={list.error ?? status.error ?? siteData.error} />
-      {late ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Keycloak hat nicht alle Infrastruktur-Rechte der Rolle übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach hier prüfen.</div> : null}
+      {late ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Keycloak hat nicht alle Bastion-Rechte der Rolle übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach hier prüfen.</div> : null}
       {term ? <p className="body-s muted">Suchergebnis für „{term}“ – auch Konten ohne Werkbank-Zugang. <button className="btn text small" onClick={() => { setQ(''); setTerm(''); }}>Zurück zu den Mitgliedern</button></p> : null}
       {list.loading && !list.data ? <ListSkeleton rows={4} /> : null}
       {list.data && users.length === 0 ? <EmptyState icon="search" title="Keine Konten gefunden" /> : null}

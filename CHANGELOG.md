@@ -24,6 +24,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Protokoll `user.bastion_grant`/`user.bastion_revoke`; `.env`: `BASTION_URL`, `BASTION_GROUP` (Standard `/Bastion`). BH 1.5, IA 1.3, ISK 1.10, BK 2.2, Rollen 3.1.
 
 ### Geändert
+- **Menüpunkt *Infrastruktur* heißt jetzt *Bastion*,** auch in Suche, Rollen, Protokoll und Zugriffsprüfung. Adresse und Rechte bleiben gleich; die Suche findet ihn weiter unter dem alten Namen.
 - **Mitgelieferte SSH-Schnellbefehle:** Abrufe von der Werkbank haben Zeitlimits. Ist sie vom Server aus nicht erreichbar, bricht der Befehl nach Sekunden mit Hinweis auf DNS und Firewall ab, statt zu hängen.
 
 ### Behoben
