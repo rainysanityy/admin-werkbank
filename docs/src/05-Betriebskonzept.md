@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.2"
+version: "2.3"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -247,9 +247,54 @@ Das Secret von `werkbank-admin-api` jährlich oder bei Verdacht erneuern: in Key
 | Größe | Richtwert |
 |---|---|
 | Monitore | bis ca. 500 bei 1-Minuten-Intervall (`MONITOR_CONCURRENCY=10`) |
-| Datenbank | ca. 50 MB je 100 Monitore und 90 Tage |
+| Datenbank | ca. 50 MB je 100 Monitore und 90 Tage, dazu SSH-/RDP-Aufzeichnungen bis zur Speichergrenze (Standard 20 GB) |
 | OpenBao | wenige MB |
-| Backup | wenige MB je Tag, 30 Tage aufbewahrt |
+| Backup | ohne Aufzeichnungen wenige MB je Tag; Aufzeichnungen sind in jeder Sicherung vollständig enthalten, 30 Tage aufbewahrt |
+
+### Speicher- und CPU-Limits der Container
+
+| Dienst | Limit (`docker-compose.yml`) |
+|---|---|
+| Backend | 1 CPU / 384 MB |
+| Datenbank | 1 CPU / 512 MB |
+| Proxy | 1 CPU / 256 MB |
+| Frontend | 0,5 CPU / 128 MB |
+| OpenBao | 0,5 CPU / 256 MB |
+| Web-SSH (`sshgw`) | 0,5 CPU / 192 MB |
+| Web-RDP (`rdpgw` + `guacd`) | 3 CPU / 1,8 GB |
+| **Summe** | 7,5 CPU / rund 3,5 GB, ohne Web-RDP 4,5 CPU / rund 1,7 GB |
+
+Dazu kommen Betriebssystem, Härtungsdienste, Dateicache und das Bauen der Images bei Updates (*Schätzung* 2–3 GB). Daraus folgen 8 GB RAM, ohne Web-RDP 4 GB. Die 4 vCPU decken zehn gleichzeitige RDP-Sitzungen (`guacd` bis 2 CPU) neben dem übrigen Betrieb ab (*Schätzung*).
+
+### Aufzeichnungen und Sicherungen
+
+Aufzeichnungen sind verschlüsselt und lassen sich in der Sicherung nicht weiter komprimieren. Der Platz für die lokalen Sicherungen ist deshalb etwa **Aufzeichnungen × 31** (Standard 30 Tage).
+
+| Einstellung | Bedarf auf der Datenplatte (berechnet, aufgerundet) |
+|---|---|
+| `RECORDING_MAX_MB=2048`, Sicherung durch die Werkbank | 100 GB |
+| Standard 20 GB Aufzeichnungen, `BACKUP_MODE=vm` | 100 GB |
+| Standard 20 GB Aufzeichnungen, Sicherung durch die Werkbank, 30 Tage | **rund 700 GB**, sobald die Speichergrenze erreicht ist |
+
+::: warning
+Mit den Standardwerten (20 GB Aufzeichnungen, 30 Tage lokale Sicherung) läuft eine 100-GB-Platte auf Dauer voll. Vor dem Produktivstart eine der ersten beiden Varianten wählen oder die Platte entsprechend vergrößern.
+:::
+
+### Empfohlene Ausstattung aller Server
+
+| Server | CPU und RAM | Platten | Grundlage |
+|---|---|---|---|
+| Service-Portal | 4 vCPU, 8 GB | System 40 GB, Daten 100 GB | Container-Limits 4,4 GB; Sicherungen mit Dateien der Fahrzeugbuchung (Betriebskonzept des Portals) |
+| Admin-Werkbank (Einzelserver oder je Clusterknoten) | 4 vCPU, 8 GB | System 40 GB, Daten 100 GB | Limits und Rechnung oben |
+| Admin-Werkbank ohne Web-RDP | 2 vCPU, 4 GB | System 40 GB, Daten 60 GB | Limits rund 1,7 GB |
+| Zeuge des Werkbank- bzw. Keycloak-Clusters (ein Server für beide möglich) | 1–2 vCPU, 2 GB | 20 GB | nur etcd |
+| Keycloak-Cluster, je Knoten | 4 vCPU, 8 GB | 80 GB (eine Platte) | Keycloak-Container 2 GB, dazu PostgreSQL, etcd, nginx; 14 Tage Sicherung |
+| Log-Server | 2 vCPU, 4 GB | System 40 GB, Daten 200 GB für 50 Server | 1–3 GB Rohdaten je Server und Monat, 180 Tage, abgeschlossene Tage komprimiert (*Schätzung* rund 90 % kleiner) |
+| Wazuh bis 25 Server | 4 vCPU, 8 GB | System 50 GB, Daten 100 GB | Herstellerangabe (120 GB insgesamt) |
+| Wazuh 26–100 Server | 8 vCPU, 16 GB | System 50 GB, Daten 200 GB | Herstellerangabe (160 bzw. 230 GB insgesamt bei 90 Tagen) |
+| vCenter-Bastion | 2 vCPU, 4 GB | 20 GB | OpenSCAP-Prüfung braucht laut Red Hat mindestens 2 GB, dazu nginx und Betriebssystem |
+
+Alle Server: AlmaLinux 10, CPU mindestens x86-64-v3 (vSphere-EVC „Haswell“ oder neuer). **Woher die Werte stammen:** Container-Limits, Aufbewahrungsfristen und Speichergrenzen stehen im Code, der Rest ist Herstellerangabe oder Schätzung. Auf Produktivservern ist noch nichts gemessen; nach dem Pilotbetrieb mit `podman stats --no-stream`, `free -h` und `df -h` abgleichen.
 
 # Datensicherung und Wiederherstellung
 
@@ -480,3 +525,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 2.0 | Dezember 2026 | Verhalten bei Keycloak-Störung und nicht gespeicherten Whiteboard-Änderungen; Abschnitt Dokumentation ohne Datei-Uploads |
 | 2.1 | Dezember 2026 | vCenter-Bastion: Runbooks zu Anbindung und Gruppen |
 | 2.2 | Dezember 2026 | Runbook Infrastruktur je Rolle |
+| 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |

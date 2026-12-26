@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman"
-version: "1.3"
+version: "1.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -31,7 +31,8 @@ Anhang A beschreibt dieselben Schritte ohne Installationsskript (zum Nachvollzie
 
 | Bereich | Anforderung |
 |---|---|
-| Server | Eigene VM, **nicht** der Portal-Server. 2 vCPU, 4 GB RAM, 40 GB Daten (`/srv`), AlmaLinux 10 (Minimal), Fedora 41+ wird übergangsweise noch unterstützt. |
+| Server | Eigene VM, **nicht** der Portal-Server. 4 vCPU, 8 GB RAM, 40 GB Systemplatte und 100 GB für Daten (`/srv`, `/home`). Ohne Web-RDP genügen 2 vCPU, 4 GB RAM und 60 GB für Daten. CPU mindestens x86-64-v3 (vSphere-EVC „Haswell“ oder neuer). AlmaLinux 10 (Minimal), Fedora 41+ wird übergangsweise noch unterstützt. |
+| Sicherung und Aufzeichnungen | SSH-/RDP-Aufzeichnungen liegen in der Datenbank und damit in **jeder** täglichen Sicherung. Die 100 GB reichen mit VM-Sicherung (`BACKUP_MODE=vm`) oder mit `RECORDING_MAX_MB=2048`. Rechnung: Betriebskonzept, *Kapazität und Performance*. |
 | Speicher | LUKS2 für `/srv` und Swap (oder Swap aus), getrennte Mountpoints `/var/log`, `/var/log/audit`, `/home`. |
 | Netz | DNS-Name (z. B. `werkbank.example.local`), feste IP im Admin-Netz. |
 | Firewall | Eingehend 443 aus dem Admin-Netz, SSH aus dem Admin-Netz. Ausgehend: Keycloak des Portals (443), Paketquellen, und alle Ziele, die überwacht werden sollen. |
@@ -326,7 +327,7 @@ Zwei Container bauen die RDP-Verbindungen auf: `rdpgw` (Gateway, nimmt die WebSo
 
 Einstellungen in `.env` (Standard in Klammern): `RDP_SECURITY` (`nla`; `tls` nur für Altsysteme ohne NLA), `RDP_CLIPBOARD` (`both`; `to-server`, `from-server` oder `off`), `RDP_KEYBOARD` (`de-de-qwertz`), `RDP_RECORDING` (`1`), `RDP_RECORDING_DAYS` (180), `RDP_MAX_RECORDING_MB` (2000 je Sitzung), `RDP_IDLE_MINUTES` (15), `RDP_MAX_HOURS` (8), `RDP_MAX_SESSIONS` (10 gleichzeitig), `RDP_ALLOW_CIDR` (leer = alle Server im Inventar). Abschalten: `secrets/werkbank_rdpgw_token` leeren (nicht löschen) und `sudo werkbank-ctl restart backend rdpgw`.
 
-Ressourcen: Eine RDP-Sitzung braucht in `guacd` etwa 50–150 MB Arbeitsspeicher und spürbar CPU beim Bildaufbau; das Limit des Containers liegt bei 1,5 GB / 2 CPUs. Aufzeichnungen belegen je nach Bildinhalt etwa 1–20 MB je Stunde in der Datenbank.
+Ressourcen: Eine RDP-Sitzung braucht in `guacd` etwa 50–150 MB Arbeitsspeicher und spürbar CPU beim Bildaufbau; das Limit des Containers liegt bei 1,5 GB / 2 CPUs. Aufzeichnungen belegen je nach Bildinhalt etwa 1–20 MB je Stunde in der Datenbank und zusätzlich in jeder täglichen Sicherung (Betriebskonzept, *Kapazität und Performance*).
 
 # Optional – Bastion-Cluster (zwei Knoten + Zeuge)
 
@@ -339,6 +340,8 @@ Statt eines einzelnen Servers kann die Werkbank auf **zwei Knoten** laufen, die 
 | Wächter `werkbank-ha-waechter` | Werkbank-Container laufen nur auf dem Knoten mit der Leader-Datenbank |
 | keepalived | gemeinsame Adresse `HA_VIP` (DNS-Name der Werkbank) liegt auf dem aktiven Knoten |
 | OpenBao | auf beiden Knoten, Speicher in der Cluster-Datenbank (aktiv/bereit) |
+
+**Größe:** knoten1 und knoten2 je wie der Einzelserver (4 vCPU, 8 GB RAM, 40 GB System, 100 GB Daten), denn jeder Knoten muss die Werkbank allein tragen. Die Datenbank liegt hier auf dem Host (`/var/lib/pgsql`), die Datenplatte dort entsprechend einplanen. Zeuge: 1–2 vCPU, 2 GB RAM, 20 GB.
 
 **Einrichtung** (Kurzfassung, ausführlich in `ha/README.md`):
 

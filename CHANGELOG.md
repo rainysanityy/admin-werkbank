@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Dokumentation
+- **Serverausstattung neu hergeleitet:** Werkbank 4 vCPU, 8 GB RAM, 40 GB System- und 100 GB Datenplatte (vorher 2 vCPU, 4 GB, 40 GB); ohne Web-RDP 2 vCPU, 4 GB, 60 GB. Das Betriebskonzept nennt jetzt die Größen aller Server und rechnet vor, wie viel Platz SSH-/RDP-Aufzeichnungen in den täglichen Sicherungen belegen. IA 1.4, BK 2.3.
+
 ### Zurückgestellt
 - **Trennung nach Dienststellen** (bereits in `main`, noch in keiner Version): Sie ist abgeschaltet und nirgends mehr sichtbar. Die Werkbank arbeitet wieder als eine gemeinsame, jede Person sieht alles, was ihre Rolle erlaubt. Vorhandene Einträge und Zuordnungen bleiben gespeichert, auch übergebene Vault-Einträge; Einträge anderer Dienststellen erscheinen wieder in den gemeinsamen Listen. **Ausnahme Vault:** Einträge sehen weiterhin nur die Admins der Dienststelle, zu der sie gehören; Admins ohne Zuordnung zählen zur Haupt-Dienststelle. ISK 1.13, Rollen 3.6. Das Update braucht keine Schritte. Hintergrund und Wiedereinschalten: `docs/dienststellen-zurueckgestellt.md`.
 
