@@ -28,6 +28,17 @@ Die Datei liegt bei jedem CI-Lauf als Artefakt „admin-werkbank-demo“ bereit 
 
 Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu bauen: `docs/build-docs.sh` (pandoc, Python mit playwright, pypdf, pdfplumber, pillow). Deckblatt, Einstufung, Status, Verantwortliche, Freigabe und Verteiler stehen zentral in [`docs/eigenschaften.conf`](docs/eigenschaften.conf); die Version steht im Kopf der jeweiligen Markdown-Datei. Die Werkbank spielt dieselben Dokumente beim Start in ihre eigene Dokumentation ein (Ordner *Werkbank-Dokumentation*).
 
+Die Bilder entstehen aus der Demo und lassen sich nach Änderungen an der Oberfläche neu aufnehmen, alle oder einzelne:
+
+```bash
+cd frontend
+npm run build:demo && npx vite preview --outDir dist-demo --port 5176 &
+node screenshots/capture.mjs http://localhost:5176 ../docs/screenshots          # alle Bilder
+ONLY=55,174 node screenshots/capture.mjs http://localhost:5176 ../docs/screenshots   # nur diese
+```
+
+[`frontend/screenshots/capture.mjs`](frontend/screenshots/capture.mjs) braucht Playwright mit Chromium. Alle Bilder zeigen denselben erfundenen Tag (10.12.2026) im hellen Design, damit sich bei einer neuen Aufnahme nur ändert, was sich in der Oberfläche geändert hat.
+
 ## Funktionen
 
 | Bereich | Inhalt |
@@ -124,7 +135,7 @@ Aufgenommen im Demo-Modus mit Beispieldaten (`npm run demo`). Das Benutzerhandbu
     <td width="50%"><img src="docs/screenshots/44-nutzerverwaltung.png" alt="Nutzer"><br><sub><b>Nutzer</b> – Zugang, Kennwort, zweiter Faktor, Sperre</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/138-rollen-sicherheit-onboarding.png" alt="Rollen"><br><sub><b>Rollen</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
+    <td width="50%"><img src="docs/screenshots/74-rollen.png" alt="Rollen"><br><sub><b>Rollen</b> – Seiten je Rolle: Aus, Lesen, Bearbeiten</sub></td>
     <td width="50%"><img src="docs/screenshots/65-protokoll-hashkette.png" alt="Protokoll"><br><sub><b>Protokoll</b> – hash-verkettet, signierte Checkpoints, Export für die Revision</sub></td>
   </tr>
   <tr>

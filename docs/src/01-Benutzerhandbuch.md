@@ -187,6 +187,10 @@ Wer *Anwesenheit & Vertretung* sehen darf, hat über Board, Liste und Zeitstrahl
 
 Als Abwesenheit zählen nur ganze Fehltage, mobiles Arbeiten und Rufbereitschaft nicht.
 
+![Board mit eingeblendeter Anwesenheit: Leiste über den Spalten, Hinweis auf der Karte](../screenshots/247-aufgaben-anwesenheit.png)
+
+![Zeitstrahl mit der Gruppe Anwesenheit und schraffierten Fehltagen auf den Balken](../screenshots/248-zeitstrahl-anwesenheit.png)
+
 ## Zeitstrahl: Projekte planen
 
 Der Reiter **Zeitstrahl** zeigt alle **Projekte** und ihre Aufgaben nebeneinander auf einer Zeitlinie – so sieht man, was gleichzeitig läuft, wo es sich staut und was als Nächstes kommt.
@@ -423,7 +427,7 @@ Admins können sich direkt aus der Werkbank per SSH auf einen Server verbinden, 
 1. Vault entsperren (eigener TOTP-Code, siehe *Vault*), denn die SSH-Schlüssel liegen im Vault. Ist er gesperrt, führt der Hinweis im Verbindungsdialog zum Vault; nach dem Entsperren springt die Werkbank automatisch zurück und öffnet den Verbindungsdialog für denselben Server wieder (gilt genauso für Remotedesktop, *Mehrere Server* und Aufzeichnungen).
 
    ![Nach dem Entsperren zurück zu SSH](../screenshots/152-vault-zurueck.png)
-2. Links im Menü **Remote Access** wählen (nur für Admins sichtbar), Reiter **SSH**. Der Menüpunkt öffnet immer die zuletzt genutzte Seite, SSH oder RDP. Dann Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im Server-Dialog **SSH-Terminal**. Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
+2. Links im Menü **Remote Access** wählen (nur für Admins sichtbar), Reiter **SSH**. Der Menüpunkt öffnet immer die zuletzt genutzte Seite, SSH oder RDP. Dann Server suchen und **Verbinden** klicken – oder unter *Zuletzt verbunden* direkt wieder auf einen Server gehen. Alternativ im **Steckbrief** eines Servers **SSH-Terminal** wählen (den Knopf hat auch der Dialog *Stammdaten*). Schlüssel aus dem Vault wählen (Schlüssel, die dem Server zugeordnet sind, stehen oben), Benutzer und Port prüfen, **Verbinden**.
 3. Beim **ersten Verbinden** zeigt die Werkbank den Fingerabdruck des Server-Schlüssels. Vorher auf dem Server vergleichen (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) und dann **Fingerabdruck stimmt** wählen. Danach gilt er fest. Ändert er sich später, bricht die Verbindung ab und alle Admins werden benachrichtigt.
 
 ![Remote Access, Reiter SSH: Server wählen](../screenshots/97-ssh-start.png)
@@ -522,7 +526,7 @@ Jeder Server bekommt eine **eigene, normale SSH-Sitzung**: gleicher Schlüssel a
 Windows-Server lassen sich direkt aus der Werkbank per Remotedesktop bedienen – ohne `mstsc`, ohne Kennwort zum Abtippen und ohne dass das Kennwort den Browser erreicht.
 
 1. Vault entsperren (eigener TOTP-Code), denn die Zugangsdaten liegen im Vault als eigener **RDP-Zugang** (Kennwort-Eintrag mit Benutzer, z. B. `ZSAN\adm-name` oder `Administrator`, und Kennwort; optional dem Server zugeordnet).
-2. Links im Menü **Remote Access** und den Reiter **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im Server-Dialog **Remotedesktop**. Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
+2. Links im Menü **Remote Access** und den Reiter **RDP** wählen: Die Seite zeigt alle Server, bei denen unter *Betriebssystem* „Windows“ steht (mit *auch andere Systeme* alle). **Verbinden** klicken – oder im **Steckbrief** des Servers **Remotedesktop** (den Knopf hat auch der Dialog *Stammdaten*). Zugangsdaten wählen (dem Server zugeordnete stehen oben), Benutzer und Domäne prüfen. Steht im Vault `DOMÄNE\benutzer`, trennt die Werkbank das automatisch.
 3. Die Werkbank holt das **TLS-Zertifikat** des Servers und zeigt es an. Beim ersten Mal: Fingerabdruck auf dem Server vergleichen – in PowerShell `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'`, die Spalte *Thumbprint* entspricht der Zeile *SHA-1* – und **Fingerabdruck stimmt** wählen. Danach gilt es fest. Zertifikate aus der internen PKI mit passendem Namen übernimmt die Werkbank ohne Rückfrage.
 4. **Verbinden**: Der Bildschirm des Servers erscheint im Browser, die Auflösung passt sich dem Fenster an.
 
@@ -557,7 +561,7 @@ Hat sich das Zertifikat geändert, zeigt der Dialog alt und neu nebeneinander. W
 Jede Sitzung wird **aufgezeichnet** (nur das Bild, verschlüsselt, Standard 180 Tage, siehe *Sicherheit*, Abschnitt *Aufbewahrung der Aufzeichnungen*). Tastatureingaben – auch Kennwörter – werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
 :::
 
-![Server-Dialog mit Remotedesktop](../screenshots/120-server-remotedesktop.png)
+![Steckbrief eines Windows-Servers mit dem Knopf Remotedesktop](../screenshots/120-server-remotedesktop.png)
 
 # Vault
 
@@ -879,11 +883,11 @@ Oben stehen die Zähler *Sicherheitsupdates*, *Neustart nötig*, *Meldet nicht* 
 | **Automatische Updates** (z. B. *dnf5-automatic, security, installiert*, *unattended-upgrades*, WSUS-Richtlinie) | Timer bzw. Konfiguration / Richtlinie |
 | **Installierte Kernel**, **Paketquellen**, **Update-Verlauf** (Pakete je Tag, letzte 10 Tage mit Änderungen) | RPM-Datenbank, `dpkg.log` / Update-Verlauf |
 
-Die Pakete sind nach Schweregrad sortiert, durchsuchbar (Paket, Quelle, Hinweis, CVE) und lassen sich als **CSV** speichern, z. B. für ein Change-Ticket. Ältere Agenten melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
+Die Pakete sind nach Schweregrad sortiert, **Nur Sicherheit** blendet die übrigen aus, und **CSV** speichert die Liste, z. B. für ein Change-Ticket. Bei mehr als zwölf Paketen erscheint darüber ein Suchfeld (Paket, Quelle, Hinweis, CVE). Ältere Agenten melden nur die Grundangaben; der Dialog sagt dann, dass sich ein Update lohnt (Schnellbefehl *Patch-Agent neu laden*). Für apt gibt es Quelle, Neustart-Grund, Dienste und Verlauf, aber keine Hinweise und CVEs (die liefert apt ohne Zusatzdienste nicht).
 
-![Patch-Stand – Details eines Servers](../screenshots/143-patch-stand-details.png)
+![Patch-Stand eines Servers: Meldung, Kernel, Update-Verlauf und offene Pakete](../screenshots/143-patch-stand-details.png)
 
-![Patch-Details eines Servers](../screenshots/83-patch-detail.png)
+![Offene Pakete mit Quelle, Hinweis, CVEs und Art](../screenshots/83-patch-detail.png)
 
 **Agent einrichten (Admins):** Server öffnen → **Agent einrichten**. Bequemer im SSH-Terminal mit dem Schnellbefehl *Patch-Agent installieren* (siehe *Remote Access*, Abschnitt *Schnellbefehle*), dann nur das Token einfügen. Die Werkbank erzeugt ein Token und zeigt es **einmalig** zusammen mit den Befehlen für Linux bzw. Windows an. Die Befehle laden das Skript von der Werkbank, legen das Token geschützt ab (Linux `/etc/werkbank-agent/token` mit Rechten 0600, Windows nur für SYSTEM und Administratoren) und richten den stündlichen Timer bzw. die Aufgabe ein. **Token erneuern** macht das alte sofort ungültig, **Token widerrufen** stoppt die Meldungen.
 
@@ -1003,7 +1007,7 @@ Eine **erfolgreiche** Anmeldung mit einem Honeypot-Konto löst immer einen Alarm
 
 Damit der Speicher nicht vollläuft, löscht die Werkbank alte Sitzungen samt Aufzeichnung **stündlich automatisch**. Der Kasten **Aufbewahrung** über den Listen *SSH-Sitzungen* und *RDP-Sitzungen* zeigt Anzahl, Größe und älteste Aufzeichnung sowie die Belegung aller Aufzeichnungen (SSH und RDP zusammen).
 
-![Aufbewahrung der Aufzeichnungen](../screenshots/160-aufzeichnungen-aufbewahrung.png)
+![Kasten „Aufbewahrung“ über der Liste der RDP-Sitzungen](../screenshots/160-aufzeichnungen-aufbewahrung.png)
 
 **Ändern** stellt ein:
 
@@ -1581,9 +1585,9 @@ Freigeben lassen sich **Aufgaben**, **Uptime**, **Server & IPs**, **Lager**, **D
 
 Vault, Protokoll, Einstellungen, **Sicherheit**, **SSH** und **Remote Desktop** sind grau markiert und bleiben **nur Admin** – der Grund steht daneben (SSH und RDP brauchen eigene Schlüssel bzw. Zugangsdaten im Vault). Auch auf freigegebenen Seiten sehen andere Rollen keine Vault-Einträge; einzelne Handgriffe bleiben Admins vorbehalten, zum Beispiel Aufgaben und Projekte löschen, die Spalten des Boards ändern, Token für den Patch-Agenten ausstellen, Dokumente löschen und die öffentlichen Felder der Statusseite ändern.
 
-*Onboarding intern* trägt einen orangefarbenen Hinweis, weil dort Namen und Notizen neuer Kolleginnen und Kollegen stehen.
+*Onboarding intern*, *Besprechungen*, *Anwesenheit & Vertretung* und *Offboarding* tragen einen orangefarbenen Hinweis, weil dort Angaben zu Personen stehen, zum Beispiel Namen und Notizen neuer Kolleginnen und Kollegen, die Teilnahme an Besprechungen oder Abwesenheiten.
 
-![Freigebbare Seiten und gesperrte Bereiche](../screenshots/138-rollen-sicherheit-onboarding.png)
+![Freigebbare Seiten mit Hinweis auf Personenbezug, darunter die Bereiche nur für Admins](../screenshots/138-rollen-sicherheit-onboarding.png)
 
 * **Sicherheit** (Härtung, Patch-Stand-Übersicht, Anmeldungen, Zugriffsprüfung, Honeypot, Sitzungen) sehen nur Admins. Wer *Server & IPs* hat, sieht den Patch-Stand eines Servers im **Steckbrief**.
 * **Zertifikats-Ablauf** erscheint als eigener Menüpunkt *Zertifikate*; Verweise in den Vault fehlen dort.

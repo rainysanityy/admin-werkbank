@@ -80,7 +80,7 @@ printf 'WERKBANK_URL=%s\\n' '${origin}' > /etc/werkbank-agent/agent.conf
 WERKBANK_AGENT`}</pre>
       <p className="body-s muted mb-0">
         Der Timer meldet stündlich. Benötigt curl; jq wird genutzt, wenn vorhanden. Die Werkbank nimmt Download und Meldung nur
-        aus dem Netz <code>AGENT_ALLOW_CIDR</code> an (Installationskonfiguration, sonst HTTP 403). Bequemer per SSH: Schnellbefehle
+        aus dem Netz <code>AGENT_ALLOW_CIDR</code> an (Installationskonfiguration, sonst HTTP 403). Bequemer per SSH: Schnellbefehle{' '}
         <em>Werkbank-Zertifikat vertrauen</em> und <em>Patch-Agent installieren</em> (bzw. <em>Per SSH einrichten</em>).
       </p>
     </div>
