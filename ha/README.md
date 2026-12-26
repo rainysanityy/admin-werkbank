@@ -30,7 +30,7 @@ Die Anmeldung selbst hängt am Keycloak – für volle Ausfallsicherheit den zen
 
 ## Voraussetzungen
 
-- Drei Server mit AlmaLinux 10 (Fedora 45 geht übergangsweise), feste IPv4-Adressen. etcd kommt auf AlmaLinux aus dem offiziellen GitHub-Release (v3.6.18, SHA-256 fest im Skript), weil EPEL 10 es nicht hat. knoten1 und knoten2 im **selben Netz** wie `HA_VIP` (VRRP).
+- Drei Server mit AlmaLinux 10 (Fedora 45 geht übergangsweise), feste IPv4-Adressen. knoten1/knoten2 je 4 vCPU, 8 GB RAM, 40 GB System- und 100 GB Datenplatte, Zeuge 1–2 vCPU, 2 GB RAM, 20 GB (Herleitung: Betriebskonzept, *Kapazität und Performance*). etcd kommt auf AlmaLinux aus dem offiziellen GitHub-Release (v3.6.18, SHA-256 fest im Skript), weil EPEL 10 es nicht hat. knoten1 und knoten2 im **selben Netz** wie `HA_VIP` (VRRP).
 - Eine freie Adresse `HA_VIP` in diesem Netz, VRRP-ID `HA_VRRP_ID` (Standard 61) dort nicht belegt.
 - Zwischen den drei Servern offen (die Skripte setzen die Firewall auf den Servern selbst):
   2479/2480 (etcd), zwischen den Knoten 5432 (PostgreSQL), 8008 (Patroni), 8200/8201 (OpenBao), VRRP (IP-Protokoll 112).
