@@ -28,6 +28,8 @@ Die **Admin-Werkbank** ist das Werkzeug der IT-Abteilung für alltägliche Aufga
 
 Die Werkbank sieht aus und bedient sich wie das IT-Service-Portal. Sie ist aber eine eigene Anwendung auf einem eigenen Server.
 
+Die Bilder in diesem Handbuch zeigen **Beispieldaten**: Personen, Server, Adressen und Zahlen sind erfunden.
+
 ::: tip
 **Kurz gesagt:** Mit dem Portal-Konto und Einmalcode anmelden. Über das Menü links (am Handy unten) den Bereich wechseln. Neues meldet die Glocke oben rechts, **Strg+K** öffnet die Suche. Alles, was Geheimnisse berührt, wird protokolliert.
 :::
@@ -213,7 +215,7 @@ Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Sta
 
 Auf dem Handy und bei vielen Spalten liegen die Spalten nebeneinander und werden seitlich gewischt.
 
-![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png)
+![Aufgaben auf dem Handy](../screenshots/61-mobil-aufgaben.png){width=40%}
 
 ## Aufgabe anlegen
 
@@ -245,6 +247,8 @@ Eine Aufgabe kann **bis zu 20 Zuständige** haben, zum Beispiel die beiden Perso
 * Die Kachel *mir zugewiesen*, der Filter nach Zuständigen und die Suche finden eine Aufgabe über jede ihrer Personen. Auf der Startseite steht sie bei allen Zuständigen unter *Meine Aufgaben*.
 * Der Verlauf nennt bei jeder Änderung alle Namen vorher und nachher.
 * Scheidet jemand aus, tritt die Nachfolge im Offboarding nur an die Stelle dieser Person; die übrigen Zuständigen bleiben (siehe *Offboarding*). Wird ein Konto gelöscht, entfällt die Person aus ihren offenen Aufgaben. Erledigte Aufgaben behalten ihre Namen.
+
+![Aufgabe mit zwei Zuständigen; der Verlauf nennt die Namen vorher und nachher](../screenshots/247-aufgabe-mehrere-zustaendige.png)
 
 ## Aufgaben an Servern und Monitoren
 
@@ -290,10 +294,14 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 Wer Arbeit verteilt, will wissen, ob die Zuständigen überhaupt da sind. Die Schaltfläche **Anwesenheit einblenden** oben auf der Seite legt die Einträge aus *Anwesenheit & Vertretung* über die Aufgaben. Sie erscheint nur für Personen, denen die Seite *Anwesenheit & Vertretung* freigegeben ist (Admins immer). Der Browser merkt sich die Wahl; **Anwesenheit ausblenden** schaltet die Anzeige wieder ab.
 
-* **Board und Liste:** Über den Aufgaben steht die Leiste *Anwesenheit*. Sie nennt, wer heute und in den nächsten 14 Tagen abwesend ist, dazu wer heute mobil arbeitet oder Rufbereitschaft hat. An jeder offenen Aufgabe steht ein Hinweis, wenn eine zuständige Person bis zur Fälligkeit fehlt, z. B. *bis 28.12. abwesend*. Ohne Fälligkeit schaut die Werkbank 14 Tage voraus. Das Kürzel einer Person, die heute fehlt, ist schraffiert.
+* **Board und Liste:** Über den Aufgaben steht die Leiste *Anwesenheit*. Sie nennt, wer heute und in den nächsten 14 Tagen abwesend ist, dazu wer heute mobil arbeitet oder Rufbereitschaft hat. An jeder offenen Aufgabe steht ein Hinweis, wenn eine zuständige Person bis zur Fälligkeit fehlt, z. B. *Lara Muster bis 18.12. abwesend*. Ohne Fälligkeit schaut die Werkbank 14 Tage voraus. Das Kürzel einer Person, die heute fehlt, ist schraffiert.
 * **Zeitstrahl:** Die Gruppe *Anwesenheit* zeigt je Person eine Zeile mit ihren Einträgen; die Zuständigen der gezeigten Aufgaben stehen oben. Auf den Balken der Aufgaben sind die Tage schraffiert, an denen Zuständige fehlen: blass, wenn ein Teil fehlt, kräftig, wenn alle fehlen. Die Legende über dem Zeitstrahl erklärt Farben und Schraffur.
 * Es zählen nur Abwesenheiten. Mobiles Arbeiten und Rufbereitschaft lösen an der Aufgabe keinen Hinweis aus.
 * Beim Darüberfahren stehen dieselben Angaben wie auf der Seite *Anwesenheit & Vertretung* (Art, Zeitraum, Vertretung, Erreichbarkeit, Bemerkung). Ein Klick auf *Anwesenheit* öffnet diese Seite. Eingetragen und geändert wird nur dort.
+
+![Board mit eingeblendeter Anwesenheit: Leiste oben, Hinweise an den Karten](../screenshots/248-aufgaben-anwesenheit.png)
+
+![Zeitstrahl mit der Gruppe Anwesenheit; schraffiert sind Tage, an denen Zuständige fehlen](../screenshots/249-zeitstrahl-anwesenheit.png)
 
 ## Wiederkehrende Aufgaben
 
@@ -421,7 +429,7 @@ Die Seite hat die Reiter **Server** und **Netze**. Sie sehen Admins und Rollen m
 
 ## Server
 
-Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Standort und Verantwortliche.
+Die Liste enthält alle dokumentierten Server und Geräte mit fester IP-Adresse: Hostname, IP, MAC, Art (Server, VM, Container, Netzwerk, Storage, Drucker, Appliance), Umgebung (Produktion, Test, Entwicklung), Betriebssystem, Zweck, Ort (z. B. Raum und Rack) und Verantwortliche.
 
 ![Server-Liste](../screenshots/05-server-liste.png)
 
@@ -439,7 +447,7 @@ Ein Klick auf einen Server in der Liste öffnet seinen **Steckbrief**: alles zu 
 * **Patch-Stand**: offene Updates und Sicherheitsupdates, Neustartbedarf, Kernel, letzte Meldung. Ein roter Hinweis erscheint, wenn Sicherheitsupdates länger als die eingestellte Frist (Vorgabe 7 Tage) offen sind oder der Agent sich nicht meldet,
 * **Dokumentation**: Doku-Seiten, die den Hostnamen oder die IP-Adresse als **Schlagwort** tragen oder im Titel nennen,
 * **Letzte Sitzungen**: die letzten fünf SSH- und RDP-Sitzungen (nur Admins),
-* **Stammdaten**: Zweck, Netz und VLAN, MAC, Standort, Verantwortliche, Schlagwörter, Notizen,
+* **Stammdaten**: Zweck, Netz und VLAN, MAC, Ort, Verantwortliche, Schlagwörter, Notizen,
 * **Wartungsfenster**, die gerade laufen oder geplant sind und einen Monitor dieses Servers betreffen,
 * **Zertifikate** des Servers (aus Vault, TLS-Prüfung und Remotedesktop) mit Restlaufzeit (nur Admins),
 * **Offene Aufgaben** zum Server; *+ Aufgabe* legt eine neue mit diesem Server an.
@@ -895,7 +903,7 @@ Unter *Bisherige Bereitstellungen* sehen Sie den Stand (*Offen*, *Abgerufen*, *A
 
 Unter **Bastion** liegen die Verwaltungsoberflächen des Management-Netzes als Kacheln, zum Beispiel vCenter, ISP, ISP Plus und Proxy. Sie laufen über den **vCenter-Bastion**, einen eigenen Server, der den Zugriff selbst prüft. Der Menüpunkt erscheint nur, wenn für das eigene Konto mindestens eine Oberfläche freigegeben ist, und zeigt nur die freigegebenen.
 
-![Bastion](../screenshots/234-infrastruktur.png)
+![Bastion](../screenshots/234-bastion.png)
 
 1. Kachel anklicken. Die Oberfläche öffnet sich in einem **neuen Tab**.
 2. Am vCenter-Bastion mit Kennwort und zweitem Faktor anmelden.
@@ -1718,7 +1726,7 @@ Vault, Protokoll, Einstellungen, **Sicherheit**, **SSH** und **Remote Desktop** 
 
 Im Abschnitt **Bastion** lassen sich vCenter, ISP, ISP Plus, Proxy und weitere Oberflächen am vCenter-Bastion für User-Help-Desk, Abteilungsleitung und Externe freigeben.
 
-![Bastion je Rolle freigeben](../screenshots/235-rollen-infrastruktur.png)
+![Bastion je Rolle freigeben](../screenshots/235-rollen-bastion.png)
 
 * Mit **Speichern** bekommen alle Personen der Rolle den Zugang, auch wer später dazukommt (spätestens nach fünf Minuten). Fehlt der zweite Faktor, wird er bei der nächsten Anmeldung verlangt.
 * **Abschalten** entzieht den Zugang und beendet die Sitzungen. Wer die Oberfläche zusätzlich einzeln bekommen hat, behält sie.
@@ -1894,4 +1902,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 | Version | Datum | Änderung |
 |---|---|---|
 | bis 1.7 | Dezember 2026 | Laufend ergänzt mit jeder neuen Funktion, zuletzt um Honeypot, wiederkehrende Einträge und eigene Kategorien in *Anwesenheit & Vertretung* sowie die Oberflächen am vCenter-Bastion |
-| 1.8 | Dezember 2026 | Gesamtüberarbeitung gegen den Stand der Anwendung. Kapitel folgen jetzt dem Menü: *Remote Access* ist ein eigenes Kapitel, Patch-Stand und Sitzungen stehen unter *Sicherheit*, das Protokoll unter *Einstellungen*. Neu: Abschnitt *Wer sieht was?* für alle vier Rollen, vollständige Liste der Meldungen in der Glocke, Tabelle der Seiten-Freigaben. Menüpunkt *Bastion* statt *Infrastruktur*. Berichtigt: Startseite je Rolle, Annahme der Agent-Meldungen, mitgelieferte Schnellbefehle, Sichtbarkeit der Vault-Einträge, Befehle auf dem Server |
+| 1.8 | Dezember 2026 | Gesamtüberarbeitung gegen den Stand der Anwendung. Kapitel folgen jetzt dem Menü: *Remote Access* ist ein eigenes Kapitel, Patch-Stand und Sitzungen stehen unter *Sicherheit*, das Protokoll unter *Einstellungen*. Neu: Abschnitt *Wer sieht was?* für alle vier Rollen, vollständige Liste der Meldungen in der Glocke, Tabelle der Seiten-Freigaben, mehrere Zuständige und *Anwesenheit einblenden* bei den Aufgaben. Alle Bilder neu aufgenommen, sie zeigen Beispieldaten. Menüpunkt *Bastion* statt *Infrastruktur*. Berichtigt: Startseite je Rolle, Annahme der Agent-Meldungen, mitgelieferte Schnellbefehle, Sichtbarkeit der Vault-Einträge, Befehle auf dem Server |
