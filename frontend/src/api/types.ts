@@ -246,7 +246,8 @@ export interface TaskItem {
   site_id: string; site_name: string;
   id: string; number: number; title: string; status: TaskStatus; column_id: string; priority: TaskPriority;
   project_id: string | null; project_name: string | null; project_color: ProjectColor | null; start_date: string | null;
-  assignee_sub: string | null; assignee_username: string; assignee_name: string; due_date: string | null;
+  /** Zuständige, Reihenfolge wie gewählt */
+  assignees: TaskAssignee[]; due_date: string | null;
   /** alle verknüpften Server und Monitore (Reihenfolge wie gewählt); host_id/host_name = erster Server (Bahn auf dem Board) */
   host_ids: string[]; monitor_ids: string[]; hosts: TaskLink[]; monitors: TaskLink[];
   host_id: string | null; host_name: string | null;
@@ -256,17 +257,18 @@ export interface TaskItem {
   /** angelegt von einer wiederkehrenden Aufgabe */
   recurrence_id?: string | null; recurrence_title?: string | null;
 }
+export interface TaskAssignee { sub: string; name: string }
 export interface TaskLink { id: string; name: string }
 export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export interface RecurrenceRule { freq: RecurrenceFreq; every: number; weekday: number | null; month_day: number | null; month_week: number | null; month: number | null }
 export interface RecurrenceInput extends RecurrenceRule {
   site_id?: string;
-  title: string; description: string; priority: TaskPriority; assignee_sub: string | null; host_ids: string[]; monitor_ids: string[]; project_id: string | null;
+  title: string; description: string; priority: TaskPriority; assignee_subs: string[]; host_ids: string[]; monitor_ids: string[]; project_id: string | null;
   labels: string[]; checklist: string[]; lead_days: number; skip_if_open: boolean; active: boolean; start_from: string | null;
 }
 export interface TaskRecurrence extends Omit<RecurrenceInput, 'start_from'> {
   site_id: string; site_name: string;
-  id: string; assignee_name: string | null; hosts: TaskLink[]; monitors: TaskLink[]; project_name: string | null; project_color: ProjectColor | null;
+  id: string; assignees: TaskAssignee[]; hosts: TaskLink[]; monitors: TaskLink[]; project_name: string | null; project_color: ProjectColor | null;
   next_due: string; next_create: string; last_task_id: string | null; last_task_number: number | null; last_task_status: TaskStatus | null; last_run_at: string | null;
   created_count: number; skipped_count: number; last_skipped_due: string | null; version: number; created_by_sub: string; created_by: string; created_at: string;
   updated_by: string; updated_at: string; rule_text: string; upcoming: string[];
@@ -283,7 +285,7 @@ export interface TaskDetail extends Omit<TaskItem, 'comments'> {
 export interface TaskPerson { sub: string; username: string; name: string; sites: string[] }
 export interface TaskInput {
   site_id?: string;
-  title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_sub: string | null; due_date: string | null;
+  title: string; description: string; status: TaskStatus; priority: TaskPriority; assignee_subs: string[]; due_date: string | null;
   host_ids: string[]; monitor_ids: string[]; labels: string[]; ticket: string;
   /** Kanban-Spalte; ohne Angabe die erste Spalte des Status */
   column_id?: string | null;
@@ -523,7 +525,7 @@ export interface HostProfile {
   monitors: ProfileMonitor[] | null;
   maintenance: { id: string; title: string; starts_at: string; ends_at: string; all_monitors: boolean; state: 'active' | 'planned' }[] | null;
   patch: ProfilePatch | null;
-  tasks: Pick<TaskItem, 'id' | 'number' | 'title' | 'status' | 'priority' | 'assignee_name' | 'due_date'>[] | null;
+  tasks: (Pick<TaskItem, 'id' | 'number' | 'title' | 'status' | 'priority' | 'due_date'> & { assignee_names: string })[] | null;
   docs: { id: string; title: string; kind: 'page' | 'file'; status: DocStatus; classification: DocClass; updated_at: string; folder: string | null }[] | null;
   certs: CertEntry[] | null;
   sessions: { ssh: ProfileSession[]; rdp: ProfileSession[] } | null;

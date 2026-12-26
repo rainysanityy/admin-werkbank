@@ -100,8 +100,8 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     // Was die Person hat: 2 Aufgaben (eine erledigt), ein Dokument (über den Namen ohne Konto), ein Transponder, eine Vertretung nach dem letzten Tag
     // Ausdrücklich die Haupt-Dienststelle: andere Testdateien ändern die Reihenfolge der Dienststellen
     const site_id = (await pool.query<{ id: string }>('SELECT id FROM werkbank.sites WHERE is_main')).rows[0]!.id;
-    const t1 = await call('admin', 'POST', '/api/tasks', { title: `Patchday ${tag}`, assignee_sub: gone, site_id });
-    const t2 = await call('admin', 'POST', '/api/tasks', { title: `Erledigt ${tag}`, assignee_sub: gone, status: 'done' });
+    const t1 = await call('admin', 'POST', '/api/tasks', { title: `Patchday ${tag}`, assignee_subs: [gone], site_id });
+    const t2 = await call('admin', 'POST', '/api/tasks', { title: `Erledigt ${tag}`, assignee_subs: [gone], status: 'done' });
     expect([t1.status, t2.status]).toEqual([201, 201]);
     await pool.query(`INSERT INTO docs (kind, title, owner, created_by, updated_by) VALUES ('page', $1, $2, 'x', 'x')`, [`Notfallhandbuch ${tag}`, `Name gone-${tag}`]);
     await pool.query(`INSERT INTO transponders (site_id, number, status, holder, holder_sub, issued_at, created_by, updated_by) VALUES ((SELECT id FROM sites WHERE is_main), $1, 'issued', $2, $3, now(), 'x', 'x')`,
@@ -141,7 +141,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Offboarding', () => {
     expect(tr.status).toBe(200);
     expect(tr.body).toEqual({ tasks: 1, recurrences: 0, docs: 1 });
     const task = await call('admin', 'GET', `/api/tasks/${t1.body.id}`);
-    expect(task.body.assignee_sub).toBe(next);
+    expect(task.body.assignees.map((a: { sub: string }) => a.sub)).toEqual([next]);
     expect(task.body.activity.some((a: { field: string; new_value: string }) => a.field === 'assignee' && a.new_value === `Name next-${tag}`)).toBe(true);
     const bell = (await call('next', 'GET', '/api/notifications')).body;
     expect(JSON.stringify(bell)).toContain(`Von Name gone-${tag} übernommen`);

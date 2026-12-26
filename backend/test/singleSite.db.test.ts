@@ -221,7 +221,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen ausgeschaltet', () =
     const put = await call('gina', 'PUT', `/api/hosts/${ids.host}`, { hostname: h.hostname, ip: h.ip, purpose: 'Test', site_id: h.site_id });
     expect(put.status, JSON.stringify(put.body)).toBe(200);
     expect(await siteOf('hosts', ids.host)).toBe(B);
-    const t = await call('olaf', 'POST', '/api/tasks', { title: `Aufgabe ${tag}`, host_ids: [ids.host], monitor_ids: [ids.monitor], project_id: ids.project, assignee_sub: sub('nina'), site_id: B });
+    const t = await call('olaf', 'POST', '/api/tasks', { title: `Aufgabe ${tag}`, host_ids: [ids.host], monitor_ids: [ids.monitor], project_id: ids.project, assignee_subs: [sub('nina')], site_id: B });
     expect(t.status, JSON.stringify(t.body)).toBe(201);
     expect((await call('gina', 'POST', '/api/hosts', { hostname: `zwei-${tag}`, ip: '10.77.0.5' })).status).toBe(409);
     expect(await siteOf('tasks', (t.body as Row).id)).toBe(H);

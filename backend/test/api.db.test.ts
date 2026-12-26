@@ -67,7 +67,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     expect(ben).toBeTruthy();
 
     const created = await call('anna', 'POST', '/api/tasks', {
-      title: 'Backup-Server prüfen\u0007', priority: 'high', assignee_sub: ben.sub, labels: ['Backup', 'backup', 'RZ 2'],
+      title: 'Backup-Server prüfen\u0007', priority: 'high', assignee_subs: [ben.sub], labels: ['Backup', 'backup', 'RZ 2'],
       checklist: ['Borg-Log lesen', 'Platten prüfen'], due_date: '2026-12-20',
     });
     expect(created.status).toBe(201);
@@ -75,14 +75,14 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     expect(t.title).toBe('Backup-Server prüfen');
     expect(t.labels).toEqual(['Backup', 'RZ 2']);
     expect(t.checklist_total).toBe(2);
-    expect(t.assignee_name).toBe('Ben Admin');
+    expect(t.assignees).toEqual([{ sub: ben.sub, name: 'Ben Admin' }]);
 
     // Ben bekommt eine Benachrichtigung
     const bell = await call('ben', 'GET', '/api/notifications');
     expect(bell.body.items.some((n: { kind: string; link: string }) => n.kind === 'task.assigned' && n.link === `/aufgaben?id=${t.id}`)).toBe(true);
 
     // Unbekannte Zuständige werden abgewiesen
-    expect((await call('anna', 'POST', '/api/tasks', { title: 'x', assignee_sub: 'gibt-es-nicht' })).status).toBe(400);
+    expect((await call('anna', 'POST', '/api/tasks', { title: 'x', assignee_subs: ['gibt-es-nicht'] })).status).toBe(400);
 
     // Ändern mit veralteter Version → 409
     const upd = await call('anna', 'PUT', `/api/tasks/${t.id}`, { ...t, status: 'progress', description: 'Neu', version: t.version });
@@ -176,7 +176,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Aufgaben, TLS-Zertifikat, Protokol
     const ben = people.find((p) => p.sub === 'sub-ben')!;
     const mv = await call('anna', 'POST', `/api/tasks/${t.id}/move`, { column_id: progress!.id, before: null, assignee_sub: ben.sub, priority: 'high' });
     expect(mv.status).toBe(200);
-    expect(mv.body).toMatchObject({ column_id: progress!.id, status: 'progress', assignee_sub: ben.sub, priority: 'high' });
+    expect(mv.body).toMatchObject({ column_id: progress!.id, status: 'progress', assignees: [{ sub: ben.sub, name: 'Ben Admin' }], priority: 'high' });
     const act = (await call('anna', 'GET', `/api/tasks/${t.id}`)).body.activity.map((a: { field: string; new_value: string }) => `${a.field}:${a.new_value}`);
     expect(act).toEqual(expect.arrayContaining(['column:In Arbeit', 'assignee:Ben Admin', 'priority:Hoch']));
     const bell = await pool.query("SELECT count(*)::int AS n FROM werkbank.notifications WHERE kind = 'task.assigned' AND link = $1", [`/aufgaben?id=${t.id}`]);

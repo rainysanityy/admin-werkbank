@@ -11,6 +11,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { mustUser } from '../auth.js';
 import type { PageAccess } from '../pageAccess.js';
+import { assigneeNamesSql } from './tasks.js';
 import type { ToolAccess } from '../toolAccess.js';
 import { cleanLine, likeEscape } from '../util.js';
 import { siteHidden } from '../sitesSwitch.js';
@@ -52,7 +53,7 @@ export async function searchRoutes(app: FastifyInstance, opts: { pool: pg.Pool; 
              FROM monitors WHERE site_id = ANY($2::uuid[]) AND (name ILIKE $1 OR target ILIKE $1 OR group_name ILIKE $1) ORDER BY lower(name) LIMIT ${PER_TYPE}`, [like, sites]);
     }
     if (pages.aufgaben) {
-      run(`SELECT 'task' AS type, id::text, title, concat_ws(' · ', '#' || number, nullif(ticket, ''), status, assignee_name) AS subtitle,
+      run(`SELECT 'task' AS type, id::text, title, concat_ws(' · ', '#' || number, nullif(ticket, ''), status, nullif(${assigneeNamesSql('tasks')}, '')) AS subtitle,
                   '/aufgaben?id=' || id AS link
              FROM tasks WHERE site_id = ANY($3::uuid[]) AND (title ILIKE $1 OR ticket ILIKE $1 OR number::text = ltrim($2, '#') OR array_to_string(labels, ' ') ILIKE $1)
             ORDER BY (status = 'done'), updated_at DESC LIMIT ${PER_TYPE}`, [like, q, sites]);

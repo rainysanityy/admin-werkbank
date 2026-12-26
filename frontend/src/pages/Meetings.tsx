@@ -9,6 +9,8 @@ import { api } from '../api/client';
 import type { Attendance, Meeting, MeetingItem, MeetingItemKind, MeetingMeta, MeetingParticipant, MeetingSummary, TaskPriority } from '../api/types';
 import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
+import { PeoplePicker } from '../components/MultiPick';
+import { useAuth } from '../auth/AuthProvider';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
 import { useDetailTitle } from '../util/pageTitle';
@@ -330,25 +332,27 @@ function ItemRow({ it, editable, people, onChange, onRemove, onMove, onToTask, c
 /** Ins Kanban übernehmen: Projekt, Priorität, Zuständige (laut Protokoll oder fest) */
 function ToTaskDialog({ open, count, meta, onClose, onConfirm, busy }: {
   open: boolean; count: number; meta: MeetingMeta | null; busy: boolean; onClose: () => void;
-  onConfirm: (b: { project_id: string | null; priority: TaskPriority; assignee_sub?: string | null }) => void;
+  onConfirm: (b: { project_id: string | null; priority: TaskPriority; assignee_subs?: string[] }) => void;
 }) {
   const [project, setProject] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('normal');
-  const [assignee, setAssignee] = useState('__protocol');
-  useEffect(() => { if (open) { setProject(''); setPriority('normal'); setAssignee('__protocol'); } }, [open]);
+  const { me } = useAuth();
+  const [byProtocol, setByProtocol] = useState(true);
+  const [people, setPeople] = useState<string[]>([]);
+  useEffect(() => { if (open) { setProject(''); setPriority('normal'); setByProtocol(true); setPeople([]); } }, [open]);
   return (
     <Dialog open={open} title={count === 1 ? 'Aufgabe ins Kanban übernehmen' : `${count} Aufgaben ins Kanban übernehmen`} onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className="btn filled" disabled={busy || !count} onClick={() => onConfirm({ project_id: project || null, priority,
-          ...(assignee === '__protocol' ? {} : { assignee_sub: assignee === '__none' ? null : assignee }) })}><Icon name="list_check" size={20} /> Übernehmen</button></>}>
+          ...(byProtocol ? {} : { assignee_subs: people }) })}><Icon name="list_check" size={20} /> Übernehmen</button></>}>
       <p className="body-m mt-0">Die Aufgabe landet in der ersten Spalte „Offen“ mit Schlagwort <span className="chip tone-neutral">Besprechung</span>, Fälligkeit aus dem Protokoll und einem Hinweis auf diese Besprechung.</p>
       <div className="form-grid two">
         <div className="field"><label htmlFor="mt-tt-a">Zuständig</label>
-          <select id="mt-tt-a" className="select" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-            <option value="__protocol">wie im Protokoll (wenn möglich)</option>
-            <option value="__none">niemand</option>
-            {(meta?.task_people ?? []).map((p) => <option key={p.sub} value={p.sub}>{p.name}</option>)}
+          <select id="mt-tt-a" className="select" value={byProtocol ? 'protocol' : 'pick'} onChange={(e) => setByProtocol(e.target.value === 'protocol')}>
+            <option value="protocol">wie im Protokoll (wenn möglich)</option>
+            <option value="pick">selbst auswählen</option>
           </select>
+          {byProtocol ? null : <PeoplePicker id="mt-tt-people" value={people} people={meta?.task_people ?? []} me={me.sub} onChange={setPeople} />}
           <span className="supporting">Nur Personen, die Aufgaben bearbeiten dürfen.</span></div>
         <div className="field"><label htmlFor="mt-tt-p">Priorität</label>
           <select id="mt-tt-p" className="select" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
@@ -459,7 +463,7 @@ export function MeetingDetail() {
     const target = draft.items[index]!.id ? saved.items.find((i) => i.id === draft.items[index]!.id) : saved.items[pos];
     if (target?.id && target.kind === 'task' && !target.task_id) setToTask({ item: target.id, count: 1 });
   };
-  const doToTask = (b: { project_id: string | null; priority: TaskPriority; assignee_sub?: string | null }) => {
+  const doToTask = (b: { project_id: string | null; priority: TaskPriority; assignee_subs?: string[] }) => {
     if (!toTask) return;
     void save(async () => {
       const r = await api.post<{ created: { number: number }[]; meeting: Meeting }>(toTask.item ? `/api/meetings/${m.id}/items/${toTask.item}/task` : `/api/meetings/${m.id}/tasks`, b);

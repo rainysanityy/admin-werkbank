@@ -208,7 +208,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicht der Haupt-Dienststelle einsc
 
   it('Offboarding, Glocke und Protokoll richten sich nach der Sicht', async () => {
     await clear();
-    await pool.query("INSERT INTO tasks (title, status, column_id, assignee_sub, assignee_username, assignee_name, created_by_sub, created_by, updated_by, site_id) SELECT $1, 'open', id, $2, 'x', 'x', 'x', 'x', 'x', $3 FROM task_columns WHERE status = 'open' LIMIT 1",
+    await pool.query("WITH t AS (INSERT INTO tasks (title, status, column_id, created_by_sub, created_by, updated_by, site_id) SELECT $1, 'open', id, 'x', 'x', 'x', $3 FROM task_columns WHERE status = 'open' LIMIT 1 RETURNING id) INSERT INTO task_assignees (task_id, sub, username, name, position) SELECT id, $2, 'x', 'x', 1 FROM t",
       [`Offen bei B ${tag}`, sub('paul'), B]);
     const o = await make('gina', '/api/offboarding', { person_name: `paul ${tag}`, person_sub: sub('paul'), last_day: '2027-03-01', site_id: H });
     const inv = async (who: string) => JSON.stringify((await call(who, 'GET', `/api/offboarding/${o.id}`)).body.inventory);
