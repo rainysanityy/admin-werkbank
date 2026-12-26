@@ -7,7 +7,7 @@
  *   ONLY=55,171 node screenshots/capture.mjs …          # nur Bilder, deren Dateiname so beginnt
  *
  * Braucht Playwright mit Chromium (npm i --no-save playwright && npx playwright install chromium).
- * Alle Bilder zeigen denselben erfundenen Tag (Donnerstag, 10.12.2026, 10:15 Uhr), deutsche
+ * Alle Bilder zeigen denselben erfundenen Tag (Mittwoch, 16.12.2026, 10:15 Uhr), deutsche
  * Datumsfelder und 1440 × 960 Punkte in doppelter Auflösung. Jedes Bild beginnt mit frisch
  * geladener Demo, damit Eingaben eines Bildes das nächste nicht verändern. Der Browser ruft die
  * Demo unter https://werkbank.example.local auf (umgeleitet auf die Adresse oben), damit Bilder
@@ -24,7 +24,9 @@ const ORIGIN = 'https://werkbank.example.local';
 const OUT = process.argv[3] ?? '../docs/screenshots';
 const ONLY = (process.env.ONLY ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const wanted = (name) => !ONLY.length || ONLY.some((p) => name.startsWith(p));
-const NOW = new Date('2026-12-10T10:15:00+01:00');
+const NOW = new Date('2026-12-16T10:15:00+01:00');
+/** Einstellung des Designs, wie die Werkbank sie im Browser ablegt (ThemeProvider) */
+const THEME_KEY = 'srp.theme.v1';
 
 /** Bildliste: name, Pfad, Optionen (as: uhd|lead|extern, flags, dark, mobile, touch, w, h, full), Schritte */
 const SHOTS = [];
@@ -93,7 +95,6 @@ const tlTop = (p) => scrollToEl(p, p.getByRole('button', { name: 'Woche', exact:
 // ================================================================ Rollen, Oberfläche, Start
 shot('36-uhd-ansicht', '/lager', { as: 'uhd' });
 shot('75-abteilungsleiter-uptime-lesen', '/uptime', { as: 'lead' }, async (p) => { await click(p, /Service-Portal/); });
-shot('71-abteilungsleiter-werkzeuge', '/werkzeuge', { as: 'lead' });
 shot('02-uptime-dunkel', '/uptime', { dark: true });
 shot('78-suche', '/', async (p) => { await p.keyboard.press('Control+k'); await pause(p); await p.keyboard.type('srv-db', { delay: 30 }); await pause(p, 500); });
 shot('38-startseite', '/');
@@ -153,6 +154,13 @@ shot('57-aufgabe-detail', '/aufgaben', async (p) => {
   const box = p.getByRole('checkbox', { name: 'Änderungen zeigen' });
   if (!(await box.isChecked())) await box.check();
 });
+shot('247-aufgabe-mehrere-zustaendige', '/aufgaben', async (p) => {
+  await click(p, /^#108 /);
+  const box = p.getByRole('checkbox', { name: 'Änderungen zeigen' });
+  if (!(await box.isChecked())) await box.check();
+  await dialog(p).getByLabel('Person hinzufügen').selectOption({ label: 'Tim Beispiel' });
+  await pause(p, 500);
+});
 shot('60-startseite-aufgaben', '/', async (p) => { await scrollTo(p, 'Meine Aufgaben', 120); });
 shot('216-aufgabe-mehrere-server', '/aufgaben', async (p) => { await click(p, /^#103 /); await scrollTo(p, 'Server', 300); });
 shot('217-aufgabe-anlegen-mehrere-server', '/aufgaben', async (p) => {
@@ -168,8 +176,8 @@ shot('217-aufgabe-anlegen-mehrere-server', '/aufgaben', async (p) => {
 });
 shot('56-aufgaben-board-dunkel', '/aufgaben', { dark: true });
 shot('61-mobil-aufgaben', '/aufgaben', { mobile: true }, async (p) => { await scrollToEl(p, p.getByLabel('Bahnen (Swimlanes)'), 80); });
-shot('247-aufgaben-anwesenheit', '/aufgaben', async (p) => { await click(p, 'Anwesenheit einblenden'); await pause(p, 600); });
-shot('248-zeitstrahl-anwesenheit', '/aufgaben/zeitstrahl', async (p) => { await click(p, 'Anwesenheit einblenden'); await pause(p, 600); await scrollToEl(p, p.getByRole('button', { name: 'Anwesenheit ausblenden' }), 100); });
+shot('248-aufgaben-anwesenheit', '/aufgaben', async (p) => { await click(p, 'Anwesenheit einblenden'); await pause(p, 600); });
+shot('249-zeitstrahl-anwesenheit', '/aufgaben/zeitstrahl', async (p) => { await click(p, 'Anwesenheit einblenden'); await pause(p, 600); await scrollToEl(p, p.getByRole('button', { name: 'Anwesenheit ausblenden' }), 100); });
 
 // ================================================================ Uptime
 shot('01-uptime-hell', '/uptime');
@@ -321,7 +329,7 @@ shot('27-tresor-bereitstellen', '/vault', { h: 1120 }, async (p) => { await vaul
 shot('28-bereitstellen-link-pin', '/vault', async (p) => { await vaultEntry(p, 'intranet.example.local'); await click(p, 'Bereitstellen'); await p.locator('dialog[open] input[type="text"]').first().fill('Dienstleister Webhosting').catch(() => {}); await click(p, 'Link erzeugen', { wait: 900 }); });
 
 // ================================================================ Bastion und Sicherheit
-shot('234-infrastruktur', '/infrastruktur');
+shot('234-bastion', '/infrastruktur');
 shot('133-sicherheit-haertung-alle', '/sicherheit');
 shot('134-sicherheit-haertung-server', '/sicherheit', async (p) => { await click(p, 'srv-db01', { exact: true, wait: 600 }); });
 shot('230-heap-haertung', '/sicherheit', async (p) => {
@@ -336,12 +344,6 @@ shot('144-haertung-pruefung-details', '/sicherheit', async (p) => {
 shot('139-sicherheit-patch-stand', '/sicherheit/patches');
 const patchDialog = async (p, host = 'srv-db01') => { await p.locator('main tbody tr', { hasText: host }).first().click(); await pause(p, 600); };
 shot('143-patch-stand-details', '/sicherheit/patches', { h: 1120 }, async (p) => { await patchDialog(p); });
-shot('83-patch-detail', '/sicherheit/patches', async (p) => {
-  await patchDialog(p);
-  await p.locator('dialog[open]').getByRole('heading', { name: /Offene Pakete/ }).evaluate((e) => {
-    for (let x = e.parentElement; x; x = x.parentElement) if (x.scrollHeight > x.clientHeight + 40) { x.scrollTop += e.getBoundingClientRect().top - x.getBoundingClientRect().top - 70; break; }
-  });
-});
 shot('84-patch-agent-einrichten', '/sicherheit/patches', { h: 1120 }, async (p) => { await patchDialog(p); confirmNext(p); await click(p, 'Token erneuern', { wait: 700 }); });
 const agentViaSsh = async (p) => { await patchDialog(p); confirmNext(p); await click(p, 'Token erneuern', { wait: 700 }); await click(p, 'Per SSH einrichten', { wait: 900 }); };
 shot('153-patch-per-ssh-einrichten', '/sicherheit/patches', async (p) => { await agentViaSsh(p); });
@@ -639,7 +641,7 @@ shot('45-nutzer-kennwort', SET, async (p) => { await click(p, 'Kennwort zurücks
 shot('74-rollen', `${SET}/rollen`);
 // höheres Fenster: zwei Seiten mit Personenbezug und darunter alle sechs Bereiche, die nur Admins sehen
 shot('138-rollen-sicherheit-onboarding', `${SET}/rollen`, { h: 1220 }, async (p) => { await scrollToEl(p, p.locator('main tr', { hasText: 'Anwesenheit & Vertretung' }), 72); });
-shot('235-rollen-infrastruktur', `${SET}/rollen`, { h: 620 }, async (p) => { await scrollToEl(p, p.getByRole('heading', { name: 'Bastion', exact: true }), 100); });
+shot('235-rollen-bastion', `${SET}/rollen`, { h: 620 }, async (p) => { await scrollToEl(p, p.getByRole('heading', { name: 'Bastion', exact: true }), 100); });
 shot('104-extern-start', '/', { as: 'extern' });
 shot('213-rollen-startseite', `${SET}/rollen`, async (p) => { await scrollToEl(p, p.getByRole('heading', { name: 'Werkzeuge', exact: true }), 100); });
 shot('214-startseite-rolle-gestalten', `${SET}/rollen`, async (p) => { await clickIn(p, 'Abteilungsleitung', 'Gestalten', 900); });
@@ -705,6 +707,7 @@ for (const s of SHOTS) {
     isMobile: !!s.mobile, hasTouch: !!(s.mobile || s.touch), reducedMotion: 'reduce',
   });
   await context.clock.setFixedTime(NOW);
+  await context.addInitScript(([key, mode]) => { window.localStorage.setItem(key, JSON.stringify({ mode, v: 4 })); }, [THEME_KEY, s.dark ? 'dark' : 'light']);
   // Zufallswerte der Seite (Token des Patch-Agenten, Farbe eines neuen Projekts …) sollen in jedem Lauf dieselben sein
   await context.addInitScript(() => {
     let s = 20261210;
