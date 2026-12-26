@@ -355,7 +355,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen und Austausch', () =
     expect((await asMain('anna', () => call('anna', 'POST', '/api/security/decoys', { kind: 'vault', vault_item_id: id }))).status).toBe(201);
     await call('anna', 'POST', `/api/vault/${id}/reveal`);
     const read = async (who: string) => JSON.stringify([(await call(who, 'GET', '/api/audit?pageSize=100')).body, (await call(who, 'GET', '/api/audit?pageSize=100&entity=vault')).body,
-      (await call(who, 'GET', '/api/admin/cert-rollouts')).body, (await call(who, 'GET', '/api/security/decoys')).body, (await call(who, 'GET', '/api/home')).body, await bell(who)]);
+      (await call(who, 'GET', '/api/admin/cert-rollouts')).body, (await call(who, 'GET', '/api/security/decoys')).body, (await call(who, 'GET', '/api/security/decoys/hits')).body, (await call(who, 'GET', '/api/home')).body, await bell(who)]);
     for (const who of ['anna', 'gina']) expect(await read(who)).toContain(`Verborgen ${tag}`);
     // „iDRAC“ hat A an B übergeben, den eigenen Eintrag darf B kennen
     for (const who of ['ben', 'cora']) for (const secret of ['Verborgen', 'Regeln']) expect(await read(who)).not.toContain(`${secret} ${tag}`);

@@ -548,17 +548,50 @@ export interface HostHardening {
 }
 export type LoginKind = 'ssh_fail' | 'ssh_ok' | 'sudo_fail';
 export interface LoginEvent { site_name: string; id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string; offHours: boolean }
+export type HoneypotKind = 'ssh_user' | 'vault' | 'file';
 export interface Honeytoken {
   site_id: string; site_name: string;
   id: string; kind: 'ssh_user' | 'vault'; username: string | null; vault_item_id: string | null; vault_name: string | null; vault_kind: string | null;
   note: string; created_by: string; created_at: string; hits: number; last_hit: string | null;
+  paused: boolean; paused_at: string | null; paused_until: string | null; paused_by: string | null;
 }
+export type HitResult = 'test' | 'harmless' | 'incident';
 export interface HoneytokenHit {
   site_id: string; site_name: string;
-  id: string; token_id: string | null; kind: 'ssh_user' | 'vault' | 'file'; at: string; host_id: string | null; hostname: string; actor: string;
-  src_ip: string | null; detail: string; acknowledged_at: string | null; acknowledged_by: string | null; token_label: string | null;
+  id: string; token_id: string | null; kind: HoneypotKind; at: string; received_at: string | null; host_id: string | null; hostname: string; actor: string;
+  src_ip: string | null; detail: string; token_label: string | null;
+  /** Meldung des Agenten zerlegt (nur Honeypot-Datei) */
+  file: { path: string; program: string; run_as: string; syscall: string } | null;
+  acknowledged_at: string | null; acknowledged_by: string | null; ack_result: HitResult | null; ack_note: string;
+  /** Grund der Ausnahme, die zutraf: kein Alarm */
+  exception_id: string | null; suppressed_by: string | null;
 }
-export interface HoneytokenData { tokens: Honeytoken[]; hits: HoneytokenHit[]; open: number; retentionDays: number }
+export interface HoneypotException {
+  site_id: string; site_name: string;
+  id: string; kind: 'ssh_user' | 'file'; host_id: string | null; hostname: string | null; actor: string; program: string; src: string | null;
+  note: string; expires_at: string | null; expired: boolean; created_by: string; created_at: string; hits: number; last_hit: string | null;
+}
+export interface HoneypotServer {
+  host_id: string; hostname: string; ip: string; site_name: string; agent: boolean; last_seen_at: string | null; agent_version: string | null; pkg_manager: string | null;
+  report_at: string | null; file_status: HardeningCheck['status'] | null; file_detail: string | null; hits30: number; last_hit: string | null;
+}
+export interface HoneypotSettings {
+  bell_ssh_user: boolean; bell_vault: boolean; bell_file: boolean; group_minutes: number; remind_hours: number; retention_days: number;
+  updated_by: string; updated_at: string | null;
+}
+export interface HoneytokenData {
+  tokens: Honeytoken[]; exceptions: HoneypotException[]; servers: HoneypotServer[]; settings: HoneypotSettings;
+  open: number; last30: number; excepted30: number; canConfigure: boolean;
+}
+export interface HoneypotTop { label: string; n: number; last: string }
+export interface HoneytokenHits {
+  hits: HoneytokenHit[]; total: number; page: number; page_size: number; days: number;
+  daily: { day: string; kind: HoneypotKind; n: number }[]; top: { ips: HoneypotTop[]; hosts: HoneypotTop[]; actors: HoneypotTop[] };
+}
+export interface HoneytokenHitDetail {
+  hit: HoneytokenHit; session: { at: string; src_ip: string | null; username: string } | null;
+  logins: { id: string; at: string; kind: LoginKind; username: string; src_ip: string | null; host_id: string; hostname: string }[]; related: HoneytokenHit[];
+}
 export interface LoginList { events: LoginEvent[]; top: { src_ip: string | null; users: string[] | null; n: number; last: string }[]; days: number }
 
 export type ReviewSystem = 'Werkbank' | 'Bastion' | 'Portal' | 'Keycloak';

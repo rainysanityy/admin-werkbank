@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Administratorinnen und Administratoren"
-version: "1.6"
+version: "1.7"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Administratorinnen und Administratoren mit Werkbank-Rolle"
@@ -921,11 +921,46 @@ Schwellen, Arbeitszeit und Aufbewahrung (Standard 180 Tage) stellt der Betrieb i
 
 Honeypots sind Lockmittel, die niemand im normalen Betrieb berührt. Wer sie anfasst, ist sehr wahrscheinlich ein Angreifer, der nach Zugangsdaten sucht. Unter *Sicherheit → Honeypot* stehen:
 
-* **Treffer:** Zeitpunkt, Server, Art, Konto bzw. Programm und Quell-IP. Jeder neue Treffer meldet sich sofort in der Glocke aller Admins („ALARM …“). Nach der Klärung **Erledigt** setzen; das wird mit Name und Zeit vermerkt.
-* **Honeypot:** Honeypot-Konten (jeder Anmeldeversuch mit diesem Namen an einem Server ist ein Treffer; `svc-sicherung` ist schon angelegt) und Honeypot-Einträge im Vault (Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP ist ein Treffer). Über **Honeypot auslegen** kommen weitere dazu.
-* **Honeypot-Datei:** Auf jedem Server liegt unter `/root` eine Datei mit einem erfundenen Zugang. Jeder Lesezugriff ist ein Treffer (Meldung über den Patch-Agent ab Version 1.4).
+* **Treffer:** jede Benutzung eines Honeypots, mit Verlauf, Filtern und Details.
+* **Honeypots:** ausgelegte Konten und Vault-Einträge.
+* **Server:** wo die Honeypot-Datei aktiv ist und wo noch etwas fehlt.
+* **Einstellungen:** Alarm, Erinnerung, Aufbewahrung und Ausnahmen.
 
-Honeypot-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto Fileserver“) und ohne echtes Kennwort anlegen. **Bitte keine Honeypots selbst öffnen** – auch Admins lösen den Alarm aus.
+![Honeypot-Treffer mit Verlauf und Häufungen](../screenshots/244-honeypot-treffer.png)
+
+### Treffer ansehen und bewerten
+
+Jeder neue Treffer meldet sich in der Glocke aller Admins („ALARM …“). Ein Klick darauf öffnet ihn direkt. Zugriffe auf den Servern meldet der Patch-Agent stündlich, Treffer im Vault erscheinen sofort.
+
+Die Liste zeigt zuerst alles, was noch offen ist. Zeitraum, Stand, Art und Server lassen sich eingrenzen, die Suche findet Server, Konto, Quell-IP, Programm und Notiz. Ein Klick auf eine häufige Quelle, einen Server oder ein Konto filtert danach. **CSV** lädt die gefilterte Liste herunter.
+
+**Details** zeigt zu einem Treffer Datei, Programm und Konto, dazu die Anmeldungen im Umfeld und verwandte Treffer. Zugriffe auf die Honeypot-Datei haben keine eigene Quell-IP; die Werkbank nennt dann die Adresse der letzten SSH-Anmeldung desselben Kontos als *vermutlich*.
+
+![Ein Treffer mit Umfeld und Bewertung](../screenshots/245-honeypot-details.png)
+
+Nach der Klärung den Treffer bewerten: **Eigener Test**, **Harmlos** oder **Vorfall**, dazu eine Notiz. Mehrere Treffer lassen sich ankreuzen und zusammen bewerten. Name und Zeit werden vermerkt, **Wieder öffnen** macht die Bewertung rückgängig. Löschen lassen sich Treffer nicht.
+
+### Honeypots auslegen und pausieren
+
+* **Konto:** Jeder Anmeldeversuch mit diesem Namen an einem Server ist ein Treffer. `svc-sicherung` ist schon angelegt.
+* **Vault-Eintrag:** Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP ist ein Treffer. Den Eintrag unauffällig benennen (z. B. „Altes Sicherungskonto Fileserver“) und ohne echtes Kennwort anlegen.
+* **Honeypot-Datei:** Auf jedem gehärteten Linux-Server liegt unter `/root` eine Datei mit einem erfundenen Zugang. Jeder Zugriff ist ein Treffer (Patch-Agent ab Version 1.4). Konto und Pfad legt der Server fest, die Befehle dafür stehen auf der Seite.
+
+Unter **Bearbeiten** lässt sich ein Honeypot pausieren, auf Wunsch mit Enddatum. Solange zählt eine Benutzung nicht als Treffer.
+
+**Bitte keine Honeypots selbst öffnen**, auch Admins lösen den Alarm aus.
+
+### Einstellungen und Ausnahmen
+
+* **Alarm in der Glocke** je Art ein- und ausschalten. Treffer werden in jedem Fall gespeichert.
+* **Gleiche Treffer zusammenfassen**, damit eine Serie von Versuchen die Glocke nicht füllt.
+* **An offene Treffer erinnern**, danach einmal täglich.
+* **Treffer aufbewahren** (Standard ein Jahr). Eine kürzere Frist löscht ältere Treffer endgültig.
+* **Ausnahmen** für bekannte Zugriffe wie Backup, Virenscanner oder Schwachstellen-Scan: für die Datei nach Programm oder Konto, für Honeypot-Konten nach Quell-IP oder Netz, jeweils für einen oder alle Server und auf Wunsch befristet. Der Treffer wird gespeichert, löst aber keinen Alarm aus. Für den Vault gibt es keine Ausnahmen.
+
+Eine **erfolgreiche** Anmeldung mit einem Honeypot-Konto löst immer einen Alarm aus, unabhängig von Ausnahmen und Einstellungen.
+
+![Einstellungen und Ausnahmen](../screenshots/246-honeypot-einstellungen.png)
 
 ## Zugriffsüberprüfung (quartalsweise)
 

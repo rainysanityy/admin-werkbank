@@ -35,6 +35,9 @@ export const ACTION_LABEL: Record<string, string> = {
   'vault.lock': 'Vault gesperrt', 'vault.totp.reset': 'Vault-TOTP zurückgesetzt',
   'vault.unseal.share': 'Vault: Schlüsselteil eingegeben', 'vault.unseal': 'Vault nach Neustart entsperrt', 'vault.unseal.reset': 'Vault: Entsperrvorgang verworfen', 'vault.seal': 'Vault versiegelt (OpenBao)', 'vault.totp.confirm': 'Vault-Code zur Bestätigung', 'vault.sealright.start': 'Recht zum Versiegeln: Einrichtung begonnen', 'vault.sealright.share': 'Recht zum Versiegeln: Schlüsselteil eingegeben', 'vault.sealright.cancel': 'Recht zum Versiegeln: Vorgang verworfen', 'vault.sealright.granted': 'Recht zum Versiegeln eingerichtet',
   'user.create': 'Konto angelegt', 'user.delete': 'Konto gelöscht', 'offboarding.create': 'Offboarding gestartet', 'offboarding.update': 'Offboarding geändert', 'offboarding.transfer': 'Offboarding: an Nachfolge übertragen', 'offboarding.close': 'Offboarding abgeschlossen', 'offboarding.cancel': 'Offboarding abgebrochen', 'offboarding.reopen': 'Offboarding wieder geöffnet', 'offboarding.delete': 'Offboarding gelöscht', 'offboarding.template': 'Offboarding-Vorlage geändert', 'onboarding.create': 'Onboarding gestartet', 'onboarding.update': 'Onboarding geändert', 'onboarding.delete': 'Onboarding gelöscht', 'onboarding.template': 'Onboarding-Vorlage geändert', 'audit.verify': 'Hashkette geprüft', 'audit.export': 'Protokoll exportiert',
+  'honeytoken.hit': 'Honeypot-Treffer', 'honeytoken.create': 'Honeypot ausgelegt', 'honeytoken.update': 'Honeypot geändert', 'honeytoken.delete': 'Honeypot entfernt',
+  'honeytoken.ack': 'Honeypot-Treffer bewertet', 'honeytoken.reopen': 'Honeypot-Treffer wieder geöffnet', 'honeytoken.settings': 'Honeypot-Einstellungen geändert',
+  'honeytoken.exception_create': 'Honeypot-Ausnahme angelegt', 'honeytoken.exception_delete': 'Honeypot-Ausnahme entfernt',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 

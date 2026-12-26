@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.5"
+version: "2.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -195,7 +195,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 
 ## Honeypot-Treffer (ab Dezember 2026)
 
-*Sicherheit → Honeypot* speichert je Treffer **Zeitpunkt, Server, Art (Honeypot-Datei, Honeypot-Konto, Honeypot-Eintrag im Vault), Konto bzw. ausführendes Programm und Quell-IP** sowie, wer den Treffer als erledigt markiert hat. Zweck: Erkennen eines Angreifers im Netz (Art. 32 DSGVO, BSI DER.1). Honeypots werden von legitimer Arbeit nicht berührt; ein Treffer betrifft deshalb fast immer einen Angriff oder ein Versehen eines Admins. Keine Leistungs- oder Verhaltenskontrolle. Sichtbar nur für Admins, Löschung nach 365 Tagen.
+*Sicherheit → Honeypot* speichert je Treffer **Zeitpunkt, Server, Art (Honeypot-Datei, Honeypot-Konto, Honeypot-Eintrag im Vault), Konto bzw. ausführendes Programm und Quell-IP** sowie die Bewertung (Test, harmlos, Vorfall) mit Notiz, Name und Zeit. Die Detailansicht stellt dazu die ohnehin gespeicherten Anmeldungen am selben Server und von derselben Adresse aus dem engen Zeitraum um den Treffer und nennt gegebenenfalls eine vermutliche Quell-IP; zusätzlich gespeichert wird dabei nichts. Admins können die gefilterte Liste als CSV herunterladen. Zweck: Erkennen eines Angreifers im Netz (Art. 32 DSGVO, BSI DER.1). Honeypots werden von legitimer Arbeit nicht berührt; ein Treffer betrifft deshalb fast immer einen Angriff oder ein Versehen eines Admins. Keine Leistungs- oder Verhaltenskontrolle. Sichtbar nur für Admins, Löschung nach der eingestellten Frist (Standard 365 Tage). Eine längere Frist braucht eine Begründung im Verarbeitungsverzeichnis.
 
 # Speicher- und Löschfristen
 
@@ -231,7 +231,7 @@ Das Protokoll ist objektiv geeignet, Verhalten der Admins zu überwachen (z. B. 
 | Härtungsbericht je Server | jeweils nur der letzte Bericht; mit dem Server-Eintrag gelöscht | automatisch |
 | Anmeldeereignisse (Konto, Quell-IP, Zeit) | 180 Tage (`LOGIN_EVENTS_DAYS`) | stündlicher Löschlauf; mit dem Server-Eintrag gelöscht |
 | Zentraler Log-Server: System-, Audit- und Container-Protokolle aller angebundenen Server (Konten, IP-Adressen, Befehle über sudo) | 180 Tage (`LOG_RETENTION_DAYS`, mind. 7); Zugriff nur für Admins mit SSH-Zugang zum Log-Server, jede Suche wird protokolliert | stündlicher Löschlauf (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
-| Honeypot-Treffer (Server, Konto/Programm, Quell-IP, Zeit) | 365 Tage | stündlicher Löschlauf |
+| Honeypot-Treffer (Server, Konto/Programm, Quell-IP, Zeit, Bewertung mit Notiz) | 365 Tage (einstellbar, 30 Tage bis 10 Jahre) | stündlicher Löschlauf |
 | Zugriffsüberprüfungen | bis zur Löschung des Systems (Nachweis für Revision und ISB); jährliche Durchsicht, ältere als 3 Jahre auf Antrag des ISB löschen | manuell (Datenbank) |
 | Dokumentation (alle Versionen) | bis zur Löschung durch Admins; Überprüfungsdatum je Dokument, jährliche Durchsicht | manuell |
 | Wartungsfenster | bis zur Löschung des Systems (Nachweis geplanter Arbeiten); jährliche Durchsicht | manuell |
@@ -331,3 +331,4 @@ Verdacht auf Datenschutzverletzung (z. B. abgeflossener Datenbank-Dump, kompromi
 | 2.3 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Wochentage, Abstand, Ende, ausgefallene Tage; Anzeige höchstens 400 Tage zurück) |
 | 2.4 | Dezember 2026 | Trennung nach Dienststellen zurückgestellt; bis dahin gespeicherte Zuordnungen bleiben unbenutzt erhalten |
 | 2.5 | Dezember 2026 | Fehlzeiten für die Terminbuchung im Service-Portal (nur Tage, ohne Art oder Grund) |
+| 2.6 | Dezember 2026 | Honeypot: Bewertung mit Notiz, Umfeld aus vorhandenen Anmeldedaten, CSV, einstellbare Aufbewahrung |

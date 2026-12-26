@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.13"
+version: "1.14"
 date: "Dezember 2026"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -349,7 +349,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 ## Anwendungskontrolle, Honeypot und verschlüsselte Geheimnisse (ab Dezember 2026)
 
 * **Anwendungskontrolle (SYS.1.3.A10, OPS.1.1.4; NIST CM-7(5), SI-7):** fapolicyd auf allen Servern (Werkbank, Portal, Bastion, Keycloak, Log-Server, Wazuh). Ausführen und Laden nur für Dateien aus signierten Paketen (RPM-Datenbank) und einer Vertrauensliste mit Prüfsummen (`/usr/local`, `/opt`, Anwendungsordner). Einführung im Beobachtungsmodus; scharf erst ohne Verstöße über 7 Tage (`anwendungskontrolle erzwingen` verweigert sonst). Die Härtungsprüfung zeigt den Modus und die häufigsten Verstöße. **Restrisiko:** Container (overlay) sind nicht erfasst – dort wirken SELinux, read-only-Images, no-new-privileges; Interpreter aus Paketen (Python, Bash) dürfen Skripte aus vertrauten Orten ausführen.
-* **Honeypot / Honeytokens (DER.1, OPS.1.1.5; NIST SI-4(24), SC-26):** Honeypot-Datei mit erfundenem Zugang unter `/root` auf jedem Server (auditd, Meldung über den Patch-Agent), Honeypot-Konten (Anmeldeversuch an einem Server) und Honeypot-Einträge im Vault (Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP). Jeder Treffer erzeugt sofort einen Alarm in der Glocke aller Admins und einen Protokolleintrag `honeytoken.hit`; die Treffer sind nur für Admins sichtbar (*Sicherheit → Honeypot*) und werden nach 365 Tagen gelöscht. Honeypots enthalten keine echten Zugangsdaten. Fehlalarme entstehen nur durch eigenes Handeln (z. B. Admin öffnet die Datei) – jede Meldung ist zu klären.
+* **Honeypot / Honeytokens (DER.1, OPS.1.1.5; NIST SI-4(24), SC-26):** Honeypot-Datei mit erfundenem Zugang unter `/root` auf jedem Server (auditd, Meldung über den Patch-Agent), Honeypot-Konten (Anmeldeversuch an einem Server) und Honeypot-Einträge im Vault (Anzeigen, Herunterladen, Bereitstellen oder Nutzen für SSH/RDP). Jeder Treffer erzeugt sofort einen Alarm in der Glocke aller Admins und einen Protokolleintrag `honeytoken.hit`; die Treffer sind nur für Admins sichtbar (*Sicherheit → Honeypot*) und werden nach der eingestellten Frist gelöscht (Standard 365 Tage, mindestens 30). Admins bewerten jeden Treffer (Test, harmlos, Vorfall) mit Notiz; ändern oder löschen lässt er sich nicht. Pausen, Ausnahmen für bekannte Zugriffe und das Abschalten der Glocke je Art stehen im Protokoll. Treffer mit Ausnahme werden ohne Alarm gespeichert, für den Vault gibt es keine Ausnahmen, und eine erfolgreiche Anmeldung mit einem Honeypot-Konto alarmiert immer. Honeypots enthalten keine echten Zugangsdaten. Fehlalarme entstehen nur durch eigenes Handeln (z. B. Admin öffnet die Datei, Backup liest sie) – jede Meldung ist zu klären.
 * **Geheimnisse verschlüsselt ablegen (CON.1, SYS.1.1; NIST SC-28, SC-12):** Die Secret-Dateien der Anwendungen (Werkbank, Portal) liegen mit systemd-creds verschlüsselt (AES-256-GCM, Schlüssel aus TPM 2.0 und Host-Schlüssel) auf der Platte, im Betrieb nur im Arbeitsspeicher (`/run`, tmpfs, nur Dienstkonto). Kopierte Platten, Snapshots und VM-Sicherungen enthalten keine Klartext-Geheimnisse mehr. Notfallkopie mit age (privater Schlüssel offline). Ohne vTPM nicht umgesetzt (Prüfung *SKIP* mit Kompensation: Ordner 0700, Sicherungen verschlüsselt). Im Portal stehen die Keycloak-Passwörter nicht mehr in `.env`, sondern ebenfalls als Secret-Dateien; im zentralen Keycloak ist das DB-Passwort ein Podman-Secret.
 
 # Organisatorische Maßnahmen
@@ -385,7 +385,7 @@ Das Werkbank-Protokoll ist append-only: Trigger verhindern Änderung und Löschu
 | Admin-Konto kompromittiert | Konto in Keycloak sperren, Vault-TOTP des Kontos zurücksetzen, Sitzungen beenden, Protokoll nach `vault.reveal` des Kontos durchsuchen, **alle angezeigten Geheimnisse am Zielsystem ändern** |
 | Schlüsselteil verloren | Rekey mit drei vorhandenen Teilen, neue Teile verteilen |
 | Host kompromittiert | Server vom Netz, OpenBao gilt als kompromittiert: alle Geheimnisse an den Zielsystemen ändern, Neuaufbau |
-| Honeypot-Alarm (Glocke „ALARM …“) | Treffer unter *Sicherheit → Honeypot* ansehen (Server, Konto, Programm); war es kein eigenes Handeln: wie *Host kompromittiert* bzw. *Admin-Konto kompromittiert* behandeln, Server isolieren, Journal und Audit-Log sichern, ISB informieren. Erst nach Klärung *Erledigt* setzen |
+| Honeypot-Alarm (Glocke „ALARM …“) | Treffer unter *Sicherheit → Honeypot* öffnen (Server, Konto, Programm, Anmeldungen im Umfeld); war es kein eigenes Handeln: wie *Host kompromittiert* bzw. *Admin-Konto kompromittiert* behandeln, Server isolieren, Journal und Audit-Log sichern, ISB informieren. Erst nach Klärung bewerten, echte Angriffe als *Vorfall* mit Notiz |
 | Datenbank-Dump abgeflossen | ohne OpenBao-Zugriff nicht entschlüsselbar; Prüfen, ob auch OpenBao betroffen ist; Metadaten (Netzpläne) als offengelegt behandeln |
 
 ## Secret-Rotation
@@ -468,3 +468,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.11 | Dezember 2026 | Anwesenheit: eigene Kategorie (Bezeichnung nicht im Protokoll) |
 | 1.12 | Dezember 2026 | Anwesenheit: wiederkehrende Einträge (Migration 068, Protokoll `team_calendar.series_*`) |
 | 1.13 | Dezember 2026 | Vault: Sind Admins verschiedenen Standorten zugeordnet, sehen sie nur die Einträge ihres Standorts |
+| 1.14 | Dezember 2026 | Honeypot: Bewertung, Pausen, Ausnahmen, Alarm-Einstellungen, einstellbare Aufbewahrung (Migration 069) |

@@ -153,9 +153,20 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Dienststellen ausgeschaltet', () =
     const decoy = await call('ben', 'POST', '/api/security/decoys', { kind: 'vault', vault_item_id: ids.secret });
     expect(decoy.status, JSON.stringify(decoy.body)).toBe(201);
     expect((await call('ben', 'POST', `/api/vault/${ids.secret}/reveal`, {})).status).toBe(200);   // löst den Alarm aus
-    for (const w of ['gina', 'otto']) expect(JSON.stringify((await call(w, 'GET', '/api/security/decoys')).body)).not.toContain(`Geheim ${tag}`);
+    const hitList = async (w: string, q = '') => (await call(w, 'GET', `/api/security/decoys/hits?q=${encodeURIComponent(q)}`)).body as { hits: Row[]; total: number };
+    const hitId = (await hitList('ben', `Geheim ${tag}`)).hits[0]!.id;
+    const seen = async (w: string) => JSON.stringify([(await call(w, 'GET', '/api/security/decoys')).body, await hitList(w), (await call(w, 'GET', `/api/security/decoys/hits/${hitId}`)).body]);
+    expect(await seen('ben')).toContain(`Geheim ${tag}`);
+    for (const w of ['gina', 'otto']) {
+      expect(await seen(w)).toContain('Eintrag ohne Zugriff');
+      expect(await seen(w)).not.toContain(`Geheim ${tag}`);
+      expect((await hitList(w, `Geheim ${tag}`)).total).toBe(0);   // auch die Suche verrät den Namen nicht
+      expect((await call(w, 'PUT', `/api/security/decoys/${(decoy.body as Row).id}`, { note: '', paused: true })).status).toBe(404);
+    }
     expect((await call('otto', 'DELETE', `/api/security/decoys/${(decoy.body as Row).id}`)).status).toBe(404);
     expect((await call('ben', 'DELETE', `/api/security/decoys/${(decoy.body as Row).id}`)).status).toBe(200);
+    expect(await seen('ben')).toContain(`Geheim ${tag}`);
+    for (const w of ['gina', 'otto']) expect(await seen(w)).not.toContain(`Geheim ${tag}`);   // gilt auch für Treffer eines entfernten Honeypots
   });
 
   it('Vault-Zertifikate, Glocke, Startseite und Protokoll verraten keine fremden Einträge', async () => {

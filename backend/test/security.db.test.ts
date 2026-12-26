@@ -11,6 +11,7 @@ import { allSites } from './siteHelper.js';
 import { createVaultCrypto } from '../src/vaultCrypto.js';
 import { parseVaultKeys } from '../src/vault.js';
 import { DEFAULT_LOGIN_POLICY, outsideHours, parseDays, parseHours, purgeLoginEvents } from '../src/routes/security.js';
+import { honeytokenReminders, recordHit, purgeHoneytokenHits } from '../src/routes/honeytokens.js';
 import { accessReviewNotice, buildItems, quarterOf } from '../src/routes/accessReviews.js';
 import type { AccessSnapshot, KeycloakAdmin } from '../src/keycloakAdmin.js';
 
@@ -187,17 +188,19 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     expect(rev.body.secret.password).toBe('geheim-123');
 
     const d = await call('admin', 'GET', '/api/security/decoys');
-    const mine = d.body.hits.filter((h: any) => h.host_id === hostId || h.detail.includes(tag));
+    const list = await call('admin', 'GET', '/api/security/decoys/hits?page_size=500');
+    const mine = list.body.hits.filter((h: any) => h.host_id === hostId || h.detail.includes(tag));
     expect(mine.map((h: any) => h.kind).sort()).toEqual(['file', 'ssh_user', 'ssh_user', 'vault']);
     expect(mine.find((h: any) => h.kind === 'file')).toMatchObject({ actor: 'marek', hostname: `sec-${tag}` });
     expect(mine.find((h: any) => h.kind === 'vault').detail).toContain('Geheimnis angezeigt');
     const n = await pool.query<{ severity: string }>(`SELECT severity FROM notifications WHERE kind = 'honeytoken.hit' AND (title LIKE $1 OR body LIKE $2)`, [`%sec-${tag}%`, `%${tag}%`]);
     expect(n.rows).toHaveLength(8); // jeder Treffer geht an die Dienststelle und an die Haupt-Dienststelle
     expect(n.rows.every((x) => x.severity === 'error')).toBe(true);
-    // erledigt markieren: einmal, danach 404; löschen darf die Anwendung Treffer nicht ändern
+    // bewerten ja, den Treffer selbst ändern nein
     const hit = mine[0];
-    expect((await call('admin', 'POST', `/api/security/decoys/hits/${hit.id}/ack`)).status).toBe(200);
-    expect((await call('admin', 'POST', `/api/security/decoys/hits/${hit.id}/ack`)).status).toBe(404);
+    expect((await call('admin', 'POST', '/api/security/decoys/hits/ack', { ids: [hit.id], result: 'egal' })).status).toBe(400);
+    expect((await call('admin', 'POST', '/api/security/decoys/hits/ack', { ids: [hit.id], result: 'test', note: 'eigener Test' })).body.changed).toBe(1);
+    expect((await call('admin', 'POST', '/api/security/decoys/hits/ack', { ids: ['999999999'], result: 'test' })).status).toBe(404);
     await expect(pool.query("UPDATE honeytoken_hits SET detail = 'x' WHERE id = $1", [hit.id])).rejects.toThrow(/permission denied/);
     const audit = await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'honeytoken.hit' AND details::text LIKE $1", [`%${tag}%`]);
     expect(audit.rows[0].n).toBeGreaterThanOrEqual(2);
@@ -234,6 +237,110 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Sicherheit über alle Server', () 
     // Quartal hat eine Überprüfung → keine Erinnerung
     await accessReviewNotice(pool);
     expect((await pool.query('SELECT 1 FROM notifications WHERE dedupe_key = $1', [`access-review:${quarterOf()}`])).rowCount).toBe(0);
+  });
+
+  it('Honeypot: Bewertung, Umfeld, Pause, Ausnahmen, Einstellungen', async () => {
+    const t = await call('admin', 'POST', `/api/patches/${hostId}/token`);
+    let sec = 0;
+    /** meldet Ereignisse mit eigenem Zeitpunkt und gibt die Zahl der neuen Treffer zurück */
+    const send = async (...ev: Record<string, unknown>[]) => JSON.parse((await app.inject({ method: 'POST', url: '/api/agent/security-report', remoteAddress: '10.96.1.77', headers: { authorization: `Bearer ${t.body.token as string}` },
+      payload: { agent_version: '1.4.0', hardening: { generatedAt: new Date().toISOString(), hostname: 'x', checks: [{ section: 'S', title: 'Honeypot-Datei mit Alarm', status: 'warn', detail: 'nach Neustart' }] },
+        logins: ev.map((e) => ({ at: new Date(Date.now() - 3000 + sec++).toISOString(), user: '', ip: '', ...e })) } })).body).decoys as number;
+    const hits = async (q: string) => (await call('admin', 'GET', `/api/security/decoys/hits?host=${hostId}&${q}`)).body;
+    const bells = async () => (await pool.query("SELECT 1 FROM notifications WHERE kind = 'honeytoken.hit' AND title LIKE $1 AND audience LIKE 'site:%'", [`%sec-${tag}%`])).rowCount!;
+    const file = (user: string, program: string) => ({ kind: 'decoy_file', user, detail: `Zugriff auf /root/x.txt mit ${program} (als root, Systemaufruf 257)` });
+    const name = `pot-${tag}`;
+    const site_id = (await pool.query('SELECT site_id FROM hosts WHERE id = $1', [hostId])).rows[0].site_id as string;
+    const tok = (await call('admin', 'POST', '/api/security/decoys', { kind: 'ssh_user', username: name, site_id })).body.id as string;
+
+    // Umfeld eines Datei-Treffers: letzte SSH-Anmeldung desselben Kontos nennt die vermutliche Quelle
+    await send({ kind: 'ssh_ok', user: 'eva', ip: '203.0.113.50' }, file('eva', '/usr/bin/less'));
+    const evaHit = (await hits('q=eva')).hits[0];
+    expect(evaHit).toMatchObject({ kind: 'file', actor: 'eva', file: { path: '/root/x.txt', program: '/usr/bin/less', run_as: 'root', syscall: '257' } });
+    const det = (await call('admin', 'GET', `/api/security/decoys/hits/${evaHit.id}`)).body;
+    expect(det.session).toMatchObject({ src_ip: '203.0.113.50', username: 'eva' });
+    expect(det.logins.length).toBeGreaterThan(0);
+    expect((await call('lead', 'GET', `/api/security/decoys/hits/${evaHit.id}`)).status).toBe(403);
+
+    // bewerten, filtern, wieder öffnen
+    await call('admin', 'POST', '/api/security/decoys/hits/ack', { ids: [evaHit.id], result: 'incident', note: 'Server isoliert' });
+    expect((await hits('status=incident')).hits).toMatchObject([{ id: evaHit.id, ack_note: 'Server isoliert' }]);
+    expect((await hits('status=open&q=eva')).total).toBe(0);
+    expect((await call('admin', 'POST', '/api/security/decoys/hits/reopen', { ids: [evaHit.id] })).body.changed).toBe(1);
+    const open = await hits('status=open&q=eva');
+    expect(open).toMatchObject({ total: 1, daily: [{ kind: 'file', n: 1 }], top: { actors: [{ label: 'eva', n: 1 }] } });
+    expect((await hits('q=%25&status=all')).total).toBe(0); // % ist kein Platzhalter
+
+    // Pause: zählt nicht; nach dem Fortsetzen wieder, Verspätetes aus der Pause weiterhin nicht
+    const put = (b: object) => call('admin', 'PUT', `/api/security/decoys/${tok}`, b);
+    expect((await put({ note: 'n', paused: true, paused_until: '2020-01-01T00:00:00Z' })).status).toBe(400);
+    expect((await put({ note: 'neu', paused: true })).status).toBe(200);
+    const state = async () => (await call('admin', 'GET', '/api/security/decoys')).body.tokens.find((x: any) => x.id === tok);
+    expect(await state()).toMatchObject({ paused: true, note: 'neu', paused_by: `admin-${tag}` });
+    const later = (ms = 0) => new Date(Date.now() + ms).toISOString();
+    const during = later();
+    expect(await send({ kind: 'ssh_fail', user: name, ip: '203.0.113.9', at: during })).toBe(0);
+    await put({ note: 'neu', paused: false });
+    expect((await state()).paused).toBe(false);
+    expect(await send({ kind: 'ssh_fail', user: name, ip: '203.0.113.10', at: during })).toBe(0);
+    expect(await send({ kind: 'ssh_fail', user: name, ip: '203.0.113.9', at: later(5) })).toBe(1);
+
+    // Ausnahmen: Treffer bleibt sichtbar, aber ohne Alarm; erfolgreiche Anmeldung meldet immer
+    const exc = (b: object) => call('admin', 'POST', '/api/security/decoys/exceptions', b);
+    for (const bad of [{ kind: 'file', note: 'x' }, { kind: 'file', program: 'borg', note: 'x' }, { kind: 'file', actor: 'a', note: '' }, { kind: 'vault', note: 'x' },
+      { kind: 'ssh_user', src: '0.0.0.0/0', note: 'x' }, { kind: 'ssh_user', src: '1.2.3', note: 'x' }, { kind: 'ssh_user', note: 'x' }]) expect((await exc(bad)).status, JSON.stringify(bad)).toBe(400);
+    const e1 = await exc({ kind: 'file', host_id: hostId, program: '/usr/bin/borg', note: 'Backup' });
+    expect(e1.status).toBe(201);
+    expect((await exc({ kind: 'ssh_user', host_id: hostId, src: '198.18.7.9/24', note: 'Schwachstellen-Scan' })).status).toBe(201);
+    const before = await bells();
+    expect(await send(file('root', '/usr/bin/borg'), { kind: 'ssh_fail', user: name, ip: '198.18.7.200' })).toBe(2);
+    expect(await bells()).toBe(before);
+    expect((await hits('status=excepted')).hits.map((x: any) => x.suppressed_by).sort()).toEqual(['Backup', 'Schwachstellen-Scan']);
+    expect((await hits('status=open&q=borg')).total).toBe(0);
+    await send(file('root', '/usr/bin/cat'), { kind: 'ssh_ok', user: name, ip: '198.18.7.200' });
+    expect(await bells()).toBe(before + 2);
+    const over = (await call('admin', 'GET', '/api/security/decoys')).body;
+    expect(over.exceptions.find((x: any) => x.id === e1.body.id)).toMatchObject({ hits: 1, hostname: `sec-${tag}`, expired: false });
+    expect(over.exceptions.find((x: any) => x.kind === 'ssh_user' && x.host_id === hostId).src).toBe('198.18.7.0/24');
+    expect(over.servers.find((x: any) => x.host_id === hostId)).toMatchObject({ agent: true, file_status: 'warn', file_detail: 'nach Neustart' });
+    for (const x of over.exceptions.filter((y: any) => y.host_id === hostId)) expect((await call('admin', 'DELETE', `/api/security/decoys/exceptions/${x.id}`)).status).toBe(200);
+    expect((await hits('status=excepted')).total).toBe(2);
+
+    // Einstellungen: Glocke je Art, Zusammenfassen, Erinnerung, Aufbewahrung
+    const std = { bell_ssh_user: true, bell_vault: true, bell_file: true, group_minutes: 0, remind_hours: 0, retention_days: 365 };
+    const set = (b: object) => call('admin', 'PUT', '/api/security/decoys/settings', { ...std, ...b });
+    expect((await call('lead', 'PUT', '/api/security/decoys/settings', std)).status).toBe(403);
+    expect((await set({ retention_days: 5 })).status).toBe(400);
+    expect((await set({})).body).toMatchObject({ ...std, updated_by: `admin-${tag}` });
+    // Wirkung in einer Transaktion: die Einstellungen gelten für alle, andere Testdateien laufen gleichzeitig
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      const to = (sql: string) => c.query(`UPDATE honeytoken_settings SET ${sql} WHERE id`);
+      const rung = async (kind: 'file' | 'ssh_user', actor: string, critical = false) => {
+        const count = async () => (await c.query("SELECT 1 FROM notifications WHERE kind = 'honeytoken.hit' AND title LIKE $1 AND audience LIKE 'site:%'", [`%sec-${tag}%`])).rowCount!;
+        const n = await count();
+        await recordHit(c, null, { tokenId: null, kind, hostId, hostname: `sec-${tag}`, actor, detail: 'x', siteId: site_id, critical });
+        return (await count()) - n;
+      };
+      expect(await rung('file', 'a')).toBe(1);
+      await to('bell_file = false, bell_ssh_user = false');
+      expect([await rung('file', 'a'), await rung('ssh_user', 'a'), await rung('ssh_user', 'a', true)]).toEqual([0, 0, 1]); // erfolgreiche Anmeldung immer
+      await to('bell_file = true, group_minutes = 1440');
+      expect([await rung('file', 'a'), await rung('file', 'a'), await rung('file', 'b'), await rung('ssh_user', 'a', true), await rung('ssh_user', 'a', true)]).toEqual([1, 0, 1, 1, 1]);
+      await c.query(`INSERT INTO honeytoken_hits (kind, at, received_at, hostname) VALUES ('file', now() - interval '40 days', now() - interval '40 days', $1)`, [`alt-${tag}`]);
+      expect(await honeytokenReminders(c)).toBe(0);
+      await to('remind_hours = 24');
+      expect(await honeytokenReminders(c)).toBeGreaterThan(0);
+      expect((await c.query("SELECT title FROM notifications WHERE kind = 'honeytoken.open'")).rows[0].title).toMatch(/seit über 24 Stunden offen/);
+      const alt = async () => (await c.query('SELECT 1 FROM honeytoken_hits WHERE hostname = $1', [`alt-${tag}`])).rowCount;
+      await purgeHoneytokenHits(c);
+      expect(await alt()).toBe(1);
+      await to('retention_days = 30');
+      await purgeHoneytokenHits(c);
+      expect(await alt()).toBe(0);
+    } finally { await c.query('ROLLBACK'); c.release(); }
+    await call('admin', 'DELETE', `/api/security/decoys/${tok}`);
   });
 
   it('Rollenfreigaben: Sicherheit bleibt Admin, Zertifikats-Ablauf und Onboarding freigebbar', async () => {
