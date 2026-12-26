@@ -147,7 +147,7 @@ Meldungen werden nach 90 Tagen gelöscht.
 
 # Aufgaben
 
-Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Phasen und keine Formulare, sondern ein **Kanban-Board** mit Spalten, die das Team selbst festlegt, dazu Projekte mit Zeitstrahl. Die Seite sehen Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen* (*Aufgaben*: Lesen oder Bearbeiten). Zuständig sein kann, wer Aufgaben bearbeiten darf und sich schon einmal an der Werkbank angemeldet hat. Jede Spalte gehört zu einem von **vier Status**.
+Hier steht, was im Team ansteht: Zertifikate erneuern, Patchday, Restore-Tests, Störungen nacharbeiten. Bewusst einfacher als ein großes Projektwerkzeug: keine Phasen und keine Formulare, sondern ein **Kanban-Board** mit Spalten, die das Team selbst festlegt, dazu Projekte mit Zeitstrahl. Die Seite sehen Admins, andere Rollen nach Freigabe unter *Einstellungen → Rollen* (*Aufgaben*: Lesen oder Bearbeiten). Zuständig sein kann, wer Aufgaben bearbeiten darf und sich schon einmal an der Werkbank angemeldet hat; eine Aufgabe kann **mehrere Zuständige** haben (bis zu 20). Jede Spalte gehört zu einem von **vier Status**.
 
 ![Aufgaben-Board](../screenshots/55-aufgaben-board.png)
 
@@ -166,15 +166,26 @@ Der Status bestimmt, was als offen, in Arbeit, wartend oder erledigt zählt (Sta
 * **WIP-Limit:** Im Spaltenkopf steht die Zahl der Karten, bei einem Limit z. B. *3 / max. 2*. Ist das Limit erreicht, färbt sich die Zahl gelb; darüber wird die Spalte rot. Verschieben bleibt trotzdem möglich – das Limit ist ein Hinweis, keine Sperre. Bei aktiven Filtern zeigt der Kopf *gezeigt/gesamt*.
 * **Spalten einklappen:** Der Pfeil im Spaltenkopf klappt eine Spalte zu einem schmalen Streifen ein (z. B. *Erledigt*). Die Einstellung merkt sich der Browser.
 * **Bahnen (Swimlanes):** Die Auswahl *Keine Bahnen* teilt das Board auf Wunsch nach **Projekt**, **Zuständigen**, **Priorität** oder **Server** in Zeilen. Wer eine Karte in eine andere Bahn zieht, ändert damit auch Zuständige, Priorität bzw. Server (steht im Verlauf, die neue Person bekommt eine Glocke). **+ Aufgabe** in einer Bahn legt die Karte gleich mit diesem Wert an. Jede Bahn lässt sich über ihren Titel zuklappen.
+* **Bahnen nach Zuständigen:** Eine Karte mit mehreren Zuständigen steht in der Bahn jeder dieser Personen. Ziehen in die Bahn einer anderen Person tauscht nur die Person der bisherigen Bahn aus, die übrigen bleiben. Aus *Ohne Zuständige* gezogen, kommt die Person dazu; in *Ohne Zuständige* gezogen, ist niemand mehr zuständig.
 * **Liste:** alle Aufgaben als Tabelle, sortierbar nach Fälligkeit, Priorität, letzter Änderung oder Nummer.
 * Die farbigen Kacheln oben filtern mit einem Klick: *mir zugewiesen*, *überfällig*, *ohne Zuständige*. Dazu Suche (Titel, `#Nummer`, Server, Ticket, Schlagwort) und Filter für Zuständige, Priorität und Schlagwort.
-* Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die zuständige Person.
+* Karten zeigen Nummer, Priorität (roter Rand = dringend, oranger Rand = hoch), Server und Monitor, Schlagworte, Fälligkeit (rot = überfällig), Fortschritt der Checkliste, Anzahl Kommentare und die Zuständigen als Kürzel (ab vier Personen die ersten zwei und „+n“, alle Namen beim Darüberfahren).
 
 ![Bahnen nach Zuständigen](../screenshots/171-kanban-bahnen.png)
 
 ![WIP-Limit überschritten, Spalte „Erledigt“ eingeklappt](../screenshots/173-kanban-wip-eingeklappt.png)
 
 ![Aufgaben als Liste](../screenshots/59-aufgaben-liste.png)
+
+## Anwesenheit einblenden
+
+Wer *Anwesenheit & Vertretung* sehen darf, hat über Board, Liste und Zeitstrahl den Knopf **Anwesenheit einblenden**. Er legt die dort eingetragenen Abwesenheiten über die Aufgaben, ohne etwas zu ändern; der Browser merkt sich die Einstellung.
+
+* **Board und Liste:** Eine Leiste nennt, wer heute und in den nächsten 14 Tagen fehlt, dazu wer heute mobil arbeitet oder Rufbereitschaft hat. Ein Klick auf *Anwesenheit* öffnet die Seite *Anwesenheit & Vertretung*.
+* **Karten und Zeilen** tragen einen Hinweis, wenn Zuständige fehlen, solange die offene Aufgabe läuft (bis zur Fälligkeit, ohne Fälligkeit 14 Tage voraus), z. B. „bis 28.12. abwesend“. Das Kürzel einer heute abwesenden Person ist rot schraffiert.
+* **Zeitstrahl:** Oben steht die Gruppe *Anwesenheit* mit einer Zeile je Person. Auf den Balken der Aufgaben sind die Tage schraffiert, an denen ein Teil der Zuständigen fehlt, und kräftiger markiert, wenn alle fehlen; die Legende darunter erklärt die Farben.
+
+Als Abwesenheit zählen nur ganze Fehltage, mobiles Arbeiten und Rufbereitschaft nicht.
 
 ## Zeitstrahl: Projekte planen
 
@@ -217,7 +228,7 @@ In der Aufgabe stehen rechts **Projekt** und **Start** neben der Fälligkeit; be
 
 ## Aufgabe anlegen
 
-**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitore, Schlagworte, Ticket* der Bezug zu **einem oder mehreren Servern und Monitoren** (je bis zu 20, z. B. alle Server eines Patchdays), Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
+**Neue Aufgabe** öffnet ein kurzes Formular. Pflicht ist nur der Titel; vorbelegt ist die eigene Person als zuständig, **+ weitere Person** nimmt andere dazu. Optional: Projekt, Start, Fälligkeit, Spalte, Priorität, Beschreibung, eine Checkliste (ein Schritt pro Zeile) und unter *Server, Monitore, Schlagworte, Ticket* der Bezug zu **einem oder mehreren Servern und Monitoren** (je bis zu 20, z. B. alle Server eines Patchdays), Schlagworte (z. B. *Backup*, *Patchday*) und die Ticketnummer aus dem Service-Portal.
 
 ![Neue Aufgabe](../screenshots/58-aufgabe-anlegen.png)
 
@@ -232,7 +243,7 @@ Regelmäßige Arbeiten wie die monatliche Zertifikatsprüfung, den Restore-Test 
 * **Rhythmus:** täglich, wöchentlich (Wochentag), monatlich (fester Tag, *letzter Tag* oder z. B. *2. Dienstag*), vierteljährlich oder jährlich, jeweils *alle 1–12*. Die Vorschau zeigt die nächsten Termine.
 * **Anlegen … Tage vorher:** die Karte erscheint so viele Tage vor der Fälligkeit (0–60), Fälligkeit ist der Termin.
 * **Überspringen, solange die letzte offen ist:** ist die vorige Aufgabe noch nicht erledigt, entsteht keine zweite; die Regel zählt den Termin als übersprungen.
-* Dazu wie bei jeder Aufgabe: Zuständige, Priorität, Projekt, ein oder mehrere Server und Monitore, Schlagworte, Beschreibung und Checkliste.
+* Dazu wie bei jeder Aufgabe: eine oder mehrere Zuständige, Priorität, Projekt, ein oder mehrere Server und Monitore, Schlagworte, Beschreibung und Checkliste.
 
 ![Regel anlegen](../screenshots/205-wiederkehrend-dialog.png)
 
@@ -242,7 +253,7 @@ Die Werkbank prüft stündlich, ob Aufgaben fällig sind (im Bastion-Cluster leg
 
 ## In der Aufgabe arbeiten
 
-Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Spalte, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). **Ich übernehme** setzt sich selbst als zuständig, **Erledigt** schließt die Aufgabe ab (erste Spalte mit Status *Erledigt*).
+Ein Klick auf eine Karte öffnet die Aufgabe. Rechts stehen die Eigenschaften; jede Änderung wird **sofort gespeichert** (Spalte, Zuständig, Priorität, Fälligkeit, Server, Monitor, Ticket, Schlagworte). Unter **Zuständig** stehen die Personen als Schildchen: **+ Person hinzufügen** bzw. **+ weitere Person** nimmt jemanden dazu, **×** trägt die Person aus. **Ich übernehme** trägt die eigene Person ein, wenn noch niemand zuständig ist; sonst heißt der Knopf **Mich auch eintragen**. **Erledigt** schließt die Aufgabe ab (erste Spalte mit Status *Erledigt*).
 
 ![Aufgabe mit Checkliste, Kommentaren und Verlauf](../screenshots/57-aufgabe-detail.png)
 
@@ -259,9 +270,9 @@ In Aufgaben gehören **keine Kennwörter, Schlüssel oder andere Geheimnisse** �
 
 Die Glocke meldet sich, wenn
 
-* jemand der eigenen Person eine Aufgabe **zuweist**,
+* jemand der eigenen Person eine Aufgabe **zuweist** (den Hinweis erhält nur, wer neu eingetragen wurde),
 * jemand eine Aufgabe **kommentiert**, für die man zuständig ist oder die man angelegt hat,
-* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Aufgaben ohne Zuständige melden sich bei allen Admins.
+* eine Aufgabe **morgen** oder **heute fällig** ist oder **überfällig** wird (danach höchstens einmal pro Woche). Der Hinweis geht an alle Zuständigen; Aufgaben ohne Zuständige melden sich bei allen Admins.
 
 Auf der Startseite stehen unter **Meine Aufgaben** die eigenen offenen Aufgaben nach Fälligkeit und die Zahl der offenen, überfälligen und noch nicht verteilten Aufgaben im Team.
 
@@ -1281,7 +1292,7 @@ Die Übersicht zeigt je Person den letzten Tag, den Fortschritt der Checkliste u
 **In der Detailansicht:**
 
 * **Im Lager zurücknehmen** öffnet *Lager → Personen* mit der Person; dort geht die **Sammelrücknahme** mit einer Unterschrift.
-* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
+* **An … übertragen** (bei Aufgaben und Doku) gibt alle offenen und wiederkehrenden Aufgaben bzw. die Doku-Verantwortung an die Nachfolge. Bei Aufgaben mit mehreren Zuständigen tritt die Nachfolge nur an die Stelle der ausscheidenden Person, die übrigen bleiben. Die Nachfolge bekommt einen Hinweis in der **Glocke**, der Verlauf jeder Aufgabe zeigt die Übergabe. Dafür braucht es zusätzlich *Aufgaben: Bearbeiten* bzw. *Dokumentation: Bearbeiten*.
 * **Konto sperren** (nur Admins) sperrt das Keycloak-Konto und beendet alle Sitzungen, für Werkbank und Service-Portal. Entsperren geht unter *Einstellungen → Nutzer*.
 * Vault-Einträge löschen Admins im **Vault**; andere Rollen sehen nur die Anzahl, keine Namen.
 
@@ -1319,7 +1330,7 @@ Unter **Werkzeuge → Besprechungen** wird jede Runde mitgeschrieben: **Anwesenh
 
 **Ergebnisse:** mit **+ Beschluss**, **+ Aufgabe** und **+ Information** Punkte anlegen, Reihenfolge mit den Pfeilen ändern. Beschlüsse und Aufgaben haben eine **verantwortliche Person**, Aufgaben zusätzlich eine **Fälligkeit**. **Speichern** (oder Strg+S) sichert alles; ungespeicherte Änderungen zeigt ein Hinweis unten rechts.
 
-**Ins Kanban:** Wer Aufgaben bearbeiten darf (Admins oder *Aufgaben: Bearbeiten*), übernimmt eine Aufgabe mit **Ins Kanban** oder alle auf einmal mit **… ins Kanban** oben. Im Dialog: Zuständig (*wie im Protokoll*, *niemand* oder eine Person), Priorität und optional ein Projekt. Die Aufgabe landet in der ersten Spalte *Offen*, mit Schlagwort *Besprechung*, Fälligkeit und einem Hinweis auf die Besprechung in der Beschreibung. Danach zeigt der Punkt Nummer, Spalte und Zuständige der Karte und führt per Klick dorthin.
+**Ins Kanban:** Wer Aufgaben bearbeiten darf (Admins oder *Aufgaben: Bearbeiten*), übernimmt eine Aufgabe mit **Ins Kanban** oder alle auf einmal mit **… ins Kanban** oben. Im Dialog: Zuständig (*wie im Protokoll* oder *selbst auswählen* mit einer oder mehreren Personen), Priorität und optional ein Projekt. Die Aufgabe landet in der ersten Spalte *Offen*, mit Schlagwort *Besprechung*, Fälligkeit und einem Hinweis auf die Besprechung in der Beschreibung. Danach zeigt der Punkt Nummer, Spalte und Zuständige der Karte und führt per Klick dorthin.
 
 ![Aufgaben ins Kanban übernehmen](../screenshots/192-besprechung-ins-kanban.png)
 
@@ -1545,7 +1556,7 @@ Der Papierkorb in der Zeile löscht ein Konto **endgültig** in Keycloak. Weil s
 
 * Löschen geht nur für Konten **mit Werkbank-Zugang** und für Konten, die **in der Werkbank angelegt** wurden. Reine Portal-Konten verwaltet das Service-Portal.
 * Das **eigene Konto** und der **letzte Admin** lassen sich nicht löschen.
-* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Vault-TOTP und der Eintrag in der Auswahl „Zuständig“. Ihre **offenen Aufgaben** werden frei (ohne Zuständige), der Verlauf der Aufgabe vermerkt das.
+* Entfernt werden außerdem die Werkbank-Daten der Person: persönliche Links, Gelesen-Vermerke, Vault-TOTP und der Eintrag in der Auswahl „Zuständig“. Aus ihren **offenen Aufgaben** wird die Person ausgetragen; weitere Zuständige bleiben, Aufgaben ohne weitere Zuständige sind danach frei. Der Verlauf der Aufgabe vermerkt das.
 * **Bleiben** als Nachweis: Protokoll, Aufgabenverlauf und Kommentare, Lagerjournal, Transponder-Verlauf.
 
 Nur vorübergehend abwesend (Elternzeit, Krankheit)? Dann **sperren** statt löschen.

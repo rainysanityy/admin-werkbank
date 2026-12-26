@@ -403,6 +403,8 @@ Ohne GitHub-Zugang: Paket aus `scripts/make-release.sh` kopieren, `sha256sum -c`
 
 `install.sh --update` nutzt die gespeicherten Angaben, überspringt die Härtung, kopiert die neuen Dateien nach `/srv/werkbank/app`, ergänzt neue Einstellungen aus `.env.example` in `.env` (vorhandene Werte bleiben), erzeugt fehlende Secrets, baut die Images und wartet, bis alle Dienste `healthy` sind. `.env`, `secrets/` und das Zertifikat bleiben unverändert; Datenbank-Migrationen laufen beim Start automatisch. Danach kurz prüfen: Anmeldung, Uptime-Seite, Vault-Status. Versionshinweise (CHANGELOG) beachten, z. B. ob `install/keycloak-setup.sh` erneut laufen muss.
 
+**Zurück auf die vorige Version:** Ändert ein Update das Datenbankschema (zuletzt Migration 070, mehrere Zuständige je Aufgabe), passt der alte Programmstand nicht mehr zur Datenbank. Ein Zurück gelingt dann nur mit der Sicherung von vor dem Update; deshalb steht `backup.sh` an erster Stelle.
+
 ## Change-Management
 
 Änderungen am Code laufen über das Repository mit CI (Typprüfung, Tests, Build, Migrationstest, Skriptprüfung). Sicherheitsrelevante Änderungen (Authentisierung, Kryptografie, Härtung) werden vor dem Einspielen mit der/dem ISB abgestimmt. Jede Produktivsetzung wird im Betriebsbuch vermerkt.
@@ -541,4 +543,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 2.2 | Dezember 2026 | Runbook Infrastruktur je Rolle |
 | 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |
 | 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
-| 2.5 | Dezember 2026 | Überarbeitung: Routinen nach Intervall sortiert und in automatische Läufe und Aufgaben des Betriebs getrennt; Betrieb der einzelnen Bereiche als eigenes Kapitel; Befehle durchgehend mit `werkbank-ctl` statt `docker compose`; Menüpfade (unter anderem *Bastion*) und Verweise auf die Installationsanleitung berichtigt |
+| 2.5 | Dezember 2026 | Überarbeitung: Routinen nach Intervall sortiert und in automatische Läufe und Aufgaben des Betriebs getrennt; Betrieb der einzelnen Bereiche als eigenes Kapitel; Befehle durchgehend mit `werkbank-ctl` statt `docker compose`; Menüpfade (unter anderem *Bastion*) und Verweise auf die Installationsanleitung berichtigt; Hinweis zum Zurück auf die vorige Version |

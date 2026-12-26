@@ -33,7 +33,7 @@ Quellen in `docs/src/` (Markdown), Screenshots in `docs/screenshots/`. PDFs neu 
 | Bereich | Inhalt |
 |---|---|
 | **Start und Glocke** | Startseite mit dem Wichtigsten, je Rolle eine eigene Vorgabe, von jeder Person anpassbar. Benachrichtigungen in der Glocke, auf Wunsch als Desktop-Hinweis. |
-| **Aufgaben** | Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste, Projekte auf dem Zeitstrahl, wiederkehrende Aufgaben, Bezug zu Servern, Monitoren und Tickets. |
+| **Aufgaben** | Kanban-Board mit eigenen Spalten, WIP-Limits und Bahnen, Liste, Projekte auf dem Zeitstrahl, wiederkehrende Aufgaben, mehrere Zuständige je Aufgabe, Anwesenheit des Teams einblendbar, Bezug zu Servern, Monitoren und Tickets. |
 | **Uptime** | Ping, TCP-Port, HTTP(S) mit Statuscode und Stichwort, Ablauf von TLS-Zertifikaten. Herzschlag-Leiste, Antwortzeiten, Verfügbarkeit 24 h / 7 T / 30 T, Ereignisse, Fehlerschwelle gegen Flattern. **Wartungsfenster** ohne Alarm und ohne Einfluss auf die Verfügbarkeit. Öffentliche **Statusseite** mit Live-Vorschau. |
 | **Server & IPs** | Netze (CIDR, VLAN, Gateway, DNS) mit Belegung und freien Adressen, Hosts mit fester, eindeutiger IP, MAC, Umgebung, Zweck. CSV-Export. **Server-Steckbrief**: alles zu einem Server auf einer Seite. |
 | **Remote Access** | **SSH-Terminal** im Browser über einen eigenen Gateway-Container: Schlüssel aus dem Vault, Host-Schlüssel-Prüfung, Algorithmen nach TR-02102-4, Schnellbefehle, ein Befehl auf bis zu 10 Servern gleichzeitig. **Remotedesktop (RDP)** für Windows-Server: Zugangsdaten aus dem Vault, Zertifikat geprüft, Anmeldung auf Netzwerkebene. Jede Sitzung wird verschlüsselt aufgezeichnet. Nur Admins. |
