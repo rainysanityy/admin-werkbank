@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon';
 import { useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
+import { agentAtLeast } from '../util/agentVersion';
 
 type State = 'none' | 'stale' | 'security' | 'reboot' | 'updates' | 'ok';
 const STATE: Record<State, { label: string; tone: string; icon: string }> = {
@@ -132,11 +133,6 @@ const SEVERITY: Record<Exclude<PatchSeverity, ''>, { label: string; tone: string
   moderate: { label: 'Mittel', tone: 'tone-warning', rank: 2 }, low: { label: 'Niedrig', tone: 'tone-neutral', rank: 3 },
 };
 const pkgRank = (p: PatchPackage) => (p.severity ? SEVERITY[p.severity].rank : p.security ? 4 : 5);
-/** Agent-Version vergleichen (1.3.0, 1.3.0-win) – Details gibt es ab 1.3. */
-export function agentAtLeast(v: string | null | undefined, want: [number, number]): boolean {
-  const m = /^(\d+)\.(\d+)/.exec(v ?? ''); if (!m) return false;
-  return Number(m[1]) > want[0] || (Number(m[1]) === want[0] && Number(m[2]) >= want[1]);
-}
 /** CSV der offenen Pakete (Semikolon, UTF-8 mit BOM) – z. B. für das Change-Ticket. */
 function packagesCsv(d: PatchDetail): string {
   const q = (v: string) => { const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

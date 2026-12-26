@@ -196,15 +196,19 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: SSH, RDP und Sicherheit je Diensts
     expect(mine.top.reduce((a, x) => a + x.n, 0)).toBe(3);
     expect(await logins('anna', `?host=${mainHost}`)).toMatchObject({ events: [], top: [] });
     expect(await logins('ben')).toMatchObject({ events: [], top: [] });
-    const decoys = async (who: string) => (await call(who, 'GET', '/api/security/decoys')).body as { tokens: { username: string }[]; hits: { id: string; actor: string }[]; open: number };
+    const decoys = async (who: string) => ({ ...(await call(who, 'GET', '/api/security/decoys')).body, ...(await call(who, 'GET', '/api/security/decoys/hits')).body }) as { tokens: { username: string }[]; hits: { id: string; actor: string }[]; open: number };
     const da = await decoys('anna');
     expect(da.tokens.map((x) => x.username)).toEqual([`falle-${tag}`]);
     expect(da.hits.map((x) => x.actor).sort()).toEqual([`falle-${tag}`, `haupt-${tag}`]);
     expect(da.open).toBe(2);
     expect(await decoys('ben')).toMatchObject({ hits: [], open: 0 });
     expect((await decoys('hugo')).hits.map((x) => x.actor)).toEqual(expect.arrayContaining([`falle-${tag}`, `haupt-${tag}`]));
-    await closed([['POST', `/api/security/decoys/hits/${da.hits[0]!.id}/ack`], ['DELETE', `/api/security/decoys/${own}`]]);
-    expect((await call('anna', 'POST', `/api/security/decoys/hits/${da.hits[0]!.id}/ack`)).status).toBe(200);
+    const ack = { ids: [da.hits[0]!.id], result: 'test' };
+    expect((await call('ben', 'POST', '/api/security/decoys/hits/ack', ack)).status).toBe(404);
+    expect((await call('ben', 'GET', `/api/security/decoys/hits/${da.hits[0]!.id}`)).status).toBe(404);
+    expect((await call('anna', 'PUT', '/api/security/decoys/settings', { bell_ssh_user: false, bell_vault: false, bell_file: false, group_minutes: 0, remind_hours: 0, retention_days: 365 })).status).toBe(403);
+    await closed([['DELETE', `/api/security/decoys/${own}`]]);
+    expect((await call('anna', 'POST', '/api/security/decoys/hits/ack', ack)).status).toBe(200);
 
     // Glocke, auch aus dem stündlichen Lauf
     await agent('/api/agent/patch-report', t, { pkg_manager: 'dnf', updates_total: 0, updates_security: 0, reboot_required: true });

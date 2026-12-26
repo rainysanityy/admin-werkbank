@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.3"
+version: "2.4"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -166,7 +166,7 @@ Der gehärtete Log-Server wird mit `logserver-install.sh` (Repo `logserver`) ein
 
 **Anwendungskontrolle (fapolicyd):** Startet im Beobachtungsmodus. Wöchentlich bis zum Scharfschalten *Sicherheit → Server-Härtung* ansehen (Zeile *Anwendungskontrolle*, WARN mit den häufigsten Dateien) oder den Schnellbefehl *Anwendungskontrolle: Bericht* auf allen Servern ausführen. Leer über 7 Tage → `sudo anwendungskontrolle erzwingen` (Schnellbefehl *Anwendungskontrolle scharf schalten*). Nach dem Scharfschalten: Startet ein eigenes Werkzeug nicht („Operation not permitted“), zuerst `sudo anwendungskontrolle bericht 1`, dann bewusst vertrauen (`sudo anwendungskontrolle vertrauen /pfad`) – nicht einfach abschalten. Im Notfall `sudo anwendungskontrolle beobachten`.
 
-**Honeypot:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Honeypot-Alarm* im Infosicherheitskonzept). Honeypot-Datei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Neue Honeypot-Konten/-Einträge unter *Sicherheit → Honeypot*; Honeypot-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
+**Honeypot:** Jeder Treffer ist ein möglicher Sicherheitsvorfall (Playbook *Honeypot-Alarm* im Infosicherheitskonzept). Honeypot-Datei unter `/root` nicht öffnen, nicht löschen, nicht in Sicherungsausnahmen aufnehmen. Liest ein Backup, Virenscanner oder Schwachstellen-Scan sie regelmäßig, dafür eine enge Ausnahme unter *Sicherheit → Honeypot → Einstellungen* anlegen (Programm und Server bzw. Quell-IP). Ob die Datei auf jedem Server aktiv ist, zeigt *Honeypot → Server*; nach Neuinstallationen und Agent-Updates dort nachsehen. Neue Honeypot-Konten/-Einträge unter *Sicherheit → Honeypot*; Honeypot-Einträge im Vault unauffällig benennen (z. B. „Altes Sicherungskonto“) und ohne echtes Kennwort.
 
 **Geheimnisse mit TPM:** `sudo geheimnisse status` zeigt Stand und Zeit der letzten Verschlüsselung. Startet die Anwendung nach einem Neustart nicht und `systemctl status geheimnisse@werkbank` meldet einen Entschlüsselungsfehler (TPM getauscht, VM ohne vTPM wiederhergestellt): `sudo geheimnisse notfall werkbank /var/lib/geheimnisse/werkbank/notfall.tar.age <age-Schlüssel>` – dafür den offline verwahrten age-Schlüssel holen (wie bei der Wiederherstellung einer Sicherung).
 
@@ -526,3 +526,4 @@ Wiederanlaufzeit bei Ausfall des aktiven Knotens: etwa 30–60 Sekunden (Patroni
 | 2.1 | Dezember 2026 | vCenter-Bastion: Runbooks zu Anbindung und Gruppen |
 | 2.2 | Dezember 2026 | Runbook Infrastruktur je Rolle |
 | 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |
+| 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
