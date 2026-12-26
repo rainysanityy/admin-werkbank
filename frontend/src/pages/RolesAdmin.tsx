@@ -1,7 +1,7 @@
 /**
  * Einstellungen → Rollen: Seiten und Werkzeuge je Rolle freigeben (UHD, Abteilungsleiter, Extern).
  * Seiten: Aus / Lesen / Bearbeiten. Vault, Protokoll, Einstellungen, Sicherheit, SSH und Remote Desktop bleiben fest bei Admins.
- * Infrastruktur (vCenter, ISP, ISP Plus, Proxy …): Freigabe je Rolle wird im Backend zur Mitgliedschaft in der Keycloak-Gruppe,
+ * Bastion (vCenter, ISP, ISP Plus, Proxy …): Freigabe je Rolle wird im Backend zur Mitgliedschaft in der Keycloak-Gruppe,
  * die der vCenter-Bastion prüft; Admins bekommen Oberflächen nur einzeln (niemand schaltet sich selbst frei).
  * Das Backend prüft jede Anfrage selbst (Default-Deny) – diese Seite verwaltet nur die Freigaben.
  */
@@ -87,7 +87,7 @@ export function RolesAdminView() {
         Betroffene sehen neue Menüpunkte nach dem Neuladen der Seite.
       </p>
       <ErrorBanner error={error} />
-      {infraLate ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Gespeichert, aber Keycloak hat noch nicht alle Infrastruktur-Rechte übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach unter Einstellungen → Nutzer prüfen.</div> : null}
+      {infraLate ? <div className="banner tone-warning" role="alert"><Icon name="warning" />Gespeichert, aber Keycloak hat noch nicht alle Bastion-Rechte übernommen. Die Werkbank versucht es alle fünf Minuten erneut; bitte danach unter Einstellungen → Nutzer prüfen.</div> : null}
 
       <div className="card outlined stack">
         <h2 className="title-m mt-0 mb-0">Seiten</h2>
@@ -131,7 +131,7 @@ export function RolesAdminView() {
       </div>
 
       <div className="card outlined stack">
-        <div><h2 className="title-m mt-0 mb-0">Infrastruktur</h2>
+        <div><h2 className="title-m mt-0 mb-0">Bastion</h2>
           <p className="body-s muted mb-0">Oberflächen am vCenter-Bastion. Eine Freigabe gilt sofort für alle Personen der Rolle{sitesOn ? ' in der Haupt-Dienststelle' : ''}, auch für später hinzukommende; beim Abschalten enden ihre Sitzungen. Einzeln vergebene Rechte (<Link to="/einstellungen">Nutzer</Link>) bleiben unberührt.
             Admins bekommen Oberflächen nur einzeln durch eine andere Admin-Person, damit sich niemand selbst freischaltet.</p></div>
         {R.infrastructure ? (

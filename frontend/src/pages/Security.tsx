@@ -474,7 +474,7 @@ function ReviewPrint({ data, exportedBy }: { data: AccessReview; exportedBy: str
         <>
           <h2>Rechte der Werkbank-Rollen (Freigaben)</h2>
           <table className="hp-grid">
-            <thead><tr><th>Rolle</th><th>Seiten</th><th>Werkzeuge</th><th>Infrastruktur</th></tr></thead>
+            <thead><tr><th>Rolle</th><th>Seiten</th><th>Werkzeuge</th><th>Bastion</th></tr></thead>
             <tbody>{roles.map((r) => (
               <tr key={r}><td>{r}</td>
                 <td>{data.sources.pageGrants.filter((g) => g.role === r).map((g) => `${g.page} (${g.level === 'write' ? 'schreiben' : 'lesen'})`).join(', ') || '–'}</td>

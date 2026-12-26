@@ -25,7 +25,7 @@ const NAV: NavEntry[] = [
   { to: '/inventar', label: 'Server & IPs', icon: 'dns', page: 'server' },
   { to: '/ssh', label: 'Remote Access', icon: 'terminal', remote: true, site: true },
   { to: '/vault', label: 'Vault', icon: 'lock', site: true },
-  { to: '/infrastruktur', label: 'Infrastruktur', icon: 'server2', bastion: true },
+  { to: '/infrastruktur', label: 'Bastion', icon: 'server2', bastion: true },
   { to: '/sicherheit', label: 'Sicherheit', icon: 'shield_check', site: true },
   { to: '/zertifikate', label: 'Zertifikate', icon: 'certificate', page: 'zertifikate', notAdmin: true },
   { to: '/lager', label: 'Lager', icon: 'package', page: 'lager' },
