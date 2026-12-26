@@ -23,6 +23,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Mitgelieferte SSH-Schnellbefehle:** Abrufe von der Werkbank haben Zeitlimits. Ist sie vom Server aus nicht erreichbar, bricht der Befehl nach Sekunden mit Hinweis auf DNS und Firewall ab, statt zu hängen.
 
 ### Behoben
+- **Zugriffsprüfung der API gehärtet.** Empfohlenes Sicherheitsupdate, bitte zeitnah einspielen. Keine Migration.
 - **Whiteboard verliert keine Änderungen mehr.** Schlägt das Speichern fehl (Netz, Server, Anmeldung), bleiben die Änderungen in der Warteschlange und werden automatisch erneut gesendet. Ein Hinweis zeigt, wie viele noch nicht gespeichert sind, und der Browser warnt vor dem Schließen. Lehnt der Server eine Änderung ab, hält sie die übrigen nicht mehr auf.
 - **Kurze Keycloak-Störung wirft niemanden mehr aus der Seite.** Eingaben sowie offene SSH- und RDP-Sitzungen bleiben erhalten, ein Hinweis erscheint, die Anmeldung wird mit wachsenden Pausen erneuert. Neu anmelden nur, wenn Keycloak die Sitzung ablehnt. Das Backend meldet unerreichbare Schlüssel als 503 statt als ungültiges Token.
 - **Größengrenzen von Proxy und Backend passen zusammen:** Whiteboard 1 MB, Unterschriften im Lager, Besprechungen und Zertifikat der Werkbank 600 KB (vorher 64 KB am Proxy). Ein Test vergleicht beide Seiten.
