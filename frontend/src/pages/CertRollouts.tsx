@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon';
 import { Dialog, ErrorBanner, ListSkeleton, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
 
-/* Zertifikate aus dem Tresor selbst ausrollen: Ziele, Status, Verlauf, Erneut ausrollen / Zurückrollen. */
+/* Zertifikate aus dem Vault selbst ausrollen: Ziele, Status, Verlauf, Erneut ausrollen / Zurückrollen. */
 
 export interface RolloutRow {
   id: string; target: string; vault_item_id: string | null; item_name: string; sha256: string; prev_sha256: string | null;
@@ -76,11 +76,11 @@ export function CertRollouts() {
   return (
     <section className="card stack" aria-labelledby="rollout-h">
       <div className="row between wrap">
-        <h2 id="rollout-h" className="title-l row"><Icon name="rocket" /> Automatisch ausrollen aus dem Tresor</h2>
+        <h2 id="rollout-h" className="title-l row"><Icon name="rocket" /> Automatisch ausrollen aus dem Vault</h2>
         <button className="icon-btn" onClick={ov.reload} aria-label="Aktualisieren" title="Aktualisieren"><Icon name="refresh" /></button>
       </div>
       <p className="body-m muted mt-0">
-        Neues TLS-Zertifikat mit privatem Schlüssel in den <Link to="/vault">Tresor (Vault)</Link> laden: Passt es zum Hostnamen eines Ziels und läuft
+        Neues TLS-Zertifikat mit privatem Schlüssel in den <Link to="/vault">Vault</Link> laden: Passt es zum Hostnamen eines Ziels und läuft
         länger als das bisherige, rollt die Werkbank es selbst aus, prüft per TLS-Handshake, dass es ankommt, und meldet das Ergebnis
         in der Glocke. Kommt es nicht an, wird automatisch zurückgerollt.
       </p>
@@ -98,7 +98,7 @@ export function CertRollouts() {
               {t.problem ? <div className="banner tone-warning"><Icon name="warning" /><span className="body-s">{t.problem}</span></div> : null}
               {t.assignment
                 ? <span className="body-s">Zertifikat: <strong>{t.assignment.name}</strong>{t.assignment.cert_not_after ? <> · gültig bis {fmtDate(t.assignment.cert_not_after)}</> : null}</span>
-                : <span className="body-s muted">Noch kein Zertifikat aus dem Tresor zugewiesen.</span>}
+                : <span className="body-s muted">Noch kein Zertifikat aus dem Vault zugewiesen.</span>}
               {t.last ? (
                 <div className="stack gap-xs">
                   <div className="row wrap"><RolloutChip r={t.last} /><span className="body-s muted">{fmtDateTime(t.last.started_at)} · {KIND[t.last.kind]} · {t.last.started_by}</span></div>
@@ -110,7 +110,7 @@ export function CertRollouts() {
                   <Icon name="send" size={20} /> Erneut ausrollen</button>
                 {t.mode === 'push' ? (
                   <button className="btn text" disabled={!prev?.can_rollback || t.last?.status === 'running'} onClick={() => setConfirm({ t, what: 'rollback' })}
-                    title={prev?.can_rollback ? 'Vorheriges Zertifikat aus dem Tresor wieder ausrollen' : 'Kein vorheriges Zertifikat im Tresor'}>
+                    title={prev?.can_rollback ? 'Vorheriges Zertifikat aus dem Vault wieder ausrollen' : 'Kein vorheriges Zertifikat im Vault'}>
                     <Icon name="undo" size={20} /> Zurückrollen</button>
                 ) : null}
                 {t.name === 'portal' ? (
@@ -156,9 +156,9 @@ export function CertRollouts() {
           <button className="btn filled" disabled={busy} onClick={() => void act()}>{confirm?.what === 'rollback' ? 'Zurückrollen' : 'Ausrollen'}</button></>}>
         <ErrorBanner error={error} />
         {confirm?.what === 'rollback'
-          ? <p>Das Zertifikat vor dem letzten Ausrollen ({confirm && prevOf(confirm.t)?.prev_sha256 ? <span className="mono body-s">{prevOf(confirm.t)!.prev_sha256!.slice(0, 23)}…</span> : 'aus dem Tresor'}) wird wieder zugewiesen und ausgerollt.</p>
+          ? <p>Das Zertifikat vor dem letzten Ausrollen ({confirm && prevOf(confirm.t)?.prev_sha256 ? <span className="mono body-s">{prevOf(confirm.t)!.prev_sha256!.slice(0, 23)}…</span> : 'aus dem Vault'}) wird wieder zugewiesen und ausgerollt.</p>
           : <p>„{confirm?.t.assignment?.name}“ wird noch einmal an {confirm?.t.label} geliefert und geprüft.</p>}
-        <p className="body-s muted">Dafür muss der Tresor entsperrt sein. Der private Schlüssel verlässt die Werkbank nur verschlüsselt (TLS) zum Ziel.</p>
+        <p className="body-s muted">Dafür muss der Vault entsperrt sein. Der private Schlüssel verlässt die Werkbank nur verschlüsselt (TLS) zum Ziel.</p>
       </Dialog>
     </section>
   );

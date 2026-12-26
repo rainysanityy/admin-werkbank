@@ -6,7 +6,7 @@ Zwei gleichwertige Wege – **Ansible** (empfohlen für mehrere Server, wiederho
 
 ## Voraussetzungen
 
-* AlmaLinux 10 als Minimalinstallation (Fedora 41+ wird übergangsweise noch unterstützt), Partitionierung mit **LUKS2-Verschlüsselung** für `/srv` (Daten, Backups) und separaten Mountpoints `/var/log`, `/var/log/audit`, `/home` (empfohlen, BSI SYS.1.3).
+* AlmaLinux 10 (Minimal), Fedora 41+ wird übergangsweise noch unterstützt, Minimalinstallation, Partitionierung mit **LUKS2-Verschlüsselung** für `/srv` (Daten, Backups) und separaten Mountpoints `/var/log`, `/var/log/audit`, `/home` (empfohlen, BSI SYS.1.3).
 * Mindestens **ein personalisiertes Admin-Konto mit hinterlegtem SSH-Public-Key** (`~/.ssh/authorized_keys`). Ohne Key wird die SSH-Härtung automatisch übersprungen (Aussperrschutz).
 * Konsolenzugang (iLO/iDRAC/VM-Konsole) für den Notfall.
 
@@ -51,7 +51,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Backup | systemd-Timer 02:15, age-verschlüsselt, Rotation | CON.3 | CP-9, SC-28 |
 | Sitzungen | inaktive Shells nach 15 min abmelden (`TMOUT`, `SHELL_TIMEOUT`), Strg+Alt+Entf gesperrt, Anmeldehinweis auch lokal (`/etc/issue`) | SYS.1.1 | AC-8, AC-12 |
 | cron/at & Dateirechte | `cron.allow`/`at.allow` nur root, `crontab`/cron-Verzeichnisse, `sshd_config`, `grub.cfg` nur root, `/etc/shadow` 0000 | SYS.1.3 | AC-6, CM-6 |
-| Bootparameter | `slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 randomize_kstack_offset=on vsyscall=none debugfs=off lockdown=integrity` u. a. per `grubby` (`BOOT_ARGS` überschreibbar), Neustart nötig; nicht unter WSL | SYS.1.3 | SI-16, CM-6 |
+| Bootparameter | `slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1 randomize_kstack_offset=on vsyscall=none debugfs=off` u. a. per `grubby` (`BOOT_ARGS` in `harden.sh`), Neustart nötig; nicht unter WSL | SYS.1.3 | SI-16, CM-6 |
 | Kernel (erweitert) | `vm.mmap_min_addr=65536`, `kernel.io_uring_disabled=2`, `arp_ignore/arp_announce`, `vm.unprivileged_userfaultfd=0` | SYS.1.3 | SC-39 |
 | Pakete | `gpgcheck`, `localpkg_gpgcheck`, `repo_gpgcheck` je Repo erzwungen | OPS.1.1.3 | SI-7, CM-14 |
 | Konten (erweitert) | `su` nur für `wheel` (pam_wheel), Kennwort-Historie 5, System-Konten mit `nologin`, `/home/*` ohne Rechte für andere, `debug-shell` maskiert | ORP.4, SYS.1.3 | AC-6, IA-5 |
@@ -94,7 +94,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 
 ## Proxy und Zeitserver
 
-Ohne direkten Internetzugang: `PROXY_URL=http://<proxy>:<port>` (optional `NO_PROXY_EXTRA=.example.local,10.0.0.0/8`). Die Härtung setzt den Proxy für dnf (`/etc/dnf/dnf.conf`), Shells (`/etc/profile.d/90-proxy.sh`), git (`/etc/gitconfig`) und Podman des Dienstkontos (`~/.config/environment.d/90-proxy.conf`, Image-Download); Builds erhalten ihn als Build-Argument. Laufende Container bekommen keinen Proxy. Interne Zeitquellen: Standard sind die internen Zeitserver `11.192.113.138` und `158.32.128.47`; andere mit `NTP_SERVERS="ntp1 ntp2"`, `NTP_SERVERS=oeffentlich` behält den Pool der Distribution.
+Ohne direkten Internetzugang: `PROXY_URL=http://<proxy>:<port>` (optional `NO_PROXY_EXTRA=.firma.local,10.0.0.0/8`). Die Härtung setzt den Proxy für dnf (`/etc/dnf/dnf.conf`), Shells (`/etc/profile.d/90-proxy.sh`), git (`/etc/gitconfig`) und Podman des Dienstkontos (`~/.config/environment.d/90-proxy.conf`, Image-Download); Builds erhalten ihn als Build-Argument. Laufende Container bekommen keinen Proxy. Interne Zeitquellen: Standard sind die internen Zeitserver `11.192.113.138` und `158.32.128.47`; andere mit `NTP_SERVERS="ntp1 ntp2"`, `NTP_SERVERS=oeffentlich` behält den Pool der Distribution.
 
 **SSL-Inspection:** Bricht der Proxy HTTPS auf und stellt dabei Zertifikate mit RSA 2048 aus, lehnt die BSI-Kryptorichtlinie (RSA ≥ 3072) sie ab („EE certificate key too weak“). Bevorzugt: Container- und Paket-Quellen (registry-1.docker.io, auth.docker.io, production.cloudflare.docker.com, quay.io, gcr.io, registry.npmjs.org, dl-cdn.alpinelinux.org, AlmaLinux- und EPEL-Spiegel) von der Inspection ausnehmen. Alternativ `CRYPTO_MIN_RSA=2048` – senkt nur die RSA-/DH-Mindestlänge (Unterrichtlinie `BSI:WBRSA`) und ist als Abweichung zu dokumentieren.
 

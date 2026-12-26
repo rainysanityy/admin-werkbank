@@ -25,7 +25,7 @@ const SNIPPETS: SshSnippet[] = [
   snip('sn8', 8, 'Systemüberblick', 'System', [['uptime'], ['free -h'], ['df -h /']], { chain: 'seq' }),
   snip('sn9', 9, 'nginx neu laden', 'Dienste', [['sudo nginx -t'], ['sudo systemctl reload nginx']]),
   snip('sn10', 10, 'Speicherfresser', 'System', [['ps aux --sort=-%mem | head -8']]),
-  snip('sn11', 11, 'Container-Status', 'Dienste', [["docker ps --format 'table {{.Names}}\t{{.Status}}'"]], { host_id: 'h6', host_name: 'srv-db01' }),
+  snip('sn11', 11, 'Container-Status', 'Dienste', [["podman ps --format 'table {{.Names}}\t{{.Status}}'"]], { host_id: 'h6', host_name: 'srv-db01' }),
   snip('sn12', 12, 'Logs eines Dienstes', 'Logs', [['journalctl -u {{Dienst}} -n 50 --no-pager']]),
   // mitgeliefert (wie beim ersten Öffnen angelegt), „Patch-Agent jetzt melden“ angeheftet
   ...SNIPPET_BUILTINS.map((b, i) => snip(`sb-${b.key}`, 20 + i, b.name, b.category, b.steps.map((s) => [s.cmd, s.confirm] as [string, boolean]),
@@ -101,14 +101,14 @@ const REPORTS: Record<string, Rep> = {
   h31: { token_hint: 'Nd4r', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: false, updates_total: 2, updates_security: 1, security_since: ago(60 * 24 * 2), last_update_at: ago(60 * 24 * 9), uptime_s: 86400 * 9, reported_at: ago(17),
     packages: [P('openssl-libs', '3.5.1-2.el10', '3.5.1-4.el10', true, { repo: 'baseos', severity: 'important', cves: ['CVE-2026-31790'] }), P('curl', '8.12.1-2.el10', '8.12.1-3.el10', false, { repo: 'appstream' })] },
-  h1: { token_hint: 'Q2x9', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
+  h1: { token_hint: 'Q2x9', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-52.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: true, updates_total: 3, updates_security: 0, last_update_at: ago(60 * 30), uptime_s: 86400 * 12, reported_at: ago(14),
-    packages: [P('podman', '5.6.2-1.fc43', '5.6.3-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-7c1e0a4b2d' }), P('vim-minimal', '9.1.1800-1.fc43', '9.1.1900-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-3f9a1d0e55' }),
-      P('tzdata', '2025b-1.fc43', '2025c-1.fc43', false, { repo: 'updates', advisory: 'FEDORA-2026-b08c2e7f19' })],
-    details: { auto_updates: 'dnf5-automatic, security, installiert', reboot_reasons: ['Kernel 6.17.11-300.fc43.x86_64 installiert, läuft noch 6.17.9-300.fc43.x86_64', 'Seit dem Start aktualisiert: kernel-core, glibc, systemd'],
-      services_restart: ['dbus-broker.service', 'chronyd.service'], kernels: ['6.17.8-300.fc43.x86_64', '6.17.9-300.fc43.x86_64', '6.17.11-300.fc43.x86_64'],
-      repos: ['fedora', 'updates', 'docker-ce-stable'], history: hist(14, 3, 22, 41, 7, 18) } },
-  h9: { token_hint: 'aW3k', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
+    packages: [P('podman', '5.6.0-5.el10', '5.6.0-7.el10', false, { repo: 'appstream', advisory: 'ALBA-2026:10406' }), P('vim-minimal', '9.1.083-5.el10', '9.1.083-6.el10', false, { repo: 'baseos', advisory: 'ALBA-2026:10395' }),
+      P('tzdata', '2025b-1.el10', '2025c-1.el10', false, { repo: 'baseos', advisory: 'ALBA-2026:10381' })],
+    details: { auto_updates: 'dnf-automatic, security, installiert', reboot_reasons: ['Kernel 6.12.0-55.el10.x86_64 installiert, läuft noch 6.12.0-52.el10.x86_64', 'Seit dem Start aktualisiert: kernel-core, glibc, systemd'],
+      services_restart: ['dbus-broker.service', 'chronyd.service'], kernels: ['6.12.0-50.el10.x86_64', '6.12.0-52.el10.x86_64', '6.12.0-55.el10.x86_64'],
+      repos: ['baseos', 'appstream', 'extras'], history: hist(14, 3, 22, 41, 7, 18) } },
+  h9: { token_hint: 'aW3k', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: false, updates_total: 0, updates_security: 0, last_update_at: ago(60 * 20), uptime_s: 86400 * 1 + 3600 * 4, reported_at: ago(31), packages: [] },
   h6: { token_hint: 'Zt0p', os_name: 'Rocky Linux', os_version: '10.1 (Red Quartz)', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: false, updates_total: 6, updates_security: 3, security_since: ago(60 * 24 * 9), last_update_at: ago(60 * 24 * 31), uptime_s: 86400 * 47, reported_at: ago(8),
@@ -125,15 +125,15 @@ const REPORTS: Record<string, Rep> = {
       P('libc-bin', '2.41-12', '2.41-12+deb13u1', false, { repo: 'Debian:13.2/stable' }), P('base-files', '13.8', '13.9', false, { repo: 'Debian:13.2/stable' })],
     details: { auto_updates: '', reboot_reasons: ['Neustart verlangt von: linux-image-6.12.57+deb13-amd64'], services_restart: ['nginx.service'],
       kernels: ['6.12.48+deb13-amd64', '6.12.57+deb13-amd64'], repos: ['http://deb.debian.org/debian trixie/main', 'http://security.debian.org/debian-security trixie-security/main'], history: hist(9, 0, 17).filter((h) => h.count) } },
-  h5: { token_hint: 'Rb4c', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.9-300.fc43.x86_64', kernel_latest: '6.17.9-300.fc43.x86_64',
-    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), agent_version: '1.1.0', packages: [P('borgbackup', '1.4.1-1.fc43', '1.4.2-1.fc43', true)] },
+  h5: { token_hint: 'Rb4c', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
+    reboot_required: false, updates_total: 9, updates_security: 1, security_since: ago(60 * 24 * 3), last_update_at: ago(60 * 24 * 14), uptime_s: 86400 * 14, reported_at: ago(60 * 70), agent_version: '1.1.0', packages: [P('borgbackup', '1.4.1-1.el10', '1.4.2-1.el10', true)] },
   h3: { token_hint: 'Wn5x', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.6899', pkg_manager: 'windows', reboot_required: false, updates_total: 1, updates_security: 1,
     security_since: ago(60 * 5), last_update_at: ago(60 * 24 * 13), uptime_s: 86400 * 13, reported_at: ago(40),
     packages: [P('KB5070773', '', '2025-12', true, { title: '2025-12 Kumulatives Update für Microsoft Server Operating System, Version 24H2 für x64-basierte Systeme (KB5070773)', severity: 'critical', repo: 'Sicherheitsupdates', cves: ['CVE-2025-62221', 'CVE-2025-54100', 'CVE-2025-62554', 'CVE-2025-62562'] })],
     details: { auto_updates: 'herunterladen, Installation manuell', reboot_reasons: [], services_restart: [], kernels: [], repos: ['WSUS https://wsus.example.local:8531'], history: hist(3, 2, 4) } },
   h10: { token_hint: 'Vv8q', os_name: 'Windows Server 2025 Standard', os_version: '10.0.26100.7019', pkg_manager: 'windows', reboot_required: false, updates_total: 0, updates_security: 0,
     last_update_at: ago(60 * 24 * 2), uptime_s: 86400 * 2, reported_at: ago(12), packages: [] },
-  h11: { token_hint: 'Xy1z', os_name: 'Fedora Linux', os_version: '43 (Server Edition)', pkg_manager: 'dnf', kernel_running: '6.17.11-300.fc43.x86_64', kernel_latest: '6.17.11-300.fc43.x86_64',
+  h11: { token_hint: 'Xy1z', os_name: 'AlmaLinux', os_version: '10.3', pkg_manager: 'dnf', kernel_running: '6.12.0-55.el10.x86_64', kernel_latest: '6.12.0-55.el10.x86_64',
     reboot_required: false, updates_total: 0, updates_security: 0, last_update_at: ago(60 * 3), uptime_s: 3600 * 3, reported_at: ago(5), packages: [] },
 };
 function patchHost(h: HostItem): PatchHost {
@@ -195,7 +195,7 @@ const ISK = `# Informationssicherheitskonzept Admin-Werkbank
 
 | | |
 |---|---|
-| Geltungsbereich | Admin-Werkbank, Keycloak-Realm, Fedora-Host srv-werkbank01 |
+| Geltungsbereich | Admin-Werkbank, Keycloak-Realm, AlmaLinux-Host srv-werkbank01 |
 | Verantwortlich (ISB) | Max Beispiel |
 | Nächste Überprüfung | 30.06.2027 |
 
@@ -215,7 +215,7 @@ Die Admin-Werkbank bündelt Werkzeuge der IT-Administration. Sie verarbeitet **Z
 ### 2.2 IT-Systeme
 | System | Rolle | Netz |
 |---|---|---|
-| srv-werkbank01 | Container-Host (rootless Docker) | 10.20.30.0/24 |
+| srv-werkbank01 | Container-Host (rootless Podman) | 10.20.30.0/24 |
 | srv-portal01 | Keycloak | 10.20.30.0/24 |
 
 ## 3 Schutzbedarfsfeststellung
@@ -258,7 +258,7 @@ const NOTFALL_RICH = '{"type": "doc", "content": [{"type": "heading", "attrs": {
 /** Mitgelieferte Doku (auf dem Server aus docs/src des Repositorys) */
 const BUNDLED: [string, string, DocItem['classification'], string, string][] = [
   ['Benutzerhandbuch', 'Benutzerhandbuch', 'intern', '1.0', 'Admin-Werkbank – Bedienung für Administratorinnen und Administratoren'],
-  ['Installationsanleitung', 'Installationsanleitung', 'intern', '1.0', 'Admin-Werkbank – Erstinstallation auf Fedora Server mit rootless Docker'],
+  ['Installationsanleitung', 'Installationsanleitung', 'intern', '1.0', 'Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman'],
   ['Infosicherheitskonzept', 'Informationssicherheitskonzept', 'vertraulich', '1.2', 'Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)'],
   ['Datenschutzkonzept', 'Datenschutzkonzept', 'intern', '1.2', 'Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG'],
   ['Betriebskonzept', 'Betriebskonzept', 'intern', '1.2', 'Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung'],

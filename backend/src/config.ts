@@ -37,7 +37,7 @@ const EnvSchema = z.object({
   PORTAL_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().startsWith('https://').optional()),
   // Ziele, an die Zertifikate automatisch ausgerollt werden dürfen (kommagetrennt)
   CERT_DEPLOY_TARGETS: z.string().regex(/^[a-z0-9-]{0,40}(,[a-z0-9-]{1,40})*$/).default('portal'),
-  // Zertifikate aus dem Tresor selbst ausrollen: neues Zertifikat → passendes Ziel (Hostname) → ausrollen (1 = an)
+  // Zertifikate aus dem Vault selbst ausrollen: neues Zertifikat → passendes Ziel (Hostname) → ausrollen (1 = an)
   CERT_AUTO_ROLLOUT: z.coerce.number().int().min(0).max(1).default(1),
   // Push an das Service-Portal (1 = an; braucht den Client werkbank-admin-api und im Portal WERKBANK_PUSH_CLIENT_ID)
   CERT_PORTAL_PUSH: z.coerce.number().int().min(0).max(1).default(1),

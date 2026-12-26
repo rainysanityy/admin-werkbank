@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman"
-version: "1.5"
+version: "1.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -221,9 +221,9 @@ sudo werkbank-ctl ./scripts/backup.sh                    # Probelauf: ✓ Backup
 sudo systemctl enable --now werkbank-backup.timer        # täglich 02:15
 ```
 
-Das Backup liegt verschlüsselt unter `/srv/backup/werkbank` und muss von dort auf ein Fremdsystem übertragen werden. Das TLS-Zertifikat der Werkbank ist nicht enthalten.
+Das Backup liegt verschlüsselt unter `/srv/backup/werkbank` und muss von dort auf ein Fremdsystem übertragen werden. Das TLS-Zertifikat der Werkbank mit seinem Schlüssel ist enthalten.
 
-**Sicherung über die VM:** Wird die ganze VM täglich gesichert, in der `.env` `BACKUP_MODE=vm` und eine Begründung in `BACKUP_MODE_REASON` setzen und den Timer abschalten (`sudo systemctl disable --now werkbank-backup.timer`). Im **Bastion-Cluster** ist das der einzige Weg, weil das App-Backup dort nicht funktioniert.
+**Sicherung über die VM:** Wird die ganze VM täglich gesichert, in der `.env` `BACKUP_MODE=vm` und eine Begründung in `BACKUP_MODE_REASON` setzen und den Timer abschalten (`sudo systemctl disable --now werkbank-backup.timer`). Im **Bastion-Cluster** ist das der einzige Weg, weil das App-Backup dort nicht funktioniert; die Einrichtung des Clusters setzt `BACKUP_MODE=vm` deshalb selbst.
 
 # Schritt 8 – Neustart und Prüfung
 
@@ -339,7 +339,8 @@ Voraussetzungen für den Push: In der Werkbank ist die Nutzerverwaltung eingeric
 |---|---|---|
 | `CERT_AUTO_ROLLOUT` | `1` | neues Zertifikat mit passendem Hostnamen automatisch zuweisen und ausrollen |
 | `CERT_PORTAL_PUSH` | `1` | Push an das Portal; `0` = das Portal holt selbst ab |
-| `CERT_PORTAL_URL` | Ursprung des Keycloak | Adresse des Portals; gilt auch für die Links „Im Service-Portal öffnen“ im Lager |
+| `CERT_PORTAL_URL` | Ursprung des Keycloak | Adresse des Portals; gilt auch für die Links „Im Service-Portal öffnen“ im Lager, wenn `PORTAL_URL` leer ist |
+| `PORTAL_URL` | leer | eigene Adresse nur für die Links „Im Service-Portal öffnen“ im Lager. Nur nötig, wenn weder `CERT_PORTAL_URL` gesetzt noch die Kopplung eingeschaltet ist |
 | `CERT_VERIFY_SECONDS` | `120` | so lange auf das neue Zertifikat am Ziel warten, sonst zurückrollen |
 
 ## Befehle und Fehlersuche
@@ -512,7 +513,7 @@ Die Kurzfassung; ausführlich in `ha/README.md`.
 3. **Daten übernehmen** (optional, einmalig): auf der bisherigen Werkbank `sudo ./ha/umzug-export.sh`, auf knoten1 `sudo werkbank-ha umzug-import DATEI`, dann OpenBao mit den bisherigen Schlüsselteilen entsperren. Datenbank, OpenBao, Schlüssel, Token und Zertifikat ziehen mit um. Ohne Umzug: OpenBao wie in Schritt 6 einrichten.
 4. **knoten2:** Auf knoten1 `sudo werkbank-ha paket knoten2`, die Datei mit `scp` auf knoten2 kopieren. Dort dieselbe Konfiguration mit `HA_ROLLE=knoten2` und `HA_PAKET=…`, Installation ausführen, `sudo werkbank-ha entsperren`.
 5. **DNS:** den Namen der Werkbank auf `HA_VIP` umstellen. Prüfen: `sudo werkbank-ha status` auf beiden Knoten.
-6. **Sicherung:** auf beiden Knoten `BACKUP_MODE=vm` setzen und den Backup-Timer abschalten (Schritt 7).
+6. **Sicherung:** die tägliche VM-Sicherung für beide Knoten einrichten (Schritt 7). `BACKUP_MODE=vm` hat die Einrichtung schon in beide `.env` geschrieben.
 
 ::: warning
 Das Paket für knoten2 enthält **alle Schlüssel** der Werkbank. Nur mit `scp` zwischen den Knoten übertragen und danach auf beiden Seiten mit `shred -u` löschen. Wird OpenBao später über die Vault-Seite neu eingerichtet, das Paket neu erstellen und auf knoten2 `--update` ausführen.
@@ -535,7 +536,7 @@ Dieses Kapitel gilt nur für eine Werkbank, die noch auf Fedora mit Docker läuf
 2. Auf der **bisherigen** Werkbank den aktuellen Stand holen (`git pull`).
 3. Daten übertragen:
    * **Ziel Bastion-Cluster:** auf der alten VM `sudo ./ha/umzug-export.sh`. Das Skript erkennt Docker selbst, hält die Werkbank an und schreibt `/root/werkbank-umzug-<datum>.tar` (Datenbank, OpenBao-Daten, Schlüssel, Token, Zertifikat). Die Datei mit `scp` auf knoten1 kopieren und dort `sudo werkbank-ha umzug-import DATEI` ausführen.
-   * **Ziel Einzelserver:** auf der alten VM ein Backup ziehen (`sudo werkbank-ctl ./scripts/backup.sh`), auf die neue VM kopieren und dort einspielen: `sudo werkbank-ctl ./scripts/restore.sh <backup-verzeichnis> <age-schlüsseldatei>`. OpenBao darf auf der neuen VM vorher **nicht** eingerichtet sein; das Skript spielt den Stand auf das leere Volume ein. Das TLS-Zertifikat ist nicht im Backup und wird neu hochgeladen.
+   * **Ziel Einzelserver:** auf der alten VM ein Backup ziehen (`sudo werkbank-ctl ./scripts/backup.sh`), auf die neue VM kopieren und dort einspielen: `sudo werkbank-ctl ./scripts/restore.sh <backup-verzeichnis> <age-schlüsseldatei>`. OpenBao darf auf der neuen VM vorher **nicht** eingerichtet sein; das Skript spielt den Stand auf das leere Volume ein. Das TLS-Zertifikat spielt das Skript mit ein, wenn es noch gilt und zum Namen der Werkbank passt; sonst wird es neu hochgeladen.
 4. OpenBao mit den **bisherigen** Schlüsselteilen entsperren (Vault-Seite oder `openbao-unseal.sh`).
 5. DNS bzw. IP auf die neue VM umstellen, Abnahme wie in Schritt 9. Die alte VM abschalten, aber erst löschen, wenn die Abnahme durch ist.
 
@@ -754,7 +755,7 @@ Es gibt zwei Dateien:
 |---|---|
 | `INTEGRATION_ENABLED`, `INTEGRATION_CLIENT_ID` | Kopplung mit dem Service-Portal an oder aus (Vorgabe `0`); Client des Portals, Vorgabe `servicerequest-werkbank`. Setzt `portal-kopplung.sh` |
 | `CERT_DEPLOY_TARGETS` | Ziele, auf die Zertifikate aus dem Vault ausgerollt werden dürfen, Vorgabe `portal`. Die Werkbank selbst ist immer Ziel |
-| `CERT_AUTO_ROLLOUT`, `CERT_PORTAL_PUSH`, `CERT_PORTAL_URL`, `CERT_VERIFY_SECONDS` | siehe *Optional – Kopplung mit dem Service-Portal* |
+| `CERT_AUTO_ROLLOUT`, `CERT_PORTAL_PUSH`, `CERT_PORTAL_URL`, `CERT_VERIFY_SECONDS`, `PORTAL_URL` | siehe *Optional – Kopplung mit dem Service-Portal* |
 | `BASTION_URL`, `BASTION_GROUP` | Adresse des vCenter-Bastion (leer = aus) und Elterngruppe in Keycloak (Vorgabe `/Bastion`); siehe *Optional – vCenter-Bastion anbinden* |
 
 **Agenten und Anmeldeereignisse**
@@ -800,3 +801,4 @@ Es gibt zwei Dateien:
 |---|---|---|
 | 1.0–1.4 | Dezember 2026 | Erstfassung und Ergänzungen: Installationsskript, Kopplung, Agenten, Web-SSH, Web-RDP, AlmaLinux 10 mit Podman, Bastion-Cluster, Anwendungskontrolle, Honeypot, Geheimnisse mit TPM |
 | 1.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand der Skripte: Abnahme als Schritt 9 direkt nach Schritt 8 und nach Themen gegliedert; Befehle auf `werkbank-ctl` berichtigt (Warnung zu `restart` ohne Dienst); Backup mit beiden Wegen, im Bastion-Cluster nur über die VM; Agenten ohne Abschnitte je Fassung, mit Honeypot-Meldung; eigene Kapitel für vCenter-Bastion und Log-Server; Anhang B vollständig und in zwei Dateien getrennt; Rolle Extern in Anhang A.6; entfernt: Hinweise zu früheren Updates und die Einstellung `PORTAL_URL`, die nicht wirkt; Menüpunkt *Bastion* statt *Infrastruktur* |
+| 1.6 | Dezember 2026 | TLS-Zertifikat ist im App-Backup enthalten; im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst; Einstellung `PORTAL_URL` |

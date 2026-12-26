@@ -161,7 +161,7 @@ export function CertificateAdmin() {
           <p className="body-m muted">
             PKCS#12-Datei mit Serverzertifikat, privatem Schlüssel und Zwischenzertifikaten für
             <strong> {s?.hostname ?? '–'}</strong>. Die Datei wird geprüft und erst nach Bestätigung aktiviert.
-            Empfohlen ist stattdessen der Tresor (oben): Dort liegt das Zertifikat sicher, und die Werkbank rollt es selbst aus.
+            Empfohlen ist stattdessen der Vault (oben): Dort liegt das Zertifikat sicher, und die Werkbank rollt es selbst aus.
           </p>
           <div className="field">
             <label htmlFor="p12-file">Datei</label>

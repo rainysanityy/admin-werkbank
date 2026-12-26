@@ -493,6 +493,8 @@ export async function stockRoutes(app: FastifyInstance, opts: { pool: pg.Pool })
     const h = rows[0];
     if (!h) throw notFound();
     const { signature_png, ...rest } = h;
+    // Der Abruf zeigt Name und Unterschrift einer Person: steht im Protokoll (ohne Namen)
+    await writeAudit(pool, req, { action: 'stock.handover.view', entityType: 'stock', entityId: id, details: { name: rest['article_name'], serial: rest['serial_no'] } });
     const ok = createHash('sha256').update(String(rest['statement']), 'utf8').update(signature_png).digest('hex') === rest['sha256'];
     return { ...rest, signature: `data:image/png;base64,${signature_png.toString('base64')}`, intact: ok };
   });

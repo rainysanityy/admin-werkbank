@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.5"
+version: "2.6"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -116,7 +116,8 @@ sudo werkbank-ctl quadlet-ctl up --force backend    # einen Dienst in jedem Fall
 sudo werkbank-ctl quadlet-ctl exec openbao bao status   # Befehl im Container
 sudo werkbank-ctl ./scripts/openbao-unseal.sh       # OpenBao entsperren
 sudo werkbank-ctl ./scripts/backup.sh               # Backup sofort
-systemctl list-timers werkbank-backup.timer werkbank-security-report.timer
+sudo werkbank-ctl ./scripts/openbao-audit-rotieren.sh   # Audit-Log von OpenBao sofort rotieren
+systemctl list-timers 'werkbank-*'
 sudo systemctl start werkbank-security-report.service   # Härtungsbericht sofort neu
 ```
 
@@ -133,7 +134,7 @@ Die Dienste heißen wie in der Tabelle *Komponenten*. Sie laufen als systemd-Ben
 | Intervall | Tätigkeit |
 |---|---|
 | stündlich | Härtungsbericht; Hinweise für die Glocke (Zertifikate, Lager, Härtung, Prüfdatum der Doku, fällige Aufgaben, Offboardings); fällige **wiederkehrende Aufgaben** anlegen; Löschläufe für Benachrichtigungen, abgelaufene Bereitstellungen, SSH- und RDP-Aufzeichnungen (Frist und Speichergrenze), Anmeldeereignisse und Honeypot-Treffer |
-| täglich | Backup um 02:15 (Einzelserver); Aufbewahrungslauf (Prüfergebnisse, Protokoll, Whiteboard, Anwesenheit, Offboardings, Transponder-Verlauf); Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Hinweis in der Glocke bei Abweichung); Sicherheitsupdates des Betriebssystems; AIDE-Prüfung um 04:30 |
+| täglich | Rotation des OpenBao-Audit-Logs um 00:20; Backup um 02:15 (Einzelserver); Aufbewahrungslauf (Prüfergebnisse, Protokoll, Whiteboard, Anwesenheit, Offboardings, Transponder-Verlauf); Prüfung der Protokoll-Hashkette mit signiertem Checkpoint (Hinweis in der Glocke bei Abweichung); Sicherheitsupdates des Betriebssystems; AIDE-Prüfung um 04:30 |
 | nach jedem Paketupdate | AIDE-Abgleich: Änderungen aus signierten Paketen gleicht `aide-abgleich` per `rpm -V` selbst ab; alles andere bleibt eine Warnung in der Härtung |
 | alle 5 Minuten | Abgleich der Bastion-Freigaben je Rolle mit Keycloak (nur mit `BASTION_URL`) |
 
@@ -163,7 +164,7 @@ Die Dienste heißen wie in der Tabelle *Komponenten*. Sie laufen als systemd-Ben
 | vierteljährlich | Erledigte Aufgaben durchsehen und nicht mehr benötigte löschen |
 | halbjährlich | Prüfung der Gruppen `/Werkbank-Admins`, `/Werkbank-UHD`, `/Werkbank-Abteilungsleiter` und `/Werkbank-Extern` sowie der Seiten-, Werkzeug- und Bastion-Freigaben (*Einstellungen → Rollen*) |
 | halbjährlich | Liste *nicht umgesetzt* der Härtung mit dem ISB durchgehen; Liste der öffentlichen Dienste prüfen (*Einstellungen → Statusseite*) |
-| jährlich | Schlüsselteile kontrollieren (Umschläge unversehrt); Konzepte überprüfen; OpenBao-Audit-Log archivieren und Einträge älter als 365 Tage löschen |
+| jährlich | Schlüsselteile kontrollieren (Umschläge unversehrt); Konzepte überprüfen |
 | jährlich | Secret des Clients `werkbank-admin-api` und Gateway-Token erneuern (Abschnitt *Zertifikate und Secrets*) |
 | jährlich | Abgeschlossene Onboardings älter als ein Jahr löschen; Besprechungen nach Aktenplan durchsehen; nicht mehr benötigte Whiteboard-Tafeln löschen |
 | jährlich | *Aufgaben → Wiederkehrend*: Regeln noch nötig, Zuständige aktuell? Viele *übersprungen* deuten auf einen zu knappen Rhythmus oder liegengebliebene Aufgaben |
@@ -392,6 +393,8 @@ Es gibt zwei Wege: das **App-Backup** der Werkbank (Vorgabe auf dem Einzelserver
 | `openbao-approle.tar.age` | AppRole-Zugangsdaten der Werkbank |
 | `werkbank_vault_keys.age` | lokale Vault-Schlüsseldatei |
 | `werkbank_audit_key.age` | Schlüssel der Protokoll-Checkpoints |
+| `tls-server.tar.age` | TLS-Zertifikat mit Schlüssel aus der Installation (`proxy/certs/`) |
+| `tls-hochgeladen.tar.age` | über die Oberfläche hochgeladenes oder aus dem Vault ausgerolltes TLS-Zertifikat mit Schlüssel (Volume `werkbank_tls`), falls vorhanden |
 | `config.tar.gz.age` | `docker-compose.yml`, `.env`, OpenBao- und Proxy-Konfiguration, OpenBao-CA |
 | `SHA256SUMS` | Prüfsummen |
 
@@ -399,7 +402,6 @@ Alles ist mit age an den öffentlichen Schlüssel `BACKUP_AGE_RECIPIENT` verschl
 
 **Nicht im App-Backup** und beim Neuaufbau neu zu beschaffen:
 
-* das TLS-Zertifikat der Werkbank mit seinem Schlüssel (`proxy/certs/` bzw. das über die Oberfläche hochgeladene im Volume `werkbank_tls`). Es kommt aus der PKI oder, wenn dort abgelegt, aus dem Vault,
 * Datenbankkennwörter und Gateway-Token (die Installation erzeugt neue),
 * das Secret des Clients `werkbank-admin-api` (`keycloak-setup.sh` schreibt es neu).
 
@@ -429,7 +431,7 @@ Bedingungen und Grenzen:
 
 Im Cluster funktioniert das App-Backup nicht: Es gibt keinen Container `db`, und OpenBao speichert in PostgreSQL statt in Raft. Gesichert wird deshalb über die **VM-Sicherung beider Knoten**.
 
-* Auf beiden Knoten `BACKUP_MODE=vm` mit Begründung setzen und `werkbank-backup.timer` abschalten, wie oben beschrieben. Sonst meldet die Härtung täglich ein fehlgeschlagenes Backup.
+* Die Einrichtung des Clusters (`ha/werkbank-ha.sh`, auch bei `install.sh --update`) setzt auf beiden Knoten `BACKUP_MODE=vm` mit Begründung. Der Backup-Timer darf eingeschaltet bleiben, er tut dann nichts. Bei einem Cluster von vor dieser Änderung einmal `--update` ausführen.
 * Die VM-Sicherung muss die Platte mit der Datenbank umfassen (`/var/lib/pgsql/werkbank/data` auf dem Host) und die Schlüssel unter `/srv/werkbank/app/secrets`.
 * Zurückgespielt wird nie ein einzelner alter Knoten neben einem laufenden Partner. Fällt ein Knoten aus, wird er neu aufgebaut und holt sich die Daten vom Leader (Abschnitt *Bastion-Cluster*). Die VM-Sicherung ist für den Verlust **beider** Knoten gedacht.
 * Der Zeuge hält keine Daten der Werkbank und lässt sich jederzeit neu aufbauen.
@@ -446,6 +448,8 @@ sudo werkbank-ctl ./scripts/openbao-unseal.sh
 ```
 
 Das Skript prüft die Prüfsummen, hält Proxy und Backend an, spielt die Datenbank zurück und legt die lokale Schlüsseldatei zurück. Den OpenBao-Snapshot spielt es **nur** ein, wenn OpenBao leer ist (neuer Server, gelöschtes Volume). Ist OpenBao intakt, bleibt es unverändert.
+
+Das TLS-Zertifikat aus dem Backup spielt es ein, wenn es noch gilt und zum Namen der Werkbank passt. Ein vorhandenes Zertifikat bleibt; ersetzt wird nur ein fehlendes oder ein selbstsigniertes. Sicherungen aus der Zeit vor Fassung 2.6 enthalten kein Zertifikat.
 
 ::: warning
 Ohne **drei OpenBao-Schlüsselteile** ist der OpenBao-Snapshot wertlos, und alle Vault-Einträge, die über OpenBao verschlüsselt sind, sind verloren. Backup und Schlüsselteile gehören zusammen zur Wiederherstellung.
@@ -468,7 +472,7 @@ Ohne **drei OpenBao-Schlüsselteile** ist der OpenBao-Snapshot wertlos, und alle
 2. `config.tar.gz.age` entschlüsseln und die Einstellungen aus der alten `.env` übernehmen.
 3. `restore.sh` ausführen.
 4. Drei Verwahrende entsperren OpenBao mit den alten Teilen.
-5. TLS-Zertifikat einspielen (*Einstellungen → Zertifikat*), falls es nicht aus der Installation stammt.
+5. TLS-Zertifikat prüfen (*Einstellungen → Zertifikat*). Ist das gesicherte abgelaufen oder passt der Name nicht, ein neues einspielen.
 6. Abnahme nach der Installationsanleitung (*Abnahme*).
 7. Prüfen, ob ein Rekey nötig ist, falls Schlüsselteile während des Vorfalls offengelegt wurden.
 
@@ -581,7 +585,7 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 | Authenticator verloren | Vault-TOTP nicht verfügbar | Eine andere Admin-Person: *Vault → TOTP-Zugänge → Zurücksetzen*. Die betroffene Person richtet beim nächsten Öffnen neu ein |
 | „Zu viele Fehlversuche“ | 5 falsche Codes | 15 Minuten warten; bei Verdacht das Protokoll prüfen (`vault.unlock`, abgelehnt) |
 | Alle haben ihr Vault-TOTP verloren | niemand kann zurücksetzen | in der Datenbank als `postgres`: `DELETE FROM werkbank.vault_totp;` (im Betriebsbuch vermerken, ISB informieren) |
-| Backup meldet `partial` | OpenBao war beim Backup versiegelt | entsperren, `sudo werkbank-ctl ./scripts/backup.sh` erneut |
+| Backup meldet `partial` | OpenBao war beim Backup versiegelt oder das Backend lief nicht (dann fehlt das hochgeladene Zertifikat) | entsperren bzw. Backend starten, `sudo werkbank-ctl ./scripts/backup.sh` erneut |
 
 **Uptime, Agenten und Härtung**
 
@@ -672,3 +676,4 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 | 2.3 | Dezember 2026 | Kapazität neu hergeleitet: Container-Limits, Platzbedarf der Aufzeichnungen in den Sicherungen, empfohlene Ausstattung aller Server |
 | 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
 | 2.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: alle Befehle auf Podman und `werkbank-ctl` umgestellt (statt `docker compose`), Routinen nach Intervall geordnet, Sicherung im Bastion-Cluster über die VM (das App-Backup funktioniert dort nicht), Inhalt des App-Backups berichtigt (TLS-Zertifikat ist nicht enthalten), Wiederanlauf ohne veraltete Schrittnummern, Menüpfade auf *Sicherheit* und *Remote Access* berichtigt, Backup-Warnung ab 30 Stunden, Umschaltzeit im Cluster als noch zu messen gekennzeichnet. Menüpunkt *Bastion* statt *Infrastruktur* |
+| 2.6 | Dezember 2026 | App-Backup und Restore mit TLS-Zertifikat; tägliche Rotation des OpenBao-Audit-Logs (`werkbank-bao-audit.timer`); im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst |

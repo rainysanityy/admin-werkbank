@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.7"
+version: "2.8"
 date: "Dezember 2026"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personal- bzw. Betriebsrat"
@@ -330,6 +330,7 @@ Vor der Einführung ist deshalb der Personal- bzw. Betriebsrat zu beteiligen (§
 | Dokumentation: Überprüfungen | solange die Seite besteht | mit der Seite |
 | Gelöschte Konten | sofort in Keycloak und in den persönlichen Daten der Werkbank (Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge, Zuordnungen, Personenliste); aus offenen Aufgaben wird die Person ausgetragen, erledigte Aufgaben behalten den Namen | beim Löschen |
 | Backups (Einzelserver) | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
+| OpenBao-Audit-Log | 365 Tage (`RETENTION_AUDIT_DAYS`) | tägliche Rotation (`werkbank-bao-audit.timer`) |
 | Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff nur für Admins mit SSH-Zugang zum Log-Server; jede Suche wird protokolliert | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
 
 Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines Kontos bis zu ihren Fristen bestehen (Nachweis).
@@ -340,7 +341,7 @@ Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines
 |---|---|---|
 | Server, Netze, Vault-Einträge, Adressliste | Lebenszyklus des Systems bzw. Postfachs | Admins; jährliche Durchsicht |
 | Lager: Ausgabe an Personen | solange das Gerät ausgegeben ist. Name, Konto und Ticket am Gerät werden bei jeder anderen Buchung entfernt. Im **Lagerjournal** bleibt die Buchung bis zur Löschung des Systems (revisionssicher) | bei Austritt Geräte zurücknehmen; der Reiter *Personen* zeigt gesperrte und gelöschte Konten mit Geräten |
-| Übernahmeprotokolle mit Unterschrift | unveränderlich, solange das Gerät im Bestand ist; danach Löschung bei der jährlichen Durchsicht. Gespeichert wird nur das Bild der Unterschrift, keine biometrischen Schreibdaten wie Druck oder Geschwindigkeit | Betrieb (Datenbank; die Anwendung kann sie nur anlegen und lesen); Zugriff nur mit Freigabe *Lager* |
+| Übernahmeprotokolle mit Unterschrift | unveränderlich, solange das Gerät im Bestand ist; danach Löschung bei der jährlichen Durchsicht. Gespeichert wird nur das Bild der Unterschrift, keine biometrischen Schreibdaten wie Druck oder Geschwindigkeit | Betrieb (Datenbank; die Anwendung kann sie nur anlegen und lesen); Zugriff nur mit Freigabe *Lager*, jeder Abruf steht im Protokoll |
 | Aufgaben, wiederkehrende Aufgaben | bis zur Löschung; erledigte Aufgaben bleiben zur Nachvollziehbarkeit | Admins; jährliche Durchsicht |
 | Besprechungen | nach Aktenplan | anlegende Person oder Admins; jährliche Durchsicht |
 | Onboarding | bis ein Jahr nach Abschluss | Admins (*Onboarding intern → Abgeschlossen*) |
@@ -351,7 +352,6 @@ Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines
 | Meine Links, eigene Einstellungen | bis zur Löschung durch die Person oder mit dem Konto | die Person selbst; bei Entzug des Zugangs auf Antrag |
 | Vault-TOTP einer Admin-Person | bis zum Zurücksetzen oder Löschen des Kontos | Admins (*TOTP-Zugänge*) |
 | Personenliste | mit dem Konto gelöscht; Einträge von Personen ohne Zugang werden bei der halbjährlichen Prüfung entfernt | Betrieb (Datenbank) |
-| OpenBao-Audit-Log | 365 Tage | Betrieb (Betriebskonzept); kein automatischer Löschlauf |
 | Container-Protokolle | im Journal des Dienstkontos | Rotation durch journald |
 
 # Betroffenenrechte
@@ -448,3 +448,4 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 | 2.5 | Dezember 2026 | Fehlzeiten für die Terminbuchung im Service-Portal (nur Tage, ohne Art oder Grund) |
 | 2.6 | Dezember 2026 | Honeypot: Bewertung mit Notiz, Umfeld aus vorhandenen Anmeldedaten, CSV, einstellbare Aufbewahrung |
 | 2.7 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Zwecke auf Z1–Z8 erweitert, Datenkategorien nach Bereichen gegliedert, eigenes Kapitel für Verarbeitungen mit besonderem Schutzbedarf, Empfänger um Abteilungsleitung und Extern berichtigt, Statuswechsel der Uptime mindestens 365 Tage (statt 90), Zuordnung zu Dienststellen als Datenkategorie (wirkt im Vault weiter), Schwellwertanalyse um Aufzeichnungen und Anmeldeereignisse ergänzt und Ergebnis offen formuliert, Hinweis nach Art. 13 um Aufzeichnungen und Anmeldeereignisse ergänzt, Hinweis zur Auftragsverarbeitung bei der Rolle Extern. Aufgaben mit mehreren Zuständigen und Anzeige der Anwesenheit in den Aufgaben (nur mit Freigabe der Seite *Anwesenheit & Vertretung*) |
+| 2.8 | Dezember 2026 | OpenBao-Audit-Log wird automatisch nach Frist gelöscht; Abruf von Übernahmeprotokollen mit Unterschrift steht im Protokoll |

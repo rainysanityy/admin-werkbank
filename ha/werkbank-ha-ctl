@@ -92,12 +92,12 @@ status)
     for s in etcd-werkbank patroni-werkbank keepalived werkbank-ha-waechter; do
       if systemctl is-active -q "$s"; then ok "$s aktiv"; else bad "$s $(systemctl is-active "$s" 2>/dev/null || true)"; fi
     done
-    echo "OpenBao (Tresor):"
+    echo "OpenBao (Vault):"
     b="$(bao_status)"
     if [[ -z "$b" ]]; then bad "nicht erreichbar"
     elif [[ "$(jq -r .sealed <<<"$b")" == true ]]; then
       if [[ "$(jq -r .initialized <<<"$b")" == false ]]; then info "noch nicht eingerichtet (Vault-Seite → OpenBao einrichten, oder umzug-import)"
-      else bad "VERSIEGELT – entsperren: sudo werkbank-ha entsperren (sonst kann dieser Knoten den Tresor nicht übernehmen)"; fi
+      else bad "VERSIEGELT – entsperren: sudo werkbank-ha entsperren (sonst kann dieser Knoten den Vault nicht übernehmen)"; fi
     else ok "entsperrt, $(jq -r 'if .is_self then "aktiv" else "bereit (aktiv: \(.leader_address // "?"))" end' <<<"$b" 2>/dev/null || echo bereit)"; fi
     if [[ -n "${VIP:-}" ]] && grep -qw "inet ${VIP}" <<<"$(ip -4 -o addr show)"; then ok "gemeinsame Adresse ${VIP} liegt HIER"
     else info "gemeinsame Adresse ${VIP:-–} liegt beim Partner"; fi
@@ -189,7 +189,7 @@ paket)
   install -d -m 0700 "${tmp}/geheim"
   if [[ "$rolle" == knoten2 ]]; then
     for f in db-postgres db-replikation db-rewind db-openbao patroni-api etcd-token; do cp -p "${G}/${f}" "${tmp}/geheim/"; done
-    # Werkbank: alle Secrets (gleiche Schlüssel für Tresor, Protokoll, Tokens, OpenBao-Zugang) und das Zertifikat
+    # Werkbank: alle Secrets (gleiche Schlüssel für Vault, Protokoll, Tokens, OpenBao-Zugang) und das Zertifikat
     install -d -m 0700 "${tmp}/app"
     tar -C "$APP_DIR" -cf - secrets proxy/certs | tar -C "${tmp}/app" -xf -
     rm -f "${tmp}/app/secrets/openbao/config-ha.hcl"   # schreibt knoten2 selbst (eigene Adressen)
@@ -216,13 +216,13 @@ umzug-import)
   tmp="$(mktemp -d /var/lib/pgsql/werkbank/umzug.XXXX)"; trap 'rm -rf "$tmp"' EXIT; chmod 0711 "$tmp"
   tar -xf "$src" -C "$tmp" --no-same-owner
   for f in werkbank.dump secrets.tar; do [[ -s "${tmp}/${f}" ]] || die "${f} fehlt im Umzugspaket"; done
-  echo "ACHTUNG: Datenbank und Tresor der Werkbank in diesem Cluster werden durch den Stand aus ${src} ERSETZT."
+  echo "ACHTUNG: Datenbank und Vault der Werkbank in diesem Cluster werden durch den Stand aus ${src} ERSETZT."
   echo "Der Partnerknoten (falls schon eingerichtet) sollte dafür in Wartung sein: dort sudo werkbank-ha wartung-start"
   bestaetigen "Umzug einspielen"
   touch "${RUN}/pause"
   wb quadlet-ctl stop "${APP_SVCS[@]}" openbao >/dev/null 2>&1 || true
   info "Werkbank und OpenBao hier gestoppt"
-  # 1. Secrets: Schlüssel und Tokens der alten Werkbank (Tresor-, Protokoll-Schlüssel, Gateways, Keycloak, OpenBao-Zugang)
+  # 1. Secrets: Schlüssel und Tokens der alten Werkbank (Vault-, Protokoll-Schlüssel, Gateways, Keycloak, OpenBao-Zugang)
   install -d -m 0700 "${tmp}/sec"; tar -xf "${tmp}/secrets.tar" -C "${tmp}/sec" --no-same-owner
   S="${APP_DIR}/secrets"
   for f in werkbank_vault_keys werkbank_audit_key werkbank_sshgw_token werkbank_rdpgw_token werkbank_kc_admin_secret; do

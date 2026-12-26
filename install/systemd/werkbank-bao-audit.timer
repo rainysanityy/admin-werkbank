@@ -1,0 +1,10 @@
+[Unit]
+Description=Tägliche Rotation des OpenBao-Audit-Logs der Admin-Werkbank
+
+[Timer]
+OnCalendar=*-*-* 00:20:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

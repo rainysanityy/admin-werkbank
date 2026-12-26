@@ -94,6 +94,10 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Glocke, Startseite, Lager, Zeichnu
     expect(h.body).toMatchObject({ signer_name: 'Erika Muster', direction: 'out', intact: true });
     expect(h.body.statement).toContain(`SN1-${tag}`);
     expect(h.body.signature.startsWith('data:image/png;base64,')).toBe(true);
+    // Der Abruf steht im Protokoll, ohne den Namen der Person
+    const seen = (await pool.query("SELECT details FROM audit_log WHERE action = 'stock.handover.view' AND entity_id = $1", [hid])).rows;
+    expect(seen).toHaveLength(1);
+    expect(seen[0].details).toEqual({ name: `Testgerät ${tag}`, serial: `SN1-${tag}` });
     // Protokolle sind unveränderlich
     await expect(pool.query('UPDATE stock_handovers SET signer_name = $2 WHERE id = $1', [hid, 'X'])).rejects.toThrow();
     // Prognose

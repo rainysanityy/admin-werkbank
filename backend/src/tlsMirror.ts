@@ -11,7 +11,7 @@ import type { VaultCrypto } from './vaultCrypto.js';
  *  - Beim Start gilt die Datenbank: weicht das Volume ab (Knoten war Kopie, Zertifikat wurde inzwischen getauscht),
  *    wird es aus der Datenbank geschrieben. Ohne Zeile in der Datenbank wird der Stand des Volumes übernommen.
  *  - Danach: ändert sich das Volume (Upload, Ausrollen, Entfernen, Zurückrollen), wird die Datenbank nachgezogen.
- * Der private Schlüssel liegt nur verschlüsselt in der Datenbank (Tresor-Verschlüsselung; ohne entsperrten Tresor
+ * Der private Schlüssel liegt nur verschlüsselt in der Datenbank (Vault-Verschlüsselung; ohne entsperrten Vault
  * wird nichts gespiegelt und es später erneut versucht).
  */
 const AAD_ID = 'ha-tls-spiegel';

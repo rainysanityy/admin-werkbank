@@ -321,7 +321,7 @@ function AccessReviews() {
     <>
       {!l.enabled ? (
         <div className="banner tone-warning" role="status"><Icon name="warning" />Die Nutzerverwaltung ist nicht eingerichtet (Client werkbank-admin-api). Ohne sie kann die Werkbank die Rollen nicht aus Keycloak lesen –
-          einrichten mit <span className="mono">install/keycloak-setup.sh</span> (WERKBANK_USER_ADMIN=1).</div>
+          einrichten auf dem Server mit <span className="mono">sudo /srv/werkbank/app/install/keycloak-setup.sh</span> und die Frage zur Nutzerverwaltung mit J bestätigen.</div>
       ) : null}
       <div className="row between wrap">
         <p className="body-m mt-0 mb-0">

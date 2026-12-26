@@ -617,7 +617,7 @@ function runDemo(t: Terminal, setPhase: (p: Phase) => void, setMsg: (m: string) 
       ['uptime', ' 11:52:04 up 12 days,  3:41,  1 user,  load average: 0.08, 0.11, 0.09\r\n'],
       ['systemctl --failed', '  UNIT LOAD ACTIVE SUB DESCRIPTION\r\n0 loaded units listed.\r\n'],
       ['sudo dnf check-update --security | tail -4', 'openssl-libs.x86_64          1:3.5.2-1.fc43        updates\r\nkernel.x86_64                6.17.4-300.fc43       updates\r\nkernel-core.x86_64           6.17.4-300.fc43       updates\r\n\x1b[2m3 Sicherheitsupdates verfügbar\x1b[0m\r\n'],
-      ['df -h /var', 'Dateisystem             Größe Benutzt Verf. Verw% Eingehängt auf\r\n/dev/mapper/fedora-var    40G     11G   29G   28% /var\r\n'],
+      ['df -h /var', 'Dateisystem             Größe Benutzt Verf. Verw% Eingehängt auf\r\n/dev/mapper/almalinux-var 40G     11G   29G   28% /var\r\n'],
     ];
     let i = 0;
     const next = () => {

@@ -19,7 +19,7 @@ function fakePool() {
   };
   return pool;
 }
-// Tresor-Attrappe: „verschlüsselt“ als JSON
+// Vault-Attrappe: „verschlüsselt“ als JSON
 const vault = {
   async seal(id: string, s: Record<string, string>) { return { keyId: id, iv: Buffer.alloc(12), tag: Buffer.alloc(16), data: Buffer.from(JSON.stringify(s)) }; },
   async unseal(id: string, s: { keyId: string; data: Buffer }) { expect(s.keyId).toBe(id); return JSON.parse(s.data.toString()) as Record<string, string>; },
@@ -63,7 +63,7 @@ describe('TlsMirror (Bastion-Cluster)', () => {
     expect(existsSync(join(b, 'meta.json'))).toBe(false);
   });
 
-  it('versucht es später erneut, wenn der Tresor nicht bereit ist', async () => {
+  it('versucht es später erneut, wenn der Vault nicht bereit ist', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tls-')); const pool = fakePool(); put(dir, 'AA');
     const sealed = { async seal() { throw new Error('sealed'); } } as unknown as VaultCrypto;
     const m = new TlsMirror({ pool: pool as never, dir, vault: sealed, log });
