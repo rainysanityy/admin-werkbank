@@ -15,7 +15,7 @@
     "start": "node dist/gateway.js"
   },
   "dependencies": {
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
