@@ -94,7 +94,6 @@ const columnsBody = z.object({
     wip_limit: z.number().int().min(1).max(99).nullable().default(null),
   })).min(TASK_STATUS.length).max(12),
 });
-export const MAX_COLUMNS = 12;
 
 export interface TaskColumn { id: string; name: string; status: TaskStatus; wip_limit: number | null; sort_order: number }
 

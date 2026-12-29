@@ -7,7 +7,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, ApiError, DEMO } from '../api/client';
+import { api, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { RemoteTabs } from '../components/RemoteAccess';
@@ -599,8 +599,6 @@ export function SshStart() {
     </>
   );
 }
-
-export const sshErrorText = (e: unknown) => (e instanceof ApiError ? e.message : 'Fehler');
 
 /* ---------------------------------------------------------------- Demo (ohne Gateway) */
 let demoAnswer: ((ok: boolean) => void) | null = null;

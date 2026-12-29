@@ -86,7 +86,6 @@ let MW: (MaintenanceInput & { id: string; created_by: string; created_at: string
     public: true, announce_hours: 168, created_by: 'tadmin', created_at: ago(60 * 24 * 20), updated_by: null, updated_at: ago(60 * 24 * 20), cancelled_at: null },
 ];
 const mwState = (w: (typeof MW)[number]): MaintenanceWindow['state'] => w.cancelled_at ? 'cancelled' : Date.parse(w.ends_at) <= Date.now() ? 'done' : Date.parse(w.starts_at) <= Date.now() ? 'active' : 'planned';
-export const demoMaintActive = (monitorId: string) => MW.some((w) => mwState(w) === 'active' && (w.all_monitors || w.monitor_ids.includes(monitorId)));
 export function demoPublicMaintenances(publicNames: Map<string, string>): PublicMaintenance[] {
   return MW.filter((w) => w.public && !w.cancelled_at && Date.parse(w.ends_at) > Date.now() && Date.parse(w.starts_at) - w.announce_hours * 3600_000 <= Date.now())
     .map((w) => ({ title: w.title, description: w.description, startsAt: w.starts_at, endsAt: w.ends_at, active: mwState(w) === 'active', allServices: w.all_monitors,

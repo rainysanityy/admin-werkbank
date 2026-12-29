@@ -48,7 +48,6 @@ export const ROLE_PREFIXES: Record<'uhd' | 'lead' | 'extern', string[]> = {
   // (interne Admin-Adressen). Seiten nur, wenn ein Admin sie unter Einstellungen → Rollen freigibt.
   extern: COMMON_PREFIXES.filter((p) => !p.startsWith('/api/team-links')),
 };
-export const UHD_PREFIXES = ROLE_PREFIXES.uhd;
 export function roleAllowed(role: 'uhd' | 'lead' | 'extern', url: string): boolean {
   const path = url.split('?')[0]!;
   return ROLE_PREFIXES[role].some((p) => path === p || (p.endsWith('/') && path.startsWith(p)));

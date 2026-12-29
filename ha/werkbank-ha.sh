@@ -92,12 +92,6 @@ NO_PROXY="localhost,127.0.0.1,${HA_KNOTEN1_IP},${HA_KNOTEN2_IP},${HA_ZEUGE_IP}${
 export NO_PROXY no_proxy="$NO_PROXY"
 if [[ -n "$PROXY_URL" ]]; then export http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL"; fi
 
-as_wb() {
-  local uid; uid="$(id -u "$WB_USER")"
-  runuser -u "$WB_USER" -- env -i HOME="$(getent passwd "$WB_USER" | cut -d: -f6)" USER="$WB_USER" \
-    PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin XDG_RUNTIME_DIR="/run/user/${uid}" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" "$@"
-}
 
 # -----------------------------------------------------------------------------------------------
 # Paket von knoten1 übernehmen (knoten2: Cluster-Schlüssel + alle Secrets der Werkbank; zeuge: nur etcd)

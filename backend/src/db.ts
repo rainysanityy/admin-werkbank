@@ -1,7 +1,6 @@
 import pg from 'pg';
 import type { AppConfig } from './config.js';
 
-export type Db = pg.Pool;
 export type DbClient = pg.PoolClient | pg.Pool;
 
 export function createPool(cfg: AppConfig): pg.Pool {

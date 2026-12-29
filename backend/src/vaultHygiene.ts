@@ -35,9 +35,6 @@ export async function hygieneKey(pool: pg.Pool, crypto: VaultCrypto): Promise<Bu
   return k;
 }
 
-/** Nur für Tests: Schlüssel-Cache leeren */
-export const resetHygieneKeyCache = (): void => { cached = null; };
-
 export const passwordHmac = (key: Buffer, password: string): Buffer => createHmac('sha256', key).update(password, 'utf8').digest();
 
 /** HMAC für ein Kennwort; leere Kennwörter bekommen keinen (sie wären sonst alle „gleich“). */

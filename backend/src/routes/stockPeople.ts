@@ -66,7 +66,6 @@ class AccountCache {
     }
     return out;
   }
-  forget(sub: string): void { this.map.delete(sub); }
 }
 
 /** Was eine Person gerade hat: Geräte (ausgegeben) und Transponder (ausgegeben oder als verloren gemeldet). $1 = Dienststellen */

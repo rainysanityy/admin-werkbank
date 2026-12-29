@@ -30,10 +30,6 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
   return runtimeConfig;
 }
 
-export function getRuntimeConfig(): RuntimeConfig | null {
-  return runtimeConfig;
-}
-
 /**
  * OIDC Authorization Code Flow mit PKCE (S256).
  * Tokens werden ausschließlich im Speicher gehalten (kein localStorage → geringere XSS-Exfiltrationsfläche).
