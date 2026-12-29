@@ -62,9 +62,6 @@
 .pick-list input { width: 18px; height: 18px; accent-color: var(--md-sys-color-primary); }
 .code-out { font-family: var(--md-ref-typeface-mono); font-size: 13px; white-space: pre; overflow-x: auto; padding: 16px; margin: 0;
   border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-high); }
-.perm-grid { display: grid; grid-template-columns: auto repeat(3, 72px); gap: 6px 12px; align-items: center; justify-items: center; }
-.perm-grid > :first-child, .perm-grid .rowlabel { justify-self: start; }
-.perm-grid input { width: 20px; height: 20px; accent-color: var(--md-sys-color-primary); }
 table.data td.mono, table.data td .mono { white-space: nowrap; }
 table.data tr.clickable { cursor: pointer; }
 table.data tr.clickable:hover td { background: var(--md-sys-color-surface-container); }
@@ -146,7 +143,6 @@ table.data td.actions { text-align: right; white-space: nowrap; }
 .share-result .row .secret { min-width: 0; }
 .dialog .share-row { display: flex; grid-template-columns: none; padding: 12px 4px; }
 .share-row > .btn { flex: none; }
-.deploy-select { width: auto; min-height: 36px; padding: 4px 12px; }
 
 /* Startseite */
 .kpi-link { text-decoration: none; color: inherit; transition: transform .15s ease, border-radius .15s ease; }
@@ -484,7 +480,6 @@ dialog.dialog.dialog-wide { max-width: min(1040px, 96vw); }
   .task-kpis .kpi .label { font-size: 11px; line-height: 14px; }
   .task-toolbar .select { flex: 1 1 140px; min-width: 0; }
 }
-.btn.fab-mobile { position: fixed; width: 56px; height: 56px; padding: 0; border-radius: 18px; box-shadow: var(--md-sys-elevation-3); }
 
 /* Protokoll: Hashkette */
 .chain-panel { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
@@ -914,7 +909,6 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .wb-icongrid .icon-btn.selected { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 @media (max-width: 720px) { .wb-iconpicker { left: 0; top: 64px; width: 100%; max-height: calc(100% - 64px); } }
 
-
 /* SSH-Startseite */
 .ssh-recent { margin-bottom: 22px; }
 .ssh-recent-row { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -1010,7 +1004,6 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .sk-text { position: absolute; width: 260px; height: 36px; padding: 4px 8px; }
 .sk-hint { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none; color: #8a8a8a; }
 .sk-boards { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; }
-.rte-content img[data-sketch] { background: #fff; border-radius: 6px; }
 /* ---------------------------------------------------------------- Onboarding */
 .onb-role-admin { --onb-accent: var(--md-sys-color-primary); --onb-soft: var(--md-sys-color-primary-container); --onb-on-soft: var(--md-sys-color-on-primary-container); }
 .onb-role-uhd { --onb-accent: var(--md-ext-color-success); --onb-soft: var(--md-ext-color-success-container); --onb-on-soft: var(--md-ext-color-on-success-container); }
@@ -1107,7 +1100,6 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 /* Vault versiegeln */
 .btn.danger-outline { border: 1px solid var(--md-sys-color-error); --btn-fg: var(--md-sys-color-error); }
 .seal-effects { margin: 6px 0; padding-left: 20px; }
-.seal-cmd { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--md-sys-color-surface-container-highest); white-space: pre-wrap; }
 .seal-form .totp-code { max-width: 12ch; }
 .app-sealed-banner { margin: 0 0 12px; }
 .lock-card form.stack { width: 100%; }

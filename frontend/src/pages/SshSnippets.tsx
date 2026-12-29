@@ -19,8 +19,6 @@ import { AUTO_VARS, autoValues, cleanVar, fillVars, placeholders } from '../util
 
 type Chain = 'and' | 'seq';
 export const compileSteps = (steps: Pick<SshSnippetStep, 'cmd'>[], chain: Chain) => steps.map((s) => s.cmd.trim()).filter(Boolean).join(chain === 'and' ? ' && ' : '; ');
-/** Eingabe für das Terminal: fertige Zeile, bei „ausführen“ mit Enter */
-export const snippetInput = (s: Pick<SshSnippet, 'command' | 'run'>) => s.command.replace(/\r?\n/g, ' ') + (s.run ? '\r' : '');
 const needsCheck = (st: SshSnippetStep) => st.confirm || isRiskyCommand(st.cmd);
 const CHAIN_LABEL: Record<Chain, string> = { and: 'mit && verbunden: bei einem Fehler stoppen', seq: 'mit ; verbunden: immer weiter' };
 const PANEL_KEY = 'wb-ssh-snippet-panel';

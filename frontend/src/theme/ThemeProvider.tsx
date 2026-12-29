@@ -2,12 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import prismPalette from './prism-palette.json';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-/** Ein Stil („prism“, prism.css). Frühere Stile (Material 3, Nothing, Omarchy) sind entfallen –
- *  gespeicherte Einträge werden ignoriert. */
-const PREFS_VERSION = 4;
 
 interface PaletteColors {
-  label: string;
   bg: string; lowest: string; low: string; container: string; high: string; highest: string;
   fg: string; fgVariant: string; outline: string; outlineVariant: string; onPrimary: string;
   primary: string; secondary: string; tertiary: string; error: string; success: string; warning: string;
@@ -36,7 +32,7 @@ function readPrefs(): Partial<Pick<ThemeState, 'mode'>> {
 
 function writePrefs(p: { mode: ThemeMode }) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...p, v: PREFS_VERSION }));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
   } catch {
     /* Speicher nicht verfügbar – Einstellungen gelten nur für die Sitzung */
   }
