@@ -104,7 +104,7 @@ function ThemeToggle() {
 
 function UserMenu() {
   const { me } = useAuth();
-  const { mode, setMode } = useTheme();
+  const { mode, setMode, blur, setBlur } = useTheme();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -137,6 +137,10 @@ function UserMenu() {
                 </button>
               ))}
             </div>
+            <label className="row between blur-switch">
+              <span className="body-m">Blur-Effekt</span>
+              <input type="checkbox" role="switch" className="switch" checked={blur} onChange={(e) => setBlur(e.target.checked)} />
+            </label>
           </div>
           <hr />
           {DEMO ? null : (

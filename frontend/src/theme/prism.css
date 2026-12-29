@@ -178,3 +178,75 @@
 }
 
 :root[data-look='prism'] .viz { border-radius: 18px; }
+
+/* ---------------- Blur-Effekt (im Benutzermenü abschaltbar: <html data-blur="on">) ----------------
+   Durchscheinende Flächen über einem leichten Farbverlauf. Ohne data-blur gilt nichts davon.
+   Weichgezeichnet wird nur, worunter sich Inhalt bewegt oder liegt (Kopfleiste, Menüs, Fenster, klebende Leisten): Karten liegen auf dem
+   Verlauf, dort sähe backdrop-filter genauso aus und kostete ohne Grafikkarte (VDI/RDP) viel Rechenzeit.
+   Gleiche Werte wie im Service-Portal. */
+@supports (backdrop-filter: blur(1px)) {
+  :root[data-look='prism'][data-blur='on'] {
+    --blur-card: rgb(255 255 255 / .62);
+    --blur-pane: rgb(255 255 255 / .72);
+    --blur-bar: rgb(250 250 251 / .7);
+    --blur-strip: rgb(248 248 252 / .97);
+    --blur-side: rgb(255 255 255 / .38);
+    --blur-filter: blur(24px) saturate(1.7);
+    --blur-wash:
+      radial-gradient(60vw 65vh at 0% 0%, rgb(99 102 241 / .26), transparent 72%),
+      radial-gradient(55vw 60vh at 100% 6%, rgb(168 85 247 / .17), transparent 72%),
+      radial-gradient(60vw 60vh at 78% 100%, rgb(56 149 255 / .18), transparent 72%),
+      radial-gradient(45vw 50vh at 8% 100%, rgb(45 190 200 / .15), transparent 72%);
+    --prism-card: var(--blur-card);
+    --prism-line: rgb(20 20 60 / .1);
+  }
+  :root[data-look='prism'][data-blur='on'][data-theme='dark'] {
+    --blur-card: rgb(30 30 40 / .56);
+    --blur-pane: rgb(26 26 36 / .66);
+    --blur-bar: rgb(9 9 12 / .62);
+    --blur-strip: rgb(23 23 32 / .97);
+    --blur-side: rgb(18 18 26 / .42);
+    --blur-wash:
+      radial-gradient(60vw 65vh at 0% 0%, rgb(79 70 229 / .34), transparent 72%),
+      radial-gradient(55vw 60vh at 100% 6%, rgb(147 51 234 / .22), transparent 72%),
+      radial-gradient(60vw 60vh at 78% 100%, rgb(29 78 216 / .24), transparent 72%),
+      radial-gradient(45vw 50vh at 8% 100%, rgb(13 148 136 / .18), transparent 72%);
+    --prism-line: rgb(255 255 255 / .1);
+  }
+  :root[data-look='prism'][data-blur='on'] body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--blur-wash); pointer-events: none; }
+  :root[data-look='prism'][data-blur='on'] .nav-rail { background: var(--blur-side); }
+  :root[data-look='prism'][data-blur='on'] :is(.card.filled, .segmented, table.data th) { background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 50%, transparent); }
+  :root[data-look='prism'][data-blur='on'] .segmented button[aria-pressed='true']::before { background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 88%, transparent); }
+  :root[data-look='prism'][data-blur='on'][data-theme='dark'] .segmented button[aria-pressed='true']::before { background: rgb(255 255 255 / .12); }
+
+  /* Leisten: der Inhalt läuft weichgezeichnet darunter durch. Der Filter sitzt in ::before, sonst könnten die Menüs in der
+     Kopfleiste nicht selbst weichzeichnen (verschachtelter backdrop-filter sieht nur die Leiste). */
+  :root[data-look='prism'][data-blur='on'] .top-bar { background: none; backdrop-filter: none; }
+  :root[data-look='prism'][data-blur='on'] .top-bar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--blur-bar); backdrop-filter: var(--blur-filter); }
+  :root[data-look='prism'][data-blur='on'] .nav-bar { background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent); backdrop-filter: var(--blur-filter); }
+
+  /* Menüs, Fenster, Auswahllisten */
+  :root[data-look='prism'][data-blur='on'] :is(.menu-pop, dialog.dialog, .rte-pop, .person-list, .wb-iconpicker) { background: var(--blur-pane); backdrop-filter: blur(32px) saturate(1.8); }
+  /* Zahlen über Säulen: fast deckend, sonst schwer lesbar */
+  :root[data-look='prism'][data-blur='on'] .viz-tip { background: var(--blur-strip); color: var(--md-sys-color-on-surface); }
+  :root[data-look='prism'][data-blur='on'] dialog.dialog::backdrop { background: rgb(15 15 40 / .22); backdrop-filter: blur(8px); }
+  :root[data-look='prism'][data-blur='on'][data-theme='dark'] dialog.dialog::backdrop { background: rgb(0 0 0 / .45); }
+  /* Titel- und Knopfzeile bleiben fast deckend: darunter läuft der Text des Fensters durch */
+  :root[data-look='prism'][data-blur='on'] :is(.dialog-head, dialog.dialog .dialog-actions) { background: var(--blur-strip); }
+  :root[data-look='prism'][data-blur='on'] .snackbar:not(.error) { background: color-mix(in srgb, var(--md-sys-color-inverse-surface) 80%, transparent); backdrop-filter: var(--blur-filter); }
+  /* Kacheln und Spalten, die ihre Farbe nicht von .card nehmen */
+  :root[data-look='prism'][data-blur='on'] :is(.link-tile, .task-card, .mt-card, .onb-card, .onb-step:not(.done), .tl-scroll, .tc-grid-wrap, .ssh-quick:not(:hover, :focus-visible)) { background: var(--blur-card); }
+  :root[data-look='prism'][data-blur='on'] :is(.kanban-head, .kanban-cell:not(.wip-over, .drop-target)) { background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 50%, transparent); }
+  :root[data-look='prism'][data-blur='on'] table.data tr.clickable:hover td { background: var(--prism-hover); }
+  /* Feststehende Spalten und Köpfe bleiben fast deckend: darunter laufen Balken und Zellen durch */
+  :root[data-look='prism'][data-blur='on'] .users-table { --users-row: var(--blur-strip); }
+  :root[data-look='prism'][data-blur='on'] :is(.tl-head, .tl-head .tl-label, .tl-row:not(.tl-project) > .tl-label, .tc-grid .tc-name, .rte-toolbar) { background: var(--blur-strip); }
+  /* Klebende Leisten am unteren Rand */
+  :root[data-look='prism'][data-blur='on'] :is(.sp-actions, .sticky-actions, .nhs-footer) { background: var(--blur-pane); backdrop-filter: var(--blur-filter); }
+
+  /* Terminal und RDP: das Bild ändert sich laufend, jeder Filter darüber würde bei jeder Änderung neu gerechnet. Dort deckend statt weichgezeichnet. */
+  :root[data-look='prism'][data-blur='on']:has(:is(.ssh-page, .rdp-page, .ssh-multi-grid)) { --blur-bar: var(--blur-strip); --blur-pane: var(--blur-strip); --blur-filter: none; }
+  :root[data-look='prism'][data-blur='on']:has(:is(.ssh-page, .rdp-page, .ssh-multi-grid)) :is(.menu-pop, dialog.dialog, .rte-pop, .person-list, .snackbar:not(.error), .success), :root[data-look='prism'][data-blur='on']:has(:is(.ssh-page, .rdp-page, .ssh-multi-grid)) dialog.dialog::backdrop { backdrop-filter: none; }
+  @media (forced-colors: active) { :root[data-look='prism'][data-blur='on'] body::before { display: none; } }
+  @media print { :root[data-look='prism'][data-blur='on'] body::before { display: none; } }
+}

@@ -14,25 +14,29 @@ interface ThemeState {
   mode: ThemeMode;
   resolved: 'light' | 'dark';
   setMode: (m: ThemeMode) => void;
+  /** Durchscheinende, weichgezeichnete Flächen (prism.css, data-blur) */
+  blur: boolean;
+  setBlur: (on: boolean) => void;
 }
 
 const ThemeCtx = createContext<ThemeState | null>(null);
 const STORAGE_KEY = 'srp.theme.v1';
 
-function readPrefs(): Partial<Pick<ThemeState, 'mode'>> {
+function readPrefs(): Partial<Pick<ThemeState, 'mode' | 'blur'>> {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const p = JSON.parse(raw) as Record<string, unknown>;
     return {
       mode: p['mode'] === 'light' || p['mode'] === 'dark' || p['mode'] === 'system' ? p['mode'] : undefined,
+      blur: typeof p['blur'] === 'boolean' ? p['blur'] : undefined,
     };
   } catch {
     return {};
   }
 }
 
-function writePrefs(p: { mode: ThemeMode }) {
+function writePrefs(p: { mode: ThemeMode; blur?: boolean }) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
   } catch {
@@ -84,6 +88,9 @@ function applyColors(p: PaletteColors, dark: boolean) {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(readPrefs, []);
   const [mode, setModeState] = useState<ThemeMode>(initial.mode ?? 'system');
+  // Ohne eigene Wahl eingeschaltet, außer das Betriebssystem ist auf weniger Transparenz gestellt
+  const [ownBlur, setBlur] = useState(initial.blur);
+  const blur = ownBlur ?? !window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   useEffect(() => {
@@ -100,12 +107,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.dataset['theme'] = resolved;
     root.dataset['look'] = 'prism';
+    if (blur) root.dataset['blur'] = 'on'; else delete root.dataset['blur'];
     applyColors(resolved === 'dark' ? PRISM.dark : PRISM.light, resolved === 'dark');
     const meta = document.querySelector('meta[name="theme-color"]') ?? document.head.appendChild(document.createElement('meta'));
     meta.setAttribute('name', 'theme-color');
     meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-surface').trim());
-    writePrefs({ mode });
-  }, [resolved, mode]);
+    writePrefs({ mode, blur: ownBlur });
+  }, [resolved, mode, blur, ownBlur]);
 
   // Wechselt dabei Hell und Dunkel, öffnet sich das neue Bild kreisförmig von der angetippten Stelle aus
   const setMode = useCallback((m: ThemeMode) => {
@@ -114,8 +122,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolved, systemDark]);
 
   const value = useMemo(
-    () => ({ mode, resolved, setMode }),
-    [mode, resolved, setMode],
+    () => ({ mode, resolved, setMode, blur, setBlur }),
+    [mode, resolved, setMode, blur],
   );
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }

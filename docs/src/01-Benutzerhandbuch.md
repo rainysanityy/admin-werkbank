@@ -92,6 +92,8 @@ Abmelden über das Kürzel oben rechts. Nach Ablauf der Sitzung in Keycloak ist 
 
 Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der Knopf mit dem Sonnensymbol die Darstellung um: *Hell*, *Dunkel* oder *System* (folgt dem Betriebssystem).
 
+Karten, Leisten, Menüs und Fenster sind leicht durchscheinend, Inhalte dahinter erscheinen weichgezeichnet. Mögen Sie das nicht oder reagiert die Werkbank auf Ihrem Rechner träge, schalten Sie im Benutzermenü (Initialen oben rechts) den **Blur-Effekt** aus. Alle Flächen sind dann einfarbig, sonst ändert sich nichts. Ihre Wahl wird in Ihrem Browser gespeichert. Ist in Ihrem Betriebssystem *Transparenz reduzieren* eingestellt, ist der Effekt von Anfang an aus. In Terminal und RDP wird nichts weichgezeichnet, damit die Sitzung flüssig bleibt.
+
 ![Uptime-Übersicht im dunklen Modus](../screenshots/02-uptime-dunkel.png)
 
 ## Suche (Strg+K)
