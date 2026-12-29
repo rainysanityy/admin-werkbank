@@ -472,7 +472,8 @@ function DocView({ id }: { id: string }) {
   const toc = heads.filter((h) => h.level <= 3);
 
   const setStatus = async (status: DocStatus) => {
-    try { await api.post(`/api/docs/${id}/status`, { status }); snack(status === 'freigegeben' ? `Version ${d?.version} freigegeben` : `Status: ${STATUS[status].label}`); doc.reload(); } catch (e) { setErr(e); }
+    try { await api.post(`/api/docs/${id}/status`, { status }); snack(status === 'freigegeben' ? `Version ${d?.version} freigegeben` : `Status: ${STATUS[status].label}`,
+      status === 'freigegeben' && { title: 'Freigegeben', sub: `${d?.title}, Version ${d?.version}` }); doc.reload(); } catch (e) { setErr(e); }
   };
   const remove = async () => {
     if (!d || !window.confirm(`„${d.title}“ mit allen ${d.versions.length} Versionen endgültig löschen?`)) return;

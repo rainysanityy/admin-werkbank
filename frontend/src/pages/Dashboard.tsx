@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import type { Dashboard as DashboardData, MaintenanceWindow, MonitorListItem } from '../api/types';
 import { HeartbeatBar } from '../components/charts';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, StatusDot, useApi } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, fmtPct, fmtRelative, KIND_LABEL, STATUS_LABEL } from '../util/format';
 import { MonitorForm } from './MonitorForm';
@@ -84,10 +85,10 @@ export default function Dashboard() {
       <ErrorBanner error={error} />
 
       <div className="kpi-row">
-        <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value">{counts.up}</div><div className="label">Online</div></div></div>
-        <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value">{counts.warn}</div><div className="label">Warnung</div></div></div>
-        <div className="kpi tone-error"><Icon name="bolt" size={28} /><div><div className="value">{counts.down}</div><div className="label">Ausfall</div></div></div>
-        <div className="kpi tone-neutral"><Icon name="hourglass" size={28} /><div><div className="value">{counts.other}</div><div className="label">Pausiert / ausstehend</div></div></div>
+        <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value"><CountUp text={counts.up} /></div><div className="label">Online</div></div></div>
+        <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value"><CountUp text={counts.warn} /></div><div className="label">Warnung</div></div></div>
+        <div className="kpi tone-error"><Icon name="bolt" size={28} /><div><div className="value"><CountUp text={counts.down} /></div><div className="label">Ausfall</div></div></div>
+        <div className="kpi tone-neutral"><Icon name="hourglass" size={28} /><div><div className="value"><CountUp text={counts.other} /></div><div className="label">Pausiert / ausstehend</div></div></div>
       </div>
 
       <div className="split">
@@ -103,12 +104,14 @@ export default function Dashboard() {
                 : canEdit ? <button className="btn filled" onClick={() => setAdding(true)}><Icon name="add" size={20} /> Ersten Monitor anlegen</button> : null}
             </EmptyState>
           ) : null}
+          <Flip items=".mon-card, .mon-group" when={groups}>
           {groups.map(([group, items]) => (
             <div key={group}>
               <h2 className="title-m mon-group">{group} <span className="muted body-m">· {items.length}</span></h2>
               <div className="mon-grid">{items.map((m) => <MonitorCard key={m.id} m={m} showSite={showSite} />)}</div>
             </div>
           ))}
+          </Flip>
         </section>
 
         <aside className="stack sticky-side">

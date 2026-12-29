@@ -14,6 +14,7 @@ import type {
 } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
@@ -74,10 +75,10 @@ function HardeningAll() {
     <>
       <div className="kpi-row">
         <div className={`kpi ${withReport.some((h) => h.fail) ? 'tone-error' : 'tone-success'}`}><Icon name="shield_check" size={28} />
-          <div><div className="value">{avg === null ? '–' : `${avg} %`}</div><div className="label">im Mittel erfüllt</div></div></div>
-        <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value">{withReport.filter((h) => !h.fail && !h.warn).length}</div><div className="label">ohne Befund</div></div></div>
-        <div className="kpi tone-error"><Icon name="shield_x" size={28} /><div><div className="value">{withReport.filter((h) => h.fail).length}</div><div className="label">mit Abweichungen</div></div></div>
-        <div className="kpi tone-neutral"><Icon name="question" size={28} /><div><div className="value">{hosts.length - withReport.length}</div><div className="label">ohne Bericht</div></div></div>
+          <div><div className="value"><CountUp text={avg === null ? '–' : `${avg} %`} /></div><div className="label">im Mittel erfüllt</div></div></div>
+        <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value"><CountUp text={withReport.filter((h) => !h.fail && !h.warn).length} /></div><div className="label">ohne Befund</div></div></div>
+        <div className="kpi tone-error"><Icon name="shield_x" size={28} /><div><div className="value"><CountUp text={withReport.filter((h) => h.fail).length} /></div><div className="label">mit Abweichungen</div></div></div>
+        <div className="kpi tone-neutral"><Icon name="question" size={28} /><div><div className="value"><CountUp text={hosts.length - withReport.length} /></div><div className="label">ohne Bericht</div></div></div>
       </div>
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">Der Patch-Agent (ab Version 1.1) schickt stündlich den Bericht von <span className="mono">security-report.sh</span> mit. Server ohne Härtungsskript erscheinen „ohne Bericht“.</p>
@@ -145,11 +146,11 @@ function HostDetail({ id, onBack }: { id: string; onBack: () => void }) {
         <>
           <div className="kpi-row">
             <div className={`kpi ${s.fail ? 'tone-error' : s.warn ? 'tone-warning' : 'tone-success'}`}><Icon name={s.fail ? 'shield_x' : 'shield_check'} size={28} />
-              <div><div className="value">{s.score === null ? '–' : `${s.score} %`}</div><div className="label">Prüfungen erfüllt</div></div></div>
-            <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value">{s.pass}</div><div className="label">erfüllt</div></div></div>
-            <div className="kpi tone-error"><Icon name="close" size={28} /><div><div className="value">{s.fail}</div><div className="label">Abweichungen</div></div></div>
-            <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value">{s.warn}</div><div className="label">Hinweise</div></div></div>
-            <div className="kpi tone-tertiary"><Icon name="info" size={28} /><div><div className="value">{s.skip}</div><div className="label">nicht umgesetzt</div></div></div>
+              <div><div className="value"><CountUp text={s.score === null ? '–' : `${s.score} %`} /></div><div className="label">Prüfungen erfüllt</div></div></div>
+            <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value"><CountUp text={s.pass} /></div><div className="label">erfüllt</div></div></div>
+            <div className="kpi tone-error"><Icon name="close" size={28} /><div><div className="value"><CountUp text={s.fail} /></div><div className="label">Abweichungen</div></div></div>
+            <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value"><CountUp text={s.warn} /></div><div className="label">Hinweise</div></div></div>
+            <div className="kpi tone-tertiary"><Icon name="info" size={28} /><div><div className="value"><CountUp text={s.skip} /></div><div className="label">nicht umgesetzt</div></div></div>
           </div>
           <p className="body-m muted mt-0">Bericht vom {fmtDateTime(data.generated_at)} ({fmtRelative(data.generated_at)}), empfangen {fmtRelative(data.received_at)}
             {isStale(data.received_at) ? <span className="chip tone-warning chip-inline">veraltet</span> : null}</p>
@@ -240,9 +241,9 @@ function Logins() {
   return (
     <>
       <div className="kpi-row">
-        <div className={`kpi ${fails ? 'tone-error' : 'tone-success'}`}><Icon name="shield_x" size={28} /><div><div className="value">{fails}</div><div className="label">Fehlversuche</div></div></div>
-        <div className="kpi tone-success"><Icon name="enter" size={28} /><div><div className="value">{ev.filter((e) => e.kind === 'ssh_ok').length}</div><div className="label">SSH-Anmeldungen</div></div></div>
-        <div className={`kpi ${ev.some((e) => e.offHours) ? 'tone-warning' : 'tone-neutral'}`}><Icon name="clock_check" size={28} /><div><div className="value">{ev.filter((e) => e.offHours).length}</div><div className="label">außerhalb der Arbeitszeit</div></div></div>
+        <div className={`kpi ${fails ? 'tone-error' : 'tone-success'}`}><Icon name="shield_x" size={28} /><div><div className="value"><CountUp text={fails} /></div><div className="label">Fehlversuche</div></div></div>
+        <div className="kpi tone-success"><Icon name="enter" size={28} /><div><div className="value"><CountUp text={ev.filter((e) => e.kind === 'ssh_ok').length} /></div><div className="label">SSH-Anmeldungen</div></div></div>
+        <div className={`kpi ${ev.some((e) => e.offHours) ? 'tone-warning' : 'tone-neutral'}`}><Icon name="clock_check" size={28} /><div><div className="value"><CountUp text={ev.filter((e) => e.offHours).length} /></div><div className="label">außerhalb der Arbeitszeit</div></div></div>
       </div>
       <div className="wb-toolbar">
         <select className="select" value={host} onChange={(e) => set('host', e.target.value)} aria-label="Server">
@@ -389,7 +390,7 @@ function ReviewDetail({ id, onChanged }: { id: string; onChanged: () => void }) 
   };
   const complete = async () => {
     setErr(null);
-    try { await api.post(`/api/access-reviews/${id}/complete`); setConfirm(false); snack('Überprüfung abgeschlossen'); reload(); onChanged(); }
+    try { await api.post(`/api/access-reviews/${id}/complete`); setConfirm(false); snack('Überprüfung abgeschlossen', { title: 'Überprüfung abgeschlossen', big: true }); reload(); onChanged(); }
     catch (e) { setConfirm(false); setErr(e); }
   };
   return (

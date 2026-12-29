@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import type { HostItem, Subnet } from '../api/types';
 import { Meter } from '../components/charts';
 import { Icon } from '../components/Icon';
+import { Flip } from '../motion';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar, ReadOnlyNote } from '../components/ui';
 import { ENV_LABEL, HOST_KIND_LABEL } from '../util/format';
 import { RelatedTasks } from '../components/RelatedTasks';
@@ -149,7 +150,7 @@ function HostTable({ hosts, onEdit, showNet = true }: { hosts: HostItem[]; onEdi
     <div className="table-wrap">
       <table className="data">
         <thead><tr><th><span className="sr-only">Status</span></th><th>Hostname</th>{site ? <th>Dienststelle</th> : null}<th>IP-Adresse</th>{showNet ? <th>Netz / VLAN</th> : null}<th>Typ</th><th>Umgebung</th><th>Betriebssystem</th><th>Zweck</th><th>Verantwortlich</th></tr></thead>
-        <tbody>
+        <Flip as="tbody" items=":scope > tr">
           {hosts.map((h) => (
             <tr key={h.id} className="clickable" onClick={() => onEdit(h)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onEdit(h); }}>
               <td>{h.monitor_status ? <StatusDot status={h.monitor_status} /> : null}</td>
@@ -164,7 +165,7 @@ function HostTable({ hosts, onEdit, showNet = true }: { hosts: HostItem[]; onEdi
               <td>{h.responsible}</td>
             </tr>
           ))}
-        </tbody>
+        </Flip>
       </table>
     </div>
   );

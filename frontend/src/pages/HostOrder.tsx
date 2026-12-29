@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api } from '../api/client';
 import type { HostItem, HostOrder } from '../api/types';
 import { Icon } from '../components/Icon';
+import { Flip } from '../motion';
+import { dropped, grabbed } from '../motion/motion';
 import { useSites } from '../components/sites';
 import { StatusDot, useSnackbar } from '../components/ui';
 
@@ -79,17 +81,17 @@ export function HostGrid({ hosts, arrange, order, icon, iconTone, children, labe
   const [overId, setOverId] = useState<string | null>(null);
   const { showSite } = useSites('server');
   return (
-    <div className="ssh-grid" role="list" aria-label={label}>
+    <Flip className="ssh-grid" role="list" aria-label={label} items=".ssh-host" when={hosts.map((h) => h.id).join()}>
       {hosts.map((h, i) => {
         const fav = order.favs.has(h.id);
         return (
-          <div key={h.id} role="listitem"
+          <div key={h.id} role="listitem" data-flip={h.id}
             className={`card outlined ssh-host${arrange ? ' arranging' : ''}${dragId === h.id ? ' dragging' : ''}${overId === h.id && dragId !== h.id ? ' drop-before' : ''}`}
             draggable={arrange}
-            onDragStart={(e) => { setDragId(h.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', h.id); }}
+            onDragStart={(e) => { grabbed(e); setDragId(h.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', h.id); }}
             onDragEnd={() => { setDragId(null); setOverId(null); }}
             onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOverId(h.id); }}
-            onDrop={(e) => { e.preventDefault(); if (dragId) order.moveBefore(dragId, h.id); setDragId(null); setOverId(null); }}>
+            onDrop={(e) => { e.preventDefault(); if (dragId) { dropped(e, dragId); order.moveBefore(dragId, h.id); } setDragId(null); setOverId(null); }}>
             <div className="row">
               <span className={`doc-ico ${iconTone(h)}`}><Icon name={icon(h)} size={22} /></span>
               <div className="stack-0 grow min-w-0">
@@ -111,7 +113,7 @@ export function HostGrid({ hosts, arrange, order, icon, iconTone, children, labe
           </div>
         );
       })}
-    </div>
+    </Flip>
   );
 }
 

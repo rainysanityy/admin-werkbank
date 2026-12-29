@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEMO_ACCOUNTS, type DemoAccountId } from '../api/demoAccounts';
 import { useAuth } from '../auth/AuthProvider';
+import { Leaving } from '../motion';
 import { Icon } from './Icon';
 
 export function DemoAccounts() {
@@ -39,7 +40,7 @@ export function DemoAccounts() {
   return (
     <div ref={ref} className="demo-accounts">
       {open ? (
-        <div className="menu-pop" role="menu" aria-label="Ansicht eines anderen Kontos">
+        <Leaving className="menu-pop" role="menu" aria-label="Ansicht eines anderen Kontos" to="scale(.92)">
           <div className="menu-head">
             <div className="title-m">Ansicht wechseln</div>
             <div className="body-s muted">Demo mit Beispieldaten. Eingaben gelten bis zum Neuladen, auch nach dem Wechsel.</div>
@@ -51,7 +52,7 @@ export function DemoAccounts() {
               <span><span className="title-s">{a.name}</span><span className="body-s">{a.role}</span><span className="body-s muted">{a.hint}</span></span>
             </button>
           ))}
-        </div>
+        </Leaving>
       ) : null}
       <button ref={button} type="button" className="chip tone-warning demo-ribbon" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon name="person" size={18} /> Demo · Ansicht: {current.role}

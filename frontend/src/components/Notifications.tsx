@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Notice, NoticeList } from '../api/types';
+import { Flip, Leaving } from '../motion';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { ALL_SITES } from '../util/ownSite';
 import { Icon } from './Icon';
@@ -162,10 +163,10 @@ export function NotificationBell() {
       <button className="icon-btn bell" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         aria-label={unread > 0 ? `Benachrichtigungen, ${unread} ungelesen` : 'Benachrichtigungen'} title="Benachrichtigungen">
         <Icon name="notifications" />
-        {unread > 0 ? <span className="nav-badge bell-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span> : null}
+        {unread > 0 ? <span key={unread} className="nav-badge bell-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span> : null}
       </button>
       {open ? (
-        <div className="menu-pop notif-pop" role="dialog" aria-label="Benachrichtigungen">
+        <Leaving className="menu-pop notif-pop" role="dialog" aria-label="Benachrichtigungen" to="scale(.92)">
           <div className="row between notif-head">
             <span className="title-m">Benachrichtigungen</span>
             <span className="row notif-actions">
@@ -179,7 +180,7 @@ export function NotificationBell() {
           {items.length === 0 ? (
             <p className="muted body-m notif-empty">Keine Benachrichtigungen. Hier erscheinen Ausfälle und Wiederanläufe, ablaufende Zertifikate, knapper Lagerbestand, abgeholte oder gesperrte Freigaben und Abweichungen bei der Server-Härtung.</p>
           ) : (
-            <ul className="notif-list">
+            <Flip as="ul" className="notif-list" items=".notif-row">
               {items.map((n) => {
                 const k = noticeIcon(n);
                 return (
@@ -198,11 +199,11 @@ export function NotificationBell() {
                   </li>
                 );
               })}
-            </ul>
+            </Flip>
           )}
           <hr />
           <DesktopToggle />
-        </div>
+        </Leaving>
       ) : null}
     </div>
   );

@@ -103,7 +103,8 @@ function AddDecoy({ open, onClose, onDone }: { open: boolean; onClose: () => voi
   // Vault-Einträge nur bei entsperrtem Vault (TOTP) – sonst Hinweis
   const vault = useApi(() => (open && kind === 'vault' ? api.get<VaultItem[]>('/api/vault') : Promise.resolve(null)), [open, kind]);
   const save = () => run(() => api.post('/api/security/decoys', kind === 'vault' ? { kind, vault_item_id: vaultId, note } : { kind, username: username.trim(), note, site_id: siteId || undefined }),
-    'Honeypot ausgelegt', () => { setUsername(''); setVaultId(''); setNote(''); onDone(); });
+    'Honeypot ausgelegt', () => { setUsername(''); setVaultId(''); setNote(''); onDone(); },
+    { title: 'Honeypot ausgelegt' });
   const can = kind === 'vault' ? !!vaultId : /^[A-Za-z0-9._@$-]{1,64}$/.test(username.trim());
   return (
     <Dialog open={open} title="Honeypot auslegen" onClose={onClose}

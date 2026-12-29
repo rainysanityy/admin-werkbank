@@ -41,7 +41,7 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
     });
     setCreated(r);
     list.reload();
-  }, 'Bereitstellung angelegt');
+  }, 'Bereitstellung angelegt', undefined, { title: 'Bereitgestellt', sub: item.name });
 
   const copy = async (v: string, what: string) => { await navigator.clipboard.writeText(v); snack(`${what} kopiert`); };
   const revoke = async (s: ShareItem) => {

@@ -15,6 +15,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Leaving } from '../motion';
 import { Icon } from './Icon';
 import { SketchDialog } from './SketchDialog';
 import type { El } from '../pages/tools/Whiteboard';
@@ -220,7 +221,7 @@ function Menu({ icon, label, children, swatch }: { icon: string; label: string; 
         onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen((o) => !o)}>
         <Icon name={icon} size={18} />{swatch ? <span className={`rte-swatch ${swatch}`} /> : null}
       </button>
-      {open ? <div className="rte-pop card elevated" role="menu">{children(() => setOpen(false))}</div> : null}
+      {open ? <Leaving className="rte-pop card elevated" role="menu" to="scale(.94)">{children(() => setOpen(false))}</Leaving> : null}
     </div>
   );
 }

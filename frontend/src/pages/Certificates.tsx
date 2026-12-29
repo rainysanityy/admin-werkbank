@@ -9,6 +9,7 @@ import type { CertEntry, CertList, CertSource } from '../api/types';
 import { pageLevel, useAuth } from '../auth/AuthProvider';
 import { SitePicker, SiteRequired, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi } from '../components/ui';
 import { fmtDate } from '../util/format';
 import { certDaysLabel, certTone } from './HostProfile';
@@ -41,11 +42,11 @@ export default function Certificates() {
       <SiteRequired>
       <SitePicker page="zertifikate" />
       <div className="kpi-row">
-        <div className={`kpi ${count((c) => c.days < 0) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">Abgelaufen</div><div className="value">{count((c) => c.days < 0)}</div></div></div>
-        <div className={`kpi ${count((c) => c.days >= 0 && c.days <= 7) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">≤ 7 Tage</div><div className="value">{count((c) => c.days >= 0 && c.days <= 7)}</div></div></div>
-        <div className={`kpi ${count((c) => c.days > 7 && c.days <= 14) ? 'tone-warning' : 'tone-neutral'}`}><div><div className="label">8–14 Tage</div><div className="value">{count((c) => c.days > 7 && c.days <= 14)}</div></div></div>
-        <div className={`kpi ${count((c) => c.days > 14 && c.days <= 30) ? 'tone-tertiary' : 'tone-neutral'}`}><div><div className="label">15–30 Tage</div><div className="value">{count((c) => c.days > 14 && c.days <= 30)}</div></div></div>
-        <div className="kpi tone-success"><div><div className="label">Länger gültig</div><div className="value">{count((c) => c.days > 30)}</div></div></div>
+        <div className={`kpi ${count((c) => c.days < 0) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">Abgelaufen</div><div className="value"><CountUp text={count((c) => c.days < 0)} /></div></div></div>
+        <div className={`kpi ${count((c) => c.days >= 0 && c.days <= 7) ? 'tone-error' : 'tone-neutral'}`}><div><div className="label">≤ 7 Tage</div><div className="value"><CountUp text={count((c) => c.days >= 0 && c.days <= 7)} /></div></div></div>
+        <div className={`kpi ${count((c) => c.days > 7 && c.days <= 14) ? 'tone-warning' : 'tone-neutral'}`}><div><div className="label">8–14 Tage</div><div className="value"><CountUp text={count((c) => c.days > 7 && c.days <= 14)} /></div></div></div>
+        <div className={`kpi ${count((c) => c.days > 14 && c.days <= 30) ? 'tone-tertiary' : 'tone-neutral'}`}><div><div className="label">15–30 Tage</div><div className="value"><CountUp text={count((c) => c.days > 14 && c.days <= 30)} /></div></div></div>
+        <div className="kpi tone-success"><div><div className="label">Länger gültig</div><div className="value"><CountUp text={count((c) => c.days > 30)} /></div></div></div>
       </div>
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
@@ -65,7 +66,7 @@ export default function Certificates() {
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Läuft ab</th><th>Name</th><th>Quelle</th><th>Server</th><th>Aussteller</th><th><span className="sr-only">Restlaufzeit</span></th></tr></thead>
-            <tbody>
+            <Flip as="tbody" items=":scope > tr">
               {list.map((c) => (
                 <tr key={`${c.source}:${c.id}`}>
                   <td>{fmtDate(c.not_after)}</td>
@@ -76,7 +77,7 @@ export default function Certificates() {
                   <td><span className={`chip ${certTone(c.days)}`}>{certDaysLabel(c.days)}</span></td>
                 </tr>
               ))}
-            </tbody>
+            </Flip>
           </table>
         </div>
       ) : null}

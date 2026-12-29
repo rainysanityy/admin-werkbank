@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import type { MonitorDetailData } from '../api/types';
 import { DailyBars, LatencyChart } from '../components/charts';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { Dialog, ErrorBanner, PageLoader, StatusChip, StatusDot, useApi, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, fmtPct, fmtRelative, KIND_LABEL, STATUS_LABEL } from '../util/format';
 import { MonitorForm } from './MonitorForm';
@@ -59,13 +60,13 @@ export default function MonitorDetail() {
 
       <div className="kpi-row">
         <div className="kpi tone-primary"><div><div className="label">Status</div><div className="value"><StatusChip status={m.status} /></div><div className="body-s">seit {fmtRelative(m.status_since)}</div></div></div>
-        <div className="kpi tone-neutral"><div><div className="label">Verfügbarkeit 24 h</div><div className="value">{fmtPct(data.stats.uptime_24h)}</div></div></div>
-        <div className="kpi tone-neutral"><div><div className="label">7 Tage</div><div className="value">{fmtPct(data.stats.uptime_7d)}</div></div></div>
-        <div className="kpi tone-neutral"><div><div className="label">30 Tage</div><div className="value">{fmtPct(data.stats.uptime_30d)}</div></div></div>
-        <div className="kpi tone-neutral"><div><div className="label">Ø Antwortzeit 24 h</div><div className="value">{data.stats.avg_latency_24h ?? '–'} ms</div></div></div>
+        <div className="kpi tone-neutral"><div><div className="label">Verfügbarkeit 24 h</div><div className="value"><CountUp text={fmtPct(data.stats.uptime_24h)} /></div></div></div>
+        <div className="kpi tone-neutral"><div><div className="label">7 Tage</div><div className="value"><CountUp text={fmtPct(data.stats.uptime_7d)} /></div></div></div>
+        <div className="kpi tone-neutral"><div><div className="label">30 Tage</div><div className="value"><CountUp text={fmtPct(data.stats.uptime_30d)} /></div></div></div>
+        <div className="kpi tone-neutral"><div><div className="label">Ø Antwortzeit 24 h</div><div className="value"><CountUp text={data.stats.avg_latency_24h ?? '–'} /> ms</div></div></div>
         {certDays !== null ? (
           <div className={`kpi ${certDays < 0 ? 'tone-error' : certDays < m.cert_warn_days ? 'tone-warning' : 'tone-success'}`}>
-            <div><div className="label">Zertifikat gültig bis</div><div className="value">{certDays} T.</div><div className="body-s">{fmtDate(m.cert_expires_at)}</div></div>
+            <div><div className="label">Zertifikat gültig bis</div><div className="value"><CountUp text={certDays} /> T.</div><div className="body-s">{fmtDate(m.cert_expires_at)}</div></div>
           </div>
         ) : null}
       </div>

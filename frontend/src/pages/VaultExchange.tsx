@@ -101,7 +101,8 @@ export function ExchangeView({ list, onChanged, onOpenItem }: {
   const refresh = () => { list.reload(); onChanged(); };
   const accept = (t: VaultTransfer) => {
     let id = '';
-    void save(async () => { id = (await api.post<{ id: string }>(`/api/vault/transfers/${t.id}/accept`)).id; }, `Angenommen. „${t.item_name}“ liegt jetzt im Vault von ${t.to_name}.`, () => { refresh(); onOpenItem(id); });
+    void save(async () => { id = (await api.post<{ id: string }>(`/api/vault/transfers/${t.id}/accept`)).id; }, `Angenommen. „${t.item_name}“ liegt jetzt im Vault von ${t.to_name}.`, () => { refresh(); onOpenItem(id); },
+      { title: 'Angenommen', sub: `„${t.item_name}“ liegt jetzt im Vault von ${t.to_name}` });
   };
   const revoke = (t: VaultTransfer) => {
     if (!window.confirm(`Übergabe von „${t.item_name}“ an ${t.to_name} zurückziehen?`)) return;

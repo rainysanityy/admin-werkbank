@@ -49,7 +49,7 @@ function MaintenanceForm({ open, edit, monitors, onClose, onSaved }: {
   const submit = () => save(async () => {
     if (edit) await api.put(`/api/maintenance/${edit.id}`, w); else await api.post('/api/maintenance', w);
     onSaved();
-  }, edit ? 'Wartungsfenster gespeichert' : 'Wartungsfenster geplant');
+  }, edit ? 'Wartungsfenster gespeichert' : 'Wartungsfenster geplant', undefined, edit ? undefined : { title: 'Wartung geplant', sub: w.title });
 
   return (
     <Dialog open={open} title={edit ? 'Wartungsfenster bearbeiten' : 'Wartungsfenster planen'} onClose={onClose} wide

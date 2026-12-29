@@ -4,6 +4,7 @@ import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { DeviceStatus, HandoverInput, PersonPick, StockArticle, StockCategory, StockDevice, StockForecast, StockHandover, StockMovement } from '../api/types';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
@@ -218,7 +219,8 @@ function BookDialog({ article, onClose, onSaved }: { article: StockArticle | nul
   const submit = () => save(async () => {
     await api.post(`/api/stock/articles/${article.id}/book`, { kind, quantity: qty, ...(kind === 'out' ? personPayload(pick) : { person }), ticket, note, handover: kind === 'out' ? handoverPayload(ho, person) : undefined });
     onSaved();
-  }, kind === 'in' ? 'Eingang gebucht' : kind === 'out' ? 'Ausgabe gebucht' : 'Bestand korrigiert');
+  }, kind === 'in' ? 'Eingang gebucht' : kind === 'out' ? 'Ausgabe gebucht' : 'Bestand korrigiert', undefined,
+  kind === 'out' ? { title: 'Ausgegeben', sub: `${qty} × ${articleTitle(article)} an ${person}` } : undefined);
   return (
     <Dialog open title={`Buchen: ${articleTitle(article)}`} onClose={onClose}
       actions={<><span className="grow" /><button className="btn text" onClick={onClose}>Abbrechen</button>
@@ -313,7 +315,8 @@ function DeviceDialog({ device, onClose, onSaved }: { device: StockDevice | null
     await api.post(`/api/stock/devices/${device.id}/move`, { kind, ...(kind === 'out' ? personPayload(pick) : { person: '' }), ticket, note,
       handover: kind === 'out' || kind === 'return' ? handoverPayload(ho, who) : undefined });
     onSaved();
-  }, { out: 'Ausgabe gebucht', return: 'Rücknahme gebucht', repair: 'In Reparatur gebucht', retire: 'Ausgemustert' }[kind]);
+  }, { out: 'Ausgabe gebucht', return: 'Rücknahme gebucht', repair: 'In Reparatur gebucht', retire: 'Ausgemustert' }[kind], undefined,
+  kind === 'out' ? { title: 'Gerät ausgegeben', sub: `${device.serial_no} an ${person}` } : kind === 'return' ? { title: 'Gerät zurück im Lager', sub: device.serial_no } : undefined);
   const remove = () => save(async () => { await api.del(`/api/stock/devices/${device.id}`, { reason: note }); onSaved(); }, 'Gerät gelöscht');
   const saveEdit = () => save(async () => { await api.put(`/api/stock/devices/${device.id}`, d); onSaved(); }, 'Gerät gespeichert');
   const saveHolder = () => save(async () => { await api.put(`/api/stock/devices/${device.id}/holder`, { ...personPayload(pick), ticket: ticket.trim(), note: note.trim() }); onSaved(); }, 'Zuordnung gespeichert');
@@ -439,9 +442,9 @@ function Forecast() {
   return (
     <>
       <div className="kpi-row">
-        <div className={`kpi ${soon ? 'tone-error' : 'tone-success'}`}><Icon name="hourglass" size={28} /><div><div className="value">{soon}</div><div className="label">leer in ≤ 14 Tagen</div></div></div>
-        <div className={`kpi ${month ? 'tone-warning' : 'tone-success'}`}><Icon name="calendar" size={28} /><div><div className="value">{month}</div><div className="label">leer in 15–30 Tagen</div></div></div>
-        <div className="kpi tone-neutral"><Icon name="trending" size={28} /><div><div className="value">{(data ?? []).filter((f) => f.daysLeft !== null).length}</div><div className="label">Artikel mit Prognose</div></div></div>
+        <div className={`kpi ${soon ? 'tone-error' : 'tone-success'}`}><Icon name="hourglass" size={28} /><div><div className="value"><CountUp text={soon} /></div><div className="label">leer in ≤ 14 Tagen</div></div></div>
+        <div className={`kpi ${month ? 'tone-warning' : 'tone-success'}`}><Icon name="calendar" size={28} /><div><div className="value"><CountUp text={month} /></div><div className="label">leer in 15–30 Tagen</div></div></div>
+        <div className="kpi tone-neutral"><Icon name="trending" size={28} /><div><div className="value"><CountUp text={(data ?? []).filter((f) => f.daysLeft !== null).length} /></div><div className="label">Artikel mit Prognose</div></div></div>
       </div>
       <div className="wb-toolbar">
         <p className="body-s muted mt-0 mb-0 grow">Grundlage: Ausgaben minus Rücknahmen der letzten 120 Tage, die letzten 30 Tage zählen doppelt. Ohne mindestens zwei Ausgaben gibt es keine Prognose. Wird ein Artikel voraussichtlich in 14 Tagen leer, meldet sich die Glocke.</p>
@@ -505,11 +508,11 @@ function Articles({ onChanged }: { onChanged: () => void }) {
   return (
     <>
       <div className="kpi-row">
-        <div className="kpi tone-success"><Icon name="package" size={28} /><div><div className="value">{serialized.reduce((s, a) => s + a.in_stock, 0)}</div><div className="label">Geräte auf Lager</div></div></div>
-        <div className="kpi tone-primary"><Icon name="package_out" size={28} /><div><div className="value">{serialized.reduce((s, a) => s + a.issued, 0)}</div><div className="label">Geräte ausgegeben</div></div></div>
-        <div className="kpi tone-warning"><Icon name="repair" size={28} /><div><div className="value">{serialized.reduce((s, a) => s + a.repair, 0)}</div><div className="label">In Reparatur</div></div></div>
+        <div className="kpi tone-success"><Icon name="package" size={28} /><div><div className="value"><CountUp text={serialized.reduce((s, a) => s + a.in_stock, 0)} /></div><div className="label">Geräte auf Lager</div></div></div>
+        <div className="kpi tone-primary"><Icon name="package_out" size={28} /><div><div className="value"><CountUp text={serialized.reduce((s, a) => s + a.issued, 0)} /></div><div className="label">Geräte ausgegeben</div></div></div>
+        <div className="kpi tone-warning"><Icon name="repair" size={28} /><div><div className="value"><CountUp text={serialized.reduce((s, a) => s + a.repair, 0)} /></div><div className="label">In Reparatur</div></div></div>
         <button className={`kpi ${lowCount ? 'tone-error' : 'tone-neutral'} kpi-btn`} onClick={() => setOnlyLow((x) => !x)} aria-pressed={onlyLow}
-          title="Nur Artikel unter Mindestbestand zeigen"><Icon name="warning" size={28} /><div><div className="value">{lowCount}</div><div className="label">Nachbestellen</div></div></button>
+          title="Nur Artikel unter Mindestbestand zeigen"><Icon name="warning" size={28} /><div><div className="value"><CountUp text={lowCount} /></div><div className="label">Nachbestellen</div></div></button>
       </div>
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
@@ -527,7 +530,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
         <div className="table-wrap">
           <table className="data stock-table">
             <thead><tr><th>Kategorie</th><th>Artikel</th><th className="num">Auf Lager</th><th className="num">Ausgegeben</th><th className="num">Mindestbestand</th><th>Reicht noch</th><th>Lagerort</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
-            <tbody>
+            <Flip as="tbody" items=":scope > tr">
               {list.map((a) => (
                 <tr key={a.id} className="clickable" onClick={() => setEdit(a)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setEdit(a); }}>
                   <td><span className="row nowrap"><Icon name={CATEGORY[a.category].icon} size={20} /> {CATEGORY[a.category].label}</span></td>
@@ -545,7 +548,7 @@ function Articles({ onChanged }: { onChanged: () => void }) {
                   </td>
                 </tr>
               ))}
-            </tbody>
+            </Flip>
           </table>
         </div>
       ) : null}
@@ -586,7 +589,7 @@ function Devices() {
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Status</th><th>Gerät</th><th>Seriennummer</th><th>Bei / Lagerort</th></tr></thead>
-            <tbody>
+            <Flip as="tbody" items=":scope > tr">
               {list.map((d) => {
                 const p = devicePlace(d);
                 return (
@@ -598,7 +601,7 @@ function Devices() {
                   </tr>
                 );
               })}
-            </tbody>
+            </Flip>
           </table>
         </div>
       ) : null}

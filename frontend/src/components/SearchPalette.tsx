@@ -9,8 +9,10 @@ import type { SearchHit } from '../api/types';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { infraIcon } from '../pages/Infrastructure';
 import { TOOLS } from '../pages/Tools';
+import { BeforeClose } from '../motion';
 import { ALL_SITES } from '../util/ownSite';
 import { Icon } from './Icon';
+import { escCloses, fadeDialog } from './ui';
 
 interface Entry { key: string; title: string; subtitle: string; icon: string; link: string; group: string }
 
@@ -131,8 +133,9 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   let lastGroup = '';
   return (
-    <dialog ref={ref} className="dialog search-palette" aria-label="Suche" onClose={onClose} onCancel={onClose}
+    <dialog ref={ref} className="dialog search-palette" aria-label="Suche" onClose={onClose} onCancel={onClose} onKeyDown={escCloses(onClose)}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <BeforeClose open={open} run={() => fadeDialog(ref.current)} />
       <div className="sp-input">
         <Icon name="search" />
         <input autoFocus className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}

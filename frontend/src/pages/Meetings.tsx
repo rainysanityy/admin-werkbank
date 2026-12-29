@@ -9,8 +9,10 @@ import { api } from '../api/client';
 import type { Attendance, Meeting, MeetingItem, MeetingItemKind, MeetingMeta, MeetingParticipant, MeetingSummary, TaskPriority } from '../api/types';
 import { defaultTarget, SitePicker, SiteRequired, SiteSelect, useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { PeoplePicker } from '../components/MultiPick';
 import { useAuth } from '../auth/AuthProvider';
+import type { Win } from '../components/Success';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
 import { useDetailTitle } from '../util/pageTitle';
@@ -176,10 +178,10 @@ function List() {
       </PageHead>
       <SitePicker page="besprechungen" />
       <div className="kpi-row">
-        <div className="kpi tone-primary"><Icon name="presentation" size={28} /><div><div className="value">{all.length}</div><div className="label">Besprechungen</div></div></div>
-        <div className="kpi tone-tertiary"><Icon name="edit" size={28} /><div><div className="value">{stats.drafts}</div><div className="label">Entwürfe</div></div></div>
-        <div className="kpi tone-warning"><Icon name="list_check" size={28} /><div><div className="value">{stats.pending + stats.open}</div><div className="label">offene Aufgaben{stats.pending ? ` (${stats.pending} nicht im Kanban)` : ''}</div></div></div>
-        <div className="kpi tone-success"><Icon name="gavel" size={28} /><div><div className="value">{stats.decisions}</div><div className="label">Beschlüsse {today().slice(0, 4)}</div></div></div>
+        <div className="kpi tone-primary"><Icon name="presentation" size={28} /><div><div className="value"><CountUp text={all.length} /></div><div className="label">Besprechungen</div></div></div>
+        <div className="kpi tone-tertiary"><Icon name="edit" size={28} /><div><div className="value"><CountUp text={stats.drafts} /></div><div className="label">Entwürfe</div></div></div>
+        <div className="kpi tone-warning"><Icon name="list_check" size={28} /><div><div className="value"><CountUp text={stats.pending + stats.open} /></div><div className="label">offene Aufgaben{stats.pending ? ` (${stats.pending} nicht im Kanban)` : ''}</div></div></div>
+        <div className="kpi tone-success"><Icon name="gavel" size={28} /><div><div className="value"><CountUp text={stats.decisions} /></div><div className="label">Beschlüsse {today().slice(0, 4)}</div></div></div>
       </div>
       <div className="wb-toolbar mt-toolbar">
         <div className="row wrap">
@@ -452,7 +454,7 @@ export function MeetingDetail() {
   const setItem = (i: number, v: MeetingItem) => set('items', draft.items.map((x, j) => (j === i ? v : x)));
   const addItem = (kind: MeetingItemKind) => set('items', [...draft.items, { id: null, kind, text: '', owner_name: '', owner_sub: null, due_date: null }]);
   const moveItem = (i: number, dir: -1 | 1) => { const n = [...draft.items]; const j = i + dir; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j]!, n[i]!]; set('items', n); };
-  const action = (path: string, msg: string) => save(async () => { d.setData(await api.post<Meeting>(`/api/meetings/${m.id}/${path}`)); }, msg);
+  const action = (path: string, msg: string, win?: Win) => save(async () => { d.setData(await api.post<Meeting>(`/api/meetings/${m.id}/${path}`)); }, msg, undefined, win);
   const openToTask = async (index: number | null) => {
     // Neue oder geänderte Punkte erst speichern (die Übernahme arbeitet mit dem gespeicherten Stand)
     const saved = editable ? await persist() : m;
@@ -492,7 +494,7 @@ export function MeetingDetail() {
           {editable ? <button className="btn filled" disabled={busy || !dirty || !draft.title.trim()} onClick={() => void persist()} title="Speichern (Strg+S)"><Icon name="save" size={20} /> {dirty ? 'Speichern' : 'Gespeichert'}</button> : null}
           {canTask && pending ? <button className="btn tonal" disabled={busy} onClick={() => void openToTask(null)}><Icon name="list_check" size={20} /> {pending} ins Kanban</button> : null}
           <button className="btn text" onClick={() => window.print()} title="Drucken oder als PDF speichern"><Icon name="print" size={20} /> Drucken / PDF</button>
-          {canEdit && m.status === 'draft' ? <button className="btn text" disabled={busy || !draft.title.trim()} onClick={() => void (async () => { if (await persist()) await action('finalize', 'Besprechung abgeschlossen'); })()}><Icon name="done_all" size={20} /> Abschließen</button> : null}
+          {canEdit && m.status === 'draft' ? <button className="btn text" disabled={busy || !draft.title.trim()} onClick={() => void (async () => { if (await persist()) await action('finalize', 'Besprechung abgeschlossen', { title: 'Besprechung abgeschlossen', sub: draft.title }); })()}><Icon name="done_all" size={20} /> Abschließen</button> : null}
           {canEdit && m.status === 'final' && m.can_reopen ? <button className="btn text" disabled={busy} onClick={() => void action('reopen', 'Wieder geöffnet')}><Icon name="undo" size={20} /> Wieder öffnen</button> : null}
           {canEdit ? <button className="btn text" onClick={() => setFollowOpen(true)}><Icon name="calendar" size={20} /> Folgetermin</button> : null}
           {canEdit && m.can_reopen ? <button className="btn text danger-text" onClick={() => setConfirmDel(true)}><Icon name="delete" size={20} /> Löschen</button> : null}

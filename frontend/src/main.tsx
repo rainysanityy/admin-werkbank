@@ -11,6 +11,7 @@ import './theme/tokens.css';
 import './theme/app.css';
 import './theme/prism.css';
 import './theme/werkbank.css';
+import './theme/motion.css';
 
 // Eigenständige Demo-Datei (file://): Routen im #-Teil der Adresse
 // Dateivorschau (abgeschotteter iframe mit about:srcdoc): die Adresse lässt sich nicht ändern, Routen nur im Speicher

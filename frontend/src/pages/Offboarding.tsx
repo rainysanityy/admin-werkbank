@@ -10,6 +10,7 @@ import { api } from '../api/client';
 import type { OffInventory, OffInventoryKind, OffOwner, OffPerson, OffPhase, OffStep, OffTemplate, OffTemplateStep, Offboarding } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, useOneSite, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials, VAULT_KIND_LABEL } from '../util/format';
@@ -247,10 +248,10 @@ export function OffboardingList() {
       <SitePicker page="offboarding" />
       {status === 'active' ? (
         <div className="kpi-row onb-kpis">
-          <div className="kpi tone-primary"><Icon name="user_x" size={28} /><div><div className="value">{stats.count}</div><div className="label">laufend</div></div></div>
-          <div className="kpi tone-tertiary"><Icon name="calendar" size={28} /><div><div className="value">{stats.soon}</div><div className="label">letzter Tag in den nächsten 7 Tagen</div></div></div>
-          <div className="kpi tone-warning"><Icon name="package" size={28} /><div><div className="value">{stats.held}</div><div className="label">Punkte noch bei Personen</div></div></div>
-          <div className="kpi tone-success"><Icon name="list_check" size={28} /><div><div className="value">{stats.steps}</div><div className="label">offene Schritte</div></div></div>
+          <div className="kpi tone-primary"><Icon name="user_x" size={28} /><div><div className="value"><CountUp text={stats.count} /></div><div className="label">laufend</div></div></div>
+          <div className="kpi tone-tertiary"><Icon name="calendar" size={28} /><div><div className="value"><CountUp text={stats.soon} /></div><div className="label">letzter Tag in den nächsten 7 Tagen</div></div></div>
+          <div className="kpi tone-warning"><Icon name="package" size={28} /><div><div className="value"><CountUp text={stats.held} /></div><div className="label">Punkte noch bei Personen</div></div></div>
+          <div className="kpi tone-success"><Icon name="list_check" size={28} /><div><div className="value"><CountUp text={stats.steps} /></div><div className="label">offene Schritte</div></div></div>
         </div>
       ) : null}
       <div className="row between wrap">
@@ -464,7 +465,8 @@ export function OffboardingDetail() {
     try { await api.put(`/api/offboarding/${o.id}/steps/${s.id}`, { done }); d.reload(); } catch (e) { snack(e instanceof Error ? e.message : 'Fehler'); }
   };
   const setStatus = (status: Offboarding['status'], note = '') => save(() => api.post(`/api/offboarding/${o.id}/status`, { status, close_note: note }),
-    status === 'done' ? 'Offboarding abgeschlossen' : status === 'active' ? 'Wieder geöffnet' : 'Offboarding abgebrochen', () => { setClosing(null); setCloseNote(''); d.reload(); });
+    status === 'done' ? 'Offboarding abgeschlossen' : status === 'active' ? 'Wieder geöffnet' : 'Offboarding abgebrochen', () => { setClosing(null); setCloseNote(''); d.reload(); },
+    status === 'done' ? { title: 'Offboarding abgeschlossen', sub: o.person_name, big: true } : undefined);
   const days = daysTo(o.last_day);
   return (
     <>

@@ -8,6 +8,7 @@ import { api, saveBlob } from '../api/client';
 import type { Transponder, TransponderEvent, TransponderStatus } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRelative } from '../util/format';
 import type { PersonPick } from '../api/types';
@@ -83,7 +84,8 @@ function ActionDialog({ t, action, onClose, onSaved }: { t: Transponder; action:
     <Dialog open title={`${a.label}: ${t.number}`} onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button>
         <button className={`btn filled${action === 'lost' ? ' danger' : ''}`} disabled={busy || !ok}
-          onClick={() => void save(() => api.post(`/api/stock/transponders/${t.id}/action`, { action, holder: holder.trim(), holder_sub: pick.sub ?? undefined, holder_username: pick.sub ? pick.username : '', department: dept.trim(), due_back: due || null, ticket: ticket.trim(), note: note.trim() }), a.label, onSaved)}>
+          onClick={() => void save(() => api.post(`/api/stock/transponders/${t.id}/action`, { action, holder: holder.trim(), holder_sub: pick.sub ?? undefined, holder_username: pick.sub ? pick.username : '', department: dept.trim(), due_back: due || null, ticket: ticket.trim(), note: note.trim() }), a.label, onSaved,
+            action === 'issue' ? { title: 'Transponder ausgegeben', sub: `${t.number} an ${holder.trim()}` } : action === 'return' ? { title: 'Transponder zurück', sub: t.number } : undefined)}>
           <Icon name={a.icon} size={20} /> {a.label}</button></>}>
       <ErrorBanner error={error} />
       {a.hint ? <p className="body-m muted mt-0">{a.hint}</p> : null}
@@ -211,10 +213,10 @@ export default function Transponders() {
     <>
       {data ? (
         <div className="kpi-row">
-          <div className="kpi tone-primary"><Icon name="user_check" size={28} /><div><div className="value">{count((t) => t.status === 'issued')}</div><div className="label">Ausgegeben</div></div></div>
-          <div className="kpi tone-success"><Icon name="package" size={28} /><div><div className="value">{count((t) => t.status === 'stock')}</div><div className="label">Im Lager</div></div></div>
-          <div className={`kpi ${count((t) => t.status === 'lost') ? 'tone-error' : 'tone-neutral'}`}><Icon name="alert_triangle" size={28} /><div><div className="value">{count((t) => t.status === 'lost')}</div><div className="label">Verloren, noch nicht gesperrt</div></div></div>
-          <div className={`kpi ${count((t) => t.overdue) ? 'tone-warning' : 'tone-neutral'}`}><Icon name="calendar_time" size={28} /><div><div className="value">{count((t) => t.overdue)}</div><div className="label">Rückgabe überfällig</div></div></div>
+          <div className="kpi tone-primary"><Icon name="user_check" size={28} /><div><div className="value"><CountUp text={count((t) => t.status === 'issued')} /></div><div className="label">Ausgegeben</div></div></div>
+          <div className="kpi tone-success"><Icon name="package" size={28} /><div><div className="value"><CountUp text={count((t) => t.status === 'stock')} /></div><div className="label">Im Lager</div></div></div>
+          <div className={`kpi ${count((t) => t.status === 'lost') ? 'tone-error' : 'tone-neutral'}`}><Icon name="alert_triangle" size={28} /><div><div className="value"><CountUp text={count((t) => t.status === 'lost')} /></div><div className="label">Verloren, noch nicht gesperrt</div></div></div>
+          <div className={`kpi ${count((t) => t.overdue) ? 'tone-warning' : 'tone-neutral'}`}><Icon name="calendar_time" size={28} /><div><div className="value"><CountUp text={count((t) => t.overdue)} /></div><div className="label">Rückgabe überfällig</div></div></div>
         </div>
       ) : null}
       <div className="wb-toolbar">
@@ -232,7 +234,7 @@ export default function Transponders() {
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Nummer</th><th>Status</th><th>Person</th><th>Abteilung</th><th>Schließprofil</th><th>Seit</th><th className="nowrap">Rückgabe bis</th>{canEdit ? <th><span className="sr-only">Aktion</span></th> : null}</tr></thead>
-            <tbody>
+            <Flip as="tbody" items=":scope > tr">
               {list.map((t) => {
                 const st = T_STATUS[t.status];
                 const quick: Action | null = t.status === 'issued' ? 'return' : t.status === 'stock' ? 'issue' : t.status === 'lost' ? 'block' : null;
@@ -249,7 +251,7 @@ export default function Transponders() {
                   </tr>
                 );
               })}
-            </tbody>
+            </Flip>
           </table>
         </div>
       ) : null}

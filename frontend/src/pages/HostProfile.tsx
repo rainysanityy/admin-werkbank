@@ -9,6 +9,7 @@ import type { CertEntry, HostProfile as Profile, ProfileSession } from '../api/t
 import { useAuth } from '../auth/AuthProvider';
 import { useSites } from '../components/sites';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { ErrorBanner, PageLoader, StatusChip, StatusDot, useApi } from '../components/ui';
 import { ENV_LABEL, fmtDate, fmtDateTime, fmtPct, fmtRelative, HOST_KIND_LABEL, KIND_LABEL } from '../util/format';
 import { DueChip, TASK_STATUS } from './Tasks';
@@ -112,10 +113,10 @@ export default function HostProfile() {
             <div className="value">{!p?.agent ? '–' : p.reported_at ? `${p.updates_total ?? 0} offen` : 'wartet'}</div>
             <div className="body-s">{!p?.agent ? 'kein Agent' : p.stale ? 'Agent meldet sich nicht' : p.reported_at ? `${p.updates_security ?? 0} Sicherheit${p.reboot_required ? ' · Neustart nötig' : ''}` : 'noch keine Meldung'}</div></div>
         </div>
-        {data.tasks ? <div className={`kpi ${openTasks ? 'tone-tertiary' : 'tone-neutral'}`}><div><div className="label">Offene Aufgaben</div><div className="value">{openTasks}</div></div></div> : null}
+        {data.tasks ? <div className={`kpi ${openTasks ? 'tone-tertiary' : 'tone-neutral'}`}><div><div className="label">Offene Aufgaben</div><div className="value"><CountUp text={openTasks} /></div></div></div> : null}
         {data.certs ? (
           <div className={`kpi ${soonCert ? certTone(soonCert.days) : data.certs.length ? 'tone-success' : 'tone-neutral'}`}>
-            <div><div className="label">Zertifikate</div><div className="value">{data.certs.length}</div>
+            <div><div className="label">Zertifikate</div><div className="value"><CountUp text={data.certs.length} /></div>
               <div className="body-s">{soonCert ? `${soonCert.name}: ${certDaysLabel(soonCert.days)}` : data.certs.length ? 'alle länger als 30 Tage gültig' : 'keine bekannt'}</div></div>
           </div>
         ) : null}

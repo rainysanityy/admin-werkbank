@@ -137,7 +137,7 @@ export default function NhSecureRequest() {
     try {
       const bytes = fillTemplate(await loadTemplate(), eff);
       saveBlob(new Blob([bytes as BlobPart], { type: XLSX_MIME }), fileName(eff));
-      snack('Excel-Antrag erstellt');
+      snack('Excel-Antrag erstellt', { title: 'Antrag erstellt', sub: fileName(eff) });
     } catch (e) { snack((e as Error).message, true); } finally { setBusy(false); setConfirm(false); }
   };
   const onDownload = () => { setShowErrors(true); if (problems.length) setConfirm(true); else void download(); };

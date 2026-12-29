@@ -10,6 +10,7 @@ import AuditLog from './AuditLog';
 import { SiteAccessCell, SiteAccessDialog, SiteAccessFields, saveSiteAccess, siteAccessOf, sitesOf, type SiteAccessValue, type SitePersonRef } from '../components/SiteAccess';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
 import { HardeningExport } from './hardening/HardeningExport';
@@ -103,7 +104,7 @@ function NewUserDialog({ open, sites, onClose, onCreated }: { open: boolean; sit
   };
   const submit = async () => {
     let created: CreatedUser | null = null;
-    const ok = await save(async () => { created = await api.post<CreatedUser>('/api/admin/users', f); }, 'Konto angelegt');
+    const ok = await save(async () => { created = await api.post<CreatedUser>('/api/admin/users', f); }, 'Konto angelegt', undefined, { title: 'Konto angelegt' });
     if (!ok || !created) return;
     // Das Konto gibt es schon: Schlägt die Zuordnung fehl, trotzdem das Kennwort zeigen und darauf hinweisen
     const done: CreatedUser = created;
@@ -274,7 +275,7 @@ function Users() {
         <div className="table-wrap">
           <table className="data users-table">
             <thead><tr><th>Konto</th><th>{sites ? 'Zugang und Dienststellen' : 'Werkbank-Zugang'}</th>{apps.map((a) => <th key={a.name} title={`Zugang über den vCenter-Bastion (Gruppe ${a.group})`}>{a.title}</th>)}<th>Zweiter Faktor</th><th>Status</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
-            <tbody>{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} sites={sites} onSites={setSiteEdit} onAction={(p) => { setError(null); setPending(sites && p.action === 'access' && p.access !== 'none' ? { ...p, sites: siteAccessOf(siteRef(p.user), sites) } : p); }} onDelete={setDeleting} />)}</tbody>
+            <Flip as="tbody" items=":scope > tr">{users.map((u) => <UserRow key={u.id} u={u} self={u.id === me.sub} apps={apps} sites={sites} onSites={setSiteEdit} onAction={(p) => { setError(null); setPending(sites && p.action === 'access' && p.access !== 'none' ? { ...p, sites: siteAccessOf(siteRef(p.user), sites) } : p); }} onDelete={setDeleting} />)}</Flip>
           </table>
         </div>
       ) : null}
@@ -320,12 +321,12 @@ function Hardening() {
     <>
       <div className="kpi-row">
         <div className={`kpi ${s.fail ? 'tone-error' : s.warn ? 'tone-warning' : 'tone-success'}`}><Icon name={s.fail ? 'shield_x' : 'shield_check'} size={28} />
-          <div><div className="value">{s.score === null ? '–' : `${s.score} %`}</div><div className="label">Prüfungen erfüllt</div></div></div>
-        <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value">{s.pass}</div><div className="label">erfüllt</div></div></div>
-        <div className="kpi tone-error"><Icon name="close" size={28} /><div><div className="value">{s.fail}</div><div className="label">Abweichungen</div></div></div>
-        <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value">{s.warn}</div><div className="label">Hinweise</div></div></div>
+          <div><div className="value"><CountUp text={s.score === null ? '–' : `${s.score} %`} /></div><div className="label">Prüfungen erfüllt</div></div></div>
+        <div className="kpi tone-success"><Icon name="check" size={28} /><div><div className="value"><CountUp text={s.pass} /></div><div className="label">erfüllt</div></div></div>
+        <div className="kpi tone-error"><Icon name="close" size={28} /><div><div className="value"><CountUp text={s.fail} /></div><div className="label">Abweichungen</div></div></div>
+        <div className="kpi tone-warning"><Icon name="warning" size={28} /><div><div className="value"><CountUp text={s.warn} /></div><div className="label">Hinweise</div></div></div>
         <button type="button" className="kpi tone-tertiary kpi-btn" onClick={() => setFilter('skip')} aria-label={`${s.skip} Maßnahmen nicht umgesetzt – anzeigen`}>
-          <Icon name="info" size={28} /><div><div className="value">{s.skip}</div><div className="label">nicht umgesetzt</div></div></button>
+          <Icon name="info" size={28} /><div><div className="value"><CountUp text={s.skip} /></div><div className="label">nicht umgesetzt</div></div></button>
       </div>
       <div className="row between wrap">
         <p className="body-m muted mt-0 mb-0">
