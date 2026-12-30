@@ -5,6 +5,8 @@ import { api } from '../api/client';
 import type { HomeData, HomeRole, LinkItem } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
+import { dropped, grabbed } from '../motion/motion';
 import { noticeIcon, useNotices } from '../components/Notifications';
 import { MyOnboardingCard } from './Onboarding';
 import { ErrorBanner, ListSkeleton, PageHead, StatusDot, useApi, useSnackbar } from '../components/ui';
@@ -24,7 +26,7 @@ function Tile({ to, icon, tone, value, label }: { to: string; icon: string; tone
   return (
     <Link to={to} className={`kpi kpi-link ${tone}`}>
       <Icon name={icon} size={28} />
-      <div><div className="value">{value}</div><div className="label">{label}</div></div>
+      <div><div className="value"><CountUp text={value} /></div><div className="label">{label}</div></div>
     </Link>
   );
 }
@@ -515,14 +517,14 @@ export default function Home() {
         </div>
       ) : null}
       {visible.length === 0 ? <p className="muted body-m">Alle Karten sind ausgeblendet. Über „Startseite anpassen“ holst du sie zurück.</p> : null}
-      <div className={`home-grid${edit ? ' editing' : ''}`}>
+      <Flip className={`home-grid${edit ? ' editing' : ''}`} items=".home-cell" when={edit}>
         {visible.map((s, i) => {
           const w = byId.get(s.id)!;
           if (!edit) return <div key={s.id} className={`home-cell${s.wide ? ' wide' : ''}`}>{w.render()}</div>;
           return (
-            <div key={s.id} className={`home-cell${s.wide ? ' wide' : ''}${dragId === s.id ? ' dragging' : ''}`} draggable
-              onDragStart={(e) => { setDragId(s.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragId(null)}
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={(e) => { e.preventDefault(); dropOn(s.id); }}>
+            <div key={s.id} className={`home-cell${s.wide ? ' wide' : ''}${dragId === s.id ? ' dragging' : ''}`} data-flip={s.id} draggable
+              onDragStart={(e) => { grabbed(e); setDragId(s.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragId(null)}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={(e) => { e.preventDefault(); if (dragId) dropped(e, dragId); dropOn(s.id); }}>
               <div className="home-edit-bar">
                 <span className="row nowrap home-edit-title"><Icon name="menu" size={18} /><Icon name={w.icon} size={18} /> <strong>{w.title}</strong></span>
                 <span className="row nowrap">
@@ -536,7 +538,7 @@ export default function Home() {
             </div>
           );
         })}
-      </div>
+      </Flip>
     </>
   );
 }

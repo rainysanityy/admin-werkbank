@@ -64,9 +64,8 @@
   :root[data-look='prism'] .nav-rail .nav-item .indicator svg { width: 20px; height: 20px; }
   :root[data-look='prism'] .nav-rail .nav-item:hover { background: var(--prism-hover); color: var(--md-sys-color-on-surface); }
   :root[data-look='prism'] .nav-rail .nav-item:hover .indicator { background: none; }
-  :root[data-look='prism'] .nav-rail .nav-item[aria-current='page'] {
-    background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); font-weight: 600;
-  }
+  :root[data-look='prism'] .nav-rail .nav-item[aria-current='page'], :root[data-look='prism'] .nav-rail .nav-item[aria-current='page']:hover { background: none; color: var(--md-sys-color-on-primary-container); font-weight: 600; }
+  :root[data-look='prism'] .nav-rail .nav-item[aria-current='page']::before { background: var(--md-sys-color-primary-container); }
   :root[data-look='prism'] .nav-rail .nav-item[aria-current='page'] .indicator { width: auto; background: none; color: inherit; }
   :root[data-look='prism'] .nav-rail .nav-badge {
     top: 50%; right: 10px; transform: translateY(-50%); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary);
@@ -81,7 +80,8 @@
 :root[data-look='prism'] .avatar.icon-btn { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 :root[data-look='prism'] .content { padding-top: 24px; }
 :root[data-look='prism'] .nav-bar { --nav-fade: var(--md-sys-color-surface); background: color-mix(in srgb, var(--md-sys-color-surface) 94%, transparent); border-top: 1px solid var(--prism-line); box-shadow: none; backdrop-filter: blur(12px); }
-:root[data-look='prism'] .nav-bar .nav-item[aria-current='page'] .indicator { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+:root[data-look='prism'] .nav-bar .nav-item[aria-current='page'] .indicator { background: none; color: var(--md-sys-color-on-primary-container); }
+:root[data-look='prism'] .nav-bar .nav-item[aria-current='page'] .indicator::before { background: var(--md-sys-color-primary-container); }
 :root[data-look='prism'] .nav-bar .nav-badge { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
 :root[data-look='prism'] .tabs { border-bottom-color: var(--prism-line); }
 :root[data-look='prism'] .tab[aria-current='page'] { color: var(--md-sys-color-on-surface); }
@@ -118,7 +118,7 @@
 
 /* ---------------- Bedienelemente ---------------- */
 :root[data-look='prism'] .btn { border-radius: 10px; font-weight: 600; letter-spacing: 0; }
-:root[data-look='prism'] .btn:active { border-radius: 10px; transform: scale(.98); }
+:root[data-look='prism'] .btn:active { border-radius: 10px; }
 :root[data-look='prism'] .btn.large { height: 48px; padding: 0 22px; font-size: 15px; border-radius: 12px; }
 :root[data-look='prism'] .btn.tonal { --btn-bg: var(--md-sys-color-surface-container-high); --btn-fg: var(--md-sys-color-on-surface); }
 :root[data-look='prism'] .btn.outlined { border-color: var(--prism-line); --btn-fg: var(--md-sys-color-on-surface); background: var(--prism-card); }
@@ -141,7 +141,8 @@
 :root[data-look='prism'] .chip.filter[aria-pressed='true'] { border-radius: 999px; background: var(--md-sys-color-on-surface); color: var(--md-sys-color-surface); }
 :root[data-look='prism'] .segmented { border-color: var(--prism-line); border-radius: 12px; background: var(--md-sys-color-surface-container-low); padding: 3px; gap: 3px; }
 :root[data-look='prism'] .segmented button { height: 34px; border-right: none; border-radius: 9px; font-weight: 500; }
-:root[data-look='prism'] .segmented button[aria-pressed='true'] { background: var(--prism-card); color: var(--md-sys-color-on-surface); box-shadow: 0 0 0 1px var(--prism-line), 0 1px 2px rgb(0 0 0 / .06); }
+:root[data-look='prism'] .segmented button[aria-pressed='true'] { background: none; color: var(--md-sys-color-on-surface); }
+:root[data-look='prism'] .segmented button[aria-pressed='true']::before { background: var(--prism-card); box-shadow: 0 0 0 1px var(--prism-line), 0 1px 3px rgb(0 0 0 / .1); }
 :root[data-look='prism'] .switch:checked { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); }
 
 /* Tabellen */
@@ -177,3 +178,132 @@
 }
 
 :root[data-look='prism'] .viz { border-radius: 18px; }
+
+/* ---------------- Blur-Effekt (im Benutzermenü abschaltbar: <html data-blur="on">) ----------------
+   Durchscheinende Flächen über einem leichten Farbverlauf. Ohne data-blur gilt nichts davon.
+   Weichgezeichnet wird nur, worunter sich Inhalt bewegt oder liegt (Kopfleiste, Menüs, Fenster, klebende Leisten): Karten liegen auf dem
+   Verlauf, dort sähe backdrop-filter genauso aus und kostete ohne Grafikkarte (VDI/RDP) viel Rechenzeit.
+   Gleiche Werte wie im Service-Portal. */
+@supports (backdrop-filter: blur(1px)) {
+  :root[data-look='prism'][data-blur='on'] {
+    --blur-card: rgb(255 255 255 / .62);
+    --blur-pane: rgb(255 255 255 / .72);
+    --blur-bar: rgb(250 250 251 / .7);
+    --blur-strip: rgb(248 248 252 / .97);
+    --blur-side: rgb(255 255 255 / .38);
+    --blur-filter: blur(24px) saturate(1.7);
+    --blur-pane-filter: blur(32px) saturate(1.8);
+    --blur-wash:
+      radial-gradient(60vw 65vh at 0% 0%, rgb(99 102 241 / .26), transparent 72%),
+      radial-gradient(55vw 60vh at 100% 6%, rgb(168 85 247 / .17), transparent 72%),
+      radial-gradient(60vw 60vh at 78% 100%, rgb(56 149 255 / .18), transparent 72%),
+      radial-gradient(45vw 50vh at 8% 100%, rgb(45 190 200 / .15), transparent 72%);
+    --prism-card: var(--blur-card);
+    --prism-line: rgb(20 20 60 / .1);
+  }
+  :root[data-look='prism'][data-blur='on'][data-theme='dark'] {
+    --blur-card: rgb(30 30 40 / .56);
+    --blur-pane: rgb(26 26 36 / .66);
+    --blur-bar: rgb(9 9 12 / .62);
+    --blur-strip: rgb(23 23 32 / .97);
+    --blur-side: rgb(18 18 26 / .42);
+    --blur-wash:
+      radial-gradient(60vw 65vh at 0% 0%, rgb(79 70 229 / .34), transparent 72%),
+      radial-gradient(55vw 60vh at 100% 6%, rgb(147 51 234 / .22), transparent 72%),
+      radial-gradient(60vw 60vh at 78% 100%, rgb(29 78 216 / .24), transparent 72%),
+      radial-gradient(45vw 50vh at 8% 100%, rgb(13 148 136 / .18), transparent 72%);
+    --prism-line: rgb(255 255 255 / .1);
+  }
+  :root[data-look='prism'][data-blur='on'] body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--blur-wash); pointer-events: none; }
+  :root[data-look='prism'][data-blur='on'] .nav-rail { background: var(--blur-side); }
+  :root[data-look='prism'][data-blur='on'] :is(.card.filled, .segmented, table.data th) { background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 50%, transparent); }
+  :root[data-look='prism'][data-blur='on'] .segmented button[aria-pressed='true']::before { background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 88%, transparent); }
+  :root[data-look='prism'][data-blur='on'][data-theme='dark'] .segmented button[aria-pressed='true']::before { background: rgb(255 255 255 / .12); }
+
+  /* Leisten: der Inhalt läuft weichgezeichnet darunter durch. Der Filter sitzt in ::before, sonst könnten die Menüs in der
+     Kopfleiste nicht selbst weichzeichnen (verschachtelter backdrop-filter sieht nur die Leiste). */
+  :root[data-look='prism'][data-blur='on'] .top-bar { background: none; backdrop-filter: none; }
+  :root[data-look='prism'][data-blur='on'] .top-bar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--blur-bar); backdrop-filter: var(--blur-filter); }
+  :root[data-look='prism'][data-blur='on'] .nav-bar { background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent); backdrop-filter: var(--blur-filter); }
+
+  /* Menüs, Fenster, Auswahllisten */
+  :root[data-look='prism'][data-blur='on'] :is(.menu-pop, dialog.dialog, .rte-pop, .person-list, .wb-iconpicker) { background: var(--blur-pane); backdrop-filter: var(--blur-pane-filter); }
+  /* Zahlen über Säulen: fast deckend, sonst schwer lesbar */
+  :root[data-look='prism'][data-blur='on'] .viz-tip { background: var(--blur-strip); color: var(--md-sys-color-on-surface); }
+  :root[data-look='prism'][data-blur='on'] dialog.dialog::backdrop { background: rgb(15 15 40 / .22); backdrop-filter: blur(8px); }
+  :root[data-look='prism'][data-blur='on'][data-theme='dark'] dialog.dialog::backdrop { background: rgb(0 0 0 / .45); }
+  /* Titel- und Knopfzeile bleiben fast deckend: darunter läuft der Text des Fensters durch */
+  :root[data-look='prism'][data-blur='on'] :is(.dialog-head, dialog.dialog .dialog-actions) { background: var(--blur-strip); }
+  :root[data-look='prism'][data-blur='on'] .snackbar:not(.error) { background: color-mix(in srgb, var(--md-sys-color-inverse-surface) 80%, transparent); backdrop-filter: var(--blur-filter); }
+  /* Kacheln und Spalten, die ihre Farbe nicht von .card nehmen */
+  :root[data-look='prism'][data-blur='on'] :is(.link-tile, .task-card, .mt-card, .onb-card, .onb-step:not(.done), .tl-scroll, .tc-grid-wrap, .ssh-quick:not(:hover, :focus-visible)) { background: var(--blur-card); }
+  :root[data-look='prism'][data-blur='on'] :is(.kanban-head, .kanban-cell:not(.wip-over, .drop-target)) { background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 50%, transparent); }
+  :root[data-look='prism'][data-blur='on'] table.data tr.clickable:hover td { background: var(--prism-hover); }
+  /* Feststehende Spalten und Köpfe bleiben fast deckend: darunter laufen Balken und Zellen durch */
+  :root[data-look='prism'][data-blur='on'] .users-table { --users-row: var(--blur-strip); }
+  @media (min-width: 1280px) { :root[data-look='prism'][data-blur='on'] .users-table { --users-row: transparent; } } /* passt dort ganz ins Bild, nichts läuft darunter durch */
+  :root[data-look='prism'][data-blur='on'] :is(.tl-head, .tl-head .tl-label, .tl-row:not(.tl-project) > .tl-label, .tc-grid .tc-name, .rte-toolbar) { background: var(--blur-strip); }
+  /* Klebende Leisten am unteren Rand */
+  :root[data-look='prism'][data-blur='on'] :is(.sp-actions, .sticky-actions, .nhs-footer) { background: var(--blur-pane); backdrop-filter: var(--blur-filter); }
+  @media (forced-colors: active) { :root[data-look='prism'][data-blur='on'] body::before { display: none; } }
+  @media print { :root[data-look='prism'][data-blur='on'] body::before { display: none; } }
+}
+
+/* ---------------- Acryl und Körnung (im Benutzermenü einzeln abschaltbar: <html data-acrylic="on"> und <html data-grain="on">) ----------------
+   Acryl macht aus den durchscheinenden Flächen des Blur-Effekts mattes Glas: weniger Deckung, kräftigere Farben dahinter, helle Kante,
+   Lichtverlauf und feines Rauschen. Es setzt data-blur voraus. Die Körnung liegt auf dem Hintergrund, auch ohne Blur.
+   Gleiche Werte wie im Service-Portal; Stärke der Muster: Deckkraft in acryl.png und grain.png.
+   Beide Muster sind kleine, feste Kacheln (kein SVG-Filter, keine Bewegung) und liegen unter dem Text, der dadurch scharf bleibt. */
+:root[data-look='prism'] { --fx-sheen: none; --fx-noise: none; --fx-grain: none; }
+:root[data-look='prism'][data-grain='on'] { --fx-grain: url('./grain.png'); }
+@supports (backdrop-filter: blur(1px)) {
+  :root[data-look='prism'][data-blur='on'][data-acrylic='on'] {
+    --blur-card: rgb(255 255 255 / .6);
+    --blur-pane: rgb(250 250 255 / .6);
+    --blur-bar: rgb(248 248 253 / .52);
+    --blur-side: rgb(255 255 255 / .28);
+    --blur-filter: blur(36px) saturate(2);
+    --blur-pane-filter: blur(44px) saturate(2.1);
+    --blur-wash:
+      radial-gradient(60vw 65vh at 0% 0%, rgb(99 102 241 / .42), transparent 72%),
+      radial-gradient(55vw 60vh at 100% 6%, rgb(168 85 247 / .3), transparent 72%),
+      radial-gradient(60vw 60vh at 78% 100%, rgb(56 149 255 / .32), transparent 72%),
+      radial-gradient(45vw 50vh at 8% 100%, rgb(45 190 200 / .28), transparent 72%),
+      radial-gradient(60vw 60vh at 45% 48%, rgb(129 140 248 / .2), transparent 75%);
+    --fx-noise: url('./acryl.png');
+    --fx-sheen: linear-gradient(150deg, rgb(255 255 255 / .5), rgb(255 255 255 / 0) 45%);
+    --fx-edge: inset 0 1px 0 rgb(255 255 255 / .85), inset 1px 0 0 rgb(255 255 255 / .35), 0 10px 30px -18px rgb(30 27 90 / .35);
+  }
+  :root[data-look='prism'][data-blur='on'][data-acrylic='on'][data-theme='dark'] {
+    --blur-card: rgb(34 34 48 / .46);
+    --blur-pane: rgb(26 26 38 / .58);
+    --blur-bar: rgb(12 12 18 / .48);
+    --blur-side: rgb(20 20 30 / .34);
+    --blur-wash:
+      radial-gradient(60vw 65vh at 0% 0%, rgb(79 70 229 / .5), transparent 72%),
+      radial-gradient(55vw 60vh at 100% 6%, rgb(147 51 234 / .36), transparent 72%),
+      radial-gradient(60vw 60vh at 78% 100%, rgb(29 78 216 / .4), transparent 72%),
+      radial-gradient(45vw 50vh at 8% 100%, rgb(13 148 136 / .3), transparent 72%),
+      radial-gradient(60vw 60vh at 45% 48%, rgb(67 56 202 / .18), transparent 75%);
+    --fx-sheen: linear-gradient(150deg, rgb(255 255 255 / .07), rgb(255 255 255 / 0) 45%);
+    --fx-edge: inset 0 1px 0 rgb(255 255 255 / .14), inset 1px 0 0 rgb(255 255 255 / .05), 0 14px 34px -18px rgb(0 0 0 / .7);
+  }
+  /* Rote Schrift etwas dunkler, sonst unter 4,5:1 auf den getönten Flächen */
+  :root[data-look='prism'][data-blur='on'][data-acrylic='on'][data-theme='light'] .main { --md-sys-color-error: #c81e1e; }
+  :root[data-look='prism'][data-blur='on'][data-acrylic='on'] :is(.card, .list, .table-wrap, .stat, .task-card, .mt-card, .onb-card, .onb-step, .tl-scroll, .tc-grid-wrap):not(.dragging, .drop-before, :hover) { box-shadow: var(--fx-edge); }
+}
+:root:root[data-look='prism'][data-blur='on'][data-acrylic='on'] :is(.card, .list, .table-wrap, .stat, .task-card, .mt-card, .onb-card, .onb-step, .tl-scroll, .tc-grid-wrap, .link-tile, .nav-bar, .menu-pop, dialog.dialog, .dialog-head, .dialog-actions, .rte-pop, .person-list, .sp-actions, .sticky-actions, .nhs-footer, .success),
+:root:root[data-look='prism'][data-blur='on'][data-acrylic='on'] .top-bar::before { background-image: var(--fx-noise), var(--fx-sheen); background-size: 128px, auto; }
+/* Liegt eine Fläche auf einer anderen, trägt nur die äußere das Muster, sonst würde es dort doppelt so stark */
+:root:root[data-look='prism'][data-blur='on'][data-acrylic='on'] :is(.card, .list, dialog.dialog) :is(.card, .list, .table-wrap, .stat, .task-card, .mt-card, .onb-card, .onb-step, .tl-scroll, .tc-grid-wrap) { background-image: none; }
+/* Die Körnung liegt nur auf dem Hintergrund, nie auf Karten, Menüs und Fenstern: dort stört sie beim Lesen */
+:root[data-look='prism'][data-grain='on'] body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--fx-grain) 0 0 / 192px; pointer-events: none; }
+@media (forced-colors: active), print {
+  :root:root:root[data-look='prism']:is([data-grain='on'], [data-acrylic='on']) { --fx-sheen: none; --fx-noise: none; --fx-grain: none; }
+  :root[data-look='prism'][data-grain='on'] body::after { display: none; }
+}
+
+/* Terminal und RDP: das Bild ändert sich laufend, jeder Filter darüber würde bei jeder Änderung neu gerechnet. Dort deckend statt
+   weichgezeichnet, auch mit Acryl (:root dreifach, damit es dessen Werte schlägt). */
+:root:root:root[data-look='prism'][data-blur='on']:has(:is(.ssh-page, .rdp-page, .ssh-multi-grid)) { --blur-bar: var(--blur-strip); --blur-pane: var(--blur-strip); --blur-filter: none; --blur-pane-filter: none; }
+:root:root:root[data-look='prism'][data-blur='on']:has(:is(.ssh-page, .rdp-page, .ssh-multi-grid)) dialog.dialog::backdrop { backdrop-filter: none; }

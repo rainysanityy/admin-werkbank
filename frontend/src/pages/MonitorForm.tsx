@@ -40,7 +40,7 @@ export function MonitorForm({ open, initial, id, onClose, onSaved }: {
     if (id) await api.put(`/api/monitors/${id}`, body);
     else { const r = await api.post<{ id: string }>('/api/monitors', body); onSaved(r.id); return; }
     onSaved(id);
-  }, id ? 'Monitor gespeichert' : 'Monitor angelegt');
+  }, id ? 'Monitor gespeichert' : 'Monitor angelegt', undefined, id ? undefined : { title: 'Monitor angelegt', sub: m.name });
 
   return (
     <Dialog open={open} title={id ? 'Monitor bearbeiten' : 'Monitor hinzufügen'} onClose={onClose}

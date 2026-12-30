@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HostItem, HygieneReport, VaultItem, VaultSites, VaultStatus, VaultTransfer } from '../api/types';
 import { Icon } from '../components/Icon';
+import { Flip } from '../motion';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { daysUntil, fmtDate, fmtDateTime, VAULT_KIND_ICON, VAULT_KIND_LABEL } from '../util/format';
 import { generatePassword } from '../util/password';
@@ -485,7 +486,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
       </div>
       {loading && !data ? <ListSkeleton /> : null}
       {data && shown.length === 0 ? <EmptyState icon="lock" title={data.length ? 'Keine Treffer' : 'Der Vault ist leer'} /> : null}
-      <div className="list list-cols">
+      <Flip className="list list-cols" items=":scope > *">
         {shown.map((i) => (
           <button key={i.id} type="button" className="list-item" onClick={() => setParams({ id: i.id })}>
             <span className={`avatar ${i.kind === 'password' ? 'tone-primary' : i.kind === 'note' ? 'tone-neutral' : 'tone-tertiary'}`}><Icon name={VAULT_KIND_ICON[i.kind] ?? 'lock'} size={20} /></span>
@@ -507,7 +508,7 @@ function VaultContent({ status, unlockedUntil, onLocked, onSealed }: { status: V
               {flags.get(i.id)?.old !== undefined ? <span className="chip status tone-warning" title="Seit so vielen Tagen nicht geändert">{flags.get(i.id)!.old} T. alt</span> : null}</span>
           </button>
         ))}
-      </div>
+      </Flip>
       </>}
       <NewItemDialog open={adding} sites={mySites.filter((s) => s.active)} site={site} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />
       <ItemDialog item={open} sites={sites.data} onTransferred={() => { transfers.reload(); setParams({ bereich: 'austausch' }); }} onClose={() => setParams({})} onDeleted={() => { setParams({}); reload(); }} onChanged={reload} />

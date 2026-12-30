@@ -35,7 +35,7 @@ export function LatencyChart({ series }: { series: { t: string; latency: number 
       ))}
       {down.map((d) => <rect key={d.t} className="viz-down" x={x(d.t) - 3} y={P.t} width={6} height={H - P.t - P.b} />)}
       <path className="viz-fill" d={area} />
-      <path className="viz-line" d={line} />
+      <path className="viz-line" d={line} pathLength={1} />
       {([[series[0]!, 'start'], [series[Math.floor(series.length / 2)]!, 'middle'], [series[series.length - 1]!, 'end']] as const).map(([s, anchor]) => (
         <text key={s.t} className="viz-tick" x={x(s.t)} y={H - 6} textAnchor={anchor}>{fmtTime(s.t)}</text>
       ))}

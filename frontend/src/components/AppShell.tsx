@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigationType } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
 import { DemoAccounts } from './DemoAccounts';
 import { pageLevel, useAuth, type PageId } from '../auth/AuthProvider';
 import { accountUrl, logout } from '../auth/keycloak';
+import { Leaving, PageMotion } from '../motion';
+import { startMotion } from '../motion/motion';
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
 import { initials } from '../util/format';
 import { sectionTitle, setTitle } from '../util/pageTitle';
@@ -95,14 +97,23 @@ function ThemeToggle() {
     <button className="icon-btn" onClick={() => setMode(next)}
       aria-label={`Farbmodus: ${current.label} (aktiv: ${resolved === 'dark' ? 'dunkel' : 'hell'}). Wechseln zu ${MODES.find((m) => m.value === next)!.label}`}
       title={`Farbmodus: ${current.label}`}>
-      <Icon name={current.icon} />
+      <Icon key={mode} name={current.icon} />
     </button>
+  );
+}
+
+function EffectSwitch({ label, on, set, disabled }: { label: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className="row between effect-switch" title={disabled ? 'Braucht den Blur-Effekt' : undefined}>
+      <span className="body-m">{label}</span>
+      <input type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={(e) => set(e.target.checked)} />
+    </label>
   );
 }
 
 function UserMenu() {
   const { me } = useAuth();
-  const { mode, setMode } = useTheme();
+  const { mode, setMode, blur, setBlur, acrylic, setAcrylic, grain, setGrain } = useTheme();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -119,7 +130,7 @@ function UserMenu() {
         {initials(me.name)}
       </button>
       {open ? (
-        <div className="menu-pop" role="menu">
+        <Leaving className="menu-pop" role="menu" to="scale(.92)">
           <div className="menu-head">
             <div className="title-m">{me.name}</div>
             <div className="body-s muted">{me.email ?? me.username}</div>
@@ -135,6 +146,11 @@ function UserMenu() {
                 </button>
               ))}
             </div>
+            <div>
+              <EffectSwitch label="Blur-Effekt" on={blur} set={setBlur} />
+              <EffectSwitch label="Acryl-Effekt" on={acrylic} set={setAcrylic} disabled={!blur} />
+              <EffectSwitch label="Körnung" on={grain} set={setGrain} />
+            </div>
           </div>
           <hr />
           {DEMO ? null : (
@@ -145,7 +161,7 @@ function UserMenu() {
           <button className="menu-item" role="menuitem" onClick={() => (DEMO ? window.location.assign(import.meta.env.VITE_HASH_ROUTER === '1' ? '#/' : '/') : logout())}>
             <Icon name="logout" /> Abmelden
           </button>
-        </div>
+        </Leaving>
       ) : null}
     </div>
   );
@@ -153,7 +169,9 @@ function UserMenu() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
+  const back = useNavigationType() === 'POP';
   const mainRef = useRef<HTMLElement>(null);
+  useEffect(startMotion, []);
   useLayoutEffect(() => { setTitle(sectionTitle(location.pathname)); }, [location.pathname]);
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -182,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
           <main id="main" ref={mainRef} tabIndex={-1} className="content">
             <SealedBanner />
-            {children}
+            <PageMotion path={location.pathname} back={back}>{children}</PageMotion>
           </main>
         </div>
         <MobileNav path={location.pathname} />

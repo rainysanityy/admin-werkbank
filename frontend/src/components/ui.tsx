@@ -1,9 +1,12 @@
 import {
-  createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode,
 } from 'react';
 import { ApiError } from '../api/client';
+import { BeforeClose, Leaving } from '../motion';
+import { leave, still } from '../motion/motion';
 import { STATUS_LABEL, STATUS_TONE } from '../util/format';
 import { Icon } from './Icon';
+import { Success, type Win } from './Success';
 
 /* ---------------------------------------------------------------- Status-Chip */
 export function StatusChip({ status }: { status: string }) {
@@ -101,7 +104,7 @@ export function Segmented<T extends string>({
     <div className="segmented" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-          {value === o.value ? <Icon name="check" size={18} /> : o.icon ? <Icon name={o.icon} size={18} /> : null}
+          {o.icon ? <Icon name={o.icon} size={18} /> : null}
           {o.label}
         </button>
       ))}
@@ -124,6 +127,14 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
 }
 
 /* ---------------------------------------------------------------- Dialog */
+/** Fenster ausblenden (auch die Suche); vor dem Schließen aufrufen */
+export const fadeDialog = (d: HTMLDialogElement | null) => { if (d?.open) leave(d, 'translateY(12px) scale(.95)', { modal: true }); };
+/** Esc selbst behandeln: ohne vorherigen Klick meldet der Browser nur „schon geschlossen“, dann fehlt das Ausblenden */
+export const escCloses = (onClose: () => void) => (e: KeyboardEvent<HTMLDialogElement>) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || (e.target as Element).closest('dialog') !== e.currentTarget) return;
+  e.preventDefault();
+  onClose();
+};
 export function Dialog({ open, title, children, onClose, actions, closeOnBackdrop = false, wide = false }: {
   /** breites Fenster (z. B. Aufgabe mit Seitenleiste) */
   wide?: boolean;
@@ -136,6 +147,10 @@ export function Dialog({ open, title, children, onClose, actions, closeOnBackdro
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
+      // Ein Fenster löst ein anderes ab: der abgedunkelte Hintergrund bleibt stehen, statt kurz aufzuhellen
+      const before = document.querySelector('dialog.motion-ghost');
+      before?.classList.add('swap');
+      d.classList.toggle('swap', !!before);
       d.showModal();
       // Der Browser fokussiert das erste bedienbare Element – ohne eigenes Eingabefeld ist das oft ein Knopf
       // ganz unten (z. B. „Schließen“), und lange Inhalte stehen dann am Ende. Dann oben beginnen.
@@ -148,9 +163,12 @@ export function Dialog({ open, title, children, onClose, actions, closeOnBackdro
     }
     if (!open && d.open) d.close();
   }, [open]);
+  // Fenster, die mit ihrem Bauteil verschwinden, blenden ebenso aus
+  useLayoutEffect(() => { const d = ref.current; return () => fadeDialog(d); }, []);
   return (
-    <dialog ref={ref} className={`dialog${wide ? ' dialog-wide' : ''}`} aria-labelledby="dlg-title" tabIndex={-1} onClose={onClose} onCancel={onClose}
+    <dialog ref={ref} className={`dialog${wide ? ' dialog-wide' : ''}`} aria-labelledby="dlg-title" tabIndex={-1} onClose={onClose} onCancel={onClose} onKeyDown={escCloses(onClose)}
       onClick={closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose(); } : undefined}>
+      <BeforeClose open={open} run={() => fadeDialog(ref.current)} />
       <div className="dialog-head">
         <h2 id="dlg-title" className="headline-s">{title}</h2>
         <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label="Schließen" title="Schließen (Esc)">
@@ -165,12 +183,16 @@ export function Dialog({ open, title, children, onClose, actions, closeOnBackdro
 
 /* ---------------------------------------------------------------- Snackbar */
 interface Snack { id: number; text: string; error?: boolean }
-const SnackCtx = createContext<(text: string, error?: boolean) => void>(() => undefined);
+/** Meldung unten; mit `true` als Fehler, mit einem Win als Erfolgsanimation in der Bildmitte. */
+type Snackbar = (text: string, as?: boolean | Win) => void;
+const SnackCtx = createContext<Snackbar>(() => undefined);
 
 export function SnackbarProvider({ children }: { children: ReactNode }) {
   const [snacks, setSnacks] = useState<Snack[]>([]);
-  const show = useCallback((text: string, error = false) => {
-    const id = Date.now() + Math.random();
+  const [win, setWin] = useState<{ id: number; win: Win } | null>(null);
+  const show = useCallback<Snackbar>((text, as = false) => {
+    const id = Date.now() + Math.random(), error = as === true;
+    if (typeof as === 'object' && !still()) { setWin({ id, win: as }); return; }
     setSnacks((s) => [...s.slice(-2), { id, text, error }]);
     window.setTimeout(() => setSnacks((s) => s.filter((x) => x.id !== id)), 5000);
   }, []);
@@ -179,12 +201,13 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="snackbar-host" role="status" aria-live="polite">
         {snacks.map((s) => (
-          <div key={s.id} className={`snackbar ${s.error ? 'error' : ''}`}>
+          <Leaving key={s.id} className={`snackbar ${s.error ? 'error' : ''}`} to="translateY(16px) scale(.94)">
             <Icon name={s.error ? 'warning' : 'check'} size={20} />
             <span>{s.text}</span>
-          </div>
+          </Leaving>
         ))}
       </div>
+      <div aria-live="polite">{win ? <Success key={win.id} win={win.win} onDone={() => setWin((w) => (w?.id === win.id ? null : w))} /> : null}</div>
     </SnackCtx.Provider>
   );
 }
@@ -212,14 +235,14 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]) {
   return { data, error, loading, reload: () => setTick((t) => t + 1), setData };
 }
 
-/** Speichern mit Ladezustand, Fehler und Erfolgsmeldung (Admin-Formulare). */
+/** Speichern mit Ladezustand, Fehler und Erfolgsmeldung (Admin-Formulare); mit `win` als Erfolgsanimation. */
 export function useSaver() {
   const snack = useSnackbar();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const save = async (fn: () => Promise<unknown>, msg: string, after?: () => void) => {
+  const save = async (fn: () => Promise<unknown>, msg: string, after?: () => void, win?: Win) => {
     setBusy(true); setError(null);
-    try { await fn(); snack(msg); after?.(); return true; } catch (e) { setError(e); return false; } finally { setBusy(false); }
+    try { await fn(); snack(msg, win); after?.(); return true; } catch (e) { setError(e); return false; } finally { setBusy(false); }
   };
   return { busy, error, save, setError };
 }

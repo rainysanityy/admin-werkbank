@@ -66,7 +66,7 @@ export function CertificateAdmin() {
       void api.get<TlsStatus>('/api/admin/tls').then((s) => {
         status.setData(s);
         const done = waiting === 'server' ? s.activeSource !== 'uploaded' : s.active?.fingerprint256 === waiting;
-        if (done) { setWaiting(null); snack('Neues Zertifikat ist aktiv'); }
+        if (done) { setWaiting(null); snack('Neues Zertifikat ist aktiv', { title: 'Neues Zertifikat ist aktiv' }); }
       }).catch(() => undefined);
       if (n >= 24) { setWaiting(null); setError(new Error('timeout')); }
     }, 5000);

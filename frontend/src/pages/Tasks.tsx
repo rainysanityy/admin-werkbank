@@ -4,9 +4,12 @@ import { api } from '../api/client';
 import type { CalEntry, HostItem, MonitorListItem, TaskActivity, TaskAssignee, TaskColumn, TaskProject, TaskComment, TaskDetail, TaskInput, TaskItem, TaskLink, TaskPerson, TaskPriority, TaskStatus } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { MAX_LINKS, MultiPick, PeoplePicker } from '../components/MultiPick';
+import type { Win } from '../components/Success';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, useApi, useSaver, useSnackbar } from '../components/ui';
 import { defaultTarget, SitePicker, SiteSelect, useSites } from '../components/sites';
+import { dropped, grabbed } from '../motion/motion';
 import { addDays } from '../util/recurrence';
 import type { Absence } from '../util/taskPresence';
 import { fmtDate, fmtDateTime, fmtRelative, initials } from '../util/format';
@@ -265,10 +268,10 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
     title: x.title, description: x.description, status: x.status, priority: x.priority, assignee_subs: x.assignees.map((p) => p.sub), due_date: x.due_date,
     host_ids: x.host_ids, monitor_ids: x.monitor_ids, labels: x.labels, ticket: x.ticket, column_id: x.column_id, project_id: x.project_id, start_date: x.start_date, version: x.version,
   });
-  const update = (patch: Partial<TaskInput>, msg = 'Gespeichert') => t && save(async () => {
+  const update = (patch: Partial<TaskInput>, msg = 'Gespeichert', win?: Win) => t && save(async () => {
     await api.put(`/api/tasks/${t.id}`, { ...input(t), ...patch });
     detail.reload(); onChanged();
-  }, msg);
+  }, msg, undefined, win);
   const changeSite = (id: string) => {
     const to = ctx.targets.find((s) => s.id === id);
     if (!t || !to || id === t.site_id) return;
@@ -313,7 +316,7 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
           <button className="btn text" onClick={() => setEdit(false)}>Abbrechen</button>
           <button className="btn filled" disabled={busy || !title.trim()} onClick={() => void update({ title, description: desc })?.then((ok) => ok && setEdit(false))}>Speichern</button>
         </> : <>
-          {t && canEdit && t.status !== 'done' ? <button className="btn tonal" disabled={busy} onClick={() => void update({ status: 'done', column_id: null }, 'Als erledigt markiert')}><Icon name="check" size={20} /> Erledigt</button> : null}
+          {t && canEdit && t.status !== 'done' ? <button className="btn tonal" disabled={busy} onClick={() => void update({ status: 'done', column_id: null }, 'Als erledigt markiert', { title: 'Erledigt', sub: `#${t.number} ${t.title}` })}><Icon name="check" size={20} /> Erledigt</button> : null}
           <button className="btn text" onClick={onClose}>Schließen</button>
         </>}
       </>}>
@@ -442,15 +445,15 @@ function TaskDialog({ id, meta, onClose, onChanged }: { id: string | null; meta:
 }
 
 /* ---------------------------------------------------------------- Karte */
-function TaskCard({ t, absent, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dropBefore }: {
-  t: TaskItem; absent: Absence[]; onOpen: () => void; dragging: boolean; dropBefore: boolean;
+function TaskCard({ t, flip, glow, absent, onOpen, dragging, onDragStart, onDragEnd, onDragOver, dropBefore }: {
+  t: TaskItem; flip: string; glow: boolean; absent: Absence[]; onOpen: () => void; dragging: boolean; dropBefore: boolean;
   onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: React.DragEvent<HTMLElement>) => void;
 }) {
   const ctx = useSites('aufgaben');
   const canEdit = ctx.canEdit(t.site_id);
   return (
-    <article className={`task-card prio-${t.priority} ${dragging ? 'dragging' : ''} ${dropBefore ? 'drop-before' : ''} ${t.status === 'done' ? 'is-done' : ''}`}
-      draggable={canEdit} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); onDragStart(); }} onDragEnd={onDragEnd} onDragOver={onDragOver}>
+    <article className={`task-card prio-${t.priority} ${dragging ? 'dragging' : ''} ${dropBefore ? 'drop-before' : ''} ${t.status === 'done' ? 'is-done' : ''} ${glow ? 'just-done' : ''}`}
+      data-flip={flip} draggable={canEdit} onDragStart={(e) => { grabbed(e); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); onDragStart(); }} onDragEnd={onDragEnd} onDragOver={onDragOver}>
       <button type="button" className="task-card-btn" onClick={onOpen} aria-label={`#${t.number} ${t.title} öffnen`}>
         <div className="task-card-top"><span className="task-no">#{t.number}{t.recurrence_id ? <span className="task-rec" title={`Wiederkehrend: ${t.recurrence_title ?? ''}`}><Icon name="repeat" size={12} /></span> : null}</span><PrioMark p={t.priority} /></div>
         <div className="task-card-title">{t.title}</div>
@@ -570,6 +573,8 @@ function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload 
   /** gezogene Karte und die Bahn, aus der sie kommt (bei mehreren Zuständigen steht sie in mehreren) */
   const [drag, setDrag] = useState<{ id: string; lane: string } | null>(null);
   const [drop, setDrop] = useState<{ col: string; lane: string; before: string | null } | null>(null);
+  /** eben auf „Erledigt“ gezogen: die Karte leuchtet einmal auf */
+  const [justDone, setJustDone] = useState<string | null>(null);
   const [collapsed, toggleCollapsed] = useCollapsed();
   const [foldedLanes, setFoldedLanes] = useState<Set<string>>(new Set());
   const withLanes = lanes.length > 1 || lanes[0]!.key !== '';
@@ -611,6 +616,7 @@ function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload 
     const colPos = columns.findIndex((c) => c.id === col.id);
     const after = lastInCol >= 0 ? lastInCol + 1 : rest.findIndex((t) => columns.findIndex((c) => c.id === t.column_id) > colPos);
     const at = idx >= 0 ? idx : after >= 0 ? after : rest.length;
+    if (col.status === 'done' && moving.status !== 'done') setJustDone(id);
     onMoved([...rest.slice(0, at), moved, ...rest.slice(at)]);
     try {
       await api.post(`/api/tasks/${id}/move`, { column_id: col.id, before, ...patch });
@@ -630,7 +636,8 @@ function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload 
 
   const template = columns.map((c) => (collapsed.has(c.id) ? '56px' : 'minmax(230px, 1fr)')).join(' ');
   return (
-    <div className={`kanban ${withLanes ? 'with-lanes' : ''}`} style={{ gridTemplateColumns: template }} role="region" aria-label="Kanban-Board">
+    <Flip className={`kanban ${withLanes ? 'with-lanes' : ''}`} style={{ gridTemplateColumns: template }} role="region" aria-label="Kanban-Board"
+      items=".task-card" when={tasks}>
       {columns.map((c) => {
         const n = totals[c.id] ?? 0;
         const wip = wipState(n, c.wip_limit);
@@ -680,7 +687,9 @@ function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload 
                   onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}
                   onDrop={(e) => {
                     e.preventDefault(); const id = drag?.id ?? e.dataTransfer.getData('text/plain'); const from = drag?.lane ?? null; const tgt = drop; setDrag(null); setDrop(null);
-                    if (id && tgt) void doMove(id, from, c, lane, tgt.before);
+                    if (!id || !tgt) return;
+                    dropped(e, `${from ?? ''}:${id}`, `${lane.key}:${id}`);
+                    void doMove(id, from, c, lane, tgt.before);
                   }}>
                   {isCollapsed ? (
                     <button type="button" className="kanban-collapsed" onClick={() => toggleCollapsed(c.id)} title={`„${c.name}“ aufklappen`} aria-label={`Spalte „${c.name}“ aufklappen (${list.length} Karten)`}>
@@ -691,7 +700,7 @@ function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload 
                     <>
                       <div className="task-col-body">
                         {list.map((t, i) => (
-                          <TaskCard key={t.id} t={t} absent={cardAbsences(t, entries)} onOpen={() => onOpen(t.id)} dragging={drag?.id === t.id && drag.lane === lane.key}
+                          <TaskCard key={t.id} t={t} flip={`${lane.key}:${t.id}`} glow={justDone === t.id} absent={cardAbsences(t, entries)} onOpen={() => onOpen(t.id)} dragging={drag?.id === t.id && drag.lane === lane.key}
                             dropBefore={!!drag && target && drop?.before === t.id && drag.id !== t.id}
                             onDragStart={() => setDrag({ id: t.id, lane: lane.key })} onDragEnd={() => { setDrag(null); setDrop(null); }} onDragOver={overCard(c.id, lane.key, list, i)} />
                         ))}
@@ -707,7 +716,7 @@ function Board({ tasks, all, entries, columns, lanes, onOpen, onMoved, onReload 
           </Fragment>
         );
       })}
-    </div>
+    </Flip>
   );
 }
 
@@ -804,7 +813,7 @@ function TaskList({ tasks, columns, entries, onOpen }: { entries: CalEntry[] | n
       <div className="table-wrap">
         <table className="data task-table">
           <thead><tr><th className="num">Nr.</th><th>Aufgabe</th><th>Spalte</th><th>Priorität</th><th>Zuständig</th><th>Fällig</th><th>Bezug</th><th>Geändert</th></tr></thead>
-          <tbody>
+          <Flip as="tbody" items=":scope > tr">
             {list.map((t) => (
               <tr key={t.id} className={`clickable ${t.status === 'done' ? 'row-muted' : ''}`} tabIndex={0} onClick={() => onOpen(t.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(t.id); }}>
                 <td className="num mono">#{t.number}</td>
@@ -826,7 +835,7 @@ function TaskList({ tasks, columns, entries, onOpen }: { entries: CalEntry[] | n
                 <td className="body-s nowrap" title={fmtDateTime(t.updated_at)}>{fmtRelative(t.updated_at)}</td>
               </tr>
             ))}
-          </tbody>
+          </Flip>
         </table>
       </div>
     </>
@@ -918,7 +927,7 @@ export default function Tasks({ view = 'board' }: { view?: 'board' | 'list' | 't
 
   const kpi = (key: Quick, icon: string, tone: string, value: number, text: string) => (
     <button className={`kpi kpi-btn ${tone}`} aria-pressed={quick === key} onClick={() => setQuick((x) => (x === key ? '' : key))}>
-      <Icon name={icon} size={28} /><div><div className="value">{value}</div><div className="label">{text}</div></div>
+      <Icon name={icon} size={28} /><div><div className="value"><CountUp text={value} /></div><div className="label">{text}</div></div>
     </button>
   );
 

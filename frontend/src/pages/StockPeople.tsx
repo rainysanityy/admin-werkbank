@@ -10,6 +10,7 @@ import { api } from '../api/client';
 import type { AccountState, PersonPick, PersonSearch, StockDevice, StockHistoryItem, StockMeta, StockPerson, StockPersonDetail, StockTicket } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { SignaturePad } from '../components/SignaturePad';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver } from '../components/ui';
 import { fmtDate, fmtDateTime } from '../util/format';
@@ -174,9 +175,9 @@ export function TicketDialog({ ticket, onClose, onPerson }: { ticket: string | n
       {!data ? <ListSkeleton rows={3} /> : (
         <>
           <div className="kpi-row">
-            <div className="kpi tone-primary"><Icon name="package_out" size={24} /><div><div className="value">{data.devices.length + data.transponders.length}</div><div className="label">noch ausgegeben</div></div></div>
-            <div className="kpi tone-neutral"><Icon name="history" size={24} /><div><div className="value">{data.history.length}</div><div className="label">Buchungen</div></div></div>
-            <div className="kpi tone-neutral"><Icon name="group" size={24} /><div><div className="value">{data.people.length}</div><div className="label">Personen</div></div></div>
+            <div className="kpi tone-primary"><Icon name="package_out" size={24} /><div><div className="value"><CountUp text={data.devices.length + data.transponders.length} /></div><div className="label">noch ausgegeben</div></div></div>
+            <div className="kpi tone-neutral"><Icon name="history" size={24} /><div><div className="value"><CountUp text={data.history.length} /></div><div className="label">Buchungen</div></div></div>
+            <div className="kpi tone-neutral"><Icon name="group" size={24} /><div><div className="value"><CountUp text={data.people.length} /></div><div className="label">Personen</div></div></div>
           </div>
           {data.devices.length || data.transponders.length ? (
             <div className="stack gap-xs">
@@ -224,7 +225,7 @@ export function PersonDialog({ personKey, onClose, onChanged, onTicket, onKey }:
     await api.post('/api/stock/people/return', { device_ids: devSel, transponder_ids: trSel, ticket: ticket.trim(), note: note.trim(),
       handover: sign && devSel.length && sig ? { signer_name: signerName, signature: sig } : undefined });
     setMode('view'); setSel(new Set()); reload(); onChanged();
-  }, `${sel.size} ${sel.size === 1 ? 'Rücknahme' : 'Rücknahmen'} gebucht`);
+  }, `${sel.size} ${sel.size === 1 ? 'Rücknahme' : 'Rücknahmen'} gebucht`, undefined, { title: 'Zurückgenommen', sub: `${sel.size} von ${data?.name ?? 'Person'}` });
   const doLink = (p: PersonPick) => save(async () => {
     const r = await api.post<{ key: string }>('/api/stock/people/link', { key: personKey, person: p.name, person_sub: p.sub, person_username: p.username });
     onChanged(); onKey(r.key);
@@ -362,11 +363,11 @@ export default function People() {
   return (
     <>
       <div className="kpi-row">
-        <div className="kpi tone-primary"><Icon name="group" size={28} /><div><div className="value">{data?.length ?? '–'}</div><div className="label">Personen mit Geräten</div></div></div>
+        <div className="kpi tone-primary"><Icon name="group" size={28} /><div><div className="value"><CountUp text={data?.length ?? '–'} /></div><div className="label">Personen mit Geräten</div></div></div>
         <button className={`kpi kpi-btn ${attention ? 'tone-error' : 'tone-success'}`} aria-pressed={filter === 'attention'} onClick={() => setFilter((f) => (f === 'attention' ? 'all' : 'attention'))}
-          title="Konto gesperrt oder gelöscht, Transponder verloren"><Icon name="user_x" size={28} /><div><div className="value">{attention}</div><div className="label">Rücknahme klären</div></div></button>
+          title="Konto gesperrt oder gelöscht, Transponder verloren"><Icon name="user_x" size={28} /><div><div className="value"><CountUp text={attention} /></div><div className="label">Rücknahme klären</div></div></button>
         <button className={`kpi kpi-btn ${count((p) => p.account === 'none') ? 'tone-warning' : 'tone-neutral'}`} aria-pressed={filter === 'nolink'} onClick={() => setFilter((f) => (f === 'nolink' ? 'all' : 'nolink'))}
-          title="Nur als Name erfasst"><Icon name="link" size={28} /><div><div className="value">{count((p) => p.account === 'none')}</div><div className="label">ohne Konto</div></div></button>
+          title="Nur als Name erfasst"><Icon name="link" size={28} /><div><div className="value"><CountUp text={count((p) => p.account === 'none')} /></div><div className="label">ohne Konto</div></div></button>
       </div>
       <div className="wb-toolbar">
         <div className="search"><Icon name="search" /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, Anmeldename, Ticket …" aria-label="Personen suchen" /></div>
@@ -381,7 +382,7 @@ export default function People() {
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Person</th><th>Konto</th><th className="num">Geräte</th><th className="num">Transponder</th><th>Seit</th><th>Tickets</th></tr></thead>
-            <tbody>
+            <Flip as="tbody" items=":scope > tr">
               {list.map((p) => (
                 <tr key={p.key} className="clickable" tabIndex={0} onClick={() => setOpenKey(p.key)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenKey(p.key); }}>
                   <td><strong>{p.name}</strong>{p.username ? <div className="body-s muted mono">{p.username}</div> : null}</td>
@@ -392,7 +393,7 @@ export default function People() {
                   <td><span className="row wrap">{p.tickets.slice(0, 3).map((t) => <TicketLink key={t} ticket={t} onOpen={setTicket} />)}{p.tickets.length > 3 ? <span className="body-s muted">+{p.tickets.length - 3}</span> : null}</span></td>
                 </tr>
               ))}
-            </tbody>
+            </Flip>
           </table>
         </div>
       ) : null}

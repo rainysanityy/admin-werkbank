@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { api } from '../api/client';
 import type { LinkCategory, LinkItem } from '../api/types';
 import { Icon } from '../components/Icon';
+import { Flip } from '../motion';
 import { OneSitePicker, SiteRequired, useOneSite } from '../components/sites';
 import { TABLER } from '../components/tabler-icons';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
@@ -236,9 +237,9 @@ function CategoryManager({ open, cats, base, onClose, onEdit, onAdd, reload }: {
       actions={<><button className="btn tonal" onClick={() => onAdd(null)}><Icon name="add" size={18} /> Kategorie anlegen</button><span className="grow" /><button className="btn filled" onClick={onClose}>Fertig</button></>}>
       <ErrorBanner error={error} />
       {cats.length === 0 ? <p className="muted">Noch keine Kategorien. Legen Sie z. B. „Abteilung“ an und darin die Unterkategorien „Admins“ und „UHD“.</p> : (
-        <ul className="cat-list">
+        <Flip as="ul" className="cat-list" items=".cat-row">
           {t.map(({ cat, subs }, i) => [row(cat, tops, i, false), ...subs.map((s, j) => row(s, subs, j, true))])}
-        </ul>
+        </Flip>
       )}
       <p className="body-s muted">Pfeile ändern die Reihenfolge, der Stift Name, Farbe und Ebene. Beim Löschen bleiben die Links erhalten.</p>
     </Dialog>
@@ -314,7 +315,7 @@ function LinkPage({ scope = 'own' }: { scope?: 'own' | 'team' }) {
           {canEdit ? <button className="btn filled" onClick={() => setEdit({ link: null, preset: null })}><Icon name="add" size={20} /> Ersten Link anlegen</button> : null}
         </EmptyState>
       ) : null}
-      <div className="link-sections">
+      <Flip className="link-sections" items=".link-tile, .link-group" when={byCat}>
       {data ? tree(cats).map(({ cat, subs }) => {
         const own = byCat.get(cat.id) ?? [];
         const subItems = subs.map((s) => ({ s, items: byCat.get(s.id) ?? [] }));
@@ -344,7 +345,7 @@ function LinkPage({ scope = 'own' }: { scope?: 'own' | 'team' }) {
           {grid(loose)}
         </section>
       ) : null}
-      </div>
+      </Flip>
       {canEdit ? <>
         {/* Fenster liegen übereinander: das Kategorie-Fenster öffnet sich über dem Link-Fenster bzw. der Kategorienliste */}
         <LinkDialog open={edit !== null} link={edit?.link ?? null} preset={edit?.preset ?? null} picked={picked} cats={cats} base={base} team={team} siteId={siteId}

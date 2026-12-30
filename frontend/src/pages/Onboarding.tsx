@@ -9,6 +9,7 @@ import { api } from '../api/client';
 import type { OnbOwner, OnbPhase, OnbRole, OnbStep, OnbTemplate, OnbTemplateStep, Onboarding } from '../api/types';
 import { useAuth, useCanEdit } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { defaultTarget, OneSitePicker, SitePicker, SiteRequired, SiteSelect, useOneSite, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, ReadOnlyNote, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDate, fmtDateTime, initials } from '../util/format';
@@ -168,10 +169,10 @@ export function OnboardingList() {
       <SitePicker page="onboarding" />
       {status === 'active' ? (
         <div className="kpi-row onb-kpis">
-          <div className="kpi tone-primary"><Icon name="rocket" size={28} /><div><div className="value">{stats.count}</div><div className="label">laufend</div></div></div>
-          <div className="kpi tone-tertiary"><Icon name="calendar" size={28} /><div><div className="value">{stats.soon}</div><div className="label">starten in den nächsten 7 Tagen</div></div></div>
-          <div className="kpi tone-warning"><Icon name="list_check" size={28} /><div><div className="value">{stats.open}</div><div className="label">offene Schritte</div></div></div>
-          <div className="kpi tone-success"><Icon name="chart_pie" size={28} /><div><div className="value">{stats.avg} %</div><div className="label">durchschnittlich erledigt</div></div></div>
+          <div className="kpi tone-primary"><Icon name="rocket" size={28} /><div><div className="value"><CountUp text={stats.count} /></div><div className="label">laufend</div></div></div>
+          <div className="kpi tone-tertiary"><Icon name="calendar" size={28} /><div><div className="value"><CountUp text={stats.soon} /></div><div className="label">starten in den nächsten 7 Tagen</div></div></div>
+          <div className="kpi tone-warning"><Icon name="list_check" size={28} /><div><div className="value"><CountUp text={stats.open} /></div><div className="label">offene Schritte</div></div></div>
+          <div className="kpi tone-success"><Icon name="chart_pie" size={28} /><div><div className="value"><CountUp text={stats.avg} /> %</div><div className="label">durchschnittlich erledigt</div></div></div>
         </div>
       ) : null}
       <div className="row between wrap">
@@ -274,7 +275,8 @@ export function OnboardingDetail() {
   const toggle = async (s: OnbStep, done: boolean) => {
     try { await api.put(`/api/onboarding/${o.id}/steps/${s.id}`, { done }); d.reload(); } catch (e) { snack(e instanceof Error ? e.message : 'Fehler'); }
   };
-  const setStatus = (status: Onboarding['status']) => save(() => api.put(`/api/onboarding/${o.id}`, { ...meta, status }), status === 'done' ? 'Onboarding abgeschlossen' : status === 'active' ? 'Wieder geöffnet' : 'Onboarding abgebrochen', d.reload);
+  const setStatus = (status: Onboarding['status']) => save(() => api.put(`/api/onboarding/${o.id}`, { ...meta, status }), status === 'done' ? 'Onboarding abgeschlossen' : status === 'active' ? 'Wieder geöffnet' : 'Onboarding abgebrochen', d.reload,
+    status === 'done' ? { title: 'Onboarding abgeschlossen', sub: o.person_name, big: true } : undefined);
   return (
     <>
       <div className="row"><Link to="/werkzeuge/onboarding" className="btn text small"><Icon name="back" size={18} /> Alle Onboardings</Link></div>

@@ -9,6 +9,7 @@ import { api, saveBlob } from '../api/client';
 import type { PatchDetail, PatchHost, PatchList, PatchPackage, PatchSeverity } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { CountUp, Flip } from '../motion';
 import { useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
@@ -314,7 +315,7 @@ export default function Patches() {
         <div className="kpi-row">
           {(['security', 'reboot', 'stale', 'ok'] as State[]).map((s) => (
             <div key={s} className={`kpi ${STATE[s].tone}`}><Icon name={STATE[s].icon} size={28} />
-              <div><div className="value">{count(s)}</div><div className="label">{STATE[s].label}</div></div></div>
+              <div><div className="value"><CountUp text={count(s)} /></div><div className="label">{STATE[s].label}</div></div></div>
           ))}
         </div>
       ) : null}
@@ -330,7 +331,7 @@ export default function Patches() {
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Stand</th><th>Hostname</th><th>Betriebssystem</th><th>Updates</th><th>Sicherheit</th><th>Neustart</th><th>Kernel</th><th>Letzte Meldung</th></tr></thead>
-            <tbody>
+            <Flip as="tbody" items=":scope > tr">
               {rows.map(({ h, s }) => (
                 <tr key={h.host_id} className="clickable" tabIndex={0} onClick={() => setOpen(h.host_id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(h.host_id); }}>
                   <td><span className={`chip status ${STATE[s].tone}`}><Icon name={STATE[s].icon} size={16} /> {STATE[s].label}</span></td>
@@ -344,7 +345,7 @@ export default function Patches() {
                   <td title={fmtDateTime(h.reported_at)}>{h.reported_at ? fmtRelative(h.reported_at) : <span className="muted">nie</span>}</td>
                 </tr>
               ))}
-            </tbody>
+            </Flip>
           </table>
         </div>
       ) : null}

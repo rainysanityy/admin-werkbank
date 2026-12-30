@@ -65,6 +65,7 @@ export function VaultLockScreen({ state, onUnlocked }: { state: VaultLockState; 
     setBusy(true); setError(null);
     try {
       await api.post(state.enrolled ? '/api/vault/unlock' : '/api/vault/totp/confirm', { code: c });
+      snack('Vault entsperrt', { title: 'Vault entsperrt', unlock: true });
       onUnlocked();
     } catch (e) { setError(e); setCode(''); setTries((t) => t + 1); } finally { setBusy(false); }
   };
@@ -202,7 +203,7 @@ export function VaultUnsealCard({ onUnsealed }: { onUnsealed: () => void }) {
     try {
       const s = await api.post<SealState>('/api/vault/seal/share', { key, nonce: st?.nonce || undefined });
       setSt(s);
-      if (!s.sealed) { snack('Vault entsperrt'); onUnsealed(); } else snack(`Teil angenommen (${s.progress} von ${s.threshold})`);
+      if (!s.sealed) { snack('Vault entsperrt', { title: 'Vault entsperrt', sub: 'OpenBao ist wieder verfügbar', unlock: true }); onUnsealed(); } else snack(`Teil angenommen (${s.progress} von ${s.threshold})`);
     } catch (e) { setError(e); void load(); ref.current?.focus(); } finally { setBusy(false); }
   };
   const reset = async () => {
@@ -362,7 +363,7 @@ export function SealRightSetup({ threshold, onGranted, finish = false }: { thres
     try {
       const s = await api.post<SealRightState>(path, body);
       setSt(s);
-      if (s.granted || s.canSeal) { snack(finish ? 'OpenBao-Einrichtung abgeschlossen' : 'Recht zum Versiegeln eingerichtet'); onGranted(); }
+      if (s.granted || s.canSeal) { snack(finish ? 'OpenBao-Einrichtung abgeschlossen' : 'Recht zum Versiegeln eingerichtet', finish && { title: 'OpenBao ist eingerichtet', big: true }); onGranted(); }
       return s;
     } catch (e) { setError(e); void load(); return null; } finally { setBusy(false); }
   };

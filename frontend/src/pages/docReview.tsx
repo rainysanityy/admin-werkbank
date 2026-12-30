@@ -41,7 +41,7 @@ export function ReviewDialog({ doc, onClose, onSaved }: { doc: DocDetail; onClos
   const [note, setNote] = useState('');
   const [next, setNext] = useState(doc.review_months ? addMonths(isoToday(), doc.review_months) : '');
   const { busy, error, save } = useSaver();
-  const submit = () => save(async () => { await api.post(`/api/docs/${doc.id}/reviewed`, { note: note.trim(), next_due: next || null }); }, 'Überprüfung bestätigt', onSaved);
+  const submit = () => save(async () => { await api.post(`/api/docs/${doc.id}/reviewed`, { note: note.trim(), next_due: next || null }); }, 'Überprüfung bestätigt', onSaved, { title: 'Überprüfung bestätigt', sub: doc.title });
   return (
     <Dialog open title={`Überprüfung bestätigen: ${doc.title}`} onClose={onClose}
       actions={<><button className="btn text" onClick={onClose}>Abbrechen</button><button className="btn filled" disabled={busy} onClick={() => void submit()}>Geprüft</button></>}>

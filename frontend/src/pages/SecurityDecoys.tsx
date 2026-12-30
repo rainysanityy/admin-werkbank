@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HoneytokenData, HoneytokenHit } from '../api/types';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../motion';
 import { useSites } from '../components/sites';
 import { ErrorBanner, ListSkeleton, Segmented, useApi } from '../components/ui';
 import { Config, ExceptionDialog } from './honeypot/Config';
@@ -40,13 +41,13 @@ export function SecurityDecoys() {
     <>
       <div className="kpi-row mb-0">
         <button className={`kpi kpi-btn ${data.open ? 'tone-error' : 'tone-success'}`} onClick={() => go({ tage: '3650' })}><Icon name="alarm" size={28} />
-          <span><span className="value">{data.open}</span><span className="label">offene Alarme</span></span></button>
+          <span><span className="value"><CountUp text={data.open} /></span><span className="label">offene Alarme</span></span></button>
         <button className="kpi kpi-btn tone-neutral" onClick={() => go({ status: 'all', tage: '30' })}><Icon name="flag" size={28} />
-          <span><span className="value">{data.last30}</span><span className="label">Treffer in 30 Tagen{data.excepted30 ? `, dazu ${data.excepted30} mit Ausnahme` : ''}</span></span></button>
+          <span><span className="value"><CountUp text={data.last30} /></span><span className="label">Treffer in 30 Tagen{data.excepted30 ? `, dazu ${data.excepted30} mit Ausnahme` : ''}</span></span></button>
         <button className="kpi kpi-btn tone-primary" onClick={() => go({ bereich: 'honeypots' })}><Icon name="bug" size={28} />
-          <span><span className="value">{data.tokens.length}</span><span className="label">Konten und Vault-Einträge{paused ? `, ${paused} pausiert` : ''}</span></span></button>
+          <span><span className="value"><CountUp text={data.tokens.length} /></span><span className="label">Konten und Vault-Einträge{paused ? `, ${paused} pausiert` : ''}</span></span></button>
         <button className={`kpi kpi-btn ${todo ? 'tone-warning' : 'tone-success'}`} onClick={() => go({ bereich: 'server' })}><Icon name="server" size={28} />
-          <span><span className="value">{active}</span><span className="label">Server mit aktiver Datei{todo ? `, ${todo} mit Handlungsbedarf` : ''}</span></span></button>
+          <span><span className="value"><CountUp text={active} /></span><span className="label">Server mit aktiver Datei{todo ? `, ${todo} mit Handlungsbedarf` : ''}</span></span></button>
       </div>
       <div className="row between wrap">
         <Segmented<Area> value={area} onChange={(a) => go({ bereich: a === 'treffer' ? '' : a })} label="Bereich" options={[{ value: 'treffer', label: 'Treffer' }, { value: 'honeypots', label: 'Honeypots' },
