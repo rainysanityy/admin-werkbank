@@ -125,10 +125,6 @@ FOOTER = (
 )
 
 
-def norm(s: str) -> str:
-    return re.sub(r"\s+", " ", s).strip().lower()
-
-
 def find_heading_pages(pdf_path: Path, ids: list[str]) -> dict[str, int]:
     """Findet unsichtbare Marker (ZQM<n>QZ) im PDF-Text und liefert Seite je Überschriften-ID."""
     result: dict[str, int] = {}

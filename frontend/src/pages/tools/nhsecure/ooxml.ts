@@ -20,7 +20,6 @@ const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ------------------------------------------------------------ Zellbezüge */
 export function colToNum(c: string): number { let n = 0; for (const ch of c) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
-export function numToCol(n: number): string { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 export function splitRef(ref: string): { col: string; row: number } {
   const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(ref);
   if (!m) throw new Error(`Ungültiger Zellbezug: ${ref}`);
@@ -31,10 +30,6 @@ export function splitRef(ref: string): { col: string; row: number } {
 export function dateSerial(iso: string): number {
   const [y, m, d] = iso.split('-').map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
-}
-export function serialToIso(n: number): string {
-  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000);
-  return d.toISOString().slice(0, 10);
 }
 
 /* ------------------------------------------------------------ Paket */
@@ -101,28 +96,6 @@ export class XlsxPackage {
     return out;
   }
 
-  /** Alle Zellwerte eines Blatts als Map Bezug → Wert (Zahlen als number, Text als string). */
-  readCells(sheet: string): Map<string, string | number> {
-    const xml = this.read(this.sheetPath(sheet));
-    const ss = this.sharedStrings();
-    const map = new Map<string, string | number>();
-    for (const c of xml.matchAll(/<c r="([A-Z]+\d+)"((?:\s+[\w:]+="[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const body = c[3];
-      if (!body) continue;
-      const t = /\st="([^"]+)"/.exec(c[2])?.[1];
-      if (t === 'inlineStr') {
-        map.set(c[1], [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((x) => unesc(x[1])).join(''));
-        continue;
-      }
-      const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
-      if (v === undefined) continue;
-      if (t === 's') map.set(c[1], ss[Number(v)] ?? '');
-      else if (t === 'str' || t === 'e') map.set(c[1], unesc(v));
-      else if (t === 'b') map.set(c[1], v === '1' ? 'WAHR' : 'FALSCH');
-      else map.set(c[1], Number(v));
-    }
-    return map;
-  }
 }
 
 /* ------------------------------------------------------------ Schreiben in Blatt-XML */

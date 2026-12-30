@@ -56,19 +56,16 @@
   --md-ext-color-on-warning-container: #261a00;
 
   /* ---- Typografie (Expressive: starke Hierarchie, Roboto Flex) --------- */
-  --md-ref-typeface-brand: 'Roboto Portal', 'Roboto Flex', 'Roboto', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --md-ref-typeface-plain: 'Roboto Portal', 'Roboto Flex', 'Roboto', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --md-ref-typeface-mono: 'Roboto Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
 
   /* ---- Form (Shape) – Expressive Skala ---------------------------------- */
-  --md-sys-shape-corner-none: 0;
   --md-sys-shape-corner-extra-small: 4px;
   --md-sys-shape-corner-small: 8px;
   --md-sys-shape-corner-medium: 12px;
   --md-sys-shape-corner-large: 16px;
   --md-sys-shape-corner-large-increased: 20px;
   --md-sys-shape-corner-extra-large: 28px;
-  --md-sys-shape-corner-extra-large-increased: 32px;
   --md-sys-shape-corner-extra-extra-large: 48px;
   --md-sys-shape-corner-full: 9999px;
 
@@ -88,19 +85,10 @@
 
   /* ---- State Layer ---------------------------------------------------- */
   --md-sys-state-hover: 0.08;
-  --md-sys-state-focus: 0.1;
   --md-sys-state-pressed: 0.1;
-  --md-sys-state-dragged: 0.16;
 
   /* ---- Abstände ------------------------------------------------------- */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
   --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
-  --space-8: 64px;
 }
 
 :root[data-theme='dark'] {
