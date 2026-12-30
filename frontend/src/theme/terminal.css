@@ -1,0 +1,147 @@
+/* SSH-Terminal: ein Fenster aus Kopfzeile, Schnellbefehlen, Ausgabe und Statuszeile.
+   Farben (--t-* und die Farben der Bausteine) setzt TermWindow.tsx aus dem gewählten Farbschema.
+   Kein backdrop-filter und keine Bewegung über der Ausgabe: sie ändert sich laufend und soll flüssig bleiben. */
+.term-win {
+  --t-glow: var(--t-accent);
+  --blur-filter: none; --blur-pane-filter: none; --fx-noise: none; --fx-sheen: none; --fx-edge: none;
+  --prism-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  --prism-ring: color-mix(in srgb, var(--t-accent) 30%, transparent);
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; isolation: isolate;
+  color: var(--md-sys-color-on-surface); color-scheme: dark; border-radius: 20px; background: var(--t-bg);
+  box-shadow: 0 0 0 1px var(--t-line), 0 2px 6px rgb(10 10 30 / .16), 0 28px 60px -28px color-mix(in srgb, var(--t-glow) 60%, transparent), 0 24px 48px -24px rgb(10 10 30 / .45);
+}
+.term-win.light { color-scheme: light; box-shadow: 0 0 0 1px var(--t-line), 0 28px 60px -28px color-mix(in srgb, var(--t-glow) 45%, transparent), 0 16px 36px -24px rgb(10 10 30 / .3); }
+.term-win[data-state='off'] { --t-glow: transparent; }
+.term-win[data-state='error'] { --t-glow: var(--t-err); }
+.term-win[data-state='busy'] { --t-glow: var(--t-warn); }
+.ssh-page > .term-win { flex: 1; }
+
+/* Kopfzeile */
+.term-head {
+  position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 10px 12px; padding: 12px 14px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--t-glow) 20%, transparent), transparent 46%), var(--t-bar);
+}
+/* Farblinie unter der Kopfzeile zeigt den Zustand; beim Verbinden läuft sie */
+.term-head::after { content: ''; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, var(--t-glow), color-mix(in srgb, var(--t-glow) 25%, var(--t-line)) 45%, var(--t-line)); }
+.term-win[data-state='off'] .term-head::after { background: var(--t-line); }
+.term-badge {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; color: var(--t-on-accent);
+  background: linear-gradient(140deg, var(--t-accent), color-mix(in srgb, var(--t-accent) 45%, var(--t-accent2)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 6px 16px -8px var(--t-accent);
+}
+.term-win:is([data-state='off'], [data-state='error']) .term-head .term-badge { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
+.term-id { min-width: 0; margin-right: auto; }
+.term-title { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-user { font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+.term-sub { font-size: 12px; line-height: 17px; color: var(--md-sys-color-on-surface-variant); }
+.term-state, .term-rec { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.term-state { --s: var(--t-ok); color: var(--s); background: color-mix(in srgb, var(--s) 13%, var(--t-bar)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--s) 32%, transparent); }
+.term-win[data-state='busy'] .term-state { --s: var(--t-warn); }
+.term-win[data-state='error'] .term-state { --s: var(--t-err); }
+.term-win[data-state='off'] .term-state { --s: var(--md-sys-color-on-surface-variant); }
+.term-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.term-win[data-state='live'] .term-dot { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent); }
+.term-time { font-variant-numeric: tabular-nums; font-weight: 500; }
+.term-rec { padding: 0 4px; font-weight: 500; color: var(--t-err); }
+.term-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.term-win .term-head .btn { height: 38px; min-height: 38px; padding: 0 14px; font-size: 13.5px; }
+:root[data-look] .term-win .btn.tonal { --btn-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-sys-color-on-surface) 7%, transparent); }
+:root[data-look] .term-win .btn.tonal.on { --btn-bg: color-mix(in srgb, var(--t-accent) 24%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-accent) 60%, transparent); }
+:root[data-look] .term-win .btn.tonal.term-end { --btn-fg: var(--t-err); --btn-bg: color-mix(in srgb, var(--t-err) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-err) 26%, transparent); }
+
+/* Schnellbefehle: eine Zeile, seitlich wischbar */
+.term-win .ssh-snippets { flex: none; flex-wrap: nowrap; gap: 8px; padding: 9px 0 9px 14px; background: var(--t-bar); border-bottom: 1px solid var(--t-line); }
+.ssh-snippet-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 2px 36px 2px 2px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 4px 40px; mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.ssh-snippet-row > * { flex: none; }
+.term-win .ssh-snippets > .btn { flex: none; height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+:root[data-look] .term-win .ssh-snippets > .btn.tonal { --btn-bg: color-mix(in srgb, var(--t-accent) 18%, var(--t-bar)); --btn-fg: var(--t-accent); box-shadow: none; }
+:root[data-look] .term-win .ssh-snippet { height: 32px; padding: 0 12px; font-size: 13px; background: none; border-color: var(--t-line); color: var(--md-sys-color-on-surface); }
+:root[data-look] .term-win .ssh-snippet:not(:disabled):hover { background: color-mix(in srgb, var(--t-accent) 14%, transparent); border-color: color-mix(in srgb, var(--t-accent) 50%, transparent); }
+.term-win .ssh-snippet svg { color: var(--t-warn); }
+
+/* Hinweis nach Ende oder Fehler */
+.term-note { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: 14px; line-height: 20px; background: var(--md-sys-color-surface-container-high); border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere; }
+.term-note svg { flex: none; }
+.term-win[data-state='error'] .term-note { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+
+/* Ausgabe: ruhiger Farbschein in den Ecken, sonst Hintergrund des Schemas. Abstand sitzt am .xterm, damit die Zeilenzahl stimmt. */
+.term-win .ssh-main { position: relative; gap: 0; }
+.term-win .ssh-term {
+  padding: 0; border-radius: 0; box-shadow: none;
+  letter-spacing: 0; /* geerbter Zeichenabstand der Seite verfälscht die Messung von xterm: Text wird breiter als sein Raster, die letzte Spalte abgeschnitten */
+  background:
+    radial-gradient(75% 70% at 0 0, color-mix(in srgb, var(--t-accent) 17%, transparent), transparent 72%),
+    radial-gradient(60% 65% at 100% 100%, color-mix(in srgb, var(--t-accent2) 15%, transparent), transparent 72%),
+    radial-gradient(45% 50% at 100% 0, color-mix(in srgb, var(--t-accent3) 9%, transparent), transparent 72%), var(--t-bg);
+}
+.term-win .ssh-term .xterm { padding: 14px 8px 10px 18px; box-sizing: border-box; }
+.term-win .ssh-term :is(.xterm-viewport, .xterm-scrollable-element) { background-color: transparent !important; }
+.term-win .ssh-term .xterm-scrollable-element > .scrollbar > .slider { border-radius: 6px; background: color-mix(in srgb, var(--md-sys-color-on-surface) 22%, transparent) !important; background-clip: padding-box !important; border: 3px solid transparent; }
+.term-win .ssh-term .xterm-scrollable-element > .scrollbar > .slider:is(:hover, .active) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 42%, transparent) !important; }
+
+/* Jeder Prompt beginnt einen Abschnitt: feine Linie darüber und ein Farbstrich am Rand (Dekoration aus termPaint.ts) */
+.ssh-term .xterm-decoration { pointer-events: none; }
+.term-prompt-mark::before { content: ''; position: absolute; left: -18px; top: 0; width: 100vw; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--t-accent) 45%, transparent), transparent 60%); }
+.term-prompt-mark::after { content: ''; position: absolute; left: -11px; top: 20%; width: 3px; height: 60%; border-radius: 3px; background: linear-gradient(var(--t-accent), var(--t-accent2)); }
+.ssh-multi-pane .term-prompt-mark::after { left: -9px; }
+.term-win .xterm-selection div { border-radius: 4px; }
+.term-win .xterm.focus .xterm-cursor { filter: drop-shadow(0 0 5px var(--t-cursor)); }
+.term-win .xterm-cursor-block { border-radius: 2px; }
+
+/* Statuszeile */
+.term-foot { flex: none; display: flex; align-items: center; gap: 18px; min-height: 32px; padding: 4px 18px; font-size: 12px; line-height: 18px; color: var(--md-sys-color-on-surface-variant); background: var(--t-bar); border-top: 1px solid var(--t-line); }
+.term-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.term-foot .term-size { margin-left: auto; }
+
+/* Seitenleiste der Schnellbefehle */
+.term-win .ssh-panel { border-radius: 0; border: 0; border-left: 1px solid var(--t-line); background: var(--t-bar); }
+:root[data-look] .term-win .ssh-panel-search .input { background: var(--t-bg); }
+
+/* Darstellung */
+.term-win .ssh-appearance { flex: none; padding: 14px 16px 16px; gap: 12px; max-height: 50%; overflow: auto; background: var(--t-bar); border-bottom: 1px solid var(--t-line); }
+.term-win .ssh-font { flex-wrap: wrap; row-gap: 8px; }
+.ssh-cursor-select { width: auto; height: 40px; }
+.term-win .ssh-font .checkbox { gap: 8px; margin-inline: 6px; }
+.term-win .ssh-schemes { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+.term-win .ssh-scheme { padding: 5px 5px 7px; border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--t-line); }
+.term-win .ssh-scheme > .body-s { padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-win .ssh-scheme.selected { background: color-mix(in srgb, var(--t-accent) 16%, transparent); box-shadow: inset 0 0 0 2px var(--t-accent); }
+.term-win .ssh-scheme-preview { padding: 10px; border-radius: 10px; }
+.term-win .ssh-scheme-preview i { width: 10px; height: 10px; border-radius: 50%; }
+
+/* Fingerabdruck bestätigen */
+.term-win .ssh-overlay { inset: 0; border-radius: 0; overflow: auto; background: color-mix(in srgb, var(--t-bg) 72%, transparent); }
+:root[data-look] .term-win .ssh-overlay > .card { border: 0; border-radius: 20px; box-shadow: 0 0 0 1px var(--t-line), 0 30px 70px -20px rgb(0 0 0 / .6); }
+.term-key-title { display: flex; align-items: center; gap: 12px; }
+.term-win .code-out { background: var(--t-bg); color: var(--md-sys-color-on-surface); }
+
+/* Mehrere Server: dieselben Fenster in klein */
+.ssh-multi-pane .term-head { padding: 10px 12px; }
+.ssh-multi-pane .term-badge { width: 34px; height: 34px; border-radius: 11px; }
+.ssh-multi-pane .term-title { font-size: 14px; line-height: 19px; }
+.ssh-multi-pane .term-sub { line-height: 15px; }
+.ssh-multi-pane .ssh-term .xterm { padding: 10px 6px 8px 14px; }
+
+/* Aufzeichnung */
+.term-win.player { flex: none; }
+.term-player { display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px; background: var(--t-bar); border-top: 1px solid var(--t-line); }
+.term-player .select { min-height: 36px; height: 36px; padding-block: 4px; }
+
+@media (max-width: 1180px) { .term-win:not(.ssh-multi-pane) > .term-head { flex-wrap: wrap; } }
+@media (max-width: 840px) {
+  .term-win { border-radius: 16px; }
+  .term-foot .wide { display: none; }
+  .term-win .ssh-panel { border-left: 0; border-top: 1px solid var(--t-line); }
+  .term-win .ssh-term .xterm { padding: 10px 4px 8px 10px; }
+  .term-actions { flex: 1 1 100%; }
+  .term-actions .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .term-win[data-state='busy'] > .term-head::after { height: 2px; background: linear-gradient(90deg, transparent, var(--t-warn), transparent) 0 0 / 40% 100% no-repeat, var(--t-line); animation: term-connect 1.2s ease-in-out infinite; }
+}
+@keyframes term-connect { from { background-position: -70% 0, 0 0; } to { background-position: 170% 0, 0 0; } }
+@media (forced-colors: active) { .term-win { border: 1px solid; } }
+/* Niedrige Fenster: Farbschemata in einer wischbaren Zeile, damit vom Terminal genug zu sehen bleibt */
+@media (max-height: 960px), (max-width: 840px) {
+  .term-win .ssh-schemes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 148px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+}

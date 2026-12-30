@@ -14,11 +14,17 @@ const ansi = (c: string[]) => ({
 });
 
 export const TERM_SCHEMES: TermScheme[] = [
-  { id: 'werkbank-dunkel', label: 'Werkbank dunkel', dark: true, theme: { background: '#111318', foreground: '#e3e4ea', cursor: '#c3c8ff', selectionBackground: '#3d4377',
-    ...ansi(['#2e3436', '#cc0000', '#4e9a06', '#c4a000', '#3465a4', '#75507b', '#06989a', '#d3d7cf', '#555753', '#ef2929', '#8ae234', '#fce94f', '#729fcf', '#ad7fa8', '#34e2e2', '#eeeeec']) } },
+  { id: 'werkbank-dunkel', label: 'Werkbank dunkel', dark: true, theme: { background: '#0c0e18', foreground: '#e6e8f5', cursor: '#7df0ff', cursorAccent: '#0c0e18', selectionBackground: '#3a4180',
+    ...ansi(['#363b52', '#ff6b81', '#4ee6a0', '#ffc861', '#7aa2ff', '#cf8dff', '#4fdcf0', '#cdd1e4', '#828aa6', '#ff93a3', '#83f5c2', '#ffdf9a', '#a8c0ff', '#e2b8ff', '#93efff', '#ffffff']) } },
   { id: 'werkbank-hell', label: 'Werkbank hell', dark: false, theme: {
     background: '#fbfbfe', foreground: '#1a1b21', cursor: '#4652b8', selectionBackground: '#cfd5ff',
     ...ansi(['#1a1b21', '#b3261e', '#1e7a3c', '#8a6100', '#3a4bb0', '#8a3ea8', '#0f7385', '#c9cad3', '#5c5e6a', '#d0392f', '#2b9a50', '#a87a00', '#4f62d6', '#a653c7', '#1690a6', '#ffffff']) } },
+  { id: 'neon', label: 'Neon', dark: true, theme: { background: '#150b2a', foreground: '#f4ecff', cursor: '#ff5fd2', cursorAccent: '#150b2a', selectionBackground: '#4a2a80',
+    ...ansi(['#3a2a5c', '#ff5c8a', '#3dffb0', '#ffd84d', '#5cb8ff', '#ff6be0', '#37f0ff', '#dccff5', '#9684bf', '#ff8aad', '#7dffcb', '#ffe680', '#94d0ff', '#ff9deb', '#85f6ff', '#ffffff']) } },
+  { id: 'tokyo-night', label: 'Tokyo Night', dark: true, theme: { background: '#1a1b26', foreground: '#c0caf5', cursor: '#c0caf5', cursorAccent: '#1a1b26', selectionBackground: '#33467c',
+    ...ansi(['#15161e', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#a9b1d6', '#565f89', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#c0caf5']) } },
+  { id: 'catppuccin', label: 'Catppuccin Mocha', dark: true, theme: { background: '#1e1e2e', foreground: '#cdd6f4', cursor: '#f5e0dc', cursorAccent: '#1e1e2e', selectionBackground: '#45475a',
+    ...ansi(['#45475a', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#bac2de', '#585b70', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#a6adc8']) } },
   { id: 'solarized-dunkel', label: 'Solarized dunkel', dark: true, theme: {
     background: '#002b36', foreground: '#839496', cursor: '#93a1a1', selectionBackground: '#073642',
     ...ansi(['#073642', '#dc322f', '#859900', '#b58900', '#268bd2', '#d33682', '#2aa198', '#eee8d5', '#002b36', '#cb4b16', '#586e75', '#657b83', '#839496', '#6c71c4', '#93a1a1', '#fdf6e3']) } },
@@ -77,8 +83,11 @@ export async function loadTermFont(f: TermFont, size: number): Promise<void> {
 
 export const TERM_FONT_MIN = 10;
 export const TERM_FONT_MAX = 24;
-export interface TermPrefs { scheme: string; fontSize: number; font: string }
-const DEFAULTS: TermPrefs = { scheme: 'werkbank-dunkel', fontSize: 14, font: 'jetbrains-mono' };
+export type TermCursor = 'bar' | 'block' | 'underline';
+export const TERM_CURSORS: { id: TermCursor; label: string }[] = [{ id: 'bar', label: 'Strich' }, { id: 'block', label: 'Block' }, { id: 'underline', label: 'Unterstrich' }];
+/** color: Prompt, Befehle und Ausgabe hervorheben, wo der Server keine Farben schickt */
+export interface TermPrefs { scheme: string; fontSize: number; font: string; cursor: TermCursor; color: boolean }
+const DEFAULTS: TermPrefs = { scheme: 'werkbank-dunkel', fontSize: 14, font: 'jetbrains-mono', cursor: 'bar', color: true };
 const EVENT = 'wb-ssh-term-prefs';
 
 export const schemeById = (id: string): TermScheme => TERM_SCHEMES.find((s) => s.id === id) ?? TERM_SCHEMES[0]!;
@@ -90,6 +99,8 @@ function read(key: string): TermPrefs {
     return {
       scheme: TERM_SCHEMES.some((s) => s.id === raw?.scheme) ? raw!.scheme! : DEFAULTS.scheme,
       font: TERM_FONTS.some((f) => f.id === raw?.font) ? raw!.font! : DEFAULTS.font,
+      cursor: TERM_CURSORS.some((c) => c.id === raw?.cursor) ? raw!.cursor! : DEFAULTS.cursor,
+      color: raw?.color !== false,
       fontSize: Number.isFinite(fontSize) ? Math.min(TERM_FONT_MAX, Math.max(TERM_FONT_MIN, Math.round(fontSize))) : DEFAULTS.fontSize,
     };
   } catch { return DEFAULTS; }

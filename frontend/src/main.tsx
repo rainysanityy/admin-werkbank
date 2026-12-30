@@ -11,6 +11,7 @@ import './theme/tokens.css';
 import './theme/app.css';
 import './theme/prism.css';
 import './theme/werkbank.css';
+import './theme/terminal.css';
 import './theme/motion.css';
 
 // Eigenständige Demo-Datei (file://): Routen im #-Teil der Adresse

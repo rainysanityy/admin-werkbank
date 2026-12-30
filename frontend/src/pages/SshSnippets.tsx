@@ -56,17 +56,27 @@ export function useSnippetUi({ hostId, hostname, ready, onSend }: { hostId: stri
   const runSnippet = (s: SshSnippet) => void request({ title: s.name, steps: s.steps, chain: s.chain, run: s.run });
 
   const pinned = items.filter((s) => s.pinned);
+  // Mausrad schiebt die Zeile der angehefteten Befehle seitlich (React meldet das Rad passiv an, preventDefault ginge dort nicht)
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current; if (!el) return;
+    const on = (e: WheelEvent) => { if (e.deltaX || e.ctrlKey || el.scrollWidth <= el.clientWidth) return; e.preventDefault(); el.scrollLeft += e.deltaY; };
+    el.addEventListener('wheel', on, { passive: false });
+    return () => el.removeEventListener('wheel', on);
+  }, []);
   const bar = (
     <div className="ssh-snippets" role="toolbar" aria-label="Angeheftete Schnellbefehle">
       <button className={`btn ${open ? 'filled' : 'tonal'}`} aria-expanded={open} onClick={toggle} title="Alle Schnellbefehle: suchen, verketten, verwalten">
         <Icon name="bolt" size={18} /> Schnellbefehle{items.length ? ` (${items.length})` : ''}</button>
-      {pinned.map((s) => (
-        <button key={s.id} className="chip filter ssh-snippet" disabled={!ready} onClick={() => runSnippet(s)} title={(s.description ? `${s.description}\n\n` : '') + s.command + (s.run ? '' : '\n(wird nur eingefügt)')}>
-          {s.steps.some(needsCheck) && s.run ? <Icon name="warning" size={14} /> : !s.run ? <Icon name="text_tool" size={14} /> : s.steps.length > 1 ? <Icon name="list" size={14} /> : null}
-          {s.name}
-        </button>
-      ))}
-      {!pinned.length && items.length ? <span className="body-s muted">Mit ★ in der Liste anheften, dann erscheint der Befehl hier.</span> : null}
+      <div className="ssh-snippet-row" ref={row}>
+        {pinned.map((s) => (
+          <button key={s.id} className="chip filter ssh-snippet" disabled={!ready} onClick={() => runSnippet(s)} title={(s.description ? `${s.description}\n\n` : '') + s.command + (s.run ? '' : '\n(wird nur eingefügt)')}>
+            {s.steps.some(needsCheck) && s.run ? <Icon name="warning" size={14} /> : !s.run ? <Icon name="text_tool" size={14} /> : s.steps.length > 1 ? <Icon name="list" size={14} /> : null}
+            {s.name}
+          </button>
+        ))}
+        {!pinned.length && items.length ? <span className="body-s muted">Mit ★ in der Liste anheften, dann erscheint der Befehl hier.</span> : null}
+      </div>
     </div>
   );
   const panel = open ? (

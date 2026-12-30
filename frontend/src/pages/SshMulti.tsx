@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
 import type { HostItem, SshKey, SshSnippet } from '../api/types';
 import { Icon } from '../components/Icon';
+import { TermWindow, type TermWindowState } from '../components/TermWindow';
 import { SitePicker } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi } from '../components/ui';
 import { autoValues, fillVars, placeholders } from '../util/snippetVars';
@@ -29,6 +30,8 @@ const PHASE: Record<PanePhase, { label: string; tone: string }> = {
   starting: { label: 'startet', tone: 'tone-neutral' }, connecting: { label: 'verbindet', tone: 'tone-neutral' }, hostkey: { label: 'Host-Schlüssel?', tone: 'tone-warning' },
   running: { label: 'läuft', tone: 'tone-primary' }, done: { label: 'fertig', tone: 'tone-success' }, error: { label: 'Fehler', tone: 'tone-error' },
 };
+
+const WIN_STATE: Record<PanePhase, TermWindowState> = { starting: 'busy', connecting: 'busy', hostkey: 'busy', running: 'live', done: 'off', error: 'error' };
 
 /** Eingabe für das Terminal: Zeilen als Enter, danach optional abmelden */
 const toInput = (cmd: string, logout: boolean) => cmd.replace(/\r?\n/g, '\r') + '\r' + (logout ? 'exit\r' : '');
@@ -96,16 +99,17 @@ function Pane({ run, host, onPhase, closeAll }: { run: Run; host: HostItem; onPh
   };
 
   return (
-    <section className="card ssh-multi-pane" aria-label={`Ausgabe ${host.hostname}`}>
-      <div className="row between ssh-multi-head">
-        <div className="row"><Icon name={isWin(host) ? 'brand_windows' : 'terminal'} size={20} /><strong className="mono">{run.login}@{host.hostname}</strong>
-          <span className="body-s muted mono">{host.ip}</span></div>
-        <div className="row">
-          <span className={`chip status ${PHASE[phase].tone}`}>{PHASE[phase].label}</span>
-          {phase === 'running' && !run.logout ? <button className="icon-btn" aria-label={`${host.hostname} trennen`} title="Trennen" onClick={() => ws.current?.close()}><Icon name="plug_off" size={18} /></button> : null}
+    <TermWindow state={WIN_STATE[phase]} className="ssh-multi-pane" label={`Ausgabe ${host.hostname}`}>
+      <header className="term-head">
+        <span className="term-badge"><Icon name={isWin(host) ? 'brand_windows' : 'terminal'} size={18} /></span>
+        <div className="term-id">
+          <div className="term-title mono"><span className="term-user">{run.login}@</span>{host.hostname}</div>
+          <div className="term-sub mono">{host.ip}</div>
         </div>
-      </div>
-      {msg ? <div className="banner tone-error"><Icon name="warning" /><div>{msg}</div></div> : null}
+        <span className={`chip status ${PHASE[phase].tone}`}>{PHASE[phase].label}</span>
+        {phase === 'running' && !run.logout ? <button className="icon-btn" aria-label={`${host.hostname} trennen`} title="Trennen" onClick={() => ws.current?.close()}><Icon name="plug_off" size={18} /></button> : null}
+      </header>
+      {msg ? <div className="term-note" role="status"><Icon name="warning" size={20} /><div>{msg}</div></div> : null}
       <div className="ssh-term" ref={box} />
       {hostkey ? (
         <div className="ssh-multi-hostkey stack">
@@ -117,7 +121,7 @@ function Pane({ run, host, onPhase, closeAll }: { run: Run; host: HostItem; onPh
           </div>
         </div>
       ) : null}
-    </section>
+    </TermWindow>
   );
 }
 
@@ -279,11 +283,11 @@ const demoHostkeyAnswer = new Map<string, (ok: boolean) => void>();
 type Term = NonNullable<ReturnType<typeof useXterm>>['t'];
 function demoPane(t: Term, host: HostItem, run: Run, setPhase: (p: PanePhase) => void, setHostkey: (h: { type: string; fp: string } | null) => void) {
   const n = Number(host.ip.split('.').pop()) || 1;
-  const prompt = () => t.write(`\x1b[1;32m${run.login}@${host.hostname}\x1b[0m:\x1b[1;34m~\x1b[0m$ `);
+  const prompt = () => t.write(`[${run.login}@${host.hostname} ~]${run.login === 'root' ? '#' : '$'} `);
   const out = (cmd: string): string => {
     if (/df\b/.test(cmd)) return `Dateisystem             Größe Benutzt Verf. Verw% Eingehängt auf\r\n/dev/mapper/sys-root      40G     ${8 + (n % 20)}G   ${31 - (n % 20)}G   ${22 + (n % 50)}% /\r\n/dev/mapper/sys-var       80G     ${20 + (n % 40)}G   ${59 - (n % 40)}G   ${26 + (n % 45)}% /var\r\n`;
     if (/check-update|list --upgradable/.test(cmd)) return n % 3 === 0 ? '\x1b[2mKeine Updates verfügbar.\x1b[0m\r\n' : `openssl-libs.x86_64          1:3.5.2-1.fc43        updates\r\nkernel.x86_64                6.17.${n % 9}-300.fc43       updates\r\n\x1b[2m${2 + (n % 4)} Updates verfügbar\x1b[0m\r\n`;
-    if (/failed/.test(cmd)) return n % 4 === 1 ? '  UNIT          LOAD   ACTIVE SUB    DESCRIPTION\r\n\x1b[1;31m● borg.service\x1b[0m loaded failed failed Borg Backup\r\n1 loaded units listed.\r\n' : '  UNIT LOAD ACTIVE SUB DESCRIPTION\r\n0 loaded units listed.\r\n';
+    if (/failed/.test(cmd)) return n % 4 === 1 ? '  UNIT          LOAD   ACTIVE SUB    DESCRIPTION\r\n● borg.service  loaded failed failed Borg Backup\r\n1 loaded units listed.\r\n' : '  UNIT LOAD ACTIVE SUB DESCRIPTION\r\n0 loaded units listed.\r\n';
     if (/uptime/.test(cmd)) return ` 14:52:04 up ${n % 60} days,  3:41,  1 user,  load average: 0.${n % 9}8, 0.11, 0.09\r\n`;
     return '\x1b[2m(Demo: keine Ausgabe)\x1b[0m\r\n';
   };
