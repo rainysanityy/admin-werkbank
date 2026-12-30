@@ -71,7 +71,7 @@
 .success.quick .success-art { width: 68px; height: 68px; margin-bottom: 10px; }
 .success.quick .success-title { font-size: 18px; line-height: 24px; }
 
-@supports (backdrop-filter: blur(1px)) { :root[data-blur='on'] .success { background: var(--blur-pane); backdrop-filter: blur(32px) saturate(1.8); } }
+@supports (backdrop-filter: blur(1px)) { :root[data-blur='on'] .success { background: var(--blur-pane); backdrop-filter: var(--blur-pane-filter); } }
 
 @media screen and (prefers-reduced-motion: no-preference) {
   /* ---------------- Erfolg: Ring schließt sich, Fläche springt auf, Haken zeichnet sich, Welle läuft hinaus ---------------- */

@@ -94,6 +94,8 @@ Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der 
 
 Karten, Leisten, Menüs und Fenster sind leicht durchscheinend, Inhalte dahinter erscheinen weichgezeichnet. Mögen Sie das nicht oder reagiert die Werkbank auf Ihrem Rechner träge, schalten Sie im Benutzermenü (Initialen oben rechts) den **Blur-Effekt** aus. Alle Flächen sind dann einfarbig, sonst ändert sich nichts. Ihre Wahl wird in Ihrem Browser gespeichert. Ist in Ihrem Betriebssystem *Transparenz reduzieren* eingestellt, ist der Effekt von Anfang an aus. In Terminal und RDP wird nichts weichgezeichnet, damit die Sitzung flüssig bleibt.
 
+Zwei weitere Schalter ergänzen ihn. Mit dem **Acryl-Effekt** wirken Flächen wie mattes Glas; er braucht den Blur-Effekt. Die **Körnung** legt ein feines Korn über den Hintergrund und funktioniert auch allein. Solange Sie die beiden nicht selbst umstellen, gehen sie mit dem Blur-Effekt an und aus.
+
 ![Uptime-Übersicht im dunklen Modus](../screenshots/02-uptime-dunkel.png)
 
 ## Suche (Strg+K)
