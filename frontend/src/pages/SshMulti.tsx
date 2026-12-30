@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom';
 import { api, DEMO } from '../api/client';
 import type { HostItem, SshKey, SshSnippet } from '../api/types';
 import { Icon } from '../components/Icon';
+import { TermWindow, type TermWindowState } from '../components/TermWindow';
 import { SitePicker } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi } from '../components/ui';
 import { autoValues, fillVars, placeholders } from '../util/snippetVars';
@@ -29,6 +30,8 @@ const PHASE: Record<PanePhase, { label: string; tone: string }> = {
   starting: { label: 'startet', tone: 'tone-neutral' }, connecting: { label: 'verbindet', tone: 'tone-neutral' }, hostkey: { label: 'Host-Schlüssel?', tone: 'tone-warning' },
   running: { label: 'läuft', tone: 'tone-primary' }, done: { label: 'fertig', tone: 'tone-success' }, error: { label: 'Fehler', tone: 'tone-error' },
 };
+
+const WIN_STATE: Record<PanePhase, TermWindowState> = { starting: 'busy', connecting: 'busy', hostkey: 'busy', running: 'live', done: 'off', error: 'error' };
 
 /** Eingabe für das Terminal: Zeilen als Enter, danach optional abmelden */
 const toInput = (cmd: string, logout: boolean) => cmd.replace(/\r?\n/g, '\r') + '\r' + (logout ? 'exit\r' : '');
@@ -96,16 +99,17 @@ function Pane({ run, host, onPhase, closeAll }: { run: Run; host: HostItem; onPh
   };
 
   return (
-    <section className="card ssh-multi-pane" aria-label={`Ausgabe ${host.hostname}`}>
-      <div className="row between ssh-multi-head">
-        <div className="row"><Icon name={isWin(host) ? 'brand_windows' : 'terminal'} size={20} /><strong className="mono">{run.login}@{host.hostname}</strong>
-          <span className="body-s muted mono">{host.ip}</span></div>
-        <div className="row">
-          <span className={`chip status ${PHASE[phase].tone}`}>{PHASE[phase].label}</span>
-          {phase === 'running' && !run.logout ? <button className="icon-btn" aria-label={`${host.hostname} trennen`} title="Trennen" onClick={() => ws.current?.close()}><Icon name="plug_off" size={18} /></button> : null}
+    <TermWindow state={WIN_STATE[phase]} className="ssh-multi-pane" label={`Ausgabe ${host.hostname}`}>
+      <header className="term-head">
+        <span className="term-badge"><Icon name={isWin(host) ? 'brand_windows' : 'terminal'} size={18} /></span>
+        <div className="term-id">
+          <div className="term-title mono"><span className="term-user">{run.login}@</span>{host.hostname}</div>
+          <div className="term-sub mono">{host.ip}</div>
         </div>
-      </div>
-      {msg ? <div className="banner tone-error"><Icon name="warning" /><div>{msg}</div></div> : null}
+        <span className={`chip status ${PHASE[phase].tone}`}>{PHASE[phase].label}</span>
+        {phase === 'running' && !run.logout ? <button className="icon-btn" aria-label={`${host.hostname} trennen`} title="Trennen" onClick={() => ws.current?.close()}><Icon name="plug_off" size={18} /></button> : null}
+      </header>
+      {msg ? <div className="term-note" role="status"><Icon name="warning" size={20} /><div>{msg}</div></div> : null}
       <div className="ssh-term" ref={box} />
       {hostkey ? (
         <div className="ssh-multi-hostkey stack">
@@ -117,7 +121,7 @@ function Pane({ run, host, onPhase, closeAll }: { run: Run; host: HostItem; onPh
           </div>
         </div>
       ) : null}
-    </section>
+    </TermWindow>
   );
 }
 

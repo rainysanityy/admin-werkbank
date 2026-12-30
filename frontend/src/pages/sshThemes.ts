@@ -14,8 +14,8 @@ const ansi = (c: string[]) => ({
 });
 
 export const TERM_SCHEMES: TermScheme[] = [
-  { id: 'werkbank-dunkel', label: 'Werkbank dunkel', dark: true, theme: { background: '#111318', foreground: '#e3e4ea', cursor: '#c3c8ff', selectionBackground: '#3d4377',
-    ...ansi(['#2e3436', '#cc0000', '#4e9a06', '#c4a000', '#3465a4', '#75507b', '#06989a', '#d3d7cf', '#555753', '#ef2929', '#8ae234', '#fce94f', '#729fcf', '#ad7fa8', '#34e2e2', '#eeeeec']) } },
+  { id: 'werkbank-dunkel', label: 'Werkbank dunkel', dark: true, theme: { background: '#0e1018', foreground: '#e4e6f2', cursor: '#a5adff', cursorAccent: '#0e1018', selectionBackground: '#3a4180',
+    ...ansi(['#363b52', '#ff7583', '#5fd9a3', '#f3c677', '#86a3ff', '#c99bff', '#62d5e4', '#cdd1e4', '#828aa6', '#ff96a1', '#8aebc0', '#ffdc9c', '#adc1ff', '#dcbdff', '#96e8f2', '#ffffff']) } },
   { id: 'werkbank-hell', label: 'Werkbank hell', dark: false, theme: {
     background: '#fbfbfe', foreground: '#1a1b21', cursor: '#4652b8', selectionBackground: '#cfd5ff',
     ...ansi(['#1a1b21', '#b3261e', '#1e7a3c', '#8a6100', '#3a4bb0', '#8a3ea8', '#0f7385', '#c9cad3', '#5c5e6a', '#d0392f', '#2b9a50', '#a87a00', '#4f62d6', '#a653c7', '#1690a6', '#ffffff']) } },

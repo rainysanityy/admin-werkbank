@@ -11,6 +11,7 @@ import { api, DEMO } from '../api/client';
 import type { HostItem, SshHostKey, SshKey, SshRecording, SshSession } from '../api/types';
 import { Icon } from '../components/Icon';
 import { RemoteTabs } from '../components/RemoteAccess';
+import { TermWindow, type TermWindowState } from '../components/TermWindow';
 import { SitePicker, useSites } from '../components/sites';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, PageHead, useApi, useSaver, useSnackbar } from '../components/ui';
 import { fmtDateTime, fmtRelative } from '../util/format';
@@ -121,8 +122,8 @@ export function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { re
   useEffect(() => {
     if (!ref.current) return;
     const t = new Terminal({
-      cursorBlink: !opts.readOnly, disableStdin: !!opts.readOnly, fontFamily: fontById(prefs.font).family,
-      fontSize: prefs.fontSize, lineHeight: 1.15, scrollback: 5000, theme: schemeById(prefs.scheme).theme, cols: opts.cols ?? 120, rows: opts.rows ?? 32,
+      cursorBlink: !opts.readOnly, drawBoldTextInBrightColors: false, disableStdin: !!opts.readOnly, fontFamily: fontById(prefs.font).family,
+      fontSize: prefs.fontSize, lineHeight: 1.25, scrollback: 5000, theme: schemeById(prefs.scheme).theme, cols: opts.cols ?? 120, rows: opts.rows ?? 32,
       allowProposedApi: false, convertEol: false,
     });
     const fit = new FitAddon();
@@ -144,7 +145,6 @@ export function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { re
     if (!term) return;
     const scheme = schemeById(prefs.scheme);
     term.t.options.theme = scheme.theme;
-    if (ref.current) { ref.current.style.background = scheme.theme.background ?? ''; ref.current.classList.toggle('light', !scheme.dark); }
     // Schrift erst laden, dann setzen: xterm misst die Zeichenbreite beim Setzen (kurz umschalten erzwingt neues Messen)
     let alive = true;
     const font = fontById(prefs.font);
@@ -165,7 +165,7 @@ export function useXterm(ref: React.RefObject<HTMLDivElement | null>, opts: { re
 function TermAppearance({ onClose }: { onClose: () => void }) {
   const [prefs, set] = useTermPrefs();
   return (
-    <div className="ssh-appearance card" role="group" aria-label="Darstellung des Terminals">
+    <div className="ssh-appearance" role="group" aria-label="Darstellung des Terminals">
       <div className="row between">
         <div className="title-s">Darstellung</div>
         <div className="row ssh-font">
@@ -209,6 +209,11 @@ function SchemePreview({ id }: { id: string }) {
 }
 
 type Phase = 'connecting' | 'hostkey' | 'ready' | 'closed' | 'error';
+const WIN_STATE: Record<Phase, TermWindowState> = { connecting: 'busy', hostkey: 'busy', ready: 'live', closed: 'off', error: 'error' };
+const mmss = (s: number) => {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+};
 
 export function SshTerminalPage() {
   const loc = useLocation();
@@ -315,45 +320,56 @@ export function SshTerminalPage() {
   }
   return (
     <div className="ssh-page">
-      <div className="ssh-bar">
-        <Icon name="terminal" />
-        <div className="grow">
-          <div className="title-m mono">{st.login}@{st.hostname}</div>
-          <div className="body-s muted">{st.ip} · {phase === 'ready' ? `verbunden seit ${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}` : msg}
-            {info ? ` · Leerlauf-Abbruch nach ${Math.round(info.idle_s / 60)} min` : ''}</div>
+      <TermWindow state={WIN_STATE[phase]} label={`SSH-Terminal ${st.login}@${st.hostname}`}>
+        <header className="term-head">
+          <span className="term-badge"><Icon name="terminal" size={22} /></span>
+          <div className="term-id">
+            <div className="term-title mono"><span className="term-user">{st.login}@</span>{st.hostname}</div>
+            <div className="term-sub mono">{st.ip}</div>
+          </div>
+          <span className="term-state" title={phase === 'ready' ? 'Verbunden seit' : undefined}><span className="term-dot" />
+            {phase === 'ready' ? <>Verbunden <span className="term-time">{mmss(elapsed)}</span></> : phase === 'hostkey' ? 'Fingerabdruck prüfen' : phase === 'connecting' ? 'Verbinde …' : phase === 'error' ? 'Fehler' : 'Getrennt'}</span>
+          {phase === 'closed' || phase === 'error' ? null : <span className="term-rec" title="Bildschirmausgabe wird verschlüsselt aufgezeichnet"><span className="rec-dot" /> Aufzeichnung</span>}
+          <div className="term-actions">
+            <button className={`btn tonal${look ? ' on' : ''}`} aria-expanded={look} onClick={() => setLook((x) => !x)} title="Farbschema und Schriftgröße"><Icon name="palette" size={18} /> Darstellung</button>
+            {phase === 'ready' || phase === 'connecting' || phase === 'hostkey'
+              ? <button className="btn tonal term-end" onClick={() => { ws.current?.close(); setPhase('closed'); setMsg('Von dir getrennt. Die Ausgabe bleibt bis zum Verlassen der Seite sichtbar.'); }}><Icon name="plug_off" size={18} /> Trennen</button>
+              : <button className="btn filled" onClick={() => nav(-1)}><Icon name="back" size={18} /> Zurück</button>}
+          </div>
+        </header>
+        {snippets.bar}
+        {look ? <TermAppearance onClose={() => { setLook(false); term?.t.focus(); }} /> : null}
+        {phase === 'error' || phase === 'closed' ? (
+          <div className="term-note" role="status"><Icon name={phase === 'error' ? 'warning' : 'plug_off'} size={20} /><div>{msg || 'Verbindung beendet.'}</div></div>
+        ) : null}
+        <div className="ssh-main">
+          <div className="ssh-term" ref={box} />
+          {snippets.panel}
+          {hostkey ? (
+            <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
+              <div className="card stack">
+                <h2 id="hk-title" className="title-l mt-0 mb-0 term-key-title"><span className="term-badge"><Icon name="fingerprint" size={22} /></span> Unbekannter Server-Schlüssel</h2>
+                <p className="body-m mt-0">Die Werkbank kennt den Host-Schlüssel von <strong>{st.hostname}</strong> noch nicht. Bitte den Fingerabdruck mit dem Server vergleichen
+                  (<code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>). Nach dem Bestätigen gilt er fest; spätere Abweichungen brechen ab.</p>
+                <div className="code-out mono">{hostkey.type}<br />{hostkey.fp}</div>
+                <div className="row end">
+                  <button className="btn text" onClick={() => answer(false)}>Ablehnen</button>
+                  <button className="btn filled" onClick={() => answer(true)}><Icon name="check" size={18} /> Fingerabdruck stimmt</button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
-        <span className="chip tone-error ssh-rec" title="Bildschirmausgabe wird verschlüsselt aufgezeichnet"><span className="rec-dot" /> Aufzeichnung</span>
-        <button className={`btn ${look ? 'filled' : 'tonal'}`} aria-expanded={look} onClick={() => setLook((x) => !x)} title="Farbschema und Schriftgröße"><Icon name="palette" size={18} /> Darstellung</button>
-        {phase === 'ready' || phase === 'connecting' || phase === 'hostkey'
-          ? <button className="btn tonal" onClick={() => { ws.current?.close(); setPhase('closed'); setMsg('Getrennt'); }}><Icon name="plug_off" size={18} /> Trennen</button>
-          : <button className="btn filled" onClick={() => nav(-1)}><Icon name="back" size={18} /> Zurück</button>}
-      </div>
-      {phase === 'error' || phase === 'closed' ? (
-        <div className={`banner ${phase === 'error' ? 'tone-error' : 'tone-neutral'}`}><Icon name={phase === 'error' ? 'warning' : 'info'} /><div>{msg || 'Verbindung beendet.'}</div></div>
-      ) : null}
-      {snippets.bar}
-      {look ? <TermAppearance onClose={() => { setLook(false); term?.t.focus(); }} /> : null}
-      <div className="ssh-main">
-        <div className="ssh-term" ref={box} />
-        {snippets.panel}
-      </div>
+        <footer className="term-foot">
+          {phase === 'connecting' ? <span>{msg}</span> : null}
+          {info ? <span><Icon name="hourglass" size={14} /> Leerlauf-Abbruch nach {Math.round(info.idle_s / 60)} min</span> : null}
+          {info ? <span className="wide">höchstens {Math.round(info.max_s / 3600)} h je Sitzung</span> : null}
+          {term ? <span className="mono wide term-size" title="Spalten × Zeilen">{term.t.cols} × {term.t.rows}</span> : null}
+        </footer>
+      </TermWindow>
       {snippets.dialogs}
       {agentAsk && st ? <AgentSetupDialog hostname={st.hostname} selfSigned={agentAsk.selfSigned} chain={agentAsk.chain} hasToken={!!peekAgentToken(st.hostId)}
         onClose={() => setAgentAsk(null)} onRun={(trust) => void runAgentSetup(trust, agentAsk.selfSigned)} /> : null}
-      {hostkey ? (
-        <div className="ssh-overlay" role="dialog" aria-modal="true" aria-labelledby="hk-title">
-          <div className="card stack">
-            <h2 id="hk-title" className="title-l mt-0 mb-0"><Icon name="fingerprint" /> Unbekannter Server-Schlüssel</h2>
-            <p className="body-m mt-0">Die Werkbank kennt den Host-Schlüssel von <strong>{st.hostname}</strong> noch nicht. Bitte den Fingerabdruck mit dem Server vergleichen
-              (<code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>). Nach dem Bestätigen gilt er fest; spätere Abweichungen brechen ab.</p>
-            <div className="code-out mono">{hostkey.type}<br />{hostkey.fp}</div>
-            <div className="row end">
-              <button className="btn text" onClick={() => answer(false)}>Ablehnen</button>
-              <button className="btn filled" onClick={() => answer(true)}><Icon name="check" size={18} /> Fingerabdruck stimmt</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -401,18 +417,20 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
     <Dialog open title={data ? `Aufzeichnung: ${data.login_user}@${data.hostname} (${data.username})` : 'Aufzeichnung'} onClose={onClose} wide
       actions={<button className="btn text" onClick={onClose}>Schließen</button>}>
       {isVaultLocked(error) ? <div className="banner tone-warning"><Icon name="lock" /><div>Aufzeichnungen sind wie Vault-Inhalte geschützt – bitte <Link to={vaultUnlockPath(loc.pathname + loc.search)}>den Vault entsperren</Link>.</div></div> : <ErrorBanner error={error} />}
-      <div className="row">
-        <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} onClick={() => (state.current.i >= (data?.events.length ?? 0) ? restart() : setPlaying((p) => !p))}><Icon name={playing ? 'player_pause' : 'player_play'} /></button>
-        <button className="icon-btn" aria-label="Von vorn" onClick={restart}><Icon name="refresh" /></button>
-        <div className="grow ssh-progress" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(pos)}>
-          <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="ssh-progress-svg"><rect x="0" y="0" width="100" height="4" rx="2" className="track" /><rect x="0" y="0" width={duration ? (100 * pos) / duration : 0} height="4" rx="2" className="fill" /></svg>
+      <TermWindow state={playing ? 'live' : 'off'} className="player" label="Aufzeichnung">
+        <div className="ssh-term player" ref={box} />
+        <div className="term-player">
+          <button className="icon-btn" aria-label={playing ? 'Pause' : 'Abspielen'} onClick={() => (state.current.i >= (data?.events.length ?? 0) ? restart() : setPlaying((p) => !p))}><Icon name={playing ? 'player_pause' : 'player_play'} /></button>
+          <button className="icon-btn" aria-label="Von vorn" onClick={restart}><Icon name="refresh" /></button>
+          <div className="grow ssh-progress" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(pos)}>
+            <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="ssh-progress-svg"><rect x="0" y="0" width="100" height="4" rx="2" className="track" /><rect x="0" y="0" width={duration ? (100 * pos) / duration : 0} height="4" rx="2" className="fill" /></svg>
+          </div>
+          <span className="body-s mono">{Math.floor(pos / 60)}:{String(Math.floor(pos % 60)).padStart(2, '0')} / {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>
+          <select className="select ssh-speed" aria-label="Geschwindigkeit" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+            {[1, 2, 4, 8].map((s) => <option key={s} value={s}>{s}×</option>)}
+          </select>
         </div>
-        <span className="body-s mono">{Math.floor(pos / 60)}:{String(Math.floor(pos % 60)).padStart(2, '0')} / {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>
-        <select className="select ssh-speed" aria-label="Geschwindigkeit" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-          {[1, 2, 4, 8].map((s) => <option key={s} value={s}>{s}×</option>)}
-        </select>
-      </div>
-      <div className="ssh-term player" ref={box} />
+      </TermWindow>
       <p className="body-s muted mt-0">Nur Bildschirmausgabe; Tastatureingaben (z. B. Kennwörter) werden nicht aufgezeichnet. Das Ansehen steht im Protokoll.</p>
     </Dialog>
   );

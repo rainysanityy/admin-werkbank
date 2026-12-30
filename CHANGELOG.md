@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 
 ### Behoben (Befunde aus der Dokumentenprüfung)
+- **SSH-Terminal:** Das letzte Zeichen langer Zeilen wurde rechts abgeschnitten, weil der Text breiter lief als sein Raster.
 - **App-Backup enthält das TLS-Zertifikat** der Werkbank mit Schlüssel (aus der Installation und das hochgeladene). `restore.sh` spielt es zurück, wenn es noch gilt und zum Namen passt; ein vorhandenes bleibt.
 - **Bastion-Cluster:** Die Einrichtung setzt `BACKUP_MODE=vm`, der nächtliche Backup-Lauf scheitert dort nicht mehr. Bestehende Cluster: einmal `sudo ./install.sh --update`.
 - **Audit-Log von OpenBao wird rotiert:** täglich 00:20 (`werkbank-bao-audit.timer`, `scripts/openbao-audit-rotieren.sh`), ohne Neustart, gelöscht nach `RETENTION_AUDIT_DAYS`. Kommt mit dem nächsten `--update`.
@@ -25,6 +26,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Trennung nach Dienststellen** (bereits in `main`, noch in keiner Version): Sie ist abgeschaltet und nirgends mehr sichtbar. Die Werkbank arbeitet wieder als eine gemeinsame, jede Person sieht alles, was ihre Rolle erlaubt. Vorhandene Einträge und Zuordnungen bleiben gespeichert, auch übergebene Vault-Einträge; Einträge anderer Dienststellen erscheinen wieder in den gemeinsamen Listen. **Ausnahme Vault:** Einträge sehen weiterhin nur die Admins der Dienststelle, zu der sie gehören; Admins ohne Zuordnung zählen zur Haupt-Dienststelle. ISK 1.13, Rollen 3.6. Das Update braucht keine Schritte. Hintergrund und Wiedereinschalten: `docs/dienststellen-zurueckgestellt.md`.
 
 ### Neu
+- **SSH-Terminals neu gestaltet:** ein zusammenhängendes Fenster mit Kopfzeile, Verbindungsstatus, Schnellbefehlen in einer Zeile und Statuszeile. Rahmen und Knöpfe nehmen die Farben des gewählten Farbschemas an, *Werkbank dunkel* hat neue Farben, fetter Text bleibt in jedem Schema lesbar. Gilt auch für mehrere Server und Aufzeichnungen.
 - **Acryl-Effekt und Körnung wie im Service-Portal**, im Benutzermenü einzeln abschaltbar. Acryl macht die durchscheinenden Flächen zu mattem Glas und braucht den Blur-Effekt, die Körnung liegt dezent nur auf dem Hintergrund und geht auch allein.
 - **Blur-Effekt wie im Service-Portal:** Karten, Leisten, Menüs und Fenster scheinen durch, Inhalte dahinter werden weichgezeichnet. Schalter im Benutzermenü, Vorgabe an; ausgeschaltet sieht die Werkbank aus wie bisher. Auf den Seiten mit Terminal und RDP wird nichts weichgezeichnet.
 - **Aufgaben: mehrere Zuständige.** Eine Aufgabe kann bis zu 20 Personen haben, auch wiederkehrende Aufgaben und Aufgaben aus Besprechungen. In den Bahnen nach Zuständigen steht die Karte bei jeder Person; Ziehen in eine andere Bahn tauscht nur diese Person aus. Hinweise zu Fälligkeit und Kommentaren gehen an alle Zuständigen, der Hinweis zur Zuweisung nur an neu eingetragene. Beim Offboarding übernimmt die Nachfolge nur den Platz der ausscheidenden Person. Bisherige Zuweisungen bleiben erhalten. Migration 070, das Update braucht keine Schritte.
