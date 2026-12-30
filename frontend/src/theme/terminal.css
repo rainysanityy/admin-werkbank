@@ -69,12 +69,24 @@
 .term-win .ssh-term {
   padding: 0; border-radius: 0; box-shadow: none;
   letter-spacing: 0; /* geerbter Zeichenabstand der Seite verfälscht die Messung von xterm: Text wird breiter als sein Raster, die letzte Spalte abgeschnitten */
-  background: radial-gradient(70% 60% at 0 0, color-mix(in srgb, var(--t-accent) 9%, transparent), transparent 70%), radial-gradient(60% 60% at 100% 100%, color-mix(in srgb, var(--t-accent2) 7%, transparent), transparent 70%), var(--t-bg);
+  background:
+    radial-gradient(75% 70% at 0 0, color-mix(in srgb, var(--t-accent) 17%, transparent), transparent 72%),
+    radial-gradient(60% 65% at 100% 100%, color-mix(in srgb, var(--t-accent2) 15%, transparent), transparent 72%),
+    radial-gradient(45% 50% at 100% 0, color-mix(in srgb, var(--t-accent3) 9%, transparent), transparent 72%), var(--t-bg);
 }
 .term-win .ssh-term .xterm { padding: 14px 8px 10px 18px; box-sizing: border-box; }
 .term-win .ssh-term :is(.xterm-viewport, .xterm-scrollable-element) { background-color: transparent !important; }
 .term-win .ssh-term .xterm-scrollable-element > .scrollbar > .slider { border-radius: 6px; background: color-mix(in srgb, var(--md-sys-color-on-surface) 22%, transparent) !important; background-clip: padding-box !important; border: 3px solid transparent; }
 .term-win .ssh-term .xterm-scrollable-element > .scrollbar > .slider:is(:hover, .active) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 42%, transparent) !important; }
+
+/* Jeder Prompt beginnt einen Abschnitt: feine Linie darüber und ein Farbstrich am Rand (Dekoration aus termPaint.ts) */
+.ssh-term .xterm-decoration { pointer-events: none; }
+.term-prompt-mark::before { content: ''; position: absolute; left: -18px; top: 0; width: 100vw; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--t-accent) 45%, transparent), transparent 60%); }
+.term-prompt-mark::after { content: ''; position: absolute; left: -11px; top: 20%; width: 3px; height: 60%; border-radius: 3px; background: linear-gradient(var(--t-accent), var(--t-accent2)); }
+.ssh-multi-pane .term-prompt-mark::after { left: -9px; }
+.term-win .xterm-selection div { border-radius: 4px; }
+.term-win .xterm.focus .xterm-cursor { filter: drop-shadow(0 0 5px var(--t-cursor)); }
+.term-win .xterm-cursor-block { border-radius: 2px; }
 
 /* Statuszeile */
 .term-foot { flex: none; display: flex; align-items: center; gap: 18px; min-height: 32px; padding: 4px 18px; font-size: 12px; line-height: 18px; color: var(--md-sys-color-on-surface-variant); background: var(--t-bar); border-top: 1px solid var(--t-line); }
@@ -87,7 +99,9 @@
 
 /* Darstellung */
 .term-win .ssh-appearance { flex: none; padding: 14px 16px 16px; gap: 12px; max-height: 50%; overflow: auto; background: var(--t-bar); border-bottom: 1px solid var(--t-line); }
-.term-win .ssh-font { flex-wrap: wrap; }
+.term-win .ssh-font { flex-wrap: wrap; row-gap: 8px; }
+.ssh-cursor-select { width: auto; height: 40px; }
+.term-win .ssh-font .checkbox { gap: 8px; margin-inline: 6px; }
 .term-win .ssh-schemes { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
 .term-win .ssh-scheme { padding: 5px 5px 7px; border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--t-line); }
 .term-win .ssh-scheme > .body-s { padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -128,6 +142,6 @@
 @keyframes term-connect { from { background-position: -70% 0, 0 0; } to { background-position: 170% 0, 0 0; } }
 @media (forced-colors: active) { .term-win { border: 1px solid; } }
 /* Niedrige Fenster: Farbschemata in einer wischbaren Zeile, damit vom Terminal genug zu sehen bleibt */
-@media (max-height: 860px), (max-width: 840px) {
+@media (max-height: 960px), (max-width: 840px) {
   .term-win .ssh-schemes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 148px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
 }

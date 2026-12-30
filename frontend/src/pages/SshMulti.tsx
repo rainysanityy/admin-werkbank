@@ -283,11 +283,11 @@ const demoHostkeyAnswer = new Map<string, (ok: boolean) => void>();
 type Term = NonNullable<ReturnType<typeof useXterm>>['t'];
 function demoPane(t: Term, host: HostItem, run: Run, setPhase: (p: PanePhase) => void, setHostkey: (h: { type: string; fp: string } | null) => void) {
   const n = Number(host.ip.split('.').pop()) || 1;
-  const prompt = () => t.write(`\x1b[1;32m${run.login}@${host.hostname}\x1b[0m:\x1b[1;34m~\x1b[0m$ `);
+  const prompt = () => t.write(`[${run.login}@${host.hostname} ~]${run.login === 'root' ? '#' : '$'} `);
   const out = (cmd: string): string => {
     if (/df\b/.test(cmd)) return `Dateisystem             Größe Benutzt Verf. Verw% Eingehängt auf\r\n/dev/mapper/sys-root      40G     ${8 + (n % 20)}G   ${31 - (n % 20)}G   ${22 + (n % 50)}% /\r\n/dev/mapper/sys-var       80G     ${20 + (n % 40)}G   ${59 - (n % 40)}G   ${26 + (n % 45)}% /var\r\n`;
     if (/check-update|list --upgradable/.test(cmd)) return n % 3 === 0 ? '\x1b[2mKeine Updates verfügbar.\x1b[0m\r\n' : `openssl-libs.x86_64          1:3.5.2-1.fc43        updates\r\nkernel.x86_64                6.17.${n % 9}-300.fc43       updates\r\n\x1b[2m${2 + (n % 4)} Updates verfügbar\x1b[0m\r\n`;
-    if (/failed/.test(cmd)) return n % 4 === 1 ? '  UNIT          LOAD   ACTIVE SUB    DESCRIPTION\r\n\x1b[1;31m● borg.service\x1b[0m loaded failed failed Borg Backup\r\n1 loaded units listed.\r\n' : '  UNIT LOAD ACTIVE SUB DESCRIPTION\r\n0 loaded units listed.\r\n';
+    if (/failed/.test(cmd)) return n % 4 === 1 ? '  UNIT          LOAD   ACTIVE SUB    DESCRIPTION\r\n● borg.service  loaded failed failed Borg Backup\r\n1 loaded units listed.\r\n' : '  UNIT LOAD ACTIVE SUB DESCRIPTION\r\n0 loaded units listed.\r\n';
     if (/uptime/.test(cmd)) return ` 14:52:04 up ${n % 60} days,  3:41,  1 user,  load average: 0.${n % 9}8, 0.11, 0.09\r\n`;
     return '\x1b[2m(Demo: keine Ausgabe)\x1b[0m\r\n';
   };

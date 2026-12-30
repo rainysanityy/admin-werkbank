@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TERM_SCHEMES } from '../src/pages/sshThemes';
-import { contrast, termChrome } from '../src/pages/termChrome';
+import { contrast, termChrome, tokenColors } from '../src/pages/termChrome';
 
 describe('Fensterfarben der SSH-Terminals', () => {
   it.each(TERM_SCHEMES.map((s) => [s.label, s] as const))('%s: Schrift, Knöpfe und Status sind lesbar', (_n, s) => {
@@ -15,6 +15,9 @@ describe('Fensterfarben der SSH-Terminals', () => {
     for (const t of ['md-sys-color-on-error', 'md-ext-color-on-success', 'md-ext-color-on-warning']) {
       expect(on(`${t}-container`, `${t.replace('-on-', '-')}-container`)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+  it.each(TERM_SCHEMES.map((s) => [s.label, s] as const))('%s: Hervorhebung ist lesbar', (_n, s) => {
+    for (const c of Object.values(tokenColors(s))) expect(contrast(c, s.theme.background!)).toBeGreaterThanOrEqual(4.5);
   });
   it('Werkbank-Schemata: Farben der Ausgabe sind auf dem Hintergrund lesbar', () => {
     for (const s of TERM_SCHEMES.filter((x) => x.id.startsWith('werkbank'))) {

@@ -3,6 +3,8 @@
  * So passen Rahmen und Terminal immer zusammen, unabhängig vom hellen oder dunklen Modus der Werkbank. Schrift und
  * Akzente werden so weit aufgehellt bzw. abgedunkelt, bis sie auf der Fläche gut lesbar sind (auch bei blassen Schemata).
  */
+import type { ITheme } from '@xterm/xterm';
+import type { TokenKind } from '../util/termHighlight';
 import type { TermScheme } from './sshThemes';
 
 type Rgb = [number, number, number];
@@ -19,6 +21,28 @@ export const contrast = (a: string, b: string) => { const x = lum(a); const y = 
 function readable(c: string, on: string, to: string, min: number): string {
   for (let t = 0; t < 1; t += 0.05) { const m = mix(c, to, t); if (contrast(m, on) >= min) return m; }
   return to;
+}
+
+/** Farben des Schemas samt Markierung im Akzentton */
+export function termTheme(s: TermScheme): ITheme {
+  const sel = mix(s.theme.background!, s.theme.blue!, s.dark ? 0.38 : 0.24);
+  return { ...s.theme, selectionBackground: sel, selectionInactiveBackground: mix(s.theme.background!, sel, 0.6) };
+}
+
+/** Farben der Hervorhebung, je Schema auf gute Lesbarkeit gebracht */
+export function tokenColors(s: TermScheme): Record<TokenKind, string> {
+  const t = s.theme;
+  const bg = t.background!;
+  const strong = s.dark ? '#ffffff' : '#000000';
+  const on = mix(bg, t.blue!, 0.16); // hellste Stelle des Farbscheins
+  const c = (x: string, min = 4.5) => readable(x, on, strong, min);
+  const fg = t.foreground!;
+  return {
+    user: c(t.green!), root: c(t.red!), host: c(t.cyan!), dir: c(t.blue!), mark: c(t.magenta!), cmd: c(mix(t.cyan!, strong, 0.25)), sudo: c(mix(t.red!, t.yellow!, 0.5)),
+    opt: c(t.yellow!), str: c(t.green!), op: c(t.magenta!), err: c(t.red!), warn: c(t.yellow!), ok: c(t.green!),
+    num: c(mix(t.cyan!, fg, 0.35)), ip: c(t.cyan!), url: c(t.blue!), date: c(mix(t.magenta!, fg, 0.35)), head: c(t.blue!), ver: c(t.magenta!), key: c(t.blue!),
+    path: c(mix(t.blue!, fg, 0.2)), unit: c(mix(t.yellow!, fg, 0.3)), dim: c(mix(fg, bg, 0.4)),
+  };
 }
 
 export function termChrome(s: TermScheme): Record<`--${string}`, string> {
@@ -41,7 +65,7 @@ export function termChrome(s: TermScheme): Record<`--${string}`, string> {
   const onAccent = contrast(bg, accent) >= contrast(strong === '#000000' ? '#ffffff' : '#000000', accent) ? bg : s.dark ? '#000000' : '#ffffff';
   const line = up(0.14);
   return {
-    '--t-bg': bg, '--t-bar': bar, '--t-line': line, '--t-accent': accent, '--t-accent2': accent2, '--t-on-accent': onAccent,
+    '--t-bg': bg, '--t-bar': bar, '--t-line': line, '--t-accent': accent, '--t-accent2': accent2, '--t-on-accent': onAccent, '--t-accent3': s.theme.cyan!, '--t-cursor': s.theme.cursor!,
     '--t-ok': ok.text, '--t-warn': warn.text, '--t-err': err.text,
     // Bausteine der Werkbank (Knöpfe, Chips, Felder) übernehmen im Fenster diese Farben
     '--md-sys-color-surface': bg, '--md-sys-color-surface-container-lowest': bg, '--md-sys-color-surface-container-low': bar, '--md-sys-color-surface-container': bar,
