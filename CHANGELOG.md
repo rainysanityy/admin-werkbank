@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Geändert (zentraler Keycloak zuerst)
+- **Keycloak ist der zentrale Keycloak-Cluster**, nicht mehr der des Portals: Fragen der Installation, Hinweise der Skripte und die Handbücher nennen ihn so. `KEYCLOAK_ORIGIN` ist seine Adresse, etwa `https://login.example.local`. An der Technik ändert sich nichts, ein Keycloak im Portal geht weiter.
+- **Nutzerverwaltung an Keycloak 26.8:** `keycloak-client.mjs` gibt dem Dienst-Client `werkbank-admin-api` den Client-Scope `kc-admin-api`, wenn der Keycloak ihn kennt. Ohne ihn lehnt Keycloak ab 26.8 die Admin-Schnittstelle mit 401 ab. **Update:** `install/keycloak-setup.sh` erneut ausführen.
+- Die IP der Werkbank muss am zentralen Keycloak in `KC_ADMIN_CIDR` stehen, zur Einrichtung und für die Nutzerverwaltung im Betrieb.
+
 ### Behoben (Befunde aus der Dokumentenprüfung)
 - **SSH-Terminal:** Das letzte Zeichen langer Zeilen wurde rechts abgeschnitten, weil der Text breiter lief als sein Raster.
 - **App-Backup enthält das TLS-Zertifikat** der Werkbank mit Schlüssel (aus der Installation und das hochgeladene). `restore.sh` spielt es zurück, wenn es noch gilt und zum Namen passt; ein vorhandenes bleibt.

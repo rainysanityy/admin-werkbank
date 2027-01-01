@@ -1,5 +1,5 @@
 // =============================================================================
-// Richtet die Werkbank im Keycloak des Service-Portals ein (idempotent, Node ≥ 20, ohne Abhängigkeiten)
+// Richtet die Werkbank im zentralen Keycloak ein (idempotent, Node ≥ 20, ohne Abhängigkeiten)
 //
 //  - Realm-Rolle "werkbank-admin" und Gruppe /Werkbank-Admins (Mitglieder = voller Zugang)
 //  - Realm-Rolle "werkbank-uhd" und Gruppe /Werkbank-UHD (User-Help-Desk: Lager + freigegebene Werkzeuge; WERKBANK_UHD_ROLE= leer → aus)
@@ -14,8 +14,8 @@
 // Die Werkbank verlangt standardmäßig einen zweiten Faktor (REQUIRE_MFA=1, Claim amr enthält "otp").
 // Mitglieder von /Werkbank-Admins müssen also TOTP eingerichtet haben.
 //
-// Aufruf (z. B. auf dem Portal-Server, Keycloak lokal):
-//   KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
+// Aufruf (üblich über install/keycloak-setup.sh vom Werkbank-Server aus):
+//   KC_URL=https://login.example.local/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
 //   WERKBANK_HOSTNAME=werkbank.example.local node scripts/keycloak-client.mjs
 // Optional: KC_REALM (Standard itportal), KC_ADMIN_OTP (Einmalcode, falls der Master-Admin TOTP hat),
 //           ADD_USER=<Anmeldename> (Konto in die Gruppe aufnehmen),
@@ -47,7 +47,7 @@ const tr = await fetch(`${KC}/realms/master/protocol/openid-connect/token`, {
     ...(env('KC_ADMIN_OTP') ? { otp: env('KC_ADMIN_OTP'), totp: env('KC_ADMIN_OTP') } : {}),
   }),
 });
-if (tr.status === 403) die('Anmeldung am Master-Realm abgelehnt (HTTP 403) – /auth/realms/master ist im Portal-Proxy auf ADMIN_ALLOW_CIDR beschränkt. IP dieses Servers dort freigeben oder das Skript auf dem Portal-Server ausführen.');
+if (tr.status === 403) die('Anmeldung am Master-Realm abgelehnt (HTTP 403) – /auth/realms/master ist am Keycloak auf bestimmte Netze beschränkt. IP dieses Servers dort freigeben: KC_ADMIN_CIDR auf den Keycloak-Knoten (Keycloak im Portal: ADMIN_ALLOW_CIDR).');
 if (!tr.ok) die(`Anmeldung am Master-Realm fehlgeschlagen (HTTP ${tr.status})${env('KC_ADMIN_OTP') ? '' : ' – hat das Admin-Konto TOTP? Dann KC_ADMIN_OTP setzen.'}`);
 const TOKEN = (await tr.json()).access_token;
 
@@ -213,6 +213,13 @@ if (env('WERKBANK_USER_ADMIN', '0') === '1') {
   const missing = roles.filter((r) => !scoped.has(r.name));
   if (missing.length) await api('POST', `/clients/${client.id}/scope-mappings/clients/${rm.id}`, missing);
   log(`✓ werkbank-admin-api darf: ${wanted.join(', ')} (Rollen und Token-Scope)`);
+  // Neuere Keycloak-Versionen (zentraler Cluster: 26.8) lassen die Admin-Schnittstelle nur mit dem Client-Scope
+  // „kc-admin-api“ zu, sonst 401. Ältere Versionen kennen den Scope nicht – dann bleibt alles, wie es ist.
+  const adminScope = (await api('GET', '/client-scopes')).find((c) => c.name === 'kc-admin-api');
+  if (adminScope && !(await api('GET', `/clients/${client.id}/default-client-scopes`)).some((c) => c.id === adminScope.id)) {
+    await api('PUT', `/clients/${client.id}/default-client-scopes/${adminScope.id}`);
+    log('✓ werkbank-admin-api: Scope „kc-admin-api“ ergänzt (Zugriff auf die Admin-Schnittstelle)');
+  }
 }
 
 // Kopplung mit dem Service-Portal (INTEGRATION=1): Dienstkonto, das nur /api/integration/* der Werkbank nutzen darf

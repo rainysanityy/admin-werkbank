@@ -19,7 +19,7 @@ audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 
 ## Rollen für Personen
 
-Die Konten liegen im Keycloak des Service-Portals. Eine Rolle bekommt ein Konto über die Mitgliedschaft in einer Gruppe, die die gleichnamige Realm-Rolle trägt.
+Die Konten liegen im zentralen Keycloak. Eine Rolle bekommt ein Konto über die Mitgliedschaft in einer Gruppe, die die gleichnamige Realm-Rolle trägt.
 
 | Rolle | Gruppe und Realm-Rolle | Rechte |
 |---|---|---|

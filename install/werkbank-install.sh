@@ -21,7 +21,7 @@
 #    --update           nur Schritte 5–8 (neue Version einspielen; .env/Secrets/Zertifikat bleiben)
 #
 #  Danach (nicht automatisiert, weil Personen beteiligt sind):
-#    install/keycloak-setup.sh               – Rollen/Clients im Portal-Keycloak
+#    install/keycloak-setup.sh               – Rollen/Clients im zentralen Keycloak
 #    werkbank-ctl ./scripts/openbao-init.sh  – mit den fünf Schlüsselverwahrenden
 #    Neustart des Servers (Kernel-Bootparameter der Härtung)
 # =============================================================================
@@ -174,7 +174,7 @@ fi
 
 # -----------------------------------------------------------------------------
 step 3 "Interne CA"
-# Mitgelieferte CA-Kette der Bw-PKI (PCA3), mit der das Keycloak des Portals signiert ist –
+# Mitgelieferte CA-Kette der Bw-PKI (PCA3), mit der der zentrale Keycloak signiert ist –
 # immer (auch bei --update), damit Backend und install/keycloak-setup.sh ihr vertrauen.
 # Abschalten mit BW_PKI_CA=0. Eigene CAs (z. B. TLS-Inspektion des Proxys) zusätzlich über CA_FILE.
 ANCHORS=/etc/pki/ca-trust/source/anchors
