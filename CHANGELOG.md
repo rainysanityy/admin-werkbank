@@ -10,6 +10,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Die IP der Werkbank muss am zentralen Keycloak in `KC_ADMIN_CIDR` stehen, zur Einrichtung und für die Nutzerverwaltung im Betrieb.
 
 ### Behoben (Befunde aus der Dokumentenprüfung)
+- **Kryptorichtlinie unter AlmaLinux 10:** Die Härtung setzte `DEFAULT:NO-SHA1`, diese Unterrichtlinie gibt es dort nicht mehr. Der Schritt schlug ohne Hinweis fehl, auch eine eigene RSA-Mindestlänge (`CRYPTO_MIN_RSA`) ging dabei verloren. Jetzt `DEFAULT`, das dort schon keine SHA-1-Signaturen zulässt; scheitert der Schritt, meldet das Skript es.
 - **SSH-Terminal:** Das letzte Zeichen langer Zeilen wurde rechts abgeschnitten, weil der Text breiter lief als sein Raster.
 - **App-Backup enthält das TLS-Zertifikat** der Werkbank mit Schlüssel (aus der Installation und das hochgeladene). `restore.sh` spielt es zurück, wenn es noch gilt und zum Namen passt; ein vorhandenes bleibt.
 - **Bastion-Cluster:** Die Einrichtung setzt `BACKUP_MODE=vm`, der nächtliche Backup-Lauf scheitert dort nicht mehr. Bestehende Cluster: einmal `sudo ./install.sh --update`.

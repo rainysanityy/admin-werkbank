@@ -46,7 +46,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Updates | dnf(5)-automatic: Sicherheitsupdates automatisch, Neustart bei Bedarf | OPS.1.1.3 | SI-2 |
 | Integrität | AIDE-Datenbank, Prüfung täglich und nach jedem Paketupdate; Abgleich übernimmt nur per `rpm -V` bestätigte Änderungen signierter Pakete (`aide-abgleich`, Protokoll `/var/log/aide-abgleich/`) | SYS.1.1, SYS.1.3, DER.1 | SI-7 |
 | Zeit | chrony mit internen Quellen | OPS.1.1.5 | AU-8 |
-| Kryptografie | systemweite Crypto-Policy `BSI` (falls verfügbar) sonst `DEFAULT:NO-SHA1` | CON.1 | SC-13 |
+| Kryptografie | systemweite Crypto-Policy `BSI` (falls verfügbar) sonst `DEFAULT:NO-SHA1`, ab AlmaLinux/RHEL 10 `DEFAULT` (dort schon ohne SHA-1-Signaturen) | CON.1 | SC-13 |
 | Container | **rootless Podman** (aus den AlmaLinux-Paketquellen, kein Daemon) unter Dienstkonto `werkbank` (nologin), jeder Container als systemd-Benutzerdienst (Quadlet), kein rootful Podman-Socket, SELinux-Trennung der Container (`container_t`, Volumes mit `:z`), pasta-Netz, Proxy-Ports per systemd-Socket (echte Client-IP), Protokolle ins Journal | SYS.1.6 | CM-7, AC-6 |
 | Backup | systemd-Timer 02:15, age-verschlüsselt, Rotation | CON.3 | CP-9, SC-28 |
 | Sitzungen | inaktive Shells nach 15 min abmelden (`TMOUT`, `SHELL_TIMEOUT`), Strg+Alt+Entf gesperrt, Anmeldehinweis auch lokal (`/etc/issue`) | SYS.1.1 | AC-8, AC-12 |

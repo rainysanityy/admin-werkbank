@@ -87,8 +87,13 @@
       ansible.builtin.stat: { path: /usr/share/crypto-policies/policies/BSI.pol }
       register: bsi_pol
       tags: [crypto]
+    # Ab AlmaLinux/RHEL 10 gibt es NO-SHA1 nicht mehr: DEFAULT lässt dort schon keine SHA-1-Signaturen zu
+    - name: Prüfen, ob die Unterrichtlinie NO-SHA1 verfügbar ist
+      ansible.builtin.stat: { path: /usr/share/crypto-policies/policies/modules/NO-SHA1.pmod }
+      register: nosha1_pmod
+      tags: [crypto]
     - name: Systemweite Kryptorichtlinie setzen
-      ansible.builtin.command: "update-crypto-policies --set {{ 'BSI' if bsi_pol.stat.exists else 'DEFAULT:NO-SHA1' }}"
+      ansible.builtin.command: "update-crypto-policies --set {{ 'BSI' if bsi_pol.stat.exists else ('DEFAULT:NO-SHA1' if nosha1_pmod.stat.exists else 'DEFAULT') }}"
       changed_when: true
       tags: [crypto]
 
