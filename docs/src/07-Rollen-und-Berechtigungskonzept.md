@@ -1,8 +1,8 @@
 ---
 title: "Rollen- und Berechtigungskonzept"
 subtitle: "Admin-Werkbank – Rollen, Vergabe, Rezertifizierung (BSI ORP.4)"
-version: "3.8"
-date: "Dezember 2026"
+version: "3.9"
+date: "Januar 2027"
 classification: "Intern"
 audience: "IT-Leitung, ISB, Keycloak-Administration, Linux-Administration"
 ---
@@ -247,6 +247,8 @@ Die Spalte **Andere Rollen** gilt für UHD, Abteilungsleitung und Extern gleiche
 |---|---|---|---|---|
 | Härtung aller Server, Patch-Stand-Übersicht, Anmeldungen | ✓ | – | – | – |
 | Honeypot: Treffer ansehen und bewerten, Honeypots und Ausnahmen pflegen | ✓ (protokolliert) | – | legt die Honeypot-Datei aus (`koeder.sh`) | – |
+| Log-Server: Zustand sehen, Protokolle durchsuchen und exportieren | ✓ (nur Haupt-Dienststelle; mit Anlass, protokolliert `logserver.*`) | – | `logserver-ctl` auf dem Log-Server | – |
+| Log-Server verbinden oder Verbindung entfernen | ✓ (protokolliert) | – | Freigabe mit `logserver-ctl werkbank-freigeben` auf dem Log-Server | – |
 | Zugriffsüberprüfung anlegen, entscheiden, abschließen | ✓ (protokolliert `access_review.*`) | – | – | – |
 | Härtungsübersicht des Werkbank-Servers | ✓ (lesen) | – | erzeugt den Bericht (root-Timer) | – |
 | Protokoll lesen, Hashkette prüfen, exportieren | ✓ (Export nur Haupt-Dienststelle) | – | Datenbank (technisch) | – |
@@ -402,3 +404,4 @@ Fällt Keycloak länger aus, ist die Werkbank nicht nutzbar. Für diesen Fall li
 | 3.6 | Dezember 2026 | Vault: Sind Admins verschiedenen Dienststellen zugeordnet, sehen sie nur die Einträge ihrer Dienststelle |
 | 3.7 | Dezember 2026 | Dienstkonto des Service-Portals liest Tage mit Fehlzeiten (ohne Art oder Grund) |
 | 3.8 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Rollentabelle berichtigt (Rangfolge mit Extern, Vorgaben je Rolle, Positivliste vollständig), Spalte *Extern* bei den Seiten, Berechtigungsmatrix nach Bereichen gegliedert und mit den Seiten-Freigaben in Einklang gebracht, Client `werkbank-admin-api` mit `view-realm`, Patch-Agenten als Zugang ohne Rolle, Verhalten bei Keycloak-Ausfall, Verweise auf Dokumentversionen und Migrationen aus dem Regeltext entfernt. Menüpunkt *Bastion* statt *Infrastruktur*. Aufgaben mit mehreren Zuständigen; *Anwesenheit einblenden* nur mit der Freigabe *Anwesenheit & Vertretung* |
+| 3.9 | Januar 2027 | Sicherheit: Log-Server durchsuchen und verbinden |

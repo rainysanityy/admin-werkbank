@@ -1,8 +1,8 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman"
-version: "1.6"
-date: "Dezember 2026"
+version: "1.7"
+date: "Januar 2027"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
 ---
@@ -464,6 +464,15 @@ Mit `LOG_SERVER` (Host oder `host:port`, Vorgabe-Port 6514) in `/root/werkbank-i
 
 Ohne eingespieltes Paket überspringt die Installation die Weiterleitung und meldet das als Hinweis. Ohne `LOG_SERVER` erscheint die Maßnahme in der Härtungsübersicht als *nicht umgesetzt*.
 
+**Protokolle in der Werkbank lesen (optional).** *Sicherheit → Log-Server* durchsucht die Protokolle über SSH. Auf dem Log-Server öffnet das keinen neuen Port und startet keinen Webserver. Voraussetzung: Web-SSH ist eingerichtet, und der Log-Server läuft mit einem Stand, der den Lesezugang kennt (`sudo ./logserver-install.sh --update`).
+
+1. Den Log-Server unter *Server & IPs* mit seiner IP-Adresse anlegen.
+2. *Sicherheit → Log-Server* öffnen, den Server wählen, die IP-Adresse der Werkbank eintragen (im Cluster beide Knoten, mit Komma) und auf *Weiter* klicken. Die Werkbank erzeugt ein eigenes Schlüsselpaar.
+3. Den angezeigten Befehl auf dem Log-Server ausführen: `sudo logserver-ctl werkbank-freigeben <IP der Werkbank> '<Schlüssel>'`. Er legt das Konto `werkbank-lesen` an, das nur lesen kann, und öffnet SSH in der Firewall für genau diese Adresse.
+4. In der Werkbank weiterklicken, den Fingerabdruck mit der Ausgabe des Befehls vergleichen und bestätigen.
+
+Wieder entfernen: in der Werkbank *Verbindung entfernen*, auf dem Log-Server `sudo logserver-ctl werkbank-sperren`. Ist `SSH_ALLOW_CIDR` gesetzt, muss der Log-Server darin liegen.
+
 # Optional – Anwendungskontrolle, Honeypot und Geheimnisse mit TPM
 
 Die Installation richtet drei weitere Schutzmaßnahmen ein. Die Einstellungen stehen in `/root/werkbank-install.conf`.
@@ -802,3 +811,4 @@ Es gibt zwei Dateien:
 | 1.0–1.4 | Dezember 2026 | Erstfassung und Ergänzungen: Installationsskript, Kopplung, Agenten, Web-SSH, Web-RDP, AlmaLinux 10 mit Podman, Bastion-Cluster, Anwendungskontrolle, Honeypot, Geheimnisse mit TPM |
 | 1.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand der Skripte: Abnahme als Schritt 9 direkt nach Schritt 8 und nach Themen gegliedert; Befehle auf `werkbank-ctl` berichtigt (Warnung zu `restart` ohne Dienst); Backup mit beiden Wegen, im Bastion-Cluster nur über die VM; Agenten ohne Abschnitte je Fassung, mit Honeypot-Meldung; eigene Kapitel für vCenter-Bastion und Log-Server; Anhang B vollständig und in zwei Dateien getrennt; Rolle Extern in Anhang A.6; entfernt: Hinweise zu früheren Updates und die Einstellung `PORTAL_URL`, die nicht wirkt; Menüpunkt *Bastion* statt *Infrastruktur* |
 | 1.6 | Dezember 2026 | TLS-Zertifikat ist im App-Backup enthalten; im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst; Einstellung `PORTAL_URL` |
+| 1.7 | Januar 2027 | Zentraler Log-Server: Protokolle in der Werkbank lesen (Verbinden in vier Schritten) |

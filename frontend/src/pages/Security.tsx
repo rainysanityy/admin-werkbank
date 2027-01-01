@@ -27,13 +27,14 @@ import { HardeningExport, PrintSheet, STATUS_LABEL, usePrintView } from './harde
 const SshSessions = lazy(() => import('./Ssh').then((m) => ({ default: m.SshSessions })));
 const RdpSessions = lazy(() => import('./Rdp').then((m) => ({ default: m.RdpSessions })));
 const Patches = lazy(() => import('./Patches'));
+const LogServer = lazy(() => import('./LogServer'));
 
-type Tab = 'hardening' | 'logins' | 'access' | 'decoys' | 'patches' | 'ssh' | 'rdp';
+type Tab = 'hardening' | 'logins' | 'access' | 'decoys' | 'patches' | 'ssh' | 'rdp' | 'logserver';
 
 export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
   const { me } = useAuth();
   const body = tab === 'hardening' ? <HardeningAll /> : tab === 'logins' ? <Logins /> : tab === 'access' ? <AccessReviews /> : tab === 'decoys' ? <SecurityDecoys />
-    : <Suspense fallback={<ListSkeleton />}>{tab === 'patches' ? <Patches /> : tab === 'ssh' ? <>{me.main ? <RecordingRetention kind="ssh" /> : null}<SshSessions /></> : <>{me.main ? <RecordingRetention kind="rdp" /> : null}<RdpSessions /></>}</Suspense>;
+    : <Suspense fallback={<ListSkeleton />}>{tab === 'logserver' ? <LogServer /> : tab === 'patches' ? <Patches /> : tab === 'ssh' ? <>{me.main ? <RecordingRetention kind="ssh" /> : null}<SshSessions /></> : <>{me.main ? <RecordingRetention kind="rdp" /> : null}<RdpSessions /></>}</Suspense>;
   return (
     <>
       <PageHead title="Sicherheit" sub={`Härtung aller Server, Patch-Stand, auffällige Anmeldungen, ${me.main ? 'die Zugriffsüberprüfung je Quartal, ' : ''}Honeypot mit Alarm und aufgezeichnete Sitzungen`}>
@@ -45,10 +46,11 @@ export default function Security({ tab = 'hardening' }: { tab?: Tab }) {
         <NavLink to="/sicherheit/anmeldungen" className="tab"><Icon name="fingerprint" size={20} /> Anmeldungen</NavLink>
         {me.main ? <NavLink to="/sicherheit/zugriffe" className="tab"><Icon name="user_check" size={20} /> Zugriffsprüfung</NavLink> : null}
         <NavLink to="/sicherheit/honeypot" className="tab"><Icon name="bug" size={20} /> Honeypot</NavLink>
+        {me.main ? <NavLink to="/sicherheit/log-server" className="tab"><Icon name="list" size={20} /> Log-Server</NavLink> : null}
         <NavLink to="/sicherheit/ssh-sitzungen" className="tab"><Icon name="terminal" size={20} /> SSH-Sitzungen</NavLink>
         <NavLink to="/sicherheit/rdp-sitzungen" className="tab"><Icon name="desktop" size={20} /> RDP-Sitzungen</NavLink>
       </nav>
-      {tab === 'access' ? null : <SitePicker page="server" />}
+      {tab === 'access' || tab === 'logserver' ? null : <SitePicker page="server" />}
       <div className="stack">{body}</div>
     </>
   );

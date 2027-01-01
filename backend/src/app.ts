@@ -31,6 +31,7 @@ import { requirePlainPath } from './plainPath.js';
 import { integrationRoutes, registerRolloutOverview } from './routes/integration.js';
 import { kcPerson, userRoutes } from './routes/users.js';
 import { linkRoutes } from './routes/links.js';
+import { logserverRoutes } from './routes/logserver.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { homeRoutes } from './routes/home.js';
 import { hardeningRoutes, type HardeningCheck } from './routes/hardening.js';
@@ -99,7 +100,7 @@ export interface BuildOptions {
   /** Anmeldungen der Server: Schwellen für die Glocke, Arbeitszeit, Aufbewahrung */
   logins?: LoginPolicy;
   /** Web-SSH (gatewayToken null = aus) */
-  ssh?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string };
+  ssh?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string; gatewayUrl?: string };
   /** Web-RDP (gatewayToken null = aus) */
   rdp?: { gatewayToken: string | null; idleMinutes: number; maxHours: number; allowCidr: string; security: RdpSecurity; clipboard: RdpClipboard;
     keyboard: string; recording: boolean; maxRecordingMb: number; probe?: Parameters<typeof rdpRoutes>[1]['probe'] };
@@ -245,6 +246,8 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
   await app.register(searchRoutes, { pool: opts.pool, pages: pageAccess, tools: toolAccess });
   await app.register(sshRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.ssh ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '' }) });
+  await app.register(logserverRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, publicOrigin: opts.publicOrigin, gatewayToken: opts.ssh?.gatewayToken ?? null,
+    gatewayUrl: opts.ssh?.gatewayUrl ?? 'http://sshgw:3100', allowCidr: opts.ssh?.allowCidr ?? '' });
   await app.register(recordingRoutes, { pool: opts.pool, defaults: opts.recordings ?? { sshDays: 180, rdpDays: 180, maxMb: 20480, sshMaxHours: 8, rdpMaxHours: 8 } });
   await app.register(rdpRoutes, { pool: opts.pool, crypto: opts.vaultCrypto, requireUnlock: opts.vaultLock?.required ?? true, publicOrigin: opts.publicOrigin,
     ...(opts.rdp ?? { gatewayToken: null, idleMinutes: 15, maxHours: 8, allowCidr: '', security: 'nla', clipboard: 'both', keyboard: 'de-de-qwertz', recording: true, maxRecordingMb: 2000 }) });

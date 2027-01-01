@@ -32,6 +32,7 @@ const PAGES: { title: string; link: string; icon: string; page?: PageId; alsoPag
   { title: 'Bastion', link: '/infrastruktur', icon: 'server2', bastion: true, words: 'infrastruktur management verwaltungsoberflächen' },
   { title: 'Sicherheit: Härtung aller Server', link: '/sicherheit', icon: 'shield_check', admin: true, words: 'bsi härtung server bericht pdf' },
   { title: 'Sicherheit: Anmeldungen', link: '/sicherheit/anmeldungen', icon: 'fingerprint', admin: true, words: 'ssh sudo fehlversuche login brute force' },
+  { title: 'Sicherheit: Log-Server', link: '/sicherheit/log-server', icon: 'list', admin: true, words: 'protokolle logs syslog suche siegelkette meldungen' },
   { title: 'Zugriffsüberprüfung', link: '/sicherheit/zugriffe', icon: 'user_check', admin: true, words: 'rezertifizierung rollen quartal rechte' },
   { title: 'Sicherheit: Honeypot', link: '/sicherheit/honeypot', icon: 'bug', admin: true, words: 'honeypot honeytoken köder alarm lockzugang falle canary' },
   { title: 'Lager', link: '/lager', icon: 'package', page: 'lager', words: 'bestand' },

@@ -1,8 +1,8 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.9"
-date: "Dezember 2026"
+version: "2.10"
+date: "Januar 2027"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personalvertretung"
 ---
@@ -156,7 +156,7 @@ Die Tabellen nennen je Bereich die gespeicherten Daten. Bereiche mit besonderem 
 | Empfangende einer Bereitstellung (ohne Konto) | nur die eine bereitgestellte Datei, mit Link und PIN, bis Ablauf oder Abruf |
 | Service-Portal (Kopplung, falls eingeschaltet) | Lagerstand lesen und per Ticket ausbuchen; zu einem Ticket lesen, was ausgegeben wurde und was die antragstellende Person gerade hat; freigegebenes TLS-Zertifikat abholen; Tage mit Fehlzeiten lesen |
 | Linux-Administration (Host) | technisch Zugriff auf Datenbank und Backups; Geheimnisse und Aufzeichnungen nur als Chiffrat |
-| Zentraler Log-Server (falls angebunden) | System-, Audit- und Container-Protokolle des Werkbank-Servers |
+| Zentraler Log-Server (falls angebunden) | System-, Audit- und Container-Protokolle des Werkbank-Servers. Ist er mit der Werkbank verbunden, lesen und durchsuchen Admins dort die Protokolle aller angebundenen Server (*Sicherheit → Log-Server*), immer mit Anlass |
 | Dritte | keine Übermittlung an Dritte oder in Drittländer |
 
 **Zum Service-Portal:** Beim Ausbuchen landen Person, Ticketnummer und, bei der antragstellenden Person, deren Keycloak-Kennung und Anmeldename im Lagerjournal. Die Geräteansicht zum Ticket sehen im Portal nur UHD und Admins. Für die Terminbuchung beim UHD liefert die Werkbank nur die Tage, an denen Personen nicht vor Ort sind (Keycloak-Kennung, ohne Konto der Name), **ohne** Art, Bezeichnung, Vertretung oder Bemerkung. Das Portal speichert sie nicht dauerhaft und zeigt nur, wie viele Personen da sind.
@@ -335,12 +335,16 @@ Vor der Einführung ist deshalb die Personalvertretung zu beteiligen: Der Person
 | Gelöschte Konten | sofort in Keycloak und in den persönlichen Daten der Werkbank (Links, Schnellbefehle, Vault-TOTP, eigene SSH-Schlüssel und RDP-Zugänge, Zuordnungen, Personenliste); aus offenen Aufgaben wird die Person ausgetragen, erledigte Aufgaben behalten den Namen | beim Löschen |
 | Backups (Einzelserver) | 30 Tage (`BACKUP_RETENTION_DAYS`) | Rotation im Backup-Skript |
 | OpenBao-Audit-Log | 365 Tage (`RETENTION_AUDIT_DAYS`) | tägliche Rotation (`werkbank-bao-audit.timer`) |
-| Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | *[Frist mit DSB festlegen]*; technisch voreingestellt sind 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff nur für Admins mit SSH-Zugang zum Log-Server; jede Suche wird protokolliert | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
+| Zentraler Log-Server (falls angebunden): System-, Audit- und Container-Protokolle der Server mit Konten, IP-Adressen und sudo-Befehlen | *[Frist mit DSB festlegen]*; technisch voreingestellt sind 180 Tage (`LOG_RETENTION_DAYS`, mindestens 7). Zugriff für Admins mit SSH-Zugang zum Log-Server und, falls verbunden, für Admins der Werkbank über *Sicherheit → Log-Server* (nur lesend, mit Anlass); jede Suche wird mit Person, Anlass und Suchtext protokolliert. Die Werkbank speichert keine Kopie der Meldungen; ein CSV-Export liegt beim Admin und ist nach dem Vorgang zu löschen | stündlich (`logserver-wartung`), Löschung in der Siegelkette vermerkt |
 
 Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines Kontos bis zu ihren Fristen bestehen (Nachweis).
 
 ::: note
 **Zwei Fristen sind offen** und mit *[Frist mit DSB festlegen]* gekennzeichnet: die Aufbewahrung der Protokolle auf dem zentralen Log-Server und die der Lagerausgaben im Lagerjournal (Tabelle *Manuell gelöscht*). Die/der DSB legt beide fest. Bis dahin gilt, was die Software tut: Der Log-Server löscht nach den voreingestellten 180 Tagen, das Lagerjournal löscht nichts.
+:::
+
+::: note
+**Vor der Nutzung mit DSB und Personalvertretung klären:** Die Ansicht *Sicherheit → Log-Server* macht Anmeldungen, sudo-Befehle und IP-Adressen von Personen leichter durchsuchbar als bisher per SSH. Zweck ist nur die Störungs- und Vorfallsbearbeitung sowie die regelmäßige Prüfung, keine Verhaltens- oder Leistungskontrolle. Solange die Freigabe fehlt, den Log-Server nicht verbinden. Ohne Verbindung gibt es keinen Zugriff aus der Werkbank.
 :::
 
 ## Manuell gelöscht
@@ -462,3 +466,4 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 | 2.7 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Zwecke auf Z1–Z8 erweitert, Datenkategorien nach Bereichen gegliedert, eigenes Kapitel für Verarbeitungen mit besonderem Schutzbedarf, Empfänger um Abteilungsleitung und Extern berichtigt, Statuswechsel der Uptime mindestens 365 Tage (statt 90), Zuordnung zu Dienststellen als Datenkategorie (wirkt im Vault weiter), Schwellwertanalyse um Aufzeichnungen und Anmeldeereignisse ergänzt und Ergebnis offen formuliert, Hinweis nach Art. 13 um Aufzeichnungen und Anmeldeereignisse ergänzt, Hinweis zur Auftragsverarbeitung bei der Rolle Extern. Aufgaben mit mehreren Zuständigen und Anzeige der Anwesenheit in den Aufgaben (nur mit Freigabe der Seite *Anwesenheit & Vertretung*) |
 | 2.8 | Dezember 2026 | OpenBao-Audit-Log wird automatisch nach Frist gelöscht; Abruf von Übernahmeprotokollen mit Unterschrift steht im Protokoll |
 | 2.9 | Dezember 2026 | Auf eine öffentliche Stelle des Bundes zugeschnitten: Rechtsgrundlagen (Art. 6 Abs. 1 lit. e DSGVO mit § 3 BDSG statt berechtigtem Interesse und § 26 BDSG), Beteiligung von Personalrat (BPersVG) und Vertrauensperson (SBG) statt Betriebsrat, BfDI als Aufsicht, Widerspruch und Beschwerde bei den Betroffenenrechten, kein Recht auf Datenübertragbarkeit. Die Fristen für den zentralen Log-Server und für die Lagerausgaben im Lagerjournal sind als offen gekennzeichnet |
+| 2.10 | Januar 2027 | Ansicht *Sicherheit → Log-Server*: Empfänger, Zugriff und Protokollierung ergänzt; Freigabe durch DSB und Beteiligung der Personalvertretung offen |

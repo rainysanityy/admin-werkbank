@@ -689,3 +689,19 @@ export interface CalEntry {
 /** Regel einer Reihe; end_date null = ohne Ende, skipped = ausgefallene Termine (ab dem letzten Monat) */
 export interface CalRepeat { weekdays: number[]; every: number; start_date: string; end_date: string | null; skipped: string[] }
 export interface CalPerson { sub: string | null; name: string }
+
+/* ---------------------------------------------------------------- Log-Server (nur lesen) */
+export type LogLevel = 'emerg' | 'alert' | 'crit' | 'err' | 'warning' | 'notice' | 'info' | 'debug';
+export interface LogLine { id: string; received: string; sent: string; host: string; ip: string; facility: string; level: LogLevel; program: string; message: string; file: string; raw: string }
+/** complete = false: die Zeit auf dem Log-Server reichte nicht; vollständig sind nur die Tage ab complete_from (null = keiner) */
+export interface LogHits { total: number; lines: LogLine[]; unit: 'hour' | 'day'; buckets: { from: string; to: string; total: number; severe: number }[]; complete: boolean; complete_from: string | null }
+export interface LogClient { name: string; ip: string; self: boolean; state: 'ok' | 'silent' | 'blocked'; last_at: string | null; cert_until: string | null; bytes_today: number }
+export interface LogSeal { nr: number; at: string; action: 'versiegelt' | 'geloescht'; path: string; sha256: string }
+export interface LogStatus { name: string; clients: LogClient[]; /** Ordner von Absendern ohne hinterlegte IP */ unknown: string[]; disk: { used: number; total: number; warnPct: number }; retentionDays: number; silentHours: number;
+  chain: { ok: boolean; checked: boolean; entries: number; head: string; quick_at: string | null; full_at: string | null; problems: number; recent: LogSeal[] } }
+export interface LogAccess { hostname: string; ip: string; port: number; created_by: string; created_at: string; /** auf dem Log-Server auszuführen */ command: string }
+export type LogServerState =
+  | { state: 'none'; enabled: boolean; hosts: { id: string; hostname: string; ip: string }[]; own_ip: string }
+  | { state: 'hostkey'; access: LogAccess; key_type: string; fingerprint: string }
+  | { state: 'error'; access: LogAccess; /** noch nie verbunden: die Freigabe auf dem Log-Server steht aus */ pending: boolean; code: string; message: string }
+  | { state: 'ready'; access: LogAccess; status: LogStatus };

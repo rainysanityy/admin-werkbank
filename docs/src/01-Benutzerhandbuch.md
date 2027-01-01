@@ -1,8 +1,8 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Admins, User-Help-Desk, Abteilungsleitung und Externe"
-version: "1.10"
-date: "Dezember 2026"
+version: "1.11"
+date: "Januar 2027"
 classification: "Intern"
 audience: "Alle Personen mit Werkbank-Rolle"
 ---
@@ -1080,6 +1080,32 @@ Eine **erfolgreiche** Anmeldung mit einem Honeypot-Konto löst immer einen Alarm
 
 ![Einstellungen und Ausnahmen](../screenshots/246-honeypot-einstellungen.png)
 
+## Log-Server
+
+Der Reiter **Log-Server** zeigt den zentralen Log-Server und durchsucht die Protokolle aller Server, die dorthin senden. Er liest nur. Server anbinden, sperren oder Protokolle löschen geht weiterhin nur auf dem Log-Server selbst.
+
+![Log-Server durchsuchen](../screenshots/250-log-server-suche.png)
+
+**Suche.** Vor dem Öffnen fragt die Werkbank nach dem **Anlass** (Störung, Sicherheitsvorfall, regelmäßige Prüfung, dazu freiwillig ein Ticket oder Stichwort). Er gilt 15 Minuten. Jede Suche, jeder Blick auf das Umfeld einer Meldung und jeder Export steht mit Person, Anlass und Suchtext im Protokoll der Werkbank **und** auf dem Log-Server.
+
+* **Suchtext:** Konto, IP-Adresse, Programm oder Text. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung ist egal. Sonderzeichen werden wörtlich gesucht.
+* **Eingrenzen:** ein Server, die letzten 24 Stunden, 7 oder 30 Tage, ab Warnung oder nur Fehler. Ein Klick auf eine Säule im Diagramm zeigt nur diese Stunde oder diesen Tag.
+* **Schnellsuchen:** fehlgeschlagene Anmeldungen, sudo-Befehle, ausgefallene Dienste und *Wer hat gesucht?*.
+* **Meldung im Detail:** Ein Klick auf eine Zeile zeigt die Originalzeile und fünf Meldungen davor und danach vom selben Server.
+* **CSV:** lädt die neuesten 5.000 Treffer herunter. Die Datei enthält personenbezogene Daten und gehört nur zum Vorgang.
+
+Eine Suche endet nach 10 Sekunden. Reicht das nicht, sagt ein Hinweis, ab welchem Tag die Liste vollständig ist. Dann einen Server oder einen kürzeren Zeitraum wählen.
+
+**Server** zeigt je Server die letzte Meldung, die Menge von heute und das Ablaufdatum des Zertifikats. *Still* heißt: seit mehr als 24 Stunden keine Meldung. **Siegelkette** zeigt, ob abgeschlossene Tage nachträglich verändert wurden. Eine Abweichung ist ein Sicherheitsvorfall: Log-Server nicht neu starten, Befund sichern, ISB informieren.
+
+**Verbinden** (einmalig): Der Log-Server muss unter *Server & IPs* eingetragen sein.
+
+1. Im Reiter den Server wählen und die IP-Adresse der Werkbank eintragen, im Cluster die beider Knoten.
+2. Den angezeigten Befehl auf dem Log-Server ausführen und hier auf *Befehl ausgeführt, weiter* klicken.
+3. Den Fingerabdruck mit der Ausgabe des Befehls vergleichen und bestätigen.
+
+![Log-Server verbinden](../screenshots/251-log-server-verbinden.png)
+
 ## SSH-Sitzungen
 
 Der Reiter **SSH-Sitzungen** listet alle Sitzungen: wer, wann, auf welchem Server, mit welchem Schlüssel und Benutzer, Dauer und Grund des Endes. Laufende Sitzungen kann eine Admin-Person **beenden**. **Abspielen** zeigt die Aufzeichnung wie ein Video (Pause, Geschwindigkeit bis 8×). Dafür muss der Vault entsperrt sein, und jedes Abspielen steht im Protokoll.
@@ -1909,3 +1935,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 | 1.8 | Dezember 2026 | Gesamtüberarbeitung gegen den Stand der Anwendung. Kapitel folgen jetzt dem Menü: *Remote Access* ist ein eigenes Kapitel, Patch-Stand und Sitzungen stehen unter *Sicherheit*, das Protokoll unter *Einstellungen*. Neu: Abschnitt *Wer sieht was?* für alle vier Rollen, vollständige Liste der Meldungen in der Glocke, Tabelle der Seiten-Freigaben, mehrere Zuständige und *Anwesenheit einblenden* bei den Aufgaben. Alle Bilder neu aufgenommen, sie zeigen Beispieldaten. Menüpunkt *Bastion* statt *Infrastruktur*. Berichtigt: Startseite je Rolle, Annahme der Agent-Meldungen, mitgelieferte Schnellbefehle, Sichtbarkeit der Vault-Einträge, Befehle auf dem Server |
 | 1.9 | Dezember 2026 | Abruf eines Übernahmeprotokolls steht im Protokoll; Bilder mit AlmaLinux statt Fedora, *Vault* statt *Tresor* und der schmaleren Nutzertabelle |
 | 1.10 | Dezember 2026 | Patch-Stand: Das Suchfeld über der Paketliste erscheint erst bei mehr als zwölf Paketen. Zehn Bilder zu Vault, OpenBao und Abholseite neu aufgenommen, ohne die Sätze, die nur die Demo zeigt |
+| 1.11 | Januar 2027 | Neuer Reiter *Sicherheit → Log-Server*: Zustand des zentralen Log-Servers, Suche in den Protokollen mit Anlass, Siegelkette, Verbinden |
