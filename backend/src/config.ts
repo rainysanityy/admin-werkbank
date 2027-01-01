@@ -113,6 +113,8 @@ const EnvSchema = z.object({
   LOGIN_EVENTS_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
   // Web-SSH: Gateway-Token (Docker-Secret, gemeinsam mit dem Container sshgw). Ohne Datei: SSH aus.
   SSH_GATEWAY_TOKEN_FILE: z.string().min(1).default('/run/secrets/werkbank_sshgw_token'),
+  /** Interne Adresse des SSH-Gateways (Abfragen an den Log-Server) */
+  SSH_GATEWAY_URL: z.string().url().default('http://sshgw:3100'),
   SSH_IDLE_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
   SSH_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(8),
   SSH_RECORDING_DAYS: z.coerce.number().int().min(7).max(3650).default(180),

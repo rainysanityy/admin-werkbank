@@ -230,6 +230,7 @@ export default function App() {
           {serverRoutes}
           <Route path="/zertifikate" element={<Certificates />} />
           {securityRoutes}
+          <Route path="/sicherheit/log-server" element={<Security tab="logserver" />} />
           <Route path="/sicherheit/zugriffe" element={<Security tab="access" />} />
           {docRoutes}
           <Route path="/vault" element={<Vault />} />

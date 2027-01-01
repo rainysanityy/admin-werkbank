@@ -1,5 +1,6 @@
 /** Demo-Daten: Sicherheit über alle Server (Härtung je Server, Anmeldungen, Zugriffsüberprüfung). */
 import type { AccessReview, HardeningCheck, HostItem, LoginEvent, LoginKind, ReviewItem } from './types';
+import { demoLogserver } from './demoLogserver';
 import { demoHoneypot } from './demoHoneypot';
 import { heapSummary } from './heapHardening';
 
@@ -113,6 +114,7 @@ export function demoSecurity(method: string, path: string, q: URLSearchParams, b
     }
     return { events: list, top: [...agg.values()].sort((a, b) => b.n - a.n).slice(0, 10), days };
   }
+  if (path.startsWith('/api/security/logserver')) return demoLogserver(method, path, body, ctx.hosts);
   if (path.startsWith('/api/security/decoys')) return demoHoneypot(method, path, q, body, { ...ctx, logins: evs });
   if (path === '/api/access-reviews' && method === 'GET') {
     const sum = (r: AccessReview) => ({ id: r.id, period: r.period, created_at: r.created_at, created_by: r.created_by, completed_at: r.completed_at, completed_by: r.completed_by,

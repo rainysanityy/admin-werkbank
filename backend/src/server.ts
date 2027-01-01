@@ -98,7 +98,7 @@ const app = await buildApp({
   patches: { strictIp: env.PATCH_STRICT_IP === 1, staleHours: env.PATCH_STALE_HOURS, securityDays: env.PATCH_SECURITY_DAYS },
   logins: { failBurst: env.LOGIN_FAIL_BURST, failWindowMin: env.LOGIN_FAIL_WINDOW_MIN, hours: parseHours(env.LOGIN_HOURS), days: parseDays(env.LOGIN_WORKDAYS),
     tz: env.LOGIN_TZ, retentionDays: env.LOGIN_EVENTS_DAYS },
-  ssh: { gatewayToken: sshGatewayToken, idleMinutes: env.SSH_IDLE_MINUTES, maxHours: env.SSH_MAX_HOURS, allowCidr: env.SSH_ALLOW_CIDR },
+  ssh: { gatewayToken: sshGatewayToken, idleMinutes: env.SSH_IDLE_MINUTES, maxHours: env.SSH_MAX_HOURS, allowCidr: env.SSH_ALLOW_CIDR, gatewayUrl: env.SSH_GATEWAY_URL },
   rdp: { gatewayToken: rdpGatewayToken, idleMinutes: env.RDP_IDLE_MINUTES, maxHours: env.RDP_MAX_HOURS, allowCidr: env.RDP_ALLOW_CIDR, security: env.RDP_SECURITY,
     clipboard: env.RDP_CLIPBOARD, keyboard: env.RDP_KEYBOARD, recording: env.RDP_RECORDING === 1, maxRecordingMb: env.RDP_MAX_RECORDING_MB },
   recordings: recordingDefaults,

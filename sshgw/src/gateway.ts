@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { Client, type ClientChannel, type ConnectConfig } from 'ssh2';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { createLogserver, handleLogserver } from './logserver.js';
 
 export const ALGORITHMS = {
   kex: ['curve25519-sha256', 'curve25519-sha256@libssh.org', 'ecdh-sha2-nistp521', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp256',
@@ -78,10 +79,17 @@ export function createGateway(cfg: GatewayConfig) {
     return { status: res.status, data };
   };
 
+  const logserver = createLogserver({ connectTimeoutMs: Math.min(cfg.connectTimeoutMs, 10_000) });
   const server = createServer((req, res) => {
     if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok\n'); return; }
+    // Lesezugang zum zentralen Log-Server, nur für das Backend; ohne Gateway-Token (maxSessions 0) aus
+    if (req.method === 'POST' && req.url === '/internal/logserver' && cfg.maxSessions > 0) {
+      handleLogserver(req, res, cfg.token, logserver).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); });
+      return;
+    }
     res.writeHead(404).end();
   });
+  server.on('close', () => logserver.close());
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {

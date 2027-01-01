@@ -29,6 +29,7 @@ const TITLES: Record<string, string> = {
   '/sicherheit/patches': 'Patches',
   '/sicherheit/anmeldungen': 'Anmeldungen',
   '/sicherheit/zugriffe': 'Zugriffsprüfung',
+  '/sicherheit/log-server': 'Log-Server',
   '/sicherheit/honeypot': 'Honeypot',
   '/sicherheit/ssh-sitzungen': 'SSH-Sitzungen',
   '/sicherheit/rdp-sitzungen': 'RDP-Sitzungen',

@@ -1,8 +1,8 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.16"
-date: "Dezember 2026"
+version: "1.17"
+date: "Januar 2027"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
 ---
@@ -104,6 +104,7 @@ Die Werkbank läuft in zwei Betriebsarten:
 | backend | Windows-Server | RDP 3389 (nur Aushandlung und TLS-Handshake) | `probe` | Abruf des Zertifikats vor jeder Sitzung, keine Anmeldung |
 | Server (Agent) | proxy → backend | HTTPS 443 | Servernetze | TLS, `AGENT_ALLOW_CIDR` (Vorgabe: alle Netze), Token je Server; optional Abgleich mit der hinterlegten IP (`PATCH_STRICT_IP=1`) |
 | Host | Log-Server | TLS 6514 | Servernetz | gegenseitige Zertifikatsprüfung mit eigener Log-CA. Nur wenn angebunden |
+| sshgw | Log-Server | SSH 22 | `ssh` | nur Lesen unter *Sicherheit → Log-Server*: eigener Schlüssel, fester Befehl, gepinnter Host-Schlüssel, Firewall und Schlüssel nur für die IP der Werkbank. Nur wenn verbunden |
 | Knoten ↔ Knoten, Zeuge | etcd 2479/2480, PostgreSQL 5432, Patroni 8008, OpenBao 8200/8201, VRRP | Dienstnetz | TLS mit Zertifikaten der Cluster-CA, Firewall nur zwischen den Cluster-Adressen. Nur im Bastion-Cluster |
 
 # Schutzbedarfsfeststellung
@@ -312,7 +313,12 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 
 * Die Server senden Journal, auditd, Container-Protokolle und das OpenBao-Audit-Log per TLS 1.2/1.3 an Port 6514. Beide Seiten prüfen Zertifikate einer eigenen Log-CA (ECDSA P-384); der Log-Server prüft zusätzlich eine Namensliste.
 * Ablage je Absender in Tagesdateien, append-only. Abgeschlossene Tage werden komprimiert, in einer Hashkette versiegelt und unveränderlich gesetzt. Prüfung stündlich (Kette) und wöchentlich (alle Prüfsummen); das Ergebnis steht unter *Sicherheit*.
-* Firewall: nur 6514 aus `LOG_CLIENT_CIDR` und SSH. Keine Container, keine Weboberfläche.
+* Firewall: nur 6514 aus `LOG_CLIENT_CIDR` und SSH. Keine Container, keine Weboberfläche auf dem Log-Server.
+* **Ansicht in der Werkbank** (*Sicherheit → Log-Server*, optional, nur Admins): Die Werkbank fragt per SSH ab.
+    * Der Schlüssel (ECDSA P-384) entsteht in der Werkbank und liegt verschlüsselt wie ein Vault-Eintrag. Auf dem Log-Server gehört er zum Konto `werkbank-lesen` und ist an einen festen Befehl und die IP der Werkbank gebunden, ohne Shell, Weiterleitung oder sudo.
+    * Der Lesedienst dort kennt drei Anfragen (Zustand, Suche, Umfeld einer Meldung), prüft jede Angabe und behandelt Suchtext nie als Muster oder Befehl. Er läuft ohne root und ohne Netz mit dem einzigen Recht, Dateien zu lesen; Zertifikate und Schlüssel des Log-Servers sind für ihn gesperrt.
+    * Ohne Anlass gibt es keine Einsicht, auch nicht in Serverliste und Siegelkette; Werkbank und Lesedienst prüfen das beide. Jedes Öffnen und jede Suche steht mit Person, Anlass und Suchtext im Protokoll der Werkbank und im Protokoll des Log-Servers, das die Werkbank nicht ändern kann.
+    * **Restrisiko:** Wer die Werkbank übernimmt, kann die Protokolle lesen, aber weder ändern noch löschen; die Suchen bleiben auf dem Log-Server sichtbar. Sperren: `sudo logserver-ctl werkbank-sperren`.
 * Restrisiken (Root auf dem Log-Server, CA-Schlüssel auf dem Log-Server, Windows-Server nicht angebunden) nennt das README des Log-Servers.
 
 ## Plattform- und Containerhärtung
@@ -542,3 +548,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.14 | Dezember 2026 | Honeypot: Bewertung, Pausen, Ausnahmen, einstellbare Aufbewahrung |
 | 1.15 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Maßnahmen nach Themen neu gegliedert (statt Abschnitten je Ausbaustufe); Strukturanalyse um Bastion-Cluster, Kopplung, Zertifikats-Push und Log-Server ergänzt; Risikotabelle bereinigt (doppelte Nummer R12 aufgelöst, R13 auf alle Rollen ohne Admin-Rechte erweitert, R20–R23 neu); berichtigt: Zugang mit vier Rollen statt nur Admin, 15 statt 5 SSH-Sitzungen je Person, Agenten melden in der Vorgabe aus allen Netzen und ohne IP-Abgleich, kein Kernel-Lockdown in den Startparametern, LUKS nur wenn bei der Installation eingerichtet; Versiegeln im Cluster; Kapitel *Sicherheitsvorfälle* um Playbooks ergänzt |
 | 1.16 | Dezember 2026 | Abruf von Übernahmeprotokollen steht im Protokoll; OpenBao-Audit-Log wird täglich rotiert und nach Frist gelöscht |
+| 1.17 | Januar 2027 | Lesezugang der Werkbank zum zentralen Log-Server (*Sicherheit → Log-Server*): Kommunikationsbeziehung, Maßnahmen und Restrisiko |
