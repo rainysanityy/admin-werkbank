@@ -1,8 +1,8 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.6"
-date: "Dezember 2026"
+version: "2.7"
+date: "Januar 2027"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
 ---
@@ -301,6 +301,7 @@ Der gehärtete Log-Server ist ein eigenes System (Repository `logserver`, einger
 * **Automatisch, stündlich:** Der Timer `logserver-wartung` versiegelt die Vortage, löscht nach `LOG_RETENTION_DAYS` (Vorgabe 180 Tage) und warnt bei voller Platte (ab 80 %) und bei Servern, die seit 24 Stunden nichts gesendet haben.
 * **Automatisch, wöchentlich:** Vollprüfung der Siegelkette (`logserver-pruefung`). *Sicherheit* zeigt das Ergebnis.
 * **Monatlich:** `sudo logserver-ctl clients`: Sind alle Server angebunden? Client-Zertifikate laufen nach gut zwei Jahren ab (Warnung 30 Tage vorher).
+* **In der Werkbank ansehen (optional):** *Sicherheit → Log-Server* zeigt Zustand, angebundene Server und Siegelkette und durchsucht die Protokolle. Einrichtung: Installationsanleitung, Kapitel *Zentraler Log-Server*. Meldet die Seite *nicht zugelassen*, den dort gezeigten Befehl erneut ausführen; nach einer erneuten Härtung des Log-Servers öffnet `sudo logserver-ctl neu-laden` die Firewall wieder für die Werkbank. Nach einer Neuinstallation den Host-Schlüssel unter *Server & IPs* zurücksetzen.
 * **Abweichung in der Siegelkette:** Sicherheitsvorfall. Log-Server nicht neu starten, Befund sichern, ISB informieren.
 
 ## Dokumentation, Whiteboard und Aufgaben
@@ -677,3 +678,4 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 | 2.4 | Dezember 2026 | Honeypot: Ausnahmen und Übersicht je Server |
 | 2.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: alle Befehle auf Podman und `werkbank-ctl` umgestellt (statt `docker compose`), Routinen nach Intervall geordnet, Sicherung im Bastion-Cluster über die VM (das App-Backup funktioniert dort nicht), Inhalt des App-Backups berichtigt (TLS-Zertifikat ist nicht enthalten), Wiederanlauf ohne veraltete Schrittnummern, Menüpfade auf *Sicherheit* und *Remote Access* berichtigt, Backup-Warnung ab 30 Stunden, Umschaltzeit im Cluster als noch zu messen gekennzeichnet. Menüpunkt *Bastion* statt *Infrastruktur* |
 | 2.6 | Dezember 2026 | App-Backup und Restore mit TLS-Zertifikat; tägliche Rotation des OpenBao-Audit-Logs (`werkbank-bao-audit.timer`); im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst |
+| 2.7 | Januar 2027 | Zentrale Protokollierung: Ansicht in der Werkbank |

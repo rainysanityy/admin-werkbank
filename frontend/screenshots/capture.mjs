@@ -372,6 +372,12 @@ shot('136-zugriffspruefung', '/sicherheit/zugriffe');
 shot('244-honeypot-treffer', '/sicherheit/honeypot', async (p) => { await click(p, 'Alle', { exact: true, wait: 500 }); });
 shot('245-honeypot-details', '/sicherheit/honeypot', { h: 1120 }, async (p) => { await click(p, 'Details', { wait: 600 }); });
 shot('246-honeypot-einstellungen', '/sicherheit/honeypot', async (p) => { await p.locator('main').getByRole('button', { name: 'Einstellungen', exact: true }).click(); await pause(p, 500); });
+shot('250-log-server-suche', '/sicherheit/log-server', { h: 1120 }, async (p) => { await click(p, 'Minuten öffnen', { wait: 800 }); await click(p, 'Fehlgeschlagene Anmeldungen', { wait: 800 }); });
+shot('251-log-server-verbinden', '/sicherheit/log-server', async (p) => {
+  await click(p, 'Minuten öffnen', { wait: 800 });
+  await click(p, 'Server', { exact: true }); await click(p, 'Verbindung entfernen', { wait: 500 }); await click(p, 'Entfernen', { exact: true, wait: 800 });
+  await click(p, 'Weiter', { exact: true, wait: 800 }); await click(p, 'Befehl ausgeführt', { wait: 800 });
+});
 shot('140-sicherheit-ssh-sitzungen', '/sicherheit/ssh-sitzungen');
 shot('89-ssh-aufzeichnung', '/sicherheit/ssh-sitzungen', async (p) => { await click(p, 'Abspielen', { wait: 2600 }); });
 shot('141-sicherheit-rdp-sitzungen', '/sicherheit/rdp-sitzungen');

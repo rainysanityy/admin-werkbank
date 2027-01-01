@@ -1,8 +1,8 @@
 ---
 title: "Kryptokonzept"
 subtitle: "Admin-Werkbank – Verfahren, Schlüsselverwaltung und OpenBao (BSI CON.1, TR-02102)"
-version: "1.5"
-date: "Dezember 2026"
+version: "1.6"
+date: "Januar 2027"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Linux-Administration, Schlüsselverwahrende"
 ---
@@ -64,6 +64,7 @@ Die Spalte *Bewertung* bezieht sich auf BSI TR-02102. *Empfohlen* heißt: Das Ve
 |---|---|---|---|
 | Web-SSH: Gateway → Server | Schlüsselaustausch curve25519-sha256, ECDH P-256/384/521, DH group16/18; Chiffren AES-GCM und AES-CTR; MAC HMAC-SHA2-256/512 (ETM bevorzugt); Host-Schlüssel Ed25519, ECDSA, RSA-SHA2. Keine Kompression, kein SHA-1, kein CBC | SSH-Schlüssel aus dem Vault, nur für die Dauer des Verbindungsaufbaus im Speicher | empfohlen (TR-02102-4) |
 | Web-SSH: Host-Schlüssel | SHA-256-Fingerabdruck, beim ersten Verbinden von der Person bestätigt, danach fest geprüft; nur bekannte Schlüsseltypen werden ausgehandelt | – | geeignet |
+| Log-Server lesen: Gateway → Log-Server | wie Web-SSH; Anmeldung mit ECDSA P-384, auf dem Log-Server an einen festen Befehl und die IP der Werkbank gebunden | eigenes Schlüsselpaar, in der Werkbank erzeugt; privater Teil verschlüsselt wie Vault-Inhalte (Kontext `logserver-access`). Wechsel: Verbindung entfernen und neu einrichten | empfohlen (TR-02102-4) |
 | Web-SSH und Web-RDP: Sitzungsticket | 256 Bit aus dem CSPRNG, einmalig, 30 s gültig; gespeichert nur als SHA-256 | – | empfohlen |
 | Gateway ↔ Backend | Bearer-Token (256 Bit, `secrets/werkbank_sshgw_token` bzw. `secrets/werkbank_rdpgw_token`), Vergleich zeitkonstant über SHA-256 | Gateway-Token | empfohlen |
 | Web-RDP: guacd → Windows-Server | TLS ≥ 1.2 (FreeRDP 3, Verfahren nach der Crypto-Policy des Images), Anmeldung über CredSSP/NLA (Kerberos oder NTLMv2 nach Vorgabe des Servers); „Standard RDP Security“ (RC4) wird abgewiesen | Kennwort aus dem Vault, nur für den Verbindungsaufbau im Speicher | geeignet (NTLM ist auf den Windows-Servern zu beschränken) |
@@ -304,3 +305,4 @@ Schlüssel und Kennwörter entstehen aus dem Zufallsgenerator des Kernels (`/dev
 | 1.3 | Dezember 2026 | Austausch zwischen Dienststellen zurückgestellt und ausgeschaltet; übernommene Einträge sind gewöhnliche Vault-Einträge |
 | 1.4 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Übersicht nach Themen gegliedert, Kapitel *Bastion-Cluster* neu (Cluster-CA, etcd, PostgreSQL, OpenBao-Speicher, Zertifikats-Spiegel, Sicherung über die VM), Schlüsselstärke beim Zertifikats-Upload berichtigt (RSA unter 2048 Bit abgelehnt, unter 3072 Bit Warnung; P-521 zugelassen), Container-Netz `app` statt `api`, LUKS einheitlich mit den übrigen Dokumenten |
 | 1.5 | Dezember 2026 | Privater Schlüssel des TLS-Zertifikats ist im verschlüsselten App-Backup enthalten; Rotation des OpenBao-Audit-Logs |
+| 1.6 | Januar 2027 | Schlüssel für den Lesezugang zum Log-Server |

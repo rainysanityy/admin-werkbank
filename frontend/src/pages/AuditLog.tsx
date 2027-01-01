@@ -38,13 +38,14 @@ export const ACTION_LABEL: Record<string, string> = {
   'honeytoken.hit': 'Honeypot-Treffer', 'honeytoken.create': 'Honeypot ausgelegt', 'honeytoken.update': 'Honeypot geändert', 'honeytoken.delete': 'Honeypot entfernt',
   'honeytoken.ack': 'Honeypot-Treffer bewertet', 'honeytoken.reopen': 'Honeypot-Treffer wieder geöffnet', 'honeytoken.settings': 'Honeypot-Einstellungen geändert',
   'honeytoken.exception_create': 'Honeypot-Ausnahme angelegt', 'honeytoken.exception_delete': 'Honeypot-Ausnahme entfernt',
+  'logserver.connect': 'Log-Server verbunden', 'logserver.disconnect': 'Verbindung zum Log-Server entfernt', 'logserver.open': 'Log-Server geöffnet (Zustand, Server, Siegelkette)', 'logserver.search': 'Log-Server durchsucht', 'logserver.context': 'Log-Server: Umfeld einer Meldung angesehen', 'logserver.export': 'Log-Server: Treffer exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 
 const AREAS = [
   { value: '', label: 'Alle Bereiche' }, { value: 'monitor', label: 'Uptime' }, { value: 'host', label: 'Server' }, { value: 'subnet', label: 'Netze' },
   { value: 'vault', label: 'Vault' }, { value: 'site', label: 'Dienststellen' }, { value: 'tool', label: 'Werkzeuge' }, { value: 'stock', label: 'Lager' }, { value: 'user', label: 'Nutzer & Anmeldung' },
-  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'offboarding', label: 'Offboarding' }, { value: 'meeting', label: 'Besprechungen' }, { value: 'team_calendar', label: 'Anwesenheit' }, { value: 'system', label: 'System & Protokoll' },
+  { value: 'task', label: 'Aufgaben' }, { value: 'onboarding', label: 'Onboarding intern' }, { value: 'offboarding', label: 'Offboarding' }, { value: 'meeting', label: 'Besprechungen' }, { value: 'team_calendar', label: 'Anwesenheit' }, { value: 'logserver', label: 'Log-Server' }, { value: 'system', label: 'System & Protokoll' },
 ];
 
 const short = (h?: string | null) => (h ? `${h.slice(0, 8)}…${h.slice(-4)}` : '–');
