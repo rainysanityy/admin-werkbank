@@ -173,7 +173,7 @@ const RULES: Rule[] = [
   { re: /^UMASK 027/, ref: 'SYS.1.3.A2', why: 'Neue Dateien sind standardmäßig nicht für alle lesbar.', fix: 'UMASK 027 in /etc/login.defs' },
   { re: /sudo use_pty/, ref: 'OPS.1.1.5, SYS.1.3.A2', why: 'sudo-Befehle laufen in eigenem Terminal und werden in eine eigene Logdatei geschrieben.', fix: '„Defaults use_pty“ und „Defaults logfile=/var/log/sudo.log“ in /etc/sudoers.d/ (visudo)' },
   // ------------------------------------------------------------------ Boot & Kryptografie
-  { re: /Crypto-Policy/, ref: 'CON.1, TR-02102', why: 'Die systemweite Crypto-Policy legt fest, welche Verfahren TLS, SSH und Co. anbieten.', fix: 'sudo update-crypto-policies --set BSI (falls vorhanden), sonst DEFAULT:NO-SHA1; Neustart der Dienste' },
+  { re: /Crypto-Policy/, ref: 'CON.1, TR-02102', why: 'Die systemweite Crypto-Policy legt fest, welche Verfahren TLS, SSH und Co. anbieten.', fix: 'sudo update-crypto-policies --set BSI (falls vorhanden), sonst DEFAULT:NO-SHA1, ab AlmaLinux 10 DEFAULT; Neustart der Dienste' },
   { re: /Secure Boot/, ref: 'SYS.1.3.A17', why: 'Nur signierte Bootloader und Kernel starten.', fix: 'In UEFI bzw. VM-Einstellungen einschalten; Begründung siehe Detail' },
   { re: /GRUB-Passwort/, ref: 'SYS.1.1', why: 'Verhindert, dass an der Konsole Startparameter geändert werden (z. B. init=/bin/sh).', fix: 'sudo grub2-setpassword' },
   { re: /grub\.cfg nur für root/, ref: 'SYS.1.1', why: 'Die Bootkonfiguration darf nur root lesen und ändern.', fix: 'sudo chmod 0600 /boot/grub2/grub.cfg' },

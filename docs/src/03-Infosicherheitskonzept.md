@@ -325,7 +325,7 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 
 **Host** (SYS.1.1, SYS.1.3; Skripte unter `fedora-hardening/`, der Ordnername ist historisch):
 
-* SELinux enforcing; SSH nur mit Schlüssel und Verfahren nach TR-02102-4; firewalld-Zone mit Target DROP; systemweite Crypto-Policy `BSI`, ersatzweise `DEFAULT:NO-SHA1`.
+* SELinux enforcing; SSH nur mit Schlüssel und Verfahren nach TR-02102-4; firewalld-Zone mit Target DROP; systemweite Crypto-Policy `BSI`, ersatzweise `DEFAULT:NO-SHA1`, ab AlmaLinux 10 `DEFAULT` (dort schon ohne SHA-1-Signaturen).
 * sysctl-Härtung (u. a. `kernel.kptr_restrict`, `kernel.yama.ptrace_scope`, `kernel.unprivileged_bpf_disabled`, `kernel.kexec_load_disabled`, `kernel.io_uring_disabled=2`, `vm.mmap_min_addr`, `vm.unprivileged_userfaultfd=0`, ARP-Schutz); Core-Dumps aus; Modul-Sperrliste (u. a. USB-Massenspeicher).
 * Kernel-Startparameter: `slab_nomerge`, `init_on_alloc=1`, `init_on_free=1`, `page_alloc.shuffle=1`, `pti=on`, `randomize_kstack_offset=on`, `vsyscall=none`, `debugfs=off`, `audit=1` (wirksam nach Neustart).
 * AIDE, auditd mit unveränderlichen Regeln, automatische Sicherheitsupdates, Paketsignaturen erzwungen (`gpgcheck`, `localpkg_gpgcheck`).

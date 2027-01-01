@@ -54,7 +54,7 @@ Die Spalte *Bewertung* bezieht sich auf BSI TR-02102. *Empfohlen* heißt: Das Ve
 |---|---|---|---|
 | Anmeldung an der Werkbank | OIDC, JWT-Signatur RS256, PS256 oder ES256 | Realm-Schlüssel von Keycloak | geeignet (für RS256 im Realm mindestens 3072 Bit einstellen) |
 | SSH auf den Host | Schlüssel ECDSA, Ed25519 oder RSA ≥ 3072; Schlüsselaustausch sntrup761x25519, ECDH P-256/384/521, DH group16/18; AES-GCM oder AES-CTR mit HMAC-SHA2 (ETM bevorzugt), Härtung nach TR-02102-4. FIDO2-Schlüssel (`ed25519-sk`, `ecdsa-sk`) sind zugelassen und werden als zweiter Faktor erkannt | Schlüssel der Admins | empfohlen |
-| Systemweite Kryptorichtlinie des Hosts | Crypto-Policy `BSI`, wo das Betriebssystem sie mitbringt, sonst `DEFAULT:NO-SHA1`; RSA und DH mindestens 3072 Bit. Die Härtungsprüfung kontrolliert das stündlich (*Einstellungen → Härtung*) | – | empfohlen |
+| Systemweite Kryptorichtlinie des Hosts | Crypto-Policy `BSI`, wo das Betriebssystem sie mitbringt, sonst `DEFAULT:NO-SHA1`, ab AlmaLinux 10 `DEFAULT` (dort schon ohne SHA-1-Signaturen). RSA und DH mindestens 3072 Bit mit `BSI` oder `CRYPTO_MIN_RSA=3072`, sonst 2048 Bit. Die Härtungsprüfung kontrolliert das stündlich (*Einstellungen → Härtung*) | – | empfohlen |
 | Lokale Kennwörter des Hosts | yescrypt (`ENCRYPT_METHOD YESCRYPT`), Mindestlänge 14 | – | geeignet |
 | Datenträger | LUKS2 (AES-XTS-512, Argon2id). Lässt sich nur bei der Installation des Betriebssystems einrichten. Ohne LUKS weist die Härtungsprüfung den Punkt als *nicht umgesetzt* aus; dann schützt die Verschlüsselung von Hypervisor oder Storage. Vault-Inhalte, Aufzeichnungen und Backups sind unabhängig davon verschlüsselt | Passphrase bzw. Netzwerkentsperrung | empfohlen |
 
