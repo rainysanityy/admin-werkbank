@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Admins, User-Help-Desk, Abteilungsleitung und Externe"
-version: "1.11"
+version: "1.12"
 date: "Januar 2027"
 classification: "Intern"
 audience: "Alle Personen mit Werkbank-Rolle"
@@ -90,7 +90,7 @@ Abmelden über das Kürzel oben rechts. Nach Ablauf der Sitzung in Keycloak ist 
 
 ## Oberfläche und Darstellung
 
-Links befindet sich die Navigation, auf dem Handy unten. Oben rechts stellt der Knopf mit dem Sonnensymbol die Darstellung um: *Hell*, *Dunkel* oder *System* (folgt dem Betriebssystem).
+Links befindet sich die Navigation, auf dem Handy unten. Hell und Dunkel folgen von selbst dem Betriebssystem (*Automatisch*). Oben rechts wechselt ein Klick auf das Symbol zum jeweils anderen Modus, der nächste zurück zu *Automatisch*; im Benutzermenü lässt sich beides fest wählen.
 
 Karten, Leisten, Menüs und Fenster sind leicht durchscheinend, Inhalte dahinter erscheinen weichgezeichnet. Mögen Sie das nicht oder reagiert die Werkbank auf Ihrem Rechner träge, schalten Sie im Benutzermenü (Initialen oben rechts) den **Blur-Effekt** aus. Alle Flächen sind dann einfarbig, sonst ändert sich nichts. Ihre Wahl wird in Ihrem Browser gespeichert. Ist in Ihrem Betriebssystem *Transparenz reduzieren* eingestellt, ist der Effekt von Anfang an aus. In Terminal und RDP wird nichts weichgezeichnet, damit die Sitzung flüssig bleibt.
 
@@ -1938,3 +1938,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 | 1.9 | Dezember 2026 | Abruf eines Übernahmeprotokolls steht im Protokoll; Bilder mit AlmaLinux statt Fedora, *Vault* statt *Tresor* und der schmaleren Nutzertabelle |
 | 1.10 | Dezember 2026 | Patch-Stand: Das Suchfeld über der Paketliste erscheint erst bei mehr als zwölf Paketen. Zehn Bilder zu Vault, OpenBao und Abholseite neu aufgenommen, ohne die Sätze, die nur die Demo zeigt |
 | 1.11 | Januar 2027 | Neuer Reiter *Sicherheit → Log-Server*: Zustand des zentralen Log-Servers, Suche in den Protokollen, Siegelkette, Verbinden; alles erst nach Angabe eines Anlasses |
+| 1.12 | Januar 2027 | Hell und Dunkel folgen von selbst dem Betriebssystem (*Automatisch*) |

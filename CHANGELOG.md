@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+### Geändert (Hell/Dunkel)
+- **Hell/Dunkel folgt dem Betriebssystem:** *Automatisch* (vorher *System*) ist die Vorgabe und steht im Benutzermenü vorn. Der Knopf in der Kopfleiste wechselt zum anderen Modus und mit dem nächsten Klick zurück zu *Automatisch*. Früher fest gewähltes Hell oder Dunkel gilt nicht mehr, alle beginnen einmal mit *Automatisch*. Beim Laden blitzt der falsche Modus nicht mehr auf (`public/theme.js`).
+
 ### Geändert (zentraler Keycloak zuerst)
 - **Keycloak ist der zentrale Keycloak-Cluster**, nicht mehr der des Portals: Fragen der Installation, Hinweise der Skripte und die Handbücher nennen ihn so. `KEYCLOAK_ORIGIN` ist seine Adresse, etwa `https://login.example.local`. An der Technik ändert sich nichts, ein Keycloak im Portal geht weiter.
 - **Nutzerverwaltung an Keycloak 26.8:** `keycloak-client.mjs` gibt dem Dienst-Client `werkbank-admin-api` den Client-Scope `kc-admin-api`, wenn der Keycloak ihn kennt. Ohne ihn lehnt Keycloak ab 26.8 die Admin-Schnittstelle mit 401 ab. **Update:** `install/keycloak-setup.sh` erneut ausführen.

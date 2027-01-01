@@ -29,6 +29,7 @@ const ThemeCtx = createContext<ThemeState | null>(null);
 const STORAGE_KEY = 'srp.theme.v1';
 
 type Prefs = Partial<Pick<ThemeState, 'mode' | 'blur' | 'acrylic' | 'grain'>>;
+type Stored = Omit<Prefs, 'mode'> & { theme: ThemeMode };
 
 function readPrefs(): Prefs {
   try {
@@ -37,7 +38,8 @@ function readPrefs(): Prefs {
     const p = JSON.parse(raw) as Record<string, unknown>;
     const flag = (k: string) => (typeof p[k] === 'boolean' ? p[k] : undefined);
     return {
-      mode: p['mode'] === 'light' || p['mode'] === 'dark' || p['mode'] === 'system' ? p['mode'] : undefined,
+      // Bis Januar 2027 hieß das Feld „mode“. Alte Einträge bleiben außen vor, damit alle wieder mit „Automatisch“ beginnen.
+      mode: p['theme'] === 'light' || p['theme'] === 'dark' ? p['theme'] : undefined,
       blur: flag('blur'),
       acrylic: flag('acrylic'),
       grain: flag('grain'),
@@ -47,7 +49,7 @@ function readPrefs(): Prefs {
   }
 }
 
-function writePrefs(p: Prefs) {
+function writePrefs(p: Stored) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
   } catch {
@@ -118,7 +120,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolved: 'light' | 'dark' = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
 
-  // vor dem ersten Zeichnen setzen – kein Aufblitzen der Grundfarben aus tokens.css
+  // vor dem ersten Zeichnen setzen; bis das Skript geladen ist, hält public/theme.js den Hintergrund im richtigen Modus
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset['theme'] = resolved;
@@ -128,7 +130,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const meta = document.querySelector('meta[name="theme-color"]') ?? document.head.appendChild(document.createElement('meta'));
     meta.setAttribute('name', 'theme-color');
     meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-surface').trim());
-    writePrefs({ mode, blur: ownBlur, acrylic: ownAcrylic, grain: ownGrain });
+    writePrefs({ theme: mode, blur: ownBlur, acrylic: ownAcrylic, grain: ownGrain });
   }, [resolved, mode, blur, ownBlur, acrylic, ownAcrylic, grain, ownGrain]);
 
   // Wechselt dabei Hell und Dunkel, öffnet sich das neue Bild kreisförmig von der angetippten Stelle aus
