@@ -8,7 +8,7 @@ Dazu: Startseite mit dem Wichtigsten, Glocke für Benachrichtigungen, persönlic
 (Zugang, Kennwort, 2FA), Härtungsübersicht des Servers und eine öffentliche Statusseite für alle Beschäftigten.
 Zertifikate lassen sich per Einmal-Link + PIN sicher an Personen ohne Konto geben. Eine Kopplung mit dem
 Service-Portal (Lager im Ticket, Zertifikate automatisch ausrollen) ist vorbereitet und standardmäßig aus.
-Zugang über den Keycloak des Portals, mit zweitem Faktor: Rolle `werkbank-admin` (alles), `werkbank-uhd` (Lager), `werkbank-extern` (einzelne Werkzeuge) oder
+Zugang über den zentralen Keycloak, mit zweitem Faktor: Rolle `werkbank-admin` (alles), `werkbank-uhd` (Lager), `werkbank-extern` (einzelne Werkzeuge) oder
 `werkbank-abteilungsleiter`; welche Werkzeuge UHD und Abteilungsleiter nutzen, legen Admins je Rolle fest.
 
 **Status:** 0.1.0 (MVP, in Aufbau)
@@ -244,7 +244,7 @@ Die Dateinamen sind dieselben wie in `docs/screenshots/`. Ein Teil der Bilder do
 Browser ─TLS─> proxy (nginx) ──> frontend (statisch)
                      └──────────> backend (Fastify) ──> db (PostgreSQL 17)
                                      ├──> openbao (Transit)        Netz "vault", intern
-                                     └──> überwachte Server, Keycloak des Portals   Netz "probe"
+                                     └──> überwachte Server, zentraler Keycloak   Netz "probe"
 ```
 
 Alle Container laufen rootless, ohne Root-Rechte im Container, mit read-only Dateisystem, `cap_drop: ALL`,
@@ -269,7 +269,7 @@ sudo systemctl reboot
 
 ## Anmeldung und zweiter Faktor
 
-Die Werkbank nutzt den Keycloak des Portals (Realm `itportal`, Client `werkbank-frontend`, Audience `werkbank-api`).
+Die Werkbank nutzt den zentralen Keycloak (Realm `itportal`, Client `werkbank-frontend`, Audience `werkbank-api`).
 Das Backend prüft jedes Token selbst: Aussteller, Audience, Client, Signatur, Rolle `werkbank-admin`
 und, solange `REQUIRE_MFA=1` gesetzt ist (Standard), einen zweiten Faktor im Claim `amr` (`otp`, WebAuthn `hwk`/`swk`).
 Fehlt der zweite Faktor, zeigt die Oberfläche „Zweiter Faktor erforderlich“ mit den Knöpfen „Neu anmelden“ und „Zweiten Faktor einrichten“.

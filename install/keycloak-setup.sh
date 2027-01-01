@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Richtet die Werkbank im Keycloak des Service-Portals ein – vom Werkbank-Server aus.
+#  Richtet die Werkbank im zentralen Keycloak ein – vom Werkbank-Server aus.
 #  Führt scripts/keycloak-client.mjs in einem Node-Container aus (Node muss nicht
 #  installiert sein) und fragt Admin-Kennwort und Einmalcode verdeckt ab.
 #
@@ -10,9 +10,10 @@
 #
 #  Voraussetzungen:
 #    - install/werkbank-install.sh ist gelaufen (.env, rootless Podman)
-#    - der Portal-Proxy lässt /auth/realms/master und /auth/admin von dieser IP zu
-#      (ADMIN_ALLOW_CIDR im Portal; Standard "all")
-#    - ein Master-Admin-Konto des Portal-Keycloaks
+#    - der Keycloak lässt /auth/realms/master und /auth/admin von dieser IP zu
+#      (KC_ADMIN_CIDR auf den Keycloak-Knoten; Keycloak im Portal: ADMIN_ALLOW_CIDR)
+#    - der Realm besteht schon (zentraler Keycloak: sudo keycloak-ctl realm-anlegen)
+#    - ein Master-Admin-Konto des zentralen Keycloak
 #  Wiederholbar (idempotent). Das Kennwort landet weder in der Shell-Historie noch in Dateien.
 # =============================================================================
 set -euo pipefail

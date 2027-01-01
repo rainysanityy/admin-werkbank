@@ -35,8 +35,8 @@ Die Kapitel mit *Optional* im Titel beschreiben, was danach je nach Bedarf dazuk
 | Sicherung und Aufzeichnungen | SSH- und RDP-Aufzeichnungen liegen in der Datenbank und damit in **jeder** täglichen Sicherung. Die 100 GB reichen mit VM-Sicherung (`BACKUP_MODE=vm`) oder mit `RECORDING_MAX_MB=2048`. Die Rechnung steht im Betriebskonzept, *Kapazität und Performance*. |
 | Speicher | Empfohlen: LUKS2 für `/srv` und Swap (oder Swap aus), getrennte Mountpoints `/var/log`, `/var/log/audit`, `/home`. Beides geht nur bei der Installation des Betriebssystems. Fehlt es, zeigt die Härtungsübersicht die Punkte als *nicht umgesetzt*. |
 | Netz | DNS-Name (z. B. `werkbank.example.local`), feste IP im Admin-Netz. |
-| Firewall | Eingehend 443 und SSH aus dem Admin-Netz. Ausgehend: Keycloak des Portals (443), Paketquellen über den Proxy und alle Ziele, die überwacht werden sollen. |
-| Keycloak | Master-Admin-Konto am Keycloak des Service-Portals (Realm `itportal`). |
+| Firewall | Eingehend 443 und SSH aus dem Admin-Netz. Ausgehend: zentraler Keycloak (443), Paketquellen über den Proxy und alle Ziele, die überwacht werden sollen. |
+| Keycloak | Master-Admin-Konto am zentralen Keycloak (Realm `itportal`). |
 | PKI | Serverzertifikat für den DNS-Namen mit der Kette der internen CA. Es kann auch nach der Installation in der Werkbank hochgeladen werden. |
 | Werkzeuge | keine. `jq`, `age`, Podman usw. installiert das Skript. Nur der Proxy für `dnf` muss eingerichtet sein. |
 | Personen | Fünf Verwahrende für die OpenBao-Schlüsselteile (Kryptokonzept). |
@@ -57,9 +57,9 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der AlmaLinux-Installation):
 3. **DNS:** Der Name der Werkbank (z. B. `werkbank.firma.local`) zeigt auf die IP des Servers.
 4. **Firewall im Netz:**
    * eingehend zum Server: TCP 443 (und 80, leitet auf 443 um) sowie TCP 22 aus dem Admin-Netz,
-   * ausgehend vom Server: der Proxy, der Keycloak des Portals (TCP 443) und alle Ziele, die überwacht werden sollen. Über den Proxy lädt die Installation Container-Images und npm-Pakete: `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `quay.io` mit `*.quay.io`, `registry.npmjs.org`, `dl-cdn.alpinelinux.org` und für `dnf` die AlmaLinux- und EPEL-Spiegel.
-5. **Zertifikate:** Die CA-Kette der Bw-PKI (PCA3), mit der das Keycloak des Portals signiert ist, ist mitgeliefert (`install/ca/bw-pki-pca3.pem`, Fingerabdrücke in `install/ca/README.md`). Nur bei Bedarf zusätzlich: weitere CAs als PEM (z. B. die der TLS-Inspektion des Proxys) und, falls schon vorhanden, Serverzertifikat und Schlüssel für den Namen der Werkbank als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
-6. **Keycloak des Portals:** Ein Master-Admin-Konto muss bereitstehen. Der Proxy des Portals muss `/auth/admin` und `/auth/realms/master` von der IP der Werkbank zulassen (`ADMIN_ALLOW_CIDR` im Portal, Vorgabe `all`).
+   * ausgehend vom Server: der Proxy, der zentrale Keycloak (TCP 443) und alle Ziele, die überwacht werden sollen. Über den Proxy lädt die Installation Container-Images und npm-Pakete: `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `quay.io` mit `*.quay.io`, `registry.npmjs.org`, `dl-cdn.alpinelinux.org` und für `dnf` die AlmaLinux- und EPEL-Spiegel.
+5. **Zertifikate:** Die CA-Kette der Bw-PKI (PCA3), mit der der zentrale Keycloak signiert ist, ist mitgeliefert (`install/ca/bw-pki-pca3.pem`, Fingerabdrücke in `install/ca/README.md`). Nur bei Bedarf zusätzlich: weitere CAs als PEM (z. B. die der TLS-Inspektion des Proxys) und, falls schon vorhanden, Serverzertifikat und Schlüssel für den Namen der Werkbank als PEM. Ohne Serverzertifikat erzeugt das Skript ein vorläufiges; das echte lässt sich später in der Werkbank als `.p12` hochladen.
+6. **Zentraler Keycloak:** Ein Master-Admin-Konto muss bereitstehen (am Anfang das Startkonto `kc-bootstrap`). Der Keycloak muss `/auth/admin` und `/auth/realms/master` von der IP der Werkbank zulassen: `KC_ADMIN_CIDR` auf den Keycloak-Knoten. Die Werkbank braucht diese Freigabe auch im Betrieb, wenn die Nutzerverwaltung eingeschaltet ist. Läuft der Keycloak noch im Portal, heißt die Einstellung dort `ADMIN_ALLOW_CIDR` (Vorgabe `all`).
 
 # Schritt 2 – Repository klonen
 
@@ -113,7 +113,7 @@ Ohne Rückfragen geht es mit einer ausgefüllten Vorlage: `install/install.conf.
 
 1. **Vorprüfung:** AlmaLinux 10 (oder Fedora), Konfiguration, SSH-Schlüssel der Admins.
 2. **Proxy:** übernimmt `proxy=` aus `/etc/dnf/dnf.conf` und setzt ihn für curl, git und Podman.
-3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Damit vertrauen Backend und `keycloak-setup.sh` dem Keycloak des Portals; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker Hub, Quay und npm. Bricht der Proxy TLS auf, nennt es den Aussteller, dessen CA in die CA-Datei gehört. Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Geht das Internet über den Proxy nicht, bricht das Skript ab, bevor es etwas ändert.
+3. **Interne CA** in den Vertrauensspeicher: immer die mitgelieferte Bw-PKI-Kette (abschaltbar mit `BW_PKI_CA=0`) und zusätzlich `CA_FILE`, falls gesetzt. Damit vertrauen Backend und `keycloak-setup.sh` dem zentralen Keycloak; die TLS-Prüfung bleibt immer eingeschaltet. Danach prüft das Skript die Zertifikate von Docker Hub, Quay und npm. Bricht der Proxy TLS auf, nennt es den Aussteller, dessen CA in die CA-Datei gehört. Haben die Zertifikate RSA-Schlüssel unter 3072 Bit (TLS-Inspektion), setzt es die dokumentierte Ausnahme `CRYPTO_MIN_RSA=2048`, weil die BSI-Crypto-Policy sonst curl, dnf und git sperrt. Geht das Internet über den Proxy nicht, bricht das Skript ab, bevor es etwas ändert.
 4. **Härtung** mit `fedora-hardening/scripts/harden.sh` (der Ordnername ist historisch): SELinux, SSH nur mit Schlüssel, firewalld-Zone `werkbank`, auditd, AIDE, automatische Sicherheitsupdates, Kernel-Parameter, Heap-Härtung, Anwendungskontrolle im Beobachtungsmodus, Honeypot-Datei, Dienstkonto `werkbank` mit rootless Podman, Backup-Timer und stündlicher Härtungsbericht. Dauer 5 bis 15 Minuten.
 5. **Anwendung** nach `/srv/werkbank/app`, Eigentümer `werkbank`; installiert `werkbank-ctl` (siehe unten).
 6. **`.env` und Secrets:** schreibt die Werte aus der Konfiguration in `.env` und erzeugt mit `init-secrets.sh` Datenbank-Kennwörter, Vault-Schlüssel, Protokoll-Schlüssel, die Token für SSH- und RDP-Gateway und die CA für OpenBao.
@@ -170,7 +170,7 @@ Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Das eigene Konto brauc
 | Meldung | Ursache und Abhilfe |
 |---|---|
 | `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` oder `self-signed certificate in certificate chain` | Der Container kennt die CA des Keycloak-Zertifikats nicht. Das Skript vertraut dem Vertrauensspeicher des Hosts, der mitgelieferten Bw-PKI-Kette und `CA_FILE` aus `/root/werkbank-install.conf`. Eine andere CA als Argument mitgeben (`sudo …/install/keycloak-setup.sh /pfad/kette.pem`) oder dauerhaft als `CA_FILE` eintragen und `sudo ./install.sh --update` ausführen, damit auch das Backend sie kennt. Welche CA fehlt, zeigt `openssl s_client -connect PORTAL:443 -showcerts </dev/null` |
-| HTTP 403 | Der Proxy des Portals lässt die IP der Werkbank nicht an die Admin-Schnittstelle. Im Portal `ADMIN_ALLOW_CIDR` erweitern oder `keycloak-client.mjs` auf dem Portal-Server ausführen (Anhang A.6) |
+| HTTP 403 | Der Keycloak lässt die IP der Werkbank nicht an die Admin-Schnittstelle. Auf den Keycloak-Knoten `KC_ADMIN_CIDR` erweitern (Keycloak im Portal: `ADMIN_ALLOW_CIDR`) |
 | Browser zeigt **421 Misdirected Request** | Es wurde ein anderer Name aufgerufen als `WERKBANK_HOSTNAME`, z. B. ein DNS-Alias. Die Werkbank antwortet bewusst nur unter einem Namen, weil Keycloak-Client und TLS-Zertifikat daran hängen. Den eingestellten Namen aufrufen (`grep WERKBANK_HOSTNAME /root/werkbank-install.conf`) oder den Namen ändern: in `/root/werkbank-install.conf` eintragen, `sudo ./install.sh --update` (erzeugt das vorläufige Zertifikat neu) und `keycloak-setup.sh` erneut ausführen (gleicht den Client ab) |
 
 # Schritt 6 – OpenBao einrichten
@@ -524,7 +524,7 @@ Das Paket für knoten2 enthält **alle Schlüssel** der Werkbank. Nur mit `scp` 
 * OpenBao muss nach jedem Neustart auf **jedem** Knoten entsperrt werden (`sudo werkbank-ha entsperren` oder die Vault-Seite auf dem aktiven Knoten). Ein versiegeltes OpenBao auf dem bereiten Knoten fällt sonst erst bei einer Umschaltung auf.
 * Offene Web-SSH- und RDP-Sitzungen brechen bei einer Umschaltung ab. Anmeldungen bleiben gültig.
 * Updates: erst auf der Kopie `--update`, dann `sudo werkbank-ha umschalten`, dann auf dem anderen Knoten.
-* Die Anmeldung hängt weiter am Keycloak des Portals.
+* Die Anmeldung hängt weiter am zentralen Keycloak.
 
 Befehle, Wartung und Störungen im Cluster beschreibt das Betriebskonzept.
 
@@ -615,10 +615,10 @@ Später lässt sich das Zertifikat ohne Anmeldung am Server unter *Einstellungen
 
 ## A.6 – Keycloak vorbereiten
 
-Auf dem Portal-Server (dort ist Keycloak lokal erreichbar):
+Üblich ist `install/keycloak-setup.sh` vom Werkbank-Server aus (Schritt 4). Das Skript dahinter lässt sich auch von Hand aufrufen, von jedem Rechner, den der Keycloak an seine Admin-Schnittstelle lässt:
 
 ```bash
-KC_URL=http://127.0.0.1:8080/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
+KC_URL=https://login.example.local/auth KC_ADMIN_USER=… KC_ADMIN_PASSWORD=… \
 WERKBANK_HOSTNAME=werkbank.example.local WERKBANK_USER_ADMIN=1 \
 ADD_USER=vorname.nachname node scripts/keycloak-client.mjs
 ```
@@ -665,7 +665,7 @@ Es gibt zwei Dateien:
 
 | Einstellung | Bedeutung |
 |---|---|
-| `WERKBANK_HOSTNAME`, `KEYCLOAK_ORIGIN`, `KEYCLOAK_REALM` | Pflicht: DNS-Name der Werkbank, Adresse des Portal-Keycloak ohne `/auth`, Realm (Vorgabe `itportal`) |
+| `WERKBANK_HOSTNAME`, `KEYCLOAK_ORIGIN`, `KEYCLOAK_REALM` | Pflicht: DNS-Name der Werkbank, Adresse des zentralen Keycloak ohne `/auth`, Realm (Vorgabe `itportal`) |
 | `ADMIN_USERS` | Pflicht: persönliche Admin-Konten auf dem Server, je mit SSH-Schlüssel |
 | `ADMIN_CIDR` | Netz, aus dem SSH auf den Server erlaubt ist; `all` = alle |
 | `ALLOW_CIDR` | Netz, aus dem die Werkbank im Browser erreichbar ist; `all` = alle |
@@ -692,7 +692,7 @@ Es gibt zwei Dateien:
 | Einstellung | Bedeutung |
 |---|---|
 | `WERKBANK_HOSTNAME` | DNS-Name der Werkbank. Sie antwortet nur unter diesem Namen |
-| `KEYCLOAK_ORIGIN`, `KEYCLOAK_REALM` | Adresse des Portal-Keycloak ohne `/auth`, z. B. `https://portal.example.local`; Realm, Vorgabe `itportal` |
+| `KEYCLOAK_ORIGIN`, `KEYCLOAK_REALM` | Adresse des zentralen Keycloak ohne `/auth`, z. B. `https://login.example.local`; Realm, Vorgabe `itportal` |
 | `CA_BUNDLE` | Vertrauensspeicher des Hosts mit der internen CA (für das Keycloak-Zertifikat) |
 | `WERKBANK_ROLE` | Realm-Rolle der Admins, Vorgabe `werkbank-admin` |
 | `WERKBANK_UHD_ROLE`, `WERKBANK_LEAD_ROLE`, `WERKBANK_EXTERN_ROLE` | Realm-Rollen für User-Help-Desk, Abteilungsleitung und Extern (Vorgaben `werkbank-uhd`, `werkbank-abteilungsleiter`, `werkbank-extern`). Leer = Rolle abgeschaltet. Nach einer Änderung `keycloak-setup.sh` erneut ausführen |

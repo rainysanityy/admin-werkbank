@@ -1638,7 +1638,7 @@ Die Einstellungen haben die Reiter **Nutzer**, **Rollen**, **Protokoll**, **Här
 
 ## Nutzer
 
-Die Konten kommen aus dem Keycloak des Service-Portals. Die Werkbank vergibt hier den **Werkbank-Zugang** und hilft bei Kennwort und zweitem Faktor, ähnlich wie die Benutzerverwaltung im Portal.
+Die Konten kommen aus dem zentralen Keycloak. Die Werkbank vergibt hier den **Werkbank-Zugang** und hilft bei Kennwort und zweitem Faktor, ähnlich wie die Benutzerverwaltung im Portal.
 
 ![Nutzerverwaltung](../screenshots/44-nutzerverwaltung.png)
 

@@ -66,7 +66,7 @@ else
 
   ask HOST "Name der Werkbank im DNS" "$fqdn"
   while :; do
-    ask KC "Adresse des Service-Portals (Keycloak), z. B. https://portal.${domain:-firma.local}" ""
+    ask KC "Adresse des zentralen Keycloak, z. B. https://login.${domain:-firma.local}" ""
     KC="${KC%/}"; KC="${KC%/auth}"
     [[ "$KC" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] && break
     echo "  → bitte in der Form https://portal.firma.local"
@@ -89,7 +89,7 @@ else
   CA=""
   for f in /etc/pki/ca-trust/source/anchors/*.pem /etc/pki/ca-trust/source/anchors/*.crt; do
     [[ -f "$f" && "$f" != */werkbank-* ]] && { CA="$f"; break; }; done
-  echo "  Die CA-Kette der Bw-PKI (PCA3) für das Portal-Keycloak ist mitgeliefert (install/ca/)."
+  echo "  Die CA-Kette der Bw-PKI (PCA3) für den zentralen Keycloak ist mitgeliefert (install/ca/)."
   ask CA "Weitere CA-Datei, z. B. TLS-Inspektion des Proxys (PEM, leer = keine)" "$CA"
   ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
   KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
@@ -137,7 +137,7 @@ elif [[ -n "$M_SCRIPT" ]]; then
   echo "Die neue Version bringt Keycloak-Einstellungen mit (einmal Master-Admin-Kennwort nötig)."
   if yes_no "Jetzt übernehmen?"; then /srv/werkbank/app/install/keycloak-setup.sh
   else echo "Später:  sudo /srv/werkbank/app/install/keycloak-setup.sh"; fi
-elif yes_no "Keycloak jetzt einrichten (einmalig, braucht ein Master-Admin-Konto des Portals)?"; then
+elif yes_no "Keycloak jetzt einrichten (einmalig, braucht ein Master-Admin-Konto des Keycloak)?"; then
   /srv/werkbank/app/install/keycloak-setup.sh
 else
   echo "Später:  sudo /srv/werkbank/app/install/keycloak-setup.sh"
