@@ -84,14 +84,15 @@ function MobileNav({ path }: { path: string }) {
 }
 
 const MODES: { value: ThemeMode; label: string; icon: string }[] = [
+  { value: 'system', label: 'Automatisch', icon: 'auto' },
   { value: 'light', label: 'Hell', icon: 'light' },
   { value: 'dark', label: 'Dunkel', icon: 'dark' },
-  { value: 'system', label: 'System', icon: 'auto' },
 ];
 
+/** Ein Klick wechselt zum jeweils anderen Bild, der nächste zurück zu „Automatisch“ (folgt dem Betriebssystem). */
 function ThemeToggle() {
   const { mode, setMode, resolved } = useTheme();
-  const next: ThemeMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
+  const next: ThemeMode = mode !== 'system' ? 'system' : resolved === 'dark' ? 'light' : 'dark';
   const current = MODES.find((m) => m.value === mode)!;
   return (
     <button className="icon-btn" onClick={() => setMode(next)}

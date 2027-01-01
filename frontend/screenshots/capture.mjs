@@ -724,7 +724,7 @@ for (const s of SHOTS) {
     isMobile: !!s.mobile, hasTouch: !!(s.mobile || s.touch), reducedMotion: 'reduce',
   });
   await context.clock.setFixedTime(NOW);
-  await context.addInitScript(([key, mode]) => { window.localStorage.setItem(key, JSON.stringify({ mode, v: 4 })); }, [THEME_KEY, s.dark ? 'dark' : 'light']);
+  await context.addInitScript(([key, mode]) => { window.localStorage.setItem(key, JSON.stringify({ theme: mode })); }, [THEME_KEY, s.dark ? 'dark' : 'light']);
   // Zufallswerte der Seite (Token des Patch-Agenten, Farbe eines neuen Projekts …) sollen in jedem Lauf dieselben sein
   await context.addInitScript(() => {
     let s = 20261210;
