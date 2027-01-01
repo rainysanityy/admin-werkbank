@@ -25,6 +25,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Dokumente: BHB 1.9, IA 1.6, ISK 1.16, DSK 2.8, BK 2.6, KK 1.5.
 
 ### Dokumentation
+- **Dokumente auf den Stand Januar 2027 gebracht:** Benutzerhandbuch 1.13 (neues SSH-Terminal), Installationsanleitung 1.8 (Log-Server per Zertifikatsantrag), Sicherheitskonzept 1.18, Datenschutzkonzept 2.11, Betriebskonzept 2.8 (Ausstattung aller Server). 25 Bilder neu aufgenommen, vor allem SSH und Aufzeichnungen.
 - **Datenschutzkonzept 2.9 für eine öffentliche Stelle des Bundes:** Rechtsgrundlage ist Art. 6 Abs. 1 lit. e DSGVO mit § 3 BDSG (statt berechtigtem Interesse und § 26 BDSG), beteiligt werden Personalrat und Vertrauensperson, Aufsicht ist die oder der BfDI. Zwei Fristen sind als offen gekennzeichnet, bis die/der Datenschutzbeauftragte sie festlegt: die Protokolle auf dem zentralen Log-Server und die Lagerausgaben im Lagerjournal.
 - **Benutzerhandbuch 1.10:** Das PDF hat rund 42 statt 71 MB, weil `docs/build_docs.py` die Bilder beim Bau auf 1600 Pixel Breite verkleinert (braucht zusätzlich `pillow`; `PDF_IMG_MAX_WIDTH=0` schaltet das ab). Zehn Bilder zu Vault, OpenBao und Abholseite zeigen nicht mehr die Sätze, die es nur in der Demo gibt. Berichtigt: Das Suchfeld über der Paketliste im Patch-Stand erscheint erst bei mehr als zwölf Paketen.
 - **Bilder per Skript:** `frontend/screenshots/capture.mjs` nimmt alle Bilder der Dokumentation aus dem Demo-Modus auf (fester Beispieltag, deutsche Datumsfelder, einzelne Bilder mit `ONLY=`). Ablauf in der README unter *Dokumentation*.

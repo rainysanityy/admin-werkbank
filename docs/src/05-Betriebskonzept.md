@@ -1,7 +1,7 @@
 ---
 title: "Betriebskonzept"
 subtitle: "Admin-Werkbank – Betrieb, Datensicherung, Wartung und Störungsbehebung"
-version: "2.7"
+version: "2.8"
 date: "Januar 2027"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration, Schlüsselverwahrende"
@@ -365,17 +365,19 @@ Mit den Vorgaben (20 GB Aufzeichnungen, 30 Tage lokale Sicherung) läuft eine 10
 
 | Server | CPU und RAM | Platten | Grundlage |
 |---|---|---|---|
-| Service-Portal | 4 vCPU, 8 GB | System 40 GB, Daten 100 GB | Container-Limits 4,4 GB; Sicherungen mit Dateien der Fahrzeugbuchung (Betriebskonzept des Portals) |
+| Service-Portal | 4 vCPU, 8 GB | System 40 GB, Daten 100 GB | Container-Limits 4,4 GB mit eigenem, 2,4 GB mit zentralem Keycloak; Sicherungen mit Dateien der Fahrzeugbuchung (Betriebskonzept des Portals) |
 | Admin-Werkbank (Einzelserver oder je Clusterknoten) | 4 vCPU, 8 GB | System 40 GB, Daten 100 GB | Limits und Rechnung oben |
 | Admin-Werkbank ohne Web-RDP | 2 vCPU, 4 GB | System 40 GB, Daten 60 GB | Limits rund 1,7 GB |
-| Zeuge des Werkbank- bzw. Keycloak-Clusters (ein Server für beide möglich) | 1–2 vCPU, 2 GB | 20 GB | nur etcd |
+| Zeuge des Werkbank- bzw. Keycloak-Clusters (ein Server für beide möglich) | 1–2 vCPU, 2 GB | 20 GB, 32 GB bei getrennten Partitionen | nur etcd |
 | Keycloak-Cluster, je Knoten | 4 vCPU, 8 GB | 80 GB (eine Platte) | Keycloak-Container 2 GB, dazu PostgreSQL, etcd, nginx; 14 Tage Sicherung |
 | Log-Server | 2 vCPU, 4 GB | System 40 GB, Daten 200 GB für 50 Server | 1–3 GB Rohdaten je Server und Monat, 180 Tage, abgeschlossene Tage komprimiert (*Schätzung* rund 90 % kleiner) |
-| Wazuh bis 25 Server | 4 vCPU, 8 GB | System 50 GB, Daten 100 GB | Herstellerangabe (120 GB insgesamt) |
-| Wazuh 26–100 Server | 8 vCPU, 16 GB | System 50 GB, Daten 200 GB | Herstellerangabe (160 bzw. 230 GB insgesamt bei 90 Tagen) |
-| vCenter-Bastion | 2 vCPU, 4 GB | 20 GB | OpenSCAP-Prüfung braucht laut Red Hat mindestens 2 GB, dazu nginx und Betriebssystem |
+| Wazuh bis 25 Server (zurückgestellt) | 4 vCPU, 8 GB | System 50 GB, Daten 100 GB | Herstellerangabe (120 GB insgesamt) |
+| Wazuh 26–100 Server (zurückgestellt) | 8 vCPU, 16 GB | System 50 GB, Daten 200 GB | Herstellerangabe (160 bzw. 230 GB insgesamt bei 90 Tagen) |
+| vCenter-Bastion | 2 vCPU, 4 GB | 20 GB, 40 GB bei getrennten Partitionen | OpenSCAP-Prüfung braucht laut Red Hat mindestens 2 GB, dazu nginx und Betriebssystem |
 
-Alle Server: AlmaLinux 10, CPU mindestens x86-64-v3 (vSphere-EVC „Haswell“ oder neuer).
+**Reihenfolge:** Der Keycloak-Cluster ist der erste Server, Portal, Werkbank und vCenter-Bastion melden sich von Anfang an dort an. Wazuh ist zurückgestellt und für den Betrieb der übrigen Server nicht nötig. Die größeren Platten bei *getrennten Partitionen* entsprechen der Aufteilung in der Installationsanleitung zum Abhaken.
+
+Alle Server sind VMs im vCenter: AlmaLinux 10, CPU mindestens x86-64-v3 (vSphere-EVC „Haswell“ oder neuer).
 
 **Woher die Werte stammen:** Container-Limits, Aufbewahrungsfristen und Speichergrenzen stehen im Code. Der Rest ist Herstellerangabe oder Schätzung. Auf Produktivservern ist noch nichts gemessen; nach dem Pilotbetrieb mit `podman stats --no-stream`, `free -h` und `df -h` abgleichen.
 
@@ -679,3 +681,4 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 | 2.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: alle Befehle auf Podman und `werkbank-ctl` umgestellt (statt `docker compose`), Routinen nach Intervall geordnet, Sicherung im Bastion-Cluster über die VM (das App-Backup funktioniert dort nicht), Inhalt des App-Backups berichtigt (TLS-Zertifikat ist nicht enthalten), Wiederanlauf ohne veraltete Schrittnummern, Menüpfade auf *Sicherheit* und *Remote Access* berichtigt, Backup-Warnung ab 30 Stunden, Umschaltzeit im Cluster als noch zu messen gekennzeichnet. Menüpunkt *Bastion* statt *Infrastruktur* |
 | 2.6 | Dezember 2026 | App-Backup und Restore mit TLS-Zertifikat; tägliche Rotation des OpenBao-Audit-Logs (`werkbank-bao-audit.timer`); im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst |
 | 2.7 | Januar 2027 | Zentrale Protokollierung: Ansicht in der Werkbank |
+| 2.8 | Januar 2027 | Ausstattung aller Server abgeglichen: Plattengrößen bei getrennten Partitionen, Portal mit zentralem Keycloak, Wazuh als zurückgestellt, Reihenfolge der Server |

@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman"
-version: "1.7"
+version: "1.8"
 date: "Januar 2027"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -169,7 +169,7 @@ Danach `https://WERKBANK_HOSTNAME` aufrufen und anmelden. Das eigene Konto brauc
 
 | Meldung | Ursache und Abhilfe |
 |---|---|
-| `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` oder `self-signed certificate in certificate chain` | Der Container kennt die CA des Keycloak-Zertifikats nicht. Das Skript vertraut dem Vertrauensspeicher des Hosts, der mitgelieferten Bw-PKI-Kette und `CA_FILE` aus `/root/werkbank-install.conf`. Eine andere CA als Argument mitgeben (`sudo …/install/keycloak-setup.sh /pfad/kette.pem`) oder dauerhaft als `CA_FILE` eintragen und `sudo ./install.sh --update` ausführen, damit auch das Backend sie kennt. Welche CA fehlt, zeigt `openssl s_client -connect PORTAL:443 -showcerts </dev/null` |
+| `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` oder `self-signed certificate in certificate chain` | Der Container kennt die CA des Keycloak-Zertifikats nicht. Das Skript vertraut dem Vertrauensspeicher des Hosts, der mitgelieferten Bw-PKI-Kette und `CA_FILE` aus `/root/werkbank-install.conf`. Eine andere CA als Argument mitgeben (`sudo …/install/keycloak-setup.sh /pfad/kette.pem`) oder dauerhaft als `CA_FILE` eintragen und `sudo ./install.sh --update` ausführen, damit auch das Backend sie kennt. Welche CA fehlt, zeigt `openssl s_client -connect KEYCLOAK:443 -showcerts </dev/null` (`KEYCLOAK` = Name des zentralen Keycloak) |
 | HTTP 403 | Der Keycloak lässt die IP der Werkbank nicht an die Admin-Schnittstelle. Auf den Keycloak-Knoten `KC_ADMIN_CIDR` erweitern (Keycloak im Portal: `ADMIN_ALLOW_CIDR`) |
 | Browser zeigt **421 Misdirected Request** | Es wurde ein anderer Name aufgerufen als `WERKBANK_HOSTNAME`, z. B. ein DNS-Alias. Die Werkbank antwortet bewusst nur unter einem Namen, weil Keycloak-Client und TLS-Zertifikat daran hängen. Den eingestellten Namen aufrufen (`grep WERKBANK_HOSTNAME /root/werkbank-install.conf`) oder den Namen ändern: in `/root/werkbank-install.conf` eintragen, `sudo ./install.sh --update` (erzeugt das vorläufige Zertifikat neu) und `keycloak-setup.sh` erneut ausführen (gleicht den Client ab) |
 
@@ -458,11 +458,16 @@ Danach liest die Werkbank die Oberflächen aus `BASTION_URL/apps.json`. Unter *E
 
 Mit `LOG_SERVER` (Host oder `host:port`, Vorgabe-Port 6514) in `/root/werkbank-install.conf` leitet der Server Journal, auditd, Container-Protokolle und das OpenBao-Audit-Log per rsyslog über TLS an den zentralen Log-Server weiter. Einrichtung des Log-Servers: README im Repository `logserver`.
 
-1. Auf dem Log-Server ein Zertifikatspaket für die Werkbank erzeugen: `sudo logserver-ctl client-neu <name> <IP>`.
-2. Das Paket auf den Werkbank-Server kopieren und in `/root/werkbank-install.conf` eintragen: `LOG_SERVER=…` und `LOG_CLIENT_PAKET=/root/<name>.tar.gz`.
-3. `sudo ./install.sh --update`.
+Empfohlen ist der Weg über einen Zertifikatsantrag: Der private Schlüssel verlässt den Werkbank-Server dabei nie, und was zwischen den Terminals kopiert wird, ist nicht geheim.
 
-Ohne eingespieltes Paket überspringt die Installation die Weiterleitung und meldet das als Hinweis. Ohne `LOG_SERVER` erscheint die Maßnahme in der Härtungsübersicht als *nicht umgesetzt*.
+1. Auf dem Werkbank-Server den Antrag erzeugen: `sudo werkbank-log-client.sh --csr <name>`. Liegt das Skript noch nicht unter `/usr/local/sbin`, hilft der Schnellbefehl *Log-Weiterleitung: Antrag erzeugen*.
+2. Auf dem Log-Server unterschreiben: `sudo logserver-ctl client-signieren <name> <IP>`, den Antrag einfügen und mit Strg+D abschließen.
+3. Den ausgegebenen Block (`sudo werkbank-log-client.sh --paket - …`) auf dem Werkbank-Server einfügen.
+4. In `/root/werkbank-install.conf` `LOG_SERVER=<log-server>` eintragen, `LOG_CLIENT_PAKET` leer lassen, dann `sudo ./install.sh --update`. So bleibt die Weiterleitung bei Updates erhalten.
+
+Alternativ erzeugt `sudo logserver-ctl client-neu <name> <IP>` auf dem Log-Server ein fertiges Paket samt Schlüssel. Es wird kopiert, als `LOG_CLIENT_PAKET=/root/<name>.tar.gz` eingetragen und nach `sudo ./install.sh --update` auf beiden Seiten gelöscht.
+
+Ohne eingespieltes Zertifikat überspringt die Installation die Weiterleitung und meldet das als Hinweis. Ohne `LOG_SERVER` erscheint die Maßnahme in der Härtungsübersicht als *nicht umgesetzt*.
 
 **Protokolle in der Werkbank lesen (optional).** *Sicherheit → Log-Server* durchsucht die Protokolle über SSH. Auf dem Log-Server öffnet das keinen neuen Port und startet keinen Webserver. Voraussetzung: Web-SSH ist eingerichtet, und der Log-Server läuft mit einem Stand, der den Lesezugang kennt (`sudo ./logserver-install.sh --update`).
 
@@ -812,3 +817,4 @@ Es gibt zwei Dateien:
 | 1.5 | Dezember 2026 | Gesamtdurchsicht gegen den Stand der Skripte: Abnahme als Schritt 9 direkt nach Schritt 8 und nach Themen gegliedert; Befehle auf `werkbank-ctl` berichtigt (Warnung zu `restart` ohne Dienst); Backup mit beiden Wegen, im Bastion-Cluster nur über die VM; Agenten ohne Abschnitte je Fassung, mit Honeypot-Meldung; eigene Kapitel für vCenter-Bastion und Log-Server; Anhang B vollständig und in zwei Dateien getrennt; Rolle Extern in Anhang A.6; entfernt: Hinweise zu früheren Updates und die Einstellung `PORTAL_URL`, die nicht wirkt; Menüpunkt *Bastion* statt *Infrastruktur* |
 | 1.6 | Dezember 2026 | TLS-Zertifikat ist im App-Backup enthalten; im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst; Einstellung `PORTAL_URL` |
 | 1.7 | Januar 2027 | Zentraler Log-Server: Protokolle in der Werkbank lesen (Verbinden in vier Schritten) |
+| 1.8 | Januar 2027 | Zentraler Log-Server: Anbindung per Zertifikatsantrag als empfohlener Weg; Prüfbefehl für die CA nennt den zentralen Keycloak |

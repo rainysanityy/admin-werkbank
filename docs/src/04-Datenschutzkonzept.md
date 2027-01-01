@@ -1,7 +1,7 @@
 ---
 title: "Datenschutzkonzept"
 subtitle: "Admin-Werkbank – Verarbeitung personenbezogener Daten nach DSGVO/BDSG"
-version: "2.10"
+version: "2.11"
 date: "Januar 2027"
 classification: "Intern"
 audience: "Datenschutzbeauftragte/r, IT-Leitung, Personalvertretung"
@@ -167,7 +167,7 @@ Die Tabellen nennen je Bereich die gespeicherten Daten. Bereiche mit besonderem 
 
 ## Cookies und Endgerätezugriff
 
-Die Werkbank setzt keine eigenen Cookies. Keycloak verwendet technisch notwendige Sitzungscookies. Im `localStorage` des Browsers liegen nur Anzeige-Einstellungen (Design, Zoom, eingeklappte Spalten, zuletzt gewählter Reiter), im Sitzungsspeicher des Tabs der Entwurf des Firewall-Antrags. Zugriffstokens liegen nur im Arbeitsspeicher. All das ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG); eine Einwilligung ist nicht nötig.
+Die Werkbank setzt keine eigenen Cookies. Keycloak verwendet technisch notwendige Sitzungscookies. Im `localStorage` des Browsers liegen nur Anzeige-Einstellungen (Hell/Dunkel, Blur, Acryl und Körnung, Zoom, Darstellung des SSH-Terminals, eingeklappte Spalten, zuletzt gewählter Reiter), im Sitzungsspeicher des Tabs der Entwurf des Firewall-Antrags. Zugriffstokens liegen nur im Arbeitsspeicher. All das ist unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG); eine Einwilligung ist nicht nötig.
 
 # Verarbeitungen mit besonderem Schutzbedarf
 
@@ -340,6 +340,8 @@ Vor der Einführung ist deshalb die Personalvertretung zu beteiligen: Der Person
 Protokoll, Aufgabenverlauf und Lagerjournal bleiben auch nach dem Löschen eines Kontos bis zu ihren Fristen bestehen (Nachweis).
 
 ::: note
+**Konten** liegen im gemeinsamen Realm des zentralen Keycloak. Das Service-Portal sperrt dort in der Vorgabe Konten nach 90 Tagen ohne Nutzung des Portals und löscht sie nach 180 Tagen; wer nur die Werkbank nutzt, ist davon ebenfalls betroffen (Betriebskonzept des Portals, *Zentraler Keycloak*).
+
 **Zwei Fristen sind offen** und mit *[Frist mit DSB festlegen]* gekennzeichnet: die Aufbewahrung der Protokolle auf dem zentralen Log-Server und die der Lagerausgaben im Lagerjournal (Tabelle *Manuell gelöscht*). Die/der DSB legt beide fest. Bis dahin gilt, was die Software tut: Der Log-Server löscht nach den voreingestellten 180 Tagen, das Lagerjournal löscht nichts.
 :::
 
@@ -467,3 +469,4 @@ Jeder Verdacht auf eine Datenschutzverletzung (z. B. abgeflossener Datenbank-Dum
 | 2.8 | Dezember 2026 | OpenBao-Audit-Log wird automatisch nach Frist gelöscht; Abruf von Übernahmeprotokollen mit Unterschrift steht im Protokoll |
 | 2.9 | Dezember 2026 | Auf eine öffentliche Stelle des Bundes zugeschnitten: Rechtsgrundlagen (Art. 6 Abs. 1 lit. e DSGVO mit § 3 BDSG statt berechtigtem Interesse und § 26 BDSG), Beteiligung von Personalrat (BPersVG) und Vertrauensperson (SBG) statt Betriebsrat, BfDI als Aufsicht, Widerspruch und Beschwerde bei den Betroffenenrechten, kein Recht auf Datenübertragbarkeit. Die Fristen für den zentralen Log-Server und für die Lagerausgaben im Lagerjournal sind als offen gekennzeichnet |
 | 2.10 | Januar 2027 | Ansicht *Sicherheit → Log-Server*: Empfänger, Zugriff und Protokollierung ergänzt; Freigabe durch DSB und Beteiligung der Personalvertretung offen |
+| 2.11 | Januar 2027 | Anzeige-Einstellungen im Browser vervollständigt; Sperre und Löschung inaktiver Konten durch das Service-Portal ergänzt |
