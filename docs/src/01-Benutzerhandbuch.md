@@ -1,7 +1,7 @@
 ---
 title: "Benutzerhandbuch"
 subtitle: "Admin-Werkbank – Bedienung für Admins, User-Help-Desk, Abteilungsleitung und Externe"
-version: "1.12"
+version: "1.13"
 date: "Januar 2027"
 classification: "Intern"
 audience: "Alle Personen mit Werkbank-Rolle"
@@ -499,7 +499,13 @@ Das Terminal ersetzt den lokalen SSH-Client.
 
 ![SSH-Terminal](../screenshots/86-ssh-terminal.png)
 
-Das Terminal verhält sich wie ein normales SSH-Fenster (Farben, Größe passt sich an, Kopieren mit Markieren). **Trennen** beendet die Sitzung. Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank von selbst (Vorgabe). Je Person sind höchstens 15 SSH-Sitzungen gleichzeitig offen.
+Das Terminal ist ein einziges Fenster: oben Server, Zustand der Verbindung mit Dauer, der Hinweis *Aufzeichnung*, **Darstellung** und **Trennen**, darunter die Schnellbefehle, ganz unten eine Statuszeile mit der Größe des Terminals. Es verhält sich wie ein normales SSH-Fenster (Größe passt sich an, Kopieren mit Markieren). **Trennen** beendet die Sitzung.
+
+**Farben:** Prompt, Befehle, Fehler, IP-Adressen und Pfade färbt die Werkbank auch dann ein, wenn der Server selbst keine Farben schickt. Programme im Vollbild wie `vim` und `htop` bleiben unverändert, ebenso die Aufzeichnung.
+
+**Darstellung** stellt das Terminal für das eigene Konto in diesem Browser ein: Farbschema (unter anderem *Werkbank dunkel*, *Werkbank hell*, *Neon*, *Tokyo Night*, *Catppuccin Mocha*), Schriftart und Größe, Form des Cursors und der Schalter **Ausgabe einfärben**.
+
+**Zeitgrenzen:** Nach 15 Minuten ohne Eingabe und spätestens nach 8 Stunden trennt die Werkbank von selbst (Vorgabe). Je Person sind höchstens 15 SSH-Sitzungen gleichzeitig offen.
 
 ::: warning
 Jede Sitzung wird **aufgezeichnet** (Bildschirmausgabe, verschlüsselt, Vorgabe 180 Tage, siehe *Aufbewahrung der Aufzeichnungen*). Eingaben, die der Server nicht anzeigt (z. B. Kennwörter bei `sudo`), werden nicht aufgezeichnet. Der rote Punkt *Aufzeichnung* oben weist darauf hin.
@@ -1939,3 +1945,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 | 1.10 | Dezember 2026 | Patch-Stand: Das Suchfeld über der Paketliste erscheint erst bei mehr als zwölf Paketen. Zehn Bilder zu Vault, OpenBao und Abholseite neu aufgenommen, ohne die Sätze, die nur die Demo zeigt |
 | 1.11 | Januar 2027 | Neuer Reiter *Sicherheit → Log-Server*: Zustand des zentralen Log-Servers, Suche in den Protokollen, Siegelkette, Verbinden; alles erst nach Angabe eines Anlasses |
 | 1.12 | Januar 2027 | Hell und Dunkel folgen von selbst dem Betriebssystem (*Automatisch*) |
+| 1.13 | Januar 2027 | SSH-Terminal im neuen Aussehen: ein Fenster mit Kopf- und Statuszeile, eingefärbte Ausgabe, Farbschemas, Schrift und Cursor unter *Darstellung*; Bilder der Kapitel zu SSH und weitere neu aufgenommen |

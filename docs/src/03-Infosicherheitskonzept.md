@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.17"
+version: "1.18"
 date: "Januar 2027"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -84,7 +84,7 @@ Die Werkbank läuft in zwei Betriebsarten:
 | Von | Nach | Protokoll | Netz | Schutz |
 |---|---|---|---|---|
 | Browser | proxy | HTTPS 443 | Admin-Netz | TLS 1.2/1.3, HSTS, `ALLOW_CIDR`, Firewall |
-| Browser | Keycloak (Portal) | HTTPS | Admin-Netz | OIDC Authorization Code mit PKCE S256 |
+| Browser | zentraler Keycloak | HTTPS | Admin-Netz | OIDC Authorization Code mit PKCE S256 |
 | proxy | frontend, backend | HTTP | `app` (intern) | nur containerintern |
 | backend | db | PostgreSQL | `data` (intern) | SCRAM-SHA-256, eigene Rollen; im Cluster TLS zum eigenen Host |
 | backend | openbao | HTTPS 8200 | `vault` (intern, festes Subnetz) | TLS 1.3, eigene CA, AppRole an das Subnetz gebunden |
@@ -549,3 +549,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.15 | Dezember 2026 | Gesamtdurchsicht gegen den Stand des Codes: Maßnahmen nach Themen neu gegliedert (statt Abschnitten je Ausbaustufe); Strukturanalyse um Bastion-Cluster, Kopplung, Zertifikats-Push und Log-Server ergänzt; Risikotabelle bereinigt (doppelte Nummer R12 aufgelöst, R13 auf alle Rollen ohne Admin-Rechte erweitert, R20–R23 neu); berichtigt: Zugang mit vier Rollen statt nur Admin, 15 statt 5 SSH-Sitzungen je Person, Agenten melden in der Vorgabe aus allen Netzen und ohne IP-Abgleich, kein Kernel-Lockdown in den Startparametern, LUKS nur wenn bei der Installation eingerichtet; Versiegeln im Cluster; Kapitel *Sicherheitsvorfälle* um Playbooks ergänzt |
 | 1.16 | Dezember 2026 | Abruf von Übernahmeprotokollen steht im Protokoll; OpenBao-Audit-Log wird täglich rotiert und nach Frist gelöscht |
 | 1.17 | Januar 2027 | Lesezugang der Werkbank zum zentralen Log-Server (*Sicherheit → Log-Server*): Kommunikationsbeziehung, Maßnahmen und Restrisiko |
+| 1.18 | Januar 2027 | Kommunikationsbeziehungen nennen den zentralen Keycloak |
