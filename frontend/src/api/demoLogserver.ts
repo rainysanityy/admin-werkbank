@@ -1,5 +1,5 @@
 /** Demo-Daten: Log-Server (Zustand, angebundene Server, Siegelkette, Suche). Zeilen wie in files/rsyslog-logserver.conf des Repos logserver. */
-import type { LogClient, LogHits, LogLevel, LogLine, LogSeal, LogServerState } from './types';
+import type { LogClient, LogHits, LogLevel, LogLine, LogSeal, LogServerOpen, LogServerState } from './types';
 
 const now = Date.now(), MIN = 60_000, H = 60 * MIN, DAY = 24 * H;
 const iso = (t: number) => new Date(t).toISOString();
@@ -90,10 +90,12 @@ const lines = () => (LINES.length ? LINES : (LINES = build()));
 
 /** Vorgefertigte Suchen: feste Muster auf dem Log-Server, aus der Oberfläche kommt nur der Name */
 const PRESET: Record<string, RegExp> = {
-  anmeldung: /Invalid user|authenticating user|LOGIN_ERROR|authentication failure/, sudo: /^.* sudo\[\d+\]: /, dienste: /Failed with result|entered failed state|Connection refused|timed out/, suchen: / logserver-(ctl|lesen)(\[\d+\])?: Suche /,
+  anmeldung: /Invalid user|authenticating user|LOGIN_ERROR|authentication failure/, sudo: /^.* sudo\[\d+\]: /, dienste: /Failed with result|entered failed state|Connection refused|timed out/, suchen: / logserver-(ctl|lesen)(\[\d+\])?: (Suche|Ansicht) /,
 };
 const SEVERE = new Set<LogLevel>(['emerg', 'alert', 'crit', 'err']);
 const levelOk = (l: LogLevel, min: string) => min === 'err' ? SEVERE.has(l) : min === 'warning' ? SEVERE.has(l) || l === 'warning' : true;
+
+const note = (message: string) => { LINES = [toLine({ t: Date.now(), host: SELF.name, ...L('auth', 'notice', `logserver-lesen[${pid()}]`, message) }, 900_000 + lines().length), ...lines()]; };
 
 interface Query { q?: string; host?: string; level?: string; preset?: string; days?: number; from?: string; to?: string; limit?: number; purpose?: string; reason: string }
 function search(q: Query): LogHits {
@@ -108,10 +110,7 @@ function search(q: Query): LogHits {
   const { from, to } = q;
   const shown = from && to ? match.filter((l) => l.received >= from && l.received < to) : match;
   // wie auf dem Log-Server: jede Suche steht dort selbst im Protokoll
-  {
-    const d = { t: Date.now(), host: SELF.name, ...L('auth', 'notice', `logserver-lesen[${pid()}]`, `Suche ${JSON.stringify(text)} Server=${host || 'alle'} letzte ${days} Tage Stufe=${min || 'alle'} Schnellsuche=${q.preset || 'keine'}${q.purpose ? ' CSV-Export' : ''} durch Max Beispiel (mbeispiel) (Werkbank), Anlass: ${q.reason}`) };
-    LINES = [toLine(d, 900_000 + LINES.length), ...LINES];
-  }
+  note(`Suche ${JSON.stringify(text)} Server=${host || 'alle'} letzte ${days} Tage Stufe=${min || 'alle'} Schnellsuche=${q.preset || 'keine'}${q.purpose ? ' CSV-Export' : ''} durch Max Beispiel (mbeispiel) (Werkbank), Anlass: ${q.reason}`);
   return { total: shown.length, lines: shown.slice(0, q.limit ?? 100), buckets, unit: days === 1 ? 'hour' : 'day', complete: true, complete_from: null };
 }
 
@@ -136,9 +135,13 @@ export function demoLogserver(method: string, path: string, body: unknown, hosts
     if (state === 'none') return { state, enabled: true, own_ip: '10.20.30.12', hosts: [{ id: 'demo-log', hostname: SELF.name, ip: SELF.ip }, ...hosts.filter((h) => h.ip && h.hostname !== SELF.name).map((h) => ({ id: h.id, hostname: h.hostname, ip: h.ip! }))] } satisfies LogServerState;
     if (state === 'pending') { state = 'hostkey'; return { state: 'error', access, pending: true, code: 'timeout', message: 'Der Log-Server antwortet nicht rechtzeitig.' } satisfies LogServerState; }
     if (state === 'hostkey') return { state, access, key_type: 'ssh-ed25519', fingerprint: 'SHA256:W4Dzd9UkseXN3N1WTGa38HmYkYIpjQSQ8RVg7g4xTxw' } satisfies LogServerState;
+    return { state, access } satisfies LogServerState;
+  }
+  if (path === '/api/security/logserver/open') {
+    note(`Ansicht Server und Siegelkette durch Max Beispiel (mbeispiel) (Werkbank), Anlass: ${b.reason}`);
     const sunday = new Date(now); sunday.setDate(sunday.getDate() - sunday.getDay()); sunday.setHours(3, 40, 0, 0);
-    return { state, access, status: { name: SELF.name, clients: CL, unknown: [], disk: { used: 62_000_000_000, total: 200_000_000_000, warnPct: 80 }, retentionDays: 180, silentHours: 24,
-      chain: { ok: true, checked: true, entries: 3988, head: SE[0]!.sha256, quick_at: iso(now - 17 * MIN), full_at: sunday.toISOString(), problems: 0, recent: SE } } } satisfies LogServerState;
+    return { state: 'ready', access, status: { name: SELF.name, clients: CL, unknown: [], disk: { used: 62_000_000_000, total: 200_000_000_000, warnPct: 80 }, retentionDays: 180, silentHours: 24,
+      chain: { ok: true, checked: true, entries: 3988, head: SE[0]!.sha256, quick_at: iso(now - 17 * MIN), full_at: sunday.toISOString(), problems: 0, recent: SE } } } satisfies LogServerOpen;
   }
   if (path === '/api/security/logserver/access') { access.port = b.port ?? 22; access.created_at = new Date().toISOString(); access.command = access.command.replace(/freigeben \S+/, `freigeben ${(b.from_ips ?? '').split(/[\s,]+/).filter(Boolean).join(',')}`); state = 'pending'; return { ok: true }; }
   if (path === '/api/security/logserver/access/delete') { state = 'none'; return { ok: true }; }

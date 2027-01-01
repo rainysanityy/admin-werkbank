@@ -4,7 +4,8 @@
  *  - Einrichtung in der Oberfläche: Server aus dem Inventar wählen; die Werkbank erzeugt ein eigenes Schlüsselpaar. Der öffentliche
  *    Teil wird mit `logserver-ctl werkbank-freigeben` auf dem Log-Server hinterlegt, der private verlässt das Backend nur zum SSH-Gateway.
  *  - Der Log-Server erlaubt diesem Schlüssel nur seinen Lesedienst (drei Anfragen: status, search, context).
- *  - Jede Suche braucht einen Anlass. Er steht mit Person und Suchtext im Protokoll der Werkbank und auf dem Log-Server.
+ *  - Ohne Anlass verlässt nichts den Log-Server, auch nicht Serverliste und Siegelkette. Er steht mit Person und Suchtext im Protokoll
+ *    der Werkbank und auf dem Log-Server.
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
@@ -48,6 +49,7 @@ const searchBody = z.object({
   preset: z.enum(['', 'anmeldung', 'sudo', 'dienste', 'suchen']).default(''), days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1),
   from: time.optional(), to: time.optional(), limit: z.number().int().min(1).max(5000).default(100), purpose: z.enum(['', 'export']).default(''), reason,
 }).strict();
+const openBody = z.object({ reason }).strict();
 const contextBody = z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,80}\/\d{4}-\d{2}-\d{2}\/[lz]\d{1,10}$/), reason }).strict();
 
 // Antworten des Log-Servers: geprüft, bevor sie in die Oberfläche gehen
@@ -144,26 +146,29 @@ export async function logserverRoutes(app: FastifyInstance, opts: LogserverOptio
   }
 
   // ------------------------------------------------------------------ Zustand und Einrichtung
-  app.get('/api/security/logserver', limited(60), async (req) => {
+  const accessOf = (a: AccessRow) => ({ hostname: a.hostname, ip: a.ip, port: a.port, created_by: a.created_by, created_at: a.created_at, command: `sudo logserver-ctl werkbank-freigeben ${a.from_ips} '${a.public_key}'` });
+  /** Störung als Zustand, damit die Seite Befehl und „Erneut versuchen“ zeigen kann */
+  const failed = (access: ReturnType<typeof accessOf>, err: unknown) => {
+    if (err instanceof HttpError) return { state: 'error', access, pending: false, code: err.code.replace('logserver_', ''), message: err.message };
+    throw err;
+  };
+
+  app.get('/api/security/logserver', limited(60), async () => {
     const a = await load();
     if (!a) {
       const hosts = (await pool.query(`SELECT id, hostname, host(ip) AS ip FROM hosts WHERE ip IS NOT NULL ORDER BY lower(hostname)`)).rows;
       const own = await lookup(new URL(opts.publicOrigin).hostname).then((r) => r.address, () => '');
       return { state: 'none', enabled: !!opts.gatewayToken, hosts, own_ip: /^(127\.|::1$)/.test(own) ? '' : own };
     }
-    const access = { hostname: a.hostname, ip: a.ip, port: a.port, created_by: a.created_by, created_at: a.created_at, command: `sudo logserver-ctl werkbank-freigeben ${a.from_ips} '${a.public_key}'` };
+    const access = accessOf(a);
     const known = await pool.query('SELECT 1 FROM ssh_host_keys WHERE host_id = $1 LIMIT 1', [a.host_id]);
+    // Verbunden: mehr gibt es erst mit Anlass (POST …/open)
+    if (known.rowCount) return { state: 'ready', access };
     try {
-      if (!known.rowCount) {
-        const g = await gateway(a, null);
-        if (g.state === 'hostkey') return { state: 'hostkey', access, key_type: g.key_type, fingerprint: g.fingerprint };
-        return { state: 'error', access, pending: true, code: g.state === 'failed' ? g.reason : g.state, message: g.state === 'failed' ? FAILED[g.reason] : FAILED.connect };
-      }
-      return { state: 'ready', access, status: await ask(req, statusAnswer, { op: 'status' }) };
-    } catch (err) {
-      if (err instanceof HttpError) return { state: 'error', access, pending: false, code: err.code.replace('logserver_', ''), message: err.message };
-      throw err;
-    }
+      const g = await gateway(a, null);
+      if (g.state === 'hostkey') return { state: 'hostkey', access, key_type: g.key_type, fingerprint: g.fingerprint };
+      return { state: 'error', access, pending: true, code: g.state === 'failed' ? g.reason : g.state, message: g.state === 'failed' ? FAILED[g.reason] : FAILED.connect };
+    } catch (err) { return failed(access, err); }
   });
 
   app.post('/api/security/logserver/access', limited(10), async (req, reply) => {
@@ -206,8 +211,17 @@ export async function logserverRoutes(app: FastifyInstance, opts: LogserverOptio
     return { ok: true };
   });
 
-  // ------------------------------------------------------------------ Suche (POST: Suchtext und Anlass stehen in keiner Adresse)
+  // ------------------------------------------------------------------ Einsicht, immer mit Anlass (POST: Suchtext und Anlass stehen in keiner Adresse)
   const person = (req: FastifyRequest) => { const u = mustUser(req); return plain(`${u.name || u.username} (${u.username})`).slice(0, 120); };
+
+  /** Öffnen der Seite: Zustand, Server und Siegelkette */
+  app.post('/api/security/logserver/open', limited(40), async (req) => {
+    const b = openBody.parse(req.body);
+    const a = await load();
+    if (!a) throw new HttpError(409, 'Der Log-Server ist noch nicht verbunden.', 'logserver_setup');
+    await writeAudit(pool, req, { action: 'logserver.open', entityType: 'logserver', details: { reason: b.reason } });
+    try { return { state: 'ready', access: accessOf(a), status: await ask(req, statusAnswer, { op: 'status', person: person(req), reason: b.reason }) }; } catch (err) { return failed(accessOf(a), err); }
+  });
 
   app.post('/api/security/logserver/search', limited(40), async (req) => {
     const b = searchBody.parse(req.body);

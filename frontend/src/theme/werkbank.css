@@ -1883,6 +1883,8 @@ fieldset.bare { display: contents; border: 0; margin: 0; padding: 0; min-width: 
 .log-amount { flex-direction: row; align-items: center; gap: 10px; } .log-amount .viz-htrack { flex: none; height: 10px; }
 @media (max-width: 900px) {
   .log-gate { flex-direction: column; padding: 18px; }
+  .log-gate > .stack { width: 100%; min-width: 0; }
+  .log-gate .segmented { max-width: 100%; flex-wrap: wrap; }
   .log-form { grid-template-columns: 1fr; }
   .log-command { flex-direction: column; align-items: stretch; }
   .log-line { grid-template-columns: auto auto 1fr; gap: 2px 10px; padding: 10px 14px; }

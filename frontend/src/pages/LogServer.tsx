@@ -1,11 +1,11 @@
 /**
  * Sicherheit → Log-Server: Zustand des zentralen Log-Servers und Suche in seinen Protokollen, nur lesend.
- * Server anbinden, sperren und Protokolle löschen gibt es hier bewusst nicht (weiter per SSH mit logserver-ctl).
+ * Alles, auch Serverliste und Siegelkette, erscheint erst nach Angabe eines Anlasses. Server anbinden, sperren und Protokolle löschen gibt es hier bewusst nicht (weiter per SSH mit logserver-ctl).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, saveBlob } from '../api/client';
-import type { LogAccess, LogHits, LogLevel, LogLine, LogServerState, LogStatus } from '../api/types';
+import type { LogAccess, LogHits, LogLevel, LogLine, LogServerOpen, LogServerState, LogStatus } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Dialog, EmptyState, ErrorBanner, ListSkeleton, Segmented, useApi, useSaver, useSnackbar } from '../components/ui';
 import { CountUp } from '../motion';
@@ -36,8 +36,8 @@ export default function LogServer() {
   const { data, error, loading, reload } = useApi(() => api.get<LogServerState>('/api/security/logserver'), []);
   if (!data) return <><ErrorBanner error={error} />{loading ? <ListSkeleton rows={4} /> : null}</>;
   if (data.state === 'none') return <Setup data={data} onDone={reload} />;
-  if (data.state !== 'ready') return <Connect data={data} loading={loading} onDone={reload} />;
-  return <Overview data={data.status} access={data.access} onDone={reload} />;
+  if (data.state !== 'ready') return <Connect data={data} loading={loading} onRetry={reload} onDone={reload} />;
+  return <Gate onDone={reload} />;
 }
 
 /* ================================================================ Verbindung */
@@ -75,11 +75,11 @@ function Command({ text }: { text: string }) {
 }
 
 /** Schlüssel ist erzeugt: auf dem Log-Server freigeben, Fingerabdruck vergleichen. Auch bei einer Störung der Verbindung. */
-function Connect({ data, loading, onDone }: { data: Extract<LogServerState, { state: 'hostkey' | 'error' }>; loading: boolean; onDone: () => void }) {
+function Connect({ data, loading, onRetry, onDone }: { data: Extract<LogServerState, { state: 'hostkey' | 'error' }>; loading: boolean; onRetry: () => void; onDone: () => void }) {
   const { busy, error, save } = useSaver();
   const ask = data.state === 'hostkey', changed = data.state === 'error' && data.code === 'hostkey';
   // Bis zur Freigabe lässt schon die Firewall des Log-Servers die Werkbank nicht durch: erst der Befehl, dann der Fingerabdruck
-  const pending = data.state === 'error' && data.pending, command = ask || pending || (data.state === 'error' && data.code === 'auth');
+  const pending = data.state === 'error' && data.pending, command = ask || pending || (data.state === 'error' && ['auth', 'connect', 'timeout'].includes(data.code));
   return (
     <section className="card outlined log-gate">
       <Icon name={ask || pending ? 'dns' : 'plug_off'} size={36} />
@@ -90,13 +90,13 @@ function Connect({ data, loading, onDone }: { data: Extract<LogServerState, { st
             : <>Verbindung zu <span className="mono">{data.access.hostname}</span> ({data.access.ip}, Port {data.access.port}).</>}</p>
         </div>
         <ErrorBanner error={error} />
-        {command ? <div className="stack gap-xs"><strong>{ask || pending ? '1. Diesen Befehl auf dem Log-Server ausführen' : 'Diesen Befehl auf dem Log-Server ausführen'}</strong><Command text={data.access.command} /></div> : null}
+        {command ? <div className="stack gap-xs"><strong>{ask || pending ? '1. Diesen Befehl auf dem Log-Server ausführen' : 'Fehlt die Freigabe auf dem Log-Server, dort diesen Befehl ausführen'}</strong><Command text={data.access.command} /></div> : null}
         {ask ? <div className="stack gap-xs"><strong>2. Fingerabdruck vergleichen</strong>
           <p className="body-m mt-0 mb-0">Der Befehl zeigt am Ende die Fingerabdrücke des Servers. Dieser muss dabei sein:</p>
           <code className="log-raw">{data.fingerprint}</code></div> : pending ? <p className="body-m mt-0 mb-0"><strong>2. Fingerabdruck vergleichen</strong>, sobald der Log-Server antwortet.</p> : null}
         <div className="row wrap gap-sm">
           {ask ? <button className="btn filled" disabled={busy || loading} onClick={() => void save(() => api.post('/api/security/logserver/hostkey', { key_type: data.key_type, fingerprint: data.fingerprint }), 'Fingerabdruck gespeichert', onDone)}><Icon name="check" size={20} /> Stimmt überein, verbinden</button>
-            : <button className="btn filled" disabled={loading} onClick={onDone}><Icon name="refresh" size={20} /> {loading ? 'Verbindung wird geprüft …' : pending ? 'Befehl ausgeführt, weiter' : 'Erneut versuchen'}</button>}
+            : <button className="btn filled" disabled={loading} onClick={onRetry}><Icon name="refresh" size={20} /> {loading ? 'Verbindung wird geprüft …' : pending ? 'Befehl ausgeführt, weiter' : 'Erneut versuchen'}</button>}
           <Disconnect access={data.access} onDone={onDone} />
         </div>
       </div>
@@ -111,7 +111,7 @@ function Disconnect({ access, onDone }: { access: LogAccess; onDone: () => void 
     <>
       <button type="button" className="btn text" onClick={() => setOpen(true)}>Verbindung entfernen</button>
       <Dialog open={open} title="Verbindung zum Log-Server entfernen?" onClose={() => setOpen(false)} actions={<><button className="btn text" onClick={() => setOpen(false)}>Abbrechen</button>
-        <button className="btn filled danger" disabled={busy} onClick={() => void save(() => api.post('/api/security/logserver/access/delete'), 'Verbindung entfernt', () => { setOpen(false); onDone(); })}>Entfernen</button></>}>
+        <button className="btn filled danger" disabled={busy} onClick={() => void save(() => api.post('/api/security/logserver/access/delete'), 'Verbindung entfernt', () => { setOpen(false); grant = null; onDone(); })}>Entfernen</button></>}>
         <ErrorBanner error={error} />
         <p>Die Werkbank löscht ihren Schlüssel für <span className="mono">{access.hostname}</span>. Die Protokolle dort bleiben unverändert. Den Zugang auf dem Log-Server schließt <span className="mono">sudo logserver-ctl werkbank-sperren</span>.</p>
       </Dialog>
@@ -119,7 +119,47 @@ function Disconnect({ access, onDone }: { access: LogAccess; onDone: () => void 
   );
 }
 
-function Overview({ data, access, onDone }: { data: LogStatus; access: LogAccess; onDone: () => void }) {
+/* ================================================================ Anlass: einmal für Suche, Server und Siegelkette */
+function Gate({ onDone }: { onDone: () => void }) {
+  const [, tick] = useState(0);
+  const [kind, setKind] = useState(REASONS[0]!);
+  const [note, setNote] = useState('');
+  const open = !!grant && grant.until > Date.now();
+  useEffect(() => { if (!open) return; const t = window.setTimeout(() => tick((n) => n + 1), grant!.until - Date.now() + 200); return () => window.clearTimeout(t); });
+  if (open) return <Opened reason={grant!.reason} until={grant!.until} onDone={onDone} onEnd={() => { grant = null; tick((n) => n + 1); }} />;
+  const start = (e: FormEvent) => { e.preventDefault(); grant = { reason: note.trim() ? `${kind}, ${note.trim()}` : kind, until: Date.now() + OPEN_MIN * 60_000 }; tick((n) => n + 1); };
+  return (
+    <form className="card outlined log-gate" onSubmit={start}>
+      <Icon name="shield_lock" size={36} />
+      <div className="stack grow">
+        <div>
+          <h2 className="title-l mt-0 mb-0">Warum möchten Sie den Log-Server öffnen?</h2>
+          <p className="body-m muted mb-0">Die Meldungen enthalten Konten, IP-Adressen und Befehle von Personen. Der Anlass gilt für Suche, Server und Siegelkette und steht im Protokoll der Werkbank und auf dem Log-Server.</p>
+        </div>
+        <Segmented value={kind} onChange={setKind} label="Anlass" options={REASONS.map((r) => ({ value: r, label: r }))} />
+        <div className="row wrap gap-sm">
+          <input className="input log-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Ticket oder Stichwort (freiwillig)" aria-label="Ticket oder Stichwort" />
+          <button className="btn filled"><Icon name="lock_open" size={20} /> Für {OPEN_MIN} Minuten öffnen</button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/** Jedes Öffnen steht mit Anlass im Protokoll */
+function Opened({ reason, until, onEnd, onDone }: { reason: string; until: number; onEnd: () => void; onDone: () => void }) {
+  const { data, error, loading, reload } = useApi(() => api.post<LogServerOpen>('/api/security/logserver/open', { reason }), [reason]);
+  if (!data) return <><ErrorBanner error={error} />{loading ? <ListSkeleton rows={4} /> : null}</>;
+  if (data.state !== 'ready') return <Connect data={data} loading={loading} onRetry={reload} onDone={onDone} />;
+  return (
+    <>
+      <Overview data={data.status} access={data.access} reason={reason} onDone={onDone} />
+      <p className="body-s muted">Anlass: {reason}. Geöffnet bis {hm.format(new Date(until))} Uhr. <button className="link-btn" onClick={onEnd}>Jetzt schließen</button></p>
+    </>
+  );
+}
+
+function Overview({ data, access, reason, onDone }: { data: LogStatus; access: LogAccess; reason: string; onDone: () => void }) {
   const [params, setParams] = useSearchParams();
   const view = (params.get('ansicht') as View | null) ?? 'suche';
   const active = data.clients.filter((c) => c.state !== 'blocked');
@@ -147,44 +187,18 @@ function Overview({ data, access, onDone }: { data: LogStatus; access: LogAccess
           options={[{ value: 'suche', label: 'Suche', icon: 'search' }, { value: 'server', label: 'Server', icon: 'dns' }, { value: 'siegel', label: 'Siegelkette', icon: 'chain' }]} />
         <span className="chip tone-neutral"><Icon name="visibility" size={16} /> Nur lesen</span>
       </div>
-      {view === 'suche' ? <SearchGate status={data} /> : view === 'server' ? <Clients status={data} access={access} onDone={onDone} /> : <Seal status={data} />}
+      {view === 'suche' ? <Search status={data} reason={reason} /> : view === 'server' ? <Clients status={data} access={access} onDone={onDone} /> : <Seal status={data} />}
     </>
   );
 }
 
 /* ================================================================ Suche */
-function SearchGate({ status }: { status: LogStatus }) {
-  const [, tick] = useState(0);
-  const [kind, setKind] = useState(REASONS[0]!);
-  const [note, setNote] = useState('');
-  const open = !!grant && grant.until > Date.now();
-  useEffect(() => { if (!open) return; const t = window.setTimeout(() => tick((n) => n + 1), grant!.until - Date.now() + 200); return () => window.clearTimeout(t); });
-  if (open) return <Search status={status} reason={grant!.reason} until={grant!.until} onEnd={() => { grant = null; tick((n) => n + 1); }} />;
-  const start = (e: FormEvent) => { e.preventDefault(); grant = { reason: note.trim() ? `${kind}, ${note.trim()}` : kind, until: Date.now() + OPEN_MIN * 60_000 }; tick((n) => n + 1); };
-  return (
-    <form className="card outlined log-gate" onSubmit={start}>
-      <Icon name="shield_lock" size={36} />
-      <div className="stack grow">
-        <div>
-          <h2 className="title-l mt-0 mb-0">Warum möchten Sie in die Protokolle sehen?</h2>
-          <p className="body-m muted mb-0">Die Meldungen enthalten Konten, IP-Adressen und Befehle von Personen. Der Anlass steht zusammen mit jeder Suche im Protokoll der Werkbank und auf dem Log-Server.</p>
-        </div>
-        <Segmented value={kind} onChange={setKind} label="Anlass" options={REASONS.map((r) => ({ value: r, label: r }))} />
-        <div className="row wrap gap-sm">
-          <input className="input log-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Ticket oder Stichwort (freiwillig)" aria-label="Ticket oder Stichwort" />
-          <button className="btn filled"><Icon name="lock_open" size={20} /> Für {OPEN_MIN} Minuten öffnen</button>
-        </div>
-      </div>
-    </form>
-  );
-}
-
 function csv(lines: LogLine[]): string {
   const q = (v: string) => { const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return '\ufeff' + [['Empfangen', 'Gesendet', 'Server', 'IP', 'Stufe', 'Programm', 'Meldung', 'Datei'], ...lines.map((l) => [l.received, l.sent, l.host, l.ip, LEVEL[l.level].label, l.program, l.message, l.file])].map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
 }
 
-function Search({ status, reason, until, onEnd }: { status: LogStatus; reason: string; until: number; onEnd: () => void }) {
+function Search({ status, reason }: { status: LogStatus; reason: string }) {
   const [params, setParams] = useSearchParams();
   const snack = useSnackbar();
   const get = (k: string) => params.get(k) ?? '';
@@ -243,7 +257,6 @@ function Search({ status, reason, until, onEnd }: { status: LogStatus; reason: s
           {data.total > data.lines.length ? <button className="btn tonal log-more" onClick={() => setLimit((n) => n + PAGE)}>Weitere {Math.min(PAGE, data.total - data.lines.length)} anzeigen</button> : null}
         </>
       )}
-      <p className="body-s muted">Anlass: {reason}. Geöffnet bis {hm.format(new Date(until))} Uhr. <button className="link-btn" onClick={onEnd}>Jetzt schließen</button></p>
     </>
   );
 }

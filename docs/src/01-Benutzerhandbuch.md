@@ -1086,7 +1086,9 @@ Der Reiter **Log-Server** zeigt den zentralen Log-Server und durchsucht die Prot
 
 ![Log-Server durchsuchen](../screenshots/250-log-server-suche.png)
 
-**Suche.** Vor dem Öffnen fragt die Werkbank nach dem **Anlass** (Störung, Sicherheitsvorfall, regelmäßige Prüfung, dazu freiwillig ein Ticket oder Stichwort). Er gilt 15 Minuten. Jede Suche, jeder Blick auf das Umfeld einer Meldung und jeder Export steht mit Person, Anlass und Suchtext im Protokoll der Werkbank **und** auf dem Log-Server.
+**Anlass.** Beim Öffnen fragt die Werkbank einmal nach dem Anlass (Störung, Sicherheitsvorfall, regelmäßige Prüfung, dazu freiwillig ein Ticket oder Stichwort). Er gilt 15 Minuten für alle drei Ansichten: *Suche*, *Server* und *Siegelkette*. Vorher zeigt die Seite auch keine Kennzahlen und Warnungen. Jedes Öffnen, jede Suche, jeder Blick auf das Umfeld einer Meldung und jeder Export steht mit Person, Anlass und Suchtext im Protokoll der Werkbank **und** auf dem Log-Server.
+
+**Suche** durchsucht die Protokolle:
 
 * **Suchtext:** Konto, IP-Adresse, Programm oder Text. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung ist egal. Sonderzeichen werden wörtlich gesucht.
 * **Eingrenzen:** ein Server, die letzten 24 Stunden, 7 oder 30 Tage, ab Warnung oder nur Fehler. Ein Klick auf eine Säule im Diagramm zeigt nur diese Stunde oder diesen Tag.
@@ -1935,4 +1937,4 @@ Meist passt das gespeicherte Zertifikat nicht mehr (der Dialog zeigt dann *geän
 | 1.8 | Dezember 2026 | Gesamtüberarbeitung gegen den Stand der Anwendung. Kapitel folgen jetzt dem Menü: *Remote Access* ist ein eigenes Kapitel, Patch-Stand und Sitzungen stehen unter *Sicherheit*, das Protokoll unter *Einstellungen*. Neu: Abschnitt *Wer sieht was?* für alle vier Rollen, vollständige Liste der Meldungen in der Glocke, Tabelle der Seiten-Freigaben, mehrere Zuständige und *Anwesenheit einblenden* bei den Aufgaben. Alle Bilder neu aufgenommen, sie zeigen Beispieldaten. Menüpunkt *Bastion* statt *Infrastruktur*. Berichtigt: Startseite je Rolle, Annahme der Agent-Meldungen, mitgelieferte Schnellbefehle, Sichtbarkeit der Vault-Einträge, Befehle auf dem Server |
 | 1.9 | Dezember 2026 | Abruf eines Übernahmeprotokolls steht im Protokoll; Bilder mit AlmaLinux statt Fedora, *Vault* statt *Tresor* und der schmaleren Nutzertabelle |
 | 1.10 | Dezember 2026 | Patch-Stand: Das Suchfeld über der Paketliste erscheint erst bei mehr als zwölf Paketen. Zehn Bilder zu Vault, OpenBao und Abholseite neu aufgenommen, ohne die Sätze, die nur die Demo zeigt |
-| 1.11 | Januar 2027 | Neuer Reiter *Sicherheit → Log-Server*: Zustand des zentralen Log-Servers, Suche in den Protokollen mit Anlass, Siegelkette, Verbinden |
+| 1.11 | Januar 2027 | Neuer Reiter *Sicherheit → Log-Server*: Zustand des zentralen Log-Servers, Suche in den Protokollen, Siegelkette, Verbinden; alles erst nach Angabe eines Anlasses |

@@ -317,7 +317,7 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 * **Ansicht in der Werkbank** (*Sicherheit → Log-Server*, optional, nur Admins): Die Werkbank fragt per SSH ab.
     * Der Schlüssel (ECDSA P-384) entsteht in der Werkbank und liegt verschlüsselt wie ein Vault-Eintrag. Auf dem Log-Server gehört er zum Konto `werkbank-lesen` und ist an einen festen Befehl und die IP der Werkbank gebunden, ohne Shell, Weiterleitung oder sudo.
     * Der Lesedienst dort kennt drei Anfragen (Zustand, Suche, Umfeld einer Meldung), prüft jede Angabe und behandelt Suchtext nie als Muster oder Befehl. Er läuft ohne root und ohne Netz mit dem einzigen Recht, Dateien zu lesen; Zertifikate und Schlüssel des Log-Servers sind für ihn gesperrt.
-    * Jede Suche braucht einen Anlass und steht mit Person und Suchtext im Protokoll der Werkbank und im Protokoll des Log-Servers, das die Werkbank nicht ändern kann.
+    * Ohne Anlass gibt es keine Einsicht, auch nicht in Serverliste und Siegelkette; Werkbank und Lesedienst prüfen das beide. Jedes Öffnen und jede Suche steht mit Person, Anlass und Suchtext im Protokoll der Werkbank und im Protokoll des Log-Servers, das die Werkbank nicht ändern kann.
     * **Restrisiko:** Wer die Werkbank übernimmt, kann die Protokolle lesen, aber weder ändern noch löschen; die Suchen bleiben auf dem Log-Server sichtbar. Sperren: `sudo logserver-ctl werkbank-sperren`.
 * Restrisiken (Root auf dem Log-Server, CA-Schlüssel auf dem Log-Server, Windows-Server nicht angebunden) nennt das README des Log-Servers.
 

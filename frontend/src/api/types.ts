@@ -703,5 +703,8 @@ export interface LogAccess { hostname: string; ip: string; port: number; created
 export type LogServerState =
   | { state: 'none'; enabled: boolean; hosts: { id: string; hostname: string; ip: string }[]; own_ip: string }
   | { state: 'hostkey'; access: LogAccess; key_type: string; fingerprint: string }
-  | { state: 'error'; access: LogAccess; /** noch nie verbunden: die Freigabe auf dem Log-Server steht aus */ pending: boolean; code: string; message: string }
-  | { state: 'ready'; access: LogAccess; status: LogStatus };
+  | LogServerError
+  /** verbunden; Inhalte erst mit Anlass (LogServerOpen) */
+  | { state: 'ready'; access: LogAccess };
+export interface LogServerError { state: 'error'; access: LogAccess; /** noch nie verbunden: die Freigabe auf dem Log-Server steht aus */ pending: boolean; code: string; message: string }
+export type LogServerOpen = LogServerError | { state: 'ready'; access: LogAccess; status: LogStatus };

@@ -67,6 +67,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Log-Server', () => {
     for (const who of ['lead', 'uhd'] as const) {
       expect((await call(who, 'GET', L)).status).toBe(403);
       expect((await call(who, 'POST', `${L}/search`, { reason: 'Störung' })).status).toBe(403);
+      expect((await call(who, 'POST', `${L}/open`, { reason: 'Störung' })).status).toBe(403);
       expect((await call(who, 'POST', `${L}/access`, { host_id: hostId, from_ips: '10.0.0.1' })).status).toBe(403);
     }
   });
@@ -95,8 +96,19 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Log-Server', () => {
     expect((await call('admin', 'POST', `${L}/hostkey`, { key_type: 'ssh-ed25519', fingerprint: FP })).status).toBe(200);
     expect((await audits('ssh.hostkey.accept'))[0]).toMatchObject({ fingerprint: FP });
     answer = () => ({ state: 'ok', answer: { ok: true, data: STATUS } });
-    expect((await call('admin', 'GET', L)).body).toMatchObject({ state: 'ready', status: { name: 'log-01.test' } });
-    expect(sent.at(-1)).toMatchObject({ query: { op: 'status' }, known_host_keys: [{ key_type: 'ssh-ed25519', fingerprint: FP }] });
+  });
+
+  it('Server und Siegelkette: erst mit Anlass, im Protokoll und beim Log-Server', async () => {
+    const before = sent.length;
+    const closed = (await call('admin', 'GET', L)).body;
+    expect(closed.state).toBe('ready');
+    expect(closed).not.toHaveProperty('status');
+    for (const b of [{}, { reason: '' }, { reason: 'ab' }, { reason: 'Störung', person: 'Jemand anders' }]) expect((await call('admin', 'POST', `${L}/open`, b)).status).toBe(400);
+    expect(sent).toHaveLength(before);
+    expect(await audits('logserver.open')).toHaveLength(0);
+    expect((await call('admin', 'POST', `${L}/open`, { reason: 'Störung, INC-7' })).body).toMatchObject({ state: 'ready', status: { name: 'log-01.test' } });
+    expect(sent.at(-1)).toMatchObject({ query: { op: 'status', person: `Anna Test (admin-${tag})`, reason: 'Störung, INC-7' }, known_host_keys: [{ key_type: 'ssh-ed25519', fingerprint: FP }] });
+    expect(await audits('logserver.open')).toEqual([expect.objectContaining({ reason: 'Störung, INC-7' })]);
   });
 
   it('Suche: Anlass Pflicht, im Protokoll und beim Log-Server', async () => {
@@ -122,7 +134,7 @@ describe.skipIf(!HOST)('API gegen PostgreSQL: Log-Server', () => {
     expect((await search()).status).toBe(429);
     answer = () => ({ state: 'failed', reason: 'auth', message: 'intern' });
     expect((await search()).body).toMatchObject({ error: 'logserver_auth' });
-    expect((await call('admin', 'GET', L)).body).toMatchObject({ state: 'error', code: 'auth' });
+    expect((await call('admin', 'POST', `${L}/open`, { reason: 'Störung' })).body).toMatchObject({ state: 'error', code: 'auth' });
     answer = () => ({ state: 'ok', answer: { ok: true, data: { total: 'viele' } } });
     expect((await search()).status).toBe(502);
     answer = () => ({ state: 'mismatch', key_type: 'ssh-ed25519', fingerprint: FP2, expected: FP });

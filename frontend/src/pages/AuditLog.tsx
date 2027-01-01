@@ -38,7 +38,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'honeytoken.hit': 'Honeypot-Treffer', 'honeytoken.create': 'Honeypot ausgelegt', 'honeytoken.update': 'Honeypot geändert', 'honeytoken.delete': 'Honeypot entfernt',
   'honeytoken.ack': 'Honeypot-Treffer bewertet', 'honeytoken.reopen': 'Honeypot-Treffer wieder geöffnet', 'honeytoken.settings': 'Honeypot-Einstellungen geändert',
   'honeytoken.exception_create': 'Honeypot-Ausnahme angelegt', 'honeytoken.exception_delete': 'Honeypot-Ausnahme entfernt',
-  'logserver.connect': 'Log-Server verbunden', 'logserver.disconnect': 'Verbindung zum Log-Server entfernt', 'logserver.search': 'Log-Server durchsucht', 'logserver.context': 'Log-Server: Umfeld einer Meldung angesehen', 'logserver.export': 'Log-Server: Treffer exportiert',
+  'logserver.connect': 'Log-Server verbunden', 'logserver.disconnect': 'Verbindung zum Log-Server entfernt', 'logserver.open': 'Log-Server geöffnet (Zustand, Server, Siegelkette)', 'logserver.search': 'Log-Server durchsucht', 'logserver.context': 'Log-Server: Umfeld einer Meldung angesehen', 'logserver.export': 'Log-Server: Treffer exportiert',
   'auth.denied': 'Zugriff verweigert', 'system.retention': 'Aufbewahrung angewendet',
 };
 

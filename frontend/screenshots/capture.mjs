@@ -374,6 +374,7 @@ shot('245-honeypot-details', '/sicherheit/honeypot', { h: 1120 }, async (p) => {
 shot('246-honeypot-einstellungen', '/sicherheit/honeypot', async (p) => { await p.locator('main').getByRole('button', { name: 'Einstellungen', exact: true }).click(); await pause(p, 500); });
 shot('250-log-server-suche', '/sicherheit/log-server', { h: 1120 }, async (p) => { await click(p, 'Minuten öffnen', { wait: 800 }); await click(p, 'Fehlgeschlagene Anmeldungen', { wait: 800 }); });
 shot('251-log-server-verbinden', '/sicherheit/log-server', async (p) => {
+  await click(p, 'Minuten öffnen', { wait: 800 });
   await click(p, 'Server', { exact: true }); await click(p, 'Verbindung entfernen', { wait: 500 }); await click(p, 'Entfernen', { exact: true, wait: 800 });
   await click(p, 'Weiter', { exact: true, wait: 800 }); await click(p, 'Befehl ausgeführt', { wait: 800 });
 });
