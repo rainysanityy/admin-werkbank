@@ -246,7 +246,7 @@ function Users() {
   return (
     <>
       <div className="row between wrap">
-        <p className="body-m muted mt-0 mb-0">Konten kommen aus dem Keycloak des Service-Portals. Hier vergeben Sie den Werkbank-Zugang und helfen bei Kennwort und zweitem Faktor.
+        <p className="body-m muted mt-0 mb-0">Konten kommen aus dem zentralen Keycloak. Hier vergeben Sie den Werkbank-Zugang und helfen bei Kennwort und zweitem Faktor.
           {list.data ? ` ${list.data.adminCount} Admin${list.data.adminCount === 1 ? '' : 's'}, ${list.data.uhdCount} UHD, ${list.data.leadCount ?? 0} Abteilungsleiter, ${list.data.externCount ?? 0} Extern${apps.map((a) => `, ${list.data!.bastionCounts?.[a.name] ?? 0} mit ${a.title}`).join('')}.` : ''}</p>
         <form className="row wrap user-search" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()); }}>
           <input className="input search-input" type="search" placeholder="Konto suchen (Name, Anmeldename, E-Mail)" aria-label="Konto suchen" value={q}

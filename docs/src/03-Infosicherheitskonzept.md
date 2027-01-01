@@ -25,7 +25,7 @@ Die Maßnahmen in diesem Konzept sind aus dem Stand des Codes und der Skripte be
 
 | Im Geltungsbereich | Nicht im Geltungsbereich |
 |---|---|
-| Werkbank-Anwendung (Frontend, Backend), Datenbank, Reverse Proxy | Keycloak des Service-Portals (eigenes ISK des Portals) |
+| Werkbank-Anwendung (Frontend, Backend), Datenbank, Reverse Proxy | Zentraler Keycloak (eigener Server-Verbund, eigenes Repository) |
 | OpenBao (Schlüsselverwaltung des Vaults) | überwachte und ferngewartete Zielsysteme |
 | SSH- und RDP-Gateway, Patch-Agenten und Honeypot-Dateien auf den Servern | vCenter-Bastion und zentraler Log-Server (eigene Systeme mit eigener Dokumentation) |
 | AlmaLinux-10-Server (Host), rootless Podman mit Quadlet; im Bastion-Cluster zwei Knoten und ein Zeuge | Endgeräte der Nutzenden (Client-Konzept) |
@@ -185,7 +185,7 @@ Die Restrisiken R3, R4, R5, R10, R14, R16 und R23 trägt die IT-Leitung (Kapitel
 
 ## Identität, Authentisierung und Zugriff (Zero Trust)
 
-* **Anmeldung** ausschließlich über den Keycloak des Portals (OIDC, Authorization Code mit PKCE S256, öffentlicher Client ohne Secret). Die Werkbank hat keine lokalen Konten und keinen eigenen Kennwortspeicher.
+* **Anmeldung** ausschließlich über den zentralen Keycloak (OIDC, Authorization Code mit PKCE S256, öffentlicher Client ohne Secret). Die Werkbank hat keine lokalen Konten und keinen eigenen Kennwortspeicher.
 * **Token-Prüfung:** Das Backend prüft **jedes** Token selbst: Signatur (RS256, PS256 oder ES256 über JWKS), Aussteller, Audience `werkbank-api`, Client `werkbank-frontend`, Ablauf und Token-Typ.
 * **Rollen:** Zugang nur mit einer der vier Werkbank-Rollen (Admin, User-Help-Desk, Abteilungsleitung, Extern). Abgewiesene Zugriffe werden protokolliert (ORP.4).
 * **Zweiter Faktor Pflicht** (`REQUIRE_MFA=1`): Der Claim `amr` muss einen starken Faktor enthalten (`otp`, `hwk`, `swk` oder `mfa`; IA-2(1)).
@@ -397,7 +397,7 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 * **Verschlüsselung zwischen den Knoten:** eigene Cluster-CA (ECDSA P-384); der CA-Schlüssel liegt nur auf Knoten 1. etcd, PostgreSQL und OpenBao sprechen TLS mit Zertifikaten dieser CA. Die Firewall erlaubt die Cluster-Ports nur zwischen den Cluster-Adressen.
 * **OpenBao** läuft auf beiden Knoten und muss nach jedem Neustart auf jedem Knoten mit drei Teilen entsperrt werden. Das hochgeladene TLS-Zertifikat der Werkbank wird verschlüsselt in der Datenbank gespiegelt, damit der Partner dasselbe Zertifikat ausliefert.
 * **Einmalige Läufe:** Wiederkehrende Aufgaben sperrt der Lauf je Regel, sodass jede Aufgabe genau einmal entsteht.
-* **Restrisiken:** Beide Knoten halten alle Schlüssel der Werkbank (R22). Die Anmeldung hängt weiter am Keycloak des Portals. Das Verhalten bei Ausfall eines Knotens ist in der Abnahme zu proben.
+* **Restrisiken:** Beide Knoten halten alle Schlüssel der Werkbank (R22). Die Anmeldung hängt weiter am zentralen Keycloak. Das Verhalten bei Ausfall eines Knotens ist in der Abnahme zu proben.
 
 ## Weitere Funktionen
 

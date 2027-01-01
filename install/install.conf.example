@@ -11,7 +11,7 @@
 # --- Pflicht -----------------------------------------------------------------
 # DNS-Name der Werkbank (muss auf diesen Server zeigen)
 WERKBANK_HOSTNAME=werkbank.example.local
-# Keycloak des Service-Portals: Schema + Host, OHNE /auth
+# Zentraler Keycloak: Schema + Host, OHNE /auth (ohne zentralen Keycloak die Adresse des Portals)
 KEYCLOAK_ORIGIN=https://portal.example.local
 KEYCLOAK_REALM=itportal
 # Persönliche Admin-Konten auf diesem Server (Leerzeichen-getrennt).
@@ -34,7 +34,7 @@ CRYPTO_MIN_RSA=
 
 # --- Interne CA ----------------------------------------------------------------
 # Die CA-Kette der Bw-PKI (PCA3: RCA-2023-1-R1, IMCA-2023-1-R1-VN5, Global-ISCA-2023-1-R1-VN3),
-# mit der das Portal-Keycloak signiert ist, liegt bei (install/ca/bw-pki-pca3.pem) und wird
+# mit der der zentrale Keycloak signiert ist, liegt bei (install/ca/bw-pki-pca3.pem) und wird
 # immer in den Vertrauensspeicher übernommen. 0 = nicht übernehmen.
 BW_PKI_CA=1
 # ZUSÄTZLICHE PEM-Datei mit weiteren CAs (z. B. CA der TLS-Inspektion des Proxys oder eine

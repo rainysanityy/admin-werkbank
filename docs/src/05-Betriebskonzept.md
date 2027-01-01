@@ -550,7 +550,7 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 * **Umschaltung:** Bei Ausfall des aktiven Knotens übernimmt der andere rechnerisch in 30 bis 60 Sekunden (Patroni-TTL 30 Sekunden, Start der Container, Wechsel der gemeinsamen Adresse). Der Wert folgt aus den Einstellungen und ist auf den Produktivservern noch zu messen (Abnahme).
 * **Sitzungen:** Offene SSH- und RDP-Sitzungen brechen bei einer Umschaltung ab und müssen neu verbunden werden. Anmeldungen an der Werkbank bleiben gültig.
 * **Datenverlust:** keiner, solange die Kopie synchron war (`synchronous_mode`). War der Partner schon vorher weg, schreibt der Leader allein weiter.
-* **Keycloak:** Die Anmeldung hängt am Keycloak des Portals. Volle Ausfallsicherheit braucht auch dort einen Cluster.
+* **Keycloak:** Die Anmeldung hängt am zentralen Keycloak. Volle Ausfallsicherheit braucht auch dort einen Cluster.
 
 # Störungs- und Eskalationsmanagement
 
@@ -569,8 +569,8 @@ Läuft die Werkbank als Bastion-Cluster (Installationsanleitung, *Bastion-Cluste
 
 | Symptom | Ursache | Abhilfe |
 |---|---|---|
-| „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `sudo werkbank-ctl logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, Keycloak des Portals prüfen |
-| Hinweis „Anmeldung gerade nicht erreichbar“ unten auf der Seite | Keycloak antwortet nicht (Neustart, Netz) | Seite offen lassen: Eingaben sowie SSH- und RDP-Sitzungen bleiben erhalten, die Werkbank versucht es alle 3 bis 30 Sekunden erneut. Abgemeldet wird nur, wenn Keycloak die Sitzung ablehnt. Hält es an: Keycloak des Portals prüfen |
+| „Anmeldung nicht möglich“ für alle | Keycloak nicht erreichbar oder CA fehlt | `sudo werkbank-ctl logs backend` (JWKS-Fehler), `CA_BUNDLE` prüfen, zentralen Keycloak prüfen |
+| Hinweis „Anmeldung gerade nicht erreichbar“ unten auf der Seite | Keycloak antwortet nicht (Neustart, Netz) | Seite offen lassen: Eingaben sowie SSH- und RDP-Sitzungen bleiben erhalten, die Werkbank versucht es alle 3 bis 30 Sekunden erneut. Abgemeldet wird nur, wenn Keycloak die Sitzung ablehnt. Hält es an: zentralen Keycloak prüfen |
 | „Zweiter Faktor erforderlich“ trotz Einmalcode | AMR-Mapper fehlt, oder der Anmeldeablauf setzt keinen AMR-Wert | `sudo ./install/keycloak-setup.sh` erneut ausführen, Token prüfen (README) |
 | Telefon verloren, Person kommt nicht in die Werkbank | Keycloak-TOTP fehlt | Eine andere Admin-Person: *Einstellungen → Nutzer → Zweiten Faktor zurücksetzen*, danach auch das Vault-TOTP zurücksetzen |
 | *Einstellungen → Nutzer*: „nicht eingerichtet“ | Secret-Datei leer oder fehlt | `sudo ./install/keycloak-setup.sh` (Nutzerverwaltung mit *J* bestätigen), `sudo werkbank-ctl restart backend` |

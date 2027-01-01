@@ -5,13 +5,13 @@
 #    edge  : nur der Reverse Proxy ist von außen erreichbar (8443/8080)
 #    app   : Proxy <-> Frontend / Backend                    (internal)
 #    data  : Backend/Migrator <-> PostgreSQL                 (internal)
-#    probe : NUR das Backend – ausgehend zu den überwachten Servern und zum Keycloak des Portals
+#    probe : NUR das Backend – ausgehend zu den überwachten Servern und zum zentralen Keycloak
 #    vault : NUR Backend <-> OpenBao (internal, festes Subnetz für die AppRole-Bindung)
 #    ssh   : NUR das SSH-Gateway – ausgehend per SSH zu den Servern aus dem Inventar
 #    rdpint: NUR RDP-Gateway <-> guacd (internal)
 #    rdp   : NUR guacd – ausgehend per RDP (TLS/NLA) zu den Windows-Servern aus dem Inventar
 #  Alle Container: non-root, read-only rootfs, cap_drop ALL, no-new-privileges,
-#  Ressourcenlimits, Healthchecks. Anmeldung über den Keycloak des Service-Portals.
+#  Ressourcenlimits, Healthchecks. Anmeldung über den zentralen Keycloak.
 # =============================================================================
 name: werkbank
 
@@ -164,7 +164,7 @@ services:
       VAULT_WEB_UNSEAL: ${VAULT_WEB_UNSEAL:-1}
       VAULT_UNSEAL_DISTINCT: ${VAULT_UNSEAL_DISTINCT:-1}
       VAULT_WEB_SEAL: ${VAULT_WEB_SEAL:-1}
-      # Vertrauensspeicher für das TLS-Zertifikat des Portal-Keycloaks (interne CA)
+      # Vertrauensspeicher für das TLS-Zertifikat des zentralen Keycloak (interne CA)
       NODE_EXTRA_CA_CERTS: /run/secrets/werkbank_ca_bundle
       DB_HOST: db
       DB_NAME: werkbank
