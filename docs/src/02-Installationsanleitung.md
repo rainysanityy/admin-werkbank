@@ -63,22 +63,16 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der AlmaLinux-Installation):
 
 # Schritt 2 – Repository klonen
 
-Das Repository ist privat. Der Server holt es mit einem nur lesenden **Deploy-Key**, das erledigt `github-zugang.sh` (auch über den Proxy aus `/etc/dnf/dnf.conf`). Das Skript zuerst am eigenen PC laden: bei GitHub anmelden, `fedora-hardening/scripts/github-zugang.sh` öffnen und **Download raw file** wählen. Dann auf den Server kopieren:
-
 ```bash
-# am eigenen PC, im Ordner mit der Datei:
-scp github-zugang.sh vorname.nachname@<server>:
+sudo dnf -y install git
+git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" \
+    clone https://github.com/rainysanityy/admin-werkbank.git
+cd admin-werkbank
 ```
 
-```bash
-# auf dem Server:
-sudo dnf -y install git nmap-ncat
-chmod +x ~/github-zugang.sh
-~/github-zugang.sh klonen rainysanityy/admin-werkbank ~/admin-werkbank
-cd ~/admin-werkbank
-```
+Der Proxy wird hier nur für diesen einen Befehl aus `/etc/dnf/dnf.conf` übernommen. Danach richtet ihn die Installation für git, curl und Podman dauerhaft ein.
 
-Das Skript zeigt einen öffentlichen Schlüssel und wartet. Im Repository unter *Settings → Deploy keys → Add deploy key* eintragen, **Allow write access** nicht ankreuzen, dann Enter drücken. Die Verbindung läuft über `ssh.github.com:443`; der Proxy muss sie ohne TLS-Inspektion durchlassen. Mehr dazu in `fedora-hardening/GITHUB-ZUGANG.md`. Ohne GitHub-Zugang vom Server geht es mit dem Paket aus `./scripts/make-release.sh`: per `scp` übertragen, mit `sha256sum -c` prüfen, mit `tar xzf` entpacken und dann weiter wie unten.
+Ist das Repository privat gestellt, holt der Server es mit einem nur lesenden **Deploy-Key**: `fedora-hardening/scripts/github-zugang.sh`, Anleitung in `fedora-hardening/GITHUB-ZUGANG.md`. Ohne GitHub-Zugang vom Server geht es mit dem Paket aus `./scripts/make-release.sh`: per `scp` übertragen, mit `sha256sum -c` prüfen, mit `tar xzf` entpacken und dann weiter wie unten.
 
 # Schritt 3 – Installation starten
 
@@ -827,4 +821,4 @@ Es gibt zwei Dateien:
 | 1.6 | Dezember 2026 | TLS-Zertifikat ist im App-Backup enthalten; im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst; Einstellung `PORTAL_URL` |
 | 1.7 | Januar 2027 | Zentraler Log-Server: Protokolle in der Werkbank lesen (Verbinden in vier Schritten) |
 | 1.8 | Januar 2027 | Zentraler Log-Server: Anbindung per Zertifikatsantrag als empfohlener Weg; Prüfbefehl für die CA nennt den zentralen Keycloak |
-| 1.9 | Januar 2027 | Repository per Deploy-Key; Installation fragt nach Art der Sicherung und Platz für Aufzeichnungen, TLS-Fragen stehen auf Nein |
+| 1.9 | Januar 2027 | Installation fragt nach Art der Sicherung und Platz für Aufzeichnungen, TLS-Fragen stehen auf Nein |

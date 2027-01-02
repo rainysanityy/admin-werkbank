@@ -2,7 +2,7 @@
 # =============================================================================
 #  Admin-Werkbank – Installation in einem Schritt (interaktiv)
 #
-#    Repository holen (privat, per Deploy-Key): fedora-hardening/GITHUB-ZUGANG.md
+#    git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git
 #    cd admin-werkbank && sudo ./install.sh
 #
 #  Fragt die nötigen Angaben ab (mit Vorschlägen), speichert sie in /root/werkbank-install.conf

@@ -10,7 +10,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Installation fragt nach der Sicherung** (`app` oder `vm`) und nach dem Platz für Aufzeichnungen, Vorschlag 2 GB bzw. 20 GB. Neu in `/root/werkbank-install.conf`: `BACKUP_MODE`, `BACKUP_MODE_REASON`, `RECORDING_MAX_MB`; leer lässt die `.env` unverändert.
 - **Installation brach auf einem frischen Server ohne Meldung ab**, sobald es um die Zeitserver ging (`install.sh` und `install/werkbank-install.sh`, noch kein Eintrag unter `/etc/chrony.d`). Behoben.
 - **Enter schwächt die Verschlüsselung nicht mehr:** Die Fragen zu TLS-Inspektion und RSA 2048 stehen auf Nein.
-- **Für private Repositories:** README, Handbücher und `GITHUB-ZUGANG.md` holen den Code per Deploy-Key. `github-zugang.sh klonen` nimmt auch einen leeren, schon vorhandenen Ordner.
+- **GitHub-Zugang:** `GITHUB-ZUGANG.md` beschreibt auch den Weg für ein neues privates Repository. `github-zugang.sh klonen` nimmt auch einen leeren, schon vorhandenen Ordner.
 
 ### Geändert (Hell/Dunkel)
 - **Hell/Dunkel folgt dem Betriebssystem:** *Automatisch* (vorher *System*) ist die Vorgabe und steht im Benutzermenü vorn. Der Knopf in der Kopfleiste wechselt zum anderen Modus und mit dem nächsten Klick zurück zu *Automatisch*. Früher fest gewähltes Hell oder Dunkel gilt nicht mehr, alle beginnen einmal mit *Automatisch*. Beim Laden blitzt der falsche Modus nicht mehr auf (`public/theme.js`).
