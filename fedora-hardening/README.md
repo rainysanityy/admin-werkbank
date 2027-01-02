@@ -69,7 +69,7 @@ sudo systemctl reboot               # Audit-Regeln (immutable), tmp.mount, Kerne
 | Maßnahme | Begründung / Kompensation |
 |---|---|
 | GRUB-Passwort | wird interaktiv vergeben (`sudo grub2-setpassword`), gehört nicht ins Skript; Schutz nur bei Konsolenzugriff |
-| Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei der Installation; Kompensation: journald-Limits, auditd hält bei voller Platte an, Plattenplatz-Prüfung |
+| Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei der Installation; Kompensation: journald-Limits, auditd begrenzt seine Protokolle auf höchstens 3 GB, Plattenplatz-Prüfung |
 | Festplattenverschlüsselung (LUKS) | nur bei der Installation, verhindert unbeaufsichtigte Neustarts; Hypervisor/Storage verschlüsselt, Vault und Backups zusätzlich verschlüsselt |
 | Secure Boot | nur in Firmware/Hypervisor aktivierbar; AIDE und signierte Pakete |
 | `kernel.modules_disabled` | blockiert Netz-/Container-Module und Treiber nach Updates bis zum Neustart; Modul-Sperrliste, SELinux |

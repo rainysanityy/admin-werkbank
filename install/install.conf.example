@@ -12,7 +12,7 @@
 # DNS-Name der Werkbank (muss auf diesen Server zeigen)
 WERKBANK_HOSTNAME=werkbank.example.local
 # Zentraler Keycloak: Schema + Host, OHNE /auth (ohne zentralen Keycloak die Adresse des Portals)
-KEYCLOAK_ORIGIN=https://portal.example.local
+KEYCLOAK_ORIGIN=https://login.example.local
 KEYCLOAK_REALM=itportal
 # Persönliche Admin-Konten auf diesem Server (Leerzeichen-getrennt).
 # Jedes Konto braucht ~/.ssh/authorized_keys, sonst bricht das Skript ab
@@ -73,6 +73,13 @@ GEHEIMNISSE=auto
 KOEDER=
 # Öffentlicher age-Schlüssel für Backups (age1…); privater Schlüssel bleibt offline
 BACKUP_AGE_RECIPIENT=
+# Sicherung: app = tägliches verschlüsseltes App-Backup | vm = die ganze VM wird täglich gesichert, kein App-Backup
+# (die Begründung erscheint im Härtungsbericht). Leer = Wert in der .env bleibt (Vorgabe app).
+BACKUP_MODE=
+BACKUP_MODE_REASON=
+# Platz für alle SSH-/RDP-Aufzeichnungen in MB, darüber wird die älteste gelöscht. Mit app höchstens 2048, sonst
+# reichen 100 GB Datenplatte nicht, denn sie stecken in jeder der 30 täglichen Sicherungen. Leer = .env bleibt (20480).
+RECORDING_MAX_MB=
 # Wer ohne Konto die Statusseite / Zertifikats-Abholung erreichen darf (leer = wie ALLOW_CIDR)
 STATUS_ALLOW_CIDR=
 SHARE_ALLOW_CIDR=

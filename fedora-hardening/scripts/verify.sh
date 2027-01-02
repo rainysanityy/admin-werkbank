@@ -165,7 +165,7 @@ chk "/tmp noexec"                             'findmnt -no OPTIONS /tmp | grep -
 chk "/dev/shm noexec,nosuid,nodev"            'findmnt -no OPTIONS /dev/shm | grep -q noexec'
 for mp in /var /var/log /var/log/audit /home; do
   opt "Eigene Partition $mp" "findmnt -n $mp" \
-    "Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd hält bei voller Platte an, Plattenplatz-Überwachung in diesem Bericht."
+    "Partitionierung wird bei der Installation festgelegt; nachträglich nur per Neuinstallation. Kompensation: journald-Größenlimits (SystemMaxUse/SystemKeepFree), auditd begrenzt seine Protokolle auf höchstens 3 GB, Plattenplatz-Überwachung in diesem Bericht."
 done
 if [[ $IS_WSL == yes ]]; then
   na "Festplattenverschlüsselung (LUKS)" "WSL2: Verschlüsselung über BitLocker des Windows-Hosts"
@@ -190,12 +190,22 @@ chk "/etc/passwd, /etc/group 0644"             '[[ $(stat -c %a /etc/passwd) == 
 sec "Protokollierung"
 chk_k "auditd aktiv"                          'systemctl is-active auditd'
 chk_k "Audit-Regeln geladen (>20)"            '(( $(auditctl -l | wc -l) > 20 ))'
+if [[ $IS_WSL == yes ]]; then na "Audit-Regeln vollständig geladen" "auditd im WSL-Kernel nicht verfügbar"
+else
+  ar_soll=$(cat /etc/audit/rules.d/*.rules 2>/dev/null | grep -cE '^-[wa] '); ar_liste=$(auditctl -l 2>/dev/null); ar_ist=$(grep -cE '^-[wa] ' <<<"$ar_liste")
+  if (( ar_soll > 0 && ar_ist >= ar_soll )); then pass "Audit-Regeln vollständig geladen" "${ar_ist} Regeln"
+  else
+    ar_fehlt=$(cat /etc/audit/rules.d/*.rules 2>/dev/null | sed -nE 's/^-w ([^ ]+).*/\1/p' | sort -u | while read -r p; do grep -qE -- "^-w ${p%/}/? " <<<"$ar_liste" || echo "$p"; done | paste -sd' ' -)
+    fail "Audit-Regeln vollständig geladen" "${ar_ist} von ${ar_soll} geladen${ar_fehlt:+, es fehlen: ${ar_fehlt}} – gibt es die Pfade, genügt ein Neustart"
+  fi
+fi
 chk_k "Audit-Regeln immutable"                'auditctl -s | grep -q "enabled 2"'
 chk "Audit-Regeln hinterlegt"                 '[[ -s /etc/audit/rules.d/90-bsi.rules ]]'
 chk "journald persistent"                     '[[ -d /var/log/journal ]]'
 chk "journald Seal=yes"                       'grep -rq "^Seal=yes" /etc/systemd/journald.conf.d/'
 chk "journald Größen- und Aufbewahrungslimit"  'grep -rqs "^SystemMaxUse=" /etc/systemd/journald.conf.d/ && grep -rqs "^MaxRetentionSec=" /etc/systemd/journald.conf.d/'
 chk_k "auditd: Anhalten bei voller Platte"    'grep -qE "^disk_full_action\s*=\s*halt" /etc/audit/auditd.conf'
+chk_k "auditd: Alte Protokolle werden ersetzt" 'grep -qiE "^max_log_file_action\s*=\s*rotate" /etc/audit/auditd.conf'
 LOG_SERVER=$(awk -F= '$1=="LOG_SERVER"{v=$2} END{print v}' /etc/werkbank/hardening.env 2>/dev/null)
 RFWD=/etc/rsyslog.d/90-werkbank-remote.conf
 if [[ "$ROLE" == logserver ]]; then

@@ -5,6 +5,9 @@
 -b 8192
 -f 1
 --backlog_wait_time 60000
+## Fehlt ein Pfad, nur diese Regel überspringen: Sonst bricht auditctl ab, und alles danach samt "-e 2" fehlt.
+## Übersprungene Regeln meldet verify.sh ("Audit-Regeln vollständig geladen").
+-i
 
 ## Identitäten & Berechtigungen
 -w /etc/passwd -p wa -k identity
@@ -65,10 +68,12 @@
 -w /usr/bin/newgidmap -p x -k privileged
 
 ## Container-Laufzeit & Werkbank
--w /usr/bin/podman -p x -k container
--w /usr/bin/conmon -p x -k container
--w /usr/bin/crun -p x -k container
--w /usr/bin/pasta -p x -k container
+## Nur Aufrufe angemeldeter Personen: Die Zustandsprüfungen der Dienste starten Podman zehntausendfach am Tag und
+## füllten das Protokoll mit weit über 100 MB täglich. Starts und Stopps der Dienste stehen im Journal.
+-a always,exit -F path=/usr/bin/podman -F perm=x -F auid>=1000 -F auid!=unset -k container
+-a always,exit -F path=/usr/bin/conmon -F perm=x -F auid>=1000 -F auid!=unset -k container
+-a always,exit -F path=/usr/bin/crun -F perm=x -F auid>=1000 -F auid!=unset -k container
+-a always,exit -F path=/usr/bin/pasta -F perm=x -F auid>=1000 -F auid!=unset -k container
 -w /usr/libexec/podman/quadlet -p x -k container
 -w /srv/werkbank/app/docker-compose.yml -p wa -k werkbank-config
 -w /home/werkbank/.config/containers/ -p wa -k werkbank-config

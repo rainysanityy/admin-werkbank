@@ -40,7 +40,7 @@ if command -v dnf >/dev/null 2>&1; then
   fi
 fi
 # Plattenplatz
-for m in / /srv /var; do
+for m in / /srv /home /var /var/log /var/log/audit /var/log/remote; do
   mountpoint -q "$m" 2>/dev/null || [[ "$m" == / ]] || continue
   use=$(df -P "$m" | awk 'NR==2{gsub("%","",$5); print $5}')
   st=pass; (( use >= 80 )) && st=warn; (( use >= 90 )) && st=fail

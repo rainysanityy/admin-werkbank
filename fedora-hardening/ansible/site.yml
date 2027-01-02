@@ -195,9 +195,14 @@
     - name: auditd.conf Aktionen
       ansible.builtin.lineinfile: { path: /etc/audit/auditd.conf, regexp: "^{{ item.k }}\\s*=", line: "{{ item.k }} = {{ item.v }}" }
       loop:
-        - { k: max_log_file_action, v: keep_logs }
-        - { k: space_left_action, v: email }
-        - { k: admin_space_left_action, v: single }
+        # höchstens 3 GB, danach ersetzt auditd die älteste Datei; kein "single", weil root gesperrt ist
+        - { k: max_log_file, v: "50" }
+        - { k: num_logs, v: "{{ [[(((ansible_mounts | selectattr('mount', 'equalto', '/var/log/audit') | map(attribute='size_total') | first | default(5368709120)) / 1048576 * 0.6) | int), 3000] | min, 500] | max // 50 }}" }
+        - { k: max_log_file_action, v: rotate }
+        - { k: space_left, v: "20%" }
+        - { k: space_left_action, v: syslog }
+        - { k: admin_space_left, v: "5%" }
+        - { k: admin_space_left_action, v: rotate }
         - { k: disk_full_action, v: halt }
       tags: [logging]
     - name: auditd aktiv
