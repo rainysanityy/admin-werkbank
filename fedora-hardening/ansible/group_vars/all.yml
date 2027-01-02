@@ -11,9 +11,7 @@ wb_install_podman: true
 wb_log_server: ""
 # Abmeldung inaktiver Shells in Sekunden
 wb_shell_timeout: 900
-wb_ntp_servers:
-  - 11.192.113.138
-  - 158.32.128.47
+wb_ntp_servers: []   # Pflicht: interne Zeitserver, z. B. [ntp1.firma.local, ntp2.firma.local]
 
 wb_packages:
   - policycoreutils-python-utils

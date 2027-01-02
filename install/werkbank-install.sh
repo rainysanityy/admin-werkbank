@@ -113,23 +113,15 @@ if [[ -n "$LOG_SERVER" && ( ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ||
   HINTS+=("LOG_SERVER in ${CONF} ist ungültig und wurde ignoriert. Format host oder host:port (z. B. logserver.firma.local, Port 6514) oder Zeile leeren.")
   LOG_SERVER=""
 fi
-# Zeitserver: leer oder nur Beispielwerte (z. B. dc01.deine.domäne) = interne Standard-Zeitserver.
-# Beispielwerte werden in der Konfiguration gleich ersetzt, damit sie dort nicht stehen bleiben.
-DEFAULT_NTP_SERVERS="11.192.113.138 158.32.128.47"
+# Zeitserver: Pflichtangabe, Beispielwerte (z. B. dc01.deine.domäne) zählen nicht.
 ntp_ok=() ntp_bad=() NTP_CHANGED=no
 if [[ ! "$NTP_SERVERS" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[:space:]]*$ ]]; then
   for s in $NTP_SERVERS; do
     if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then ntp_ok+=("$s"); else ntp_bad+=("$s"); fi
   done
-  if (( ${#ntp_bad[@]} )); then
-    warn "NTP_SERVERS: Beispielwert ${ntp_bad[*]} übergangen."
-    if (( ! ${#ntp_ok[@]} )); then
-      sed -i -E "s|^NTP_SERVERS=.*|NTP_SERVERS=\"${DEFAULT_NTP_SERVERS}\"|" "$CONF" \
-        && ok "NTP_SERVERS in ${CONF} auf die internen Zeitserver gesetzt: ${DEFAULT_NTP_SERVERS}"
-    fi
-  fi
+  (( ! ${#ntp_bad[@]} )) || warn "NTP_SERVERS: Beispielwert ${ntp_bad[*]} übergangen."
   NTP_SERVERS="${ntp_ok[*]}"
-  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
+  [[ -n "$NTP_SERVERS" ]] || die "NTP_SERVERS in ${CONF} fehlt: interne Zeitserver eintragen (oeffentlich = Pool der Distribution)."
   # geänderte Zeitserver gegenüber dem System: Härtung muss die chrony-Quellen neu schreiben
   ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null | tr '\n' ' ' | sed 's/ $//' || true)"   # fehlt auf einem frischen Server
   [[ "$ntp_now" == "$NTP_SERVERS" ]] || NTP_CHANGED=yes

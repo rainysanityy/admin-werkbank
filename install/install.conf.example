@@ -48,9 +48,8 @@ TLS_CERT=
 TLS_KEY=
 
 # --- Betrieb (optional) ---------------------------------------------------------
-# Zeitserver (Leerzeichen-getrennt). Leer = interne Zeitserver 11.192.113.138 158.32.128.47,
-# oeffentlich = Fedora-Pool
-NTP_SERVERS="11.192.113.138 158.32.128.47"
+# Zeitserver (Leerzeichen-getrennt). Pflicht. oeffentlich = Pool der Distribution
+NTP_SERVERS=
 # Zentraler Log-Server (README im Repo logserver): host oder host:port (Standard-Port 6514, nur TLS mit
 # Client-Zertifikat); leer = keine Weiterleitung
 LOG_SERVER=

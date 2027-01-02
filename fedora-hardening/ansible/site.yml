@@ -17,6 +17,10 @@
     files_dir: "{{ playbook_dir }}/../files"
 
   pre_tasks:
+    - name: Interne Zeitserver angegeben
+      ansible.builtin.assert:
+        that: wb_ntp_servers | length > 0
+        fail_msg: "wb_ntp_servers in group_vars/all.yml fehlt (interne Zeitserver)"
     - name: Nur AlmaLinux/Rocky/RHEL ab 10 oder Fedora unterstützt
       ansible.builtin.assert:
         that: >-

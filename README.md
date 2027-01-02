@@ -256,9 +256,8 @@ Ping funktioniert ohne `CAP_NET_RAW` über unprivilegierte ICMP-Sockets (`net.ip
 Für ein frisch installiertes AlmaLinux 10 (Minimal; Fedora 41+ übergangsweise), bei dem nur der Proxy für `dnf` eingerichtet ist (Details und Abnahme: [Installationsanleitung](docs/pdf/Installationsanleitung.pdf)):
 
 ```bash
-# github-zugang.sh vorher vom eigenen PC auf den Server kopieren (fedora-hardening/GITHUB-ZUGANG.md)
-sudo dnf -y install git nmap-ncat
-chmod +x ~/github-zugang.sh && ~/github-zugang.sh klonen rainysanityy/admin-werkbank ~/admin-werkbank   # Deploy-Key
+sudo dnf -y install git
+git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git ~/admin-werkbank
 cd ~/admin-werkbank && sudo ./install.sh                    # fragt Hostname, Portal, Admins, Netze ab und installiert
 sudo werkbank-ctl ./scripts/openbao-init.sh                # mit den fünf Schlüsselverwahrenden
 sudo werkbank-ctl restart backend

@@ -14,12 +14,12 @@
 #     APP_DIR          Installationsverzeichnis Werkbank (Default: /srv/werkbank/app)
 #     INSTALL_PODMAN   yes|no – rootless Podman (Quadlet) für das Dienstkonto einrichten (Default: yes;
 #                      der alte Name INSTALL_DOCKER wird weiter verstanden)
-#     NTP_SERVERS      Leerzeichen-getrennt (Default: interne Zeitserver 11.192.113.138 158.32.128.47;
-#                      leer oder Beispielwerte = Default, "oeffentlich" = Pool der Distribution behalten)
+#     NTP_SERVERS      interne Zeitserver, Leerzeichen-getrennt; Pflicht beim ersten Lauf
+#                      (danach leer = unverändert, "oeffentlich" = Pool der Distribution behalten)
 #     SKIP_SSH         yes – SSH-Härtung überspringen (z. B. bei fehlenden Keys)
 #     COCKPIT          yes – Cockpit-Weboberfläche auf Port 9090 freigeben (nur TLS; Default: no = aus)
 #     COCKPIT_CIDR     optional: Cockpit nur aus diesem Netz (Default: all)
-#     PROXY_URL        HTTP-Proxy für Internetzugang, z. B. http://191.4.3.9:8080
+#     PROXY_URL        HTTP-Proxy für Internetzugang, z. B. http://proxy.example.local:8080
 #                      (dnf, git, curl, Podman-Pulls und -Builds des Dienstkontos)
 #     NO_PROXY_EXTRA   zusätzliche Ausnahmen, kommagetrennt (z. B. .firma.local,10.0.0.0/8)
 #     CRYPTO_MIN_RSA   2048 = Ausnahme für Proxys mit SSL-Inspection und RSA-2048-Zertifikaten
@@ -92,19 +92,20 @@ if [[ -n "$LOG_SERVER" && ( ! "$LOG_SERVER" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ||
   echo "WARNUNG: LOG_SERVER '${LOG_SERVER}' ist kein gültiger Log-Server (host oder host:port) – wird ignoriert"; LOG_SERVER=""
 fi
 [[ "$SERVER_ROLE" == logserver ]] && LOG_SERVER=""   # der Log-Server leitet nicht an sich selbst weiter
-# Interne Zeitserver (Standard für alle Server); leer oder nur Beispielwerte = diese
-DEFAULT_NTP_SERVERS="11.192.113.138 158.32.128.47"
+# Interne Zeitserver: Pflichtangabe, Beispielwerte zählen nicht
 _ntp_ok=()
 if [[ "${NTP_SERVERS:-}" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[:space:]]*$ ]]; then
-  NTP_SERVERS="" NTP_PUBLIC=yes
+  NTP_SERVERS=""
 else
-  NTP_PUBLIC=no
   for s in ${NTP_SERVERS:-}; do
     if [[ "$s" =~ ^[A-Za-z0-9.-]+$ && ! "$s" =~ (deine|firma|example|beispiel) ]]; then _ntp_ok+=("$s")
     else echo "WARNUNG: NTP_SERVERS: '${s}' ist kein echter Zeitserver (Beispielwert?) – wird übergangen"; fi
   done
   NTP_SERVERS="${_ntp_ok[*]}"
-  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
+  # Keine Zeitserver angegeben: bei einem erneuten Lauf die schon eingetragenen behalten
+  [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$(awk '$1=="server"{printf "%s%s", s, $2; s=" "}' /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null || true)"
+  # Datei da, aber ohne Server: beim letzten Lauf wurde "oeffentlich" gewählt
+  [[ -n "$NTP_SERVERS" || -e /etc/chrony.d/90-werkbank-sources.conf ]] || { echo "NTP_SERVERS fehlt: interne Zeitserver angeben, z. B. NTP_SERVERS=\"<ntp1> <ntp2>\" (oeffentlich = Pool der Distribution)"; exit 1; }
 fi
 [[ "$SHELL_TIMEOUT" =~ ^[0-9]{2,5}$ ]] || { echo "SHELL_TIMEOUT muss eine Zahl (Sekunden) sein"; exit 1; }
 LOG="/var/log/werkbank-hardening.log"
@@ -136,7 +137,7 @@ install_file() { # src dest mode
 PROXY_URL="${PROXY_URL:-}"
 NO_PROXY_LIST="localhost,127.0.0.1,::1,.local,proxy,frontend,backend,keycloak,db,keycloak-db${NO_PROXY_EXTRA:+,${NO_PROXY_EXTRA}}"
 if [[ -n "$PROXY_URL" ]]; then
-  [[ "$PROXY_URL" =~ ^https?://[A-Za-z0-9._@:%-]+:[0-9]{2,5}/?$ ]] || { echo "PROXY_URL muss so aussehen: http://191.4.3.9:8080"; exit 1; }
+  [[ "$PROXY_URL" =~ ^https?://[A-Za-z0-9._@:%-]+:[0-9]{2,5}/?$ ]] || { echo "PROXY_URL muss so aussehen: http://proxy.example.local:8080"; exit 1; }
   export http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL" \
          no_proxy="$NO_PROXY_LIST" NO_PROXY="$NO_PROXY_LIST"
   # dnf (dnf4 und dnf5 lesen [main] in /etc/dnf/dnf.conf)

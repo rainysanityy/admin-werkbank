@@ -43,7 +43,7 @@ cd / && sudo -u srp /usr/local/bin/github-zugang.sh klonen rainysanityy/servicer
 
 Das ist ein zweiter Schlüssel für dasselbe Repository. Beide in GitHub eintragen, einen Schlüssel je Konto.
 
-Von Hand geht es genauso (Beispiel `admin-werkbank`, Proxy `191.4.3.9:8080`):
+Von Hand geht es genauso (Beispiel `admin-werkbank`, Proxy `proxy.example.local:8080`):
 
 ```bash
 ssh-keygen -t ed25519 -N '' -C "deploy:$(hostname -s):admin-werkbank" -f ~/.ssh/github_admin-werkbank_ed25519
@@ -55,7 +55,7 @@ Host github-admin-werkbank
     HostKeyAlias github.com
     IdentityFile ~/.ssh/github_admin-werkbank_ed25519
     IdentitiesOnly yes
-    ProxyCommand ncat --proxy 191.4.3.9:8080 --proxy-type http %h %p
+    ProxyCommand ncat --proxy proxy.example.local:8080 --proxy-type http %h %p
 EOF
 chmod 600 ~/.ssh/config
 cat ~/.ssh/github_admin-werkbank_ed25519.pub      # in GitHub als Deploy-Key (nur lesen) eintragen

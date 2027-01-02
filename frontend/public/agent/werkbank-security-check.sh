@@ -9,7 +9,7 @@
 #   werkbank-security-check --json DATEI einzeiliger JSON-Bericht für den Agent (Format wie security-report.sh)
 #
 # Als root ausführen (sshd -T, /etc/shadow, sudoers). Ohne root werden diese Prüfungen übersprungen.
-# Soll-Zeitserver: NTP_SERVERS (Umgebung oder /etc/werkbank-agent/agent.conf), Standard 11.192.113.138 158.32.128.47;
+# Soll-Zeitserver: NTP_SERVERS (Umgebung oder /etc/werkbank-agent/agent.conf), sonst nur Anzeige ohne Soll;
 # NTP_SERVERS=aus schaltet diese Prüfung ab.
 set -uo pipefail
 export LC_ALL=C
@@ -230,7 +230,6 @@ fi
 # Interne Zeitserver eingetragen? (chrony oder systemd-timesyncd)
 NTP_WANT="${NTP_SERVERS:-}"
 [ -n "$NTP_WANT" ] || NTP_WANT="$(sed -n 's/^NTP_SERVERS=//p' /etc/werkbank-agent/agent.conf 2>/dev/null | tail -n1 | tr -d "\"'")"
-[ -n "$NTP_WANT" ] || NTP_WANT="11.192.113.138 158.32.128.47"
 if [ "$NTP_WANT" != aus ]; then
   ntp_svc=""; ntp_have=""
   if have systemctl && { systemctl is-active -q chronyd 2>/dev/null || systemctl is-active -q chrony 2>/dev/null; }; then
@@ -243,7 +242,16 @@ if [ "$NTP_WANT" != aus ]; then
     [ -n "$ntp_have" ] || ntp_have="$(cat /etc/systemd/timesyncd.conf /etc/systemd/timesyncd.conf.d/*.conf 2>/dev/null | sed -n 's/^[[:space:]]*NTP=//p' | tail -n1)"
   fi
   if [ -z "$ntp_svc" ]; then
-    add "Betrieb" "Interne Zeitserver (NTP)" warn "weder chrony noch systemd-timesyncd aktiv – Soll: $NTP_WANT"
+    add "Betrieb" "Interne Zeitserver (NTP)" warn "weder chrony noch systemd-timesyncd aktiv${NTP_WANT:+ – Soll: $NTP_WANT}"
+  elif [ -z "$NTP_WANT" ]; then
+    # kein Soll hinterlegt: nur öffentliche oder fehlende Quellen beanstanden
+    case " $ntp_have" in
+      *[!\ ]*) case "$ntp_have" in
+          *pool.ntp.org*|*ubuntu.com*|*debian.*) add "Betrieb" "Interne Zeitserver (NTP)" warn "$ntp_svc nutzt öffentliche Quellen: ${ntp_have% } – SSH-Schnellbefehl Interne Zeitserver eintragen" ;;
+          *) add "Betrieb" "Interne Zeitserver (NTP)" pass "$ntp_svc: ${ntp_have% } (kein Soll in agent.conf hinterlegt)" ;;
+        esac ;;
+      *) add "Betrieb" "Interne Zeitserver (NTP)" warn "$ntp_svc ohne Quelle – SSH-Schnellbefehl Interne Zeitserver eintragen" ;;
+    esac
   else
     ntp_miss=""
     for n in $NTP_WANT; do case " $ntp_have " in *" $n "*) ;; *) ntp_miss+="$n " ;; esac; done
