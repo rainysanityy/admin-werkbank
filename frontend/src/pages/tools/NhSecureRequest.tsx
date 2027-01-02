@@ -1,16 +1,15 @@
 /**
  * Regelwerksantrag nH-Secure (Sicherheits-Gateway, ZSAN): Formular → Original-Excelvorlage der BWI.
- * Läuft vollständig im Browser: Die Vorlage liegt der Werkbank nicht bei. Jede Person wählt sie einmal von ihrem
- * Rechner, der Browser merkt sie sich (IndexedDB). Sie wird nur an den Eingabezellen
+ * Läuft vollständig im Browser: Die Vorlage liegt der Werkbank bei und wird nur an den Eingabezellen
  * befüllt (Formate, Auswahllisten, Verbünde, Kopf-/Fußzeilen bleiben erhalten). Nichts geht an den Server;
  * der Entwurf liegt nur im Sitzungsspeicher dieses Tabs.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { saveBlob } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { Icon } from '../../components/Icon';
 import { Dialog, useSnackbar } from '../../components/ui';
-import { forgetTemplate, loadTemplate, saveTemplate, type StoredTemplate } from './nhsecure/template';
+import templateUrl from './nhsecure/Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx?url';
 import {
   ACTIONS, APPROVAL, PROTOCOLS, SERVICES, TEMPLATE_RULE_ROWS, TEMPLATE_VERSION, checkAddress, checkPort, denyIsEmpty, emptyDeny, emptyForm, emptyRule,
   fileName, fillTemplate, ruleIsEmpty, validate, addYear, type DenyRule, type FormData, type Rule, type ServiceChoice,
@@ -19,6 +18,15 @@ import {
 const DRAFT_KEY = 'wb-nhsecure-draft';
 const ORG = ['Heer', 'Marine', 'Luftwaffe', 'Streitkräftebasis', 'Zentraler Sanitätsdienst', 'Cyber- und Informationsraum', 'Unterstützungsbereich', 'BAAINBw', 'BAPersBw', 'IUD'];
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+let templateCache: Promise<Uint8Array> | null = null;
+function loadTemplate(): Promise<Uint8Array> {
+  templateCache ??= fetch(templateUrl, { cache: 'force-cache' }).then(async (r) => {
+    if (!r.ok) throw new Error(`Vorlage nicht ladbar (HTTP ${r.status})`);
+    return new Uint8Array(await r.arrayBuffer());
+  }).catch((e) => { templateCache = null; throw e; });
+  return templateCache;
+}
 
 function loadDraft(): FormData {
   try {
@@ -104,20 +112,8 @@ export default function NhSecureRequest() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(f)); } catch { /* voll */ } }, [f]);
-  const [tpl, setTpl] = useState<StoredTemplate | null | undefined>(undefined);
-  const pick = useRef<HTMLInputElement>(null);
-  useEffect(() => { void loadTemplate().then(setTpl); }, []);
-  const choose = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      const t = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-      if (t.bytes.length > 5_000_000) throw new Error('zu groß');
-      fillTemplate(t.bytes, emptyForm()); // passt die Datei zum Formular?
-      setTpl(t);
-      const kept = await saveTemplate(t);
-      snack(kept ? 'Vorlage übernommen' : 'Vorlage übernommen, aber nur bis zum Schließen der Seite');
-    } catch { snack(`Diese Datei passt nicht. Gebraucht wird die leere Excel-Vorlage in Version ${TEMPLATE_VERSION}.`, true); }
-  };
+  // Vorlage schon beim Öffnen holen, damit der Download sofort geht
+  useEffect(() => { void loadTemplate().catch(() => undefined); }, []);
 
   const up = <K extends keyof FormData>(k: K, v: FormData[K]) => setF((x) => ({ ...x, [k]: v }));
   const upA = (k: keyof FormData['approver'], v: string) => setF((x) => ({ ...x, approver: { ...x.approver, [k]: v } }));
@@ -137,10 +133,9 @@ export default function NhSecureRequest() {
   const filledDeny = f.deny.filter((r) => !denyIsEmpty(r)).length;
 
   const download = async () => {
-    if (!tpl) { setConfirm(false); snack('Zuerst oben die Excel-Vorlage auswählen', true); return; }
     setBusy(true);
     try {
-      const bytes = fillTemplate(tpl.bytes, eff);
+      const bytes = fillTemplate(await loadTemplate(), eff);
       saveBlob(new Blob([bytes as BlobPart], { type: XLSX_MIME }), fileName(eff));
       snack('Excel-Antrag erstellt', { title: 'Antrag erstellt', sub: fileName(eff) });
     } catch (e) { snack((e as Error).message, true); } finally { setBusy(false); setConfirm(false); }
@@ -153,20 +148,11 @@ export default function NhSecureRequest() {
     <div className="stack nhs">
       <div className="row between">
         <p className="body-m muted mt-0 mb-0 nhs-intro">Formular ausfüllen, die Werkbank trägt alles in die <strong>Original-Vorlage „Request-Template-SG-nH-Secure-Bw-ZSAN“ (Version {TEMPLATE_VERSION})</strong> ein.
-          Formatierung, Auswahllisten und alle Blätter bleiben unverändert. Alles passiert im Browser, nichts wird übertragen.</p>
+          Formatierung, Auswahllisten und alle Blätter bleiben unverändert. Alles passiert im Browser, nichts wird gespeichert oder übertragen.</p>
         <div className="row">
           <button className="btn text" onClick={reset}><Icon name="refresh" size={20} /> Neu</button>
         </div>
       </div>
-      <input ref={pick} type="file" accept=".xlsx" hidden aria-label="Excel-Vorlage" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
-      {tpl === undefined ? null : tpl ? (
-        <div className="row between"><span className="body-m">Vorlage: <strong>{tpl.name}</strong></span>
-          <div className="row"><button className="btn text" onClick={() => { void forgetTemplate(); setTpl(null); }}>Entfernen</button>
-            <button className="btn outlined" onClick={() => pick.current?.click()}>Andere wählen</button></div></div>
-      ) : (
-        <div className="card outlined row between"><p className="body-m mt-0 mb-0">Die leere Excel-Vorlage (Version {TEMPLATE_VERSION}) liegt der Werkbank nicht bei. Wähle sie einmal von deinem Rechner, dieser Browser merkt sie sich.</p>
-          <button className="btn filled" onClick={() => pick.current?.click()}><Icon name="upload" size={20} /> Vorlage auswählen</button></div>
-      )}
 
       {/* ------------------------------------------------ Deckblatt */}
       <Section title="Deckblatt" icon="building" sub="Genehmiger, Liegenschaft, Ansprechpartner">

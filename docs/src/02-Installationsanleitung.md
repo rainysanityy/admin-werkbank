@@ -92,7 +92,7 @@ sudo ./install.sh
 | Interne Ziele ohne Proxy | Domäne des Servers und die privaten Netze |
 | Weitere CA-Datei | erste eigene Datei unter `/etc/pki/ca-trust/source/anchors/`, sonst leer. Die Bw-PKI-Kette ist mitgeliefert und muss hier nicht angegeben werden |
 | Serverzertifikat und Schlüssel | leer = vorläufig selbstsigniert (später als `.p12` in der Werkbank tauschen) |
-| Interne Zeitserver | Pflicht, kein Vorschlag auf einem neuen Server, z. B. die Domänencontroller (`oeffentlich` = öffentlicher Pool). Ohne erreichbare Zeitquelle warnt die Installation |
+| Interne Zeitserver | z. B. die Domänencontroller. Ohne erreichbare Zeitquelle warnt die Installation |
 | Sicherung (`app` oder `vm`) | `app` = die Werkbank sichert sich täglich selbst, verschlüsselt. `vm` = die ganze VM wird täglich gesichert |
 | age-Schlüssel fürs Backup | nur bei `app`; leer = später (Schritt 7) |
 | Platz für Aufzeichnungen in MB | 2048 bei `app`, 20480 bei `vm`. Darüber löscht die Werkbank die ältesten |
@@ -574,7 +574,7 @@ mv admin-werkbank-<version>-<commit> /tmp/admin-werkbank
 cd /tmp/admin-werkbank/fedora-hardening
 sudo PROXY_URL="http://proxy.firma.local:3128" NO_PROXY_EXTRA=".firma.local,10.0.0.0/8" \
      ADMIN_USERS="vorname.nachname" ADMIN_CIDR="10.10.0.0/24" \
-     NTP_SERVERS="<ntp1> <ntp2>" \
+     NTP_SERVERS="11.192.113.138 158.32.128.47" \
      ./scripts/harden.sh
 sudo ./scripts/verify.sh       # Exit-Code 0 = keine Abweichungen; SKIP = bewusst nicht umgesetzt
 sudo systemctl reboot

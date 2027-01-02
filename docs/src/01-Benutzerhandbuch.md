@@ -1346,7 +1346,7 @@ Ein PEM-Zertifikat oder eine Kette als Text einfügen. Das Werkzeug zeigt Betref
 
 ## Firewall-Antrag (nH-Secure)
 
-Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Die leere Vorlage liegt der Werkbank nicht bei: beim ersten Mal **Vorlage auswählen** und die Datei vom eigenen Rechner nehmen, der Browser merkt sie sich und überträgt sie nicht. Heruntergeladen wird **die Original-Vorlage**: Alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser. Der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
+Füllt den **Regelwerksantrag nH-Secure** (Vorlage *Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx*, Version 9.6 der BWI) über ein Formular aus. Heruntergeladen wird **die Original-Vorlage**: Alle fünf Blätter, Formatierung, verbundene Zellen, Auswahllisten, Farben je Aktion, Kopf- und Fußzeilen bleiben unverändert, nur die Eingabefelder sind befüllt. Alles läuft im Browser. Der Entwurf liegt nur im Sitzungsspeicher des Tabs und ist nach dem Schließen weg.
 
 | Abschnitt | Was eintragen |
 |---|---|

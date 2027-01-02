@@ -94,11 +94,8 @@ else
   ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
   KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
   ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/*.conf 2>/dev/null | grep -v 'pool.ntp\|fedora' | tr '\n' ' ' | sed 's/ $//' || true)"   # auf einem frischen Server gibt es hier nichts
-  [[ "$ntp_now" =~ (deine|firma|example|beispiel) ]] && ntp_now=""
-  NTP=""
-  while [[ ! "$NTP" =~ ^[A-Za-z0-9.\ -]+$ || "$NTP" =~ (deine|firma|example|beispiel) ]]; do
-    ask NTP "Interne Zeitserver (Pflicht, Leerzeichen-getrennt, oeffentlich = Pool der Distribution)" "$ntp_now"
-  done
+  [[ -z "$ntp_now" || "$ntp_now" =~ (deine|firma|example|beispiel) ]] && ntp_now="11.192.113.138 158.32.128.47"
+  ask NTP "Interne Zeitserver (Leerzeichen-getrennt, oeffentlich = Fedora-Pool)" "$ntp_now"
   echo "  Sicherung: app = die Werkbank sichert sich täglich selbst, verschlüsselt (braucht einen age-Schlüssel)"
   echo "             vm  = die ganze VM wird täglich gesichert, die Werkbank sichert nichts"
   while :; do
@@ -127,7 +124,7 @@ else
   echo "$(b 'Zusammenfassung')"
   printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
     "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "Bw-PKI PCA3${CA:+ + ${CA}}" \
-    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "$NTP" \
+    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-11.192.113.138 158.32.128.47}" \
     "Sicherung" "$([[ "$BMODE" == vm ]] && echo 'ganze VM' || echo "Werkbank selbst, age-Schlüssel: ${AGE:-später}")" \
     "Aufzeichnungen" "$([[ "$RECMB" == 0 ]] && echo 'ohne Grenze' || echo "höchstens ${RECMB} MB")" \
     "Verschlüsselung" "$([[ -n "$RSA" ]] && echo 'RSA ab 2048 (Ausnahme für den Proxy)' || echo 'BSI-Vorgabe (RSA ab 3072)')"

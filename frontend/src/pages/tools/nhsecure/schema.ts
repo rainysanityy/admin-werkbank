@@ -1,6 +1,6 @@
 /**
  * Zuordnung Formular → Zellen der Vorlage „Request-Template-SG-nH-Secure-Bw-ZSAN.xlsx“ (Version 9.6).
- * Die Vorlage wählt die Person selbst aus (template.ts); befüllt werden nur die Eingabezellen.
+ * Die Vorlage liegt unverändert daneben; befüllt werden nur die Eingabezellen.
  */
 import { dateSerial, insertRows, shiftCalcChain, shiftDefinedNames, setCell, XlsxPackage, type CellValue } from './ooxml';
 
