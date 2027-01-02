@@ -401,9 +401,9 @@ ok "Mount-Optionen gesetzt (Neustart von tmp.mount beim nächsten Boot)"
 # -----------------------------------------------------------------------------
 step "10. Protokollierung: auditd & journald (OPS.1.1.5, AU-2/AU-9/AU-11)"
 if [[ "$SERVER_ROLE" == logserver ]]; then
-  # Log-Server: ohne Werkbank-Pfade (auditctl bricht bei fehlenden Verzeichnissen ab), dafür Regeln für die
+  # Log-Server: ohne Regeln für Werkbank und Container (die Pfade gibt es hier nicht), dafür Regeln für die
   # empfangenen Protokolle, die Zertifikate und die Siegelkette – vor "-e 2" (danach nimmt der Kernel nichts mehr an)
-  { grep -vE '^-w /srv/werkbank/|^-e 2' "${FILES}/audit/90-bsi.rules"
+  { grep -vE '^-w /(srv|home)/werkbank/|-k container$|^-e 2' "${FILES}/audit/90-bsi.rules"
     # Repo "logserver" (files/) – dieses fedora-hardening/ liegt dort als identische Kopie
     cat "${HERE}/../../files/audit-logserver.rules"
     printf '\n## Regeln unveränderlich machen (Änderung nur nach Neustart) – MUSS letzte Zeile sein\n-e 2\n'
@@ -412,11 +412,31 @@ if [[ "$SERVER_ROLE" == logserver ]]; then
 else
   install_file "${FILES}/audit/90-bsi.rules" /etc/audit/rules.d/90-bsi.rules 0640
 fi
-sed -i 's/^max_log_file_action.*/max_log_file_action = keep_logs/; s/^space_left_action.*/space_left_action = email/; s/^admin_space_left_action.*/admin_space_left_action = single/; s/^disk_full_action.*/disk_full_action = halt/; s/^log_group.*/log_group = root/' /etc/audit/auditd.conf
+# Protokolldateien begrenzen: höchstens 3 GB, auf kleinen Partitionen 60 % davon; danach ersetzt auditd die älteste.
+# Länger aufbewahrt werden sie auf dem zentralen Log-Server. Wird der Platz trotzdem knapp, warnt auditd im Journal
+# (unter 20 % frei) und räumt auf (unter 5 %). "single" wäre hier eine Falle: root ist gesperrt, im Wartungsmodus
+# käme niemand mehr auf den Server. Erst wenn gar nichts mehr geht, hält er an.
+audit_conf() { # Schlüssel Wert
+  if grep -qE "^$1[[:space:]]*=" /etc/audit/auditd.conf; then sed -i -E "s|^$1[[:space:]]*=.*|$1 = $2|" /etc/audit/auditd.conf
+  else echo "$1 = $2" >> /etc/audit/auditd.conf; fi
+}
+AUDIT_MB="$(df -Pm /var/log/audit 2>/dev/null | awk 'NR==2{print int($2*0.6)}')"; AUDIT_MB="${AUDIT_MB:-3000}"
+(( AUDIT_MB > 3000 )) && AUDIT_MB=3000
+(( AUDIT_MB < 500 )) && AUDIT_MB=500
+audit_conf max_log_file 50
+audit_conf num_logs $(( AUDIT_MB / 50 ))
+audit_conf max_log_file_action rotate
+audit_conf space_left '20%'
+audit_conf space_left_action syslog
+audit_conf admin_space_left '5%'
+audit_conf admin_space_left_action rotate
+audit_conf disk_full_action halt
+audit_conf log_group root
 if [[ "$IS_WSL" == yes ]]; then
   warn "WSL2: Der WSL-Kernel enthält kein Audit-Subsystem – Regeln installiert, auditd nicht aktivierbar (verify: N/A)"
 else
   systemctl enable auditd >/dev/null
+  pkill -HUP -x auditd 2>/dev/null || true   # auditd.conf neu einlesen (Neustart per systemctl ist gesperrt)
   augenrules --check >/dev/null 2>&1 || true
   augenrules --load >/dev/null 2>&1 || warn "Audit-Regeln sind bereits immutable (-e 2) – werden nach Neustart aktiv"
 fi

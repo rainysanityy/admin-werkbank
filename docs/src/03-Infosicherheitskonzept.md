@@ -1,7 +1,7 @@
 ---
 title: "Informationssicherheitskonzept"
 subtitle: "Admin-Werkbank – Schutzbedarf, Risiken, Maßnahmen (BSI IT-Grundschutz / NIST)"
-version: "1.18"
+version: "1.19"
 date: "Januar 2027"
 classification: "Vertraulich – nur für den internen Gebrauch"
 audience: "ISB, IT-Leitung, Betrieb, Revision"
@@ -298,7 +298,8 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 | Anmeldeereignisse, Honeypot-Treffer | je Server | 180 Tage bzw. 365 Tage (einstellbar) |
 | OpenBao-Audit-Log | jede Anfrage an OpenBao, Werte als HMAC | Volume `werkbank_bao_audit`; tägliche Rotation, 365 Tage (`RETENTION_AUDIT_DAYS`) |
 | Container-Logs | strukturierte JSON-Logs ohne Token | Journal des Dienstkontos; Weiterleitung an den Log-Server, wenn angebunden |
-| auditd, journald | Host-Ereignisse | nach Härtungsvorgabe |
+| auditd | Host-Ereignisse; Podman nur bei Aufrufen angemeldeter Personen, Starts der Dienste stehen im Journal | lokal höchstens 3 GB, danach ersetzt auditd die älteste Datei; länger auf dem Log-Server |
+| journald | Journal des Hosts und der Container | nach Härtungsvorgabe |
 
 **Protokoll als Hashkette:**
 
@@ -370,7 +371,7 @@ Einzelheiten und Schlüssellängen stehen im Kryptokonzept.
 | Maßnahme | Grund | Kompensation |
 |---|---|---|
 | GRUB-Passwort | interaktiv zu vergeben, nicht skriptfähig | Konsolenzugriff über Rechenzentrum und Hypervisor-Rechte beschränkt |
-| Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei der Installation | journald-Limits, auditd hält bei voller Platte an, Plattenplatz-Prüfung |
+| Eigene Partitionen `/var`, `/var/log`, `/var/log/audit`, `/home` | nur bei der Installation | journald-Limits, auditd begrenzt seine Protokolle auf höchstens 3 GB, Plattenplatz-Prüfung |
 | Festplattenverschlüsselung (LUKS) | nur bei der Installation; verhindert den unbeaufsichtigten Neustart | Verschlüsselung durch Hypervisor oder Storage; Vault, Aufzeichnungen und Backups sind zusätzlich verschlüsselt |
 | Secure Boot | nur in Firmware oder Hypervisor | AIDE, signierte Pakete |
 | `kernel.modules_disabled` | blockiert Netz- und Container-Module bis zum Neustart | Modul-Sperrliste, SELinux |
@@ -550,3 +551,4 @@ Das Konzept wird jährlich, bei wesentlichen Änderungen und nach Sicherheitsvor
 | 1.16 | Dezember 2026 | Abruf von Übernahmeprotokollen steht im Protokoll; OpenBao-Audit-Log wird täglich rotiert und nach Frist gelöscht |
 | 1.17 | Januar 2027 | Lesezugang der Werkbank zum zentralen Log-Server (*Sicherheit → Log-Server*): Kommunikationsbeziehung, Maßnahmen und Restrisiko |
 | 1.18 | Januar 2027 | Kommunikationsbeziehungen nennen den zentralen Keycloak |
+| 1.19 | Januar 2027 | auditd: Obergrenze von 3 GB mit Rotation, Podman nur bei Aufrufen angemeldeter Personen |

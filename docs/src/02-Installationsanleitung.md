@@ -1,7 +1,7 @@
 ---
 title: "Installationsanleitung"
 subtitle: "Admin-Werkbank – Erstinstallation auf AlmaLinux 10 mit rootless Podman"
-version: "1.8"
+version: "1.9"
 date: "Januar 2027"
 classification: "Intern"
 audience: "IT-Betrieb, Linux-Administration"
@@ -63,16 +63,22 @@ Auf dem Server (Konsole oder SSH, mit dem Konto aus der AlmaLinux-Installation):
 
 # Schritt 2 – Repository klonen
 
+Das Repository ist privat. Der Server holt es mit einem nur lesenden **Deploy-Key**, das erledigt `github-zugang.sh` (auch über den Proxy aus `/etc/dnf/dnf.conf`). Das Skript zuerst am eigenen PC laden: bei GitHub anmelden, `fedora-hardening/scripts/github-zugang.sh` öffnen und **Download raw file** wählen. Dann auf den Server kopieren:
+
 ```bash
-sudo dnf -y install git
-git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" \
-    clone https://github.com/rainysanityy/admin-werkbank.git
-cd admin-werkbank
+# am eigenen PC, im Ordner mit der Datei:
+scp github-zugang.sh vorname.nachname@<server>:
 ```
 
-Der Proxy wird hier nur für diesen einen Befehl aus `/etc/dnf/dnf.conf` übernommen. Danach richtet ihn die Installation für git, curl und Podman dauerhaft ein.
+```bash
+# auf dem Server:
+sudo dnf -y install git nmap-ncat
+chmod +x ~/github-zugang.sh
+~/github-zugang.sh klonen rainysanityy/admin-werkbank ~/admin-werkbank
+cd ~/admin-werkbank
+```
 
-Ist das Repository privat gestellt, holt der Server es mit einem nur lesenden **Deploy-Key**: `fedora-hardening/scripts/github-zugang.sh`, Anleitung in `fedora-hardening/GITHUB-ZUGANG.md`. Ohne GitHub-Zugang vom Server geht es mit dem Paket aus `./scripts/make-release.sh`: per `scp` übertragen, mit `sha256sum -c` prüfen, mit `tar xzf` entpacken und dann weiter wie unten.
+Das Skript zeigt einen öffentlichen Schlüssel und wartet. Im Repository unter *Settings → Deploy keys → Add deploy key* eintragen, **Allow write access** nicht ankreuzen, dann Enter drücken. Die Verbindung läuft über `ssh.github.com:443`; der Proxy muss sie ohne TLS-Inspektion durchlassen. Mehr dazu in `fedora-hardening/GITHUB-ZUGANG.md`. Ohne GitHub-Zugang vom Server geht es mit dem Paket aus `./scripts/make-release.sh`: per `scp` übertragen, mit `sha256sum -c` prüfen, mit `tar xzf` entpacken und dann weiter wie unten.
 
 # Schritt 3 – Installation starten
 
@@ -85,7 +91,7 @@ sudo ./install.sh
 | Frage | Vorschlag oder Beispiel |
 |---|---|
 | Name der Werkbank im DNS | `hostname -f` des Servers |
-| Adresse des Service-Portals | z. B. `https://portal.firma.local` (ohne `/auth`) |
+| Adresse des zentralen Keycloak | z. B. `https://login.firma.local` (ohne `/auth`) |
 | Keycloak-Realm | `itportal` |
 | Admin-Konten mit SSH-Schlüssel | das Konto, mit dem `sudo` aufgerufen wurde. Ohne Schlüssel bricht das Skript mit Hinweis ab |
 | Netz für SSH und Netz für den Browser | das Netz der Server-IP, z. B. `10.10.0.0/24`; `all` = alle |
@@ -93,8 +99,10 @@ sudo ./install.sh
 | Weitere CA-Datei | erste eigene Datei unter `/etc/pki/ca-trust/source/anchors/`, sonst leer. Die Bw-PKI-Kette ist mitgeliefert und muss hier nicht angegeben werden |
 | Serverzertifikat und Schlüssel | leer = vorläufig selbstsigniert (später als `.p12` in der Werkbank tauschen) |
 | Interne Zeitserver | z. B. die Domänencontroller. Ohne erreichbare Zeitquelle warnt die Installation |
-| age-Schlüssel fürs Backup | leer = später (Schritt 7) |
-| TLS-Inspektion im Proxy, RSA-2048 | nur mit *j* beantworten, wenn das zutrifft |
+| Sicherung (`app` oder `vm`) | `app` = die Werkbank sichert sich täglich selbst, verschlüsselt. `vm` = die ganze VM wird täglich gesichert |
+| age-Schlüssel fürs Backup | nur bei `app`; leer = später (Schritt 7) |
+| Platz für Aufzeichnungen in MB | 2048 bei `app`, 20480 bei `vm`. Darüber löscht die Werkbank die ältesten |
+| TLS-Inspektion im Proxy, RSA-2048 | Enter = Nein. Nur mit *j* beantworten, wenn es zutrifft: Die RSA-Frage senkt die Mindestlänge für den ganzen Server |
 
 Nach der Zusammenfassung und *J* speichert das Skript die Angaben in `/root/werkbank-install.conf` und startet die Installation (Schritt 4). Kennwörter fragt es nicht ab; alle Secrets erzeugt die Installation selbst.
 
@@ -223,7 +231,7 @@ sudo systemctl enable --now werkbank-backup.timer        # täglich 02:15
 
 Das Backup liegt verschlüsselt unter `/srv/backup/werkbank` und muss von dort auf ein Fremdsystem übertragen werden. Das TLS-Zertifikat der Werkbank mit seinem Schlüssel ist enthalten.
 
-**Sicherung über die VM:** Wird die ganze VM täglich gesichert, in der `.env` `BACKUP_MODE=vm` und eine Begründung in `BACKUP_MODE_REASON` setzen und den Timer abschalten (`sudo systemctl disable --now werkbank-backup.timer`). Im **Bastion-Cluster** ist das der einzige Weg, weil das App-Backup dort nicht funktioniert; die Einrichtung des Clusters setzt `BACKUP_MODE=vm` deshalb selbst.
+**Sicherung über die VM:** Wird die ganze VM täglich gesichert, bei der Installation `vm` wählen. Nachträglich: in `/root/werkbank-install.conf` `BACKUP_MODE=vm` setzen, `sudo ./install.sh --update` ausführen und den Timer abschalten (`sudo systemctl disable --now werkbank-backup.timer`). Im **Bastion-Cluster** ist das der einzige Weg, weil das App-Backup dort nicht funktioniert; die Einrichtung des Clusters setzt `BACKUP_MODE=vm` deshalb selbst.
 
 # Schritt 8 – Neustart und Prüfung
 
@@ -685,6 +693,7 @@ Es gibt zwei Dateien:
 | `ALLOW_CIDR` | Netz, aus dem die Werkbank im Browser erreichbar ist; `all` = alle |
 | `PROXY_URL`, `NO_PROXY_EXTRA` | Proxy (leer = aus `/etc/dnf/dnf.conf`) und Ziele ohne Proxy: interne Domänen und Netze, mindestens der Keycloak-Host |
 | `CRYPTO_MIN_RSA` | `2048` nur bei TLS-Inspektion mit RSA-2048-Zertifikaten; sonst leer (BSI-Policy, RSA ab 3072 Bit) |
+| `BACKUP_MODE`, `BACKUP_MODE_REASON`, `RECORDING_MAX_MB` | Sicherung (`app` oder `vm`), Begründung für den Härtungsbericht und Platz für Aufzeichnungen in MB; landen in der `.env`. Leer = Wert dort bleibt |
 | `BW_PKI_CA`, `CA_FILE` | mitgelieferte Bw-PKI-Kette übernehmen (Vorgabe `1`); zusätzliche CA-Datei als PEM |
 | `TLS_CERT`, `TLS_KEY` | Serverzertifikat mit Kette und Schlüssel als PEM; leer = vorläufig selbstsigniert |
 | `NTP_SERVERS` | Zeitserver, durch Leerzeichen getrennt; `oeffentlich` = öffentlicher Pool |
@@ -818,3 +827,4 @@ Es gibt zwei Dateien:
 | 1.6 | Dezember 2026 | TLS-Zertifikat ist im App-Backup enthalten; im Bastion-Cluster setzt die Einrichtung `BACKUP_MODE=vm` selbst; Einstellung `PORTAL_URL` |
 | 1.7 | Januar 2027 | Zentraler Log-Server: Protokolle in der Werkbank lesen (Verbinden in vier Schritten) |
 | 1.8 | Januar 2027 | Zentraler Log-Server: Anbindung per Zertifikatsantrag als empfohlener Weg; Prüfbefehl für die CA nennt den zentralen Keycloak |
+| 1.9 | Januar 2027 | Repository per Deploy-Key; Installation fragt nach Art der Sicherung und Platz für Aufzeichnungen, TLS-Fragen stehen auf Nein |

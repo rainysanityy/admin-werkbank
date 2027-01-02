@@ -2,8 +2,7 @@
 # =============================================================================
 #  Admin-Werkbank – Installation in einem Schritt (interaktiv)
 #
-#    sudo dnf -y install git
-#    git -c http.proxy="$(sed -n 's/^proxy *= *//p' /etc/dnf/dnf.conf)" clone https://github.com/rainysanityy/admin-werkbank.git
+#    Repository holen (privat, per Deploy-Key): fedora-hardening/GITHUB-ZUGANG.md
 #    cd admin-werkbank && sudo ./install.sh
 #
 #  Fragt die nötigen Angaben ab (mit Vorschlägen), speichert sie in /root/werkbank-install.conf
@@ -35,6 +34,7 @@ ask() { # Variable Frage Vorschlag
   local v; read -rp "$(b "$2")${3:+ [$3]}: " v; v="${v:-$3}"; printf -v "$1" '%s' "$v"
 }
 yes_no() { local v; read -rp "$(b "$1") [J/n]: " v; [[ ! "${v,,}" =~ ^n ]]; }
+no_yes() { local v; read -rp "$(b "$1") [j/N]: " v; [[ "${v,,}" =~ ^(j|y) ]]; }   # Enter = Nein
 
 if [[ "$MODE" == update ]]; then
   [[ -f "$CONF" ]] || { echo "$CONF fehlt – zuerst sudo ./install.sh"; exit 1; }
@@ -55,7 +55,7 @@ else
   fqdn="$(hostname -f 2>/dev/null || hostname)"
   domain="${fqdn#*.}"; [[ "$domain" == "$fqdn" ]] && domain=""
   admin="${SUDO_USER:-}"; [[ "$admin" == root ]] && admin=""
-  addr="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4; exit}')"
+  addr="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4; exit}' || true)"
   net=""
   if [[ "$addr" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/([0-9]+)$ ]]; then
     ipn=$(( (BASH_REMATCH[1] << 24) | (BASH_REMATCH[2] << 16) | (BASH_REMATCH[3] << 8) | BASH_REMATCH[4] ))
@@ -69,7 +69,7 @@ else
     ask KC "Adresse des zentralen Keycloak, z. B. https://login.${domain:-firma.local}" ""
     KC="${KC%/}"; KC="${KC%/auth}"
     [[ "$KC" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] && break
-    echo "  → bitte in der Form https://portal.firma.local"
+    echo "  → bitte in der Form https://login.firma.local"
   done
   ask REALM "Keycloak-Realm" "itportal"
   ask USERS "Admin-Konten auf diesem Server (Leerzeichen-getrennt, mit SSH-Schlüssel)" "$admin"
@@ -93,18 +93,41 @@ else
   ask CA "Weitere CA-Datei, z. B. TLS-Inspektion des Proxys (PEM, leer = keine)" "$CA"
   ask CERT "Serverzertifikat (PEM mit Kette, leer = vorläufig selbstsigniert)" ""
   KEY=""; [[ -n "$CERT" ]] && ask KEY "Schlüssel dazu (PEM)" ""
-  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/*.conf 2>/dev/null | grep -v 'pool.ntp\|fedora' | tr '\n' ' ' | sed 's/ $//')"
+  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/*.conf 2>/dev/null | grep -v 'pool.ntp\|fedora' | tr '\n' ' ' | sed 's/ $//' || true)"   # auf einem frischen Server gibt es hier nichts
   [[ -z "$ntp_now" || "$ntp_now" =~ (deine|firma|example|beispiel) ]] && ntp_now="11.192.113.138 158.32.128.47"
   ask NTP "Interne Zeitserver (Leerzeichen-getrennt, oeffentlich = Fedora-Pool)" "$ntp_now"
-  ask AGE "Öffentlicher age-Schlüssel fürs Backup (age1…, leer = später)" ""
+  echo "  Sicherung: app = die Werkbank sichert sich täglich selbst, verschlüsselt (braucht einen age-Schlüssel)"
+  echo "             vm  = die ganze VM wird täglich gesichert, die Werkbank sichert nichts"
+  while :; do
+    ask BMODE "Wie wird gesichert (app oder vm)" "app"; BMODE="${BMODE,,}"
+    [[ "$BMODE" =~ ^(app|vm)$ ]] && break
+    echo "  → bitte app oder vm"
+  done
+  AGE="" BREASON=""
+  if [[ "$BMODE" == app ]]; then ask AGE "Öffentlicher age-Schlüssel fürs Backup (age1…, leer = später)" ""; rec=2048
+  else BREASON="Ganze VM wird täglich durch die zentrale Datensicherung gesichert"; rec=20480; fi
+  [[ "$BMODE" == app ]] && echo "  SSH- und RDP-Aufzeichnungen stecken in jeder der 30 täglichen Sicherungen."
+  while :; do
+    ask RECMB "Platz für alle SSH- und RDP-Aufzeichnungen in MB, darüber wird die älteste gelöscht (0 = keine Grenze)" "$rec"
+    [[ "$RECMB" =~ ^[0-9]{1,7}$ ]] && break
+    echo "  → bitte eine Zahl in MB, z. B. ${rec}"
+  done
   RSA=""
-  yes_no "Bricht der Proxy TLS auf (TLS-Inspektion mit eigenem Zertifikat)?" && { echo "  → CA des Proxys gehört in die CA-Datei oben."; yes_no "Nutzt der Proxy RSA-2048-Zertifikate?" && RSA=2048; } || true
+  # Enter = Nein: Die Ausnahme senkt die Mindestlänge für den ganzen Server. Wird sie gebraucht und hier übersehen,
+  # merkt es die Installation in Schritt 3 selbst.
+  if no_yes "Bricht der Proxy TLS auf (TLS-Inspektion mit eigenem Zertifikat)?"; then
+    echo "  → CA des Proxys gehört in die CA-Datei oben."
+    no_yes "Nutzt er dafür RSA-2048-Zertifikate? Ja senkt die Verschlüsselung des Servers unter die BSI-Vorgabe" && RSA=2048 || true
+  fi
 
   echo
   echo "$(b 'Zusammenfassung')"
   printf '  %-22s %s\n' "Werkbank" "https://${HOST}" "Keycloak" "${KC}/auth (Realm ${REALM})" "Admins" "${USERS}" \
     "SSH aus" "${ADMIN_NET}" "Browser aus" "${ALLOW_NET}" "Proxy" "${dnf_proxy:-keiner}" "Interne CA" "Bw-PKI PCA3${CA:+ + ${CA}}" \
-    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-11.192.113.138 158.32.128.47}" "Backup-Schlüssel" "${AGE:-später}"
+    "Zertifikat" "${CERT:-vorläufig selbstsigniert}" "Zeitserver" "${NTP:-11.192.113.138 158.32.128.47}" \
+    "Sicherung" "$([[ "$BMODE" == vm ]] && echo 'ganze VM' || echo "Werkbank selbst, age-Schlüssel: ${AGE:-später}")" \
+    "Aufzeichnungen" "$([[ "$RECMB" == 0 ]] && echo 'ohne Grenze' || echo "höchstens ${RECMB} MB")" \
+    "Verschlüsselung" "$([[ -n "$RSA" ]] && echo 'RSA ab 2048 (Ausnahme für den Proxy)' || echo 'BSI-Vorgabe (RSA ab 3072)')"
   echo
   yes_no "So installieren?" || { echo "Abgebrochen, nichts geändert."; exit 0; }
 
@@ -114,6 +137,7 @@ else
     for kv in "WERKBANK_HOSTNAME=$HOST" "KEYCLOAK_ORIGIN=$KC" "KEYCLOAK_REALM=$REALM" "ADMIN_USERS=$USERS" \
               "ADMIN_CIDR=$ADMIN_NET" "ALLOW_CIDR=$ALLOW_NET" "PROXY_URL=" "NO_PROXY_EXTRA=$NOPROXY" \
               "CRYPTO_MIN_RSA=$RSA" "NTP_SERVERS=$NTP" "CA_FILE=$CA" "TLS_CERT=$CERT" "TLS_KEY=$KEY" "BACKUP_AGE_RECIPIENT=$AGE" \
+              "BACKUP_MODE=$BMODE" "BACKUP_MODE_REASON=$BREASON" "RECORDING_MAX_MB=$RECMB" \
               "COCKPIT=$(sed -n 's/^COCKPIT=//p' /etc/werkbank/hardening.env 2>/dev/null | tail -n1)" \
               "COCKPIT_CIDR=$(sed -n 's/^COCKPIT_CIDR=//p' /etc/werkbank/hardening.env 2>/dev/null | tail -n1)"; do
       printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"

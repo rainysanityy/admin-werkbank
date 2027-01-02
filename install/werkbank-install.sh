@@ -78,6 +78,9 @@ ADMIN_USERS="${ADMIN_USERS:-}" ADMIN_CIDR="${ADMIN_CIDR:-all}" ALLOW_CIDR="${ALL
 PROXY_URL="${PROXY_URL:-}" NO_PROXY_EXTRA="${NO_PROXY_EXTRA:-}" CRYPTO_MIN_RSA="${CRYPTO_MIN_RSA:-}"
 CA_FILE="${CA_FILE:-}" BW_PKI_CA="${BW_PKI_CA:-1}" TLS_CERT="${TLS_CERT:-}" TLS_KEY="${TLS_KEY:-}"
 NTP_SERVERS="${NTP_SERVERS:-}" LOG_SERVER="${LOG_SERVER:-}" BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+BACKUP_MODE="${BACKUP_MODE:-}" BACKUP_MODE_REASON="${BACKUP_MODE_REASON:-}" RECORDING_MAX_MB="${RECORDING_MAX_MB:-}"
+[[ "$BACKUP_MODE" =~ ^(app|vm)?$ ]] || die "BACKUP_MODE muss app oder vm sein (oder leer)."
+[[ "$RECORDING_MAX_MB" =~ ^[0-9]{0,7}$ ]] || die "RECORDING_MAX_MB muss eine Zahl sein (oder leer)."
 LOG_CLIENT_PAKET="${LOG_CLIENT_PAKET:-}"
 STATUS_ALLOW_CIDR="${STATUS_ALLOW_CIDR:-}" SHARE_ALLOW_CIDR="${SHARE_ALLOW_CIDR:-}"
 AGENT_ALLOW_CIDR="${AGENT_ALLOW_CIDR:-}" SSH_ALLOW_CIDR="${SSH_ALLOW_CIDR:-}"
@@ -128,7 +131,7 @@ if [[ ! "$NTP_SERVERS" =~ ^[[:space:]]*(oeffentlich|öffentlich|public|fedora)[[
   NTP_SERVERS="${ntp_ok[*]}"
   [[ -n "$NTP_SERVERS" ]] || NTP_SERVERS="$DEFAULT_NTP_SERVERS"
   # geänderte Zeitserver gegenüber dem System: Härtung muss die chrony-Quellen neu schreiben
-  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+  ntp_now="$(sed -n 's/^[[:space:]]*server[[:space:]]\+\([^[:space:]]*\).*/\1/p' /etc/chrony.d/90-werkbank-sources.conf 2>/dev/null | tr '\n' ' ' | sed 's/ $//' || true)"   # fehlt auf einem frischen Server
   [[ "$ntp_now" == "$NTP_SERVERS" ]] || NTP_CHANGED=yes
 fi
 NTP_SERVERS_RAW="$NTP_SERVERS"
@@ -420,6 +423,15 @@ set_env WERKBANK_VERSION "$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${APP_D
 set_env HTTP_PROXY "$PROXY_URL"; set_env HTTPS_PROXY "$PROXY_URL"
 set_env NO_PROXY "$( [[ -n "$PROXY_URL" ]] && echo "$NO_PROXY_LIST" )"
 [[ -n "$BACKUP_AGE_RECIPIENT" ]] && set_env BACKUP_AGE_RECIPIENT "$BACKUP_AGE_RECIPIENT"
+# Sicherung und Aufzeichnungen: leer = Wert in der .env bleibt
+if [[ -n "$BACKUP_MODE" ]]; then
+  set_env BACKUP_MODE "$BACKUP_MODE"
+  [[ "$BACKUP_MODE" == vm && -z "$BACKUP_MODE_REASON" ]] && BACKUP_MODE_REASON="Ganze VM wird täglich durch die zentrale Datensicherung gesichert"
+  # in Anführungszeichen, weil backup.sh die .env als Shell einliest
+  if [[ -z "$BACKUP_MODE_REASON" ]]; then set_env BACKUP_MODE_REASON ""
+  else set_env BACKUP_MODE_REASON "\"$(tr -d '"`$\\' <<<"$BACKUP_MODE_REASON")\""; fi
+fi
+[[ -n "$RECORDING_MAX_MB" ]] && set_env RECORDING_MAX_MB "$RECORDING_MAX_MB"
 [[ -n "$STATUS_ALLOW_CIDR" ]] && set_env STATUS_ALLOW_CIDR "$STATUS_ALLOW_CIDR"
 [[ -n "$SHARE_ALLOW_CIDR" ]] && set_env SHARE_ALLOW_CIDR "$SHARE_ALLOW_CIDR"
 # Patch-Agenten: ohne Angabe aus allen Netzen (Token je Server). Alte Standardwerte (127.0.0.1/32, IP-Pflicht) ablösen.
@@ -583,8 +595,8 @@ $(printf '\033[1;32m')Installation abgeschlossen.$(printf '\033[0m') Noch offen:
        sudo werkbank-ctl restart backend
      Versiegeln über die Vault-Seite erlauben (einmalig, 3 Verwahrende, auch direkt im Dialog Vault → Versiegeln):$( [[ $seal_state == ok ]] && printf ' (bereits erledigt)')$( [[ $seal_state == missing ]] && printf ' (FEHLT)')
        sudo werkbank-ctl ./scripts/openbao-seal-recht.sh
-  3. Backup: BACKUP_AGE_RECIPIENT in ${APP_DIR}/.env $( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && printf '(gesetzt)' || printf '(FEHLT)'), dann
-       sudo werkbank-ctl ./scripts/backup.sh
+  3. $( if grep -q '^BACKUP_MODE=vm' "$ENVF"; then printf 'Sicherung: Die ganze VM muss täglich gesichert werden (BACKUP_MODE=vm), Wiederherstellung einmal proben'
+        else printf 'Backup: BACKUP_AGE_RECIPIENT in %s %s, dann\n       sudo werkbank-ctl ./scripts/backup.sh' "$CONF" "$( [[ -n "$BACKUP_AGE_RECIPIENT" ]] && echo '(gesetzt)' || echo '(FEHLT, danach sudo ./install.sh --update)')"; fi )
   4. Server neu starten (Bootparameter der Härtung):  systemctl reboot
      Nach jedem Neustart OpenBao entsperren (3 Verwahrende):
        sudo werkbank-ctl ./scripts/openbao-unseal.sh

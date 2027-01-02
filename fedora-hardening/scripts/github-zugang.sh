@@ -11,7 +11,7 @@
 #
 # Als das Konto ausführen, dem der Klon gehört (NICHT als root), z. B.:
 #   ./github-zugang.sh einrichten ~/admin-werkbank                  # vorhandener Klon
-#   sudo -u srp ./github-zugang.sh einrichten /srv/srp/app          # Portal-Dienstkonto
+#   sudo -u srp /usr/local/bin/github-zugang.sh klonen rainysanityy/servicerequest /srv/srp/app   # Portal-Dienstkonto
 #   ./github-zugang.sh klonen rainysanityy/logserver ~/logserver    # neuer Server
 #   ./github-zugang.sh pruefen ~/admin-werkbank
 #
@@ -174,7 +174,8 @@ case "$CMD" in
   klonen)
     slug="${1:-}"; dir="${2:-}"
     [[ "$slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && -n "$dir" ]] || die "Aufruf: $0 klonen <owner>/<repo> <zielordner>"
-    [[ -e "$dir" ]] && die "$dir existiert schon."
+    # ein leerer Ordner ist erlaubt (harden.sh legt z. B. /srv/srp/app schon an)
+    [[ ! -e "$dir" || ( -d "$dir" && -z "$(ls -A "$dir")" ) ]] || die "$dir existiert schon und ist nicht leer."
     setup_ssh "$slug"
     wait_enter
     test_access "$slug" || die "Klonen nicht möglich – siehe oben."
